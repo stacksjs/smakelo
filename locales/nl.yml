@@ -243,6 +243,7 @@ status:
   shipped: Overgedragen
 
 tracking:
+  delivery_retry_exhausted: "We hebben nog geen bezorger gevonden voor de volgende poging."
   delivery_retrying: "We regelen een nieuwe bezorgpoging."
   pickup_failed: De bezorger kon je bestelling niet ophalen.
   dropoff_failed: De bezorger kon je bestelling niet afleveren.
@@ -430,6 +431,7 @@ claims:
   lede: De vermeldingen komen uit open data, dus de meesten die schrijven willen eraf. Dat is een redelijke wens, en het is hier de eerste optie.
 
 kitchen:
+  courier_retry_exhausted: "Geen bezorger heeft het nieuwe aanbod aangenomen"
   courier_failed: Bezorgprobleem gemeld
   courier_waiting: Wacht op een lokale koerier
   courier_offered: Aanbod verzonden naar een lokale koerier
@@ -485,6 +487,10 @@ admin:
   listings_lede: Een vermelding verbergen haalt hem van de ontdekpagina, uit het zoeken, van de kaart en van zijn eigen pagina, en er kan niet meer besteld worden. De regel blijft staan, zodat hij terug kan komen als blijkt dat het verzoek van iemand kwam die de zaak helemaal niet runt.
 
 marketplace:
+  reopen_dispatch: "Bezorgers opnieuw zoeken"
+  reopen_pickup_confirm: "Bevestig dat de bestelling nog klaarstaat in de keuken. Bezorgers kunnen een nieuw aanbod krijgen."
+  reopen_replacement_confirm: "Bevestig dat de verse vervanging nog klaarstaat in de keuken. Bezorgers kunnen een nieuw aanbod krijgen."
+  delivery_retry_exhausted: "Alle in aanmerking komende bezorgers hebben al een aanbod ontvangen."
   retry_pickup: "Opnieuw laten ophalen"
   retry_pickup_confirm: "Bevestig dat de keuken de bestelling klaar heeft voor een nieuwe ophaalpoging."
   dispatch_replacement: "Vervanging laten bezorgen"

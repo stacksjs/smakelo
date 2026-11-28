@@ -1,7 +1,7 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
 import { distanceInMeters } from '../Business/geo'
-import { currentFailedStop, dispatchableOrders } from './issues'
+import { currentFailedStop, currentRetry, dispatchableOrders, retryRoundExhausted } from './issues'
 
 const OFFER_DURATION_SECONDS = 60
 
@@ -295,16 +295,13 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
   }, sqliteWriteOptions())
 }
 
-export type DispatchProgress = 'failed' | 'assigned' | 'offered' | 'waiting' | 'uncovered'
+export type DispatchProgress = 'failed' | 'exhausted' | 'assigned' | 'offered' | 'waiting' | 'uncovered'
 
 export async function dispatchProgressFor(businessId: number): Promise<Array<{ id: number, progress: DispatchProgress }>> {
   return await db.unsafe(`
     SELECT orders.id,
       CASE
-        WHEN EXISTS (
-          SELECT 1 FROM delivery_stops AS failed
-          WHERE failed.order_id = orders.id AND ${currentFailedStop} AND retry.id IS NULL
-        ) THEN 'failed'
+        WHEN failed.id IS NOT NULL AND retry.id IS NULL THEN 'failed'
         WHEN EXISTS (
           SELECT 1 FROM delivery_stops AS open
           WHERE open.order_id = orders.id AND open.status IN ('pending', 'en_route', 'arrived')
@@ -319,6 +316,7 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
             AND delivery_offers.expires_at > ? AND couriers.status = 'active'
             AND couriers.user_id IS NOT NULL AND markets.is_active = 1
         ) THEN 'offered'
+        WHEN retry.id IS NOT NULL AND ${retryRoundExhausted} THEN 'exhausted'
         WHEN EXISTS (
           SELECT 1 FROM courier_markets
           JOIN couriers ON couriers.id = courier_markets.courier_id
@@ -334,9 +332,8 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
     FROM orders
     JOIN businesses ON businesses.id = orders.business_id
     LEFT JOIN markets ON markets.id = businesses.market_id
-    LEFT JOIN delivery_retries AS retry ON retry.delivery_route_id IS NULL AND retry.delivery_stop_id = (
-      SELECT failed.id FROM delivery_stops AS failed WHERE failed.order_id = orders.id AND ${currentFailedStop}
-    )
+    LEFT JOIN delivery_stops AS failed ON failed.order_id = orders.id AND ${currentFailedStop}
+    LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
     WHERE businesses.id = ? AND businesses.self_delivery = 0
       AND orders.order_type = 'DELIVERY' AND orders.status IN ('SHIPPED', 'OUT_FOR_DELIVERY')
   `, [unixSeconds(), businessId]).execute() as Array<{ id: number, progress: DispatchProgress }>

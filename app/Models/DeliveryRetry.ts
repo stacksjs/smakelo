@@ -15,10 +15,16 @@ export default defineModel({
   ],
 
   indexes: [
-    { name: 'delivery_retries_failed_stop_unique', columns: ['delivery_stop_id'], unique: true },
+    { name: 'delivery_retries_stop_round_unique', columns: ['delivery_stop_id', 'round'], unique: true },
   ],
 
   attributes: {
+    round: {
+      required: true,
+      default: 1,
+      validation: { rule: schema.number().min(1) },
+    },
+
     confirmation: {
       required: true,
       validation: { rule: schema.enum(['pickup_ready', 'replacement_ready']) },

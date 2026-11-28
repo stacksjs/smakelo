@@ -20,13 +20,40 @@ export const orderHasNoOpenStops = `
   )
 `
 
+export const currentRetry = `
+  retry.delivery_route_id IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM delivery_retries AS later
+    WHERE later.delivery_stop_id = retry.delivery_stop_id AND later.round > retry.round
+  )
+`
+
+// An untried linked courier can still come on shift. A round only runs out
+// after all current candidates have had an offer and the queue has closed it.
+export const retryRoundExhausted = `
+  markets.is_active = 1
+  AND NOT EXISTS (
+    SELECT 1 FROM delivery_offers
+    WHERE order_id = orders.id AND status = 'pending'
+  )
+  AND EXISTS (
+    SELECT 1 FROM courier_markets
+    JOIN couriers ON couriers.id = courier_markets.courier_id AND couriers.user_id IS NOT NULL
+    LEFT JOIN delivery_offers AS offered ON offered.delivery_retry_id = retry.id
+      AND offered.courier_id = couriers.id AND offered.status IN ('declined', 'expired', 'withdrawn')
+    WHERE courier_markets.market_id = businesses.market_id
+    GROUP BY courier_markets.market_id
+    HAVING COUNT(*) = COUNT(offered.id)
+  )
+`
+
 export const dispatchableOrders = `
   SELECT orders.id AS order_id, retry.id AS retry_id, businesses.market_id, businesses.latitude, businesses.longitude
   FROM orders
   JOIN businesses ON businesses.id = orders.business_id
   JOIN markets ON markets.id = businesses.market_id AND markets.is_active = 1
   LEFT JOIN delivery_stops AS failed ON failed.order_id = orders.id AND ${currentFailedStop}
-  LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND retry.delivery_route_id IS NULL
+  LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
   WHERE orders.order_type = 'DELIVERY' AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0
     AND (
       NOT EXISTS (SELECT 1 FROM delivery_stops WHERE order_id = orders.id)
@@ -45,6 +72,8 @@ export type DeliveryIssue = {
   reportedAt: string | null
   retrying: boolean
   canRetry: boolean
+  canReopen: boolean
+  retryId: number | null
 }
 
 export async function openDeliveryIssues(): Promise<DeliveryIssue[]> {
@@ -52,16 +81,24 @@ export async function openDeliveryIssues(): Promise<DeliveryIssue[]> {
     SELECT failed.id AS stopId, orders.id AS orderId, businesses.name AS businessName,
       markets.name AS marketName, delivery.courier AS courierName, failed.type,
       failed.notes AS reason, delivery.completed_at AS reportedAt, retry.id IS NOT NULL AS retrying,
-      (retry.id IS NULL AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0 AND ${orderHasNoOpenStops}) AS canRetry
+      (retry.id IS NULL AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0 AND ${orderHasNoOpenStops}) AS canRetry,
+      (retry.id IS NOT NULL AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0
+        AND ${orderHasNoOpenStops} AND ${retryRoundExhausted}) AS canReopen,
+      retry.id AS retryId
     FROM delivery_stops AS failed
     JOIN orders ON orders.id = failed.order_id
     JOIN businesses ON businesses.id = orders.business_id
     LEFT JOIN markets ON markets.id = businesses.market_id
     JOIN delivery_routes AS delivery ON delivery.id = failed.delivery_route_id
-    LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND retry.delivery_route_id IS NULL
+    LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
     WHERE ${currentFailedStop}
       AND orders.order_type = 'DELIVERY' AND orders.status IN ('SHIPPED', 'OUT_FOR_DELIVERY')
     ORDER BY delivery.completed_at DESC, failed.id DESC
-  `).execute() as Array<Omit<DeliveryIssue, 'retrying' | 'canRetry'> & { retrying: number, canRetry: number }>
-  return rows.map(row => ({ ...row, retrying: Boolean(row.retrying), canRetry: Boolean(row.canRetry) }))
+  `).execute() as Array<Omit<DeliveryIssue, 'retrying' | 'canRetry' | 'canReopen'> & { retrying: number, canRetry: number, canReopen: number }>
+  return rows.map(row => ({
+    ...row,
+    retrying: Boolean(row.retrying),
+    canRetry: Boolean(row.canRetry),
+    canReopen: Boolean(row.canReopen),
+  }))
 }

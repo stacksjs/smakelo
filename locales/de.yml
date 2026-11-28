@@ -243,6 +243,7 @@ status:
   shipped: Übergeben
 
 tracking:
+  delivery_retry_exhausted: "Wir haben noch keinen Kurier für den nächsten Zustellversuch gefunden."
   delivery_retrying: "Wir organisieren einen neuen Zustellversuch."
   pickup_failed: Der Kurier konnte deine Bestellung nicht abholen.
   dropoff_failed: Der Kurier konnte deine Bestellung nicht zustellen.
@@ -430,6 +431,7 @@ claims:
   lede: Die Einträge stammen aus offenen Daten, deshalb schreiben die meisten, weil sie herauswollen. Das ist ein vernünftiger Wunsch, und er steht hier an erster Stelle.
 
 kitchen:
+  courier_retry_exhausted: "Kein Kurier hat das erneute Angebot angenommen"
   courier_failed: Lieferproblem gemeldet
   courier_waiting: Wartet auf einen Kurier vor Ort
   courier_offered: Angebot an einen Kurier vor Ort gesendet
@@ -485,6 +487,10 @@ admin:
   listings_lede: Einen Eintrag auszublenden nimmt ihn von der Entdecken-Seite, aus der Suche, von der Karte und von seiner eigenen Seite, und man kann dort nicht mehr bestellen. Die Zeile bleibt, damit er zurückkommen kann, falls sich herausstellt, dass die Anfrage von jemandem kam, der den Betrieb gar nicht führt.
 
 marketplace:
+  reopen_dispatch: "Kuriersuche neu starten"
+  reopen_pickup_confirm: "Bestätige, dass die Bestellung noch in der Küche bereitsteht. Kuriere können ein neues Angebot erhalten."
+  reopen_replacement_confirm: "Bestätige, dass der frische Ersatz noch in der Küche bereitsteht. Kuriere können ein neues Angebot erhalten."
+  delivery_retry_exhausted: "Alle verfügbaren Kurierkonten haben bereits ein Angebot erhalten."
   retry_pickup: "Abholung erneut versuchen"
   retry_pickup_confirm: "Bestätige, dass die Küche die Bestellung zur erneuten Abholung bereitgestellt hat."
   dispatch_replacement: "Ersatzlieferung starten"

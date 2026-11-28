@@ -1029,7 +1029,11 @@ route.post('/admin/delivery-issues/{stop}/retry', async (request: any) => {
     return response.json({ message: t('marketplace.delivery_retry_unavailable') }, 404)
 
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
-  const result = await retryDelivery(stopId, viewer.id, body?.confirmation)
+  const priorRetryId = body?.priorRetryId
+  if (priorRetryId !== undefined && (typeof priorRetryId !== 'number' || !Number.isSafeInteger(priorRetryId) || priorRetryId < 1))
+    return response.json({ message: t('marketplace.delivery_retry_unavailable') }, 422)
+
+  const result = await retryDelivery(stopId, viewer.id, body?.confirmation, priorRetryId)
   if (!result.ok) {
     return result.reason === 'confirmation'
       ? response.json({ message: t('marketplace.delivery_retry_confirmation') }, 422)

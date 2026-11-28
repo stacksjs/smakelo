@@ -17813,13 +17813,23 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "round",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": 1
           }
         ],
         "indexes": [
           {
-            "name": "delivery_retries_failed_stop_unique",
+            "name": "delivery_retries_stop_round_unique",
             "columns": [
-              "delivery_stop_id"
+              "delivery_stop_id",
+              "round"
             ],
             "type": "unique"
           }
@@ -17827,7 +17837,7 @@
       }
     ]
   },
-  "hash": "95957427d1fec0f85c36e64173fe5ab2dc8f39ce4dbcc73e5664f9d54d793e3c",
+  "hash": "b6952ea1edb46d8974405047d8d0a271b217062120a7fdbb0dc598e753b881fb",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-28T20:20:23.877Z"
+  "updatedAt": "2026-11-28T20:45:47.927Z"
 }

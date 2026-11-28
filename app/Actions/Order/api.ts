@@ -2,6 +2,7 @@ import type { PlaceOrderInput } from './place'
 import { db } from '@stacksjs/database'
 import { placeOrder, previewOrder } from './place'
 import { visualFor } from '../Business/identity'
+import { currentRetry, retryRoundExhausted } from '../Delivery/issues'
 import { customerIdsForBuyer } from '../Visitor/identity'
 
 /**
@@ -117,10 +118,14 @@ export async function trackOrder(token: string) {
   const stops = await db.unsafe(`
     SELECT stop.delivery_route_id, stop.type, stop.status, stop.eta_at, stop.arrived_at,
       delivery.status AS route_status, courier.name AS courier_name, courier.latitude,
-      courier.longitude, courier.heading, courier.last_ping_at, retry.id AS retry_id
+      courier.longitude, courier.heading, courier.last_ping_at, retry.id AS retry_id,
+      (retry.id IS NOT NULL AND ${retryRoundExhausted}) AS retry_exhausted
     FROM delivery_stops AS stop
+    JOIN orders ON orders.id = stop.order_id
+    LEFT JOIN businesses ON businesses.id = orders.business_id
+    LEFT JOIN markets ON markets.id = businesses.market_id
     LEFT JOIN delivery_routes AS delivery ON delivery.id = stop.delivery_route_id
-    LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = stop.id AND retry.delivery_route_id IS NULL
+    LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = stop.id AND ${currentRetry}
     LEFT JOIN couriers AS courier ON courier.id = delivery.courier_id
       AND delivery.status IN ('planned', 'active')
       AND stop.status IN ('pending', 'en_route', 'arrived')
@@ -139,6 +144,7 @@ export async function trackOrder(token: string) {
     heading: number | null
     last_ping_at: unknown
     retry_id: number | null
+    retry_exhausted: number | null
   }>
 
   const latestStops = stops.filter(stop => stop.delivery_route_id === stops[0]?.delivery_route_id)
@@ -155,7 +161,9 @@ export async function trackOrder(token: string) {
       ? `/places/${encodeURIComponent(String(business?.slug))}#reviews`
       : null,
     orderType: String(order.order_type),
-    deliveryIssue: failedStop?.retry_id ? 'retrying' : failedStop?.type ?? null,
+    deliveryIssue: failedStop?.retry_id
+      ? failedStop.retry_exhausted ? 'exhausted' : 'retrying'
+      : failedStop?.type ?? null,
     totalCents: Number(order.total_amount ?? 0),
     currency: String(order.currency ?? 'usd'),
     placedAt: order.created_at ?? null,

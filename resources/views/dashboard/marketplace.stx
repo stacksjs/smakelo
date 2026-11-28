@@ -12,6 +12,9 @@ export const operationLabels = {
   failed: t('common.error'),
   pickupFailed: t('marketplace.pickup_failed'),
   retryPickup: t('marketplace.retry_pickup'),
+  reopenDispatch: t('marketplace.reopen_dispatch'),
+  reopenPickupConfirm: t('marketplace.reopen_pickup_confirm'),
+  reopenReplacementConfirm: t('marketplace.reopen_replacement_confirm'),
   retryPickupConfirm: t('marketplace.retry_pickup_confirm'),
   dispatchReplacement: t('marketplace.dispatch_replacement'),
   dispatchReplacementConfirm: t('marketplace.dispatch_replacement_confirm'),
@@ -160,8 +163,9 @@ defineClientPayload({ operationLabels })
           {{ issue.type === 'pickup' ? labels.pickupFailed : labels.dropoffFailed }} · {{ issue.courierName }}<span :if="issue.marketName"> · {{ issue.marketName }}</span>
         </p>
         <p :if="issue.reason" class="mt-2 break-words text-gray-900 text-sm dark:text-gray-200">{{ issue.reason }}</p>
-        <p :if="issue.retrying" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.delivery_retry_queued') }}</p>
-        <Button :if="issue.canRetry" variant="secondary" class="mt-3" @click="askRetry(issue)">{{ issue.type === 'pickup' ? labels.retryPickup : labels.dispatchReplacement }}</Button>
+        <p :if="issue.retrying && !issue.canReopen" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.delivery_retry_queued') }}</p>
+        <p :if="issue.canReopen" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.delivery_retry_exhausted') }}</p>
+        <Button :if="issue.canRetry || issue.canReopen" variant="secondary" class="mt-3" @click="askRetry(issue)">{{ retryLabel(issue) }}</Button>
       </article>
     </div>
   </section>
@@ -408,16 +412,27 @@ function ask(action, item) {
   task.set({ path, label, title: label + '?', description: listing ? item.name : item.businessName, danger: action === 'hide' || action === 'rejected' })
 }
 
+function retryLabel(issue) {
+  if (issue.canReopen)
+    return labels.reopenDispatch
+
+  return issue.type === 'pickup' ? labels.retryPickup : labels.dispatchReplacement
+}
+
 function askRetry(issue) {
   const pickup = issue.type === 'pickup'
-  const label = pickup ? labels.retryPickup : labels.dispatchReplacement
+  const label = retryLabel(issue)
+  const confirmation = pickup ? 'pickup_ready' : 'replacement_ready'
+  const description = issue.canReopen
+    ? pickup ? labels.reopenPickupConfirm : labels.reopenReplacementConfirm
+    : pickup ? labels.retryPickupConfirm : labels.dispatchReplacementConfirm
   mutationError.set('')
   task.set({
     path: `/api/admin/delivery-issues/${issue.stopId}/retry`,
-    body: { confirmation: pickup ? 'pickup_ready' : 'replacement_ready' },
+    body: issue.canReopen ? { confirmation, priorRetryId: issue.retryId } : { confirmation },
     title: label + '?',
     label,
-    description: pickup ? labels.retryPickupConfirm : labels.dispatchReplacementConfirm,
+    description,
   })
 }
 

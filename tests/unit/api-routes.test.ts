@@ -695,6 +695,66 @@ describe('what a signed-in stranger still may not do', () => {
     assertDatabaseHas('delivery_stops', { id: failedDropoff, status: 'failed', notes: 'Unable to reach customer' })
   })
 
+  test('operations can reopen only an exhausted offer round and preserve its history', async () => {
+    const { headers, courierPath, marketId, pickup, trackingPath } = await deliveryWithCourier()
+    const second = { authorization: `Bearer ${await signIn(['courier'])}` }
+    const { id: userId } = database.connection().query<{ id: number }, []>('SELECT id FROM users ORDER BY id DESC LIMIT 1').get()!
+    const [secondId] = database.seed('couriers', [factory.courier({ user_id: userId, name: 'Second Courier', status: 'offline' })])
+    database.seed('courier_markets', [{ courier_id: secondId, market_id: marketId }])
+
+    expect((await post(pickup + '/fail', { reason: 'Kitchen closed' }, headers)).status).toBe(200)
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const stopId = Number(pickup.split('/').at(-1))
+    const path = `/admin/delivery-issues/${stopId}/retry`
+    const confirmation = 'pickup_ready'
+    const original = await post(path, { confirmation }, admin)
+    expect(original.status).toBe(200)
+    const { retryId: priorRetryId } = original.body.data
+    const reopen = { confirmation, priorRetryId }
+    const { body: first } = await get(courierPath, headers)
+    expect((await post(path, reopen, admin)).status).toBe(409)
+    expect((await post(path, { ...reopen, priorRetryId: String(priorRetryId) }, admin)).status).toBe(422)
+    expect((await post(path, { ...reopen, priorRetryId: priorRetryId + 100 }, admin)).status).toBe(409)
+    expect((await post(`/delivery-offers/${first.data.offer.id}/respond`, { accept: false }, headers)).status).toBe(200)
+
+    // An untried courier who is off shift still has their chance in this round.
+    expect((await post(path, reopen, admin)).status).toBe(409)
+    expect((await get(trackingPath)).body.data.deliveryIssue).toBe('retrying')
+    expect((await post(`/courier/${secondId}/shift`, { online: true }, second)).status).toBe(200)
+    const { body: secondConsole } = await get(`/courier/${secondId}/console`, second)
+    const expiredOfferId = secondConsole.data.offer.id
+    database.connection().query('UPDATE delivery_offers SET expires_at = 0 WHERE id = ?').run(expiredOfferId)
+    expect((await post(path, reopen, admin)).status).toBe(409)
+
+    const { expireDeliveryOffer } = await import('../../app/Actions/Delivery/dispatch')
+    await expireDeliveryOffer(expiredOfferId)
+    expect((await get('/admin/delivery-issues', admin)).body.data).toMatchObject([{ retryId: priorRetryId, canReopen: true }])
+    expect((await get(trackingPath)).body.data).toMatchObject({ deliveryIssue: 'exhausted', courier: null })
+    const { boardFor } = await import('../../app/Actions/Merchant/board')
+    expect((await boardFor('a-shop'))?.active).toMatchObject([{ dispatchProgress: 'exhausted' }])
+    expect((await post(path, reopen, headers)).status).toBe(403)
+
+    const rounds = await Promise.all([post(path, reopen, admin), post(path, reopen, admin)])
+    expect(rounds.map(result => result.status)).toEqual([200, 200])
+    const { retryId } = rounds[0]!.body.data
+    expect(retryId).not.toBe(priorRetryId)
+    expect(rounds[1]!.body.data.retryId).toBe(retryId)
+    expect((await get('/admin/delivery-issues', admin)).body.data).toMatchObject([{ retryId, canReopen: false }])
+    expect((await get(trackingPath)).body.data.deliveryIssue).toBe('retrying')
+
+    const offer = database.connection().query<{ id: number, courier_id: number }, [number]>(
+      "SELECT id, courier_id FROM delivery_offers WHERE delivery_retry_id = ? AND status = 'pending'",
+    ).all(retryId)
+    expect(offer).toHaveLength(1)
+    expect((await post(`/delivery-offers/${offer[0]!.id}/respond`, { accept: true }, offer[0]!.courier_id === secondId ? second : headers)).status).toBe(200)
+    expect((await post(path, reopen, admin)).body.data.retryId).toBe(retryId)
+    expect((await get('/admin/delivery-issues', admin)).body.data).toEqual([])
+    assertDatabaseHas('delivery_retries', { id: priorRetryId, delivery_stop_id: stopId, round: 1, delivery_route_id: null })
+    assertDatabaseHas('delivery_retries', { id: retryId, delivery_stop_id: stopId, round: 2 })
+    assertDatabaseHas('delivery_offers', { id: first.data.offer.id, delivery_retry_id: priorRetryId, status: 'declined' })
+    assertDatabaseHas('delivery_offers', { id: expiredOfferId, delivery_retry_id: priorRetryId, status: 'expired' })
+  })
+
   test('operations can grant and remove market coverage for a linked courier', async () => {
     const [marketId] = database.seed('markets', [factory.market()])
     const [userId] = database.seed('users', [{ name: 'Courier', email: 'coverage@example.invalid', password: 'x' }])

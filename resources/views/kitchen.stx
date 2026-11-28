@@ -145,6 +145,7 @@ const canonicalPath = '/kitchen'
                     <span :if="order.dispatchProgress === 'offered'" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.courier_offered') }}</span>
                     <span :if="order.dispatchProgress === 'assigned'" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.courier_assigned') }}</span>
                     <span :if="order.dispatchProgress === 'failed'" class="font-medium text-[13px]" style="color: var(--accent)">{{ t('kitchen.courier_failed') }}</span>
+                    <span :if="order.dispatchProgress === 'exhausted'" class="font-medium text-[13px]" style="color: var(--accent)" role="status">{{ t('kitchen.courier_retry_exhausted') }}</span>
                     <span :if="order.dispatchProgress === 'uncovered'" class="font-medium text-[13px]" style="color: var(--accent)" role="status">{{ t('kitchen.courier_uncovered') }}</span>
 
                     <button :if="order.status === 'PENDING' || order.status === 'PROCESSING' || (order.orderType !== 'DELIVERY' && order.status === 'SHIPPED')" @click="advance(order.id, 'CANCELLED')" class="px-4 py-2 text-[13px] rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('common.cancel') }}</button>
