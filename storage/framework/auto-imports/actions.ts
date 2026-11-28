@@ -23,6 +23,8 @@ export const actions = {
   'Actions/Courier/console': '../../../app/Actions/Courier/console.ts',
   'Actions/Courier/pings': '../../../app/Actions/Courier/pings.ts',
   'Actions/Csa/membership': '../../../app/Actions/Csa/membership.ts',
+  'Actions/Customer/address-confirmation': '../../../app/Actions/Customer/address-confirmation.ts',
+  'Actions/Customer/address-registry': '../../../app/Actions/Customer/address-registry.ts',
   'Actions/Customer/addresses': '../../../app/Actions/Customer/addresses.ts',
   'Actions/Delivery/cancel': '../../../app/Actions/Delivery/cancel.ts',
   'Actions/Delivery/dispatch': '../../../app/Actions/Delivery/dispatch.ts',

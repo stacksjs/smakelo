@@ -89,6 +89,22 @@ function order(overrides: Record<string, unknown> = {}, lines?: Array<Record<str
   }
 }
 
+function confirmedDelivery(businessId: number, latitude = 34.0245, longitude = -118.4912) {
+  const visitorToken = 'deliverytestbrowser1234'
+  const market = database.connection().query<{ slug: string }, [number]>(`
+    SELECT markets.slug FROM markets JOIN businesses ON businesses.market_id = markets.id
+    WHERE businesses.id = ?
+  `).get(businessId)!
+  const [customerId] = database.seed('customers', [{
+    name: 'Buyer', email: `visitor-${visitorToken}@demo.smakelo.invalid`, avatar: '',
+  }])
+  const [deliveryAddressId] = database.seed('addresses', [{
+    customer_id: customerId, line: '10 Sample Avenue', city: 'Santa Monica', postal_code: '90401',
+    latitude, longitude, verified_market: market.slug,
+  }])
+  return { fulfilment: 'delivery', visitorToken, deliveryAddressId }
+}
+
 describe('who may be ordered from', () => {
   test('a business nobody has heard of', async () => {
     const result = await placeOrder(order({ businessSlug: 'nowhere' }))
@@ -275,51 +291,34 @@ describe('where the price comes from', () => {
 
 describe('delivery', () => {
   test('further than they will go is refused', async () => {
-    const { productId } = seedShop({
+    const { businessId, productId } = seedShop({
       offers_delivery: 1,
       delivery_radius_meters: 2000,
       latitude: 34.0195,
       longitude: -118.4912,
     })
 
-    const result = await placeOrder(order({
-      fulfilment: 'delivery',
-      deliveryAddress: 'Far away',
-      // ~11km north.
-      deliveryLatitude: 34.1195,
-      deliveryLongitude: -118.4912,
-    }, [{ productId, quantity: 1 }]))
+    const result = await placeOrder(order(confirmedDelivery(businessId, 34.1195), [{ productId, quantity: 1 }]))
 
     expect(result.ok).toBe(false)
-    expect((result as any).reason).toMatch(/does not deliver that far/)
+    expect((result as any).reason).toMatch(/does not deliver to this address/)
   })
 
   test('within range is accepted', async () => {
-    const { productId } = seedShop({ offers_delivery: 1, delivery_radius_meters: 8000 })
-
-    const result = await placeOrder(order({
-      fulfilment: 'delivery',
-      deliveryAddress: 'Nearby',
-      deliveryLatitude: 34.0245,
-      deliveryLongitude: -118.4912,
-    }, [{ productId, quantity: 1 }]))
+    const { businessId, productId } = seedShop({ offers_delivery: 1, delivery_radius_meters: 8000 })
+    const result = await placeOrder(order(confirmedDelivery(businessId), [{ productId, quantity: 1 }]))
 
     expect(result.ok).toBe(true)
   })
 
   test('under the minimum order is refused', async () => {
-    const { productId } = seedShop({
+    const { businessId, productId } = seedShop({
       offers_delivery: 1,
       delivery_radius_meters: 8000,
       minimum_order_cents: 2500,
     })
 
-    const result = await placeOrder(order({
-      fulfilment: 'delivery',
-      deliveryAddress: '10 Sample Avenue',
-      deliveryLatitude: 34.0245,
-      deliveryLongitude: -118.4912,
-    }, [{ productId, quantity: 1 }]))
+    const result = await placeOrder(order(confirmedDelivery(businessId), [{ productId, quantity: 1 }]))
 
     expect(result.ok).toBe(false)
     expect((result as any).reason).toMatch(/starts at \$25\.00/)
@@ -423,13 +422,10 @@ describe('the ledger', () => {
     // The invariant. Ledger rows once summed to less than the total, and the
     // difference had no owner - the exact shape of an accounting error nobody
     // notices until an audit.
-    const { productId } = seedShop({ offers_delivery: 1, delivery_radius_meters: 8000, market_id: seedMarket({ default_tax_rate: 9.5 }) })
+    const { businessId, productId } = seedShop({ offers_delivery: 1, delivery_radius_meters: 8000, market_id: seedMarket({ default_tax_rate: 9.5 }) })
 
     const result = await placeOrder(order({
-      fulfilment: 'delivery',
-      deliveryAddress: '10 Sample Avenue',
-      deliveryLatitude: 34.0245,
-      deliveryLongitude: -118.4912,
+      ...confirmedDelivery(businessId),
       tipCents: 300,
     }, [{ productId, quantity: 2 }])) as any
 
@@ -446,13 +442,10 @@ describe('the ledger', () => {
   })
 
   test('names who is owed what', async () => {
-    const { productId } = seedShop({ offers_delivery: 1, delivery_radius_meters: 8000 })
+    const { businessId, productId } = seedShop({ offers_delivery: 1, delivery_radius_meters: 8000 })
 
     const result = await placeOrder(order({
-      fulfilment: 'delivery',
-      deliveryAddress: '10 Sample Avenue',
-      deliveryLatitude: 34.0245,
-      deliveryLongitude: -118.4912,
+      ...confirmedDelivery(businessId),
       tipCents: 300,
     }, [{ productId, quantity: 1 }])) as any
 

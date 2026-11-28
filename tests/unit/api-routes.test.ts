@@ -1,4 +1,5 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
+import { config } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
 import { assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
@@ -216,12 +217,14 @@ describe('placing an order over HTTP', () => {
     expect(placed.body.message).toBe(quote.body.message)
   })
 
-  test('delivery needs an address at both checkout steps', async () => {
+  test('delivery needs a confirmed address at both checkout steps', async () => {
     const { productId } = shopWithADish({ offers_delivery: 1 })
     const order = {
       businessSlug: 'a-shop',
       fulfilment: 'delivery',
-      deliveryAddress: '   ',
+      deliveryAddress: '100 Unverified Street',
+      deliveryLatitude: 34.0195,
+      deliveryLongitude: -118.4912,
       lines: [{ productId, quantity: 1 }],
     }
 
@@ -229,7 +232,7 @@ describe('placing an order over HTTP', () => {
     const placed = await post('/orders', order)
 
     expect(quote.status).toBe(422)
-    expect(quote.body.message).toBe('Enter a delivery address with a street and number.')
+    expect(quote.body.code).toBe('address_unconfirmed')
     expect(placed.body.message).toBe(quote.body.message)
   })
 
@@ -1082,12 +1085,73 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/saved', buyer)).body.data).toEqual([])
   })
 
+  test('a registry point is buyer-bound and survives saving and signing in on another browser', async () => {
+    const { productId } = shopWithADish({
+      offers_delivery: 1, delivery_radius_meters: 8000, latitude: 34.0195, longitude: -118.4912,
+    })
+    database.connection().exec("UPDATE markets SET slug = 'los-angeles'")
+    const buyer = { authorization: `Bearer ${await signIn()}` }
+    const anotherBuyer = { authorization: `Bearer ${await signIn()}` }
+    const originalBrowser = { ...buyer, 'x-visitor': 'deliveryaddressbrowser1234' }
+    const freshBrowser = { ...buyer, 'x-visitor': 'freshaddressbrowser5678' }
+    const originalKey = config.app.key
+    config.app.key ??= 'test-key-for-delivery-address-confirmation'
+    const registry = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({
+      features: [{
+        attributes: {
+          FullName: '7th St', NumberSuffix: '1453', ZipCode: '90401', PostComm1: 'Santa Monica',
+        },
+        geometry: { x: -118.490813, y: 34.017782 },
+      }],
+    }))
+
+    try {
+      const confirmation = await post('/addresses/confirm', {
+        businessSlug: 'a-shop', line: '1453 7th Street', city: 'Santa Monica', postalCode: '90401',
+      }, originalBrowser)
+      expect(confirmation.status).toBe(200)
+      const { confirmationToken } = confirmation.body.data
+      const order = { businessSlug: 'a-shop', fulfilment: 'delivery', lines: [{ productId, quantity: 1 }] }
+      const point = { ...order, deliveryAddressToken: confirmationToken }
+      expect((await post('/orders/quote', point, anotherBuyer)).body.code).toBe('address_unconfirmed')
+      expect((await post('/orders/quote', {
+        ...point, deliveryAddressToken: `X${confirmationToken.slice(1)}`,
+      }, buyer)).body.code).toBe('address_unconfirmed')
+      const quote = await post('/orders/quote', point, buyer)
+      expect(quote.status).toBe(200)
+
+      const saved = await post('/addresses', { confirmationToken, label: 'Delivery test' }, originalBrowser)
+      expect(saved.status).toBe(201)
+      expect((await get('/addresses', freshBrowser)).body.data[0]).toMatchObject({
+        id: saved.body.data.id, verifiedMarket: 'los-angeles', latitude: 34.017782, longitude: -118.490813,
+      })
+      const deliveryAddressId = saved.body.data.id
+      expect((await post('/orders', { ...order, deliveryAddressId }, anotherBuyer)).body.code).toBe('address_unconfirmed')
+      const placed = await post('/orders', {
+        ...order, deliveryAddressId, deliveryAddress: 'Different Street', deliveryLatitude: 0, deliveryLongitude: 90,
+      }, freshBrowser)
+      expect(placed.status).toBe(201)
+      expect(placed.body.data.pricing).toEqual(quote.body.data)
+      assertDatabaseHas('orders', {
+        id: placed.body.data.orderId, delivery_address: '1453 7th St, Santa Monica, 90401',
+        delivery_latitude: 34.017782, delivery_longitude: -118.490813,
+      })
+      expect(registry).toHaveBeenCalledTimes(1)
+    }
+    finally {
+      registry.mockRestore()
+      config.app.key = originalKey
+    }
+  })
+
   test('delivery addresses follow the buyer and stay private after linking a browser', async () => {
     const guest = { 'x-visitor': 'guestaddressesbrowser1234' }
     const buyer = { authorization: `Bearer ${await signIn()}` }
     const other = { authorization: `Bearer ${await signIn()}` }
 
-    const first = await post('/addresses', { label: 'First', line: '100 Demo Street' }, guest)
+    const first = await post('/addresses', {
+      label: 'First', line: '100 Demo Street', latitude: 34.0195, longitude: -118.4912,
+    }, guest)
     expect(first.status).toBe(201)
     expect((await get('/addresses', guest)).body.data[0]).toMatchObject({ line: '100 Demo Street', isDefault: true, latitude: null, longitude: null })
     expect((await post('/account/link', {}, { ...guest, ...buyer })).body.data.linked).toBe(true)
@@ -1124,13 +1188,16 @@ describe('what a signed-in stranger still may not do', () => {
       user_id: body.data.user.id,
       avatar: '',
     }])
-    database.seed('addresses', [{ line: '100 Legacy Avenue', customer_id: legacyCustomer, is_default: 1 }])
+    database.seed('addresses', [{
+      line: '100 Legacy Avenue', customer_id: legacyCustomer, is_default: 1, latitude: 34.0195, longitude: -118.4912,
+    }])
 
     const guest = { 'x-visitor': token }
     expect((await get('/addresses', guest)).body.data).toEqual([])
     expect((await post('/addresses', { line: '200 Guest Avenue' }, guest)).status).toBe(201)
     expect((await get('/addresses', guest)).body.data[0]).toMatchObject({ line: '200 Guest Avenue' })
-    expect((await get('/addresses', buyer)).body.data[0]).toMatchObject({ line: '100 Legacy Avenue' })
+    expect((await get('/addresses', buyer)).body.data[0])
+      .toMatchObject({ line: '100 Legacy Avenue', verifiedMarket: null, latitude: null, longitude: null })
   })
 
   test('a farm membership stays accessible to the account after its guest credential is retired', async () => {

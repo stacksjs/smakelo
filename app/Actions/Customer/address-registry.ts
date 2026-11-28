@@ -1,0 +1,167 @@
+import { fetchWithBudget } from '@stacksjs/http'
+
+export interface DeliveryAddress {
+  line: string
+  city: string
+  postalCode: string
+  latitude: number
+  longitude: number
+}
+
+interface AddressInput {
+  line: string
+  city: string
+  postalCode: string
+}
+
+const countyAddressPoints = 'https://rpgis.isd.lacounty.gov/arcgis/rest/services/GISNET/GISNET_Public/MapServer/402/query'
+const nrwAddressPoints = 'https://ogc-api.nrw.de/gebref/v1/collections/gebref/items'
+
+const streetAbbreviations: Record<string, string> = {
+  avenue: 'ave',
+  boulevard: 'blvd',
+  circle: 'cir',
+  court: 'ct',
+  drive: 'dr',
+  highway: 'hwy',
+  lane: 'ln',
+  parkway: 'pkwy',
+  place: 'pl',
+  road: 'rd',
+  street: 'st',
+  terrace: 'ter',
+  way: 'way',
+  north: 'n',
+  east: 'e',
+  south: 's',
+  west: 'w',
+}
+
+export async function addressFromRegistry(market: string, address: AddressInput): Promise<DeliveryAddress | null> {
+  if (market === 'los-angeles')
+    return await losAngelesAddress(address)
+  if (market === 'nordrhein-westfalen')
+    return await nrwAddress(address)
+  return null
+}
+
+async function losAngelesAddress({ line, city, postalCode }: AddressInput): Promise<DeliveryAddress | null> {
+  const parts = /^(\d{1,8})([a-z]?)\s+(.+)$/i.exec(line)
+  if (!parts || !/^\d{5}$/.test(postalCode))
+    return null
+
+  const [, number = '', suffix = '', street = ''] = parts
+  const houseNumber = number + suffix.toUpperCase()
+  const addressStreet = normalizeUsStreet(street)
+  const query = new URLSearchParams({
+    where: `Number = '${number}' AND ZipCode = '${postalCode}' AND UnitName IS NULL`,
+    outFields: 'FullName,NumberSuffix,ZipCode,PostComm1,PostComm2,PostComm3,LegalComm',
+    resultRecordCount: '150',
+    outSR: '4326',
+    f: 'json',
+  })
+  const result = await registryResponse(countyAddressPoints, query) as {
+    error?: unknown
+    exceededTransferLimit?: boolean
+    features?: Array<{
+      attributes: Record<string, string | null>
+      geometry: { x: number, y: number }
+    }>
+  }
+  if (result.error || !Array.isArray(result.features) || result.exceededTransferLimit)
+    throw new Error('Los Angeles County address results are unavailable.')
+
+  const matches = result.features.flatMap(({ attributes, geometry }) => {
+    const { FullName, NumberSuffix, ZipCode, PostComm1, PostComm2, PostComm3, LegalComm } = attributes
+    const cityMatch = [PostComm1, PostComm2, PostComm3, LegalComm]
+      .find(candidate => candidate && comparison(candidate) === comparison(city))
+    if (!FullName || !cityMatch || NumberSuffix?.toUpperCase() !== houseNumber
+      || ZipCode !== postalCode || normalizeUsStreet(FullName) !== addressStreet)
+      return []
+
+    return [{
+      line: `${NumberSuffix} ${FullName}`,
+      city: cityMatch,
+      postalCode,
+      latitude: geometry.y,
+      longitude: geometry.x,
+    }]
+  })
+  return uniquePoint(matches)
+}
+
+async function nrwAddress({ line, city }: AddressInput): Promise<DeliveryAddress | null> {
+  const parts = /^(.+?)\s+(\d{1,8})\s*([a-z]?)$/i.exec(line)
+  if (!parts)
+    return null
+
+  const [, street = '', number = '', suffix = ''] = parts
+  const streetName = street.replace(/str\.$/i, 'straße')
+  const literal = (value: string) => `'${value.replace(/'/g, "''")}'`
+  const query = new URLSearchParams({
+    filter: [
+      `CASEI(gmd) = CASEI(${literal(city)})`,
+      `CASEI(str) = CASEI(${literal(streetName)})`,
+      `hnr = ${literal(number)}`,
+      `CASEI(adz) = CASEI(${literal(suffix)})`,
+      "qua = 'A'",
+    ].join(' AND '),
+    'filter-lang': 'cql2-text',
+    limit: '2',
+    f: 'json',
+  })
+  const result = await registryResponse(nrwAddressPoints, query) as {
+    numberMatched?: number
+    features?: Array<{
+      properties: { str: string, hnr: string, adz: string, gmd: string }
+      geometry: { type: string, coordinates: number[] }
+    }>
+  }
+  if (!Array.isArray(result.features))
+    throw new Error('Geobasis NRW address results are unavailable.')
+  const match = result.features[0]
+  if (result.numberMatched !== 1 || !match || result.features.length !== 1)
+    return null
+
+  const { properties, geometry } = match
+  const [longitude, latitude] = geometry.coordinates
+  if (geometry.type !== 'Point' || typeof latitude !== 'number' || typeof longitude !== 'number')
+    return null
+
+  return uniquePoint([{
+    line: `${properties.str} ${properties.hnr}${properties.adz}`,
+    city: properties.gmd,
+    postalCode: '',
+    latitude,
+    longitude,
+  }])
+}
+
+async function registryResponse(endpoint: string, query: URLSearchParams): Promise<unknown> {
+  const result = await fetchWithBudget(`${endpoint}?${query}`, { timeoutMs: 6000 })
+  if (!result.ok)
+    throw new Error('Delivery address registry request failed.')
+  return await result.json()
+}
+
+function comparison(value: string): string {
+  return value.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+function normalizeUsStreet(value: string): string {
+  return comparison(value).replace(/\./g, '').split(' ')
+    .map(word => Object.hasOwn(streetAbbreviations, word) ? streetAbbreviations[word] : word).join(' ')
+}
+
+function uniquePoint(matches: DeliveryAddress[]): DeliveryAddress | null {
+  const [first] = matches
+  if (!first || !validAddressPoint(first))
+    return null
+  return matches.every(match => match.latitude === first.latitude && match.longitude === first.longitude) ? first : null
+}
+
+export function validAddressPoint(position: { latitude: unknown, longitude: unknown }): position is { latitude: number, longitude: number } {
+  const { latitude, longitude } = position
+  return typeof latitude === 'number' && typeof longitude === 'number'
+    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && (latitude !== 0 || longitude !== 0)
+}

@@ -4,9 +4,7 @@ import { schema } from '@stacksjs/validation'
 /**
  * Somewhere to deliver to.
  *
- * Kept because typing an address into a phone is the worst part of ordering
- * food, and because the delivery fee depends on where the box is going: an
- * order with no address is priced at a flat rate that is wrong for everybody.
+ * A confirmed address carries the point used to quote and dispatch delivery.
  *
  * The label is what the customer calls it, not what the postal service does.
  * People order to "home", "the office" and "mum's", and asking them to
@@ -66,8 +64,8 @@ export default defineModel({
     },
 
     /**
-     * Coordinates when supplied with an address, available for a delivery
-     * quote without a lookup during checkout.
+     * Coordinates from the market's address registry. Older address rows
+     * have no verified market and must be confirmed before use.
      */
     latitude: {
       order: 5,
@@ -99,6 +97,13 @@ export default defineModel({
       default: false,
       validation: { rule: schema.boolean() },
       factory: () => false,
+    },
+
+    verifiedMarket: {
+      order: 9,
+      fillable: false,
+      validation: { rule: schema.string().max(100) },
+      factory: () => '',
     },
   },
 } as const)

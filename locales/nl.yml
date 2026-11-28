@@ -757,8 +757,20 @@ checkout:
   order: Bestelling
   deliver_to: Bezorgen aan
   street_number: Straat en huisnummer
+  address_city: Plaats
+  address_postal_code: Postcode
+  address_check: Adres bevestigen
+  address_checking: Adres wordt gecontroleerd…
+  address_confirmed: Adres bevestigd
+  address_fee_hint: Bevestig je adres om de bezorgkosten te zien.
+  address_lookup_unavailable: De adrescontrole is niet beschikbaar. Probeer het opnieuw.
+  address_incomplete: Vul de straat, het huisnummer en de plaats in.
+  address_postal_required: Vul een postcode van vijf cijfers in.
+  address_no_match: We konden geen exacte overeenkomst vinden. Controleer de straat, het huisnummer en de plaats.
+  address_unconfirmed: Bevestig je bezorgadres voordat je bestelt.
+  address_outside_delivery: "{business} bezorgt niet op dit adres."
   label_it: Geef het een naam (thuis, werk)
-  save_it: Opslaan
+  save_it: Adres opslaan
   your_order: Je bestelling
   nothing_yet: Nog niets.
   remove: Verwijderen

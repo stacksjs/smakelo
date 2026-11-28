@@ -15617,6 +15617,15 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "verified_market",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 100
           }
         ],
         "indexes": [
@@ -17980,7 +17989,7 @@
       }
     ]
   },
-  "hash": "abfdc0b02100d4046e771ebff2493eb3d507fd46c6ec263c0825ebe6544576e6",
+  "hash": "fb6c362e7f43ef43a9a6ab846e316a8243ac62e891555e52f717cbbf7d8c890f",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-28T22:10:25.776Z"
+  "updatedAt": "2026-11-28T22:36:26.840Z"
 }

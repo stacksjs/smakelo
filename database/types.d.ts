@@ -34,6 +34,7 @@ declare module '@stacksjs/database' {
       longitude: number
       notes: string
       is_default: number
+      verified_market: string
       customer_id: number
     }
     analytics_events: {

@@ -62,6 +62,7 @@ export interface Menu {
     slug: string
     name: string
     currency: string
+    market: string
     prepTimeMinutes: number
     minimumOrderCents: number
     offersDelivery: boolean
@@ -99,8 +100,8 @@ export async function menuFor(slug: string): Promise<Menu | null> {
 
   const market = await db.selectFrom('markets')
     .where('id', '=', Number(business.market_id))
-    .select(['currency'])
-    .executeTakeFirst() as { currency?: string } | undefined
+    .select(['currency', 'slug'])
+    .executeTakeFirst()
 
   const businessId = Number(business.id)
 
@@ -202,6 +203,7 @@ export async function menuFor(slug: string): Promise<Menu | null> {
       slug: String(business.slug),
       name: String(business.name),
       currency: String(market?.currency ?? 'usd'),
+      market: String(market?.slug ?? ''),
       prepTimeMinutes: Number(business.prep_time_minutes ?? 0),
       minimumOrderCents: Number(business.minimum_order_cents ?? 0),
       offersDelivery: Number(business.offers_delivery) === 1,

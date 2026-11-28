@@ -1,13 +1,9 @@
+import type { DeliveryAddress } from './address-registry'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { t } from '../Locale/translate'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
-
-/**
- * Where somebody's food goes.
- *
- * Saved because typing an address into a phone is the worst part of ordering
- * food, and because the delivery fee depends on where the box is going: an
- * order with no address is priced at a flat rate that is wrong for everybody.
- */
+import { readConfirmedAddress } from './address-confirmation'
+import { validAddressPoint } from './address-registry'
 
 export interface AddressRow {
   id: number
@@ -17,6 +13,7 @@ export interface AddressRow {
   postalCode: string
   latitude: number | null
   longitude: number | null
+  verifiedMarket: string | null
   notes: string
   isDefault: boolean
 }
@@ -45,15 +42,18 @@ export interface SaveAddressInput {
   line: string
   city?: string
   postalCode?: string
-  latitude?: number
-  longitude?: number
+  confirmationToken?: unknown
   notes?: string
 }
 
 export async function saveAddress(input: SaveAddressInput): Promise<{ ok: boolean, address?: AddressRow, reason?: string }> {
-  const line = String(input.line ?? '').trim()
+  const confirmed = readConfirmedAddress(input.confirmationToken, input)
+  if (input.confirmationToken && !confirmed)
+    return { ok: false, reason: t('checkout.address_unconfirmed') }
 
-  if (line.length < 5)
+  const line = confirmed?.line ?? String(input.line ?? '').trim()
+
+  if (!confirmed && line.length < 5)
     return { ok: false, reason: 'That is not enough of an address to find.' }
 
   return await db.transaction(async () => {
@@ -77,16 +77,16 @@ export async function saveAddress(input: SaveAddressInput): Promise<{ ok: boolea
         .execute()
     }
 
-    const position = coordinates(input)
     const created = await db.insertInto('addresses').values({
       uuid: crypto.randomUUID(),
       customer_id: customerId,
       label: String(input.label ?? 'Home').trim().slice(0, 40) || 'Home',
       line: line.slice(0, 255),
-      city: String(input.city ?? '').slice(0, 120),
-      postal_code: String(input.postalCode ?? '').slice(0, 20),
-      latitude: position.latitude,
-      longitude: position.longitude,
+      city: confirmed?.city ?? String(input.city ?? '').slice(0, 120),
+      postal_code: confirmed?.postalCode ?? String(input.postalCode ?? '').slice(0, 20),
+      latitude: confirmed?.latitude ?? null,
+      longitude: confirmed?.longitude ?? null,
+      verified_market: confirmed?.market ?? null,
       notes: String(input.notes ?? '').slice(0, 300),
       is_default: existing ? 0 : 1,
     } as never).returningAll().executeTakeFirst()
@@ -96,6 +96,23 @@ export async function saveAddress(input: SaveAddressInput): Promise<{ ok: boolea
 
     return { ok: true, address: shape(created) }
   }, sqliteWriteOptions())
+}
+
+export async function confirmedSavedAddress(
+  id: number, market: string, visitorToken: unknown, userId?: number | null,
+): Promise<DeliveryAddress | null> {
+  const customerIds = await customerIdsForBuyer(visitorToken, userId)
+  if (customerIds.length === 0)
+    return null
+  const row = await db.selectFrom('addresses').where('id', '=', id)
+    .where('customer_id', 'in', customerIds).where('verified_market', '=', market)
+    .selectAll().executeTakeFirst()
+  if (!row)
+    return null
+  const address = shape(row)
+  if (address.latitude === null || address.longitude === null)
+    return null
+  return { ...address, latitude: address.latitude, longitude: address.longitude }
 }
 
 export async function removeAddress(id: number, visitorToken: unknown, userId?: number | null): Promise<boolean> {
@@ -134,31 +151,20 @@ export async function removeAddress(id: number, visitorToken: unknown, userId?: 
   }, sqliteWriteOptions())
 }
 
-/** A typed address has no map position until one has been supplied. */
-function coordinates(input: SaveAddressInput): { latitude: number | null, longitude: number | null } {
-  const latitude = Number(input.latitude)
-  const longitude = Number(input.longitude)
-
-  const placed = Number.isFinite(latitude)
-    && Number.isFinite(longitude)
-    && Math.abs(latitude) <= 90
-    && Math.abs(longitude) <= 180
-    && !(latitude === 0 && longitude === 0)
-
-  return placed
-    ? { latitude, longitude }
-    : { latitude: null, longitude: null }
-}
-
 function shape(row: Record<string, unknown>): AddressRow {
+  const position = { latitude: row.latitude, longitude: row.longitude }
+  const verifiedMarket = typeof row.verified_market === 'string' && validAddressPoint(position)
+    ? row.verified_market || null
+    : null
   return {
     id: Number(row.id),
     label: String(row.label ?? 'Home'),
     line: String(row.line ?? ''),
     city: String(row.city ?? ''),
     postalCode: String(row.postal_code ?? ''),
-    latitude: row.latitude == null ? null : Number(row.latitude),
-    longitude: row.longitude == null ? null : Number(row.longitude),
+    latitude: verifiedMarket ? Number(row.latitude) : null,
+    longitude: verifiedMarket ? Number(row.longitude) : null,
+    verifiedMarket,
     notes: String(row.notes ?? ''),
     isDefault: Number(row.is_default) === 1,
   }

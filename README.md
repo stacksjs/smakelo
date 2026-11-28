@@ -65,7 +65,10 @@ without those keys.
 
 Business listings come from Foursquare's Open Source Places dataset (Apache
 2.0), cross-checked against OpenStreetMap. Map tiles are served by
-OpenStreetMap. Everything else is invented.
+OpenStreetMap. Checkout confirms delivery points against the [Los Angeles
+County Countywide Address Management System](https://cams-lacounty.hub.arcgis.com/)
+and [Geobasis NRW Gebäudereferenzen](https://ogc-api.nrw.de/gebref/v1/).
+Partner menus, reviews, orders, and couriers are invented.
 
 ## License
 

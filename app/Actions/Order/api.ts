@@ -41,10 +41,7 @@ function readInput(body: any): PlaceOrderInput | { reason: string } {
   if (lines.some(line => !Number.isFinite(line.productId)))
     return { reason: 'One of those items is not a real item.' }
 
-  const latitude = body?.deliveryLatitude == null ? NaN : Number(body.deliveryLatitude)
-  const longitude = body?.deliveryLongitude == null ? NaN : Number(body.deliveryLongitude)
-  const hasCoordinates = fulfilment === 'delivery'
-    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && (latitude !== 0 || longitude !== 0)
+  const addressId = Number(body?.deliveryAddressId)
 
   return {
     businessSlug,
@@ -52,9 +49,8 @@ function readInput(body: any): PlaceOrderInput | { reason: string } {
     lines,
     customerName: typeof body?.customerName === 'string' ? body.customerName.slice(0, 120) : '',
     customerEmail: typeof body?.customerEmail === 'string' ? body.customerEmail.slice(0, 160) : '',
-    deliveryAddress: typeof body?.deliveryAddress === 'string' ? body.deliveryAddress.slice(0, 255) : '',
-    deliveryLatitude: hasCoordinates ? latitude : undefined,
-    deliveryLongitude: hasCoordinates ? longitude : undefined,
+    deliveryAddressId: Number.isSafeInteger(addressId) && addressId > 0 ? addressId : undefined,
+    deliveryAddressToken: typeof body?.deliveryAddressToken === 'string' ? body.deliveryAddressToken : undefined,
     // Tips are clamped rather than trusted. A negative tip would take money out
     // of the courier's share.
     tipCents: Math.max(0, Math.min(50_000, Math.round(Number(body?.tipCents ?? 0)) || 0)),
@@ -82,13 +78,13 @@ export async function createOrder(body: any, userId: number | null = null) {
  *
  * Shares the menu, fulfilment and price validation used by placement.
  */
-export async function quoteOrder(body: any) {
+export async function quoteOrder(body: any, userId: number | null = null) {
   const input = readInput(body)
 
   if ('reason' in input)
     return { ok: false as const, reason: input.reason }
 
-  return await previewOrder(input)
+  return await previewOrder({ ...input, userId })
 }
 
 /**

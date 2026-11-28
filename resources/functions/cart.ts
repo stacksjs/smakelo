@@ -87,19 +87,16 @@ export function cartHandlers(page: CartSignals) {
   }
 
   let quoteVersion = 0
-  let quoteTimer: ReturnType<typeof setTimeout> | undefined
+  let addressVersion = 0
 
   function setCheckout(field: string, value: unknown): void {
-    patch(page.checkout, field, value)
-
-    if (field === 'addressLine') {
-      patch(page.checkout, 'address', null)
-      patch(page.checkout, 'quoting', true)
-      page.cartError.set('')
-      quoteVersion += 1
-      clearTimeout(quoteTimer)
-      quoteTimer = setTimeout(refreshQuote, 350)
+    if (field === 'addressLine' || field === 'addressCity' || field === 'addressPostalCode') {
+      addressVersion += 1
+      page.checkout.set({ ...page.checkout(), [field]: value, address: null, addressError: '', addressUnavailable: false, addressBusy: false })
+      void refreshQuote()
+      return
     }
+    patch(page.checkout, field, value)
   }
   const setConfig = (field: string, value: unknown) => patch(page.config, field, value)
 
@@ -177,12 +174,15 @@ export function cartHandlers(page: CartSignals) {
 
     const { data } = await response.json()
 
-    page.addresses.set(data)
+    const market = page.menu()?.business.market
+    const available = data.filter((address: any) => !address.verifiedMarket || address.verifiedMarket === market)
+    page.addresses.set(available)
 
     // Somebody with one address should never be asked to pick it.
-    const preferred = data.find((address: any) => address.isDefault) ?? data[0]
+    const preferred = available.find((address: any) => address.verifiedMarket === market)
+      ?? available.find((address: any) => address.isDefault) ?? available[0]
 
-    if (preferred && !page.checkout().addressLine.trim())
+    if (preferred && addressVersion === 0 && !page.checkout().addressLine.trim())
       chooseAddress(preferred)
   }
 
@@ -655,32 +655,61 @@ export function cartHandlers(page: CartSignals) {
   }
 
   function chooseAddress(address: any): void {
+    addressVersion += 1
     page.checkout.set({
       ...page.checkout(),
-      address,
+      address: address.verifiedMarket === page.menu()?.business.market && address.verifiedMarket ? address : null,
       addressLine: address.line,
-      addressLabel: address.label,
+      addressCity: address.city,
+      addressPostalCode: address.postalCode,
+      addressLabel: address.label ?? page.checkout().addressLabel,
+      addressError: '',
+      addressUnavailable: false,
+      addressBusy: false,
     })
 
     refreshQuote()
   }
 
-  async function saveAddress(): Promise<void> {
-    const response = await send('/api/addresses', {
-      label: page.checkout().addressLabel,
-      line: page.checkout().addressLine,
-    })
-
-    const payload = await response.json()
-
-    if (!response.ok) {
-      setCheckout('addressError', payload.message)
+  async function saveAddress(keep: boolean): Promise<void> {
+    const draft = page.checkout()
+    if (draft.addressBusy || (keep && !draft.address?.confirmationToken))
       return
-    }
 
-    setCheckout('addressError', '')
-    chooseAddress(payload.data)
-    loadAddresses()
+    const version = ++addressVersion
+    page.checkout.set({ ...draft, addressBusy: true, addressError: '', addressUnavailable: false })
+    try {
+      const response = keep ? await send('/api/addresses', {
+        confirmationToken: draft.address.confirmationToken,
+        label: draft.addressLabel,
+      }) : await send('/api/addresses/confirm', {
+        businessSlug: slug,
+        line: draft.addressLine,
+        city: draft.addressCity,
+        postalCode: draft.addressPostalCode,
+      })
+      const payload = await response.json()
+      if (version !== addressVersion)
+        return
+      if (!response.ok) {
+        if (payload.message)
+          patch(page.checkout, 'addressError', payload.message)
+        else
+          patch(page.checkout, 'addressUnavailable', true)
+        return
+      }
+      chooseAddress(payload.data)
+      if (keep)
+        void loadAddresses()
+    }
+    catch {
+      if (version === addressVersion)
+        patch(page.checkout, 'addressUnavailable', true)
+    }
+    finally {
+      if (version === addressVersion)
+        patch(page.checkout, 'addressBusy', false)
+    }
   }
 
   /**
@@ -697,9 +726,8 @@ export function cartHandlers(page: CartSignals) {
       return {}
 
     return {
-      deliveryAddress: checkout.addressLine || (checkout.address ? checkout.address.line : ''),
-      deliveryLatitude: checkout.address?.latitude ?? undefined,
-      deliveryLongitude: checkout.address?.longitude ?? undefined,
+      deliveryAddressId: checkout.address?.id,
+      deliveryAddressToken: checkout.address?.confirmationToken,
     }
   }
 
@@ -724,13 +752,24 @@ export function cartHandlers(page: CartSignals) {
     }
   }
 
+  function reportCheckoutError(payload: { code?: string, message?: string }, fallback = ''): void {
+    if (payload.code === 'address_unconfirmed' || payload.code === 'address_outside_delivery') {
+      page.checkout.set({
+        ...page.checkout(),
+        address: payload.code === 'address_unconfirmed' ? null : page.checkout().address,
+        addressError: payload.message || fallback,
+      })
+      return
+    }
+    page.cartError.set(payload.message || fallback)
+  }
+
   async function refreshQuote(): Promise<void> {
-    clearTimeout(quoteTimer)
     const version = ++quoteVersion
     page.cartError.set('')
 
     const draft = page.checkout()
-    if (page.cart().length === 0 || (draft.fulfilment === 'delivery' && draft.addressLine.trim().length < 5)) {
+    if (page.cart().length === 0 || (draft.fulfilment === 'delivery' && !draft.address)) {
       page.quote.set(null)
       patch(page.checkout, 'quoting', false)
       return
@@ -744,7 +783,8 @@ export function cartHandlers(page: CartSignals) {
 
       if (version === quoteVersion) {
         page.quote.set(response.ok ? payload.data : null)
-        page.cartError.set(response.ok ? '' : payload.message || '')
+        if (!response.ok)
+          reportCheckoutError(payload)
       }
     }
     catch {
@@ -771,7 +811,8 @@ export function cartHandlers(page: CartSignals) {
       const payload = await response.json()
 
       if (!response.ok) {
-        page.cartError.set(payload.message || say('checkout.could_not_place', 'That order could not be placed.'))
+        page.quote.set(null)
+        reportCheckoutError(payload, say('checkout.could_not_place', 'That order could not be placed.'))
         return
       }
 
@@ -946,14 +987,13 @@ export function cartHandlers(page: CartSignals) {
   }
 
   async function load(): Promise<void> {
-    if (!tableOrder)
-      loadAddresses()
-
     // Awaited, not fired alongside: `restoreCart` reads the restored lines
     // against the menu, and has nothing to read them against until it lands.
     await loadMenu()
 
     restoreCart()
+    if (!tableOrder)
+      void loadAddresses()
   }
 
   return {

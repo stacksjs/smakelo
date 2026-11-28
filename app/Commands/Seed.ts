@@ -4,6 +4,7 @@ import { nextPackingDay } from '../Actions/Csa/membership'
 import { dispatchOrder, offerReadyDeliveries } from '../Actions/Delivery/dispatch'
 import { advanceOrder } from '../Actions/Merchant/board'
 import { placeOrder } from '../Actions/Order/place'
+import { customerForBuyer } from '../Actions/Visitor/identity'
 import type { Role } from '../Permissions'
 import { createBqbRbacStore, createPermission, createRole, findPermission, findRole, givePermissionToRole, register, setRbacStore, syncRoles } from '@stacksjs/auth'
 import { GUARD, PERMISSION_DESCRIPTIONS, PERMISSIONS, permissions, ROLE_DESCRIPTIONS, ROLES } from '../Permissions'
@@ -892,13 +893,34 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number }> {
   if (existing)
     return { orders: 0, dispatched: 0 }
 
-  const customers = [
-    { name: 'Dana Whitlock', email: 'dana@example.test', address: '1453 4th St, Santa Monica, CA 90401', latitude: 34.0163, longitude: -118.4938 },
-    { name: 'Marcus Bell', email: 'marcus@example.test', address: '820 Pico Blvd, Santa Monica, CA 90405', latitude: 34.0119, longitude: -118.4835 },
-    { name: 'Yuki Tanaka', email: 'yuki@example.test', address: '2301 Wilshire Blvd, Santa Monica, CA 90403', latitude: 34.0288, longitude: -118.4791 },
-    { name: 'Aisha Rahman', email: 'aisha@example.test', address: '11640 San Vicente Blvd, Los Angeles, CA 90049', latitude: 34.0533, longitude: -118.4695 },
-    { name: 'Peter Lindqvist', email: 'peter@example.test', address: '601 Montana Ave, Santa Monica, CA 90403', latitude: 34.0294, longitude: -118.4990 },
+  // Individual CAMS address points, stored with the same precision as checkout.
+  // Keeping the fixtures here lets a clean deployment seed without a network call.
+  const demoBuyers = [
+    { name: 'Dana Whitlock', line: '1453 7th St', city: 'Santa Monica', postalCode: '90401', latitude: 34.01778203492206, longitude: -118.49081307978128 },
+    { name: 'Marcus Bell', line: '1453 10th St', city: 'Santa Monica', postalCode: '90401', latitude: 34.02014397570555, longitude: -118.48793410852272 },
+    { name: 'Yuki Tanaka', line: '2301 Wilshire Blvd', city: 'Santa Monica', postalCode: '90403', latitude: 34.03370322648248, longitude: -118.48081789174981 },
+    { name: 'Aisha Rahman', line: '11640 San Vicente Blvd', city: 'Los Angeles', postalCode: '90049', latitude: 34.0536945376053, longitude: -118.46308106813417 },
+    { name: 'Peter Lindqvist', line: '1453 6th St', city: 'Santa Monica', postalCode: '90401', latitude: 34.01707322667408, longitude: -118.49171080548594 },
   ]
+
+  const customers = []
+  for (const buyer of demoBuyers) {
+    const visitorToken = crypto.randomUUID().replace(/-/g, '')
+    const customerId = await customerForBuyer(visitorToken, null, buyer.name)
+    const address = await db.insertInto('addresses').values({
+      uuid: crypto.randomUUID(),
+      customer_id: customerId,
+      label: 'Home',
+      line: buyer.line,
+      city: buyer.city,
+      postal_code: buyer.postalCode,
+      latitude: buyer.latitude,
+      longitude: buyer.longitude,
+      verified_market: 'los-angeles',
+      is_default: 1,
+    } as never).returning('id').executeTakeFirstOrThrow()
+    customers.push({ name: buyer.name, visitorToken, addressId: Number(address.id) })
+  }
 
   const slugs = ['marisol-cocina', 'little-bird-ramen', 'the-salted-anchor', 'fog-and-filter', 'nonna-pia', 'golden-hour-diner', 'ember-coffee-roasters', 'saffron-and-sumac']
 
@@ -951,10 +973,8 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number }> {
       lines,
       fulfilment,
       customerName: customer.name,
-      customerEmail: customer.email,
-      deliveryAddress: fulfilment === 'delivery' ? customer.address : undefined,
-      deliveryLatitude: fulfilment === 'delivery' ? customer.latitude : undefined,
-      deliveryLongitude: fulfilment === 'delivery' ? customer.longitude : undefined,
+      visitorToken: customer.visitorToken,
+      deliveryAddressId: fulfilment === 'delivery' ? customer.addressId : undefined,
       tipCents: fulfilment === 'delivery' ? [0, 200, 300, 500][next(4)] : 0,
     })
 

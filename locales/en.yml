@@ -758,8 +758,20 @@ checkout:
   order: Order
   deliver_to: Deliver to
   street_number: Street and number
+  address_city: City
+  address_postal_code: ZIP code
+  address_check: Confirm address
+  address_checking: Checking address…
+  address_confirmed: Address confirmed
+  address_fee_hint: Confirm your address to see the delivery fee.
+  address_lookup_unavailable: Address check is unavailable. Please try again.
+  address_incomplete: Enter the street, house number and city.
+  address_postal_required: Enter a five-digit ZIP code.
+  address_no_match: We could not find an exact match. Check the street, number and city.
+  address_unconfirmed: Confirm your delivery address before placing the order.
+  address_outside_delivery: "{business} does not deliver to this address."
   label_it: Label it (home, work)
-  save_it: Save it
+  save_it: Save address
   your_order: Your order
   nothing_yet: Nothing yet.
   remove: Remove

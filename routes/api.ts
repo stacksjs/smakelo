@@ -26,6 +26,7 @@ import { t } from '../app/Actions/Locale/translate'
 import { runGuards } from '../app/Actions/Admin/guards'
 import { storefrontOrigin } from '../app/Actions/Request/context'
 import { claims, decideClaim, submitClaim } from '../app/Actions/Claim/claims'
+import { confirmDeliveryAddress } from '../app/Actions/Customer/address-confirmation'
 import { addressesFor, removeAddress, saveAddress } from '../app/Actions/Customer/addresses'
 import { confirmPayment, paymentNotice, preparePayment } from '../app/Actions/Payment/checkout'
 import { join, membershipsFor, plansFor, seasonFor, setMembershipState } from '../app/Actions/Csa/membership'
@@ -110,7 +111,7 @@ route.post('/orders', async (request: any) => {
   const result = await createOrder({ ...body, visitorToken: visitorOf(request) }, await signedInUserId(request))
 
   if (!result.ok)
-    return response.json({ message: result.reason }, 422)
+    return response.json({ message: result.reason, code: 'code' in result ? result.code : undefined }, 422)
 
   return response.json({
     data: {
@@ -132,10 +133,10 @@ route.post('/orders', async (request: any) => {
  */
 route.post('/orders/quote', async (request: any) => {
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
-  const quote = await quoteOrder(body)
+  const quote = await quoteOrder({ ...body, visitorToken: visitorOf(request) }, await signedInUserId(request))
 
   if (!quote.ok)
-    return response.json({ message: quote.reason }, 422)
+    return response.json({ message: quote.reason, code: 'code' in quote ? quote.code : undefined }, 422)
 
   return response.json({ data: quote.pricing })
 })
@@ -1207,6 +1208,23 @@ route.get('/addresses', async (request: any) => {
   return Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
+route.post('/addresses/confirm', async (request: any) => {
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await confirmDeliveryAddress({
+    visitorToken: visitorOf(request),
+    userId: await signedInUserId(request),
+    businessSlug: String(body?.businessSlug ?? '').slice(0, 120),
+    line: String(body?.line ?? ''),
+    city: String(body?.city ?? ''),
+    postalCode: String(body?.postalCode ?? ''),
+  })
+  const headers = { 'Cache-Control': 'private, no-store' }
+  if (!result.ok)
+    return Response.json({ message: result.reason }, { status: result.status, headers })
+
+  return Response.json({ data: { ...result.address, verifiedMarket: result.market, confirmationToken: result.token } }, { headers })
+}).middleware('throttle:20,1')
+
 route.post('/addresses', async (request: any) => {
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
 
@@ -1217,15 +1235,14 @@ route.post('/addresses', async (request: any) => {
     line: String(body?.line ?? ''),
     city: String(body?.city ?? ''),
     postalCode: String(body?.postalCode ?? ''),
-    latitude: body?.latitude == null ? undefined : Number(body.latitude),
-    longitude: body?.longitude == null ? undefined : Number(body.longitude),
+    confirmationToken: body?.confirmationToken,
     notes: String(body?.notes ?? ''),
   })
 
   if (!result.ok)
     return response.json({ message: result.reason }, 422)
 
-  return response.json({ data: result.address }, 201)
+  return Response.json({ data: result.address }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.post('/addresses/{id}/remove', async (request: any) => {
