@@ -349,6 +349,7 @@ partner:
   claim_note: "Wenn du einen der hier gelisteten Orte führst und das lieber nicht möchtest, ist das ein vernünftiger Wunsch. Der Eintrag stammt aus OpenStreetMap und Foursquare Open Source Places; öffne ihn, wähle \"Das ist mein Betrieb\" und sag Bescheid - er verschwindet noch am selben Tag."
 
 courier:
+  pickup_required: Schließe zuerst die Abholung ab.
   shift_start: Online gehen
   shift_end: Offline gehen
   navigate: Navigation
@@ -377,7 +378,7 @@ courier:
   estimate_only: Bis du das einschaltest, sieht die Kundschaft eine Schätzung statt eines Kuriers.
   reporting_pocket: Wird gesendet, auch mit dem Handy in der Tasche.
   reporting_screen: Wird gesendet, solange dieser Bildschirm offen ist. Die App macht in der Tasche weiter, ein Browser nicht.
-  deliveries: Lieferungen
+  deliveries: Abgeschlossene Lieferungen
   fees: Gebühren
   tips: Trinkgeld
   away: "{distance} entfernt"
@@ -517,6 +518,9 @@ shares:
   pause_until: Pausieren bis
 
 earnings:
+  pending_courier: Ausstehender Kurierverdienst
+  pending_delivery: Zustellung steht noch aus
+  unearned_delivery: Zustellung nicht abgeschlossen
   statement_currency: "Währung der Abrechnung"
   record_payout: "Auszahlung buchen"
   payout_confirm: "Buche eine Demo-Auszahlung über {amount} in {currency}."

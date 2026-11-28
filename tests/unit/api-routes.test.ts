@@ -507,6 +507,98 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(statementPath + '?currency=usd', headers)).body.data.outstandingCents).toBe(400)
   })
 
+  async function deliveryWithCourier() {
+    const { businessId, marketId } = seedShop({ offers_delivery: 1 })
+    const [orderId] = database.seed('orders', [{
+      uuid: crypto.randomUUID(), business_id: businessId, status: 'SHIPPED', total_amount: 2000,
+      order_type: 'DELIVERY', currency: 'eur', delivery_address: '12 Main Street',
+      delivery_latitude: 34.02, delivery_longitude: -118.49,
+    }])
+    const token = await signIn(['courier'])
+    const user = database.connection().query<{ id: number }, []>('SELECT id FROM users').get()!
+    const [courierId] = database.seed('couriers', [factory.courier({ user_id: user.id })])
+    database.seed('courier_markets', [{ courier_id: courierId, market_id: marketId }])
+    const earnings = [{ kind: 'delivery_fee', amount_cents: 350 }, { kind: 'tip', amount_cents: 100 }]
+    database.seed('ledger_entries', earnings.map(entry => ({
+      ...entry, uuid: crypto.randomUUID(), order_id: orderId, party_type: 'courier', party_id: 0, currency: 'eur',
+    })))
+    const { dispatchReadyDeliveries } = await import('../../app/Actions/Delivery/dispatch')
+    await dispatchReadyDeliveries()
+    const headers = { authorization: `Bearer ${token}` }
+    const courierPath = `/courier/${courierId}/console`
+    const statementPath = `/money/courier/${courierId}?currency=eur`
+    const { body } = await get(courierPath, headers)
+    expect((await post(`/delivery-offers/${body.data.offer.id}/respond`, { accept: true }, headers)).status).toBe(200)
+    const { body: accepted } = await get(courierPath, headers)
+    const pickup = `/courier/stops/${accepted.data.current.stopId}`
+    const dropoff = `/courier/stops/${accepted.data.remaining[0].stopId}`
+    return { headers, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff }
+  }
+
+  test('acceptance and pickup hold courier earnings until one completed drop-off', async () => {
+    const { headers, courierId, courierPath, statementPath, pickup, dropoff } = await deliveryWithCourier()
+    const { recordPayout } = await import('../../app/Actions/Money/statements')
+
+    expect((await get(courierPath, headers)).body.data.earnings.deliveries).toBe(0)
+    expect((await get(statementPath, headers)).body.data).toMatchObject({ outstandingCents: 0, pendingCents: 450 })
+    expect(await recordPayout('courier', courierId, 450, { currency: 'eur' })).toEqual({ ok: false, reason: 'limit' })
+
+    expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+    expect((await post(pickup + '/complete', {}, headers)).status).toBe(200)
+    expect((await get(statementPath, headers)).body.data).toMatchObject({ outstandingCents: 0, pendingCents: 450 })
+    expect((await post(dropoff + '/start', {}, headers)).status).toBe(200)
+
+    const [first, retry] = await Promise.all([
+      post(dropoff + '/complete', { notes: 'Handed over' }, headers),
+      post(dropoff + '/complete', { notes: 'Handed over' }, headers),
+    ])
+    expect(first.status).toBe(200)
+    expect(retry.status).toBe(200)
+    expect(retry.body.data.completed_at).toBe(first.body.data.completed_at)
+    expect((await get(courierPath, headers)).body.data.earnings).toMatchObject({
+      deliveries: 1,
+      amounts: expect.arrayContaining([{ currency: 'eur', feeCents: 350, tipCents: 100 }]),
+    })
+    expect((await get(statementPath, headers)).body.data).toMatchObject({ outstandingCents: 450, pendingCents: 0 })
+    expect(await recordPayout('courier', courierId, 450, { currency: 'eur' })).toEqual({ ok: true, paidCents: 450, currency: 'eur' })
+    expect((await get(statementPath, headers)).body.data).toMatchObject({ outstandingCents: 0, pendingCents: 0, paidOutCents: 450 })
+  })
+
+  test('a failed pickup closes its paired drop-off and never makes the earnings payable', async () => {
+    const { headers, orderId, courierPath, statementPath, pickup, dropoff } = await deliveryWithCourier()
+    expect((await post(pickup + '/fail', { reason: 'Closed kitchen' }, headers)).status).toBe(200)
+    expect((await post(dropoff + '/start', {}, headers)).status).toBe(403)
+    expect((await post(dropoff + '/complete', {}, headers)).status).toBe(403)
+    expect((await get(courierPath, headers)).body.data).toMatchObject({ current: null, earnings: { deliveries: 0 } })
+    expect((await get(statementPath, headers)).body.data).toMatchObject({
+      outstandingCents: 0, pendingCents: 0,
+      lines: [{ settlement: 'unearned' }, { settlement: 'unearned' }],
+    })
+    assertDatabaseHas('delivery_stops', { order_id: orderId, type: 'dropoff', status: 'skipped' })
+  })
+
+  test('a failed drop-off stays unearned and its failure can be retried', async () => {
+    const { headers, courierId, courierPath, statementPath, pickup, dropoff } = await deliveryWithCourier()
+    const { recordPayout } = await import('../../app/Actions/Money/statements')
+
+    expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+    expect((await post(pickup + '/complete', {}, headers)).status).toBe(200)
+    expect((await post(dropoff + '/start', {}, headers)).status).toBe(200)
+    const failure = await post(dropoff + '/fail', { reason: 'Recipient unavailable' }, headers)
+    const retry = await post(dropoff + '/fail', { reason: 'Recipient unavailable' }, headers)
+
+    expect(failure.status).toBe(200)
+    expect(retry.status).toBe(200)
+    expect(retry.body.data).toMatchObject({ status: 'failed', completed_at: failure.body.data.completed_at })
+    expect((await post(dropoff + '/complete', {}, headers)).status).toBe(403)
+    expect((await get(courierPath, headers)).body.data).toMatchObject({ current: null, earnings: { deliveries: 0 } })
+    expect((await get(statementPath, headers)).body.data).toMatchObject({
+      outstandingCents: 0, pendingCents: 0,
+      lines: [{ settlement: 'unearned' }, { settlement: 'unearned' }],
+    })
+    expect(await recordPayout('courier', courierId, 450, { currency: 'eur' })).toEqual({ ok: false, reason: 'limit' })
+  })
+
   test('operations can grant and remove market coverage for a linked courier', async () => {
     const [marketId] = database.seed('markets', [factory.market()])
     const [userId] = database.seed('users', [{ name: 'Courier', email: 'coverage@example.invalid', password: 'x' }])

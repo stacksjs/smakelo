@@ -105,6 +105,10 @@ const canonicalPath = '/earnings'
               </div>
             </dl>
 
+            <p :if="group.pendingCents > 0" class="mt-4 text-[14px]" style="color: var(--ink-soft)">
+              {{ t('earnings.pending_courier') }} · {{ amount(group.pendingCents, group.currency) }}
+            </p>
+
             <div class="mt-4 space-y-2">
               <a
                 :for="row in group.rows"
@@ -147,6 +151,10 @@ const canonicalPath = '/earnings'
             </div>
           </div>
 
+          <p :if="statement().pendingCents > 0" class="mt-4 text-[14px]" style="color: var(--ink-soft)">
+            {{ t('earnings.pending_courier') }} · {{ amount(statement().pendingCents, statement().currency) }}
+          </p>
+
           <section :if="earned().length > 0" class="mt-10">
             <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('earnings.where_from') }}</h2>
             <ul class="mt-4 space-y-2 text-[15px]">
@@ -177,6 +185,8 @@ const canonicalPath = '/earnings'
                 <span class="min-w-0">
                   <span class="block truncate">{{ line.description || label(line.kind) }}</span>
                   <span :if="line.orderId" class="block text-[12px]" style="color: var(--ink-soft)">{{ orderRef(line.orderId) }}</span>
+                  <span :if="line.settlement === 'pending'" class="block text-[12px]" style="color: var(--ink-soft)">{{ t('earnings.pending_delivery') }}</span>
+                  <span :if="line.settlement === 'unearned'" class="block text-[12px]" style="color: var(--ink-soft)">{{ t('earnings.unearned_delivery') }}</span>
                 </span>
                 <span class="tabular-nums shrink-0" :style="line.amountCents < 0 ? 'color: var(--ink-soft)' : ''">
                   {{ amount(line.amountCents, statement().currency) }}

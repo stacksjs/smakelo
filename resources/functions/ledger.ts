@@ -5,6 +5,7 @@ interface CurrencyBalances {
   owedCents: number
   platformCents: number
   taxCents: number
+  pendingCents: number
   rows: Balance[]
 }
 
@@ -12,8 +13,9 @@ export function balancesByCurrency(balances: Balance[]): CurrencyBalances[] {
   const groups = new Map<string, CurrencyBalances>()
 
   for (const row of balances) {
-    const group = groups.get(row.currency) ?? { currency: row.currency, owedCents: 0, platformCents: 0, taxCents: 0, rows: [] }
+    const group = groups.get(row.currency) ?? { currency: row.currency, owedCents: 0, platformCents: 0, taxCents: 0, pendingCents: 0, rows: [] }
     group.rows.push(row)
+    group.pendingCents += row.pendingCents
     if (row.partyType === 'platform')
       group.platformCents += row.balanceCents
     else if (row.partyType === 'tax')

@@ -2,6 +2,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import type { CourierOffer } from '../Delivery/dispatch'
 import { distanceInMeters } from '../Business/geo'
 import { offerForCourier, offerReadyDeliveries, withdrawCourierOffer } from '../Delivery/dispatch'
+import { completedDropoff, ledgerSettlement } from '../Money/settlement'
 
 /**
  * What a courier sees and does.
@@ -60,6 +61,101 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
   if (!courier)
     return null
 
+  const stops = await openCourierStops(courierId)
+  const runs: CourierRun[] = []
+
+  for (const stop of stops) {
+    const order = await db.selectFrom('orders')
+      .where('id', '=', Number(stop.order_id))
+      .select(['business_id'])
+      .executeTakeFirst() as { business_id?: number } | undefined
+
+    const business = order?.business_id
+      ? await db.selectFrom('businesses').where('id', '=', Number(order.business_id)).select(['name']).executeTakeFirst() as { name?: string } | undefined
+      : undefined
+
+    const hasPosition = courier.latitude != null && stop.latitude != null
+
+    runs.push({
+      routeId: Number(stop.delivery_route_id),
+      orderId: Number(stop.order_id ?? 0),
+      stopId: Number(stop.id),
+      type: String(stop.type ?? 'dropoff') as 'pickup' | 'dropoff',
+      status: String(stop.status),
+      address: String(stop.address ?? ''),
+      recipientName: String(stop.recipient_name ?? ''),
+      latitude: stop.latitude == null ? null : Number(stop.latitude),
+      longitude: stop.longitude == null ? null : Number(stop.longitude),
+      distanceMeters: hasPosition
+        ? Math.round(distanceInMeters(
+            { latitude: Number(courier.latitude), longitude: Number(courier.longitude) },
+            { latitude: Number(stop.latitude), longitude: Number(stop.longitude) },
+          ))
+        : null,
+      businessName: String(business?.name ?? ''),
+      etaAt: stop.eta_at ?? null,
+    })
+  }
+
+  return {
+    courier: {
+      id: courierId,
+      name: String(courier.name),
+      vehicle: String(courier.vehicle_number ?? ''),
+      status: String(courier.status),
+      latitude: courier.latitude == null ? null : Number(courier.latitude),
+      longitude: courier.longitude == null ? null : Number(courier.longitude),
+    },
+    offer: runs.length ? null : await offerForCourier(courierId),
+    current: runs[0] ?? null,
+    remaining: runs.slice(1),
+    earnings: await courierEarnings(courierId),
+  }
+}
+
+async function courierEarnings(courierId: number): Promise<CourierConsole['earnings']> {
+  // Show the completed count and earned amounts from the same delivery state.
+  return await db.transaction(async () => {
+    const currencies = await db.unsafe(`
+      SELECT DISTINCT markets.currency
+      FROM courier_markets
+      JOIN markets ON markets.id = courier_markets.market_id
+      WHERE courier_markets.courier_id = ?
+    `, [courierId]).execute() as Array<{ currency: string }>
+    const ledger = await db.unsafe(`
+      WITH settled AS (
+        SELECT lower(ledger.currency) AS currency, ledger.kind, ledger.amount_cents, ${ledgerSettlement} AS settlement
+        FROM ledger_entries AS ledger
+        WHERE ledger.party_type = 'courier' AND ledger.party_id = ?
+          AND ledger.kind IN ('delivery_fee', 'tip')
+      )
+      SELECT currency,
+        SUM(CASE WHEN kind = 'delivery_fee' AND settlement = 'available' THEN amount_cents ELSE 0 END) AS feeCents,
+        SUM(CASE WHEN kind = 'tip' AND settlement = 'available' THEN amount_cents ELSE 0 END) AS tipCents
+      FROM settled
+      GROUP BY currency
+    `, [courierId]).execute() as Array<{ currency: string, feeCents: number, tipCents: number }>
+
+    const [completed] = await db.unsafe(`
+      SELECT COUNT(DISTINCT dropoff.order_id) AS deliveries
+      FROM delivery_stops AS dropoff
+      JOIN delivery_routes AS route ON route.id = dropoff.delivery_route_id
+      JOIN orders ON orders.id = dropoff.order_id
+      WHERE route.courier_id = ? AND ${completedDropoff}
+    `, [courierId]).execute() as Array<{ deliveries: number }>
+
+    const amounts = new Map(currencies.map(({ currency }) => [currency.toLowerCase(), { currency: currency.toLowerCase(), feeCents: 0, tipCents: 0 }]))
+    for (const row of ledger)
+      amounts.set(row.currency, row)
+
+    return {
+      deliveries: completed?.deliveries ?? 0,
+      amounts: [...amounts.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
+    }
+  })
+}
+
+export async function openCourierStops(courierId: number): Promise<Array<Record<string, unknown>>> {
   /*
    * `planned` counts, not just `active`.
    *
@@ -83,90 +179,7 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
         .execute() as Array<Record<string, unknown>>
     : []
 
-  const open = stops.filter(stop => !['completed', 'failed', 'skipped'].includes(String(stop.status)))
-  const runs: CourierRun[] = []
-
-  for (const stop of open) {
-    const order = await db.selectFrom('orders')
-      .where('id', '=', Number(stop.order_id))
-      .select(['business_id'])
-      .executeTakeFirst() as { business_id?: number } | undefined
-
-    const business = order?.business_id
-      ? await db.selectFrom('businesses').where('id', '=', Number(order.business_id)).select(['name']).executeTakeFirst() as { name?: string } | undefined
-      : undefined
-
-    const hasPosition = courier.latitude != null && stop.latitude != null
-
-    runs.push({
-      routeId: Number(route?.id ?? 0),
-      orderId: Number(stop.order_id ?? 0),
-      stopId: Number(stop.id),
-      type: String(stop.type ?? 'dropoff') as 'pickup' | 'dropoff',
-      status: String(stop.status),
-      address: String(stop.address ?? ''),
-      recipientName: String(stop.recipient_name ?? ''),
-      latitude: stop.latitude == null ? null : Number(stop.latitude),
-      longitude: stop.longitude == null ? null : Number(stop.longitude),
-      distanceMeters: hasPosition
-        ? Math.round(distanceInMeters(
-            { latitude: Number(courier.latitude), longitude: Number(courier.longitude) },
-            { latitude: Number(stop.latitude), longitude: Number(stop.longitude) },
-          ))
-        : null,
-      businessName: String(business?.name ?? ''),
-      etaAt: stop.eta_at ?? null,
-    })
-  }
-
-  const currencies = await db.unsafe(`
-    SELECT DISTINCT markets.currency
-    FROM courier_markets
-    JOIN markets ON markets.id = courier_markets.market_id
-    WHERE courier_markets.courier_id = ?
-  `, [courierId]).execute() as Array<{ currency: string }>
-  const ledger = await db.selectFrom('ledger_entries')
-    .where('party_type', '=', 'courier')
-    .where('party_id', '=', courierId)
-    .where('kind', 'in', ['delivery_fee', 'tip'])
-    .select(['kind', 'amount_cents', 'currency'])
-    .execute() as Array<{ kind: string, amount_cents: number, currency: string }>
-
-  const amounts = new Map(currencies.map(({ currency }) => [currency, { currency, feeCents: 0, tipCents: 0 }]))
-  let deliveries = 0
-
-  for (const row of ledger) {
-    const currency = row.currency.toLowerCase()
-    const total = amounts.get(currency) ?? { currency, feeCents: 0, tipCents: 0 }
-
-    if (row.kind === 'delivery_fee') {
-      total.feeCents += row.amount_cents
-      deliveries++
-    }
-    else {
-      total.tipCents += row.amount_cents
-    }
-
-    amounts.set(currency, total)
-  }
-
-  return {
-    courier: {
-      id: courierId,
-      name: String(courier.name),
-      vehicle: String(courier.vehicle_number ?? ''),
-      status: String(courier.status),
-      latitude: courier.latitude == null ? null : Number(courier.latitude),
-      longitude: courier.longitude == null ? null : Number(courier.longitude),
-    },
-    offer: runs.length ? null : await offerForCourier(courierId),
-    current: runs[0] ?? null,
-    remaining: runs.slice(1),
-    earnings: {
-      deliveries,
-      amounts: [...amounts.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
-    },
-  }
+  return stops.filter(stop => !['completed', 'failed', 'skipped'].includes(String(stop.status)))
 }
 
 /**

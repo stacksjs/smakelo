@@ -295,7 +295,7 @@ describe('market coverage', () => {
     ].map(row => ({ ...row, uuid: crypto.randomUUID(), party_id: courierId, party_type: 'courier' })))
 
     expect((await consoleFor(courierId))?.earnings).toEqual({
-      deliveries: 2,
+      deliveries: 0,
       amounts: [
         { currency: 'eur', feeCents: 550, tipCents: 250 },
         { currency: 'usd', feeCents: 400, tipCents: 0 },

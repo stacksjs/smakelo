@@ -30,6 +30,7 @@ export const actions = {
   'Actions/Locale/translate': '../../../app/Actions/Locale/translate.ts',
   'Actions/Merchant/board': '../../../app/Actions/Merchant/board.ts',
   'Actions/Merchant/manage': '../../../app/Actions/Merchant/manage.ts',
+  'Actions/Money/settlement': '../../../app/Actions/Money/settlement.ts',
   'Actions/Money/statements': '../../../app/Actions/Money/statements.ts',
   'Actions/NotifyUser': '../../../app/Actions/NotifyUser.ts',
   'Actions/Order/api': '../../../app/Actions/Order/api.ts',

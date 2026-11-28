@@ -161,6 +161,9 @@ defineClientPayload({ operationLabels })
             <dd class="mt-1 font-semibold tabular-nums">{{ amount(group.taxCents, group.currency) }}</dd>
           </div>
         </dl>
+        <p :if="group.pendingCents > 0" class="mt-3 text-gray-600 text-sm dark:text-gray-400">
+          {{ t('earnings.pending_courier') }} · {{ amount(group.pendingCents, group.currency) }}
+        </p>
         <ul class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
           <li :for="row in group.rows">
             <button type="button" @click="openStatement(row, group.currency)" class="flex gap-4 items-center justify-between py-3 w-full text-left">
@@ -202,12 +205,19 @@ defineClientPayload({ operationLabels })
         </div>
       </dl>
 
+      <p :if="ledgerStatement().pendingCents > 0" class="mt-4 text-gray-600 text-sm dark:text-gray-400">
+        {{ t('earnings.pending_courier') }} · {{ amount(ledgerStatement().pendingCents, ledgerStatement().currency) }}
+      </p>
       <Button :if="isPayableStatement(ledgerStatement())" variant="secondary" class="mt-5" @click="askPayout">{{ t('earnings.record_payout') }}</Button>
       <h4 class="mt-6 font-semibold">{{ t('earnings.every_row') }}</h4>
       <p :if="!ledgerStatement().lines.length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.nothing_yet') }}</p>
       <ul :if="ledgerStatement().lines.length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
         <li :for="line in ledgerStatement().lines" class="flex gap-4 justify-between py-3 text-sm">
-          <span class="min-w-0 break-words">{{ line.description || line.kind }}</span>
+          <span class="min-w-0 break-words">
+            <span class="block">{{ line.description || line.kind }}</span>
+            <span :if="line.settlement === 'pending'" class="block text-gray-600 dark:text-gray-400">{{ t('earnings.pending_delivery') }}</span>
+            <span :if="line.settlement === 'unearned'" class="block text-gray-600 dark:text-gray-400">{{ t('earnings.unearned_delivery') }}</span>
+          </span>
           <span class="shrink-0 tabular-nums">{{ amount(line.amountCents, ledgerStatement().currency) }}</span>
         </li>
       </ul>

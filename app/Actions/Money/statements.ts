@@ -1,4 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import type { SettlementStatus } from './settlement'
+import { ledgerSettlement } from './settlement'
 
 export type PartyType = 'business' | 'courier' | 'platform' | 'tax'
 
@@ -11,6 +13,7 @@ interface Party {
 export interface Balance extends Party {
   currency: string
   balanceCents: number
+  pendingCents: number
 }
 
 export interface StatementLine {
@@ -19,6 +22,7 @@ export interface StatementLine {
   amountCents: number
   description: string
   createdAt: unknown
+  settlement: SettlementStatus
 }
 
 export interface Statement {
@@ -28,6 +32,7 @@ export interface Statement {
   balanceCents: number
   paidOutCents: number
   outstandingCents: number
+  pendingCents: number
   byKind: Record<string, number>
   lines: StatementLine[]
 }
@@ -39,14 +44,22 @@ export function ledgerCurrency(value: unknown): string | undefined {
   return typeof value === 'string' && /^[a-z]{3}$/i.test(value) ? value.toLowerCase() : undefined
 }
 
-async function ledgerBalances(partyType: PartyType, partyId: number): Promise<Array<{ currency: string, cents: number }>> {
+const partyLedger = `
+  SELECT ledger.*, ${ledgerSettlement} AS settlement
+  FROM ledger_entries AS ledger
+  WHERE ledger.party_type = ? AND ledger.party_id = ?
+`
+
+async function ledgerBalances(partyType: PartyType, partyId: number): Promise<Array<{ currency: string, cents: number, pending: number }>> {
   return await db.unsafe(`
-    SELECT lower(currency) AS currency, SUM(amount_cents) AS cents
-    FROM ledger_entries
-    WHERE party_type = ? AND party_id = ?
+    WITH settled AS (${partyLedger})
+    SELECT lower(currency) AS currency,
+      SUM(CASE WHEN settlement = 'available' THEN amount_cents ELSE 0 END) AS cents,
+      SUM(CASE WHEN settlement = 'pending' THEN amount_cents ELSE 0 END) AS pending
+    FROM settled
     GROUP BY lower(currency)
     ORDER BY lower(currency)
-  `, [partyType, partyId]).execute() as Array<{ currency: string, cents: number }>
+  `, [partyType, partyId]).execute() as Array<{ currency: string, cents: number, pending: number }>
 }
 
 async function marketCurrencies(partyType: PartyType, partyId: number): Promise<string[]> {
@@ -85,16 +98,18 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
       return null
 
     const entries = await db.unsafe(`
+      WITH settled AS (${partyLedger})
       SELECT kind, SUM(amount_cents) AS cents
-      FROM ledger_entries
-      WHERE party_type = ? AND party_id = ? AND lower(currency) = ?
+      FROM settled
+      WHERE lower(currency) = ? AND settlement = 'available'
       GROUP BY kind
     `, [partyType, partyId, selected]).execute() as Array<{ kind: string, cents: number }>
 
     const rows = await db.unsafe(`
-      SELECT order_id, kind, amount_cents, description, created_at
-      FROM ledger_entries
-      WHERE party_type = ? AND party_id = ? AND lower(currency) = ?
+      WITH settled AS (${partyLedger})
+      SELECT order_id, kind, amount_cents, description, created_at, settlement
+      FROM settled
+      WHERE lower(currency) = ?
       ORDER BY id DESC LIMIT 50
     `, [partyType, partyId, selected]).execute() as Array<{
       order_id: number | null
@@ -102,10 +117,12 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
       amount_cents: number
       description: string | null
       created_at: unknown
+      settlement: SettlementStatus
     }>
 
     const byKind = Object.fromEntries(entries.map(row => [row.kind, row.cents]))
-    const balanceCents = totals.find(row => row.currency === selected)?.cents ?? 0
+    const selectedBalance = totals.find(row => row.currency === selected)
+    const balanceCents = selectedBalance?.cents ?? 0
 
     return {
       party: { partyType, partyId, name },
@@ -114,6 +131,7 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
       balanceCents,
       paidOutCents: byKind.payout ? -byKind.payout : 0,
       outstandingCents: balanceCents,
+      pendingCents: selectedBalance?.pending ?? 0,
       byKind,
       lines: rows.map(row => ({
         orderId: row.order_id ?? 0,
@@ -121,6 +139,7 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
         amountCents: row.amount_cents,
         description: row.description ?? '',
         createdAt: row.created_at,
+        settlement: row.settlement,
       })),
     }
   })
@@ -195,9 +214,12 @@ export async function recordPayout(
 
 export async function outstandingBalances(): Promise<Balance[]> {
   const rows = await db.unsafe(`
+    WITH settled AS (SELECT ledger.*, ${ledgerSettlement} AS settlement FROM ledger_entries AS ledger)
     SELECT ledger.party_type AS partyType, ledger.party_id AS partyId, lower(ledger.currency) AS currency,
-      COALESCE(businesses.name, couriers.name) AS name, SUM(ledger.amount_cents) AS balanceCents
-    FROM ledger_entries AS ledger
+      COALESCE(businesses.name, couriers.name) AS name,
+      SUM(CASE WHEN settlement = 'available' THEN ledger.amount_cents ELSE 0 END) AS balanceCents,
+      SUM(CASE WHEN settlement = 'pending' THEN ledger.amount_cents ELSE 0 END) AS pendingCents
+    FROM settled AS ledger
     LEFT JOIN businesses ON ledger.party_type = 'business' AND businesses.id = ledger.party_id
     LEFT JOIN couriers ON ledger.party_type = 'courier' AND couriers.id = ledger.party_id
     GROUP BY ledger.party_type, ledger.party_id, lower(ledger.currency)

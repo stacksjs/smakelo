@@ -35,7 +35,8 @@ export default defineModel({
       // A stop names a customer and their address. Staff only, both ways.
       // Customers reach their own stop through the order tracking route,
       // which authorises on the order's tracking token instead.
-      middleware: ['auth'],
+      routes: ['index', 'show'],
+      middleware: ['auth', 'role:admin'],
       uri: 'delivery-stops',
     },
 
@@ -43,6 +44,10 @@ export default defineModel({
   },
 
   belongsTo: ['DeliveryRoute', 'Order'],
+
+  indexes: [
+    { name: 'delivery_stops_order_route_type_status_index', columns: ['order_id', 'delivery_route_id', 'type', 'status'] },
+  ],
 
   attributes: {
     /** Position in the planned run, 1-based. */
@@ -185,5 +190,7 @@ export default defineModel({
 
   dashboard: {
     highlight: true,
+    roles: ['admin'],
+    writes: [],
   },
 } as const)

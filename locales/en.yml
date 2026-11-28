@@ -350,6 +350,7 @@ partner:
   claim_note: "If you run one of the places listed here and would rather it were not, that is a reasonable thing to want. The listing comes from OpenStreetMap and Foursquare Open Source Places; open it, choose \"This is my business\", and say so - it comes down the same day."
 
 courier:
+  pickup_required: Complete pickup first.
   shift_start: Go online
   shift_end: Go offline
   navigate: Navigate
@@ -378,7 +379,7 @@ courier:
   estimate_only: The customer sees an estimate, not a courier, until you turn this on.
   reporting_pocket: Reporting, and it keeps reporting with the phone in your pocket.
   reporting_screen: Reporting while this screen is open. The app keeps going in your pocket; a browser does not.
-  deliveries: Deliveries
+  deliveries: Completed deliveries
   fees: Fees
   tips: Tips
   away: "{distance} away"
@@ -518,6 +519,9 @@ shares:
   pause_until: Pause until
 
 earnings:
+  pending_courier: Pending courier earnings
+  pending_delivery: Pending drop-off
+  unearned_delivery: Delivery incomplete
   statement_currency: "Statement currency"
   record_payout: "Record payout"
   payout_confirm: "Record a demo payout of {amount} in {currency}."

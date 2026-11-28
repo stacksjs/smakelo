@@ -349,6 +349,7 @@ partner:
   claim_note: "Als je een van de hier vermelde zaken runt en dat liever niet hebt, is dat een redelijke wens. De vermelding komt uit OpenStreetMap en Foursquare Open Source Places; open hem, kies \"Dit is mijn zaak\" en zeg het - hij is dezelfde dag weg."
 
 courier:
+  pickup_required: Rond eerst het ophalen af.
   shift_start: Online gaan
   shift_end: Offline gaan
   navigate: Navigeren
@@ -377,7 +378,7 @@ courier:
   estimate_only: Tot je dit aanzet ziet de klant een schatting in plaats van een koerier.
   reporting_pocket: Wordt doorgegeven, ook met de telefoon in je zak.
   reporting_screen: Wordt doorgegeven zolang dit scherm open is. De app gaat door in je zak, een browser niet.
-  deliveries: Bezorgingen
+  deliveries: Voltooide bezorgingen
   fees: Vergoedingen
   tips: Fooien
   away: "{distance} verderop"
@@ -517,6 +518,9 @@ shares:
   pause_until: Pauzeren tot
 
 earnings:
+  pending_courier: Koeriersinkomsten in afwachting
+  pending_delivery: Wacht op bezorging
+  unearned_delivery: Bezorging niet voltooid
   statement_currency: "Valuta van het overzicht"
   record_payout: "Uitbetaling boeken"
   payout_confirm: "Boek een demo-uitbetaling van {amount} in {currency}."

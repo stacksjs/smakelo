@@ -89,6 +89,50 @@ describe('currency-scoped settlement', () => {
     assertDatabaseHas('ledger_entries', { party_id: courier, kind: 'payout', currency: 'eur', amount_cents: -250 })
   })
 
+  test('preserves an old single-stop delivery and an old payout while holding an in-flight order', async () => {
+    const [courier] = database.seed('couriers', [factory.courier()])
+    const [orderDelivered, orderPending] = database.seed('orders', [
+      { uuid: crypto.randomUUID(), status: 'DELIVERED', order_type: 'DELIVERY', total_amount: 2000 },
+      { uuid: crypto.randomUUID(), status: 'SHIPPED', order_type: 'DELIVERY', total_amount: 2000 },
+    ])
+    const [route] = database.seed('delivery_routes', [{ uuid: crypto.randomUUID(), courier_id: courier, courier: 'Courier', vehicle: 'Bike', stops: 1, delivery_time: 10, total_distance: 1, last_active: new Date().toISOString(), status: 'completed' }])
+    database.seed('delivery_stops', [{
+      uuid: crypto.randomUUID(), order_id: orderDelivered, delivery_route_id: route, address: 'Example', type: 'dropoff', status: 'completed',
+    }])
+    database.seed('ledger_entries', [
+      { order_id: orderDelivered, kind: 'delivery_fee', amount_cents: 400 },
+      { order_id: orderPending, kind: 'delivery_fee', amount_cents: 700 },
+      { order_id: null, kind: 'payout', amount_cents: -250 },
+    ].map(row => ({ ...row, uuid: crypto.randomUUID(), party_type: 'courier', party_id: courier, currency: 'usd' })))
+
+    expect(await statementFor('courier', courier!, 'usd')).toMatchObject({
+      outstandingCents: 150, paidOutCents: 250, pendingCents: 700,
+      lines: [{ settlement: 'available' }, { settlement: 'pending' }, { settlement: 'available' }],
+    })
+    expect(await outstandingBalances()).toMatchObject([{ partyId: courier, balanceCents: 150, pendingCents: 700 }])
+    expect(await recordPayout('courier', courier!, 151, { currency: 'usd' })).toEqual({ ok: false, reason: 'limit' })
+  })
+
+  test('a failed required pickup or a different completing courier cannot release a fee', async () => {
+    const [assignee, other] = database.seed('couriers', [factory.courier(), factory.courier()])
+    const [order] = database.seed('orders', [{ uuid: crypto.randomUUID(), status: 'DELIVERED', order_type: 'DELIVERY', total_amount: 2000 }])
+    const [route, otherRoute] = database.seed('delivery_routes', [assignee, other].map(courier => ({
+      uuid: crypto.randomUUID(), courier_id: courier, courier: 'Courier', vehicle: 'Bike', stops: 1, delivery_time: 10, total_distance: 1, last_active: new Date().toISOString(), status: 'completed',
+    })))
+    database.seed('delivery_stops', [
+      { delivery_route_id: route, type: 'pickup', status: 'failed' },
+      { delivery_route_id: route, type: 'dropoff', status: 'completed' },
+      { delivery_route_id: otherRoute, type: 'dropoff', status: 'completed' },
+    ].map(row => ({ ...row, uuid: crypto.randomUUID(), order_id: order, address: 'Example' })))
+    database.seed('ledger_entries', [{
+      uuid: crypto.randomUUID(), order_id: order, party_type: 'courier', party_id: assignee, kind: 'delivery_fee', amount_cents: 400, currency: 'usd',
+    }])
+
+    expect(await statementFor('courier', assignee!, 'usd')).toMatchObject({
+      outstandingCents: 0, pendingCents: 0, lines: [{ settlement: 'unearned' }],
+    })
+  })
+
   test('cannot pay the unassigned courier balance', async () => {
     credit('courier', 0, 'usd', 500)
     expect(await recordPayout('courier', 0, 500, { currency: 'usd' })).toEqual({ ok: false, reason: 'party' })

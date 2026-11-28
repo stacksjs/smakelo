@@ -1,3 +1,4 @@
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { response, route } from '@stacksjs/router'
 import { toSvg } from 'ts-qr-codes'
 import { businessBySlug, searchBusinesses } from '../app/Actions/Business/search'
@@ -6,7 +7,7 @@ import { createOrder, ordersForBuyer, quoteOrder, trackOrder } from '../app/Acti
 import { closeTab, sessionForToken, tableCodesFor } from '../app/Actions/Dine/tables'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
-import { allCouriers, consoleFor, setShift } from '../app/Actions/Courier/console'
+import { allCouriers, consoleFor, openCourierStops, setShift } from '../app/Actions/Courier/console'
 import { recordBatch, recordPing } from '../app/Actions/Courier/pings'
 import { dispatchReadyDeliveries, respondToDeliveryOffer } from '../app/Actions/Delivery/dispatch'
 import { accountState } from '../app/Actions/Account/session'
@@ -404,63 +405,93 @@ route.post('/courier/stops/{id}/{action}', async (request: any) => {
   if (!courier)
     return refuse(viewer)
 
-  const current = (await consoleFor(courier.id))?.current
-
-  if (!current || current.stopId !== stopId)
-    return refuse(viewer)
+  if (!['start', 'complete', 'fail'].includes(action))
+    return response.json({ message: 'Action must be start, complete or fail.' }, 422)
 
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
   const { shippings } = await import('@stacksjs/commerce')
+  const { tracking } = shippings
 
-  if (action === 'start') {
-    if (current.status !== 'pending')
-      return response.json({ message: 'This stop is already underway.' }, 422)
+  const result = await db.transaction(async () => {
+    if (action !== 'start') {
+      const [previous] = await db.unsafe(`
+        SELECT stop.* FROM delivery_stops AS stop
+        JOIN delivery_routes AS route ON route.id = stop.delivery_route_id
+        WHERE stop.id = ? AND route.courier_id = ? AND stop.status = ?
+      `, [stopId, courier.id, action === 'complete' ? 'completed' : 'failed']).execute() as Array<Record<string, unknown>>
 
-    const stop = await shippings.tracking.startStop(stopId)
+      if (previous)
+        return { reply: response.json({ data: previous }), dispatch: false }
+    }
 
-    if (!stop)
-      return response.json({ message: 'No such stop.' }, 404)
+    const [current] = await openCourierStops(courier.id)
+    if (!current || current.id !== stopId)
+      return { reply: refuse(viewer), dispatch: false }
 
-    /*
-     * Setting off starts the run.
-     *
-     * Until a route is active, pings from its courier find no active route, so
-     * positions are stored and no ETA is ever recomputed and no arrival fires -
-     * a courier who looks stationary on the customer's map while actually
-     * driving. Dispatch cannot do this: it does not know when they set off.
-     */
-    if (current.type === 'pickup')
-      await shippings.tracking.startRoute(current.routeId)
+    const routeId = Number(current.delivery_route_id)
+    if (current.type === 'dropoff' && action !== 'fail' && current.order_id != null) {
+      const incompletePickup = await db.selectFrom('delivery_stops')
+        .where('delivery_route_id', '=', routeId)
+        .where('order_id', '=', Number(current.order_id))
+        .where('type', '=', 'pickup')
+        .where('status', '<>', 'completed')
+        .select('id')
+        .executeTakeFirst()
 
-    return response.json({ data: stop })
-  }
+      if (incompletePickup)
+        return { reply: response.json({ message: t('courier.pickup_required') }, 422), dispatch: false }
+    }
 
-  if (action === 'complete') {
-    if (current.status === 'pending')
-      return response.json({ message: 'Start the stop before completing it.' }, 422)
+    if (action === 'start') {
+      if (current.status !== 'pending')
+        return { reply: response.json({ message: 'This stop is already underway.' }, 422), dispatch: false }
 
-    const stop = await shippings.tracking.completeStop(stopId, String(body?.notes ?? '') || undefined)
+      const stop = await tracking.startStop(stopId)
+      if (!stop)
+        return { reply: response.json({ message: 'No such stop.' }, 404), dispatch: false }
 
-    if (!stop)
-      return response.json({ message: 'No such stop.' }, 404)
+      // Tracking pings can update the ETA once the courier sets off on the pickup.
+      if (current.type === 'pickup')
+        await tracking.startRoute(routeId)
 
-    if (current.type === 'dropoff')
-      await dispatchReadyDeliveries()
+      return { reply: response.json({ data: stop }), dispatch: false }
+    }
 
-    return response.json({ data: stop })
-  }
+    if (action === 'complete') {
+      if (current.status === 'pending')
+        return { reply: response.json({ message: 'Start the stop before completing it.' }, 422), dispatch: false }
 
-  if (action === 'fail') {
+      const stop = await tracking.completeStop(stopId, String(body?.notes ?? '') || undefined)
+      if (!stop)
+        return { reply: response.json({ message: 'No such stop.' }, 404), dispatch: false }
+
+      return { reply: response.json({ data: stop }), dispatch: current.type === 'dropoff' }
+    }
+
     const reason = String(body?.reason ?? '').trim()
-
     if (!reason)
-      return response.json({ message: 'A failed stop needs a reason.' }, 422)
+      return { reply: response.json({ message: 'A failed stop needs a reason.' }, 422), dispatch: false }
 
-    const stop = await shippings.tracking.failStop(stopId, reason)
-    return stop ? response.json({ data: stop }) : response.json({ message: 'No such stop.' }, 404)
-  }
+    if (current.type === 'pickup' && current.order_id != null) {
+      await db.updateTable('delivery_stops').set({ status: 'skipped' })
+        .where('delivery_route_id', '=', routeId)
+        .where('order_id', '=', Number(current.order_id))
+        .where('type', '=', 'dropoff')
+        .where('status', '=', 'pending')
+        .execute()
+    }
 
-  return response.json({ message: 'Action must be start, complete or fail.' }, 422)
+    const stop = await tracking.failStop(stopId, reason)
+    if (!stop)
+      return { reply: response.json({ message: 'No such stop.' }, 404), dispatch: false }
+
+    return { reply: response.json({ data: stop }), dispatch: true }
+  }, sqliteWriteOptions())
+
+  if (result.dispatch)
+    await dispatchReadyDeliveries()
+
+  return result.reply
 })
 
 /**

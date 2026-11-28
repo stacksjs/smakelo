@@ -298,10 +298,10 @@ const canonicalPath = '/courier'
           return []
 
         if (current.earnings.amounts.length === 0)
-          return [{ label: say('courier.deliveries', 'Deliveries'), values: [String(current.earnings.deliveries)] }]
+          return [{ label: say('courier.deliveries', 'Completed deliveries'), values: [String(current.earnings.deliveries)] }]
 
         return [
-          { label: say('courier.deliveries', 'Deliveries'), values: [String(current.earnings.deliveries)] },
+          { label: say('courier.deliveries', 'Completed deliveries'), values: [String(current.earnings.deliveries)] },
           { label: say('courier.fees', 'Fees'), values: current.earnings.amounts.map(row => money(row.feeCents, row.currency)) },
           { label: say('courier.tips', 'Tips'), values: current.earnings.amounts.map(row => money(row.tipCents, row.currency)) },
         ]

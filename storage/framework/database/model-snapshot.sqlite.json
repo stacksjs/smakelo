@@ -5042,6 +5042,16 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "delivery_stops_order_route_type_status_index",
+            "columns": [
+              "order_id",
+              "delivery_route_id",
+              "type",
+              "status"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -17704,7 +17714,7 @@
       }
     ]
   },
-  "hash": "50183f123c4dfc7095377a124f7088bf74eebd673092d11c3f133cbcd256e97f",
+  "hash": "b69a8374ab6257eec110af05994b4dbc251c0aea83cfc8ded318f02d5b6dfaba",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-28T19:36:30.191Z"
+  "updatedAt": "2026-11-28T19:49:11.039Z"
 }
