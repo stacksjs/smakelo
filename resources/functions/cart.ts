@@ -798,7 +798,10 @@ export function cartHandlers(page: CartSignals) {
       if (!response.ok || !data)
         throw new Error('Payment setup failed')
 
-      page.payment.set({ ...data, status: '' })
+      page.payment.set({
+        ...data,
+        status: data.paid ? say('checkout.paid_test_mode', 'Paid, in test mode. No money moved.') : '',
+      })
 
       if (data.configured && data.clientSecret)
         whenPresent('card-element', () => mountStripe(data))
@@ -852,25 +855,37 @@ export function cartHandlers(page: CartSignals) {
   }
 
   async function payNow(): Promise<void> {
-    if (!stripe || !elements)
+    if (!stripe || !elements || page.payment().paying || page.payment().paid)
       return
 
+    setPayment('paying', true)
     setPayment('status', say('checkout.talking_to_stripe', 'Talking to Stripe…'))
 
-    const result = await stripe.confirmPayment({ elements, redirect: 'if_required' })
+    try {
+      const result = await stripe.confirmPayment({ elements, redirect: 'if_required' })
 
-    if (result.error) {
-      setPayment('status', result.error.message)
-      return
+      if (result.error) {
+        setPayment('status', result.error.message)
+        return
+      }
+
+      // Reconcile the result on the server against the buyer's recorded intent.
+      const confirmed = await send('/api/payment/confirm', { transactionId: result.paymentIntent.id })
+
+      if (confirmed.ok) {
+        setPayment('paid', true)
+        setPayment('status', say('checkout.paid_test_mode', 'Paid, in test mode. No money moved.'))
+      }
+      else {
+        setPayment('status', (await confirmed.json()).message)
+      }
     }
-
-    // Tell the server which intent to look at. It asks Stripe whether the
-    // money arrived rather than believing this page about it.
-    const confirmed = await send('/api/payment/confirm', { transactionId: result.paymentIntent.id })
-
-    setPayment('status', confirmed.ok
-      ? say('checkout.paid_test_mode', 'Paid, in test mode. No money moved.')
-      : (await confirmed.json()).message)
+    catch {
+      setPayment('status', say('checkout.payment_setup_failed', 'The order was placed. Payment setup failed.'))
+    }
+    finally {
+      setPayment('paying', false)
+    }
   }
 
   const setPayment = (field: string, value: unknown) => patch(page.payment, field, value)

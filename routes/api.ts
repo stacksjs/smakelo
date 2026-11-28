@@ -745,20 +745,29 @@ route.get('/payment/notice', async () => {
   return response.json({ data: paymentNotice() })
 })
 
-route.post('/payment/{orderId}/intent', async (request: any) => {
-  const setup = await preparePayment(Number(request?.getParam?.('orderId') ?? 0))
+const privatePaymentHeaders = { 'Cache-Control': 'private, no-store' }
 
-  return response.json({ data: setup })
+route.post('/payment/{orderId}/intent', async (request: any) => {
+  const setup = await preparePayment(Number(request?.getParam?.('orderId') ?? 0), {
+    visitorToken: visitorOf(request),
+    userId: await signedInUserId(request),
+  })
+
+  return setup
+    ? Response.json({ data: setup }, { headers: privatePaymentHeaders })
+    : Response.json({ message: 'No such payment.' }, { status: 404, headers: privatePaymentHeaders })
 })
 
 route.post('/payment/confirm', async (request: any) => {
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
-  const result = await confirmPayment(String(body?.transactionId ?? ''))
+  const result = await confirmPayment(typeof body?.transactionId === 'string' ? body.transactionId : '', {
+    visitorToken: visitorOf(request),
+    userId: await signedInUserId(request),
+  })
 
-  if (!result.ok)
-    return response.json({ message: result.reason }, 422)
-
-  return response.json({ data: { ok: true } })
+  return result.ok
+    ? Response.json({ data: { ok: true } }, { headers: privatePaymentHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privatePaymentHeaders })
 })
 
 /**

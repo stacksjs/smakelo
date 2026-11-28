@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { assessKeys } from '../../app/Actions/Payment/checkout'
+import type { CheckoutProvider } from '../../app/Actions/Payment/checkout'
+import { assessKeys, confirmPayment, preparePayment } from '../../app/Actions/Payment/checkout'
+import { assertDatabaseHas, refreshDatabase } from '../support/database'
+
+const database = refreshDatabase()
 
 /*
  * Smakelo must never take a real payment.
@@ -41,5 +45,103 @@ describe('assessKeys', () => {
     const result = assessKeys('', '')
 
     expect((result as { reason: string }).reason).toBe('No payment provider is configured.')
+  })
+})
+
+
+describe('recording the buyer’s sandbox payment', () => {
+  function checkout() {
+    const buyer = { visitorToken: 'paymentguestbrowser1000', userId: null }
+    const [customerId] = database.seed('customers', [{
+      name: 'Guest', email: `visitor-${buyer.visitorToken}@demo.smakelo.invalid`, avatar: '',
+    }])
+    const uuid = crypto.randomUUID()
+    const [orderId] = database.seed('orders', [{
+      uuid, order_type: 'PICKUP', status: 'PENDING', total_amount: 1380, currency: 'EUR', customer_id: customerId,
+    }])
+    const intent: Awaited<ReturnType<CheckoutProvider['retrieve']>> = {
+      id: 'pi_checkout_test', livemode: false, amount: 1380, amount_received: 0, currency: 'eur',
+      metadata: { orderId: String(orderId), orderUuid: uuid }, status: 'requires_payment_method', client_secret: 'checkout-test-secret',
+    }
+    return { orderId: orderId!, buyer, intent }
+  }
+
+  test('reuses one stored intent and keeps settled status on a later checkout request', async () => {
+    const { orderId, buyer, intent } = checkout()
+    let created = 0
+    let retrieved = 0
+    const provider: CheckoutProvider = {
+      publishableKey: 'pk_test_checkout',
+      create: async () => { created++; return { ...intent } },
+      retrieve: async () => { retrieved++; return { ...intent } },
+    }
+    const load = async () => provider
+    const starting = await Promise.all([preparePayment(orderId, buyer, load), preparePayment(orderId, buyer, load)])
+    expect(starting).toMatchObject([
+      { configured: true, clientSecret: intent.client_secret },
+      { configured: true, clientSecret: intent.client_secret },
+    ])
+    expect(database.connection().query('SELECT COUNT(*) AS count FROM payments').get()).toEqual({ count: 1 })
+    const previousCreations = created
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true, clientSecret: intent.client_secret })
+    expect(created).toBe(previousCreations)
+    expect(retrieved).toBeGreaterThan(0)
+
+    intent.status = 'succeeded'
+    intent.amount_received = intent.amount
+    expect(await confirmPayment(intent.id, buyer, load)).toEqual({ ok: true })
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: false, paid: true, publishableKey: '' })
+
+    intent.status = 'requires_payment_method'
+    const stale = await preparePayment(orderId, buyer, load)
+    expect(stale?.clientSecret).toBeUndefined()
+    expect(created).toBe(previousCreations)
+    assertDatabaseHas('payments', { order_id: orderId, transaction_id: intent.id, amount: 1380, status: 'succeeded' })
+  })
+
+  test('rejects another order or a different amount, currency or live payment', async () => {
+    const { orderId, buyer, intent } = checkout()
+    const provider: CheckoutProvider = {
+      publishableKey: 'pk_test_checkout',
+      create: async () => ({ ...intent }),
+      retrieve: async () => ({ ...intent }),
+    }
+    const load = async () => provider
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true })
+
+    intent.status = 'succeeded'
+    intent.amount_received = intent.amount
+    const settled = { ...intent, metadata: { ...intent.metadata } }
+    for (const changes of [
+      { metadata: { orderId: '9', orderUuid: settled.metadata.orderUuid! } },
+      { metadata: { orderId: settled.metadata.orderId!, orderUuid: 'other-order' } },
+      { currency: 'usd' },
+      { amount_received: settled.amount - 1 },
+      { amount: settled.amount + 1, amount_received: settled.amount + 1 },
+      { livemode: true },
+    ]) {
+      Object.assign(intent, settled, changes)
+      expect(await confirmPayment(intent.id, buyer, load)).toMatchObject({ ok: false, status: 422 })
+      expect((await preparePayment(orderId, buyer, load))?.clientSecret).toBeUndefined()
+    }
+    assertDatabaseHas('payments', { order_id: orderId, transaction_id: intent.id, status: 'pending' })
+  })
+
+  test('retains the provider reference without opening checkout when the order closes', async () => {
+    const { orderId, buyer, intent } = checkout()
+    const provider: CheckoutProvider = {
+      publishableKey: 'pk_test_checkout',
+      create: async () => {
+        database.connection().query("UPDATE orders SET status = 'CANCELLED' WHERE id = ?").run(orderId)
+        return { ...intent }
+      },
+      retrieve: async () => { throw new Error('A closed checkout should not reach Stripe') },
+    }
+    const load = async () => provider
+    const setup = await preparePayment(orderId, buyer, load)
+    expect(setup).toMatchObject({ configured: false, reason: 'This order is closed for payment.' })
+    expect(setup?.clientSecret).toBeUndefined()
+    expect(await confirmPayment(intent.id, buyer, load)).toMatchObject({ ok: false, status: 409 })
+    assertDatabaseHas('payments', { order_id: orderId, transaction_id: intent.id, status: 'pending' })
   })
 })

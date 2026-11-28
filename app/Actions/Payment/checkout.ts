@@ -1,5 +1,7 @@
-import { db } from '@stacksjs/database'
+import type { Stripe } from '@stacksjs/payments'
 import { config } from '@stacksjs/config'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { customerIdsForBuyer } from '../Visitor/identity'
 
 /**
  * Taking the money.
@@ -20,6 +22,7 @@ export interface PaymentSetup {
   configured: boolean
   publishableKey: string
   clientSecret?: string
+  paid?: boolean
   /** Cents, for the sandbox badge to state what would be charged. */
   amountCents?: number
   currency?: string
@@ -57,51 +60,136 @@ function sandboxKeys(): { secret: string, publishable: string } | { reason: stri
   )
 }
 
-/**
- * Prepare a payment for an order that has already been priced and stored.
- *
- * The amount comes from the order row, never from the request: the client
- * chooses what to buy and the server decides what it costs, which is the same
- * rule the pricing code follows and the reason it is worth repeating here.
- */
-export async function preparePayment(orderId: number): Promise<PaymentSetup> {
+type Buyer = { visitorToken: string, userId: number | null }
+type CheckoutOrder = { id: number, uuid: string, customer_id: number, total_amount: number, currency: string, status: string }
+type CheckoutIntent = Pick<Stripe.PaymentIntent, 'id' | 'livemode' | 'amount' | 'amount_received' | 'currency' | 'metadata' | 'status' | 'client_secret'>
+type CheckoutPayment = { transaction_id: string | null, status: string, amount: number, currency: string }
+type Confirmation = { ok: true } | { ok: false, status: 404 | 409 | 422 | 502, reason: string }
+
+export interface CheckoutProvider {
+  publishableKey: string
+  create: (order: CheckoutOrder) => Promise<CheckoutIntent>
+  retrieve: (id: string) => Promise<CheckoutIntent>
+}
+
+async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
   const keys = sandboxKeys()
-
-  const order = await db.selectFrom('orders')
-    .where('id', '=', Number(orderId))
-    .select(['id', 'uuid', 'total_amount', 'currency', 'status'])
-    .executeTakeFirst() as Record<string, unknown> | undefined
-
-  if (!order)
-    return { configured: false, publishableKey: '', reason: 'No such order.' }
-
-  const amountCents = Number(order.total_amount ?? 0)
-  const currency = String(order.currency ?? 'usd')
-
   if ('reason' in keys)
-    return { configured: false, publishableKey: '', amountCents, currency, reason: keys.reason }
+    return keys
 
   const { stripe, stacksIdempotencyKey } = await import('@stacksjs/payments')
+  return {
+    publishableKey: keys.publishable,
+    create: order => stripe.paymentIntents.create({
+      amount: order.total_amount,
+      currency: order.currency.toLowerCase(),
+      metadata: { orderId: String(order.id), orderUuid: order.uuid },
+      automatic_payment_methods: { enabled: true },
+    }, { idempotencyKey: stacksIdempotencyKey('smakelo.order.intent', order.uuid) }),
+    retrieve: id => stripe.paymentIntents.retrieve(id),
+  }
+}
 
-  const intent = await stripe.paymentIntents.create({
-    amount: amountCents,
-    currency,
-    // The order's own uuid keys the intent, so a customer who reloads the
-    // checkout does not end up with two intents against one order.
-    metadata: { orderId: String(order.id), orderUuid: String(order.uuid) },
-    automatic_payment_methods: { enabled: true },
-  }, {
-    idempotencyKey: stacksIdempotencyKey('smakelo.order.intent', String(order.uuid)),
-  })
+async function buyerOrder(orderId: number, buyer: Buyer): Promise<CheckoutOrder | undefined> {
+  if (!Number.isSafeInteger(orderId) || orderId < 1)
+    return
 
-  await recordPayment(Number(order.id), amountCents, currency, String(intent.id), 'pending')
+  const customerIds = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
+  if (customerIds.length === 0)
+    return
+
+  return await db.selectFrom('orders')
+    .where('id', '=', orderId)
+    .where('customer_id', 'in', customerIds)
+    .select(['id', 'uuid', 'customer_id', 'total_amount', 'currency', 'status'])
+    .executeTakeFirst() as CheckoutOrder | undefined
+}
+
+function intentMatches(intent: CheckoutIntent, order: CheckoutOrder): boolean {
+  return intent.livemode === false && intent.metadata.orderId === String(order.id) && intent.metadata.orderUuid === order.uuid
+    && intent.currency === order.currency.toLowerCase() && intent.amount === order.total_amount
+    && (intent.status !== 'succeeded' || intent.amount_received === order.total_amount)
+}
+
+function refunded(status: string): boolean {
+  return status === 'refunded' || status === 'partiallyRefunded'
+}
+
+function unavailable(reason: string, order: CheckoutOrder): PaymentSetup {
+  return { configured: false, publishableKey: '', reason, amountCents: order.total_amount, currency: order.currency }
+}
+
+/** Reuse the stored Stripe intent when a buyer returns to their checkout. */
+export async function preparePayment(
+  orderId: number,
+  buyer: Buyer,
+  loadProvider = stripeSandbox,
+): Promise<PaymentSetup | null> {
+  const order = await buyerOrder(orderId, buyer)
+  if (!order)
+    return null
+
+  if (['CANCELLED', 'REFUNDED', 'DELIVERED'].includes(order.status))
+    return unavailable('This order is closed for payment.', order)
+
+  if (!order.uuid || !Number.isSafeInteger(order.total_amount) || order.total_amount < 1)
+    return unavailable('This order has no payable amount.', order)
+
+  const payments = await db.selectFrom('payments')
+    .where('order_id', '=', order.id)
+    .where('payment_provider', '=', 'stripe')
+    .select(['transaction_id', 'status', 'amount', 'currency'])
+    .limit(2)
+    .execute() as CheckoutPayment[]
+  const payment = payments[0]
+  if (payments.length > 1 || (payment && (refunded(payment.status) || !payment.transaction_id)))
+    return unavailable('This payment needs to be reviewed before checkout can continue.', order)
+
+  const provider = await loadProvider()
+  if ('reason' in provider)
+    return unavailable(provider.reason, order)
+
+  let intent: CheckoutIntent
+  try {
+    intent = payment?.transaction_id ? await provider.retrieve(payment.transaction_id) : await provider.create(order)
+  }
+  catch {
+    return unavailable('The payment provider could not prepare checkout. Please try again.', order)
+  }
+
+  if ((payment && (intent.id !== payment.transaction_id || payment.amount !== order.total_amount
+    || payment.currency.toLowerCase() !== order.currency.toLowerCase())) || !intentMatches(intent, order))
+    return unavailable('The payment does not match this order.', order)
+
+  // Keep a reference to a newly created intent even if the checkout closes
+  // while Stripe replies. Operations must be able to reconcile that intent.
+  const { current, paymentStatus } = await db.transaction(async () => {
+    const paymentStatus = await savePayment(order, intent)
+    return { paymentStatus, current: await buyerOrder(order.id, buyer) }
+  }, sqliteWriteOptions())
+
+  if (!current)
+    return null
+  if (['CANCELLED', 'REFUNDED', 'DELIVERED'].includes(current.status))
+    return unavailable('This order is closed for payment.', current)
+  if (!paymentStatus || refunded(paymentStatus))
+    return unavailable('This payment needs to be reviewed before checkout can continue.', current)
+
+  if (intent.status === 'succeeded')
+    return { configured: false, publishableKey: '', paid: true, amountCents: order.total_amount, currency: order.currency }
+
+  if (paymentStatus === 'succeeded' || paymentStatus === 'completed')
+    return unavailable('This payment was already recorded.', current)
+
+  if (!intent.client_secret || !['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(intent.status))
+    return unavailable(intent.status === 'processing' ? 'The payment is still processing.' : 'This payment is closed.', order)
 
   return {
     configured: true,
-    publishableKey: keys.publishable,
-    clientSecret: String(intent.client_secret ?? ''),
-    amountCents,
-    currency,
+    publishableKey: provider.publishableKey,
+    clientSecret: intent.client_secret,
+    amountCents: order.total_amount,
+    currency: order.currency,
   }
 }
 
@@ -128,92 +216,102 @@ export function paymentNotice(): { sandbox: boolean, message: string } {
   }
 }
 
-/**
- * Write the payment row.
- *
- * The framework's `payments` table already models this, so Smakelo uses it
- * rather than bolting a reference column onto `orders`: a payment has a status
- * of its own, it can be refunded, and an order that was paid twice is a thing
- * worth being able to see.
- */
-async function recordPayment(
-  orderId: number,
-  amountCents: number,
-  currency: string,
-  transactionId: string,
-  status: 'pending' | 'succeeded' | 'failed',
-): Promise<void> {
+/** Called inside the transaction that reconciles the provider's response. */
+async function savePayment(order: CheckoutOrder, intent: CheckoutIntent): Promise<string | undefined> {
+  const status = intent.status === 'succeeded'
+    ? 'succeeded'
+    : intent.status === 'processing' ? 'processing' : intent.status === 'canceled' ? 'failed' : 'pending'
+
   const existing = await db.selectFrom('payments')
-    .where('transaction_id', '=', transactionId)
-    .select(['id'])
-    .executeTakeFirst() as { id: number } | undefined
+    .where('transaction_id', '=', intent.id)
+    .select(['id', 'order_id', 'payment_provider', 'status'])
+    .executeTakeFirst() as { id: number, order_id: number, payment_provider: string, status: string } | undefined
 
   if (existing) {
-    await db.updateTable('payments')
-      .set({ status } as never)
-      .where('id', '=', Number(existing.id))
-      .execute()
+    if (existing.order_id !== order.id || existing.payment_provider !== 'stripe')
+      return
 
-    return
+    // An older provider response can arrive after a payment or refund settled.
+    if (status !== 'succeeded' || !['pending', 'processing', 'failed'].includes(existing.status))
+      return existing.status
+
+    await db.updateTable('payments').set({ status }).where('id', '=', existing.id).execute()
+    return status
   }
-
-  const order = await db.selectFrom('orders')
-    .where('id', '=', orderId)
-    .select(['customer_id'])
-    .executeTakeFirst() as { customer_id?: number } | undefined
 
   await db.insertInto('payments').values({
     uuid: crypto.randomUUID(),
-    order_id: orderId,
-    customer_id: order?.customer_id ?? null,
-    amount: amountCents,
-    currency,
+    order_id: order.id,
+    customer_id: order.customer_id,
+    amount: order.total_amount,
+    currency: order.currency,
     method: 'creditCard',
     status,
     payment_provider: 'stripe',
-    transaction_id: transactionId,
+    transaction_id: intent.id,
     reference_number: '',
     notes: 'Stripe test mode. No money moved.',
-  } as never).executeTakeFirst()
+  } as never).execute()
+
+  return status
 }
 
-/**
- * Mark a payment settled.
- *
- * Called from the client once Stripe confirms, which is enough for a
- * demonstration and would not be enough for a real one: a client can lie about
- * having paid. A live deployment settles on the `payment_intent.succeeded`
- * webhook, which the framework already routes through `onWebhookEvent`, and
- * treats this path as a hint that the webhook is worth waiting for.
- */
-export async function confirmPayment(transactionId: string): Promise<{ ok: boolean, reason?: string }> {
-  const keys = sandboxKeys()
-
-  if ('reason' in keys)
-    return { ok: false, reason: keys.reason }
-
-  const { stripe } = await import('@stacksjs/payments')
-
-  // Asked of Stripe rather than believed from the browser. The client tells us
-  // which intent to look at; Stripe tells us whether it was paid.
-  const intent = await stripe.paymentIntents.retrieve(transactionId)
+/** Confirm only the sandbox intent already recorded for this buyer's order. */
+export async function confirmPayment(
+  transactionId: string,
+  buyer: Buyer,
+  loadProvider = stripeSandbox,
+): Promise<Confirmation> {
+  const missing: Confirmation = { ok: false, status: 404, reason: 'No such payment.' }
+  if (!transactionId)
+    return missing
 
   const payment = await db.selectFrom('payments')
     .where('transaction_id', '=', transactionId)
-    .select(['id', 'order_id'])
-    .executeTakeFirst() as { id: number, order_id: number } | undefined
+    .where('payment_provider', '=', 'stripe')
+    .select(['order_id', 'status', 'amount', 'currency'])
+    .executeTakeFirst() as { order_id: number | null, status: string, amount: number, currency: string } | undefined
+  const order = payment && await buyerOrder(Number(payment.order_id), buyer)
+  if (!order || !payment)
+    return missing
 
-  if (!payment)
-    return { ok: false, reason: 'No payment for that intent.' }
+  const closed: Confirmation = { ok: false, status: 409, reason: 'This order is closed for payment.' }
+  if (order.status === 'CANCELLED' || order.status === 'REFUNDED' || refunded(payment.status))
+    return closed
 
-  const paid = intent.status === 'succeeded'
+  const provider = await loadProvider()
+  if ('reason' in provider)
+    return { ok: false, status: 422, reason: provider.reason }
 
-  await db.updateTable('payments')
-    .set({ status: paid ? 'succeeded' : 'failed' } as never)
-    .where('id', '=', Number(payment.id))
-    .execute()
+  let intent: CheckoutIntent
+  try {
+    intent = await provider.retrieve(transactionId)
+  }
+  catch {
+    return { ok: false, status: 502, reason: 'The payment provider could not confirm the payment. Please try again.' }
+  }
 
-  return paid ? { ok: true } : { ok: false, reason: `Stripe says the payment is ${intent.status}.` }
+  if (intent.id !== transactionId || payment.amount !== order.total_amount
+    || payment.currency.toLowerCase() !== order.currency.toLowerCase() || !intentMatches(intent, order))
+    return { ok: false, status: 422, reason: 'The payment does not match this order.' }
+
+  if (intent.status !== 'succeeded')
+    return { ok: false, status: 422, reason: 'The payment has not succeeded yet.' }
+
+  return await db.transaction(async () => {
+    const current = await buyerOrder(order.id, buyer)
+    if (!current)
+      return missing
+    if (current.status === 'CANCELLED' || current.status === 'REFUNDED')
+      return closed
+
+    const recorded = await db.selectFrom('payments').where('transaction_id', '=', transactionId).select('status').executeTakeFirst()
+    if (!recorded || refunded(String(recorded.status)))
+      return closed
+
+    const status = await savePayment(order, intent)
+    return status === 'succeeded' || status === 'completed' ? { ok: true } : closed
+  }, sqliteWriteOptions())
 }
 
 /** What a customer's order shows about its payment. */

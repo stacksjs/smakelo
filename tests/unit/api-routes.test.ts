@@ -830,6 +830,37 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/orders/mine', otherDevice)).body.data).toEqual([])
   })
 
+  test('payment follows the buyer across sign-in and uses the same private boundary for confirmation', async () => {
+    const { productId } = shopWithADish()
+    const guest = { 'x-visitor': 'paymentguestbrowser1234' }
+    const secondBrowser = { 'x-visitor': 'paymentotherbrowser1234' }
+    const buyer = { authorization: `Bearer ${await signIn()}` }
+    const stranger = { authorization: `Bearer ${await signIn()}` }
+    const order = await post('/orders', { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }, guest)
+    expect(order.status).toBe(201)
+    const { orderId } = order.body.data
+    const transactionId = 'pi_closed_test'
+    database.seed('payments', [{
+      order_id: orderId, transaction_id: transactionId, payment_provider: 'stripe', status: 'refunded', amount: 1500, method: 'creditCard',
+    }])
+    const intent = `/payment/${orderId}/intent`
+    const confirm = '/payment/confirm'
+
+    for (const headers of [{}, secondBrowser, stranger]) {
+      expect(await post(intent, {}, headers)).toMatchObject({ status: 404, body: { message: 'No such payment.' } })
+      expect(await post(confirm, { transactionId }, headers)).toMatchObject({ status: 404, body: { message: 'No such payment.' } })
+    }
+
+    expect((await post(intent, {}, guest)).body.data).toMatchObject({ configured: false, publishableKey: '' })
+    expect((await post(confirm, { transactionId }, guest)).status).toBe(409)
+    expect((await post('/account/link', {}, { ...guest, ...buyer })).body.data.linked).toBe(true)
+    expect((await post(intent, {}, guest)).status).toBe(404)
+    expect((await post(confirm, { transactionId }, guest)).status).toBe(404)
+    expect((await post(intent, {}, buyer)).body.data).toMatchObject({ configured: false, publishableKey: '' })
+    expect((await post(confirm, { transactionId }, buyer)).status).toBe(409)
+    assertDatabaseHas('payments', { order_id: orderId, status: 'refunded', transaction_id: transactionId })
+  })
+
   test('saved places follow an account and merging guest lists does not duplicate them', async () => {
     seedShop()
     const guest = { 'x-visitor': 'guestfavoritesbrowser1234' }
