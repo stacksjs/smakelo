@@ -243,6 +243,7 @@ status:
   shipped: Übergeben
 
 tracking:
+  delivery_retrying: "Wir organisieren einen neuen Zustellversuch."
   pickup_failed: Der Kurier konnte deine Bestellung nicht abholen.
   dropoff_failed: Der Kurier konnte deine Bestellung nicht zustellen.
   review_code: QR-Code zur Bewertung
@@ -484,6 +485,13 @@ admin:
   listings_lede: Einen Eintrag auszublenden nimmt ihn von der Entdecken-Seite, aus der Suche, von der Karte und von seiner eigenen Seite, und man kann dort nicht mehr bestellen. Die Zeile bleibt, damit er zurückkommen kann, falls sich herausstellt, dass die Anfrage von jemandem kam, der den Betrieb gar nicht führt.
 
 marketplace:
+  retry_pickup: "Abholung erneut versuchen"
+  retry_pickup_confirm: "Bestätige, dass die Küche die Bestellung zur erneuten Abholung bereitgestellt hat."
+  dispatch_replacement: "Ersatzlieferung starten"
+  dispatch_replacement_confirm: "Bestätige, dass die Küche einen frischen Ersatz zubereitet hat. Ein Kurier holt ihn dort ab."
+  delivery_retry_queued: "Erneuter Versuch eingeplant"
+  delivery_retry_unavailable: "Über diese Meldung kann die Lieferung nicht mehr erneut gestartet werden."
+  delivery_retry_confirmation: "Bestätige, dass die Bestellung oder der Ersatz in der Küche bereitsteht."
   delivery_issues: "Lieferprobleme"
   no_delivery_issues: "Keine offenen Lieferprobleme."
   pickup_failed: "Abholung fehlgeschlagen"

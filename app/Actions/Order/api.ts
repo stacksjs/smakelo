@@ -117,14 +117,15 @@ export async function trackOrder(token: string) {
   const stops = await db.unsafe(`
     SELECT stop.delivery_route_id, stop.type, stop.status, stop.eta_at, stop.arrived_at,
       delivery.status AS route_status, courier.name AS courier_name, courier.latitude,
-      courier.longitude, courier.heading, courier.last_ping_at
+      courier.longitude, courier.heading, courier.last_ping_at, retry.id AS retry_id
     FROM delivery_stops AS stop
     LEFT JOIN delivery_routes AS delivery ON delivery.id = stop.delivery_route_id
+    LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = stop.id AND retry.delivery_route_id IS NULL
     LEFT JOIN couriers AS courier ON courier.id = delivery.courier_id
       AND delivery.status IN ('planned', 'active')
       AND stop.status IN ('pending', 'en_route', 'arrived')
     WHERE stop.order_id = ?
-    ORDER BY stop.delivery_route_id DESC, stop.sequence
+    ORDER BY stop.delivery_route_id DESC, stop.sequence, stop.id
   `, [Number(order.id)]).execute() as Array<{
     delivery_route_id: number | null
     type: 'pickup' | 'dropoff'
@@ -137,11 +138,12 @@ export async function trackOrder(token: string) {
     longitude: number | null
     heading: number | null
     last_ping_at: unknown
+    retry_id: number | null
   }>
 
   const latestStops = stops.filter(stop => stop.delivery_route_id === stops[0]?.delivery_route_id)
   const isActive = order.status !== 'DELIVERED' && order.status !== 'CANCELLED'
-  const failedStop = isActive ? latestStops.find(stop => stop.status === 'failed') : undefined
+  const failedStop = isActive ? latestStops.findLast(stop => stop.status === 'failed') : undefined
   const openStop = isActive && !failedStop
     ? latestStops.find(stop => ['planned', 'active'].includes(String(stop.route_status)) && ['pending', 'en_route', 'arrived'].includes(stop.status))
     : undefined
@@ -153,7 +155,7 @@ export async function trackOrder(token: string) {
       ? `/places/${encodeURIComponent(String(business?.slug))}#reviews`
       : null,
     orderType: String(order.order_type),
-    deliveryIssue: failedStop?.type ?? null,
+    deliveryIssue: failedStop?.retry_id ? 'retrying' : failedStop?.type ?? null,
     totalCents: Number(order.total_amount ?? 0),
     currency: String(order.currency ?? 'usd'),
     placedAt: order.created_at ?? null,

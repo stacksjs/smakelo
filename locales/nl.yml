@@ -243,6 +243,7 @@ status:
   shipped: Overgedragen
 
 tracking:
+  delivery_retrying: "We regelen een nieuwe bezorgpoging."
   pickup_failed: De bezorger kon je bestelling niet ophalen.
   dropoff_failed: De bezorger kon je bestelling niet afleveren.
   review_code: QR-code voor een review
@@ -484,6 +485,13 @@ admin:
   listings_lede: Een vermelding verbergen haalt hem van de ontdekpagina, uit het zoeken, van de kaart en van zijn eigen pagina, en er kan niet meer besteld worden. De regel blijft staan, zodat hij terug kan komen als blijkt dat het verzoek van iemand kwam die de zaak helemaal niet runt.
 
 marketplace:
+  retry_pickup: "Opnieuw laten ophalen"
+  retry_pickup_confirm: "Bevestig dat de keuken de bestelling klaar heeft voor een nieuwe ophaalpoging."
+  dispatch_replacement: "Vervanging laten bezorgen"
+  dispatch_replacement_confirm: "Bevestig dat de keuken een verse vervanging heeft bereid. Een bezorger haalt die bij de keuken op."
+  delivery_retry_queued: "Nieuwe poging ingepland"
+  delivery_retry_unavailable: "Via deze melding kan deze bezorging niet meer opnieuw worden ingepland."
+  delivery_retry_confirmation: "Bevestig dat de bestelling of vervanging bij de keuken klaarstaat."
   delivery_issues: "Bezorgproblemen"
   no_delivery_issues: "Geen openstaande bezorgproblemen."
   pickup_failed: "Ophalen mislukt"

@@ -70,6 +70,7 @@ declare global {
   const CsaPlan: typeof import('../../../app/Models/CsaPlan')['default']
   const CsaSubscription: typeof import('../../../app/Models/CsaSubscription')['default']
   const DeliveryOffer: typeof import('../../../app/Models/DeliveryOffer')['default']
+  const DeliveryRetry: typeof import('../../../app/Models/DeliveryRetry')['default']
   const DeliveryRoute: typeof import('../../../app/Models/DeliveryRoute')['default']
   const DeliveryStop: typeof import('../../../app/Models/DeliveryStop')['default']
   const Favorite: typeof import('../../../app/Models/Favorite')['default']

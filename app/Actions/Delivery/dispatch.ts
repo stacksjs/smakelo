@@ -1,7 +1,7 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
 import { distanceInMeters } from '../Business/geo'
-import { currentFailedStop } from './issues'
+import { currentFailedStop, dispatchableOrders } from './issues'
 
 const OFFER_DURATION_SECONDS = 60
 
@@ -9,6 +9,7 @@ interface DeliveryOfferRow {
   id: number
   order_id: number
   courier_id: number
+  delivery_retry_id: number | null
   status: string
   expires_at: number
 }
@@ -79,22 +80,20 @@ function unixSeconds(): number {
 /** Run inside the transaction that made an order or courier available. */
 export async function offerReadyDeliveries(firstOrderId?: number): Promise<void> {
   const orders = await db.unsafe(`
-    SELECT orders.id, businesses.market_id, businesses.latitude, businesses.longitude
-    FROM orders
-    JOIN businesses ON businesses.id = orders.business_id
-    JOIN markets ON markets.id = businesses.market_id AND markets.is_active = 1
-    WHERE orders.order_type = 'DELIVERY'
-      AND orders.status = 'SHIPPED'
-      AND businesses.self_delivery = 0
-      AND NOT EXISTS (
-        SELECT 1 FROM delivery_stops WHERE delivery_stops.order_id = orders.id
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM delivery_offers
-        WHERE delivery_offers.order_id = orders.id AND delivery_offers.status = 'pending'
-      )
-    ORDER BY CASE WHEN orders.id = ? THEN 0 ELSE 1 END, orders.id
-  `, [firstOrderId ?? null]).execute() as Array<{ id: number, market_id: number, latitude: number | null, longitude: number | null }>
+    WITH dispatchable AS (${dispatchableOrders})
+    SELECT * FROM dispatchable
+    WHERE NOT EXISTS (
+      SELECT 1 FROM delivery_offers
+      WHERE delivery_offers.order_id = dispatchable.order_id AND delivery_offers.status = 'pending'
+    )
+    ORDER BY CASE WHEN order_id = ? THEN 0 ELSE 1 END, order_id
+  `, [firstOrderId ?? null]).execute() as Array<{
+    order_id: number
+    retry_id: number | null
+    market_id: number
+    latitude: number | null
+    longitude: number | null
+  }>
 
   for (const order of orders) {
     const couriers = await db.unsafe(`
@@ -107,10 +106,11 @@ export async function offerReadyDeliveries(firstOrderId?: number): Promise<void>
         AND NOT EXISTS (
           SELECT 1 FROM delivery_offers
           WHERE delivery_offers.courier_id = couriers.id
-            AND (delivery_offers.order_id = ? OR delivery_offers.status = 'pending')
+            AND (delivery_offers.status = 'pending'
+              OR (delivery_offers.order_id = ? AND delivery_offers.delivery_retry_id IS ?))
         )
       ORDER BY couriers.id
-    `, [order.market_id, order.id]).execute() as Array<{ id: number, latitude: number | null, longitude: number | null }>
+    `, [order.market_id, order.order_id, order.retry_id]).execute() as Array<{ id: number, latitude: number | null, longitude: number | null }>
 
     const courier = nearestCourier(order, couriers)
     if (!courier)
@@ -119,7 +119,8 @@ export async function offerReadyDeliveries(firstOrderId?: number): Promise<void>
     const expiresAt = unixSeconds() + OFFER_DURATION_SECONDS
     const offer = await db.insertInto('delivery_offers').values({
       uuid: crypto.randomUUID(),
-      order_id: order.id,
+      order_id: order.order_id,
+      delivery_retry_id: order.retry_id,
       courier_id: courier.id,
       status: 'pending',
       expires_at: expiresAt,
@@ -141,8 +142,11 @@ export async function dispatchReadyDeliveries(): Promise<void> {
 
 export async function offerForCourier(courierId: number): Promise<CourierOffer | null> {
   const [offer] = await db.unsafe(`
+    WITH dispatchable AS (${dispatchableOrders})
     SELECT delivery_offers.id, businesses.name, businesses.address, delivery_offers.expires_at
     FROM delivery_offers
+    JOIN dispatchable ON dispatchable.order_id = delivery_offers.order_id
+      AND dispatchable.retry_id IS delivery_offers.delivery_retry_id
     JOIN orders ON orders.id = delivery_offers.order_id
     JOIN businesses ON businesses.id = orders.business_id
     JOIN couriers ON couriers.id = delivery_offers.courier_id
@@ -267,18 +271,24 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
         AND couriers.status = 'active' AND couriers.user_id IS NOT NULL
     `, [courierId, business.market_id]).execute() as Array<Record<string, unknown>> | undefined
     const courier = couriers?.[0]
-    const existingStop = await db.selectFrom('delivery_stops')
-      .where('order_id', '=', offer.order_id)
-      .select('id')
-      .executeTakeFirst()
+    const [available] = await db.unsafe(`
+      WITH dispatchable AS (${dispatchableOrders})
+      SELECT order_id FROM dispatchable WHERE order_id = ? AND retry_id IS ?
+    `, [offer.order_id, offer.delivery_retry_id]).execute()
 
-    if (!order || !business || !courier || existingStop) {
+    if (!order || !business || !courier || !available) {
       await closeOffer(offer, 'withdrawn')
       await offerReadyDeliveries(offer.order_id)
       return unavailable
     }
 
     const result = await createRoute(order, business, courier)
+    if (offer.delivery_retry_id !== null) {
+      await db.updateTable('delivery_retries')
+        .set({ delivery_route_id: result.routeId, updated_at: new Date().toISOString() })
+        .where('id', '=', offer.delivery_retry_id)
+        .execute()
+    }
     await closeOffer(offer, 'accepted')
     await offerReadyDeliveries()
     return result
@@ -293,10 +303,11 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
       CASE
         WHEN EXISTS (
           SELECT 1 FROM delivery_stops AS failed
-          WHERE failed.order_id = orders.id AND ${currentFailedStop}
+          WHERE failed.order_id = orders.id AND ${currentFailedStop} AND retry.id IS NULL
         ) THEN 'failed'
         WHEN EXISTS (
-          SELECT 1 FROM delivery_stops WHERE delivery_stops.order_id = orders.id
+          SELECT 1 FROM delivery_stops AS open
+          WHERE open.order_id = orders.id AND open.status IN ('pending', 'en_route', 'arrived')
         ) THEN 'assigned'
         WHEN EXISTS (
           SELECT 1 FROM delivery_offers
@@ -304,6 +315,7 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
             AND courier_markets.market_id = businesses.market_id
           JOIN couriers ON couriers.id = courier_markets.courier_id
           WHERE delivery_offers.order_id = orders.id AND delivery_offers.status = 'pending'
+            AND delivery_offers.delivery_retry_id IS retry.id
             AND delivery_offers.expires_at > ? AND couriers.status = 'active'
             AND couriers.user_id IS NOT NULL AND markets.is_active = 1
         ) THEN 'offered'
@@ -314,6 +326,7 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
             AND couriers.user_id IS NOT NULL AND NOT EXISTS (
               SELECT 1 FROM delivery_offers
               WHERE delivery_offers.order_id = orders.id AND delivery_offers.courier_id = couriers.id
+                AND delivery_offers.delivery_retry_id IS retry.id
             )
         ) THEN 'waiting'
         ELSE 'uncovered'
@@ -321,6 +334,9 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
     FROM orders
     JOIN businesses ON businesses.id = orders.business_id
     LEFT JOIN markets ON markets.id = businesses.market_id
+    LEFT JOIN delivery_retries AS retry ON retry.delivery_route_id IS NULL AND retry.delivery_stop_id = (
+      SELECT failed.id FROM delivery_stops AS failed WHERE failed.order_id = orders.id AND ${currentFailedStop}
+    )
     WHERE businesses.id = ? AND businesses.self_delivery = 0
       AND orders.order_type = 'DELIVERY' AND orders.status IN ('SHIPPED', 'OUT_FOR_DELIVERY')
   `, [unixSeconds(), businessId]).execute() as Array<{ id: number, progress: DispatchProgress }>
@@ -330,7 +346,7 @@ async function createRoute(
   order: Record<string, unknown>,
   business: Record<string, unknown>,
   courier: Record<string, unknown>,
-): Promise<DispatchResult> {
+): Promise<DispatchResult & { routeId: number }> {
   const orderId = Number(order.id)
   const routeUuid = crypto.randomUUID()
 
@@ -383,12 +399,13 @@ async function createRoute(
     .where('id', '=', Number(courier.id))
     .execute()
 
-  // The courier's ledger rows were written when the order was placed, with
-  // party id 0 because nobody had accepted it yet. Now they have a name.
+  // Attribute provisional delivery earnings to the current attempt.
+  // Settlement still requires this courier to complete the drop-off.
   await db.updateTable('ledger_entries')
     .set({ party_id: Number(courier.id) } as never)
     .where('order_id', '=', orderId)
     .where('party_type', '=', 'courier')
+    .where('kind', 'in', ['delivery_fee', 'tip'])
     .execute()
 
   return { ok: true, routeId, courierId: Number(courier.id), courierName: String(courier.name) }

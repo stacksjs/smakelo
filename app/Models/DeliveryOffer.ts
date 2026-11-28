@@ -10,11 +10,13 @@ export default defineModel({
   belongsTo: [
     { model: 'Order', onDelete: 'cascade' },
     { model: 'Courier', onDelete: 'cascade' },
+    { model: 'DeliveryRetry', onDelete: 'cascade' },
   ],
   traits: { useUuid: true, useTimestamps: true },
 
   indexes: [
-    { name: 'delivery_offers_order_courier_unique', columns: ['order_id', 'courier_id'], unique: true },
+    { name: 'delivery_offers_initial_order_courier_unique', columns: ['order_id', 'courier_id'], unique: true, where: 'delivery_retry_id IS NULL' },
+    { name: 'delivery_offers_retry_courier_unique', columns: ['delivery_retry_id', 'courier_id'], unique: true, where: 'delivery_retry_id IS NOT NULL' },
     { name: 'delivery_offers_pending_order_unique', columns: ['order_id'], unique: true, where: "status = 'pending'" },
     { name: 'delivery_offers_pending_courier_unique', columns: ['courier_id'], unique: true, where: "status = 'pending'" },
   ],

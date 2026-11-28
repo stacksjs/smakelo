@@ -11,6 +11,7 @@ import { allCouriers, consoleFor, openCourierStops, setShift } from '../app/Acti
 import { recordBatch, recordPing } from '../app/Actions/Courier/pings'
 import { dispatchReadyDeliveries, respondToDeliveryOffer } from '../app/Actions/Delivery/dispatch'
 import { openDeliveryIssues } from '../app/Actions/Delivery/issues'
+import { retryDelivery } from '../app/Actions/Delivery/retry'
 import { accountState } from '../app/Actions/Account/session'
 import { linkVisitorToUser } from '../app/Actions/Visitor/identity'
 import { courierCoverage, setCourierMarket } from '../app/Actions/Admin/courier-coverage'
@@ -1015,6 +1016,27 @@ route.get('/admin/delivery-issues', async (request: any) => {
     return refuse(viewer)
 
   return Response.json({ data: await openDeliveryIssues() }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/admin/delivery-issues/{stop}/retry', async (request: any) => {
+  const viewer = await viewerOf(request)
+
+  if (!viewer || !can(viewer, 'deliveries.retry'))
+    return refuse(viewer)
+
+  const stopId = Number(request?.getParam?.('stop'))
+  if (!Number.isSafeInteger(stopId) || stopId < 1)
+    return response.json({ message: t('marketplace.delivery_retry_unavailable') }, 404)
+
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await retryDelivery(stopId, viewer.id, body?.confirmation)
+  if (!result.ok) {
+    return result.reason === 'confirmation'
+      ? response.json({ message: t('marketplace.delivery_retry_confirmation') }, 422)
+      : response.json({ message: t('marketplace.delivery_retry_unavailable') }, 409)
+  }
+
+  return response.json({ data: { retryId: result.retryId } })
 })
 
 route.get('/admin/courier-coverage', async (request: any) => {

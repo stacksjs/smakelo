@@ -16434,17 +16434,22 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "delivery_retry_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "delivery_retries",
+              "column": "id",
+              "onDelete": "cascade"
+            }
           }
         ],
         "indexes": [
-          {
-            "name": "delivery_offers_order_courier_unique",
-            "columns": [
-              "order_id",
-              "courier_id"
-            ],
-            "type": "unique"
-          },
           {
             "name": "delivery_offers_pending_order_unique",
             "columns": [
@@ -16467,6 +16472,24 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "delivery_offers_initial_order_courier_unique",
+            "columns": [
+              "order_id",
+              "courier_id"
+            ],
+            "type": "unique",
+            "where": "delivery_retry_id IS NULL"
+          },
+          {
+            "name": "delivery_offers_retry_courier_unique",
+            "columns": [
+              "delivery_retry_id",
+              "courier_id"
+            ],
+            "type": "unique",
+            "where": "delivery_retry_id IS NOT NULL"
           }
         ]
       },
@@ -17711,10 +17734,100 @@
             "type": "index"
           }
         ]
+      },
+      {
+        "table": "delivery_retries",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "confirmation",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "enumValues": [
+              "pickup_ready",
+              "replacement_ready"
+            ]
+          },
+          {
+            "name": "delivery_stop_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "delivery_stops",
+              "column": "id",
+              "onDelete": "cascade"
+            }
+          },
+          {
+            "name": "delivery_route_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "delivery_routes",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "user_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "users",
+              "column": "id",
+              "onDelete": "set null"
+            }
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "delivery_retries_failed_stop_unique",
+            "columns": [
+              "delivery_stop_id"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "b69a8374ab6257eec110af05994b4dbc251c0aea83cfc8ded318f02d5b6dfaba",
+  "hash": "95957427d1fec0f85c36e64173fe5ab2dc8f39ce4dbcc73e5664f9d54d793e3c",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-28T19:49:11.039Z"
+  "updatedAt": "2026-11-28T20:20:23.877Z"
 }

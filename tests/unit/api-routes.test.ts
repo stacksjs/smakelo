@@ -385,6 +385,7 @@ describe('what is closed to a stranger', () => {
     ['GET', '/admin/listings'],
     ['GET', '/admin/courier-coverage'],
     ['GET', '/admin/delivery-issues'],
+    ['POST', '/admin/delivery-issues/1/retry'],
     ['POST', '/admin/courier-coverage/1/1'],
     ['POST', '/admin/listings/a-shop/hide'],
   ]
@@ -429,7 +430,8 @@ describe('what a signed-in stranger still may not do', () => {
     }])
 
     for (const name of roles) {
-      const [roleId] = database.seed('roles', [{ name, guard_name: 'web', description: '' }])
+      const role = database.connection().query<{ id: number }, [string]>("SELECT id FROM roles WHERE name = ? AND guard_name = 'web'").get(name)
+      const roleId = role?.id ?? database.seed('roles', [{ name, guard_name: 'web', description: '' }])[0]
 
       database.seed('user_roles', [{ user_id: userId, role_id: roleId }])
     }
@@ -535,7 +537,7 @@ describe('what a signed-in stranger still may not do', () => {
     const pickup = `/courier/stops/${accepted.data.current.stopId}`
     const dropoff = `/courier/stops/${accepted.data.remaining[0].stopId}`
     const trackingPath = `/orders/track/${trackingToken}`
-    return { headers, trackingPath, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff }
+    return { headers, trackingPath, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff }
   }
 
   test('acceptance and pickup hold courier earnings until one completed drop-off', async () => {
@@ -624,6 +626,73 @@ describe('what a signed-in stranger still may not do', () => {
       lines: [{ settlement: 'unearned' }, { settlement: 'unearned' }],
     })
     expect(await recordPayout('courier', courierId, 450, { currency: 'eur' })).toEqual({ ok: false, reason: 'limit' })
+  })
+
+  test('operations can dispatch another attempt without rewriting the failed stops or paying twice', async () => {
+    const { headers, courierId, courierPath, marketId, orderId, pickup, trackingPath } = await deliveryWithCourier()
+    expect((await post(pickup + '/fail', { reason: 'Kitchen closed' }, headers)).status).toBe(200)
+    expect((await post(`/courier/${courierId}/shift`, { online: false }, headers)).status).toBe(200)
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const pickupId = Number(pickup.split('/').at(-1))
+    const path = `/admin/delivery-issues/${pickupId}/retry`
+    expect((await post(path, { confirmation: 'pickup_ready' }, headers)).status).toBe(403)
+    expect((await post(path, { confirmation: 'replacement_ready' }, admin)).status).toBe(422)
+
+    const attempts = await Promise.all([
+      post(path, { confirmation: 'pickup_ready' }, admin),
+      post(path, { confirmation: 'pickup_ready' }, admin),
+    ])
+    expect(attempts.map(result => result.status)).toEqual([200, 200])
+    expect(attempts[0]!.body.data.retryId).toBe(attempts[1]!.body.data.retryId)
+    expect((await get(trackingPath)).body.data).toMatchObject({ courier: null, deliveryIssue: 'retrying' })
+    expect((await get('/admin/delivery-issues', admin)).body.data).toMatchObject([{ stopId: pickupId, retrying: true, canRetry: false }])
+    expect((await get(courierPath, headers)).body.data.offer).toBeNull()
+
+    const substitute = { authorization: `Bearer ${await signIn(['courier'])}` }
+    const { id: userId } = database.connection().query<{ id: number }, []>('SELECT id FROM users ORDER BY id DESC LIMIT 1').get()!
+    const [substituteId] = database.seed('couriers', [factory.courier({ user_id: userId, name: 'Second Courier', status: 'offline' })])
+    database.seed('courier_markets', [{ courier_id: substituteId, market_id: marketId }])
+    expect((await post(`/courier/${substituteId}/shift`, { online: true }, substitute)).status).toBe(200)
+    const substitutePath = `/courier/${substituteId}/console`
+    const statement = `/money/courier/${substituteId}?currency=eur`
+
+    async function acceptAndCollect() {
+      const { body } = await get(substitutePath, substitute)
+      const offer = `/delivery-offers/${body.data.offer.id}/respond`
+      const accepting = await Promise.all([post(offer, { accept: true }, substitute), post(offer, { accept: true }, substitute)])
+      expect(accepting.map(result => result.status)).toEqual([200, 200])
+      const { body: route } = await get(substitutePath, substitute)
+      const pickupPath = `/courier/stops/${route.data.current.stopId}`
+      const dropoffPath = `/courier/stops/${route.data.remaining[0].stopId}`
+      expect(route.data.current.type).toBe('pickup')
+      expect((await post(pickupPath + '/start', {}, substitute)).status).toBe(200)
+      expect((await post(pickupPath + '/complete', {}, substitute)).status).toBe(200)
+      expect((await get(statement, substitute)).body.data).toMatchObject({ pendingCents: 450, outstandingCents: 0 })
+      expect((await post(dropoffPath + '/start', {}, substitute)).status).toBe(200)
+      return dropoffPath
+    }
+
+    const unsuccessful = await acceptAndCollect()
+    expect((await post(unsuccessful + '/fail', { reason: 'Unable to reach customer' }, substitute)).status).toBe(200)
+    const failedDropoff = Number(unsuccessful.split('/').at(-1))
+    const next = `/admin/delivery-issues/${failedDropoff}/retry`
+    expect((await get('/admin/delivery-issues', admin)).body.data).toMatchObject([{ stopId: failedDropoff, canRetry: true }])
+    expect((await post(next, { confirmation: 'pickup_ready' }, admin)).status).toBe(422)
+    expect((await post(next, { confirmation: 'replacement_ready' }, admin)).status).toBe(200)
+    expect((await post(path, { confirmation: 'pickup_ready' }, admin)).body.data.retryId).toBe(attempts[0]!.body.data.retryId)
+
+    const successful = await acceptAndCollect()
+    expect((await post(successful + '/complete', {}, substitute)).status).toBe(200)
+    expect((await get('/admin/delivery-issues', admin)).body.data).toEqual([])
+    expect((await get(trackingPath)).body.data).toMatchObject({ status: 'DELIVERED', deliveryIssue: null, courier: null })
+    expect((await get(statement, substitute)).body.data).toMatchObject({ outstandingCents: 450, pendingCents: 0 })
+    expect((await get(substitutePath, substitute)).body.data.earnings.deliveries).toBe(1)
+    expect((await get(courierPath, headers)).body.data.earnings.deliveries).toBe(0)
+    const connection = database.connection()
+    expect(connection.query('SELECT COUNT(DISTINCT delivery_route_id) AS runs FROM delivery_stops WHERE order_id = ?').get(orderId)).toEqual({ runs: 3 })
+    expect(connection.query('SELECT COUNT(*) AS credits FROM ledger_entries WHERE order_id = ?').get(orderId)).toEqual({ credits: 2 })
+    assertDatabaseHas('delivery_stops', { id: pickupId, status: 'failed', notes: 'Kitchen closed' })
+    assertDatabaseHas('delivery_stops', { id: failedDropoff, status: 'failed', notes: 'Unable to reach customer' })
   })
 
   test('operations can grant and remove market coverage for a linked courier', async () => {

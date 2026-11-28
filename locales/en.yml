@@ -244,6 +244,7 @@ status:
   shipped: Handed over
 
 tracking:
+  delivery_retrying: "We’re arranging another delivery attempt."
   pickup_failed: The courier couldn’t pick up your order.
   dropoff_failed: The courier couldn’t complete the drop-off.
   review_code: Review QR code
@@ -485,6 +486,13 @@ admin:
   listings_lede: Hiding a listing takes it off the discover page, the search, the map and its own page, and stops it being ordered from. The row stays, so it can come back if the request turns out to have come from somebody who did not run the place after all.
 
 marketplace:
+  retry_pickup: "Retry pickup"
+  retry_pickup_confirm: "Confirm that the kitchen has the order ready for another courier pickup."
+  dispatch_replacement: "Dispatch replacement"
+  dispatch_replacement_confirm: "Confirm that the kitchen has prepared a fresh replacement. A courier will collect it from the kitchen."
+  delivery_retry_queued: "Retry queued"
+  delivery_retry_unavailable: "This delivery can no longer be retried from this report."
+  delivery_retry_confirmation: "Confirm the order or replacement is ready at the kitchen."
   delivery_issues: "Delivery issues"
   no_delivery_issues: "No unresolved delivery issues."
   pickup_failed: "Pickup failed"

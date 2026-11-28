@@ -70,6 +70,7 @@ const canonicalPath = '/track'
 
           <p :if="order().deliveryIssue === 'pickup'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.pickup_failed') }}</p>
           <p :if="order().deliveryIssue === 'dropoff'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.dropoff_failed') }}</p>
+          <p :if="order().deliveryIssue === 'retrying'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.delivery_retrying') }}</p>
 
           {{-- The map is set up once and then only moved. It sits outside any
             binding that could re-render it: tearing down a map every five

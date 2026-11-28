@@ -32,6 +32,12 @@ export const ledgerSettlement = `
       JOIN delivery_routes AS route ON route.id = stop.delivery_route_id
       WHERE stop.order_id = ledger.order_id AND route.courier_id = ledger.party_id
         AND stop.status IN ('failed', 'skipped')
+        AND NOT EXISTS (
+          SELECT 1 FROM delivery_stops AS later
+          JOIN delivery_routes AS next_route ON next_route.id = later.delivery_route_id
+          WHERE later.order_id = stop.order_id AND later.delivery_route_id > stop.delivery_route_id
+            AND next_route.courier_id = ledger.party_id
+        )
     ) THEN 'unearned'
     ELSE 'pending'
   END
