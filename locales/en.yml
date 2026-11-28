@@ -244,6 +244,8 @@ status:
   shipped: Handed over
 
 tracking:
+  pickup_failed: The courier couldn’t pick up your order.
+  dropoff_failed: The courier couldn’t complete the drop-off.
   review_code: Review QR code
   review_code_alt: Scan to open the review form
   pickup_title: Pickup status
@@ -350,6 +352,13 @@ partner:
   claim_note: "If you run one of the places listed here and would rather it were not, that is a reasonable thing to want. The listing comes from OpenStreetMap and Foursquare Open Source Places; open it, choose \"This is my business\", and say so - it comes down the same day."
 
 courier:
+  cannot_pick_up: Can’t pick up
+  cannot_drop_off: Can’t complete drop-off
+  stop_reason: Reason for the operations team
+  report_stop: Report failed stop
+  stop_reported: Delivery problem reported.
+  stop_retry: Could not update this stop. Try again.
+  stop_reason_required: Enter a reason of 240 characters or fewer.
   pickup_required: Complete pickup first.
   shift_start: Go online
   shift_end: Go offline

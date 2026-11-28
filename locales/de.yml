@@ -243,6 +243,8 @@ status:
   shipped: Übergeben
 
 tracking:
+  pickup_failed: Der Kurier konnte deine Bestellung nicht abholen.
+  dropoff_failed: Der Kurier konnte deine Bestellung nicht zustellen.
   review_code: QR-Code zur Bewertung
   review_code_alt: Scannen, um das Bewertungsformular zu öffnen
   pickup_title: Status der Abholung
@@ -349,6 +351,13 @@ partner:
   claim_note: "Wenn du einen der hier gelisteten Orte führst und das lieber nicht möchtest, ist das ein vernünftiger Wunsch. Der Eintrag stammt aus OpenStreetMap und Foursquare Open Source Places; öffne ihn, wähle \"Das ist mein Betrieb\" und sag Bescheid - er verschwindet noch am selben Tag."
 
 courier:
+  cannot_pick_up: Abholung nicht möglich
+  cannot_drop_off: Zustellung nicht möglich
+  stop_reason: Grund für das Einsatzteam
+  report_stop: Problem melden
+  stop_reported: Lieferproblem gemeldet.
+  stop_retry: Dieser Stopp konnte nicht aktualisiert werden. Versuch es erneut.
+  stop_reason_required: Gib einen Grund mit höchstens 240 Zeichen ein.
   pickup_required: Schließe zuerst die Abholung ab.
   shift_start: Online gehen
   shift_end: Offline gehen

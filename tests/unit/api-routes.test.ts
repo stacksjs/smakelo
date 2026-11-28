@@ -509,8 +509,9 @@ describe('what a signed-in stranger still may not do', () => {
 
   async function deliveryWithCourier() {
     const { businessId, marketId } = seedShop({ offers_delivery: 1 })
+    const trackingToken = crypto.randomUUID().replace(/-/g, '').slice(0, 24)
     const [orderId] = database.seed('orders', [{
-      uuid: crypto.randomUUID(), business_id: businessId, status: 'SHIPPED', total_amount: 2000,
+      uuid: crypto.randomUUID(), tracking_token: trackingToken, business_id: businessId, status: 'SHIPPED', total_amount: 2000,
       order_type: 'DELIVERY', currency: 'eur', delivery_address: '12 Main Street',
       delivery_latitude: 34.02, delivery_longitude: -118.49,
     }])
@@ -532,11 +533,12 @@ describe('what a signed-in stranger still may not do', () => {
     const { body: accepted } = await get(courierPath, headers)
     const pickup = `/courier/stops/${accepted.data.current.stopId}`
     const dropoff = `/courier/stops/${accepted.data.remaining[0].stopId}`
-    return { headers, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff }
+    const trackingPath = `/orders/track/${trackingToken}`
+    return { headers, trackingPath, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff }
   }
 
   test('acceptance and pickup hold courier earnings until one completed drop-off', async () => {
-    const { headers, courierId, courierPath, statementPath, pickup, dropoff } = await deliveryWithCourier()
+    const { headers, courierId, courierPath, statementPath, pickup, dropoff, trackingPath } = await deliveryWithCourier()
     const { recordPayout } = await import('../../app/Actions/Money/statements')
 
     expect((await get(courierPath, headers)).body.data.earnings.deliveries).toBe(0)
@@ -555,6 +557,7 @@ describe('what a signed-in stranger still may not do', () => {
     expect(first.status).toBe(200)
     expect(retry.status).toBe(200)
     expect(retry.body.data.completed_at).toBe(first.body.data.completed_at)
+    expect((await get(trackingPath)).body.data).toMatchObject({ status: 'DELIVERED', courier: null, deliveryIssue: null })
     expect((await get(courierPath, headers)).body.data.earnings).toMatchObject({
       deliveries: 1,
       amounts: expect.arrayContaining([{ currency: 'eur', feeCents: 350, tipCents: 100 }]),
@@ -565,7 +568,10 @@ describe('what a signed-in stranger still may not do', () => {
   })
 
   test('a failed pickup closes its paired drop-off and never makes the earnings payable', async () => {
-    const { headers, orderId, courierPath, statementPath, pickup, dropoff } = await deliveryWithCourier()
+    const { headers, orderId, courierPath, statementPath, pickup, dropoff, trackingPath } = await deliveryWithCourier()
+    expect((await get(trackingPath)).body.data.courier).toMatchObject({ name: 'A Courier' })
+    expect((await post(pickup + '/fail', { reason: '   ' }, headers)).status).toBe(422)
+    expect((await post(pickup + '/fail', { reason: 'a'.repeat(241) }, headers)).status).toBe(422)
     expect((await post(pickup + '/fail', { reason: 'Closed kitchen' }, headers)).status).toBe(200)
     expect((await post(dropoff + '/start', {}, headers)).status).toBe(403)
     expect((await post(dropoff + '/complete', {}, headers)).status).toBe(403)
@@ -574,20 +580,27 @@ describe('what a signed-in stranger still may not do', () => {
       outstandingCents: 0, pendingCents: 0,
       lines: [{ settlement: 'unearned' }, { settlement: 'unearned' }],
     })
+    const tracking = await get(trackingPath)
+    expect(tracking.body.data).toMatchObject({ courier: null, deliveryIssue: 'pickup', stop: { type: 'pickup', status: 'failed', etaAt: null } })
+    expect(JSON.stringify(tracking.body)).not.toContain('Closed kitchen')
     assertDatabaseHas('delivery_stops', { order_id: orderId, type: 'dropoff', status: 'skipped' })
   })
 
   test('a failed drop-off stays unearned and its failure can be retried', async () => {
-    const { headers, courierId, courierPath, statementPath, pickup, dropoff } = await deliveryWithCourier()
+    const { headers, courierId, courierPath, statementPath, pickup, dropoff, trackingPath } = await deliveryWithCourier()
     const { recordPayout } = await import('../../app/Actions/Money/statements')
 
     expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
     expect((await post(pickup + '/complete', {}, headers)).status).toBe(200)
     expect((await post(dropoff + '/start', {}, headers)).status).toBe(200)
+    expect((await get(trackingPath)).body.data.courier).toMatchObject({ name: 'A Courier' })
     const failure = await post(dropoff + '/fail', { reason: 'Recipient unavailable' }, headers)
     const retry = await post(dropoff + '/fail', { reason: 'Recipient unavailable' }, headers)
 
     expect(failure.status).toBe(200)
+    const tracking = await get(trackingPath)
+    expect(tracking.body.data).toMatchObject({ courier: null, deliveryIssue: 'dropoff', stop: { type: 'dropoff', status: 'failed', etaAt: null } })
+    expect(JSON.stringify(tracking.body)).not.toContain('Recipient unavailable')
     expect(retry.status).toBe(200)
     expect(retry.body.data).toMatchObject({ status: 'failed', completed_at: failure.body.data.completed_at })
     expect((await post(dropoff + '/complete', {}, headers)).status).toBe(403)

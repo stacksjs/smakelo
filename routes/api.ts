@@ -468,9 +468,9 @@ route.post('/courier/stops/{id}/{action}', async (request: any) => {
       return { reply: response.json({ data: stop }), dispatch: current.type === 'dropoff' }
     }
 
-    const reason = String(body?.reason ?? '').trim()
-    if (!reason)
-      return { reply: response.json({ message: 'A failed stop needs a reason.' }, 422), dispatch: false }
+    const reason = typeof body?.reason === 'string' ? body.reason.trim() : ''
+    if (!reason || reason.length > 240)
+      return { reply: response.json({ message: t('courier.stop_reason_required') }, 422), dispatch: false }
 
     if (current.type === 'pickup' && current.order_id != null) {
       await db.updateTable('delivery_stops').set({ status: 'skipped' })

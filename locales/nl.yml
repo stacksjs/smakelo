@@ -243,6 +243,8 @@ status:
   shipped: Overgedragen
 
 tracking:
+  pickup_failed: De bezorger kon je bestelling niet ophalen.
+  dropoff_failed: De bezorger kon je bestelling niet afleveren.
   review_code: QR-code voor een review
   review_code_alt: Scan om het reviewformulier te openen
   pickup_title: Afhaalstatus
@@ -349,6 +351,13 @@ partner:
   claim_note: "Als je een van de hier vermelde zaken runt en dat liever niet hebt, is dat een redelijke wens. De vermelding komt uit OpenStreetMap en Foursquare Open Source Places; open hem, kies \"Dit is mijn zaak\" en zeg het - hij is dezelfde dag weg."
 
 courier:
+  cannot_pick_up: Kan niet ophalen
+  cannot_drop_off: Kan niet afleveren
+  stop_reason: Reden voor het operationele team
+  report_stop: Meld het probleem
+  stop_reported: Bezorgprobleem gemeld.
+  stop_retry: Deze stop kon niet worden bijgewerkt. Probeer het opnieuw.
+  stop_reason_required: Geef een reden van maximaal 240 tekens op.
   pickup_required: Rond eerst het ophalen af.
   shift_start: Online gaan
   shift_end: Offline gaan

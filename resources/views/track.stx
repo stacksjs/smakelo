@@ -68,6 +68,9 @@ const canonicalPath = '/track'
             <span :if="!isPickup() && !isDineIn()">{{ t('tracking.title') }}</span>
           </h1>
 
+          <p :if="order().deliveryIssue === 'pickup'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.pickup_failed') }}</p>
+          <p :if="order().deliveryIssue === 'dropoff'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.dropoff_failed') }}</p>
+
           {{-- The map is set up once and then only moved. It sits outside any
             binding that could re-render it: tearing down a map every five
             seconds would throw away the tiles it just fetched. --}}
@@ -89,7 +92,7 @@ const canonicalPath = '/track'
           </ol>
 
           <dl class="pt-6 mt-8 space-y-2 text-[14px] border-t" style="border-color: var(--line)">
-            <div :if="!cancelled() && order().status !== 'DELIVERED' && (!isPickup() || order().status !== 'SHIPPED')" class="flex justify-between">
+            <div :if="!cancelled() && !order().deliveryIssue && order().status !== 'DELIVERED' && (!isPickup() || order().status !== 'SHIPPED')" class="flex justify-between">
               <dt style="color: var(--ink-soft)">
                 <span :if="isPickup() || isDineIn()">{{ t('tracking.estimated_wait') }}</span>
                 <span :if="!isPickup() && !isDineIn()">{{ t('tracking.arriving') }}</span>
@@ -278,15 +281,26 @@ const canonicalPath = '/track'
       }
 
       function moveCourier(current) {
-        if (!map || !current.courier || current.courier.latitude == null)
+        if (!map)
           return
+
+        if (!current.courier || current.courier.latitude == null || current.courier.longitude == null) {
+          if (courierMarker) {
+            courierMarker.remove()
+            courierMarker = null
+            const destination = current.destination ?? current.business
+            if (destination)
+              map.panTo([destination.latitude, destination.longitude])
+          }
+          return
+        }
 
         const position = [current.courier.latitude, current.courier.longitude]
 
         // Move the existing marker rather than adding another. Adding one per
         // poll leaves a trail of stale couriers across the city.
         if (courierMarker)
-          courierMarker.setLatLng(position)
+          courierMarker.setLatLng(position).setPopupContent(current.courier.name)
         else
           courierMarker = new Marker(position).addTo(map).bindPopup(current.courier.name)
 

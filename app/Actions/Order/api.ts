@@ -114,29 +114,38 @@ export async function trackOrder(token: string) {
     .select(['name', 'slug', 'address', 'city', 'latitude', 'longitude', 'is_partner'])
     .executeTakeFirst() as Record<string, unknown> | undefined
 
-  const stops = await db.selectFrom('delivery_stops')
-    .where('order_id', '=', Number(order.id))
-    .orderBy('sequence', 'asc')
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
+  const stops = await db.unsafe(`
+    SELECT stop.delivery_route_id, stop.type, stop.status, stop.eta_at, stop.arrived_at,
+      delivery.status AS route_status, courier.name AS courier_name, courier.latitude,
+      courier.longitude, courier.heading, courier.last_ping_at
+    FROM delivery_stops AS stop
+    LEFT JOIN delivery_routes AS delivery ON delivery.id = stop.delivery_route_id
+    LEFT JOIN couriers AS courier ON courier.id = delivery.courier_id
+      AND delivery.status IN ('planned', 'active')
+      AND stop.status IN ('pending', 'en_route', 'arrived')
+    WHERE stop.order_id = ?
+    ORDER BY stop.delivery_route_id DESC, stop.sequence
+  `, [Number(order.id)]).execute() as Array<{
+    delivery_route_id: number | null
+    type: 'pickup' | 'dropoff'
+    status: string
+    eta_at: unknown
+    arrived_at: unknown
+    route_status: string | null
+    courier_name: string | null
+    latitude: number | null
+    longitude: number | null
+    heading: number | null
+    last_ping_at: unknown
+  }>
 
-  const stop = stops.find(stop => ['pending', 'en_route', 'arrived'].includes(String(stop.status))) ?? stops.at(-1)
+  const latestStops = stops.filter(stop => stop.delivery_route_id === stops[0]?.delivery_route_id)
   const isActive = order.status !== 'DELIVERED' && order.status !== 'CANCELLED'
-  let courier: Record<string, unknown> | undefined
-
-  if (isActive && stop?.delivery_route_id) {
-    const route = await db.selectFrom('delivery_routes')
-      .where('id', '=', Number(stop.delivery_route_id))
-      .select(['courier_id'])
-      .executeTakeFirst() as { courier_id?: number } | undefined
-
-    if (route?.courier_id) {
-      courier = await db.selectFrom('couriers')
-        .where('id', '=', Number(route.courier_id))
-        .select(['name', 'latitude', 'longitude', 'heading', 'last_ping_at'])
-        .executeTakeFirst() as Record<string, unknown> | undefined
-    }
-  }
+  const failedStop = isActive ? latestStops.find(stop => stop.status === 'failed') : undefined
+  const openStop = isActive && !failedStop
+    ? latestStops.find(stop => ['planned', 'active'].includes(String(stop.route_status)) && ['pending', 'en_route', 'arrived'].includes(stop.status))
+    : undefined
+  const stop = failedStop ?? openStop ?? latestStops.at(-1)
 
   return {
     status: String(order.status),
@@ -144,6 +153,7 @@ export async function trackOrder(token: string) {
       ? `/places/${encodeURIComponent(String(business?.slug))}#reviews`
       : null,
     orderType: String(order.order_type),
+    deliveryIssue: failedStop?.type ?? null,
     totalCents: Number(order.total_amount ?? 0),
     currency: String(order.currency ?? 'usd'),
     placedAt: order.created_at ?? null,
@@ -165,17 +175,17 @@ export async function trackOrder(token: string) {
       ? {
           type: String(stop.type ?? 'dropoff'),
           status: String(stop.status),
-          etaAt: stop.eta_at ?? null,
+          etaAt: openStop?.eta_at ?? null,
           arrivedAt: stop.arrived_at ?? null,
         }
       : null,
-    courier: courier
+    courier: openStop?.courier_name
       ? {
-          name: String(courier.name),
-          latitude: courier.latitude == null ? null : Number(courier.latitude),
-          longitude: courier.longitude == null ? null : Number(courier.longitude),
-          heading: courier.heading == null ? null : Number(courier.heading),
-          lastPingAt: courier.last_ping_at ?? null,
+          name: openStop.courier_name,
+          latitude: openStop.latitude == null ? null : Number(openStop.latitude),
+          longitude: openStop.longitude == null ? null : Number(openStop.longitude),
+          heading: openStop.heading == null ? null : Number(openStop.heading),
+          lastPingAt: openStop.last_ping_at ?? null,
         }
       : null,
   }
