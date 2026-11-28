@@ -47,7 +47,8 @@ const canonicalPath = '/orders'
                   </div>
                   <a :href="'/places/' + order.businessSlug" class="text-[16px] font-semibold transition-opacity duration-500 hover:opacity-70">{{ order.businessName }}</a>
                 </div>
-                <span class="text-[15px] tabular-nums">{{ money(order.totalCents, order.currency) }}</span>
+                <span :if="!order.csaBox" class="text-[15px] tabular-nums">{{ money(order.totalCents, order.currency) }}</span>
+                <span :if="order.csaBox" class="text-[13px]">{{ t('shares.box') }}</span>
               </div>
 
               <p class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ order.items.join(', ') }}</p>

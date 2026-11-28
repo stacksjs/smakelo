@@ -129,6 +129,7 @@ async function clearDemoRows(): Promise<void> {
     'product_variants',
     'reviews',
     'waitlist_products',
+    'csa_boxes',
     'csa_subscriptions',
     'courier_pings',
     'driver_pings',

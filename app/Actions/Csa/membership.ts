@@ -1,5 +1,11 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { validAddressPoint } from '../Customer/address-registry'
+import { deliveryAddressLine, distanceToDestination, resolveDeliveryAddress } from '../Customer/delivery-destination'
+import { t } from '../Locale/translate'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
+import { nextPackingDay } from './calendar'
+
+export { nextPackingDay } from './calendar'
 
 /**
  * Joining, pausing and leaving a farm's season.
@@ -27,17 +33,21 @@ export interface PlanRow {
     * this number and its own locale.
     */
   dayOfWeek: number
+  offersPickup: boolean
   offersDelivery: boolean
+  market: string
 }
 
 export async function plansFor(businessSlug: string): Promise<PlanRow[]> {
   const business = await db.selectFrom('businesses')
     .where('slug', '=', String(businessSlug))
-    .select(['id'])
-    .executeTakeFirst() as { id: number } | undefined
+    .select(['id', 'market_id', 'offers_delivery', 'offers_pickup'])
+    .executeTakeFirst()
 
   if (!business)
     return []
+  const market = await db.selectFrom('markets').where('id', '=', Number(business.market_id))
+    .select('slug').executeTakeFirst()
 
   const rows = await db.selectFrom('csa_plans')
     .where('business_id', '=', Number(business.id))
@@ -54,7 +64,9 @@ export async function plansFor(businessSlug: string): Promise<PlanRow[]> {
     cadence: String(row.cadence),
     feeds: String(row.feeds ?? ''),
     dayOfWeek: Number(row.day_of_week ?? 3),
-    offersDelivery: Number(row.offers_delivery) === 1,
+    offersPickup: Number(business.offers_pickup) === 1,
+    offersDelivery: Number(row.offers_delivery) === 1 && Number(business.offers_delivery) === 1,
+    market: String(market?.slug ?? ''),
   }))
 }
 
@@ -64,7 +76,8 @@ export interface JoinInput {
   userId?: number | null
   name: string
   fulfilment: 'pickup' | 'delivery'
-  deliveryAddress?: string
+  deliveryAddressId?: number
+  deliveryAddressToken?: string
   note?: string
 }
 
@@ -77,11 +90,15 @@ export async function join(input: JoinInput): Promise<{ ok: boolean, subscriptio
   if (!plan || Number(plan.is_active) !== 1)
     return { ok: false, reason: 'That share is not open.' }
 
-  if (input.fulfilment === 'delivery' && Number(plan.offers_delivery) !== 1)
-    return { ok: false, reason: 'This farm does not deliver. The box is collected.' }
+  const farm = await membershipFarm(Number(plan.business_id))
+  if (!farm)
+    return { ok: false, reason: 'That share is not open.' }
+  if (input.fulfilment === 'pickup' && Number(farm.offers_pickup) !== 1)
+    return { ok: false, reason: t('shares.pickup_unavailable') }
 
-  if (input.fulfilment === 'delivery' && !String(input.deliveryAddress ?? '').trim())
-    return { ok: false, reason: 'Where should the box go?' }
+  const delivery = input.fulfilment === 'delivery' ? await membershipDelivery(plan, farm, input) : null
+  if (delivery && 'reason' in delivery)
+    return { ok: false, reason: delivery.reason }
 
   return await db.transaction(async () => {
     const customerId = await customerForBuyer(input.visitorToken, input.userId, input.name)
@@ -100,7 +117,7 @@ export async function join(input: JoinInput): Promise<{ ok: boolean, subscriptio
     if (existing)
       return { ok: false, reason: 'You are already a member of this share.' }
 
-    const nextBoxAt = nextPackingDay(Number(plan.day_of_week ?? 3))
+    const nextBoxAt = nextPackingDay(Number(plan.day_of_week ?? 3), new Date(), farm.timezone)
 
     await db.insertInto('csa_subscriptions').values({
       uuid: crypto.randomUUID(),
@@ -108,7 +125,9 @@ export async function join(input: JoinInput): Promise<{ ok: boolean, subscriptio
       customer_id: customerId,
       status: 'active',
       fulfilment: input.fulfilment,
-      delivery_address: String(input.deliveryAddress ?? '').slice(0, 255),
+      delivery_address: delivery ? deliveryAddressLine(delivery) : '',
+      delivery_latitude: delivery?.latitude ?? null,
+      delivery_longitude: delivery?.longitude ?? null,
       next_box_at: nextBoxAt,
       paused_until: '',
       boxes_delivered: 0,
@@ -126,18 +145,83 @@ export async function join(input: JoinInput): Promise<{ ok: boolean, subscriptio
   }, sqliteWriteOptions())
 }
 
+interface MembershipFarm extends Record<string, unknown> {
+  slug: string
+  market: string
+  timezone: string
+  currency: string
+}
+
+async function membershipFarm(businessId: number): Promise<MembershipFarm | undefined> {
+  const [farm] = await db.unsafe(`
+    SELECT b.*, m.slug AS market, m.timezone, m.currency FROM businesses AS b
+    JOIN markets AS m ON m.id = b.market_id WHERE b.id = ? AND b.is_partner = 1
+      AND b.deleted_at IS NULL AND m.is_active = 1
+  `, [businessId]).execute() as MembershipFarm[]
+  return farm
+}
+
+async function membershipDelivery(
+  plan: Record<string, unknown>, farm: MembershipFarm,
+  input: Pick<JoinInput, 'deliveryAddressId' | 'deliveryAddressToken' | 'visitorToken' | 'userId'>,
+) {
+  if (Number(plan.offers_delivery) !== 1 || Number(farm.offers_delivery) !== 1)
+    return { reason: 'This farm does not deliver. The box is collected.' }
+  const destination = await resolveDeliveryAddress(input, farm.market)
+  if (!destination)
+    return { reason: t('checkout.address_unconfirmed') }
+  const distance = distanceToDestination(farm, destination)
+  if (distance === null)
+    return { reason: t('checkout.address_lookup_unavailable') }
+  if (distance > Number(farm.delivery_radius_meters ?? 0))
+    return { reason: t('checkout.address_outside_delivery', { business: String(farm.name) }) }
+  return destination
+}
+
+export async function updateMembershipAddress(
+  subscriptionId: number, input: Pick<JoinInput, 'deliveryAddressId' | 'deliveryAddressToken' | 'visitorToken' | 'userId'>,
+): Promise<{ ok: boolean, reason?: string }> {
+  return await db.transaction(async () => {
+    const customerIds = await customerIdsForBuyer(input.visitorToken, input.userId)
+    if (customerIds.length === 0)
+      return { ok: false, reason: 'No such membership.' }
+    const share = await db.selectFrom('csa_subscriptions').where('id', '=', subscriptionId)
+      .where('customer_id', 'in', customerIds).where('status', '!=', 'cancelled')
+      .where('fulfilment', '=', 'delivery').select('csa_plan_id').executeTakeFirst()
+    if (!share)
+      return { ok: false, reason: 'No such membership.' }
+    const plan = await db.selectFrom('csa_plans').where('id', '=', Number(share.csa_plan_id)).selectAll().executeTakeFirst()
+    const farm = plan && await membershipFarm(Number(plan.business_id))
+    if (!plan || !farm)
+      return { ok: false, reason: 'That share is not open.' }
+    const delivery = await membershipDelivery(plan, farm, input)
+    if ('reason' in delivery)
+      return { ok: false, reason: delivery.reason }
+    await db.updateTable('csa_subscriptions').set({
+      delivery_address: deliveryAddressLine(delivery),
+      delivery_latitude: delivery.latitude,
+      delivery_longitude: delivery.longitude,
+    }).where('id', '=', subscriptionId).execute()
+    return { ok: true }
+  }, sqliteWriteOptions())
+}
+
 export interface MembershipRow {
   id: number
   status: string
   planName: string
   farmName: string
   farmSlug: string
+  market: string
   priceCents: number
+  currency: string
   cadence: string
   fulfilment: string
   nextBoxAt: string
   pausedUntil: string
   boxesDelivered: number
+  addressNeedsConfirmation: boolean
+  latestBox: { packingDate: string, trackingToken: string } | null
 }
 
 export async function membershipsFor(visitorToken: unknown, userId?: number | null): Promise<MembershipRow[]> {
@@ -160,9 +244,15 @@ export async function membershipsFor(visitorToken: unknown, userId?: number | nu
       .selectAll()
       .executeTakeFirst() as Record<string, unknown> | undefined
 
-    const farm = plan
-      ? await db.selectFrom('businesses').where('id', '=', Number(plan.business_id)).select(['name', 'slug']).executeTakeFirst() as { name?: string, slug?: string } | undefined
-      : undefined
+    const farm = plan ? await membershipFarm(Number(plan.business_id)) : undefined
+    const [latestBox] = await db.unsafe(`
+      SELECT b.packing_date AS packingDate, o.tracking_token AS trackingToken
+      FROM csa_boxes AS b JOIN orders AS o ON o.id = b.order_id
+      WHERE b.csa_subscription_id = ? AND o.customer_id = ?
+      ORDER BY b.packing_date DESC LIMIT 1
+    `, [Number(row.id), Number(row.customer_id)]).execute() as Array<NonNullable<MembershipRow['latestBox']>>
+    const point = { latitude: row.delivery_latitude, longitude: row.delivery_longitude }
+    const distance = farm && validAddressPoint(point) ? distanceToDestination(farm, point) : null
 
     out.push({
       id: Number(row.id),
@@ -170,12 +260,17 @@ export async function membershipsFor(visitorToken: unknown, userId?: number | nu
       planName: String(plan?.name ?? ''),
       farmName: String(farm?.name ?? ''),
       farmSlug: String(farm?.slug ?? ''),
+      market: String(farm?.market ?? ''),
       priceCents: Number(plan?.price_cents ?? 0),
+      currency: String(farm?.currency ?? 'usd'),
       cadence: String(plan?.cadence ?? ''),
       fulfilment: String(row.fulfilment),
       nextBoxAt: String(row.next_box_at ?? ''),
       pausedUntil: String(row.paused_until ?? ''),
       boxesDelivered: Number(row.boxes_delivered ?? 0),
+      addressNeedsConfirmation: row.fulfilment === 'delivery'
+        && (distance === null || distance > Number(farm?.delivery_radius_meters ?? 0)),
+      latestBox: latestBox ?? null,
     })
   }
 
@@ -197,91 +292,48 @@ export async function setMembershipState(
   until = '',
   userId?: number | null,
 ): Promise<{ ok: boolean, status?: string, nextBoxAt?: string, reason?: string }> {
-  const customerIds = await customerIdsForBuyer(visitorToken, userId)
+  if (action !== 'pause' && action !== 'resume' && action !== 'cancel')
+    return { ok: false, reason: 'That membership action is unavailable.' }
+  return await db.transaction(async () => {
+    const customerIds = await customerIdsForBuyer(visitorToken, userId)
+    if (customerIds.length === 0)
+      return { ok: false, reason: 'Could not identify this browser.' }
 
-  if (customerIds.length === 0)
-    return { ok: false, reason: 'Could not identify this browser.' }
+    const row = await db.selectFrom('csa_subscriptions').where('id', '=', subscriptionId)
+      .selectAll().executeTakeFirst()
+    if (!row)
+      return { ok: false, reason: 'No such membership.' }
+    if (!customerIds.includes(Number(row.customer_id)))
+      return { ok: false, reason: 'That membership belongs to someone else.' }
+    if (row.status === 'cancelled')
+      return { ok: false, reason: 'That membership has already ended.' }
 
-  const row = await db.selectFrom('csa_subscriptions')
-    .where('id', '=', Number(subscriptionId))
-    .selectAll()
-    .executeTakeFirst() as Record<string, unknown> | undefined
+    if (action === 'cancel') {
+      await db.updateTable('csa_subscriptions').set({ status: 'cancelled', next_box_at: '', paused_until: '' })
+        .where('id', '=', subscriptionId).execute()
+      return { ok: true, status: 'cancelled' }
+    }
+    if (action === 'pause') {
+      const date = until.slice(0, 10)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)))
+        return { ok: false, reason: 'Pause until when? A date, please.' }
+      await db.updateTable('csa_subscriptions').set({ status: 'paused', paused_until: date, next_box_at: '' })
+        .where('id', '=', subscriptionId).execute()
+      return { ok: true, status: 'paused' }
+    }
+    if (row.status === 'active')
+      return { ok: true, status: 'active', nextBoxAt: row.next_box_at }
 
-  if (!row)
-    return { ok: false, reason: 'No such membership.' }
-
-  if (!customerIds.includes(Number(row.customer_id)))
-    return { ok: false, reason: 'That membership belongs to someone else.' }
-
-  if (String(row.status) === 'cancelled')
-    return { ok: false, reason: 'That membership has already ended.' }
-
-  const plan = await db.selectFrom('csa_plans')
-    .where('id', '=', Number(row.csa_plan_id))
-    .select(['day_of_week'])
-    .executeTakeFirst() as { day_of_week?: number } | undefined
-
-  if (action === 'cancel') {
-    await db.updateTable('csa_subscriptions')
-      .set({ status: 'cancelled', next_box_at: '', paused_until: '' } as never)
-      .where('id', '=', Number(row.id))
-      .execute()
-
-    return { ok: true, status: 'cancelled' }
-  }
-
-  if (action === 'pause') {
-    const date = String(until ?? '').slice(0, 10)
-
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
-      return { ok: false, reason: 'Pause until when? A date, please.' }
-
-    await db.updateTable('csa_subscriptions')
-      .set({ status: 'paused', paused_until: date, next_box_at: '' } as never)
-      .where('id', '=', Number(row.id))
-      .execute()
-
-    return { ok: true, status: 'paused' }
-  }
-
-  const nextBoxAt = nextPackingDay(Number(plan?.day_of_week ?? 3))
-
-  await db.updateTable('csa_subscriptions')
-    .set({ status: 'active', paused_until: '', next_box_at: nextBoxAt } as never)
-    .where('id', '=', Number(row.id))
-    .execute()
-
-  return { ok: true, status: 'active', nextBoxAt }
-}
-
-/**
- * The next day the farm packs, as YYYY-MM-DD.
- *
- * Today does not count: a member who joins on Wednesday morning is not getting
- * into a box that was packed at dawn.
- *
- * Formatted from local parts rather than `toISOString`, which converts to UTC
- * first. West of Greenwich any evening is already tomorrow in UTC, so the
- * first version of this told every member their Wednesday box came on
- * Thursday - a wrong answer to the only question this feature exists to
- * answer, and one that would have looked like an off-by-one in the schedule
- * rather than a timezone bug.
- */
-export function nextPackingDay(dayOfWeek: number, from = new Date()): string {
-  const date = new Date(from.getTime())
-  const ahead = (dayOfWeek - date.getDay() + 7) % 7
-
-  date.setDate(date.getDate() + (ahead === 0 ? 7 : ahead))
-
-  return localDate(date)
-}
-
-/** YYYY-MM-DD in the local calendar, which is the one the farm packs by. */
-function localDate(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-
-  return `${date.getFullYear()}-${month}-${day}`
+    const plan = await db.selectFrom('csa_plans').where('id', '=', Number(row.csa_plan_id))
+      .select(['business_id', 'day_of_week']).executeTakeFirst()
+    const farm = plan && await membershipFarm(Number(plan.business_id))
+    if (!plan || !farm)
+      return { ok: false, reason: 'That share is not open.' }
+    const nextBoxAt = nextPackingDay(Number(plan.day_of_week), new Date(), farm.timezone)
+    await db.updateTable('csa_subscriptions').set({ status: 'active', paused_until: '', next_box_at: nextBoxAt })
+      .where('id', '=', subscriptionId).execute()
+    return { ok: true, status: 'active', nextBoxAt }
+  }, sqliteWriteOptions())
 }
 
 export interface SeasonPlan {
@@ -416,16 +468,14 @@ export async function seasonFor(businessSlug: string): Promise<Season | null> {
     }
   })
 
-  /*
-   * Boxes to pack: the active members, not the subscriptions.
-   *
-   * A paused share is the whole reason this count is not just "how many people
-   * signed up" - somebody away in August is still a member and is not a box.
-   */
+  const [packing] = await db.unsafe(`
+    SELECT COUNT(*) AS count FROM csa_boxes AS box JOIN orders ON orders.id = box.order_id
+    WHERE orders.business_id = ? AND orders.status IN ('PENDING', 'PROCESSING')
+  `, [Number(business.id)]).execute() as Array<{ count: number }>
   return {
     plans: planRows,
     members: members.filter(member => member.status !== 'cancelled'),
-    boxesNext: planRows.reduce((total, plan) => total + plan.active, 0),
+    boxesNext: Number(packing?.count ?? 0),
     activeMembers: planRows.reduce((total, plan) => total + plan.active, 0),
     pausedMembers: planRows.reduce((total, plan) => total + plan.paused, 0),
   }

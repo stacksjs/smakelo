@@ -302,13 +302,13 @@ import { t } from '../../app/Actions/Locale/translate'
                     <span class="px-2.5 py-1 text-[11px] rounded-full" style="background: var(--accent-soft); color: var(--accent)">{{ cadence(plan.cadence) }}</span>
                     <span class="px-2.5 py-1 text-[11px] rounded-full" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ everyDay(plan.dayOfWeek) }}</span>
                     <span :if="plan.feeds" class="px-2.5 py-1 text-[11px] rounded-full" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ plan.feeds }}</span>
-                    <button @click="setShare('plan', plan)" class="px-4 py-2 ml-auto text-[13px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98]" style="background: var(--ink); color: var(--paper)">{{ t('place.join') }}</button>
+                    <button @click="setShare('plan', plan)" :disabled="share().busy || (!plan.offersPickup && !plan.offersDelivery)" class="ml-auto px-4 py-2 font-medium text-[13px] rounded-full disabled:opacity-60" style="background: var(--ink); color: var(--paper)">{{ t('place.join') }}</button>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div :if="share().plan && !share().joined" class="p-6 mt-4 rounded-[1.5rem]" style="background: var(--paper); border: 1px solid var(--line)">
+            <fieldset :if="share().plan && !share().joined" :disabled="share().busy" class="mt-4 p-6 w-full min-w-0 rounded-[1.5rem]" style="background: var(--paper); border: 1px solid var(--line)">
               <p class="text-[15px] font-semibold">{{ share().plan.name }}</p>
               <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">
                 {{ boxLine(share().plan) }}
@@ -324,7 +324,7 @@ import { t } from '../../app/Actions/Locale/translate'
               >
 
               <div class="flex flex-wrap gap-4 mt-3 text-[14px]">
-                <label class="flex gap-2 items-center">
+                <label :if="share().plan.offersPickup" class="flex gap-2 items-center">
                   <input type="radio" name="fulfilment" :checked="share().fulfilment === 'pickup'" @change="setShare('fulfilment', 'pickup')"> {{ t('place.collect_from_farm') }}
                 </label>
                 <label :if="share().plan.offersDelivery" class="flex gap-2 items-center">
@@ -332,22 +332,26 @@ import { t } from '../../app/Actions/Locale/translate'
                 </label>
               </div>
 
-              <input
-                :if="share().fulfilment === 'delivery'"
-                placeholder="{{ t('order.address') }}"
-                maxlength="255"
-                :value="share().address"
-                @input="setShare('address', $event.target.value)"
-                class="px-4 py-3 mt-3 w-full text-[15px] rounded-[1rem]"
-                style="background: var(--paper-raised); border: 1px solid var(--line)"
-              >
+              <div :if="share().fulfilment === 'delivery'" class="grid gap-3 mt-4 sm:grid-cols-2">
+                <label class="grid gap-1 text-[13px] sm:col-span-2">{{ t('checkout.street_number') }}
+                  <input autocomplete="address-line1" maxlength="120" :value="share().address" @input="setShare('address', $event.target.value)" class="px-4 py-3 w-full text-[14px] rounded-xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
+                </label>
+                <label class="grid gap-1 text-[13px]">{{ t('checkout.address_city') }}
+                  <input autocomplete="address-level2" maxlength="80" :value="share().city || ''" @input="setShare('city', $event.target.value)" class="px-4 py-3 w-full text-[14px] rounded-xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
+                </label>
+                <label :if="share().plan.market === 'los-angeles'" class="grid gap-1 text-[13px]">{{ t('checkout.address_postal_code') }}
+                  <input autocomplete="postal-code" inputmode="numeric" maxlength="5" :value="share().postalCode || ''" @input="setShare('postalCode', $event.target.value)" class="px-4 py-3 w-full text-[14px] rounded-xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
+                </label>
+              </div>
 
-              <p :if="share().error" class="mt-3 text-[13px]" style="color: var(--accent)">{{ share().error }}</p>
+              <p :if="share().error" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ share().error }}</p>
+              <p :if="share().unavailable" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ t('shares.request_failed') }}</p>
 
-              <button @click="joinShare()" class="px-5 py-2.5 mt-4 text-[14px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98]" style="background: var(--accent); color: #fff">
-                {{ t('place.join_share') }}
+              <button type="button" @click="joinShare()" class="mt-4 px-5 py-2.5 font-medium text-[14px] rounded-full disabled:opacity-60" style="background: var(--accent); color: #fff">
+                <span :if="share().busy">{{ t('common.loading') }}</span>
+                <span :if="!share().busy">{{ t('place.join_share') }}</span>
               </button>
-            </div>
+            </fieldset>
 
             <p :if="share().joined" class="p-6 mt-4 text-[14px] leading-relaxed rounded-[1.5rem]" style="background: var(--accent-soft); color: var(--ink)">
               {{ joinedLine(share().joined.nextBoxAt) }}

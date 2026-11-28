@@ -489,6 +489,11 @@ kitchen:
   minutes_ago: "{minutes} min"
 
 manage:
+  orders_and_boxes: Orders and boxes
+  who_delivers: Who delivers?
+  own_delivery: Your team
+  marketplace_delivery: Marketplace couriers
+  delivery_method_busy: Finish orders awaiting delivery before changing who delivers.
   title: Manage
   table_codes: Table codes
   hours_to: to
@@ -572,6 +577,18 @@ marketplace:
   failed: Failed
 
 shares:
+  packing_and_handoff: Packing and handoff
+  pickup_unavailable: This farm is currently unable to offer pickup.
+  box: Farm box
+  view_box: View box
+  address_required: Confirm your delivery address before the farm can prepare another box.
+  address_change: Change delivery address
+  request_failed: That change could not be saved. Please try again.
+  start_packing: Start packing
+  box_ready: Box ready
+  cadence_weekly: every week
+  cadence_biweekly: every other week
+  cadence_monthly: once a month
   title: Shares
   none: You have no shares.
   see_farms: See what the farms offer

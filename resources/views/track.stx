@@ -100,7 +100,7 @@ const canonicalPath = '/track'
           </ol>
 
           <dl class="pt-6 mt-8 space-y-2 text-[14px] border-t" style="border-color: var(--line)">
-            <div :if="!cancelled() && !order().deliveryIssue && approach() !== 'arrived' && order().status !== 'DELIVERED' && (!isPickup() || order().status !== 'SHIPPED')" class="flex justify-between">
+            <div :if="!order().csaBox && !cancelled() && !order().deliveryIssue && approach() !== 'arrived' && order().status !== 'DELIVERED' && (!isPickup() || order().status !== 'SHIPPED')" class="flex justify-between">
               <dt style="color: var(--ink-soft)">
                 <span :if="isPickup() || isDineIn()">{{ t('tracking.estimated_wait') }}</span>
                 <span :if="!isPickup() && !isDineIn()">{{ t('tracking.arriving') }}</span>
@@ -119,9 +119,13 @@ const canonicalPath = '/track'
               <dt style="color: var(--ink-soft)">{{ t('tracking.to') }}</dt>
               <dd>{{ order().deliveryAddress }}</dd>
             </div>
-            <div class="flex justify-between">
+            <div :if="!order().csaBox" class="flex justify-between">
               <dt style="color: var(--ink-soft)">{{ t('tracking.total') }}</dt>
               <dd class="tabular-nums">{{ money(order().totalCents, order().currency) }}</dd>
+            </div>
+            <div :if="order().csaBox" class="flex gap-3 justify-between">
+              <dt style="color: var(--ink-soft)">{{ t('shares.box') }}</dt>
+              <dd class="text-right">{{ order().csaBox.planName }}</dd>
             </div>
           </dl>
 

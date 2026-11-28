@@ -24,6 +24,12 @@ const clientStrings = JSON.stringify({
   'shares.delivered': t('shares.delivered'),
   'shares.collected': t('shares.collected'),
   'shares.boxes_so_far': t('shares.boxes_so_far', { count: '{count}' }),
+  'checkout.address_check': t('checkout.address_check'),
+  'shares.address_change': t('shares.address_change'),
+  'shares.request_failed': t('shares.request_failed'),
+  'shares.cadence_weekly': t('shares.cadence_weekly'),
+  'shares.cadence_biweekly': t('shares.cadence_biweekly'),
+  'shares.cadence_monthly': t('shares.cadence_monthly'),
 })
 
 const pageTitle = t('meta.shares_title')
@@ -65,7 +71,7 @@ const canonicalPath = '/shares'
                 <div>
                   <a :href="'/places/' + share.farmSlug" class="text-[16px] font-semibold transition-opacity duration-500 hover:opacity-70">{{ share.farmName }}</a>
                   <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">
-                    {{ share.planName }} · {{ money(share.priceCents) }} {{ cadence(share.cadence) }}
+                    {{ share.planName }} · {{ money(share.priceCents, share.currency) }} {{ cadence(share.cadence) }}
                   </p>
                 </div>
 
@@ -78,6 +84,31 @@ const canonicalPath = '/shares'
               <p class="mt-3 text-[13px]" style="color: var(--ink-soft)">
                 {{ share.fulfilment === 'delivery' ? say('shares.delivered', 'Delivered') : say('shares.collected', 'Collected from the farm') }}{{ share.boxesDelivered > 0 ? ' · ' + boxCount(share.boxesDelivered) : '' }}
               </p>
+
+              <a :if="share.latestBox" :href="'/track?code=' + share.latestBox.trackingToken" class="inline-block mt-3 font-medium text-[14px] underline underline-offset-4">{{ t('shares.view_box') }}</a>
+
+              <div :if="share.fulfilment === 'delivery'" class="mt-4">
+                <p :if="share.addressNeedsConfirmation" class="mb-2 text-[13px]" style="color: var(--accent)">{{ t('shares.address_required') }}</p>
+                <button type="button" @click="openAddress(share.id)" :disabled="address().busy" class="font-medium text-[14px] underline underline-offset-4">{{ share.addressNeedsConfirmation ? say('checkout.address_check', 'Confirm address') : say('shares.address_change', 'Change delivery address') }}</button>
+                <fieldset :if="address().id === share.id" :disabled="address().busy" class="grid gap-3 mt-3 min-w-0 sm:grid-cols-2">
+                  <label class="grid gap-1 text-[13px] sm:col-span-2">{{ t('checkout.street_number') }}
+                    <input autocomplete="address-line1" maxlength="120" :value="address().line" @input="setAddress('line', $event.target.value)" class="px-4 py-3 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+                  </label>
+                  <label class="grid gap-1 text-[13px]">{{ t('checkout.address_city') }}
+                    <input autocomplete="address-level2" maxlength="80" :value="address().city" @input="setAddress('city', $event.target.value)" class="px-4 py-3 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+                  </label>
+                  <label :if="share.market === 'los-angeles'" class="grid gap-1 text-[13px]">{{ t('checkout.address_postal_code') }}
+                    <input autocomplete="postal-code" inputmode="numeric" maxlength="5" :value="address().postalCode" @input="setAddress('postalCode', $event.target.value)" class="px-4 py-3 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+                  </label>
+                  <div class="flex flex-wrap gap-3 items-center sm:col-span-2">
+                    <button type="button" @click="saveAddress(share)" class="px-4 py-2 font-medium text-[14px] rounded-full" style="background: var(--ink); color: var(--paper)">{{ t('checkout.save_it') }}</button>
+                    <button type="button" @click="openAddress(share.id)" class="px-4 py-2 text-[14px] rounded-full" style="border: 1px solid var(--line)">{{ t('common.cancel') }}</button>
+                    <span :if="address().busy" role="status" class="text-[13px]">{{ t('checkout.address_checking') }}</span>
+                  </div>
+                  <p :if="address().error || address().unavailable" role="alert" class="text-[13px] sm:col-span-2" style="color: var(--accent)">{{ address().error || say('shares.request_failed', 'That change could not be saved. Please try again.') }}</p>
+                </fieldset>
+                <p :if="savedAddress() === share.id" role="status" class="mt-2 text-[13px]">{{ t('checkout.address_confirmed') }}</p>
+              </div>
 
               <div class="flex flex-wrap gap-2 items-center mt-5">
                 <button :if="share.status === 'paused'" @click="act(share.id, 'resume')" class="px-4 py-2 text-[13px] font-medium rounded-full transition-all duration-500 active:scale-[0.98]" style="background: var(--ink); color: var(--paper)">{{ t('shares.start_again') }}</button>
@@ -107,6 +138,7 @@ const canonicalPath = '/shares'
 
     <script client>
       import { apiGet, money, send } from '../functions/session'
+      import { confirmShareAddress } from '../functions/csa-address'
 
       /*
        * The words this script writes, in the language the server served.
@@ -130,18 +162,14 @@ const canonicalPath = '/shares'
       const error = state('')
       const erroredOn = state(0)
       const until = state('')
+      const address = state({ id: 0, line: '', city: '', postalCode: '', busy: false, error: '', unavailable: false })
+      const savedAddress = state(0)
 
       const live = derived(() => shares().filter(share => share.status !== 'cancelled'))
       const past = derived(() => shares().filter(share => share.status === 'cancelled'))
 
       function cadence(value) {
-        if (value === 'weekly')
-          return 'every week'
-
-        if (value === 'biweekly')
-          return 'every other week'
-
-        return 'once a month'
+        return say('shares.cadence_' + value, '')
       }
 
       async function load() {
@@ -162,6 +190,43 @@ const canonicalPath = '/shares'
 
         error.set('')
         load()
+      }
+
+      function openAddress(id) {
+        address.set({ id: address().id === id ? 0 : id, line: '', city: '', postalCode: '', busy: false, error: '', unavailable: false })
+        savedAddress.set(0)
+      }
+
+      function setAddress(field, value) {
+        address.set({ ...address(), [field]: value, error: '', unavailable: false })
+      }
+
+      async function saveAddress(share) {
+        const { id, line, city, postalCode, busy } = address()
+        if (busy || id !== share.id)
+          return
+        address.set({ ...address(), busy: true, error: '', unavailable: false })
+        try {
+          const confirmation = await confirmShareAddress(share.farmSlug, { line, city, postalCode })
+          if (!confirmation.token) {
+            setAddress('error', confirmation.error)
+            return
+          }
+          const response = await send(`/api/csa/mine/${id}/address`, { deliveryAddressToken: confirmation.token })
+          if (!response.ok) {
+            setAddress('error', (await response.json()).message)
+            return
+          }
+          openAddress(id)
+          savedAddress.set(id)
+          await load()
+        }
+        catch {
+          setAddress('unavailable', true)
+        }
+        finally {
+          address.set({ ...address(), busy: false })
+        }
       }
 
       load()

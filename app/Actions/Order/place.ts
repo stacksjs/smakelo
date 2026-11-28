@@ -1,14 +1,12 @@
 import type { DeliveryAddress } from '../Customer/address-registry'
 import type { PricedLine } from './pricing'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
-import { distanceInMeters } from '../Business/geo'
-import { readConfirmedAddress } from '../Customer/address-confirmation'
-import { validAddressPoint } from '../Customer/address-registry'
-import { confirmedSavedAddress } from '../Customer/addresses'
+import { deliveryAddressLine, distanceToDestination, resolveDeliveryAddress } from '../Customer/delivery-destination'
 import { tableTabForCode } from '../Dine/tables'
 import { t } from '../Locale/translate'
 import { customerForBuyer } from '../Visitor/identity'
 import { priceOrder } from './pricing'
+import { newTrackingCode } from './tracking-stream'
 
 /**
  * Placing an order.
@@ -87,7 +85,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder | 
 
     const { business, lines, pricing, currency, tableId, deliveryAddress } = prepared
 
-    const trackingToken = crypto.randomUUID().replace(/-/g, '').slice(0, 24)
+    const trackingToken = newTrackingCode()
     const uuid = crypto.randomUUID()
 
     const customerId = await customerForBuyer(input.visitorToken, input.userId, input.customerName)
@@ -105,7 +103,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder | 
       total_amount: pricing.totalCents,
       discount_amount: 0,
       currency,
-      delivery_address: deliveryAddress ? [deliveryAddress.line, deliveryAddress.city, deliveryAddress.postalCode].filter(Boolean).join(', ') : '',
+      delivery_address: deliveryAddress ? deliveryAddressLine(deliveryAddress) : '',
       delivery_latitude: deliveryAddress?.latitude ?? null,
       delivery_longitude: deliveryAddress?.longitude ?? null,
       special_instructions: input.notes ?? '',
@@ -184,19 +182,16 @@ async function prepareOrder(input: PlaceOrderInput): Promise<PreparedOrder | Rej
     if (Number(market?.is_active) !== 1 || !marketSlug)
       return { ok: false, reason: t('checkout.address_lookup_unavailable') }
 
-    const confirmed = readConfirmedAddress(input.deliveryAddressToken, input)
-    deliveryAddress = input.deliveryAddressId
-      ? await confirmedSavedAddress(input.deliveryAddressId, marketSlug, input.visitorToken, input.userId)
-      : confirmed?.market === marketSlug ? confirmed : null
+    deliveryAddress = await resolveDeliveryAddress(input, marketSlug)
 
     if (!deliveryAddress)
       return { ok: false, reason: t('checkout.address_unconfirmed'), code: 'address_unconfirmed' }
 
-    const origin = { latitude: business.latitude, longitude: business.longitude }
-    if (!validAddressPoint(origin))
+    const distance = distanceToDestination(business, deliveryAddress)
+    if (distance === null)
       return { ok: false, reason: t('checkout.address_lookup_unavailable') }
 
-    distanceMeters = distanceInMeters(origin, deliveryAddress)
+    distanceMeters = distance
     if (distanceMeters > Number(business.delivery_radius_meters ?? 0))
       return {
         ok: false, code: 'address_outside_delivery',

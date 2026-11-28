@@ -1,4 +1,5 @@
 import { basemap, keepSized } from './map'
+import { confirmShareAddress } from './csa-address'
 import { apiGet, money, send } from './session'
 
 /**
@@ -36,7 +37,16 @@ export function placeHandlers(page: PlaceSignals) {
   }
 
   const setComposer = (field: string, value: unknown) => patch(page.composer, field, value)
-  const setShare = (field: string, value: unknown) => patch(page.share, field, value)
+  function setShare(field: string, value: unknown): void {
+    const choice = value as { offersPickup?: boolean, offersDelivery?: boolean } | null
+    if (field === 'plan' && choice) {
+      const state = page.share()
+      if (!state.busy)
+        page.share.set({ ...state, plan: choice, fulfilment: choice.offersPickup ? 'pickup' : 'delivery', error: '', unavailable: false })
+      return
+    }
+    patch(page.share, field, value)
+  }
   const setClaim = (field: string, value: unknown) => patch(page.claim, field, value)
 
   async function loadSaved(): Promise<void> {
@@ -109,22 +119,38 @@ export function placeHandlers(page: PlaceSignals) {
 
   async function joinShare(): Promise<void> {
     const draft = page.share()
-
-    const response = await send('/api/csa/join', {
-      planId: draft.plan.id,
-      name: draft.name || 'Guest',
-      fulfilment: draft.fulfilment,
-      deliveryAddress: draft.address,
-    })
-
-    const payload = await response.json()
-
-    if (!response.ok) {
-      setShare('error', payload.message)
+    if (draft.busy || !draft.plan?.id)
       return
-    }
 
-    page.share.set({ ...draft, error: '', joined: payload.data })
+    page.share.set({ ...draft, busy: true, error: '', unavailable: false })
+    try {
+      let deliveryAddressToken: string | undefined
+      if (draft.fulfilment === 'delivery') {
+        const confirmation = await confirmShareAddress(slug, { line: draft.address, city: draft.city, postalCode: draft.postalCode })
+        if (!confirmation.token) {
+          setShare('error', confirmation.error)
+          return
+        }
+        deliveryAddressToken = confirmation.token
+      }
+      const response = await send('/api/csa/join', {
+        planId: draft.plan.id,
+        name: draft.name || 'Guest',
+        fulfilment: draft.fulfilment,
+        deliveryAddressToken,
+      })
+      const payload = await response.json()
+      if (response.ok)
+        setShare('joined', payload.data)
+      else
+        setShare('error', payload.message)
+    }
+    catch {
+      setShare('unavailable', true)
+    }
+    finally {
+      setShare('busy', false)
+    }
   }
 
   async function sendClaim(): Promise<void> {

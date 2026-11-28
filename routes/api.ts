@@ -29,7 +29,8 @@ import { claims, decideClaim, submitClaim } from '../app/Actions/Claim/claims'
 import { confirmDeliveryAddress } from '../app/Actions/Customer/address-confirmation'
 import { addressesFor, removeAddress, saveAddress } from '../app/Actions/Customer/addresses'
 import { confirmPayment, paymentNotice, preparePayment } from '../app/Actions/Payment/checkout'
-import { join, membershipsFor, plansFor, seasonFor, setMembershipState } from '../app/Actions/Csa/membership'
+import { recordCsaBoxHandoff } from '../app/Actions/Csa/boxes'
+import { join, membershipsFor, plansFor, seasonFor, setMembershipState, updateMembershipAddress } from '../app/Actions/Csa/membership'
 import { favoritesFor, toggleFavorite } from '../app/Actions/Favorite/favorites'
 import { subscribe } from '../app/Actions/Subscriber/subscribe'
 import { respondToReview, reviewsFor, statsFor, submitReview, voteOnReview } from '../app/Actions/Review/write'
@@ -480,6 +481,8 @@ route.post('/courier/stops/{id}/{action}', async (request: any) => {
       const stop = await tracking.completeStop(stopId, String(body?.notes ?? '') || undefined)
       if (!stop)
         return { reply: response.json({ message: 'No such stop.' }, 404), dispatch: false }
+      if (current.type === 'dropoff' && current.order_id != null)
+        await recordCsaBoxHandoff(Number(current.order_id))
 
       return { reply: response.json({ data: stop }), orderId: current.order_id, dispatch: current.type === 'dropoff' }
     }
@@ -808,7 +811,8 @@ route.post('/csa/join', async (request: any) => {
     userId: await signedInUserId(request),
     name: String(body?.name ?? 'Guest'),
     fulfilment: body?.fulfilment === 'delivery' ? 'delivery' : 'pickup',
-    deliveryAddress: String(body?.deliveryAddress ?? ''),
+    deliveryAddressId: Number(body?.deliveryAddressId) || undefined,
+    deliveryAddressToken: typeof body?.deliveryAddressToken === 'string' ? body.deliveryAddressToken : undefined,
     note: String(body?.note ?? ''),
   })
 
@@ -816,6 +820,20 @@ route.post('/csa/join', async (request: any) => {
     return response.json({ message: result.reason }, 422)
 
   return response.json({ data: { subscriptionId: result.subscriptionId, nextBoxAt: result.nextBoxAt } }, 201)
+})
+
+route.post('/csa/mine/{id}/address', async (request: any) => {
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await updateMembershipAddress(Number(request?.getParam?.('id') ?? 0), {
+    visitorToken: visitorOf(request),
+    userId: await signedInUserId(request),
+    deliveryAddressId: Number(body?.deliveryAddressId) || undefined,
+    deliveryAddressToken: typeof body?.deliveryAddressToken === 'string' ? body.deliveryAddressToken : undefined,
+  })
+  const headers = { 'Cache-Control': 'private, no-store' }
+  return result.ok
+    ? Response.json({ data: { ok: true } }, { headers })
+    : Response.json({ message: result.reason }, { status: 422, headers })
 })
 
 route.post('/csa/{id}/{action}', async (request: any) => {
@@ -972,6 +990,7 @@ route.post('/manage/{slug}/fulfilment', async (request: any) => {
     delivery: body?.delivery === undefined ? undefined : Boolean(body.delivery),
     pickup: body?.pickup === undefined ? undefined : Boolean(body.pickup),
     dineIn: body?.dineIn === undefined ? undefined : Boolean(body.dineIn),
+    selfDelivery: typeof body?.selfDelivery === 'boolean' ? body.selfDelivery : undefined,
   })
 
   if (!result.ok)

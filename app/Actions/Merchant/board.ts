@@ -3,6 +3,7 @@ import type { DispatchProgress } from '../Delivery/dispatch'
 import { dispatchProgressFor, offerReadyDeliveries } from '../Delivery/dispatch'
 import type { CancellationPaymentState } from '../Order/cancel'
 import { findCancellation, recordOrderCancellation } from '../Order/cancel'
+import { recordCsaBoxHandoff } from '../Csa/boxes'
 
 /**
  * What a kitchen and a merchant need to see.
@@ -24,11 +25,12 @@ export interface BoardOrder {
   dispatchProgress: DispatchProgress | null
   canCancel: boolean
   cancellationPayment: CancellationPaymentState | null
+  csaBox: { planName: string, feeds: string, packingDate: string } | null
   items: Array<{ name: string, quantity: number, modifiers: string[], notes: string }>
 }
 
 export interface MerchantBoard {
-  business: { id: number, slug: string, name: string, currency: string, selfDelivery: boolean }
+  business: { id: number, slug: string, name: string, currency: string, selfDelivery: boolean, isFarm: boolean }
   active: BoardOrder[]
   completed: BoardOrder[]
   today: {
@@ -66,10 +68,12 @@ export async function boardFor(slug: string): Promise<MerchantBoard | null> {
     .executeTakeFirst() as { currency?: string } | undefined
 
   const orders = await db.unsafe(`
-    SELECT orders.*, tabs.status AS tab_status, tabs.paid_cents AS tab_paid, cancellation.payment_state AS cancellation_payment
+    SELECT orders.*, tabs.status AS tab_status, tabs.paid_cents AS tab_paid, cancellation.payment_state AS cancellation_payment,
+      box.plan_name AS csa_plan_name, box.feeds AS csa_feeds, box.packing_date AS csa_packing_date
     FROM orders
     LEFT JOIN tabs ON tabs.id = orders.tab_id
     LEFT JOIN delivery_cancellations AS cancellation ON cancellation.order_id = orders.id
+    LEFT JOIN csa_boxes AS box ON box.order_id = orders.id
     WHERE orders.business_id = ?
     ORDER BY orders.id
   `, [Number(business.id)]).execute() as Array<Record<string, unknown>>
@@ -105,6 +109,7 @@ export async function boardFor(slug: string): Promise<MerchantBoard | null> {
       name: String(business.name),
       currency: String(market?.currency ?? 'usd'),
       selfDelivery: Number(business.self_delivery) === 1,
+      isFarm: business.type === 'farm',
     },
     active,
     completed: completed.slice(0, 20),
@@ -171,6 +176,9 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
     dispatchProgress,
     canCancel: canCancelInKitchen(order.status, order.order_type) && canChangeTab(order),
     cancellationPayment: (order.cancellation_payment ?? null) as CancellationPaymentState | null,
+    csaBox: order.csa_packing_date ? {
+      planName: String(order.csa_plan_name), feeds: String(order.csa_feeds ?? ''), packingDate: String(order.csa_packing_date),
+    } : null,
     items: lines,
   }
 }
@@ -237,6 +245,8 @@ export async function advanceOrder(
 
     if (to === 'SHIPPED' && order.order_type === 'DELIVERY')
       await offerReadyDeliveries()
+    if (to === 'DELIVERED')
+      await recordCsaBoxHandoff(orderId)
 
     return { ok: true, status: to }
   }, sqliteWriteOptions())

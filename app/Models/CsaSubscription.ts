@@ -103,5 +103,17 @@ export default defineModel({
       validation: { rule: schema.string().max(500) },
       factory: () => '',
     },
+
+    deliveryLatitude: {
+      order: 8,
+      fillable: false,
+      validation: { rule: schema.float().min(-90).max(90) },
+    },
+
+    deliveryLongitude: {
+      order: 9,
+      fillable: false,
+      validation: { rule: schema.float().min(-180).max(180) },
+    },
   },
 } as const)

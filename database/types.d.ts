@@ -587,6 +587,20 @@ declare module '@stacksjs/database' {
       last_ping_at: string
       user_id: number
     }
+    csa_boxes: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      packing_date: string
+      plan_name: string
+      feeds: string
+      cadence: "weekly" | "biweekly" | "monthly"
+      completed_at: string
+      csa_subscription_id: number
+      order_id: number
+    }
     csa_plans: {
       // columns
       id: number
@@ -616,6 +630,8 @@ declare module '@stacksjs/database' {
       paused_until: string
       boxes_delivered: number
       note: string
+      delivery_latitude: number
+      delivery_longitude: number
       csa_plan_id: number
       customer_id: number
     }

@@ -26,6 +26,8 @@ const clientStrings = JSON.stringify({
   'kitchen.table': t('kitchen.table'),
   'kitchen.start_cooking': t('kitchen.start_cooking'),
   'kitchen.ready': t('kitchen.ready'),
+  'shares.start_packing': t('shares.start_packing'),
+  'shares.box_ready': t('shares.box_ready'),
   'kitchen.picked_up': t('kitchen.picked_up'),
   'kitchen.served': t('kitchen.served'),
   'kitchen.send_delivery': t('kitchen.send_delivery'),
@@ -81,7 +83,10 @@ const canonicalPath = '/kitchen'
           <div class="flex flex-wrap gap-4 justify-between items-baseline">
             <div>
               <p class="text-[13px]" style="color: var(--ink-soft)">{{ board().business.name }}</p>
-              <h1 class="mt-1 text-[clamp(1.9rem,4vw,2.75rem)] font-semibold tracking-[-0.03em]">{{ t('kitchen.orders') }}</h1>
+              <h1 class="mt-1 font-semibold text-[clamp(1.9rem,4vw,2.75rem)] tracking-[-0.03em]">
+                <span :if="board().business.isFarm">{{ t('manage.orders_and_boxes') }}</span>
+                <span :if="!board().business.isFarm">{{ t('kitchen.orders') }}</span>
+              </h1>
 
               {{-- Only when there is something to switch to. --}}
               <div :if="mine().length > 1" class="flex flex-wrap gap-1.5 mt-3">
@@ -94,7 +99,7 @@ const canonicalPath = '/kitchen'
               </div>
             </div>
 
-            <div class="flex gap-6 text-[13px]" style="color: var(--ink-soft)">
+            <div :if="!board().business.isFarm || board().today.grossCents > 0" class="flex flex-wrap gap-6 text-[13px]" style="color: var(--ink-soft)">
               <span><strong style="color: var(--ink)">{{ board().today.orders }}</strong> {{ t('kitchen.orders_word') }}</span>
               <span><strong style="color: var(--ink)">{{ money(board().today.grossCents, board().business.currency) }}</strong> {{ t('kitchen.gross') }}</span>
               <a :href="'/earnings?party=business:' + board().business.id" class="transition-opacity duration-500 hover:opacity-70">
@@ -104,7 +109,10 @@ const canonicalPath = '/kitchen'
           </div>
 
           <section class="mt-8">
-            <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('kitchen.cooking_now') }}</h2>
+            <h2 class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">
+              <span :if="board().business.isFarm">{{ t('shares.packing_and_handoff') }}</span>
+              <span :if="!board().business.isFarm">{{ t('kitchen.cooking_now') }}</span>
+            </h2>
 
             <p :if="boardError()" role="alert" class="mt-4 text-[14px]" style="color: var(--accent)">{{ boardError() }}</p>
             <p :if="board().active.length === 0" class="mt-4 text-[15px]" style="color: var(--ink-soft)">{{ t('kitchen.nothing_waiting') }}</p>
@@ -124,7 +132,11 @@ const canonicalPath = '/kitchen'
                     </p>
                   </div>
 
-                  <ul class="mt-3 space-y-2">
+                  <div :if="order.csaBox" class="mt-3">
+                    <p class="font-medium text-[15px]">{{ order.csaBox.planName }}</p>
+                    <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('shares.box') }} · {{ order.csaBox.packingDate }}{{ order.csaBox.feeds ? ' · ' + order.csaBox.feeds : '' }}</p>
+                  </div>
+                  <ul :if="!order.csaBox" class="mt-3 space-y-2">
                     <li :for="item in order.items" class="text-[15px]">
                       <span class="font-medium">{{ item.quantity }} × {{ item.name }}</span>
                       <span :if="item.modifiers.length > 0" class="block text-[13px]" style="color: var(--ink-soft)">{{ item.modifiers.join(' · ') }}</span>
@@ -150,7 +162,7 @@ const canonicalPath = '/kitchen'
 
                     <button :if="order.canCancel" type="button" @click="askCancellation(order)" class="px-4 py-2 text-[13px] rounded-full duration-500 transition-all" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('marketplace.cancel_delivery') }}</button>
 
-                    <span class="ml-auto text-[13px] tabular-nums" style="color: var(--ink-soft)">{{ money(order.totalCents, board().business.currency) }}</span>
+                    <span :if="!order.csaBox" class="ml-auto text-[13px] tabular-nums" style="color: var(--ink-soft)">{{ money(order.totalCents, board().business.currency) }}</span>
                   </div>
                 </div>
               </article>
@@ -167,7 +179,8 @@ const canonicalPath = '/kitchen'
                   <p :if="order.cancellationPayment === 'review'" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('marketplace.payment_check_review') }}</p>
                   <p :if="order.cancellationPayment === 'refunded'" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.payment_refunded') }}</p>
                 </div>
-                <span class="tabular-nums" style="color: var(--ink-soft)">{{ money(order.totalCents, board().business.currency) }}</span>
+                <span :if="!order.csaBox" class="tabular-nums" style="color: var(--ink-soft)">{{ money(order.totalCents, board().business.currency) }}</span>
+                <span :if="order.csaBox" class="text-[13px]" style="color: var(--ink-soft)">{{ order.csaBox.planName }}</span>
               </li>
             </ul>
           </section>
@@ -291,6 +304,11 @@ const canonicalPath = '/kitchen'
       }
 
       function nextStep(order) {
+        if (order.csaBox && order.status === 'PENDING')
+          return { to: 'PROCESSING', label: say('shares.start_packing', 'Start packing') }
+        if (order.csaBox && order.status === 'PROCESSING')
+          return { to: 'SHIPPED', label: say('shares.box_ready', 'Box ready') }
+
         if (order.status === 'SHIPPED' && order.orderType === 'PICKUP')
           return { to: 'DELIVERED', label: say('kitchen.picked_up', 'Picked up') }
 

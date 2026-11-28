@@ -488,6 +488,11 @@ kitchen:
   minutes_ago: "{minutes} Min."
 
 manage:
+  orders_and_boxes: Bestellungen und Kisten
+  who_delivers: Wer liefert?
+  own_delivery: Dein Team
+  marketplace_delivery: Marktplatz-Kuriere
+  delivery_method_busy: Schließe alle ausstehenden Lieferungen ab, bevor du die Lieferart änderst.
   title: Verwalten
   table_codes: Tischcodes
   hours_to: bis
@@ -571,6 +576,18 @@ marketplace:
   failed: Fehlgeschlagen
 
 shares:
+  packing_and_handoff: Packen und Übergabe
+  pickup_unavailable: Dieser Hof bietet derzeit keine Abholung an.
+  box: Hofkiste
+  view_box: Kiste ansehen
+  address_required: Bestätige deine Lieferadresse, bevor der Hof die nächste Kiste packt.
+  address_change: Lieferadresse ändern
+  request_failed: Die Änderung konnte nicht gespeichert werden. Versuche es bitte erneut.
+  start_packing: Packen starten
+  box_ready: Kiste ist bereit
+  cadence_weekly: jede Woche
+  cadence_biweekly: alle zwei Wochen
+  cadence_monthly: einmal im Monat
   title: Anteile
   none: Du hast keine Anteile.
   see_farms: Sieh, was die Höfe anbieten

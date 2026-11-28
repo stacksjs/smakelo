@@ -106,6 +106,9 @@ export async function trackOrder(token: string) {
   if (!order)
     return null
 
+  const csaBox = await db.selectFrom('csa_boxes').where('order_id', '=', Number(order.id))
+    .select(['plan_name', 'packing_date']).executeTakeFirst()
+
   const business = await db.selectFrom('businesses')
     .where('id', '=', Number(order.business_id))
     .select(['name', 'slug', 'address', 'city', 'latitude', 'longitude', 'is_partner'])
@@ -157,8 +160,9 @@ export async function trackOrder(token: string) {
 
   return {
     status: String(order.status),
+    csaBox: csaBox ? { planName: csaBox.plan_name, packingDate: csaBox.packing_date } : null,
     cancellationPayment: (cancellation && cancellation.payment_state) || null,
-    reviewPath: order.status === 'DELIVERED' && Number(business?.is_partner) === 1
+    reviewPath: !csaBox && order.status === 'DELIVERED' && Number(business?.is_partner) === 1
       ? `/places/${encodeURIComponent(String(business?.slug))}#reviews`
       : null,
     orderType: String(order.order_type),
@@ -217,8 +221,14 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
     .execute() as Array<Record<string, unknown>>
 
   const out = []
+  const boxes = rows.length
+    ? await db.selectFrom('csa_boxes').where('order_id', 'in', rows.map(row => Number(row.id)))
+        .select(['order_id', 'plan_name', 'packing_date']).execute()
+    : []
+  const boxByOrder = new Map(boxes.map(box => [Number(box.order_id), box]))
 
   for (const row of rows) {
+    const csaBox = boxByOrder.get(Number(row.id))
     const business = await db.selectFrom('businesses')
       .where('id', '=', Number(row.business_id))
       .select(['name', 'slug', 'type', 'cuisine'])
@@ -249,7 +259,8 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
       totalCents: Number(row.total_amount ?? 0),
       currency: String(row.currency ?? 'usd'),
       trackingToken: String(row.tracking_token ?? ''),
-      items: names,
+      items: csaBox ? [csaBox.plan_name] : names,
+      csaBox: csaBox ? { planName: csaBox.plan_name, packingDate: csaBox.packing_date } : null,
       placedAt: row.created_at ?? null,
       ...(() => {
         const visual = visualFor({

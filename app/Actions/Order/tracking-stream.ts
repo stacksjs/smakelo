@@ -3,6 +3,10 @@ import { createBroadcastHub, createBroadcastResponse, emit, getServer } from '@s
 
 const orderChanged = 'order:changed'
 
+export function newTrackingCode(): string {
+  return crypto.randomUUID().replace(/-/g, '').slice(0, 24)
+}
+
 function trackingChannel(orderId: number): string {
   return `private-order.${orderId}.tracking`
 }

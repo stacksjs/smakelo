@@ -1,4 +1,5 @@
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { t } from '../Locale/translate'
 
 /**
  * What a business can change about itself.
@@ -40,7 +41,7 @@ export interface ManageHour {
 }
 
 export interface ManageView {
-  business: { id: number, slug: string, name: string, currency: string, offersDelivery: boolean, offersPickup: boolean, offersDineIn: boolean }
+  business: { id: number, slug: string, name: string, currency: string, offersDelivery: boolean, offersPickup: boolean, offersDineIn: boolean, selfDelivery: boolean }
   items: ManageItem[]
   hours: ManageHour[]
   counts: { tables: number, unavailable: number, openOrders: number }
@@ -126,6 +127,7 @@ export async function manageView(businessSlug: string): Promise<ManageView | nul
       offersDelivery: Number(business.offers_delivery) === 1,
       offersPickup: Number(business.offers_pickup) === 1,
       offersDineIn: Number(business.offers_dine_in) === 1,
+      selfDelivery: Number(business.self_delivery) === 1,
     },
     items,
     hours,
@@ -267,31 +269,32 @@ export async function updateHours(
 /** Which ways this business will take an order. */
 export async function updateFulfilment(
   businessSlug: string,
-  modes: { delivery?: boolean, pickup?: boolean, dineIn?: boolean },
+  modes: { delivery?: boolean, pickup?: boolean, dineIn?: boolean, selfDelivery?: boolean },
 ): Promise<{ ok: boolean, reason?: string }> {
-  const business = await db.selectFrom('businesses')
-    .where('slug', '=', String(businessSlug))
-    .select(['id', 'offers_delivery', 'offers_pickup', 'offers_dine_in'])
-    .executeTakeFirst() as Record<string, unknown> | undefined
+  return await db.transaction(async () => {
+    const business = await db.selectFrom('businesses').where('slug', '=', businessSlug)
+      .select(['id', 'offers_delivery', 'offers_pickup', 'offers_dine_in', 'self_delivery']).executeTakeFirst()
+    if (!business)
+      return { ok: false, reason: 'No such business.' }
 
-  if (!business)
-    return { ok: false, reason: 'No such business.' }
+    const next = {
+      offers_delivery: (modes.delivery ?? Number(business.offers_delivery) === 1) ? 1 : 0,
+      offers_pickup: (modes.pickup ?? Number(business.offers_pickup) === 1) ? 1 : 0,
+      offers_dine_in: (modes.dineIn ?? Number(business.offers_dine_in) === 1) ? 1 : 0,
+      self_delivery: (modes.selfDelivery ?? Number(business.self_delivery) === 1) ? 1 : 0,
+    }
+    if (next.offers_delivery + next.offers_pickup + next.offers_dine_in === 0)
+      return { ok: false, reason: 'Keep at least one way to order. To stop taking orders, close the day in your hours.' }
 
-  const next = {
-    offers_delivery: (modes.delivery ?? Number(business.offers_delivery) === 1) ? 1 : 0,
-    offers_pickup: (modes.pickup ?? Number(business.offers_pickup) === 1) ? 1 : 0,
-    offers_dine_in: (modes.dineIn ?? Number(business.offers_dine_in) === 1) ? 1 : 0,
-  }
+    if (next.self_delivery !== Number(business.self_delivery ?? 0)) {
+      const underway = await db.selectFrom('orders').where('business_id', '=', Number(business.id))
+        .where('order_type', '=', 'DELIVERY').where('status', 'in', ['SHIPPED', 'OUT_FOR_DELIVERY'])
+        .select('id').executeTakeFirst()
+      if (underway)
+        return { ok: false, reason: t('manage.delivery_method_busy') }
+    }
 
-  // A business that accepts an order no way at all is closed, and should say so
-  // through its hours rather than by having every button quietly refuse.
-  if (next.offers_delivery + next.offers_pickup + next.offers_dine_in === 0)
-    return { ok: false, reason: 'Keep at least one way to order. To stop taking orders, close the day in your hours.' }
-
-  await db.updateTable('businesses')
-    .set(next as never)
-    .where('id', '=', Number(business.id))
-    .execute()
-
-  return { ok: true }
+    await db.updateTable('businesses').set(next).where('id', '=', Number(business.id)).execute()
+    return { ok: true }
+  }, sqliteWriteOptions())
 }

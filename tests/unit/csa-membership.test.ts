@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { join, membershipsFor, plansFor, setMembershipState } from '../../app/Actions/Csa/membership'
+import { packCsaBoxes } from '../../app/Actions/Csa/boxes'
+import { join, membershipsFor, plansFor, seasonFor, setMembershipState, updateMembershipAddress } from '../../app/Actions/Csa/membership'
+import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
+import { updateFulfilment } from '../../app/Actions/Merchant/manage'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 /**
@@ -29,6 +32,9 @@ function seedFarm(plan: Record<string, unknown> = {}): { businessId: number, pla
     type: 'farm',
     is_partner: 1,
     market_id: marketId,
+    offers_pickup: 1,
+    offers_delivery: 1,
+    delivery_radius_meters: 8000,
   })])
 
   const [planId] = database.seed('csa_plans', [factory.csaPlan({ business_id: businessId, ...plan })])
@@ -84,7 +90,7 @@ describe('joining', () => {
     // door nobody is driving to.
     const { planId } = seedFarm({ offers_delivery: 0 })
 
-    const result = await join({ planId, visitorToken: VISITOR, name: 'A Member', fulfilment: 'delivery', deliveryAddress: '1 Somewhere' })
+    const result = await join({ planId, visitorToken: VISITOR, name: 'A Member', fulfilment: 'delivery' })
 
     expect(result.ok).toBe(false)
     expect(result.reason).toMatch(/does not deliver/)
@@ -94,10 +100,10 @@ describe('joining', () => {
   test('delivery without an address is refused', async () => {
     const { planId } = seedFarm({ offers_delivery: 1 })
 
-    const result = await join({ planId, visitorToken: VISITOR, name: 'A Member', fulfilment: 'delivery', deliveryAddress: '   ' })
+    const result = await join({ planId, visitorToken: VISITOR, name: 'A Member', fulfilment: 'delivery' })
 
     expect(result.ok).toBe(false)
-    expect(result.reason).toMatch(/Where should the box go/)
+    expect(result.reason).toMatch(/Confirm your delivery address/)
   })
 
   test('a browser that cannot be identified gets nothing', async () => {
@@ -271,5 +277,84 @@ describe('pausing, resuming and leaving', () => {
 
     expect(result.ok).toBe(false)
     expect(result.reason).toMatch(/No such membership/)
+  })
+})
+
+describe('packing and handing off real boxes', () => {
+  const packingAt = new Date('2026-08-26T12:30:00Z')
+
+  test('the scheduler creates one packing ticket and staff count the box at pickup', async () => {
+    const { planId } = seedFarm({ name: 'Weekly harvest', feeds: 'For two', day_of_week: 3 })
+    const joined = await join({ planId, visitorToken: VISITOR, name: 'A member', fulfilment: 'pickup' })
+    database.connection().query("UPDATE csa_subscriptions SET next_box_at = ? WHERE id = ?").run('2026-08-26', joined.subscriptionId!)
+    expect((await packCsaBoxes(new Date('2026-08-26T11:00:00Z'))).packed).toBe(0)
+    const runs = await Promise.all([packCsaBoxes(packingAt), packCsaBoxes(packingAt)])
+    expect(runs.reduce((total, run) => total + run.packed, 0)).toBe(1)
+    assertDatabaseCount('csa_boxes', 1)
+    assertDatabaseCount('orders', 1)
+    assertDatabaseCount('ledger_entries', 0)
+
+    const board = await boardFor('a-farm')
+    const order = board!.active[0]!
+    expect(order.csaBox).toEqual({ planName: 'Weekly harvest', feeds: 'For two', packingDate: '2026-08-26' })
+    expect((await seasonFor('a-farm'))?.boxesNext).toBe(1)
+    expect((await membershipsFor(VISITOR))[0]).toMatchObject({ boxesDelivered: 0, nextBoxAt: '2026-09-02' })
+    expect((await membershipsFor(VISITOR))[0]?.latestBox?.trackingToken).toMatch(/^[a-f0-9]{24}$/)
+    expect((await membershipsFor(SOMEBODY_ELSE)).length).toBe(0)
+
+    for (const status of ['PROCESSING', 'SHIPPED', 'DELIVERED'])
+      expect((await advanceOrder(order.id, status)).ok).toBe(true)
+    await advanceOrder(order.id, 'DELIVERED')
+    expect((await seasonFor('a-farm'))?.boxesNext).toBe(0)
+    expect((await membershipsFor(VISITOR))[0]).toMatchObject({ boxesDelivered: 1, latestBox: { packingDate: '2026-08-26' } })
+  })
+
+  test('a paused share skips a packing day and resumes on its next farm-local date', async () => {
+    const { planId } = seedFarm({ day_of_week: 3 })
+    const joined = await join({ planId, visitorToken: VISITOR, name: 'A member', fulfilment: 'pickup' })
+    await setMembershipState(joined.subscriptionId!, VISITOR, 'pause', '2026-08-26')
+    const run = await packCsaBoxes(packingAt)
+    expect(run).toEqual({ resumed: 1, packed: 0 })
+    assertDatabaseCount('csa_boxes', 0)
+    expect((await membershipsFor(VISITOR))[0]).toMatchObject({ status: 'active', nextBoxAt: '2026-09-02', boxesDelivered: 0 })
+  })
+
+  test('a legacy delivery waits for the buyer to confirm an in-range point', async () => {
+    const { planId, businessId } = seedFarm({ offers_delivery: 1 })
+    const joined = await join({ planId, visitorToken: VISITOR, name: 'A member', fulfilment: 'pickup' })
+    const connection = database.connection()
+    connection.query("UPDATE csa_subscriptions SET fulfilment = 'delivery', delivery_address = 'Legacy address', next_box_at = '2026-08-26' WHERE id = ?").run(joined.subscriptionId!)
+    const membership = connection.query<{ customer: number, market: string }, [number, number]>(`
+      SELECT s.customer_id AS customer, m.slug AS market
+      FROM csa_subscriptions AS s, businesses AS b JOIN markets AS m ON m.id = b.market_id
+      WHERE s.id = ? AND b.id = ?
+    `).get(joined.subscriptionId!, businessId)!
+    const [deliveryAddressId] = database.seed('addresses', [{
+      customer_id: membership.customer, verified_market: membership.market, line: '10 Sample Avenue',
+      city: 'Santa Monica', postal_code: '90401', latitude: 34.0245, longitude: -118.4912,
+    }])
+    expect((await packCsaBoxes(packingAt)).packed).toBe(0)
+    expect((await membershipsFor(VISITOR))[0]?.addressNeedsConfirmation).toBe(true)
+    expect((await updateMembershipAddress(joined.subscriptionId!, { visitorToken: SOMEBODY_ELSE, deliveryAddressId })).ok).toBe(false)
+    expect((await updateMembershipAddress(joined.subscriptionId!, { visitorToken: VISITOR, deliveryAddressId })).ok).toBe(true)
+    expect((await packCsaBoxes(packingAt)).packed).toBe(1)
+    assertDatabaseHas('orders', {
+      order_type: 'DELIVERY', delivery_address: '10 Sample Avenue, Santa Monica, 90401',
+      delivery_latitude: 34.0245, delivery_longitude: -118.4912,
+    })
+    expect((await membershipsFor(VISITOR))[0]).toMatchObject({ boxesDelivered: 0, addressNeedsConfirmation: false })
+  })
+
+  test('a farm cannot change who delivers while its box is ready for handoff', async () => {
+    const { businessId } = seedFarm()
+    expect((await updateFulfilment('a-farm', { selfDelivery: true })).ok).toBe(true)
+    const [orderId] = database.seed('orders', [{
+      business_id: businessId, status: 'SHIPPED', order_type: 'DELIVERY', total_amount: 0, currency: 'usd',
+    }])
+    expect((await updateFulfilment('a-farm', { selfDelivery: false })).ok).toBe(false)
+    assertDatabaseHas('businesses', { id: businessId, self_delivery: 1 })
+    database.connection().query("UPDATE orders SET status = 'DELIVERED' WHERE id = ?").run(orderId)
+    expect((await updateFulfilment('a-farm', { selfDelivery: false })).ok).toBe(true)
+    assertDatabaseHas('businesses', { id: businessId, self_delivery: 0 })
   })
 })

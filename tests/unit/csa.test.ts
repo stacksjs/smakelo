@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { nextPackingDay } from '../../app/Actions/Csa/membership'
+import { nextPackingCycle } from '../../app/Actions/Csa/calendar'
 
 /**
  * A CSA member has one question: when is the next box. Getting it wrong by a
@@ -43,4 +44,9 @@ describe('nextPackingDay', () => {
 
     expect(nextPackingDay(6, monday)).toBe('2026-08-29')
   })
+})
+test('monthly boxes stay in the next calendar month and on the packing weekday', () => {
+  expect(nextPackingCycle('2026-08-26', 'monthly')).toBe('2026-09-23')
+  expect(nextPackingCycle('2026-07-29', 'monthly')).toBe('2026-08-26')
+  expect(nextPackingCycle('2026-12-02', 'monthly')).toBe('2027-01-06')
 })

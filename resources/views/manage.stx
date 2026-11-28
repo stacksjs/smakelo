@@ -97,7 +97,9 @@ const canonicalPath = '/manage'
 
             <div class="flex flex-wrap gap-2 text-[13px]">
               <a :href="'/kitchen?business=' + view().business.slug" class="px-4 py-2 rounded-full transition-all duration-500" style="background: var(--ink); color: var(--paper)">
-                {{ t('kitchen.orders') }}{{ view().counts.openOrders > 0 ? ' (' + view().counts.openOrders + ')' : '' }}
+                <span :if="!season()">{{ t('kitchen.orders') }}</span>
+                <span :if="season()">{{ t('manage.orders_and_boxes') }}</span>
+                {{ view().counts.openOrders > 0 ? ' (' + view().counts.openOrders + ')' : '' }}
               </a>
               <a :href="'/codes/' + view().business.slug" class="px-4 py-2 rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('manage.table_codes') }}</a>
               <a :href="'/earnings?party=business:' + view().business.id" class="px-4 py-2 rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('earnings.title') }}</a>
@@ -246,7 +248,14 @@ const canonicalPath = '/manage'
               >{{ mode.label }}</button>
             </div>
 
-            <p :if="modeError()" class="mt-3 text-[13px]" style="color: var(--accent)">{{ modeError() }}</p>
+            <fieldset :if="view().business.offersDelivery" class="mt-5">
+              <legend class="font-medium text-[14px]">{{ t('manage.who_delivers') }}</legend>
+              <div class="flex flex-wrap gap-2 mt-2">
+                <button type="button" :aria-pressed="view().business.selfDelivery" @click="setMode('selfDelivery', true)" class="px-4 py-2 text-[14px] rounded-full" :style="view().business.selfDelivery ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'">{{ t('manage.own_delivery') }}</button>
+                <button type="button" :aria-pressed="!view().business.selfDelivery" @click="setMode('selfDelivery', false)" class="px-4 py-2 text-[14px] rounded-full" :style="!view().business.selfDelivery ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'">{{ t('manage.marketplace_delivery') }}</button>
+              </div>
+            </fieldset>
+            <p :if="modeError()" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ modeError() }}</p>
           </section>
         </div>
       </div>

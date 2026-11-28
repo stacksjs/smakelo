@@ -488,6 +488,11 @@ kitchen:
   minutes_ago: "{minutes} min."
 
 manage:
+  orders_and_boxes: Bestellingen en boxen
+  who_delivers: Wie bezorgt?
+  own_delivery: Je team
+  marketplace_delivery: Koeriers van de marktplaats
+  delivery_method_busy: Rond de openstaande bezorgingen af voordat je de bezorgwijze wijzigt.
   title: Beheren
   table_codes: Tafelcodes
   hours_to: tot
@@ -571,6 +576,18 @@ marketplace:
   failed: Mislukt
 
 shares:
+  packing_and_handoff: Inpakken en overdragen
+  pickup_unavailable: Deze boerderij biedt momenteel geen afhaling aan.
+  box: Boerderijbox
+  view_box: Bekijk box
+  address_required: Bevestig je bezorgadres voordat de boerderij de volgende box inpakt.
+  address_change: Bezorgadres wijzigen
+  request_failed: De wijziging kon niet worden opgeslagen. Probeer het opnieuw.
+  start_packing: Begin met inpakken
+  box_ready: Box staat klaar
+  cadence_weekly: elke week
+  cadence_biweekly: om de week
+  cadence_monthly: eens per maand
   title: Aandelen
   none: Je hebt geen aandelen.
   see_farms: Bekijk wat de boerderijen aanbieden

@@ -10,21 +10,11 @@ import { schedule } from '@stacksjs/scheduler'
  * @see https://docs.stacksjs.com/scheduling
  */
 export default function (): void {
-  /*
-   * Move CSA shares past their packing day, and wake the ones whose pause has
-   * run out. Daily, early, in the market's own timezone: a farm packs by the
-   * local calendar, and a job that runs at UTC midnight would roll a Wednesday
-   * box on Tuesday afternoon in Los Angeles.
-   *
-   * The scaffold scheduled a job called 'Inspire' that this app does not have.
-   * It typechecked locally, where the generated job types still listed it, and
-   * failed in CI, where they did not.
-   */
+  // The job clocks each farm in its own market and opens packing at 05:00.
   schedule
     .job('RollCsaBoxes')
-    .daily()
-    .at('05:00')
-    .setTimeZone('America/Los_Angeles')
+    .hourly()
+    .setTimeZone('UTC')
 }
 
 process.on('SIGINT', () => {
