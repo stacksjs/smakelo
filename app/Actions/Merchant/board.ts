@@ -1,6 +1,8 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import type { DispatchProgress } from '../Delivery/dispatch'
 import { dispatchProgressFor, offerReadyDeliveries } from '../Delivery/dispatch'
+import type { CancellationPaymentState } from '../Order/cancel'
+import { findCancellation, recordOrderCancellation } from '../Order/cancel'
 
 /**
  * What a kitchen and a merchant need to see.
@@ -20,6 +22,8 @@ export interface BoardOrder {
   totalCents: number
   tableLabel: string | null
   dispatchProgress: DispatchProgress | null
+  canCancel: boolean
+  cancellationPayment: CancellationPaymentState | null
   items: Array<{ name: string, quantity: number, modifiers: string[], notes: string }>
 }
 
@@ -36,6 +40,16 @@ export interface MerchantBoard {
 }
 
 const ACTIVE_STATUSES = ['PENDING', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY']
+const REVERSED_STATUSES = ['CANCELLED', 'REFUNDED']
+
+function canCancelInKitchen(status: unknown, orderType: unknown): boolean {
+  return status === 'PENDING' || status === 'PROCESSING'
+    || (status === 'SHIPPED' && (orderType === 'PICKUP' || orderType === 'DINE_IN'))
+}
+
+function canChangeTab(order: Record<string, unknown>): boolean {
+  return order.tab_id == null || (order.tab_status === 'open' && Number(order.tab_paid ?? 0) === 0)
+}
 
 export async function boardFor(slug: string): Promise<MerchantBoard | null> {
   const business = await db.selectFrom('businesses')
@@ -51,11 +65,14 @@ export async function boardFor(slug: string): Promise<MerchantBoard | null> {
     .select(['currency'])
     .executeTakeFirst() as { currency?: string } | undefined
 
-  const orders = await db.selectFrom('orders')
-    .where('business_id', '=', Number(business.id))
-    .orderBy('id', 'asc')
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
+  const orders = await db.unsafe(`
+    SELECT orders.*, tabs.status AS tab_status, tabs.paid_cents AS tab_paid, cancellation.payment_state AS cancellation_payment
+    FROM orders
+    LEFT JOIN tabs ON tabs.id = orders.tab_id
+    LEFT JOIN delivery_cancellations AS cancellation ON cancellation.order_id = orders.id
+    WHERE orders.business_id = ?
+    ORDER BY orders.id
+  `, [Number(business.id)]).execute() as Array<Record<string, unknown>>
 
   const dispatch = new Map((await dispatchProgressFor(Number(business.id))).map(row => [row.id, row.progress]))
   const active: BoardOrder[] = []
@@ -74,12 +91,11 @@ export async function boardFor(slug: string): Promise<MerchantBoard | null> {
   // and history reads backwards.
   completed.reverse()
 
-  const grossCents = orders
-    .filter(order => String(order.status) !== 'CANCELLED')
+  const billable = orders.filter(order => !REVERSED_STATUSES.includes(String(order.status)))
+  const grossCents = billable
     .reduce((sum, order) => sum + Number(order.total_amount ?? 0), 0)
 
-  const feeCents = orders
-    .filter(order => String(order.status) !== 'CANCELLED')
+  const feeCents = billable
     .reduce((sum, order) => sum + Number(order.service_fee_cents ?? 0), 0)
 
   return {
@@ -153,6 +169,8 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
     totalCents: Number(order.total_amount ?? 0),
     tableLabel,
     dispatchProgress,
+    canCancel: canCancelInKitchen(order.status, order.order_type) && canChangeTab(order),
+    cancellationPayment: (order.cancellation_payment ?? null) as CancellationPaymentState | null,
     items: lines,
   }
 }
@@ -163,17 +181,38 @@ const KITCHEN_TRANSITIONS: Record<string, string> = {
   SHIPPED: 'DELIVERED',
 }
 
-export async function advanceOrder(orderId: number, to: string): Promise<{ ok: boolean, status?: string, reason?: string }> {
+export async function advanceOrder(
+  orderId: number,
+  to: string,
+  userId: number | null = null,
+): Promise<{ ok: boolean, status?: string, reason?: string, code?: 'tab_closed' }> {
   return await db.transaction(async () => {
-    const order = await db.selectFrom('orders')
-      .where('id', '=', orderId)
-      .select(['status', 'order_type', 'business_id'])
-      .executeTakeFirst() as { status: string, order_type: string, business_id: number } | undefined
+    const [order] = await db.unsafe(`
+      SELECT orders.status, orders.order_type, orders.business_id, orders.tab_id,
+        tabs.status AS tab_status, tabs.paid_cents AS tab_paid
+      FROM orders
+      LEFT JOIN tabs ON tabs.id = orders.tab_id
+      WHERE orders.id = ?
+    `, [orderId]).execute() as Array<{ status: string, order_type: string, business_id: number, tab_id: number | null, tab_status: string | null, tab_paid: number | null }>
 
     if (!order)
       return { ok: false, reason: 'No such order.' }
 
-    const isCounterOrder = order.order_type === 'PICKUP' || order.order_type === 'DINE_IN'
+    if (to === 'CANCELLED') {
+      if (order.status === 'CANCELLED' && await findCancellation('order_id', orderId))
+        return { ok: true, status: to }
+
+      if (!canCancelInKitchen(order.status, order.order_type))
+        return { ok: false, reason: 'This order cannot move to that status from the kitchen.' }
+      if (!canChangeTab(order))
+        return { ok: false, reason: 'This round belongs to a closed or partially paid tab.', code: 'tab_closed' }
+
+      await recordOrderCancellation(orderId, userId)
+      if (order.order_type === 'DELIVERY')
+        await offerReadyDeliveries()
+      return { ok: true, status: to }
+    }
+
     let next = KITCHEN_TRANSITIONS[order.status]
 
     if (order.order_type === 'DELIVERY' && ['SHIPPED', 'OUT_FOR_DELIVERY'].includes(order.status)) {
@@ -187,10 +226,7 @@ export async function advanceOrder(orderId: number, to: string): Promise<{ ok: b
         : ''
     }
 
-    const canCancel = to === 'CANCELLED'
-      && (order.status === 'PENDING' || order.status === 'PROCESSING' || (isCounterOrder && order.status === 'SHIPPED'))
-
-    if (!canCancel && (!next || next !== to))
+    if (!next || next !== to)
       return { ok: false, reason: 'This order cannot move to that status from the kitchen.' }
 
     await db.updateTable('orders')

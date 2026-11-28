@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import type { DeliveryRefundProvider } from '../../app/Actions/Delivery/refund'
+import type { OrderRefundProvider } from '../../app/Actions/Order/refund'
 import type { CheckoutProvider } from '../../app/Actions/Payment/checkout'
-import { retryCancellationPayment } from '../../app/Actions/Delivery/cancel'
-import { reconcileDeliveryCancellation } from '../../app/Actions/Delivery/refund'
+import { retryDeliveryCancellationPayment } from '../../app/Actions/Delivery/cancel'
+import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
 import { assessKeys, confirmPayment, preparePayment } from '../../app/Actions/Payment/checkout'
 import { assertDatabaseHas, refreshDatabase } from '../support/database'
 
@@ -162,7 +162,7 @@ describe('recording the buyer’s sandbox payment', () => {
       uuid: crypto.randomUUID(), order_id: orderId, amount: intent.amount, transaction_id: intent.id,
       currency: 'EUR', payment_provider: 'stripe', method: 'creditCard', status: 'pending',
     }])
-    const providerIntent: Awaited<ReturnType<DeliveryRefundProvider['intent']>> = {
+    const providerIntent: Awaited<ReturnType<OrderRefundProvider['intent']>> = {
       ...intent, transfer_data: null, latest_charge: null, application_fee_amount: null,
     }
     return { cancellationId: id!, orderId, stopId: stopId!, intent: providerIntent }
@@ -170,13 +170,13 @@ describe('recording the buyer’s sandbox payment', () => {
 
   test('keeps an uncaptured payment out of the refund ledger after Stripe cancels the intent', async () => {
     const { cancellationId, orderId, intent } = cancelledCheckout()
-    const provider: DeliveryRefundProvider = {
+    const provider: OrderRefundProvider = {
       intent: async () => intent,
       cancel: async id => ({ ...intent, id, status: 'canceled' }),
       refunds: async () => { throw new Error('An uncaptured intent has no refunds') },
       refund: async () => { throw new Error('An uncaptured intent cannot be refunded') },
     }
-    await reconcileDeliveryCancellation(cancellationId, 0, async () => provider)
+    await reconcileOrderCancellation(cancellationId, 0, async () => provider)
     assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'none' })
     assertDatabaseHas('payments', { order_id: orderId, status: 'failed', refund_amount: 0 })
   })
@@ -186,10 +186,10 @@ describe('recording the buyer’s sandbox payment', () => {
     intent.status = 'succeeded'
     intent.amount_received = intent.amount
 
-    type Refund = Awaited<ReturnType<DeliveryRefundProvider['refund']>>
+    type Refund = Awaited<ReturnType<OrderRefundProvider['refund']>>
     const refunds: Refund[] = [{ id: 're_prior', currency: 'eur', amount: 100, status: 'succeeded', metadata: {} }]
     const requests: Array<{ amount: number, failed: string[] }> = []
-    const provider: DeliveryRefundProvider = {
+    const provider: OrderRefundProvider = {
       intent: async () => intent,
       cancel: async () => { throw new Error('A captured intent needs a refund') },
       refunds: async () => refunds,
@@ -203,27 +203,27 @@ describe('recording the buyer’s sandbox payment', () => {
       },
     }
     const load = async () => provider
-    await reconcileDeliveryCancellation(cancellationId, 0, load)
-    await reconcileDeliveryCancellation(cancellationId, 1, load)
+    await reconcileOrderCancellation(cancellationId, 0, load)
+    await reconcileOrderCancellation(cancellationId, 1, load)
     expect(requests).toEqual([{ amount: 1280, failed: [] }])
     assertDatabaseHas('jobs', { queue: 'delivery-refunds' })
     assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'pending' })
     assertDatabaseHas('payments', { order_id: orderId, status: 'pending' })
 
     refunds[1]!.status = 'failed'
-    await reconcileDeliveryCancellation(cancellationId, 2, load)
+    await reconcileOrderCancellation(cancellationId, 2, load)
     assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'review' })
     expect(requests).toHaveLength(1)
-    expect(await retryCancellationPayment(stopId)).toBe(true)
-    await reconcileDeliveryCancellation(cancellationId, 0, load)
+    expect(await retryDeliveryCancellationPayment(stopId)).toBe(true)
+    await reconcileOrderCancellation(cancellationId, 0, load)
     expect(requests).toEqual([{ amount: 1280, failed: [] }, { amount: 1280, failed: ['re_1'] }])
 
     refunds[2]!.status = 'succeeded'
-    await reconcileDeliveryCancellation(cancellationId, 1, load)
-    await reconcileDeliveryCancellation(cancellationId, 1, load)
+    await reconcileOrderCancellation(cancellationId, 1, load)
+    await reconcileOrderCancellation(cancellationId, 1, load)
     expect(requests).toHaveLength(2)
     assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'refunded' })
     assertDatabaseHas('payments', { order_id: orderId, status: 'refunded', refund_amount: 1380 })
-    expect(await retryCancellationPayment(stopId)).toBe(false)
+    expect(await retryDeliveryCancellationPayment(stopId)).toBe(false)
   })
 })

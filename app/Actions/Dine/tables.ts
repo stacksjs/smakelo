@@ -1,4 +1,4 @@
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { toSvg } from 'ts-qr-codes'
 import { splitEvenly } from '../Order/pricing'
 
@@ -167,7 +167,7 @@ export async function sessionForToken(token: string): Promise<TableSession | nul
 
   const orders = await db.selectFrom('orders')
     .where('tab_id', '=', Number(tab.id))
-    .where('status', '!=', 'CANCELLED')
+    .where('status', 'not in', ['CANCELLED', 'REFUNDED'])
     .orderBy('id', 'asc')
     .selectAll()
     .execute() as Array<Record<string, unknown>>
@@ -242,7 +242,7 @@ export async function closeTab(
 
     const orders = await db.selectFrom('orders')
       .where('tab_id', '=', tabId)
-      .where('status', '!=', 'CANCELLED')
+      .where('status', 'not in', ['CANCELLED', 'REFUNDED'])
       .orderBy('id', 'asc')
       .select(['total_amount'])
       .execute() as Array<{ total_amount: number }>
@@ -263,5 +263,5 @@ export async function closeTab(
       : splitMode === 'by_item' ? rounds : [totalCents]
 
     return { totalCents, shares }
-  })
+  }, sqliteWriteOptions())
 }

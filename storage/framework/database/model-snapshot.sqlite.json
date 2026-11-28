@@ -17939,6 +17939,19 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "source",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "delivery",
+            "enumValues": [
+              "delivery",
+              "kitchen"
+            ]
           }
         ],
         "indexes": [
@@ -17967,7 +17980,7 @@
       }
     ]
   },
-  "hash": "c4e015f73ce62a5d662d04216de3bb3aa0fb9fed8ba3a29503534b78e882eee1",
+  "hash": "abfdc0b02100d4046e771ebff2493eb3d507fd46c6ec263c0825ebe6544576e6",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-28T21:49:17.489Z"
+  "updatedAt": "2026-11-28T22:10:25.776Z"
 }

@@ -1,5 +1,5 @@
 import { db } from '@stacksjs/database/runtime'
-import type { CancellationPaymentState } from './cancel'
+import type { CancellationPaymentState } from '../Order/cancel'
 
 // A new attempt supersedes the failure without removing its stop history.
 export const currentFailedStop = `

@@ -1,0 +1,123 @@
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { storeJob } from '@stacksjs/queue/utils'
+import { publishTrackingChange } from './tracking-stream'
+
+export type CancellationPaymentState = 'none' | 'pending' | 'refunded' | 'review'
+
+export type Cancellation = { id: number, payment_state: CancellationPaymentState }
+
+export async function enqueueCancellationPayment(cancellationId: number, attempt = 0, delay = 0): Promise<void> {
+  await storeJob('ReconcileDeliveryCancellation', {
+    queue: 'delivery-refunds',
+    payload: { cancellationId, attempt },
+    delay,
+    maxTries: 5,
+    backoff: [5, 15, 60, 300],
+  })
+}
+
+export async function findCancellation(column: 'order_id' | 'delivery_stop_id', value: number): Promise<Cancellation | undefined> {
+  return await db.selectFrom('delivery_cancellations').where(column, '=', value)
+    .select(['id', 'payment_state']).executeTakeFirst() as Cancellation | undefined
+}
+
+/** Called in the transaction that just recorded a late Stripe intent. */
+export async function reconcileLateCancellationPayment(orderId: number): Promise<void> {
+  const cancellation = await findCancellation('order_id', orderId)
+  if (!cancellation || cancellation.payment_state === 'pending' || cancellation.payment_state === 'review')
+    return
+
+  await db.updateTable('delivery_cancellations').set({ payment_state: 'pending' })
+    .where('id', '=', cancellation.id).execute()
+  await enqueueCancellationPayment(cancellation.id)
+}
+
+/**
+ * Close an eligible order in the caller's write transaction. The workflow
+ * that authorizes the cancellation also owns its status and dispatch checks.
+ */
+export async function recordOrderCancellation(orderId: number, userId: number | null, failedStopId: number | null = null): Promise<Cancellation> {
+  const prior = await findCancellation('order_id', orderId)
+  if (prior)
+    return prior
+
+  const payment = await db.selectFrom('payments').where('order_id', '=', orderId).select('id').executeTakeFirst()
+  const paymentState = payment ? 'pending' : 'none'
+  const cancellation = await db.insertInto('delivery_cancellations').values({
+    uuid: crypto.randomUUID(),
+    order_id: orderId,
+    delivery_stop_id: failedStopId,
+    user_id: userId,
+    source: failedStopId === null ? 'kitchen' : 'delivery',
+    payment_state: paymentState,
+  }).returning('id').executeTakeFirstOrThrow()
+  const id = Number(cancellation.id)
+
+  await db.updateTable('orders').set({ status: 'CANCELLED', updated_at: new Date().toISOString() })
+    .where('id', '=', orderId).execute()
+  await db.updateTable('delivery_offers').set({ status: 'withdrawn', updated_at: new Date().toISOString() })
+    .where('order_id', '=', orderId).where('status', '=', 'pending').execute()
+
+  // Courier fees and tips become unearned when the order closes. Reverse
+  // the seller, platform and tax credits that were available in the ledger.
+  const amounts = await db.selectFrom('ledger_entries')
+    .where('order_id', '=', orderId)
+    .where('kind', 'in', ['order_revenue', 'service_fee', 'tax_collected', 'tax_withheld'])
+    .where('party_type', 'in', ['business', 'platform', 'tax'])
+    .select(['id', 'party_type', 'party_id', 'amount_cents', 'currency'])
+    .execute() as Array<{ id: number, party_type: 'business' | 'platform' | 'tax', party_id: number, amount_cents: number, currency: string }>
+
+  if (amounts.length) {
+    await db.insertInto('ledger_entries').values(amounts.map(row => ({
+      uuid: crypto.randomUUID(),
+      order_id: orderId,
+      party_type: row.party_type,
+      party_id: row.party_id,
+      kind: 'refund',
+      amount_cents: -row.amount_cents,
+      currency: row.currency,
+      description: 'Order cancellation',
+      external_reference: `delivery-cancellation:${id}:entry:${row.id}`,
+    }))).execute()
+  }
+
+  if (payment)
+    await enqueueCancellationPayment(id)
+
+  return { id, payment_state: paymentState }
+}
+
+export async function retryCancellationPayment(cancellationId: number): Promise<boolean> {
+  const orderId = await db.transaction(async () => {
+    const cancellation = await db.selectFrom('delivery_cancellations').where('id', '=', cancellationId)
+      .select(['id', 'order_id', 'payment_state']).executeTakeFirst()
+    if (!cancellation || (cancellation.payment_state !== 'review' && cancellation.payment_state !== 'pending'))
+      return null
+    if (cancellation.payment_state === 'review') {
+      await db.updateTable('delivery_cancellations').set({ payment_state: 'pending', updated_at: new Date().toISOString() })
+        .where('id', '=', cancellation.id).execute()
+      await enqueueCancellationPayment(cancellation.id)
+    }
+    return Number(cancellation.order_id)
+  }, sqliteWriteOptions())
+
+  publishTrackingChange(orderId)
+  return orderId !== null
+}
+
+export async function cancellationPayments() {
+  return await db.unsafe(`
+    SELECT cancellation.id, orders.id AS orderId, businesses.name AS businessName,
+      cancellation.source, cancellation.payment_state AS paymentState,
+      orders.total_amount AS totalCents, lower(orders.currency) AS currency
+    FROM delivery_cancellations AS cancellation
+    JOIN orders ON orders.id = cancellation.order_id
+    LEFT JOIN businesses ON businesses.id = orders.business_id
+    WHERE cancellation.payment_state IN ('pending', 'review')
+      AND orders.status IN ('CANCELLED', 'REFUNDED')
+    ORDER BY CASE cancellation.payment_state WHEN 'review' THEN 0 ELSE 1 END, cancellation.id
+  `).execute() as Array<{
+    id: number, orderId: number, businessName: string | null, source: 'delivery' | 'kitchen',
+    paymentState: 'pending' | 'review', totalCents: number, currency: string
+  }>
+}

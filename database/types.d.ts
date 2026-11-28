@@ -639,6 +639,7 @@ declare module '@stacksjs/database' {
       uuid: string
       created_at: string
       updated_at: string | null
+      source: "delivery" | "kitchen"
       payment_state: "none" | "pending" | "refunded" | "review"
       order_id: number
       delivery_stop_id: number

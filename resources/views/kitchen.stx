@@ -148,7 +148,7 @@ const canonicalPath = '/kitchen'
                     <span :if="order.dispatchProgress === 'exhausted'" class="font-medium text-[13px]" style="color: var(--accent)" role="status">{{ t('kitchen.courier_retry_exhausted') }}</span>
                     <span :if="order.dispatchProgress === 'uncovered'" class="font-medium text-[13px]" style="color: var(--accent)" role="status">{{ t('kitchen.courier_uncovered') }}</span>
 
-                    <button :if="order.status === 'PENDING' || order.status === 'PROCESSING' || (order.orderType !== 'DELIVERY' && order.status === 'SHIPPED')" @click="advance(order.id, 'CANCELLED')" class="px-4 py-2 text-[13px] rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('common.cancel') }}</button>
+                    <button :if="order.canCancel" type="button" @click="askCancellation(order)" class="px-4 py-2 text-[13px] rounded-full duration-500 transition-all" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('marketplace.cancel_delivery') }}</button>
 
                     <span class="ml-auto text-[13px] tabular-nums" style="color: var(--ink-soft)">{{ money(order.totalCents, board().business.currency) }}</span>
                   </div>
@@ -161,7 +161,12 @@ const canonicalPath = '/kitchen'
             <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('kitchen.done') }}</h2>
             <ul class="mt-4 space-y-2 text-[14px]">
               <li :for="order in board().completed" class="flex gap-4 justify-between">
-                <span>#{{ order.id }} <span style="color: var(--ink-soft)">{{ statusLabel(order) }}</span></span>
+                <div>
+                  <span>#{{ order.id }} <span style="color: var(--ink-soft)">{{ statusLabel(order) }}</span></span>
+                  <p :if="order.cancellationPayment === 'pending'" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('marketplace.payment_check_pending') }}</p>
+                  <p :if="order.cancellationPayment === 'review'" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('marketplace.payment_check_review') }}</p>
+                  <p :if="order.cancellationPayment === 'refunded'" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.payment_refunded') }}</p>
+                </div>
                 <span class="tabular-nums" style="color: var(--ink-soft)">{{ money(order.totalCents, board().business.currency) }}</span>
               </li>
             </ul>
@@ -210,6 +215,32 @@ const canonicalPath = '/kitchen'
       </div>
     </main>
 
+    <dialog ref="cancelDialog" role="alertdialog" aria-labelledby="kitchen-cancel-title" aria-describedby="kitchen-cancel-description" @cancel="onCancelDialog" @close="resetCancellation" class="mx-auto p-6 border rounded-2xl">
+      <h2 id="kitchen-cancel-title" class="font-semibold text-xl">{{ t('kitchen.cancel_title') }} <span :if="cancelOrderId()">#{{ cancelOrderId() }}</span></h2>
+      <p id="kitchen-cancel-description" class="mt-3 text-[14px]" style="color: var(--ink-soft)">{{ t('kitchen.cancel_confirm') }}</p>
+      <p :if="cancelError()" class="mt-3 text-[14px]" role="alert" style="color: var(--accent)">{{ cancelError() }}</p>
+      <div class="flex flex-wrap gap-2 mt-5">
+        <button type="button" :disabled="cancelling()" autofocus @click="cancelDialog.current?.close()" class="px-4 py-2 text-[14px] border rounded-full" style="border-color: var(--line)">{{ t('kitchen.keep_order') }}</button>
+        <button type="button" :disabled="cancelling()" @click="confirmCancellation" class="px-4 py-2 font-medium text-[14px] rounded-full" style="background: var(--ink); color: var(--paper)">{{ t('marketplace.cancel_delivery') }}</button>
+      </div>
+    </dialog>
+
+    <style>
+      dialog[aria-labelledby="kitchen-cancel-title"] {
+        width: min(28rem, calc(100% - 2rem));
+        margin: auto;
+        background: var(--paper);
+        color: var(--ink);
+        border-color: var(--line);
+      }
+      dialog[aria-labelledby="kitchen-cancel-title"]::backdrop {
+        background: rgb(14 11 9 / 62%);
+      }
+      dialog[aria-labelledby="kitchen-cancel-title"] button:disabled {
+        opacity: 0.6;
+      }
+    </style>
+
     <script client>
       import { apiGet, me, money, send } from '../functions/session'
 
@@ -241,6 +272,10 @@ const canonicalPath = '/kitchen'
       }
       const board = state(null)
       const boardError = state('')
+      const cancelDialog = useRef('cancelDialog')
+      const cancelOrderId = state(null)
+      const cancelError = state('')
+      const cancelling = state(false)
       let refreshTimer
       const reviews = state([])
       const loading = state(true)
@@ -352,22 +387,55 @@ const canonicalPath = '/kitchen'
           reviews.set((await response.json()).data.reviews)
       }
 
-      async function advance(orderId, status) {
-        boardError.set('')
+      function askCancellation(order) {
+        cancelOrderId.set(order.id)
+        cancelError.set('')
+        cancelDialog.current?.showModal()
+      }
+
+      function onCancelDialog(event) {
+        if (cancelling())
+          event.preventDefault()
+      }
+
+      function resetCancellation() {
+        cancelOrderId.set(null)
+        cancelError.set('')
+      }
+
+      async function confirmCancellation() {
+        const orderId = cancelOrderId()
+        if (!orderId || cancelling())
+          return
+
+        cancelling.set(true)
+        try {
+          if (await advance(orderId, 'CANCELLED', cancelError))
+            cancelDialog.current?.close()
+        }
+        finally {
+          cancelling.set(false)
+        }
+      }
+
+      async function advance(orderId, status, errorSignal = boardError) {
+        errorSignal.set('')
 
         try {
           const response = await send(`/api/merchant/orders/${orderId}/status`, { status })
 
           if (!response.ok) {
             const data = await response.json()
-            boardError.set(data.message || say('kitchen.update_failed', 'Could not update the order. Try again.'))
-            return
+            errorSignal.set(data.message || say('kitchen.update_failed', 'Could not update the order. Try again.'))
+            return false
           }
 
           await load()
+          return true
         }
         catch {
-          boardError.set(say('kitchen.update_failed', 'Could not update the order. Try again.'))
+          errorSignal.set(say('kitchen.update_failed', 'Could not update the order. Try again.'))
+          return false
         }
       }
 

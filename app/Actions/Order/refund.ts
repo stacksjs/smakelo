@@ -10,14 +10,14 @@ type PaymentRow = { id: number, transaction_id: string | null, payment_provider:
 type CancellationOrder = { id: number, uuid: string, order_id: number, order_uuid: string, currency: string, total_amount: number }
 type PaymentOutcome = { state: 'review' | 'pending' } | { state: 'resolved', refundedCents: number }
 
-export interface DeliveryRefundProvider {
+export interface OrderRefundProvider {
   intent: (id: string) => Promise<RefundIntent>
   cancel: (id: string, cancellationId: string) => Promise<RefundIntent>
   refunds: (id: string) => Promise<Refund[]>
   refund: (intent: RefundIntent, amount: number, cancellationId: string, failedRefunds: string[]) => Promise<Refund>
 }
 
-async function stripeRefundProvider(): Promise<DeliveryRefundProvider | null> {
+async function stripeRefundProvider(): Promise<OrderRefundProvider | null> {
   if (!paymentNotice().sandbox)
     return null
 
@@ -43,7 +43,7 @@ async function stripeRefundProvider(): Promise<DeliveryRefundProvider | null> {
 async function reconcilePayment(
   payment: PaymentRow,
   order: CancellationOrder,
-  provider: DeliveryRefundProvider,
+  provider: OrderRefundProvider,
   recheck: boolean,
 ): Promise<PaymentOutcome> {
   if (payment.payment_provider !== 'stripe' || !payment.transaction_id || payment.amount !== order.total_amount
@@ -106,7 +106,7 @@ async function reconcilePayment(
 
 const recheckDelays = [15, 30, 60, 300, 900, 1800, 3600, 3600]
 
-export async function reconcileDeliveryCancellation(
+export async function reconcileOrderCancellation(
   cancellationId: number,
   attempt: number,
   loadProvider = stripeRefundProvider,

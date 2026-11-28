@@ -388,6 +388,8 @@ describe('what is closed to a stranger', () => {
     ['POST', '/admin/delivery-issues/1/retry'],
     ['POST', '/admin/delivery-issues/1/cancel'],
     ['POST', '/admin/delivery-issues/1/retry-refund'],
+    ['GET', '/admin/cancellation-payments'],
+    ['POST', '/admin/cancellation-payments/1/retry'],
     ['POST', '/admin/courier-coverage/1/1'],
     ['POST', '/admin/listings/a-shop/hide'],
   ]
@@ -481,6 +483,53 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await post('/money/courier/1/payout', { amountCents: 200, currency: 'eur' }, { authorization: `Bearer ${token}` })).status).toBe(403)
     expect((await get('/admin/courier-coverage', { authorization: `Bearer ${token}` })).status).toBe(403)
     expect((await post('/admin/courier-coverage/1/1', { enabled: true }, { authorization: `Bearer ${token}` })).status).toBe(403)
+  })
+
+  test('kitchen cancellation reverses the order once and operations can recheck the card payment', async () => {
+    const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
+    const { businessId, productId } = shopWithADish({ team_id: teamId })
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const { id: userId } = database.connection().query<{ id: number }, []>('SELECT id FROM users').get()!
+    database.seed('team_members', [{ team_id: teamId, user_id: userId, role: 'owner' }])
+    const stranger = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+
+    const placed = await post('/orders', { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] })
+    expect(placed.status).toBe(201)
+    const { orderId, trackingToken, pricing } = placed.body.data
+    database.seed('payments', [{
+      uuid: crypto.randomUUID(), order_id: orderId, transaction_id: 'pi_kitchen_test', payment_provider: 'stripe',
+      amount: pricing.totalCents, currency: 'USD', status: 'succeeded', method: 'creditCard',
+    }])
+    const path = `/merchant/orders/${orderId}/status`
+    const cancellation = { status: 'CANCELLED' }
+    expect((await post(path, cancellation, stranger)).status).toBe(403)
+    expect((await get('/merchant/a-shop/board', merchant)).body.data.active).toMatchObject([{ id: orderId, canCancel: true }])
+
+    const attempts = await Promise.all([post(path, cancellation, merchant), post(path, cancellation, merchant)])
+    expect(attempts.map(result => result.status)).toEqual([200, 200])
+    const { id } = database.connection().query<{ id: number }, []>('SELECT id FROM delivery_cancellations').get()!
+    assertDatabaseHas('delivery_cancellations', { id, order_id: orderId, user_id: userId, source: 'kitchen', delivery_stop_id: null, payment_state: 'pending' })
+    const board = (await get('/merchant/a-shop/board', merchant)).body.data
+    expect(board.active).toEqual([])
+    expect(board.completed).toMatchObject([{ id: orderId, canCancel: false, cancellationPayment: 'pending' }])
+    expect(board.today).toMatchObject({ grossCents: 0, netCents: 0 })
+    expect((await get(`/orders/track/${trackingToken}`)).body.data).toMatchObject({ status: 'CANCELLED', cancellationPayment: 'pending' })
+    expect((await get(`/money/business/${businessId}`, merchant)).body.data.outstandingCents).toBe(0)
+    expect(database.connection().query(
+      "SELECT SUM(amount_cents) AS cents FROM ledger_entries WHERE order_id = ?",
+    ).get(orderId)).toEqual({ cents: 0 })
+
+    const queuePath = '/admin/cancellation-payments'
+    expect((await get(queuePath, merchant)).status).toBe(403)
+    expect((await post(`${queuePath}/${id}/retry`, {}, merchant)).status).toBe(403)
+    expect((await get(queuePath, admin)).body.data).toMatchObject([{ id, orderId, source: 'kitchen', paymentState: 'pending', businessName: 'A Shop' }])
+    const { reconcileOrderCancellation } = await import('../../app/Actions/Order/refund')
+    await reconcileOrderCancellation(id, 0, async () => null)
+    expect((await get(queuePath, admin)).body.data).toMatchObject([{ id, paymentState: 'review' }])
+    const retries = await Promise.all([post(`${queuePath}/${id}/retry`, {}, admin), post(`${queuePath}/${id}/retry`, {}, admin)])
+    expect(retries.map(result => result.status)).toEqual([200, 200])
+    expect(database.connection().query("SELECT COUNT(*) AS count FROM jobs WHERE queue = 'delivery-refunds'").get()).toEqual({ count: 2 })
   })
 
   test('only operations can record a currency-selected payout and retry it safely', async () => {

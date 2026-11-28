@@ -1,7 +1,7 @@
 import type { Stripe } from '@stacksjs/payments'
 import { config } from '@stacksjs/config'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
-import { reconcileLateCancellationPayment } from '../Delivery/cancel'
+import { reconcileLateCancellationPayment } from '../Order/cancel'
 import { customerIdsForBuyer } from '../Visitor/identity'
 
 /**

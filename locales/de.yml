@@ -451,6 +451,11 @@ claims:
   lede: Die Einträge stammen aus offenen Daten, deshalb schreiben die meisten, weil sie herauswollen. Das ist ein vernünftiger Wunsch, und er steht hier an erster Stelle.
 
 kitchen:
+  cancel_title: "Bestellung stornieren"
+  cancel_confirm: "Die Zubereitung der Bestellung wird beendet. Wir prüfen, ob eine Kartenzahlung erstattet werden muss."
+  keep_order: "Bestellung behalten"
+  payment_refunded: "Zahlung erstattet."
+  cancel_tab_closed: "Diese Runde gehört zu einer geschlossenen oder teilweise bezahlten Rechnung."
   courier_retry_exhausted: "Kein Kurier hat das erneute Angebot angenommen"
   courier_failed: Lieferproblem gemeldet
   courier_waiting: Wartet auf einen Kurier vor Ort
@@ -507,6 +512,14 @@ admin:
   listings_lede: Einen Eintrag auszublenden nimmt ihn von der Entdecken-Seite, aus der Suche, von der Karte und von seiner eigenen Seite, und man kann dort nicht mehr bestellen. Die Zeile bleibt, damit er zurückkommen kann, falls sich herausstellt, dass die Anfrage von jemandem kam, der den Betrieb gar nicht führt.
 
 marketplace:
+  payment_check_pending: "Kartenzahlung wird geprüft."
+  payment_check_review: "Zahlung muss geprüft werden."
+  payment_review_title: "Zahlungsprüfung"
+  payment_review_refresh: "Aktualisieren"
+  payment_review_empty: "Keine Zahlungen für stornierte Bestellungen offen."
+  cancellation_source_kitchen: "Von der Küche storniert"
+  cancellation_source_delivery: "Lieferung storniert"
+  payment_review_unavailable: "Diese Zahlungsprüfung ist nicht mehr verfügbar."
   cancel_delivery: "Bestellung stornieren"
   cancel_delivery_confirm: "Nutze dies, wenn die Bestellung nicht zugestellt werden kann. Eine Kartenzahlung wird auf eine Rückerstattung geprüft."
   retry_refund: "Zahlung erneut prüfen"

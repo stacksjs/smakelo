@@ -13,7 +13,8 @@ import { courierPingBatchLimit, recordBatch, recordPing } from '../app/Actions/C
 import { dispatchReadyDeliveries, respondToDeliveryOffer } from '../app/Actions/Delivery/dispatch'
 import { openDeliveryIssues } from '../app/Actions/Delivery/issues'
 import { retryDelivery } from '../app/Actions/Delivery/retry'
-import { cancelFailedDelivery, retryCancellationPayment } from '../app/Actions/Delivery/cancel'
+import { cancelFailedDelivery, retryDeliveryCancellationPayment } from '../app/Actions/Delivery/cancel'
+import { cancellationPayments, retryCancellationPayment } from '../app/Actions/Order/cancel'
 import { accountState } from '../app/Actions/Account/session'
 import { linkVisitorToUser } from '../app/Actions/Visitor/identity'
 import { courierCoverage, setCourierMarket } from '../app/Actions/Admin/courier-coverage'
@@ -315,14 +316,14 @@ route.post('/merchant/orders/{id}/status', async (request: any) => {
   const viewer = await viewerOf(request)
   const slug = await businessSlugForOrder(orderId)
 
-  if (!slug || !await canActOnBusiness(viewer, slug, 'business.board'))
+  if (!viewer || !slug || !await canActOnBusiness(viewer, slug, 'business.board'))
     return refuse(viewer)
 
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
-  const result = await advanceOrder(orderId, String(body?.status ?? ''))
+  const result = await advanceOrder(orderId, String(body?.status ?? ''), viewer.id)
 
   if (!result.ok)
-    return response.json({ message: result.reason }, 422)
+    return response.json({ message: result.code === 'tab_closed' ? t('kitchen.cancel_tab_closed') : result.reason }, 422)
 
   publishTrackingChange(orderId)
   return response.json({ data: { orderId, status: result.status } })
@@ -1091,8 +1092,28 @@ route.post('/admin/delivery-issues/{stop}/retry-refund', async (request: any) =>
   const stopId = Number(request?.getParam?.('stop'))
   if (!Number.isSafeInteger(stopId) || stopId < 1)
     return response.json({ message: t('marketplace.delivery_cancel_unavailable') }, 404)
-  if (!await retryCancellationPayment(stopId))
+  if (!await retryDeliveryCancellationPayment(stopId))
     return response.json({ message: t('marketplace.delivery_cancel_unavailable') }, 409)
+
+  return response.json({ data: { ok: true } })
+})
+
+route.get('/admin/cancellation-payments', async (request: any) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'payments.review'))
+    return refuse(viewer)
+
+  return Response.json({ data: await cancellationPayments() }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/admin/cancellation-payments/{id}/retry', async (request: any) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'payments.review'))
+    return refuse(viewer)
+
+  const cancellationId = Number(request?.getParam?.('id'))
+  if (!Number.isSafeInteger(cancellationId) || cancellationId < 1 || !await retryCancellationPayment(cancellationId))
+    return response.json({ message: t('marketplace.payment_review_unavailable') }, 409)
 
   return response.json({ data: { ok: true } })
 })

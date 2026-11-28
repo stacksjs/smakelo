@@ -451,6 +451,11 @@ claims:
   lede: De vermeldingen komen uit open data, dus de meesten die schrijven willen eraf. Dat is een redelijke wens, en het is hier de eerste optie.
 
 kitchen:
+  cancel_title: "Bestelling annuleren"
+  cancel_confirm: "De bestelling verdwijnt uit de wachtrij in de keuken. We controleren of een kaartbetaling moet worden terugbetaald."
+  keep_order: "Bestelling behouden"
+  payment_refunded: "Betaling terugbetaald."
+  cancel_tab_closed: "Deze ronde hoort bij een gesloten of gedeeltelijk betaalde rekening."
   courier_retry_exhausted: "Geen bezorger heeft het nieuwe aanbod aangenomen"
   courier_failed: Bezorgprobleem gemeld
   courier_waiting: Wacht op een lokale koerier
@@ -507,6 +512,14 @@ admin:
   listings_lede: Een vermelding verbergen haalt hem van de ontdekpagina, uit het zoeken, van de kaart en van zijn eigen pagina, en er kan niet meer besteld worden. De regel blijft staan, zodat hij terug kan komen als blijkt dat het verzoek van iemand kwam die de zaak helemaal niet runt.
 
 marketplace:
+  payment_check_pending: "Kaartbetaling wordt gecontroleerd."
+  payment_check_review: "Betaling moet worden gecontroleerd."
+  payment_review_title: "Betalingscontrole"
+  payment_review_refresh: "Vernieuwen"
+  payment_review_empty: "Er zijn geen betalingen voor geannuleerde bestellingen die aandacht vragen."
+  cancellation_source_kitchen: "Geannuleerd door de keuken"
+  cancellation_source_delivery: "Bezorging geannuleerd"
+  payment_review_unavailable: "Deze betalingscontrole is niet meer beschikbaar."
   cancel_delivery: "Bestelling annuleren"
   cancel_delivery_confirm: "Gebruik dit als de bestelling niet kan worden bezorgd. Een kaartbetaling wordt gecontroleerd op terugbetaling."
   retry_refund: "Betaling opnieuw controleren"

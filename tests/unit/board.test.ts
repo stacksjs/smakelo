@@ -19,7 +19,7 @@ import { assertDatabaseHas, factory, refreshDatabase } from '../support/database
 
 const database = refreshDatabase()
 
-function seedShop(): { businessId: number } {
+function seedShop(overrides: Record<string, unknown> = {}): { businessId: number } {
   const [marketId] = database.seed('markets', [factory.market()])
   const [businessId] = database.seed('businesses', [factory.business({
     slug: 'a-shop',
@@ -27,6 +27,7 @@ function seedShop(): { businessId: number } {
     is_partner: 1,
     offers_pickup: 1,
     market_id: marketId,
+    ...overrides,
   })])
 
   return { businessId }
@@ -270,4 +271,53 @@ describe('moving an order along', () => {
     expect((await advanceOrder(orderId, 'CANCELLED')).ok).toBe(true)
     assertDatabaseHas('orders', { id: orderId, status: 'CANCELLED' })
   })
+  test('removes a cancelled round from its open tab and preserves a closed bill', async () => {
+    const { businessId } = seedShop({ offers_dine_in: 1 })
+    const tableCode = crypto.randomUUID().replaceAll('-', '')
+    const [tableId] = database.seed('tables', [{
+      uuid: crypto.randomUUID(), business_id: businessId, label: '7', seats: 2, qr_token: tableCode, is_active: 1,
+    }])
+    const { closeTab, sessionForToken } = await import('../../app/Actions/Dine/tables')
+    const session = await sessionForToken(tableCode)
+    const tabId = session!.tab.id
+    const first = seedOrder(businessId, { tab_id: tabId, table_id: tableId, order_type: 'DINE_IN', total_amount: 1200 })
+    const second = seedOrder(businessId, { tab_id: tabId, table_id: tableId, order_type: 'DINE_IN', total_amount: 1800 })
+
+    expect((await sessionForToken(tableCode))?.tab.totalCents).toBe(3000)
+    const connection = database.connection()
+    connection.query('UPDATE tabs SET paid_cents = 500 WHERE id = ?').run(tabId)
+    expect(await advanceOrder(first, 'CANCELLED')).toMatchObject({ ok: false, code: 'tab_closed' })
+    connection.query('UPDATE tabs SET paid_cents = 0 WHERE id = ?').run(tabId)
+    expect((await advanceOrder(first, 'CANCELLED')).ok).toBe(true)
+    expect(await closeTab(tableCode, tabId, 'even')).toEqual({ totalCents: 1800, shares: [900, 900] })
+    expect((await boardFor('a-shop'))?.active).toMatchObject([{ id: second, canCancel: false }])
+    expect(await advanceOrder(second, 'CANCELLED')).toMatchObject({ ok: false, code: 'tab_closed' })
+    assertDatabaseHas('orders', { id: second, status: 'PENDING' })
+    assertDatabaseHas('tabs', { id: tabId, status: 'closed', total_cents: 1800 })
+  })
+
+  test('leaves the order and ledger untouched if the refund job cannot be written', async () => {
+    const { businessId } = seedShop()
+    const orderId = seedOrder(businessId)
+    database.seed('payments', [{
+      uuid: crypto.randomUUID(), order_id: orderId, method: 'creditCard', amount: 1100, currency: 'USD', status: 'succeeded',
+    }])
+    database.seed('ledger_entries', [{
+      uuid: crypto.randomUUID(), order_id: orderId, party_type: 'business', party_id: businessId,
+      kind: 'order_revenue', amount_cents: 1000, currency: 'USD',
+    }])
+    const connection = database.connection()
+    connection.exec(`CREATE TRIGGER reject_refund_job BEFORE INSERT ON jobs
+      WHEN NEW.queue = 'delivery-refunds' BEGIN SELECT RAISE(ABORT, 'cannot queue refund'); END`)
+    try {
+      await expect(advanceOrder(orderId, 'CANCELLED')).rejects.toThrow('cannot queue refund')
+      assertDatabaseHas('orders', { id: orderId, status: 'PENDING' })
+      expect(connection.query('SELECT COUNT(*) AS count FROM delivery_cancellations').get()).toEqual({ count: 0 })
+      expect(connection.query('SELECT COUNT(*) AS count FROM ledger_entries').get()).toEqual({ count: 1 })
+    }
+    finally {
+      connection.exec('DROP TRIGGER reject_refund_job')
+    }
+  })
+
 })

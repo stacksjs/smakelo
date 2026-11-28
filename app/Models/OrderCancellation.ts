@@ -2,7 +2,8 @@ import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation'
 
 export default defineModel({
-  name: 'DeliveryCancellation',
+  name: 'OrderCancellation',
+  // Keep the table name used by existing cancellation records and queued jobs.
   table: 'delivery_cancellations',
   primaryKey: 'id',
   autoIncrement: true,
@@ -20,6 +21,11 @@ export default defineModel({
   ],
 
   attributes: {
+    source: {
+      required: true,
+      default: 'delivery',
+      validation: { rule: schema.enum(['delivery', 'kitchen']) },
+    },
     paymentState: {
       required: true,
       validation: { rule: schema.enum(['none', 'pending', 'refunded', 'review']) },
