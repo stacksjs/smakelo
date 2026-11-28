@@ -18,6 +18,8 @@ nav:
   sign_in: Sign in
   sign_out: Sign out
   shares: Shares
+  skip: "Skip to content"
+  primary: "Main navigation"
 
 search:
   placeholder: Tacos, oat flat white, a farm box
@@ -61,8 +63,8 @@ business:
   rating_from: "{average} from {count}"
 
 home:
-  title: Find the good places near you.
-  lede: Restaurants, coffee shops, bakeries and farms. Read what people actually said, then order from the ones that deliver.
+  title: "Find your next local favorite."
+  lede: "Find restaurants, coffee shops and farms nearby. Read reviews, browse menus and order from local kitchens."
   stat_listed: places listed
   stat_open: open right now
   stat_orders: take orders
@@ -95,6 +97,10 @@ home:
   subscribe_note: One address, one purpose. Leave any time.
   subscribe_bad_email: That does not look like an email address.
   subscribe_failed: That did not send. Try again in a moment.
+  search_hint: "Try pizza or coffee"
+  hero_alt: "Tacos with fresh toppings and lime"
+  see_ordering: "See places taking orders"
+  see_open: "See all {count} open places"
 
 discover:
   results: Results
@@ -112,16 +118,16 @@ discover:
   more_filters: More filters
   fewer_filters: Fewer filters
   follow_map: Search as I move the map
-  no_matches: Nothing matches that. Try fewer words.
-  show_closed: "{count} more closed right now — show them"
+  no_matches: "Try a different search or give your filters a reset."
+  show_closed: "Show {count} more places outside current hours"
   stat_places: places
   stat_open: open now
   stat_orders: take orders
   fulfilment_label: How you want it
-  fulfilment_any: Any way
+  fulfilment_any: "Any method"
   when_label: When
-  when_today: Today · ASAP
-  when_later: Any time
+  when_today: "Open now"
+  when_later: "Any time"
   opens_in: "Opens in {minutes} min"
   closing_in: "Closing in {minutes} min"
   clear_search: Clear the search
@@ -135,6 +141,13 @@ discover:
   attribution: Map data from OpenStreetMap contributors.
   popup_order: Order or read reviews
   popup_details: See details
+  title: "Discover {region}"
+  filters: "Filters"
+  reset: "Reset filters"
+  empty_title: "No places found"
+  reset_search: "Clear search and filters"
+  save_failed: "We couldn’t update your saved places. Try again."
+  load_more: "Show more places"
 
 place:
   not_found: Not found

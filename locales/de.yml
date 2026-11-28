@@ -17,6 +17,8 @@ nav:
   sign_in: Anmelden
   sign_out: Abmelden
   shares: Anteile
+  skip: "Zum Inhalt springen"
+  primary: "Hauptnavigation"
 
 search:
   placeholder: Tacos, Flat White, eine Gemüsekiste
@@ -60,8 +62,8 @@ business:
   rating_from: "{average} aus {count}"
 
 home:
-  title: Finde die guten Orte in deiner Nähe.
-  lede: Restaurants, Cafés, Bäckereien und Höfe. Lies, was Leute wirklich gesagt haben, und bestelle dann bei denen, die liefern.
+  title: "Entdecke dein neues Lieblingslokal."
+  lede: "Finde Restaurants, Cafés und Höfe in deiner Nähe. Lies Bewertungen, stöbere durch Speisekarten und bestelle vor Ort."
   stat_listed: Orte gelistet
   stat_open: gerade geöffnet
   stat_orders: nehmen Bestellungen
@@ -94,6 +96,10 @@ home:
   subscribe_note: Eine Adresse, ein Zweck. Jederzeit abbestellbar.
   subscribe_bad_email: Das sieht nicht nach einer E-Mail-Adresse aus.
   subscribe_failed: Das ging nicht raus. Versuch es gleich noch einmal.
+  search_hint: "Zum Beispiel Pizza oder Kaffee"
+  hero_alt: "Tacos mit frischem Belag und Limette"
+  see_ordering: "Lokale mit Bestellmöglichkeit"
+  see_open: "Alle {count} geöffneten Orte"
 
 discover:
   results: Ergebnisse
@@ -111,16 +117,16 @@ discover:
   more_filters: Mehr Filter
   fewer_filters: Weniger Filter
   follow_map: Suchen, während ich die Karte bewege
-  no_matches: Dazu passt nichts. Versuch es mit weniger Wörtern.
-  show_closed: "{count} weitere sind gerade geschlossen — trotzdem zeigen"
+  no_matches: "Ändere den Suchbegriff oder setze die Filter zurück."
+  show_closed: "{count} weitere Orte außerhalb der Öffnungszeiten anzeigen"
   stat_places: Orte
   stat_open: jetzt geöffnet
   stat_orders: nehmen Bestellungen
   fulfilment_label: Wie du es möchtest
-  fulfilment_any: Egal wie
+  fulfilment_any: "Bestellart"
   when_label: Wann
-  when_today: Heute · sofort
-  when_later: Zu jeder Zeit
+  when_today: "Jetzt geöffnet"
+  when_later: "Jederzeit"
   opens_in: "Öffnet in {minutes} Min."
   closing_in: "Schließt in {minutes} Min."
   clear_search: Suche leeren
@@ -134,6 +140,13 @@ discover:
   attribution: Kartendaten von OpenStreetMap-Mitwirkenden.
   popup_order: Bestellen oder Bewertungen lesen
   popup_details: Details ansehen
+  title: "{region} entdecken"
+  filters: "Filter"
+  reset: "Filter zurücksetzen"
+  empty_title: "Keine Orte gefunden"
+  reset_search: "Suche und Filter zurücksetzen"
+  save_failed: "Die Merkliste konnte nicht aktualisiert werden. Versuch es noch einmal."
+  load_more: "Weitere Orte anzeigen"
 
 place:
   not_found: Nicht gefunden

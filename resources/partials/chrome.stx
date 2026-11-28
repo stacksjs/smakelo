@@ -1,94 +1,53 @@
 <script server>
-/*
- * This partial imports what it uses.
- *
- * A partial inherits the including page's scope, and leaning on it for `t`
- * makes every page responsible for importing something only the partial needs
- * - a page that forgets renders key names. Its own import cannot be forgotten.
- */
 import { t } from '../../app/Actions/Locale/translate'
 </script>
 
-{{-- The nav, on every page.
-
-  Kept to the handful of places somebody actually moves between: discover,
-  their orders, their saved list. Everything else - the merchant side, the
-  legal pages, the language switch - lives in the footer, where it is findable
-  without competing with the thing people came to do. --}}
-
-<header class="mx-auto px-4 sm:px-8 pt-6 sm:pt-8 max-w-7xl">
-  <nav class="flex gap-4 justify-between items-center">
-    <a href="/" class="group inline-flex flex-none gap-2.5 items-center">
-      <span class="inline-flex justify-center items-center w-9 h-9 rounded-full transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:scale-105" style="background: var(--accent)">
-        <i class="w-4 h-4 text-white i-hugeicons-location-01"></i>
+<header class="storefront-header">
+  <a href="#main-content" class="storefront-skip">{{ t('nav.skip') }}</a>
+  <nav class="storefront-nav mx-auto px-4 sm:px-8 max-w-7xl" aria-label="{{ t('nav.primary') }}">
+    <a href="/" class="storefront-brand inline-flex gap-2.5 items-center" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}">
+      <span class="storefront-mark inline-flex justify-center items-center w-9 h-9 rounded-full">
+        <i class="w-4 h-4 i-hugeicons-location-01" aria-hidden="true"></i>
       </span>
-      <span class="text-[19px] font-semibold tracking-[-0.02em]">Smakelo</span>
+      <span>Smakelo</span>
     </a>
 
-    {{-- The same three links at every width. They used to be `hidden sm:flex`,
-      which left a phone with no navigation at all - not even a way to sign in
-      - on a site whose whole audience is holding a phone. Below the breakpoint
-      they lose their labels rather than themselves: three icons and the
-      account chip fit next to the wordmark, three words do not. --}}
-    <div class="flex flex-none gap-1 items-center text-[14px] sm:gap-8" style="color: var(--ink-soft)">
-      <a href="/discover" class="inline-flex gap-1.5 items-center px-2 py-2 rounded-full transition-colors duration-500 hover:opacity-70" aria-label="{{ t('nav.discover') }}">
-        <i class="w-5 h-5 sm:hidden i-hugeicons-search-01"></i>
-        <span class="hidden sm:inline">{{ t('nav.discover') }}</span>
+    <div class="storefront-nav-links">
+      <a href="/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}">
+        <i class="w-4 h-4 i-hugeicons-search-01" aria-hidden="true"></i>
+        {{ t('nav.discover') }}
       </a>
-
-      <a href="/orders" class="inline-flex gap-1.5 items-center px-2 py-2 rounded-full transition-colors duration-500 hover:opacity-70" aria-label="{{ t('nav.orders') }}">
-        <i class="w-5 h-5 sm:hidden i-hugeicons-delivery-truck-01"></i>
-        <span class="hidden sm:inline">{{ t('nav.orders') }}</span>
+      <a href="/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}">
+        <i class="w-4 h-4 i-hugeicons-favourite" aria-hidden="true"></i>
+        {{ t('nav.favorites') }}
       </a>
-
-      <a href="/saved" class="inline-flex gap-1.5 items-center px-2 py-2 rounded-full transition-colors duration-500 hover:opacity-70" aria-label="{{ t('nav.favorites') }}">
-        <i class="w-5 h-5 sm:hidden i-hugeicons-favourite"></i>
-        <span class="hidden sm:inline">{{ t('nav.favorites') }}</span>
-      </a>
-
-      {{-- Says who you are once you are somebody. Filled in by the script at
-        the foot of this partial rather than rendered, because these pages are
-        built once and served to everybody. --}}
-      <a href="/account" id="account-link" class="inline-flex gap-1.5 items-center px-2.5 py-2 rounded-full transition-all duration-500 hover:opacity-70 sm:px-3 sm:py-1.5" style="border: 1px solid var(--line)">
-        <i class="w-4 h-4 sm:w-3.5 sm:h-3.5 i-hugeicons-user-circle"></i>
-        <span data-account-label class="hidden sm:inline">{{ t('nav.sign_in') }}</span>
+      <a href="/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}">
+        <i class="w-4 h-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
+        {{ t('nav.orders') }}
       </a>
     </div>
+
+    <a href="/account" id="account-link" class="storefront-account inline-flex gap-2 items-center" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}">
+      <i class="w-5 h-5 i-hugeicons-user-circle" aria-hidden="true"></i>
+      <span :text="accountName() || say('nav.sign_in', 'Sign in')">{{ t('nav.sign_in') }}</span>
+    </a>
   </nav>
+  <span id="main-content" tabindex="-1"></span>
 </header>
 
+<script client>
+import { say } from '../functions/i18n'
+import { me } from '../functions/session'
 
-<script>
-  /* Who is signed in, for the nav.
+const accountName = state('')
 
-     Plain script rather than a signal: the chrome partial is included by every
-     page, and stx builds a page's setup from the signals declared in that
-     page's own script, so a signal here would be dead on all of them. One
-     fetch, one label. */
-  ;(function () {
-    try {
-      var token = localStorage.getItem('smakelo.auth')
+async function loadAccountName() {
+  const account = await me()
+  const name = account?.user?.name || account?.user?.email
 
-      if (!token)
-        return
+  if (name)
+    accountName.set(name.trim().split(/\s+/)[0])
+}
 
-      fetch('/api/account', { headers: { Authorization: 'Bearer ' + token } })
-        .then(function (response) { return response.ok ? response.json() : null })
-        .then(function (payload) {
-          var user = payload && payload.data && payload.data.user
-
-          if (!user)
-            return
-
-          var label = document.querySelector('#account-link [data-account-label]')
-
-          if (label)
-            label.textContent = (user.name || user.email).split(' ')[0]
-        })
-        .catch(function () {})
-    }
-    catch (error) {
-      // No storage, no account state. The link still goes to /account.
-    }
-  })()
+loadAccountName()
 </script>

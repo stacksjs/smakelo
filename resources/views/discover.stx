@@ -1,53 +1,14 @@
 <script server>
-/*
- * Discover: the search surface.
- *
- * Everything is rendered server-side from the same `searchBusinesses` the API
- * uses, so the page is complete before any script runs and the map is an
- * enhancement rather than a dependency. Someone on a slow connection still gets
- * the whole list; the pins arrive when they arrive.
- */
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 import { requestQuery } from '../../app/Actions/Request/context'
-import { formatDistance } from '../../app/Actions/Business/geo'
 import { searchBusinesses } from '../../app/Actions/Business/search'
 import { REGIONS, currencySymbol, resolveRegion } from '../../app/Actions/Business/regions'
-import { deliveryFee } from '../../app/Actions/Order/pricing'
+import { discoveryListing } from '../lib/discovery-listing'
 
-/*
- * A type, in the language being served.
- *
- * Named per type rather than pluralised by rule: "Coffee" reads better than
- * "Cafes" in English, and a rule that appends an s produces "Bakerys" there
- * and nonsense in German. A key with no translation falls through to the type
- * itself, capitalised: a poor label, but a legible one.
- */
-function typeLabel(type) {
-  const key = 'types.' + type
-  const translated = t(key)
-
-  if (translated === key)
-    return type.charAt(0).toUpperCase() + type.slice(1)
-
-  return translated
-}
-
-/*
- * Which part of the world this page is searching.
- *
- * `?region=` if somebody asked, otherwise the region that matches the language
- * being served. Los Angeles, Wuppertal and Gescher are thousands of kilometres
- * apart, so this is not a default anything can split the difference on: the
- * centre and the radius come from one region or another. The radius is the
- * region's too, which is why Los Angeles still reaches the farms an hour out
- * of town and Gescher does not pretend to.
- *
- * Declared before everything that reads it. `pageTitle` below is one of them,
- * and a `const` referenced above its own declaration throws before the
- * template is reached - which in stx is silent, and renders the whole page
- * around undefined values rather than reporting anything.
- */
 const region = resolveRegion(requestQuery().region, currentLocale())
+const regionHeading = t('discover.title', { region: region.name })
+const pageLocale = currentLocale()
+const placeBase = pageLocale === 'en' ? '/places/' : '/' + pageLocale + '/places/'
 
 /*
  * The places this site covers, as a row of links.
@@ -72,7 +33,8 @@ const pageTitle = t('meta.discover_title')
 const pageDescription = t('meta.discover_description').replace('{region}', region.name)
 const canonicalPath = '/discover'
 
-const CENTRE = { latitude: region.latitude, longitude: region.longitude }
+const CENTRE = { latitude: region.latitude, longitude: region.longitude, radiusMeters: region.radiusMeters }
+const listingLimit = 400
 
 /*
  * The currency this region prices in, as the symbol a card prints.
@@ -98,165 +60,29 @@ const everything = await searchBusinesses({
   longitude: CENTRE.longitude,
   radiusMeters: region.radiusMeters,
   sort: 'distance',
-  limit: 400,
+  limit: listingLimit,
 })
 
-const total = everything.length
-
-/*
- * The page renders the sixty nearest. Shipping all of them would be a megabyte
- * of HTML for a list nobody scrolls to the end of; the search box covers the
- * rest by asking the server, so nothing is unreachable.
- */
-const results = everything.slice(0, 60)
-
-/*
- * The three headline numbers describe everything listed, not the sixty this
- * page happens to render. Counting the slice said "4 take orders" when twelve
- * do, and `openNow` was lost entirely in an edit, leaving a stat card with a
- * label and no number above it.
- */
-const partners = everything.filter(business => business.isPartner)
-const openNow = everything.filter(business => business.openState === 'open')
-
-/*
- * The type filter is built from what is actually here rather than a hand-kept
- * list. The seed has bakeries, bars and grocers alongside the restaurants,
- * cafes and farms, and a hardcoded row of three would have quietly stranded
- * them: visible under "All" and reachable by no filter.
- *
- * Written as a plain loop on purpose. The first version built this with a Map,
- * spread-of-entries and destructured arrow parameters, and every @foreach on
- * the page then reported its array "is not iterable" - including `results`,
- * which this code does not touch. The page rendered its whole layout around an
- * empty grid, in the dev server and in the build alike. The same snippet in
- * isolation is fine, so the trigger is something about this file rather than
- * the constructs themselves; until that is understood, boring code here costs
- * nothing.
- */
-const types = []
-
-for (const business of results) {
-  const seen = types.find(entry => entry.type === business.type)
-
-  if (seen)
-    seen.count = seen.count + 1
-  else
-    types.push({ type: business.type, count: 1, label: typeLabel(business.type) })
-}
-
-types.sort((a, b) => b.count - a.count)
-
-// The map needs coordinates and a label per pin and nothing else, so it gets
-// exactly that. Serialised here so the client script never queries.
-const pins = JSON.stringify(results.map(business => ({
-  name: business.name,
-  slug: business.slug,
-  lat: business.latitude,
-  lng: business.longitude,
-  partner: business.isPartner,
-  type: business.type,
-})))
-
 const mapCentre = JSON.stringify(CENTRE)
+const artwork = {}
 
-/*
- * The cards, serialised for the client.
- *
- * The grid is rendered from a signal rather than by `@foreach`, so that
- * filtering, sorting and server-backed search all describe the same list
- * instead of one of them reaching into markup the others rendered. The payload
- * is embedded rather than fetched, so the cards appear with the page and not a
- * round trip later.
- *
- * This does trade away a listing that reads with JavaScript off. On a site that
- * carries `noindex` on every page and whose ordering, tracking and merchant
- * screens all need scripting, that baseline was protecting nobody.
- */
-const cardsJson = JSON.stringify(results.map(business => ({
-  slug: business.slug,
-  name: business.name,
-  type: business.type,
-  cuisine: business.cuisine,
-  description: business.description,
-  city: business.city,
-  price: priceLabel(business.priceTier),
-  rating: business.ratingAverage,
-  ratingCount: business.ratingCount,
-  distance: business.distanceMeters === null ? '' : formatDistance(business.distanceMeters),
-  distanceMeters: business.distanceMeters,
-  openLabel: openLabel(business),
-  openState: business.openState,
-  isPartner: business.isPartner,
-  offersDelivery: business.offersDelivery,
-  offersPickup: business.offersPickup,
-  offersDineIn: business.offersDineIn,
-  eta: etaLabel(business),
-  deliveryFee: feeLabel(business),
-  haystack: `${business.name} ${business.cuisine} ${business.city} ${business.description}`.toLowerCase(),
-  photo: business.photo,
-  hue: business.hue,
-  hueEnd: business.hueEnd,
-  icon: business.icon,
-  monogram: business.monogram,
-})))
-
-function priceLabel(tier) {
-  return CURRENCY_SYMBOL.repeat(Math.max(1, Math.min(4, Number(tier) || 2)))
-}
-
-/*
- * How long it would take, as a band.
- *
- * The kitchen's own prep time plus the ride, at 22km/h - a courier through
- * city traffic, not a car on a motorway. Given as a range because a single
- * number is a promise this app is in no position to make, and rounded to five
- * minutes because the inputs do not justify more precision than that.
- *
- * Only for places that actually deliver. Everyone else gets nothing rather
- * than a plausible-looking number about a service they do not offer.
- */
-function etaLabel(business) {
-  if (!business.isPartner || !business.offersDelivery)
-    return ''
-
-  const prep = Number(business.prepTimeMinutes) || 15
-  const km = Math.max(0, Number(business.distanceMeters) || 0) / 1000
-  const ride = Math.round((km / 22) * 60)
-  const low = Math.max(10, Math.round((prep + ride) / 5) * 5)
-
-  return `${low}-${low + 15} min`
-}
-
-/*
- * The delivery fee, from the same function the basket uses.
- *
- * Imported rather than reimplemented: a card that quotes one number and a
- * checkout that charges another is worse than a card that quotes nothing.
- */
-function feeLabel(business) {
-  if (!business.isPartner || !business.offersDelivery || business.distanceMeters === null)
-    return ''
-
-  return CURRENCY_SYMBOL + (deliveryFee(business.distanceMeters) / 100).toFixed(2)
-}
-
-function openLabel(business) {
-  if (business.openState === 'unknown')
-    return t('business.hours_unknown')
-
-  if (business.openState === 'closed') {
-    if (typeof business.opensInMinutes === 'number' && business.opensInMinutes < 180)
-      return t('discover.opens_in').replace('{minutes}', business.opensInMinutes)
-
-    return t('business.closed')
+for (const business of everything) {
+  artwork[business.photoId] = {
+    photo: business.photo,
+    photoSrcset: business.photoSrcset,
+    photoBlur: business.photoBlur,
   }
-
-  if (typeof business.closesInMinutes === 'number' && business.closesInMinutes < 60)
-    return t('discover.closing_in').replace('{minutes}', business.closesInMinutes)
-
-  return t('place.open_now')
 }
+
+const artworkJson = JSON.stringify(artwork)
+
+function translate(key, fallback) {
+  const value = t(key)
+  return value === key ? fallback : value
+}
+
+const cardsJson = JSON.stringify(everything.map(business => discoveryListing(business, CURRENCY_SYMBOL, pageLocale, translate)))
+const searchRemotely = everything.length >= listingLimit
 </script>
 
 <!DOCTYPE html>
@@ -269,19 +95,23 @@ function openLabel(business) {
     @include('chrome')
 
     <main class="mx-auto px-4 sm:px-8 max-w-7xl" data-stx-content>
-      {{-- The search bar, as one strip.
-
-        Where you are, how you want it, and when - the three questions that
-        change every result under them - kept on one line above the panes
-        rather than scattered through the filter rail. The rail narrows a set;
-        these three decide what the set is. --}}
-      <section class="pt-8 pb-6">
-        <div class="flex flex-col overflow-hidden rounded-[1.5rem] lg:flex-row lg:items-stretch" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -24px rgba(20,17,15,0.16)">
-          <label class="flex flex-1 gap-3 items-center px-5 py-4 min-w-0">
+      <section class="discover-intro">
+        <div class="discover-heading">
+          <h1 class="storefront-heading">{{ regionHeading }}</h1>
+          <div class="discover-markets flex flex-wrap gap-1.5 items-center">
+            <span class="sr-only">{{ t('region.label') }}</span>
+            @foreach (regionOptions as option)
+              <a href="{{ option.href }}" class="market-link" aria-current="{{ option.current }}">{{ option.label }}</a>
+            @endforeach
+          </div>
+        </div>
+        <div role="search" class="discover-search">
+          <label class="discover-query flex gap-3 items-center min-w-0">
             <i class="flex-none w-5 h-5 i-hugeicons-search-01" style="color: var(--ink-soft)"></i>
+            <span class="sr-only">{{ t('search.label') }}</span>
             <input
               type="search"
-              placeholder="{{ t('search.placeholder') }}"
+              placeholder="{{ t('home.search_hint') }}"
               :value="query()"
               @input="onQuery($event.target.value)"
               class="flex-1 min-w-0 text-[17px] outline-none"
@@ -299,12 +129,10 @@ function openLabel(business) {
             </button>
           </label>
 
-          <span class="hidden w-px lg:block" style="background: var(--line)"></span>
-
           {{-- Fulfilment and time are pickers rather than toggles: each has
             three answers, and three states do not fit in a switch. --}}
-          <label class="flex gap-3 items-center px-5 py-4 border-t lg:border-t-0" style="border-color: var(--line)">
-            <span class="inline-flex flex-none justify-center items-center w-9 h-9 rounded-[12px]" style="background: var(--accent-soft); color: var(--accent)">
+          <label class="discover-select flex gap-2 items-center min-w-0">
+            <span class="inline-flex flex-none items-center">
               <i class="w-4 h-4 i-hugeicons-bicycle-01"></i>
             </span>
             <span class="sr-only">{{ t('discover.fulfilment_label') }}</span>
@@ -321,10 +149,8 @@ function openLabel(business) {
             </select>
           </label>
 
-          <span class="hidden w-px lg:block" style="background: var(--line)"></span>
-
-          <label class="flex gap-3 items-center px-5 py-4 border-t lg:border-t-0" style="border-color: var(--line)">
-            <span class="inline-flex flex-none justify-center items-center w-9 h-9 rounded-[12px]" style="background: var(--mint); color: var(--mint-ink)">
+          <label class="discover-select flex gap-2 items-center min-w-0">
+            <span class="inline-flex flex-none items-center">
               <i class="w-4 h-4 i-hugeicons-clock-01"></i>
             </span>
             <span class="sr-only">{{ t('discover.when_label') }}</span>
@@ -334,90 +160,67 @@ function openLabel(business) {
               class="text-[14px] font-medium outline-none cursor-pointer"
               style="background: transparent"
             >
-              <option value="asap">{{ t('discover.when_today') }}</option>
               <option value="open">{{ t('search.open_now') }}</option>
               <option value="any">{{ t('discover.when_later') }}</option>
             </select>
           </label>
         </div>
 
-        {{-- Where. Three towns on two continents, so this is the control that
-          changes the answer most, and it sits above everything that only
-          narrows it. The one being shown stays in the row rather than
-          disappearing from it: a switch that hides where you are gives you no
-          way back. --}}
-        <div class="flex flex-wrap gap-2 items-center mt-4">
-          <span class="text-[12px] font-medium tracking-[0.08em] uppercase" style="color: var(--ink-soft)">{{ t('region.label') }}</span>
-          @foreach (regionOptions as option)
-            <a href="{{ option.href }}" class="pill" aria-current="{{ option.current }}">{{ option.label }}</a>
-          @endforeach
-        </div>
-
-        <p class="mt-3 text-[13px]" style="color: var(--ink-soft)">
-          <strong style="color: var(--ink)">{{ total }}</strong> {{ t('discover.stat_places') }} ·
-          <strong style="color: var(--ink)">{{ openNow.length }}</strong> {{ t('discover.stat_open') }} ·
-          <strong style="color: var(--ink)">{{ partners.length }}</strong> {{ t('discover.stat_orders') }}
-        </p>
       </section>
 
-      {{-- The discover surface: filters, map and results side by side.
-
-        Three panes because they answer three different questions and reading
-        one should not cost you the other two - narrowing the cuisine list
-        while watching the map redraw is the whole point, and it does not work
-        when the filters are a sheet over the top of it.
-
-        The rail and the map are sticky; only the results column scrolls. On a
-        phone the same three stack, the map keeps its place between filters and
-        results, and the longer filters fold behind a button rather than
-        putting four hundred pixels of controls above the first result. --}}
-      <section class="pb-24 sm:pb-40">
-        {{-- Controls, grid and map pins all read the same derived list, which
-          is the point: when filtering lived in the DOM, the map had to be told
-          separately what the grid had hidden. The payload is embedded rather
-          than fetched, so the cards arrive with the page. --}}
+      <section class="pb-20">
         <div
           id="page-data"
           data-cards="{{ cardsJson }}"
-          data-total="{{ total }}"
+          data-artwork="{{ artworkJson }}"
           data-centre="{{ mapCentre }}"
+          data-place-base="{{ placeBase }}"
+          data-locale="{{ pageLocale }}"
+          data-search-remotely="{{ searchRemotely }}"
           data-currency="{{ CURRENCY_SYMBOL }}"
           hidden
         ></div>
 
-        <div class="discover" :data-map="mapView() ? 'on' : 'off'" :data-more="moreFilters() ? 'on' : 'off'">
-          <aside class="discover-rail">
-            <div class="flex flex-col gap-7 p-5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -24px rgba(20,17,15,0.14)">
-              <div class="flex justify-between items-center">
-                <h2 class="rail-head"><i class="i-hugeicons-maps-location-01"></i>{{ t('discover.map_lead') }} <span>{{ t('discover.map_rest') }}</span></h2>
-                <button
-                  type="button"
-                  class="switch"
-                  :aria-pressed="mapView() ? 'true' : 'false'"
-                  aria-label="{{ t('discover.show_map') }}"
-                  @click="mapView.set(!mapView())"
-                ></button>
-              </div>
+        <div class="discover-toolbar">
+          <div class="discover-categories" role="group" aria-label="{{ t('discover.category') }}">
+            <button
+              :for="entry in typeFilters()"
+              type="button"
+              class="pill"
+              :aria-pressed="type() === entry.type ? 'true' : 'false'"
+              @click="type.set(entry.type)"
+            >
+              <i class="w-4 h-4" :class="'i-hugeicons-' + entry.icon" aria-hidden="true"></i>
+              {{ entry.label }}
+            </button>
+          </div>
 
-              <div>
-                <h2 class="rail-head"><i class="i-hugeicons-dish-01"></i>{{ t('discover.category') }}</h2>
-                <div class="grid grid-cols-2 gap-2 mt-3">
-                  <button
-                    :for="entry in typeFilters()"
-                    type="button"
-                    class="pill"
-                    :aria-pressed="type() === entry.type ? 'true' : 'false'"
-                    @click="type.set(entry.type)"
-                  >
-                    <i class="w-3.5 h-3.5" :class="'i-hugeicons-' + entry.icon"></i>
-                    {{ entry.label }}
-                  </button>
-                </div>
-              </div>
+          <div class="discover-tools flex flex-wrap gap-2">
+            <button type="button" class="pill" aria-controls="discover-filters" :aria-expanded="moreFilters() ? 'true' : 'false'" @click="moreFilters.set(!moreFilters())">
+              <i class="w-4 h-4 i-hugeicons-filter" aria-hidden="true"></i>
+              {{ t('discover.filters') }}
+              <span :if="filterCount()" class="filter-count">{{ filterCount() }}</span>
+            </button>
+            <button type="button" class="pill" aria-controls="discover-map-panel" :aria-pressed="mapView() ? 'true' : 'false'" @click="toggleMap()">
+              <i class="w-4 h-4 i-hugeicons-maps-location-01" aria-hidden="true"></i>
+              {{ t('discover.map_lead') }}
+            </button>
+          </div>
+        </div>
 
-              {{-- Cuisine and price are the two long controls, and the two a
-                phone can do without until asked. --}}
-              <div class="rail-more flex-col gap-7">
+        <div class="discover" :data-map="mapView() ? 'on' : 'off'">
+          <aside id="discover-filters" class="discover-rail" :hidden="!moreFilters()">
+            <div class="filter-panel">
+              <div class="flex justify-between gap-2 items-center">
+                <h2 class="font-semibold">{{ t('discover.filters') }}</h2>
+                <button type="button" class="storefront-link" @click="resetAdvanced()">{{ t('discover.reset') }}</button>
+              </div>
+              <button type="button" class="pill" :aria-pressed="partnersOnly() ? 'true' : 'false'" @click="partnersOnly.set(!partnersOnly())">
+                <i class="w-4 h-4 i-hugeicons-store-01" aria-hidden="true"></i>
+                {{ t('search.takes_orders') }}
+              </button>
+
+              <div class="grid gap-5 sm:grid-cols-2">
                 <div>
                   <h2 class="rail-head"><i class="i-hugeicons-restaurant-01"></i>{{ t('discover.cuisine') }}</h2>
                   <div class="fade-list mt-3 max-h-[188px]">
@@ -425,7 +228,8 @@ function openLabel(business) {
                       <button
                         :for="entry in cuisineFilters()"
                         type="button"
-                        class="flex gap-3 justify-between items-center py-1 text-left"
+                        class="flex gap-3 justify-between items-center py-2 text-left"
+                        :aria-pressed="cuisines().includes(entry.value) ? 'true' : 'false'"
                         @click="toggleCuisine(entry.value)"
                       >
                         <span class="text-[14px] truncate">{{ entry.label }}</span>
@@ -481,18 +285,13 @@ function openLabel(business) {
                 </div>
               </div>
 
-              <button
-                type="button"
-                class="rail-toggle pill justify-center"
-                @click="moreFilters.set(!moreFilters())"
-              >{{ moreFilters() ? say('discover.fewer_filters', 'Fewer filters') : say('discover.more_filters', 'More filters') }}</button>
             </div>
           </aside>
 
           {{-- A pin per result, and a popup that links through. --}}
-          <div class="discover-map" :hidden="!mapView()">
+          <div id="discover-map-panel" class="discover-map" :hidden="!mapView()">
             <div id="discover-map-shell" class="relative p-2 h-full rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -24px rgba(20,17,15,0.14)">
-              <div id="discover-map" data-pins="{{ pins }}" data-centre="{{ mapCentre }}" class="w-full h-full rounded-[calc(1.5rem-0.5rem)] overflow-hidden" style="background: var(--paper)"></div>
+              <div id="discover-map" class="w-full h-full rounded-[calc(1.5rem-0.5rem)] overflow-hidden" style="background: var(--paper)"></div>
 
               <button
                 type="button"
@@ -527,11 +326,12 @@ function openLabel(business) {
                 {{ t('discover.follow_map') }}
               </button>
             </div>
+            <p class="map-attribution">{{ t('discover.attribution') }}</p>
           </div>
 
           <div class="discover-list">
             <div class="flex flex-wrap gap-3 justify-between items-center pb-4">
-              <h2 class="rail-head">{{ shown().length }} <span>{{ shown().length === 1 ? say('discover.result', 'Result') : say('discover.results', 'Results') }}</span></h2>
+              <h2 class="discover-results-heading" role="status">{{ shown().length }} {{ shown().length === 1 ? say('discover.result', 'Result') : say('discover.results', 'Results') }}</h2>
 
               <label class="inline-flex gap-1.5 items-center px-2.5 py-2 rounded-[10px]" style="background: var(--paper-raised); border: 1px solid var(--line)">
                 <i class="w-3.5 h-3.5 i-hugeicons-sort-by-down-01" style="color: var(--ink-soft)"></i>
@@ -557,80 +357,57 @@ function openLabel(business) {
               <span>{{ closedNote(closedRightNow()) }}</span>
             </button>
 
-            <p :if="shown().length === 0" class="py-12 text-center text-[15px]" style="color: var(--ink-soft)">
-              {{ t('discover.no_matches') }}
-            </p>
-
-            <div class="discover-results">
-              <a
-                :for="card in shown()"
-                :href="'/places/' + card.slug"
-                class="reveal group overflow-hidden block rounded-[1.25rem] transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-1"
-                style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -20px rgba(20,17,15,0.14)"
-              >
-                {{-- The photograph, over the business's own colour. The colour
-                  is what shows while it decodes and what remains if it never
-                  arrives; see app/Actions/Business/imagery.ts. --}}
-                <div class="cover flex justify-center items-center aspect-[16/10]" :data-blur="card.photoBlur" :style="'--h: ' + card.hue + '; --h2: ' + card.hueEnd">
-                  <i class="cover-mark w-9 h-9" :class="'i-hugeicons-' + card.icon"></i>
-
-                  <img class="cover-photo" :src="card.photo" :srcset="card.photoSrcset" sizes="(min-width: 1280px) 320px, (min-width: 640px) 45vw, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
-
-                  <span class="cover-scrim"></span>
-
-                  <span
-                    :if="card.openState === 'open'"
-                    class="absolute top-3 left-3 inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-medium rounded-full backdrop-blur-sm"
-                    style="background: rgba(255,255,255,0.92); color: #14713f"
-                  >
-                    <span class="w-1.5 h-1.5 rounded-full" style="background: #14713f"></span>
-                    {{ say('business.open', 'Open') }}
-                  </span>
-
-                  {{-- A link inside a link is not a link, so the save button
-                    stops the card's navigation before it starts. --}}
-                  <button
-                    type="button"
-                    class="save"
-                    :aria-pressed="saved().includes(card.slug) ? 'true' : 'false'"
-                    :aria-label="saved().includes(card.slug) ? say('business.saved', 'Saved') : say('business.save_name', 'Save {name}').replace('{name}', card.name)"
-                    @click="toggleSaved(card.slug, $event)"
-                  >
-                    <i class="w-3.5 h-3.5 i-hugeicons-favourite"></i>
-                  </button>
-                </div>
-
-                <div class="flex flex-col p-4">
-                  <div class="flex gap-3 justify-between items-start">
-                    <h3 class="text-[16px] font-semibold leading-snug tracking-[-0.01em]">{{ card.name }}</h3>
-
-                    <span :if="card.ratingCount > 0" class="rating-chip flex-none">
-                      <i class="w-3 h-3 i-hugeicons-star"></i>
-                      {{ card.rating }}
-                    </span>
-                  </div>
-
-                  {{-- What it would cost you to eat from here, in time and
-                    money, for the places that can actually deliver. Anywhere
-                    else says when it is open and how far away it is, which is
-                    the same question answered with what is known. --}}
-                  <div class="meta-row mt-2">
-                    <span :if="card.eta"><i class="i-hugeicons-time-04"></i>{{ card.eta }}</span>
-                    <span :if="card.deliveryFee"><i class="i-hugeicons-bicycle-01"></i>{{ card.deliveryFee }}</span>
-                    <span :if="!card.eta"><i class="i-hugeicons-clock-01"></i>{{ card.openLabel }}</span>
-                    <span :if="!card.eta && card.distance"><i class="i-hugeicons-navigation-03"></i>{{ card.distance }}</span>
-                  </div>
-
-                  <p class="mt-0.5 text-[13px] truncate" style="color: var(--ink-soft)">{{ card.cuisine || card.type }} · {{ card.price }}</p>
-                </div>
-              </a>
+            <div :if="shown().length === 0" class="storefront-empty">
+              <i class="w-8 h-8 i-hugeicons-search-01" aria-hidden="true"></i>
+              <h3>{{ t('discover.empty_title') }}</h3>
+              <p>{{ t('discover.no_matches') }}</p>
+              <button type="button" class="storefront-cta" @click="resetSearch()">{{ t('discover.reset_search') }}</button>
             </div>
+
+            <p :if="saveFailed()" class="storefront-message mb-4" role="alert">{{ t('discover.save_failed') }}</p>
+            <div class="discover-results">
+              <article :for="card in visibleCards()" class="storefront-listing discover-card">
+                <a :href="placeBase + card.slug" class="listing-link">
+                  <div class="cover flex justify-center items-center aspect-[16/10]" :data-blur="card.photoBlur" :style="'--h: ' + card.hue + '; --h2: ' + card.hueEnd">
+                    <i class="cover-mark w-9 h-9" :class="'i-hugeicons-' + card.icon" aria-hidden="true"></i>
+                    <img class="cover-photo" :src="card.photo" :srcset="card.photoSrcset" sizes="(min-width: 1280px) 392px, (min-width: 640px) 45vw, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
+                  </div>
+                  <div class="storefront-listing-copy">
+                    <div class="flex gap-2 justify-between items-start">
+                      <h3>{{ card.name }}</h3>
+                      <span :if="card.ratingCount > 0" class="rating-chip flex-none">
+                        <i class="w-3 h-3 i-hugeicons-star" aria-hidden="true"></i>
+                        {{ card.rating }} <span>({{ card.ratingCount }})</span>
+                      </span>
+                    </div>
+                    <p>{{ card.cuisine || label(card.type) }} · {{ card.price }}</p>
+                    <div class="meta-row listing-meta">
+                      <span :class="card.openState === 'open' ? 'listing-open' : ''">{{ card.openLabel }}</span>
+                      <span :if="card.distance"><i class="i-hugeicons-navigation-03" aria-hidden="true"></i>{{ card.distance }}</span>
+                    </div>
+                    <div :if="card.isPartner" class="meta-row listing-service">
+                      <span :if="card.eta"><i class="i-hugeicons-bicycle-01" aria-hidden="true"></i>{{ card.eta }} · {{ card.deliveryFee }}</span>
+                      <span :if="card.offersPickup">{{ t('order.pickup') }}</span>
+                      <span :if="card.offersDineIn">{{ t('order.dine_in') }}</span>
+                    </div>
+                  </div>
+                </a>
+                <button
+                  type="button"
+                  class="save"
+                  :aria-pressed="saved().includes(card.slug) ? 'true' : 'false'"
+                  :aria-label="say('business.save_name', 'Save {name}').replace('{name}', card.name)"
+                  @click="toggleSaved(card.slug)"
+                >
+                  <i class="w-5 h-5 i-hugeicons-favourite" aria-hidden="true"></i>
+                </button>
+              </article>
+            </div>
+
+            <button :if="visibleCards().length < shown().length" type="button" class="pill discover-load-more" @click="loadMore()">{{ t('discover.load_more') }}</button>
           </div>
         </div>
 
-        <p class="mt-6 text-[11px]" style="color: var(--ink-soft)">
-          {{ t('discover.attribution') }}
-        </p>
       </section>
     </main>
     @include('footer')
@@ -639,18 +416,15 @@ function openLabel(business) {
       import { divIcon, Marker, TsMap, vectorTileLayer } from 'ts-maps'
       import { basemap, keepSized } from '../functions/map'
       import { apiGet, send } from '../functions/session'
+      import { say } from '../functions/i18n'
+      import { discoveryListing } from '../lib/discovery-listing'
 
-      /*
-       * One list, four controls, and a search that reaches past the page.
-       *
-       * The cards come embedded in `data-cards` rather than from a fetch, so
-       * they render with the page. The controls, the grid and the map pins all
-       * read the same derived list, which is the point: when filtering lived in
-       * the DOM, the map had to be told separately what the grid had hidden.
-       */
       const source = document.getElementById('page-data')
-      const cards = state(source ? JSON.parse(source.dataset.cards || '[]') : [])
-      const total = Number(source ? source.dataset.total : 0)
+      const placeBase = source?.dataset.placeBase || '/places/'
+      const pageLocale = source?.dataset.locale || 'en'
+      const searchRemotely = source?.dataset.searchRemotely === 'true'
+      const artwork = source ? JSON.parse(source.dataset.artwork || '{}') : {}
+      const cards = state((source ? JSON.parse(source.dataset.cards || '[]') : []).map(card => ({ ...card, ...artwork[card.photoId] })))
       const centre = source ? JSON.parse(source.dataset.centre || '{}') : { latitude: 34.0195, longitude: -118.4912 }
 
       /*
@@ -663,120 +437,75 @@ function openLabel(business) {
        */
       const currency = (source && source.dataset.currency) || '$'
 
-      /*
-       * Where each business is, by slug.
-       *
-       * Read off the map's pin payload rather than added to every card,
-       * because the cards are already the larger of the two blobs and the only
-       * thing that needs a coordinate is the bounds filter. Read here rather
-       * than inside the map's own setup so that "search as I move the map"
-       * does not depend on the map library having loaded.
-       *
-       * A slug missing from this table - a remote search result, which is not
-       * on the map - is never filtered out by bounds. Hiding a result for
-       * being outside a box it was never placed in would just lose it.
-       */
-      const coords = new Map()
-
-      for (const pin of readPins())
-        coords.set(pin.slug, pin)
-
-      function readPins() {
-        const holder = document.getElementById('discover-map')
-
-        try {
-          return JSON.parse(holder?.dataset.pins || '[]')
-        }
-        catch {
-          return []
-        }
-      }
-
       function withinBounds(card, box) {
-        const point = coords.get(card.slug)
-
-        if (!point)
-          return true
-
-        return point.lat >= box.south && point.lat <= box.north && point.lng >= box.west && point.lng <= box.east
+        return card.lat >= box.south && card.lat <= box.north && card.lng >= box.west && card.lng <= box.east
       }
 
+      const extraCards = state([])
       const query = state('')
       const type = state('')
       const sort = state('distance')
-      const remote = state([])
-
-      const subscribeEmail = state('')
-      const subscribeBusy = state(false)
-      const subscribeError = state('')
-      const subscribed = state(false)
-
-      /*
-       * The signup at the foot of the page.
-       *
-       * A shape check before the request, so the obvious typo is caught
-       * without a round trip. It is deliberately not the same check the server
-       * does - that one is authoritative and this one is a courtesy, and a
-       * client that tried to match it exactly would drift out of step with it
-       * and start rejecting addresses the server would have taken.
-       */
-      async function sendSubscribe() {
-        const address = subscribeEmail().trim()
-
-        if (!/^[^\s@]+@[^\s@.]+\.[^\s@]+$/.test(address)) {
-          subscribeError.set(say('home.subscribe_bad_email', 'That does not look like an email address.'))
-          return
-        }
-
-        subscribeBusy.set(true)
-        subscribeError.set('')
-
-        const answer = await send('/api/subscribe', { email: address, source: 'home' }).catch(() => null)
-
-        subscribeBusy.set(false)
-
-        if (!answer || !answer.ok) {
-          subscribeError.set(say('home.subscribe_failed', 'That did not send. Try again in a moment.'))
-          return
-        }
-
-        subscribed.set(true)
-      }
 
       /* The two pickers in the bar above the panes. `when` folds in what the
          old "Open now" toggle did, so there is one control for time rather
          than a toggle and a picker disagreeing about it. */
       const fulfilment = state('')
-      const when = state('asap')
+      const when = state('any')
 
-      /*
-       * The home page hands off here with what somebody already told it - the
-       * words they typed, or the category tile they pressed - so the search
-       * starts where they left rather than blank.
-       *
-       * `when` opens up when a query arrives: somebody who searched for a
-       * dish means "do you have this", not "do you have this in the next
-       * twenty minutes", and answering the narrower question with two results
-       * looks like the site not having it.
-       */
       const entry = new URLSearchParams(location.search)
-
-      const mapView = state(true)
-
-      if (entry.get('q')) {
-        query.set(entry.get('q'))
-        when.set('any')
-        runSearch()
-      }
-
-      if (entry.get('type'))
-        type.set(entry.get('type'))
+      const mapView = state(false)
       const moreFilters = state(false)
+      const partnersOnly = state(entry.get('partners') === '1')
       const cuisines = state([])
       const maxPrice = state(4)
       const minRating = state(0)
       const followMap = state(false)
       const bounds = state(null)
+      const pageSize = 18
+      const limit = state(pageSize)
+
+      if (entry.get('q'))
+        query.set(entry.get('q'))
+
+      if (entry.get('type'))
+        type.set(entry.get('type'))
+
+      if (entry.get('when') === 'open')
+        when.set('open')
+
+      const filterCount = derived(() => cuisines().length + Number(maxPrice() < 4) + Number(minRating() > 0) + Number(partnersOnly()))
+      const visibleCards = derived(() => shown().slice(0, limit()))
+
+      function loadMore() {
+        limit.update(value => value + pageSize)
+      }
+
+      function resetAdvanced() {
+        cuisines.set([])
+        maxPrice.set(4)
+        minRating.set(0)
+        partnersOnly.set(false)
+      }
+
+      function resetSearch() {
+        onQuery('')
+        type.set('')
+        when.set('any')
+        fulfilment.set('')
+        followMap.set(false)
+        resetAdvanced()
+      }
+
+      function toggleMap() {
+        const open = !mapView()
+        mapView.set(open)
+
+        if (open && !map)
+          queueMicrotask(initMap)
+
+        if (!open)
+          followMap.set(false)
+      }
 
       /*
        * Saves, against the same endpoint the place page and the saved list use.
@@ -791,6 +520,7 @@ function openLabel(business) {
        * fails the heart goes back, which is the only honest thing it can do.
        */
       const saved = state([])
+      const saveFailed = state(false)
 
       async function loadSaved() {
         const response = await apiGet('/api/saved').catch(() => null)
@@ -803,30 +533,38 @@ function openLabel(business) {
         saved.set(data.map(place => place.slug))
       }
 
-      loadSaved()
+      const savedReady = loadSaved()
+      const pendingSaves = new Set()
 
-      async function toggleSaved(slug, event) {
-        // The heart is inside the card's anchor, so without this the click
-        // navigates to the place instead of saving it.
-        event.preventDefault()
-        event.stopPropagation()
-
-        const was = saved()
-
-        saved.set(was.includes(slug) ? was.filter(entry => entry !== slug) : [...was, slug])
-
-        const response = await send(`/api/businesses/${slug}/save`, { saved: !was.includes(slug) }).catch(() => null)
-
-        if (!response || !response.ok) {
-          saved.set(was)
+      async function toggleSaved(slug) {
+        if (pendingSaves.has(slug))
           return
+
+        pendingSaves.add(slug)
+        await savedReady.catch(() => {})
+        saveFailed.set(false)
+        const wasSaved = saved().includes(slug)
+        setSaved(slug, !wasSaved)
+
+        try {
+          const response = await send(`/api/businesses/${slug}/save`, { saved: !wasSaved })
+          if (!response.ok)
+            throw new Error('Save failed')
+
+          const { data } = await response.json()
+          setSaved(slug, data.saved)
         }
+        catch {
+          setSaved(slug, wasSaved)
+          saveFailed.set(true)
+        }
+        finally {
+          pendingSaves.delete(slug)
+        }
+      }
 
-        // The server is the authority on whether it is saved; the optimistic
-        // guess above only has to be right often enough not to flicker.
-        const { data } = await response.json()
-
-        saved.set(data.saved ? [...new Set([...saved(), slug])] : saved().filter(entry => entry !== slug))
+      function setSaved(slug, value) {
+        saved.update(items => value ? [...new Set([...items, slug])] : items.filter(item => item !== slug))
       }
 
       function toggleCuisine(value) {
@@ -834,10 +572,9 @@ function openLabel(business) {
       }
 
       const ratingFilters = [
-        { value: 2, label: '1-2' },
-        { value: 3, label: '3' },
-        { value: 4, label: '4' },
-        { value: 5, label: '★ 5' },
+        { value: 3, label: '3+' },
+        { value: 4, label: '4+' },
+        { value: 4.5, label: '4.5+' },
       ]
 
       /*
@@ -913,27 +650,13 @@ function openLabel(business) {
         const list = cards()
 
         if (!list.length)
-          return '$$'
+          return currency.repeat(2)
 
         const mean = list.reduce((sum, card) => sum + String(card.price || '$').length, 0) / list.length
 
-        return '$'.repeat(Math.max(1, Math.round(mean)))
+        return currency.repeat(Math.max(1, Math.round(mean)))
       })
 
-      /*
-       * How many places the time picker alone is holding back.
-       *
-       * "Today - ASAP" is the right default for someone who wants food now,
-       * and the wrong one to apply silently to a directory: most of these 280
-       * places are closed at any given hour, and a farm open Tuesday to
-       * Saturday is invisible for most of the week. So the number is shown and
-       * it is one click to see them, rather than the page quietly being a
-       * third of itself.
-       *
-       * Counted with every other filter applied, so it says what dropping this
-       * one would actually add rather than advertising places the cuisine or
-       * price filter would exclude anyway.
-       */
       const closedRightNow = derived(() => {
         if (when() === 'any')
           return 0
@@ -955,12 +678,13 @@ function openLabel(business) {
         const wanted = cuisines()
         const viewBox = followMap() ? bounds() : null
 
-        return [...cards(), ...remote()].filter((card) => {
+        return [...cards(), ...extraCards()].filter((card) => {
           if (type() && card.type !== type())
             return false
 
-          // `asap` and `open` both mean "somewhere I can get something from
-          // now"; `any` is the only one that stops asking.
+          if (partnersOnly() && !card.isPartner)
+            return false
+
           if (!options.ignoreTime && when() !== 'any' && card.openState !== 'open')
             return false
 
@@ -1003,14 +727,9 @@ function openLabel(business) {
           if (sort() === 'name')
             return a.name.localeCompare(b.name)
 
-          // A card with no distance sorts last rather than first.
-          return (Number(a.distanceMeters) || Infinity) - (Number(b.distanceMeters) || Infinity)
+          return (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity)
         })
       })
-
-      function say(key, fallback) {
-        return window.Smakelo && window.Smakelo.t ? window.Smakelo.t(key, fallback) : fallback
-      }
 
       // The tile icons, which are the category icons the covers use so the two
       // read as one vocabulary rather than two.
@@ -1033,6 +752,7 @@ function openLabel(business) {
           bakery: say('types.bakery', 'Bakeries'),
           grocery: say('types.grocery', 'Grocers'),
           bar: say('types.bar', 'Bars'),
+          home_kitchen: say('types.home_kitchen', 'Home kitchens'),
         }
 
         return named[value] || `${value.charAt(0).toUpperCase()}${value.slice(1)}`
@@ -1046,76 +766,68 @@ function openLabel(business) {
        * lets the translation own the word order.
        */
       function closedNote(count) {
-        return say('discover.show_closed', '{count} more closed right now — show them').replace('{count}', count)
+        return say('discover.show_closed', 'Show {count} more places outside current hours').replace('{count}', count)
       }
 
-      /*
-       * Typing searches everything, not just what is on the page.
-       *
-       * The page carries the sixty nearest; the rest are reachable because a
-       * query goes to the server, which searches the lot. Filtering only what
-       * was embedded would mean a search box that quietly cannot find most of
-       * the places the site lists.
-       *
-       * Short queries stay local: one or two letters match half the city, and a
-       * request per keystroke to learn that is waste.
-       */
-      let pending = null
+      let searchTimer
+      let searchRequest
 
       function onQuery(value) {
         query.set(value)
 
-        clearTimeout(pending)
-        pending = setTimeout(runSearch, 250)
+        if (!searchRemotely)
+          return
+
+        clearTimeout(searchTimer)
+        searchRequest?.abort()
+        extraCards.set([])
+
+        const term = value.trim()
+
+        if (term.length >= 3)
+          searchTimer = setTimeout(() => loadAdditionalMatches(term), 250)
       }
 
-      async function runSearch() {
-        const term = query().trim()
-
-        if (term.length < 3) {
-          remote.set([])
-          return
-        }
-
+      async function loadAdditionalMatches(term) {
+        const request = new AbortController()
+        searchRequest = request
         const params = new URLSearchParams({
           q: term,
-          limit: '60',
           lat: String(centre.latitude),
           lng: String(centre.longitude),
-          radius: '200000',
+          radius: String(centre.radiusMeters),
         })
 
-        const response = await fetch(`/api/businesses?${params}`).catch(() => null)
+        try {
+          const response = await fetch(`/api/businesses?${params}`, { signal: request.signal })
+          if (!response.ok)
+            return
 
-        if (!response || !response.ok)
-          return
+          const { data } = await response.json()
+          if (request.signal.aborted)
+            return
 
-        const { data } = await response.json()
-        const have = new Set(cards().map(card => card.slug))
-
-        remote.set(data.filter(business => !have.has(business.slug)).map(business => ({
-          slug: business.slug,
-          name: business.name,
-          type: business.type,
-          cuisine: business.cuisine || business.type,
-          description: business.description || '',
-          city: business.city,
-          price: currency.repeat(Math.max(1, Math.min(4, Number(business.priceTier) || 2))),
-          rating: business.ratingAverage,
-          ratingCount: business.ratingCount,
-          distance: '',
-          distanceMeters: business.distanceMeters,
-          openLabel: business.openState === 'open' ? say('place.open_now', 'Open now') : business.city,
-          openState: business.openState,
-          isPartner: business.isPartner,
-          haystack: `${business.name} ${business.cuisine} ${business.city}`.toLowerCase(),
-          photo: business.photo,
-          hue: business.hue,
-          hueEnd: business.hueEnd,
-          icon: business.icon,
-          monogram: business.monogram,
-        })))
+          const existing = new Set(cards().map(card => card.slug))
+          const matches = data.filter(business => !existing.has(business.slug))
+          extraCards.set(matches.map(business => ({
+            ...discoveryListing(business, currency, pageLocale, say),
+            photo: business.photo,
+            photoSrcset: business.photoSrcset,
+            photoBlur: business.photoBlur,
+          })))
+        }
+        catch {
+          // The local results remain usable if the additional search fails.
+        }
       }
+
+      if (query())
+        onQuery(query())
+
+      effect(() => {
+        void shown()
+        limit.set(pageSize)
+      })
 
       /*
        * The map owns its own DOM, so it is imperative where the rest of this
@@ -1131,24 +843,13 @@ function openLabel(business) {
       const markers = new Map()
       let map = null
 
-      /*
-       * The popup, as a small card built from the same parts as the large ones.
-       *
-       * Read off the card list rather than the pin payload, so the photograph,
-       * the rating and the price are the ones the result beside it is showing
-       * instead of a second version that can disagree. A pin whose card is not
-       * loaded - a remote search result - still gets a name and a link.
-       *
-       * Text goes in through `textContent`, never interpolated into HTML: the
-       * names come from open data and one apostrophe or angle bracket in a
-       * business name would otherwise break the card or worse.
-       */
-      function popupFor(pin) {
-        const card = [...cards(), ...remote()].find(entry => entry.slug === pin.slug)
+      // Map popups use the same listing data as the grid. Hold names and other
+      // listing text in text nodes, since they come from imported data.
+      function popupFor(card) {
         const root = document.createElement('div')
         root.className = 'map-card'
 
-        if (card && card.photo) {
+        if (card.photo) {
           const figure = document.createElement('div')
           figure.className = 'map-card-photo cover'
           figure.style.setProperty('--h', card.hue)
@@ -1171,10 +872,10 @@ function openLabel(business) {
         row.className = 'map-card-row'
 
         const name = document.createElement('strong')
-        name.textContent = pin.name
+        name.textContent = card.name
         row.append(name)
 
-        if (card && card.ratingCount > 0) {
+        if (card.ratingCount > 0) {
           const chip = document.createElement('span')
           chip.className = 'rating-chip'
           chip.textContent = `★ ${card.rating}`
@@ -1185,13 +886,13 @@ function openLabel(business) {
 
         const meta = document.createElement('p')
         meta.className = 'map-card-meta'
-        meta.textContent = card ? `${card.price} · ${card.cuisine || card.type}` : pin.type
+        meta.textContent = `${card.price} · ${card.cuisine || label(card.type)}`
         body.append(meta)
 
         const link = document.createElement('a')
         link.className = 'map-card-link'
-        link.href = `/places/${pin.slug}`
-        link.textContent = pin.partner ? say('discover.popup_order', 'Order or read reviews') : say('discover.popup_details', 'See details')
+        link.href = placeBase + card.slug
+        link.textContent = card.isPartner ? say('discover.popup_order', 'Order or read reviews') : say('discover.popup_details', 'See details')
         body.append(link)
 
         root.append(body)
@@ -1234,7 +935,10 @@ function openLabel(business) {
         )
       }
 
-      if (mapEl) {
+      function initMap() {
+        if (!mapEl || !mapView() || map)
+          return
+
         map = new TsMap(mapEl, {
           center: [centre.latitude, centre.longitude],
           zoom: 12,
@@ -1263,21 +967,17 @@ function openLabel(business) {
          * Keyed by slug so the effect below can hide the ones the filter has
          * excluded.
          */
-        for (const pin of readPins()) {
+        function addMarker(pin) {
           const marker = new Marker([pin.lat, pin.lng], {
             icon: divIcon({
               className: 'pin-wrap',
-              html: `<span class="pin${pin.partner ? ' pin-partner' : ''}"></span>`,
+              html: `<span class="pin${pin.isPartner ? ' pin-partner' : ''}"></span>`,
               iconSize: [18, 18],
               iconAnchor: [9, 9],
             }),
           }).addTo(map)
 
-          // Built when it is opened rather than up front: sixty cards of
-          // markup, fifty-nine of which are never looked at, is a slower first
-          // paint for nothing.
           marker.bindPopup(() => popupFor(pin), { minWidth: 208, maxWidth: 208, offset: [0, -6] })
-
           markers.set(pin.slug, marker)
         }
 
@@ -1308,7 +1008,13 @@ function openLabel(business) {
 
         // The map should agree with the list beside it.
         effect(() => {
-          const visible = new Set(shown().map(card => card.slug))
+          const listings = shown()
+          const visible = new Set(listings.map(card => card.slug))
+
+          for (const card of listings) {
+            if (!markers.has(card.slug))
+              addMarker(card)
+          }
 
           for (const [slug, marker] of markers) {
             const element = marker.getElement?.()
@@ -1322,9 +1028,6 @@ function openLabel(business) {
         keepSized(map, mapEl)
       }
 
-      // The rail's labels come from the dictionary, which arrives after this
-      // runs; poking a signal re-renders everything derived from one.
-      document.addEventListener('smakelo:locale', () => sort.set(sort()))
     </script>
   </body>
 </html>

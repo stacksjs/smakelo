@@ -43,6 +43,12 @@ function typeLabel(type: string): string {
  */
 const region = resolveRegion(requestQuery().region, currentLocale())
 const regions = REGIONS
+const searchLocale = currentLocale()
+const discoverPath = searchLocale === 'en' ? '/discover' : '/' + searchLocale + '/discover'
+const discoverHref = '/discover?region=' + region.slug
+const orderHref = discoverHref + '&partners=1'
+const openHref = discoverHref + '&when=open'
+const farmHref = discoverHref + '&type=farm'
 
 const pageTitle = t('meta.home_title')
 const pageDescription = t('meta.home_description', { region: region.name })
@@ -64,8 +70,6 @@ const everything = await searchBusinesses({
   limit: 400,
 })
 
-const total = everything.length
-
 /*
  * The three headline numbers describe everything listed, not the sixty this
  * page happens to render. Counting the slice said "4 take orders" when twelve
@@ -83,7 +87,7 @@ const openNow = everything.filter(business => business.openState === 'open')
  * call sitting in the page as literal text. Anything a template on this page
  * interpolates is a plain value for that reason.
  */
-const seeAllLabel = t('home.see_all', { count: total })
+const seeAllLabel = t('home.see_open', { count: openNow.length })
 const howOrderBody = t('home.how_order_body', { count: partners.length })
 const subscribeBody = t('home.subscribe_body', { count: partners.length })
 
@@ -153,6 +157,8 @@ function typeIcon(type) {
     return 'bread-01'
   if (type === 'grocery')
     return 'shopping-basket-01'
+  if (type === 'home_kitchen')
+    return 'dish-01'
   if (type === 'bar')
     return 'drink'
 
@@ -170,185 +176,132 @@ function typeIcon(type) {
     @include('chrome')
 
     <main class="mx-auto px-4 sm:px-8 max-w-7xl" data-stx-content>
-      {{-- The hero.
+      <section class="home-hero">
+        <div class="home-hero-copy">
+          <h1>{{ t('home.title') }}</h1>
+          <p>{{ t('home.lede') }}</p>
 
-        One question - where are you eating - and one field to answer it. The
-        field does not filter this page; it hands the words to /discover, which
-        is the page built to answer them. A landing page that half-searches is
-        two search boxes for one search. --}}
-      <section class="pt-10 pb-12 sm:pt-16 sm:pb-16">
-        <span class="inline-flex gap-1.5 items-center px-3 py-1 text-[10px] font-medium tracking-[0.2em] uppercase rounded-full" style="background: var(--accent-soft); color: var(--accent)">
-          <i class="w-3 h-3 i-hugeicons-location-01"></i>
-          {{ region.name }}
-        </span>
-
-        <h1 class="mt-5 text-[clamp(2.25rem,6vw,3.75rem)] font-semibold leading-[1.02] tracking-[-0.04em] text-balance max-w-3xl">
-          {{ t('home.title') }}
-        </h1>
-
-        <p class="mt-4 max-w-xl text-[clamp(0.95rem,2.2vw,1.0625rem)] leading-relaxed" style="color: var(--ink-soft)">
-          {{ t('home.lede') }}
-        </p>
-
-        <form action="/discover" method="get" class="p-1.5 mt-8 max-w-2xl rounded-[1.75rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 24px 48px -24px rgba(20,17,15,0.16)">
-          <div class="flex flex-col gap-2 items-stretch sm:flex-row sm:items-center">
-            <label class="flex relative flex-1 items-center min-w-0">
-              <i class="absolute left-5 w-5 h-5 i-hugeicons-search-01" style="color: var(--ink-soft)"></i>
-              <span class="sr-only">{{ t('search.label') }}</span>
-              <input
-                type="search"
-                name="q"
-                placeholder="{{ t('search.placeholder') }}"
-                class="py-4 pr-4 pl-14 w-full text-[16px] rounded-full outline-none"
-                style="background: transparent"
-              >
-            </label>
-
-            <button
-              type="submit"
-              class="px-7 py-4 text-[15px] font-medium whitespace-nowrap rounded-full transition-all duration-500 hover:-translate-y-px active:scale-[0.99]"
-              style="background: var(--ink); color: var(--paper)"
-            >
-              {{ t('search.submit') }}
-            </button>
-          </div>
-        </form>
-
-        <div class="flex flex-wrap gap-x-8 gap-y-3 mt-7">
-          <p class="inline-flex gap-2 items-center text-[13px]" style="color: var(--ink-soft)">
-            <span class="inline-flex justify-center items-center w-7 h-7 rounded-[9px]" style="background: var(--info-soft); color: var(--info)"><i class="w-3.5 h-3.5 i-hugeicons-store-01"></i></span>
-            <strong class="text-[20px] font-semibold" style="color: var(--ink)">{{ total }}</strong>
-            {{ t('home.stat_listed') }}
-          </p>
-          <p class="inline-flex gap-2 items-center text-[13px]" style="color: var(--ink-soft)">
-            <span class="inline-flex justify-center items-center w-7 h-7 rounded-[9px]" style="background: var(--mint); color: var(--mint-ink)"><i class="w-3.5 h-3.5 i-hugeicons-flash"></i></span>
-            <strong class="text-[20px] font-semibold" style="color: var(--ink)">{{ openNow.length }}</strong>
-            {{ t('home.stat_open') }}
-          </p>
-          <p class="inline-flex gap-2 items-center text-[13px]" style="color: var(--ink-soft)">
-            <span class="inline-flex justify-center items-center w-7 h-7 rounded-[9px]" style="background: var(--accent-soft); color: var(--accent)"><i class="w-3.5 h-3.5 i-hugeicons-delivery-truck-01"></i></span>
-            <strong class="text-[20px] font-semibold" style="color: var(--ink)">{{ partners.length }}</strong>
-            {{ t('home.stat_orders') }}
-          </p>
-        </div>
-      </section>
-
-      {{-- Categories, as a row of tiles rather than a row of words. An icon per
-        category is the cheapest way to find "coffee" without reading, and each
-        one is a link into /discover already filtered. --}}
-      <section class="pb-14">
-        <h2 class="rail-head text-[20px]"><i class="i-hugeicons-dish-01"></i>{{ t('home.browse_lead') }} <span>{{ t('home.browse_rest') }}</span></h2>
-
-        <div class="grid grid-cols-2 gap-3 mt-5 sm:grid-cols-3 lg:grid-cols-6">
-          @foreach (categories as category)
-            <a
-              href="/discover?type={{ category.type }}"
-              class="flex flex-col gap-2 items-center px-3 py-5 rounded-[1.25rem] transition-all duration-500 hover:-translate-y-0.5"
-              style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04)"
-            >
-              <i class="w-6 h-6 i-hugeicons-{{ category.icon }}"></i>
-              <span class="text-[13px] font-medium">{{ category.label }}</span>
-              <span class="text-[11px]" style="color: var(--ink-soft)">{{ category.count }}</span>
-            </a>
-          @endforeach
-        </div>
-      </section>
-
-      {{-- Open now. The one row that is different every time you load it, so
-        it goes first. --}}
-      <section class="pb-14">
-        <div class="flex flex-wrap gap-4 justify-between items-baseline pb-5">
-          <h2 class="rail-head text-[20px]"><i class="i-hugeicons-flash"></i>{{ t('home.open_lead') }} <span>{{ t('home.open_rest') }}</span></h2>
-          <a href="/discover" class="text-[13px] underline underline-offset-4" style="color: var(--ink-soft)">{{ seeAllLabel }}</a>
-        </div>
-
-        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          @foreach (openCards as place)
-            <a
-              href="/places/{{ place.slug }}"
-              class="reveal group overflow-hidden block rounded-[1.25rem] transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-1"
-              style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -20px rgba(20,17,15,0.14)"
-            >
-              <div class="cover flex justify-center items-center aspect-[16/10]" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
-                <i class="cover-mark w-9 h-9 i-hugeicons-{{ place.icon }}"></i>
-                <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 25vw, (min-width: 640px) 45vw, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
-                <span class="cover-scrim"></span>
-                <span class="absolute top-3 left-3 inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-medium rounded-full backdrop-blur-sm" style="background: rgba(255,255,255,0.92); color: #14713f">
-                  <span class="w-1.5 h-1.5 rounded-full" style="background: #14713f"></span>
-                  {{ t('business.open') }}
-                </span>
-              </div>
-
-              <div class="p-4">
-                <div class="flex gap-3 justify-between items-start">
-                  <h3 class="text-[16px] font-semibold leading-snug tracking-[-0.01em]">{{ place.name }}</h3>
-                  <span class="rating-chip flex-none">
-                    <i class="w-3 h-3 i-hugeicons-star"></i>
-                    {{ place.ratingAverage }}
-                  </span>
-                </div>
-                <div class="meta-row mt-2">
-                  <span class="truncate"><i class="i-hugeicons-restaurant-01"></i>{{ place.cuisine || place.type }}</span>
-                  <span><i class="i-hugeicons-location-01"></i>{{ place.city }}</span>
-                </div>
-              </div>
-            </a>
-          @endforeach
-        </div>
-      </section>
-
-      {{-- Taking orders. The only places on the site you can actually buy from,
-        which is worth saying plainly rather than leaving people to discover it
-        one listing at a time. --}}
-      <section class="pb-14">
-        <div class="flex flex-wrap gap-4 justify-between items-baseline pb-5">
-          <h2 class="rail-head text-[20px]"><i class="i-hugeicons-delivery-truck-01"></i>{{ t('home.orders_lead') }} <span>{{ t('home.orders_rest') }}</span></h2>
-          <a href="/discover" class="text-[13px] underline underline-offset-4" style="color: var(--ink-soft)">{{ t('home.browse_everything') }}</a>
-        </div>
-
-        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          @foreach (partnerCards as place)
-            <a
-              href="/places/{{ place.slug }}"
-              class="reveal group overflow-hidden block rounded-[1.25rem] transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-1"
-              style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -20px rgba(20,17,15,0.14)"
-            >
-              <div class="cover flex justify-center items-center aspect-[16/10]" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
-                <i class="cover-mark w-9 h-9 i-hugeicons-{{ place.icon }}"></i>
-                <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 25vw, (min-width: 640px) 45vw, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
-                <span class="cover-scrim"></span>
-                <span class="absolute top-3 right-3 inline-flex gap-1 items-center px-2.5 py-1 text-[11px] font-medium rounded-full" style="background: var(--accent); color: #fff">
-                  <i class="w-3 h-3 i-hugeicons-delivery-truck-01"></i>
-                  {{ t('nav.orders') }}
-                </span>
-              </div>
-
-              <div class="p-4">
-                <div class="flex gap-3 justify-between items-start">
-                  <h3 class="text-[16px] font-semibold leading-snug tracking-[-0.01em]">{{ place.name }}</h3>
-                  @if (place.ratingCount > 0)
-                    <span class="rating-chip flex-none">
-                      <i class="w-3 h-3 i-hugeicons-star"></i>
-                      {{ place.ratingAverage }}
-                    </span>
+          <form action="{{ discoverPath }}" method="get" role="search" class="home-search">
+            <label class="home-market">
+              <i class="w-5 h-5 i-hugeicons-location-01" aria-hidden="true"></i>
+              <span class="sr-only">{{ t('region.label') }}</span>
+              <select name="region">
+                @foreach (regions as market)
+                  @if (market.slug === region.slug)
+                    <option value="{{ market.slug }}" selected>{{ market.name }}</option>
+                  @else
+                    <option value="{{ market.slug }}">{{ market.name }}</option>
                   @endif
-                </div>
-                <div class="meta-row mt-2">
-                  <span class="truncate"><i class="i-hugeicons-restaurant-01"></i>{{ place.cuisine || place.type }}</span>
-                  <span><i class="i-hugeicons-location-01"></i>{{ place.city }}</span>
-                </div>
-              </div>
-            </a>
-          @endforeach
+                @endforeach
+              </select>
+            </label>
+            <div class="home-search-entry">
+              <label class="flex gap-3 items-center min-w-0">
+                <i class="w-5 h-5 flex-none i-hugeicons-search-01" aria-hidden="true"></i>
+                <span class="sr-only">{{ t('search.label') }}</span>
+                <input type="search" name="q" placeholder="{{ t('home.search_hint') }}">
+              </label>
+              <button type="submit" class="storefront-cta">{{ t('search.submit') }}</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="home-hero-media">
+          <img
+            src="/img/photos/photo-1565299585323-38d6b0865b47-md.avif"
+            srcset="/img/photos/photo-1565299585323-38d6b0865b47-sm.jpg 400w, /img/photos/photo-1565299585323-38d6b0865b47-md.avif 800w, /img/photos/photo-1565299585323-38d6b0865b47-lg.avif 1600w"
+            sizes="(min-width: 1280px) 565px, (min-width: 850px) 46vw, 92vw"
+            alt="{{ t('home.hero_alt') }}"
+            width="800" height="560" fetchpriority="high" decoding="async"
+          >
         </div>
       </section>
+
+      @if (categories.length > 0)
+        <section class="home-section" aria-labelledby="home-categories">
+          <h2 id="home-categories" class="storefront-heading">{{ t('home.browse_lead') }} {{ t('home.browse_rest') }}</h2>
+          <ul class="home-categories">
+            @foreach (categories as category)
+              <li>
+                <a href="{{ discoverHref }}&amp;type={{ category.type }}" class="home-category">
+                  <span class="home-category-icon"><i class="w-6 h-6 i-hugeicons-{{ category.icon }}" aria-hidden="true"></i></span>
+                  <span class="font-semibold">{{ category.label }}</span>
+                </a>
+              </li>
+            @endforeach
+          </ul>
+        </section>
+      @endif
+
+      @if (partnerCards.length > 0)
+        <section class="home-section" aria-labelledby="home-ordering">
+          <div class="home-section-heading">
+            <h2 id="home-ordering" class="storefront-heading">{{ t('home.orders_lead') }} {{ t('home.orders_rest') }}</h2>
+            <a href="{{ orderHref }}" class="storefront-link">{{ t('home.see_ordering') }} <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+          </div>
+          <div class="home-listings">
+            @foreach (partnerCards as place)
+              <a href="/places/{{ place.slug }}" class="storefront-listing">
+                <div class="cover flex justify-center items-center aspect-[16/10]" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
+                  <i class="cover-mark w-9 h-9 i-hugeicons-{{ place.icon }}" aria-hidden="true"></i>
+                  <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 390px, (min-width: 640px) 45vw, 75vw" alt="" loading="lazy" decoding="async" width="800" height="560">
+                </div>
+                <div class="storefront-listing-copy">
+                  <div class="flex gap-2 justify-between items-start">
+                    <h3>{{ place.name }}</h3>
+                    @if (place.ratingCount > 0)
+                      <span class="rating-chip flex-none"><i class="w-3 h-3 i-hugeicons-star" aria-hidden="true"></i>{{ place.ratingAverage }}</span>
+                    @endif
+                  </div>
+                  <p>{{ place.cuisine || place.type }} · {{ place.city }}</p>
+                  <p class="listing-service">
+                    @if (place.offersDelivery)
+                      <span>{{ t('order.delivery') }}</span>
+                    @endif
+                    @if (place.offersPickup)
+                      <span>{{ t('order.pickup') }}</span>
+                    @endif
+                    @if (place.offersDineIn)
+                      <span>{{ t('order.dine_in') }}</span>
+                    @endif
+                  </p>
+                </div>
+              </a>
+            @endforeach
+          </div>
+        </section>
+      @endif
+
+      @if (openCards.length > 0)
+        <section class="home-section" aria-labelledby="home-open">
+          <div class="home-section-heading">
+            <h2 id="home-open" class="storefront-heading">{{ t('home.open_lead') }} {{ t('home.open_rest') }}</h2>
+            <a href="{{ openHref }}" class="storefront-link">{{ seeAllLabel }} <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+          </div>
+          <div class="home-open-list">
+            @foreach (openCards as place)
+              <a href="/places/{{ place.slug }}" class="home-open-place">
+                <div class="cover flex justify-center items-center" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
+                  <i class="cover-mark w-6 h-6 i-hugeicons-{{ place.icon }}" aria-hidden="true"></i>
+                  <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="76px" alt="" loading="lazy" decoding="async" width="76" height="76">
+                </div>
+                <div class="min-w-0">
+                  <h3>{{ place.name }}</h3>
+                  <p>{{ place.cuisine || place.type }} · {{ place.city }}</p>
+                </div>
+                <span class="rating-chip flex-none"><i class="w-3 h-3 i-hugeicons-star" aria-hidden="true"></i>{{ place.ratingAverage }}</span>
+              </a>
+            @endforeach
+          </div>
+        </section>
+      @endif
 
       {{-- The farms, which are the part of this site nobody expects and the
         part that is least like every other food directory. They are real
         growers an hour outside the city, so the row says so rather than
         pretending they are round the corner. --}}
       @if (farmCards.length > 0)
-      <section class="pb-14">
+      <section class="home-section">
         <div class="overflow-hidden p-6 rounded-[2rem] sm:p-10" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -28px rgba(20,17,15,0.16)">
           <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-center">
             <div>
@@ -356,7 +309,7 @@ function typeIcon(type) {
               <p class="mt-3 text-[15px] leading-relaxed" style="color: var(--ink-soft)">
                 {{ t('home.farms_body') }}
               </p>
-              <a href="/discover?type=farm" class="inline-flex gap-2 items-center px-5 py-3 mt-6 text-[14px] font-medium rounded-full transition-all duration-500 hover:-translate-y-px" style="background: var(--ink); color: var(--paper)">
+              <a href="{{ farmHref }}" class="inline-flex gap-2 items-center px-5 py-3 mt-6 text-[14px] font-medium rounded-full transition-all duration-500 hover:-translate-y-px" style="background: var(--ink); color: var(--paper)">
                 <i class="w-4 h-4 i-hugeicons-plant-01"></i>
                 {{ t('home.farms_cta') }}
               </a>
@@ -386,11 +339,11 @@ function typeIcon(type) {
       {{-- What you can actually do here, in three lines. Last, because it is
         the part somebody reads only if the rows above have not already
         answered it. --}}
-      <section class="pb-16">
-        <h2 class="rail-head text-[20px]"><i class="i-hugeicons-help-circle"></i>{{ t('home.how_lead') }} <span>{{ t('home.how_rest') }}</span></h2>
+      <section class="home-section">
+        <h2 class="storefront-heading">{{ t('home.how_lead') }} {{ t('home.how_rest') }}</h2>
 
-        <div class="grid grid-cols-1 gap-5 mt-5 sm:grid-cols-3">
-          <div class="p-6 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04)">
+        <div class="home-how grid grid-cols-1 gap-5 mt-5 sm:grid-cols-3">
+          <div class="home-how-step">
             <span class="inline-flex justify-center items-center w-10 h-10 rounded-[14px]" style="background: var(--accent-soft); color: var(--accent)">
               <i class="w-5 h-5 i-hugeicons-search-01"></i>
             </span>
@@ -400,7 +353,7 @@ function typeIcon(type) {
             </p>
           </div>
 
-          <div class="p-6 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04)">
+          <div class="home-how-step">
             <span class="inline-flex justify-center items-center w-10 h-10 rounded-[14px]" style="background: var(--mint); color: var(--mint-ink)">
               <i class="w-5 h-5 i-hugeicons-star"></i>
             </span>
@@ -410,7 +363,7 @@ function typeIcon(type) {
             </p>
           </div>
 
-          <div class="p-6 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04)">
+          <div class="home-how-step">
             <span class="inline-flex justify-center items-center w-10 h-10 rounded-[14px]" style="background: var(--accent-soft); color: var(--accent)">
               <i class="w-5 h-5 i-hugeicons-delivery-truck-01"></i>
             </span>
@@ -432,9 +385,7 @@ function typeIcon(type) {
         It asks for an address and nothing else. A name field would be a
         second thing to type for a message nobody signs. --}}
       <section class="pb-24 sm:pb-32">
-        <div class="overflow-hidden relative px-6 py-12 rounded-[2rem] sm:px-12 sm:py-16" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 24px 48px -28px rgba(20,17,15,0.18)">
-          <span class="absolute -top-24 -right-16 w-72 h-72 rounded-full pointer-events-none" style="background: var(--accent-soft); filter: blur(60px)"></span>
-
+        <div class="home-subscribe px-6 py-10 sm:px-12 sm:py-14">
           <div class="relative max-w-xl">
             <h2 class="text-[clamp(1.6rem,3.4vw,2.25rem)] font-semibold leading-[1.1] tracking-[-0.03em] text-balance">
               {{ t('home.subscribe_title') }}
@@ -444,7 +395,7 @@ function typeIcon(type) {
               {{ subscribeBody }}
             </p>
 
-            <div :if="!subscribed()" class="flex flex-col gap-2 mt-7 sm:flex-row">
+            <form :if="!subscribed()" @submit="$event.preventDefault(); sendSubscribe()" class="flex flex-col gap-2 mt-7 sm:flex-row">
               <label class="flex relative flex-1 items-center">
                 <i class="absolute left-5 w-4 h-4 i-hugeicons-mail-01" style="color: var(--ink-soft)"></i>
                 <span class="sr-only">{{ t('home.subscribe_label') }}</span>
@@ -456,31 +407,29 @@ function typeIcon(type) {
                   maxlength="200"
                   :value="subscribeEmail()"
                   @input="subscribeEmail.set($event.target.value)"
-                  @keydown="$event.key === 'Enter' && sendSubscribe()"
+                  required
                   class="py-3.5 pr-5 pl-12 w-full text-[15px] rounded-full outline-none transition-shadow duration-500 focus:shadow-[0_0_0_3px_var(--accent-soft)]"
                   style="background: var(--paper); border: 1px solid var(--line)"
                 >
               </label>
 
               <button
-                type="button"
-                @click="sendSubscribe()"
+                type="submit"
                 :disabled="subscribeBusy()"
-                class="px-7 py-3.5 text-[15px] font-medium whitespace-nowrap rounded-full transition-all duration-500 hover:-translate-y-px active:scale-[0.99] disabled:opacity-60"
-                style="background: var(--ink); color: var(--paper)"
+                class="storefront-cta"
               >
                 {{ subscribeBusy() ? subscribeBusyLabel() : subscribeLabel() }}
               </button>
-            </div>
+            </form>
 
             {{-- Replaces the form rather than sitting under it, so there is no
               second chance to submit an address that is already taken. --}}
-            <p :if="subscribed()" class="inline-flex gap-2 items-center px-4 py-3 mt-7 text-[15px] rounded-full" style="background: var(--accent-soft); color: var(--accent)">
+            <p :if="subscribed()" role="status" class="inline-flex gap-2 items-center px-4 py-3 mt-7 text-[15px] rounded-full" style="background: var(--accent-soft); color: var(--accent)">
               <i class="w-4 h-4 i-hugeicons-checkmark-circle-02"></i>
               {{ t('home.subscribe_done') }}
             </p>
 
-            <p :if="subscribeError()" class="mt-3 text-[13px]" style="color: var(--accent)">{{ subscribeError() }}</p>
+            <p :if="subscribeError()" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ subscribeError() }}</p>
 
             <p class="mt-4 text-[12px]" style="color: var(--ink-soft)">
               {{ t('home.subscribe_note') }}
@@ -493,6 +442,7 @@ function typeIcon(type) {
 
     <script client>
       import { send } from '../functions/session'
+      import { say } from '../functions/i18n'
 
       /*
        * The signup at the foot of the page, and nothing else.
@@ -515,11 +465,13 @@ function typeIcon(type) {
        * key the head partial has not been told about renders in English rather
        * than as its own name. See partials/head.stx.
        */
-      const say = (key, english) => (window.Smakelo && window.Smakelo.t ? window.Smakelo.t(key, english) : english)
       const subscribeLabel = state(say('home.subscribe_button', 'Keep me posted'))
       const subscribeBusyLabel = state(say('home.subscribe_busy', 'One moment…'))
 
       async function sendSubscribe() {
+        if (subscribeBusy())
+          return
+
         const address = subscribeEmail().trim()
 
         /* A shape check before the request, so the obvious typo is caught

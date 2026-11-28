@@ -17,6 +17,8 @@ nav:
   sign_in: Inloggen
   sign_out: Uitloggen
   shares: Aandelen
+  skip: "Naar de inhoud"
+  primary: "Hoofdnavigatie"
 
 search:
   placeholder: "Taco's, flat white, een groentepakket"
@@ -60,8 +62,8 @@ business:
   rating_from: "{average} uit {count}"
 
 home:
-  title: Vind de goede plekken bij jou in de buurt.
-  lede: Restaurants, koffiezaken, bakkers en boerderijen. Lees wat mensen er echt van vonden, en bestel dan bij de zaken die bezorgen.
+  title: "Ontdek je nieuwe favoriete adres."
+  lede: "Vind restaurants, koffiezaken en boerderijen in de buurt. Lees reviews, bekijk menu’s en bestel bij lokale keukens."
   stat_listed: zaken vermeld
   stat_open: nu open
   stat_orders: nemen bestellingen
@@ -94,6 +96,10 @@ home:
   subscribe_note: Eén adres, één doel. Je kunt altijd weg.
   subscribe_bad_email: Dat lijkt geen e-mailadres.
   subscribe_failed: Dat is niet verstuurd. Probeer het zo nog eens.
+  search_hint: "Probeer pizza of koffie"
+  hero_alt: "Taco’s met verse toppings en limoen"
+  see_ordering: "Bekijk plekken waar je kunt bestellen"
+  see_open: "Bekijk alle {count} open plekken"
 
 discover:
   results: Resultaten
@@ -111,16 +117,16 @@ discover:
   more_filters: Meer filters
   fewer_filters: Minder filters
   follow_map: Zoeken terwijl ik de kaart verschuif
-  no_matches: Daar past niets bij. Probeer minder woorden.
-  show_closed: "{count} meer zijn nu gesloten — toon ze toch"
+  no_matches: "Probeer een andere zoekterm of wis je filters."
+  show_closed: "Toon nog {count} plekken buiten hun openingstijden"
   stat_places: zaken
   stat_open: nu open
   stat_orders: nemen bestellingen
   fulfilment_label: Hoe je het wilt
-  fulfilment_any: Maakt niet uit
+  fulfilment_any: "Alle opties"
   when_label: Wanneer
-  when_today: Vandaag · zo snel mogelijk
-  when_later: Elk moment
+  when_today: "Nu open"
+  when_later: "Op elk moment"
   opens_in: "Opent over {minutes} min."
   closing_in: "Sluit over {minutes} min."
   clear_search: Zoekopdracht wissen
@@ -134,6 +140,13 @@ discover:
   attribution: Kaartgegevens van OpenStreetMap-bijdragers.
   popup_order: Bestellen of reviews lezen
   popup_details: Details bekijken
+  title: "Ontdek {region}"
+  filters: "Filters"
+  reset: "Filters wissen"
+  empty_title: "Geen plekken gevonden"
+  reset_search: "Zoekopdracht en filters wissen"
+  save_failed: "Je bewaarlijst kon niet worden bijgewerkt. Probeer het opnieuw."
+  load_more: "Toon meer plekken"
 
 place:
   not_found: Niet gevonden

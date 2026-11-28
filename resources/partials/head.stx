@@ -53,6 +53,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
   every page for one stylesheet's worth of bytes, which is cheaper than three
   pages each forgetting it. See resources/assets/styles/ts-maps.css. --}}
 <link rel="stylesheet" href="/assets/styles/ts-maps.css">
+<link rel="stylesheet" href="/assets/styles/storefront.css">
 
 <style>
   :root {
@@ -456,90 +457,6 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
     inset: 0;
     overflow: hidden;
     color: var(--accent);
-  }
-
-  /* --- The discover surface ------------------------------------------------
-
-     Filters, map and results. One grid, three named areas, and a data
-     attribute for the map switch so the toggle is a single attribute write
-     rather than three class lists kept in step.
-
-     The breakpoints do the responsive work rather than inline styles, because
-     the map switch and the viewport both want a say in the column count and
-     only CSS can hear both. */
-  .discover {
-    display: grid;
-    gap: 20px;
-    align-items: start;
-  }
-
-  @media (min-width: 1024px) {
-    .discover { grid-template-columns: 248px minmax(0, 1fr); }
-
-    /* The rail and the map hold still; the results are the only thing that
-       scrolls, which is what makes filtering feel like it happens to the list
-       rather than to the page. */
-    .discover-rail,
-    .discover-map {
-      position: sticky;
-      top: 24px;
-    }
-
-    .discover-map { height: calc(100vh - 190px); min-height: 460px; }
-  }
-
-  /* Below this the map would be a letterbox between two full-width columns,
-     so it keeps its own row and the results run under both. */
-  @media (min-width: 1024px) and (max-width: 1279px) {
-    .discover[data-map='on'] .discover-map { grid-column: 2; }
-    .discover[data-map='on'] .discover-list { grid-column: 2; }
-  }
-
-  @media (min-width: 1280px) {
-    .discover[data-map='on'] { grid-template-columns: 248px minmax(0, 1fr) 340px; }
-    .discover[data-map='off'] { grid-template-columns: 248px minmax(0, 1fr); }
-
-    .discover[data-map='on'] .discover-list {
-      position: sticky;
-      top: 24px;
-      max-height: calc(100vh - 190px);
-      overflow-y: auto;
-      scrollbar-width: thin;
-    }
-  }
-
-  .discover-map[hidden] { display: none; }
-
-  /* On a phone the map sits between the filters and the results, at a height
-     that is a map rather than a strip - and proportional to the screen, since
-     340px is half a small phone and a quarter of a large one. Capped so it
-     never pushes the first result off the bottom. */
-  .discover-map { height: min(58vh, 420px); }
-
-  .discover-results {
-    display: grid;
-    gap: 16px;
-    grid-template-columns: 1fr;
-  }
-
-  /* With the map on, the results are a single narrow column beside it. With it
-     off they are the whole width and go back to being a grid. */
-  @media (min-width: 640px) {
-    .discover[data-map='off'] .discover-results { grid-template-columns: 1fr 1fr; }
-  }
-
-  @media (min-width: 1280px) {
-    .discover[data-map='off'] .discover-results { grid-template-columns: repeat(3, 1fr); }
-  }
-
-  /* Cuisine and price fold away on a phone: four hundred pixels of controls
-     above the first result is a filter panel wearing the page as a hat. */
-  .rail-more { display: none; }
-  .discover[data-more='on'] .rail-more { display: flex; }
-
-  @media (min-width: 1024px) {
-    .rail-more { display: flex; }
-    .rail-toggle { display: none; }
   }
 
   /* The price slider, drawn rather than left to the browser: the native track
@@ -1093,6 +1010,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
   hidden
   data-locale="{{ currentLocale() }}"
   data-i18n-strings="{{ JSON.stringify({
+    'nav.sign_in': t('nav.sign_in'),
     'search.open_now': t('search.open_now'),
     'search.takes_orders': t('search.takes_orders'),
     'search.no_results': t('search.no_results'),
@@ -1116,6 +1034,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
     'types.bakery': t('types.bakery'),
     'types.bar': t('types.bar'),
     'types.grocery': t('types.grocery'),
+    'types.home_kitchen': t('types.home_kitchen'),
     'home.subscribe_button': t('home.subscribe_button'),
     'home.subscribe_busy': t('home.subscribe_busy'),
     'home.subscribe_bad_email': t('home.subscribe_bad_email'),
@@ -1125,6 +1044,8 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
     'discover.result': t('discover.result'),
     'discover.results': t('discover.results'),
     'discover.any_price': t('discover.any_price'),
+    'discover.opens_in': t('discover.opens_in', { minutes: '{minutes}' }),
+    'discover.closing_in': t('discover.closing_in', { minutes: '{minutes}' }),
     'discover.average': t('discover.average'),
     'discover.more_filters': t('discover.more_filters'),
     'discover.fewer_filters': t('discover.fewer_filters'),
