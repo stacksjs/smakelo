@@ -12,7 +12,12 @@
  * merchant's. `?business=<slug>` still works and is what a switcher links to;
  * somebody who runs one place never sees it.
  */
+import { farmHoldCopy } from '../../app/Actions/Locale/farm-holds'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const holdCopy = farmHoldCopy()
+const heldBoxesLabel = t('farm_holds.affected_boxes')
+defineClientPayload({ holdCopy, heldBoxesLabel })
 
 /*
  * The strings this page's own script writes, already translated.
@@ -196,10 +201,11 @@ const canonicalPath = '/manage'
             restaurant. The number a farm acts on - boxes to pack - leads,
             because "how many members" and "how many boxes" are different
             numbers the moment somebody pauses for August. --}}
-          <section :if="season()" class="mt-12">
-            <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('season.title') }}</h2>
+          <section :if="season()" class="mt-12" aria-labelledby="farm-season">
+            <h2 id="farm-season" class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('season.title') }}</h2>
+            <p :if="season().market" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ season().market }}</p>
 
-            <div class="grid grid-cols-1 gap-3 mt-4 sm:grid-cols-3">
+            <div class="grid grid-cols-2 gap-3 mt-4 lg:grid-cols-4">
               <div :for="tile in seasonTiles()" class="p-5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
                 <p class="text-[26px] font-semibold tracking-[-0.02em] tabular-nums">{{ tile.count }}</p>
                 <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
@@ -227,21 +233,32 @@ const canonicalPath = '/manage'
                 <div class="min-w-0">
                   <p class="text-[15px] font-medium truncate">{{ memberName(member) }}</p>
                   <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">{{ memberLine(member) }}</p>
+                  <div :if="member.hold" class="mt-3 text-[13px]">
+                    <p class="font-medium">{{ memberHoldCopy(member.hold.reason, 'title') }}</p>
+                    <p class="mt-1" style="color: var(--ink-soft)">{{ t('farm_holds.packing_date') }} · <time :datetime="member.hold.packingDate">{{ day(member.hold.packingDate) }}</time></p>
+                    <p class="mt-1" style="color: var(--ink-soft)">{{ memberHoldCopy(member.hold.reason, 'nextStep') }}</p>
+                    <a :if="hasOrderingOption(member.hold.reason)" href="#ordering-options" class="inline-block mt-2 font-medium underline underline-offset-4">{{ t('manage.how_people_order') }}</a>
+                  </div>
                 </div>
                 <span
                   class="px-3 py-1 text-[11px] rounded-full shrink-0"
-                  :style="member.status === 'active' ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-                >{{ memberStatus(member) }}</span>
+                  :style="member.status === 'active' && !member.hold ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+                >
+                  <span :if="member.hold">{{ t('farm_holds.held') }}</span>
+                  <span :else>{{ memberStatus(member) }}</span>
+                </span>
               </div>
             </div>
           </section>
 
-          <section class="mt-12">
+          <section id="ordering-options" class="mt-12 scroll-mt-24">
             <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('manage.how_people_order') }}</h2>
 
             <div class="flex flex-wrap gap-2 mt-4">
               <button
                 :for="mode in modes()"
+                type="button"
+                :aria-pressed="mode.on"
                 @click="setMode(mode.key, !mode.on)"
                 class="px-4 py-2 text-[14px] rounded-full transition-all duration-500"
                 :style="mode.on ? 'background: var(--accent-soft); color: var(--accent); border: 1px solid transparent' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
@@ -377,7 +394,7 @@ const canonicalPath = '/manage'
         return text
       }
 
-      /* The three numbers a farm acts on, in the order it acts on them. */
+      /* Packing counts lead, followed by the season membership totals. */
       const seasonTiles = derived(() => {
         const current = season()
 
@@ -386,6 +403,7 @@ const canonicalPath = '/manage'
 
         return [
           { count: current.boxesNext, label: say('season.boxes_next', 'boxes to pack') },
+          { count: current.members.filter(member => member.hold).length, label: heldBoxesLabel },
           { count: current.activeMembers, label: say('season.members_active', 'members') },
           { count: current.pausedMembers, label: say('season.members_paused', 'paused') },
         ]
@@ -416,13 +434,21 @@ const canonicalPath = '/manage'
 
         if (member.status === 'paused' && member.pausedUntil)
           parts.push(fill('season.paused_until', 'Paused until {date}', { date: day(member.pausedUntil) }))
-        else if (member.nextBoxAt)
+        else if (member.nextBoxAt && !member.hold)
           parts.push(fill('season.next_box', 'Next box {date}', { date: day(member.nextBoxAt) }))
 
         if (member.boxesDelivered > 0)
           parts.push(fill('season.boxes_delivered', '{count} delivered', { count: member.boxesDelivered }))
 
         return parts.filter(Boolean).join(' · ')
+      }
+
+      function memberHoldCopy(reason, field) {
+        return holdCopy[reason]?.[field] ?? ''
+      }
+
+      function hasOrderingOption(reason) {
+        return reason === 'farm_pickup_disabled' || reason === 'farm_delivery_disabled'
       }
 
       function memberStatus(member) {

@@ -496,7 +496,7 @@ manage:
   title: Beheren
   table_codes: Tafelcodes
   hours_to: tot
-  how_people_order: Hoe mensen kunnen bestellen
+  how_people_order: Bestelopties
   available_on: Aan
   available_off: Uit
   not_a_partner: Daar valt niets te beheren. Alleen de partnerzaken hebben een menu.
@@ -877,3 +877,29 @@ season:
   member_unnamed: Een lid
   status_active: Actief
   status_paused: Gepauzeerd
+
+farm_holds:
+  title: Geblokkeerde boerderijboxen
+  empty: Er zijn geen boerderijboxen geblokkeerd.
+  packing_date: Inpakdatum
+  affected_boxes: Geblokkeerde boxen
+  held: Geblokkeerd
+  refresh: Vernieuwen
+  address_unconfirmed:
+    title: Wacht op adresbevestiging
+    next_step: Het lid kan het bezorgadres bevestigen onder Mijn oogstaandelen.
+  address_outside_radius:
+    title: Adres buiten het bezorggebied
+    next_step: Het lid kan onder Mijn oogstaandelen een adres binnen het bezorggebied van de boerderij kiezen.
+  farm_pickup_disabled:
+    title: Afhalen bij de boerderij staat uit
+    next_step: De boerderij kan afhalen opnieuw inschakelen bij Bestelopties.
+  farm_delivery_disabled:
+    title: Bezorging door de boerderij staat uit
+    next_step: De boerderij kan bezorging opnieuw inschakelen bij Bestelopties.
+  plan_delivery_disabled:
+    title: Bezorging staat uit voor dit oogstaandeel
+    next_step: Het marktplaatsteam kan de bezorgoptie van dit oogstaandeel controleren.
+  farm_location_missing:
+    title: Locatie van de boerderij vereist controle
+    next_step: Het marktplaatsteam kan de boerderijlocatie controleren waarmee de bezorgafstand wordt berekend.

@@ -29,7 +29,7 @@ import { claims, decideClaim, submitClaim } from '../app/Actions/Claim/claims'
 import { confirmDeliveryAddress } from '../app/Actions/Customer/address-confirmation'
 import { addressesFor, removeAddress, saveAddress } from '../app/Actions/Customer/addresses'
 import { confirmPayment, paymentNotice, preparePayment } from '../app/Actions/Payment/checkout'
-import { recordCsaBoxHandoff } from '../app/Actions/Csa/boxes'
+import { marketplacePackingHolds, recordCsaBoxHandoff } from '../app/Actions/Csa/boxes'
 import { join, membershipsFor, plansFor, seasonFor, setMembershipState, updateMembershipAddress } from '../app/Actions/Csa/membership'
 import { favoritesFor, toggleFavorite } from '../app/Actions/Favorite/favorites'
 import { subscribe } from '../app/Actions/Subscriber/subscribe'
@@ -915,7 +915,7 @@ route.get('/manage/{slug}/shares', async (request: any) => {
   if (!season)
     return response.json({ message: 'No such business.' }, 404)
 
-  return response.json({ data: season })
+  return Response.json({ data: season }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.get('/manage/{slug}', async (request: any) => {
@@ -1116,6 +1116,14 @@ route.post('/admin/delivery-issues/{stop}/retry-refund', async (request: any) =>
     return response.json({ message: t('marketplace.delivery_cancel_unavailable') }, 409)
 
   return response.json({ data: { ok: true } })
+})
+
+route.get('/admin/farm-box-holds', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'shares.review_holds'))
+    return refuse(viewer)
+
+  return Response.json({ data: await marketplacePackingHolds() }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.get('/admin/cancellation-payments', async (request: any) => {

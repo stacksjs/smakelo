@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
+import { farmDate } from '../../app/Actions/Csa/calendar'
 import { assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 /**
@@ -392,6 +393,7 @@ describe('what is closed to a stranger', () => {
     ['POST', '/admin/delivery-issues/1/cancel'],
     ['POST', '/admin/delivery-issues/1/retry-refund'],
     ['GET', '/admin/cancellation-payments'],
+    ['GET', '/admin/farm-box-holds'],
     ['POST', '/admin/cancellation-payments/1/retry'],
     ['POST', '/admin/courier-coverage/1/1'],
     ['POST', '/admin/listings/a-shop/hide'],
@@ -448,6 +450,36 @@ describe('what a signed-in stranger still may not do', () => {
 
     return String(token?.plainTextToken ?? token?.plainText ?? token?.token ?? token)
   }
+
+  test('only operations sees grouped farm holds without member identifiers or destinations', async () => {
+    const { businessId, marketId } = seedShop({ type: 'farm', offers_delivery: 1 })
+    const now = new Date()
+    const timezone = farmDate(now, 'America/Los_Angeles').hour >= 5 ? 'America/Los_Angeles' : 'Europe/Berlin'
+    const date = farmDate(now, timezone).date
+    database.connection().query('UPDATE markets SET timezone = ?, name = ? WHERE id = ?').run(timezone, 'Test Market', marketId)
+    const [planId] = database.seed('csa_plans', [factory.csaPlan({ business_id: businessId, offers_delivery: 1 })])
+    for (const name of ['First private member', 'Second private member']) {
+      const [customerId] = database.seed('customers', [{ name, email: crypto.randomUUID() + '@example.invalid', avatar: '' }])
+      database.seed('csa_subscriptions', [{
+        csa_plan_id: planId,
+        customer_id: customerId,
+        status: 'active',
+        fulfilment: 'delivery',
+        next_box_at: date,
+        delivery_address: 'A private destination',
+      }])
+    }
+    const path = '/admin/farm-box-holds'
+    expect((await get(path, { authorization: `Bearer ${await signIn(['farmer'])}` })).status).toBe(403)
+    const request = new Request('http://localhost' + path, { headers: { authorization: `Bearer ${await signIn(['admin'])}` } })
+    const response = await route.handleRequest(request)
+    expect(response?.headers.get('cache-control')).toBe('private, no-store')
+    const result = await read(response)
+    expect(result.status).toBe(200)
+    expect(result.body.data).toEqual([{
+      farm: 'A Shop', market: 'Test Market', packingDate: date, reason: 'address_unconfirmed', count: 2,
+    }])
+  })
 
   test('being signed in is not the same as being allowed', async () => {
     // 403, not 401: this person is known and still may not do it. Answering

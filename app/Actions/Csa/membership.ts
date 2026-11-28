@@ -3,6 +3,8 @@ import { validAddressPoint } from '../Customer/address-registry'
 import { deliveryAddressLine, distanceToDestination, resolveDeliveryAddress } from '../Customer/delivery-destination'
 import { t } from '../Locale/translate'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
+import type { PackingHold } from './boxes'
+import { packingHoldsForFarm } from './boxes'
 import { nextPackingDay } from './calendar'
 
 export { nextPackingDay } from './calendar'
@@ -359,9 +361,11 @@ export interface SeasonMember {
   nextBoxAt: string
   pausedUntil: string
   boxesDelivered: number
+  hold: PackingHold | null
 }
 
 export interface Season {
+  market: string
   plans: SeasonPlan[]
   members: SeasonMember[]
   /** Boxes to pack for the next packing day, which is the number a farm acts on. */
@@ -382,11 +386,12 @@ export interface Season {
  * The number a farm actually acts on is at the top: how many boxes to pack.
  * Everything else on the screen explains that number.
  */
-export async function seasonFor(businessSlug: string): Promise<Season | null> {
+export async function seasonFor(businessSlug: string, now = new Date()): Promise<Season | null> {
   const business = await db.selectFrom('businesses')
-    .where('slug', '=', String(businessSlug))
-    .select(['id'])
-    .executeTakeFirst() as { id: number } | undefined
+    .leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
+    .where('businesses.slug', '=', String(businessSlug))
+    .select(['businesses.id', 'markets.name as market'])
+    .executeTakeFirst()
 
   if (!business)
     return null
@@ -397,8 +402,9 @@ export async function seasonFor(businessSlug: string): Promise<Season | null> {
     .selectAll()
     .execute() as Array<Record<string, unknown>>
 
+  const market = String(business.market ?? '')
   if (plans.length === 0)
-    return { plans: [], members: [], boxesNext: 0, activeMembers: 0, pausedMembers: 0 }
+    return { market, plans: [], members: [], boxesNext: 0, activeMembers: 0, pausedMembers: 0 }
 
   const byPlan = new Map(plans.map(plan => [Number(plan.id), plan]))
 
@@ -430,6 +436,7 @@ export async function seasonFor(businessSlug: string): Promise<Season | null> {
   for (const id of byPlan.keys())
     counts.set(id, { active: 0, paused: 0, cancelled: 0 })
 
+  const holds = await packingHoldsForFarm(Number(business.id), now)
   const members: SeasonMember[] = []
 
   for (const row of subscriptions) {
@@ -449,6 +456,7 @@ export async function seasonFor(businessSlug: string): Promise<Season | null> {
       nextBoxAt: String(row.next_box_at ?? ''),
       pausedUntil: String(row.paused_until ?? ''),
       boxesDelivered: Number(row.boxes_delivered ?? 0),
+      hold: holds.get(Number(row.id)) ?? null,
     })
   }
 
@@ -473,6 +481,7 @@ export async function seasonFor(businessSlug: string): Promise<Season | null> {
     WHERE orders.business_id = ? AND orders.status IN ('PENDING', 'PROCESSING')
   `, [Number(business.id)]).execute() as Array<{ count: number }>
   return {
+    market,
     plans: planRows,
     members: members.filter(member => member.status !== 'cancelled'),
     boxesNext: Number(packing?.count ?? 0),

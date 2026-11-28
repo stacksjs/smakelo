@@ -496,7 +496,7 @@ manage:
   title: Verwalten
   table_codes: Tischcodes
   hours_to: bis
-  how_people_order: Wie bestellt werden kann
+  how_people_order: Bestelloptionen
   available_on: An
   available_off: Aus
   not_a_partner: Dort gibt es nichts zu verwalten. Nur die Partnerbetriebe haben eine Speisekarte.
@@ -877,3 +877,29 @@ season:
   member_unnamed: Ein Mitglied
   status_active: Aktiv
   status_paused: Pausiert
+
+farm_holds:
+  title: Zurückgestellte Hofkisten
+  empty: Es sind keine Hofkisten zurückgestellt.
+  packing_date: Packdatum
+  affected_boxes: Zurückgestellte Kisten
+  held: Zurückgestellt
+  refresh: Aktualisieren
+  address_unconfirmed:
+    title: Adressbestätigung ausstehend
+    next_step: Das Mitglied kann seine Lieferadresse unter „Meine Ernteanteile“ bestätigen.
+  address_outside_radius:
+    title: Adresse außerhalb des Liefergebiets
+    next_step: Das Mitglied kann unter „Meine Ernteanteile“ eine Adresse im Liefergebiet des Hofs wählen.
+  farm_pickup_disabled:
+    title: Hofabholung ist deaktiviert
+    next_step: Der Hof kann die Abholung in den Bestelloptionen wieder aktivieren.
+  farm_delivery_disabled:
+    title: Hoflieferung ist deaktiviert
+    next_step: Der Hof kann die Lieferung in den Bestelloptionen wieder aktivieren.
+  plan_delivery_disabled:
+    title: Lieferung für diesen Ernteanteil ist deaktiviert
+    next_step: Das Marktplatzteam kann die Lieferoption für diesen Ernteanteil prüfen.
+  farm_location_missing:
+    title: Hofstandort muss geprüft werden
+    next_step: Das Marktplatzteam kann den Hofstandort prüfen, der für die Lieferentfernung verwendet wird.

@@ -37,6 +37,7 @@ export type Permission =
   | 'deliveries.retry'
   | 'deliveries.cancel'
   | 'payments.review'
+  | 'shares.review_holds'
   /* A business, always in combination with membership of the team that owns it. */
   | 'business.manage'
   | 'business.board'
@@ -81,6 +82,7 @@ export const permissions = defineRolePermissions<Role, Permission>({
     'deliveries.retry',
     'deliveries.cancel',
     'payments.review',
+    'shares.review_holds',
     'earnings.read.all',
     'earnings.read.own',
     'payouts.record',
@@ -120,6 +122,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'claims.decide': 'Approve or reject a claim.',
   'deliveries.cancel': 'Cancel an undeliverable order and reconcile its payment.',
   'payments.review': 'Review cancelled order payments and recheck the provider.',
+  'shares.review_holds': 'See grouped packing holds across farms and markets.',
   'deliveries.retry': 'Authorize a new pickup after a failed delivery attempt.',
   'deliveries.read.issues': 'Read failed delivery attempts and the courier’s report.',
   'couriers.manage': 'Manage which markets a courier can serve.',

@@ -35,6 +35,7 @@ export const actions = {
   'Actions/Delivery/retry': '../../../app/Actions/Delivery/retry.ts',
   'Actions/Dine/tables': '../../../app/Actions/Dine/tables.ts',
   'Actions/Favorite/favorites': '../../../app/Actions/Favorite/favorites.ts',
+  'Actions/Locale/farm-holds': '../../../app/Actions/Locale/farm-holds.ts',
   'Actions/Locale/translate': '../../../app/Actions/Locale/translate.ts',
   'Actions/Merchant/board': '../../../app/Actions/Merchant/board.ts',
   'Actions/Merchant/manage': '../../../app/Actions/Merchant/manage.ts',

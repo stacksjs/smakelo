@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { packCsaBoxes } from '../../app/Actions/Csa/boxes'
+import { marketplacePackingHolds, packCsaBoxes } from '../../app/Actions/Csa/boxes'
 import { join, membershipsFor, plansFor, seasonFor, setMembershipState, updateMembershipAddress } from '../../app/Actions/Csa/membership'
 import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
 import { updateFulfilment } from '../../app/Actions/Merchant/manage'
@@ -334,15 +334,52 @@ describe('packing and handing off real boxes', () => {
       city: 'Santa Monica', postal_code: '90401', latitude: 34.0245, longitude: -118.4912,
     }])
     expect((await packCsaBoxes(packingAt)).packed).toBe(0)
+    expect(await marketplacePackingHolds(new Date('2026-08-26T11:00:00Z'))).toEqual([])
+    expect(await marketplacePackingHolds(packingAt)).toMatchObject([{
+      farm: 'A Farm', packingDate: '2026-08-26', reason: 'address_unconfirmed', count: 1,
+    }])
+    expect((await seasonFor('a-farm', packingAt))?.members[0]).toMatchObject({
+      hold: { packingDate: '2026-08-26', reason: 'address_unconfirmed' },
+    })
     expect((await membershipsFor(VISITOR))[0]?.addressNeedsConfirmation).toBe(true)
     expect((await updateMembershipAddress(joined.subscriptionId!, { visitorToken: SOMEBODY_ELSE, deliveryAddressId })).ok).toBe(false)
     expect((await updateMembershipAddress(joined.subscriptionId!, { visitorToken: VISITOR, deliveryAddressId })).ok).toBe(true)
+    expect(await marketplacePackingHolds(packingAt)).toEqual([])
+    expect((await seasonFor('a-farm', packingAt))?.members[0]?.hold).toBeNull()
     expect((await packCsaBoxes(packingAt)).packed).toBe(1)
     assertDatabaseHas('orders', {
       order_type: 'DELIVERY', delivery_address: '10 Sample Avenue, Santa Monica, 90401',
       delivery_latitude: 34.0245, delivery_longitude: -118.4912,
     })
     expect((await membershipsFor(VISITOR))[0]).toMatchObject({ boxesDelivered: 0, addressNeedsConfirmation: false })
+  })
+
+  test('farm settings take precedence, and restoring pickup clears only its hold', async () => {
+    const { businessId, planId } = seedFarm({ offers_delivery: 1 })
+    const pickup = await join({ planId, visitorToken: VISITOR, name: 'Pickup member', fulfilment: 'pickup' })
+    const delivery = await join({ planId, visitorToken: SOMEBODY_ELSE, name: 'Delivery member', fulfilment: 'pickup' })
+    const connection = database.connection()
+    connection.query('UPDATE csa_subscriptions SET next_box_at = ?').run('2026-08-19')
+    connection.query(`
+      UPDATE csa_subscriptions SET fulfilment = 'delivery', delivery_address = 'Far away',
+        delivery_latitude = 34.599, delivery_longitude = -118.4912 WHERE id = ?
+    `).run(delivery.subscriptionId!)
+    expect((await updateFulfilment('a-farm', { pickup: false })).ok).toBe(true)
+
+    const holds = await marketplacePackingHolds(packingAt)
+    expect(holds.map(hold => hold.reason)).toEqual(['address_outside_radius', 'farm_pickup_disabled'])
+    expect(holds.every(hold => hold.packingDate === '2026-08-26')).toBe(true)
+    const season = await seasonFor('a-farm', packingAt)
+    expect(season?.members.find(member => member.id === pickup.subscriptionId)?.hold?.reason).toBe('farm_pickup_disabled')
+    expect(await packCsaBoxes(packingAt)).toEqual({ packed: 0, resumed: 0 })
+
+    expect((await updateFulfilment('a-farm', { pickup: true, delivery: false })).ok).toBe(true)
+    expect(await marketplacePackingHolds(packingAt)).toMatchObject([{ reason: 'farm_delivery_disabled', count: 1 }])
+    expect((await updateFulfilment('a-farm', { delivery: true })).ok).toBe(true)
+    expect(await marketplacePackingHolds(packingAt)).toMatchObject([{ reason: 'address_outside_radius', count: 1 }])
+    expect((await seasonFor('a-farm', packingAt))?.members.find(member => member.id === pickup.subscriptionId)?.hold).toBeNull()
+    expect(await packCsaBoxes(packingAt)).toEqual({ packed: 1, resumed: 0 })
+    assertDatabaseHas('orders', { business_id: businessId, order_type: 'PICKUP' })
   })
 
   test('a farm cannot change who delivers while its box is ready for handoff', async () => {

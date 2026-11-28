@@ -497,7 +497,7 @@ manage:
   title: Manage
   table_codes: Table codes
   hours_to: to
-  how_people_order: How people can order
+  how_people_order: Ordering options
   available_on: On
   available_off: Off
   not_a_partner: Nothing to manage there. Only the partner businesses have a menu.
@@ -879,3 +879,29 @@ season:
   member_unnamed: A member
   status_active: Active
   status_paused: Paused
+
+farm_holds:
+  title: Farm box holds
+  empty: No farm boxes are on hold.
+  packing_date: Packing date
+  affected_boxes: Boxes on hold
+  held: On hold
+  refresh: Refresh
+  address_unconfirmed:
+    title: Waiting for address confirmation
+    next_step: The member can confirm their delivery address in Your shares.
+  address_outside_radius:
+    title: Address outside delivery area
+    next_step: The member can choose an address within the farm's delivery area in Your shares.
+  farm_pickup_disabled:
+    title: Farm pickup is off
+    next_step: The farm can turn pickup back on in Ordering options.
+  farm_delivery_disabled:
+    title: Farm delivery is off
+    next_step: The farm can turn delivery back on in Ordering options.
+  plan_delivery_disabled:
+    title: Delivery is off for this plan
+    next_step: Marketplace Operations can review delivery availability on the share plan.
+  farm_location_missing:
+    title: Farm location needs review
+    next_step: Marketplace Operations can check the farm location used to calculate delivery distance.

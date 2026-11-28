@@ -8,6 +8,8 @@ interface PackingShare extends Record<string, unknown> {
   id: number
   customer_id: number
   business_id: number
+  farm_name: string
+  market_name: string
   status: 'active' | 'paused'
   next_box_at: string | null
   paused_until: string | null
@@ -17,6 +19,7 @@ interface PackingShare extends Record<string, unknown> {
   delivery_latitude: number | null
   delivery_longitude: number | null
   offers_delivery: number
+  plan_offers_delivery: number
   offers_pickup: number
   latitude: number | null
   longitude: number | null
@@ -33,8 +36,9 @@ const packingShares = `
   SELECT s.id, s.customer_id, s.status, s.next_box_at, s.paused_until, s.fulfilment,
     s.note, s.delivery_address, s.delivery_latitude, s.delivery_longitude,
     p.name AS plan_name, p.cadence, p.feeds, p.day_of_week,
-    p.offers_delivery AND b.offers_delivery AS offers_delivery, b.offers_pickup,
-    b.id AS business_id, b.latitude, b.longitude, b.delivery_radius_meters, m.currency, m.timezone
+    p.offers_delivery AS plan_offers_delivery, b.offers_delivery, b.offers_pickup,
+    b.id AS business_id, b.name AS farm_name, b.latitude, b.longitude, b.delivery_radius_meters,
+    m.name AS market_name, m.currency, m.timezone
   FROM csa_subscriptions AS s
   JOIN csa_plans AS p ON p.id = s.csa_plan_id
   JOIN businesses AS b ON b.id = p.business_id
@@ -43,25 +47,119 @@ const packingShares = `
     AND b.deleted_at IS NULL AND m.is_active = 1
 `
 
-function canPack(share: PackingShare): boolean {
+export const packingHoldReasons = [
+  'address_unconfirmed',
+  'address_outside_radius',
+  'farm_pickup_disabled',
+  'farm_delivery_disabled',
+  'plan_delivery_disabled',
+  'farm_location_missing',
+] as const
+
+type PackingHoldReason = typeof packingHoldReasons[number]
+
+export interface PackingHold {
+  reason: PackingHoldReason
+  packingDate: string
+}
+
+interface FarmPackingHold extends PackingHold {
+  farm: string
+  market: string
+  count: number
+}
+
+function holdReason(share: PackingShare): PackingHoldReason | null {
   if (share.fulfilment === 'pickup')
-    return Boolean(share.offers_pickup)
+    return share.offers_pickup ? null : 'farm_pickup_disabled'
+  if (!share.offers_delivery)
+    return 'farm_delivery_disabled'
+  if (!share.plan_offers_delivery)
+    return 'plan_delivery_disabled'
 
   const point = { latitude: share.delivery_latitude, longitude: share.delivery_longitude }
-  if (!share.offers_delivery || !share.delivery_address || !validAddressPoint(point))
-    return false
-  const distance = distanceToDestination({ latitude: share.latitude, longitude: share.longitude }, point)
-  return distance !== null && distance <= Number(share.delivery_radius_meters ?? 0)
+  if (!share.delivery_address || !validAddressPoint(point))
+    return 'address_unconfirmed'
+
+  const distance = distanceToDestination(share, point)
+  if (distance === null)
+    return 'farm_location_missing'
+  return distance <= Number(share.delivery_radius_meters ?? 0) ? null : 'address_outside_radius'
+}
+
+function dueCycle(share: PackingShare, day: ReturnType<typeof farmDate>) {
+  const due = share.next_box_at
+  if (day.hour < 5 || !due || due > day.date || !Number.isFinite(Date.parse(due)))
+    return null
+
+  // Resume at the current cycle when several packing days elapsed.
+  let packingDate = due
+  let nextBoxAt = nextPackingCycle(packingDate, share.cadence)
+  while (nextBoxAt <= day.date) {
+    packingDate = nextBoxAt
+    nextBoxAt = nextPackingCycle(packingDate, share.cadence)
+  }
+  return { packingDate, nextBoxAt }
+}
+
+function marketClock(now: Date) {
+  const days = new Map<string, ReturnType<typeof farmDate>>()
+  return (timezone: string) => {
+    const day = days.get(timezone) ?? farmDate(now, timezone)
+    days.set(timezone, day)
+    return day
+  }
+}
+
+async function sharesOnHold(now: Date, businessId?: number) {
+  const filter = businessId === undefined ? '' : ' AND b.id = ?'
+  const shares = await db.unsafe(`${packingShares} AND s.status = 'active'${filter}`,
+    businessId === undefined ? [] : [businessId]).execute() as PackingShare[]
+  const localDay = marketClock(now)
+
+  return shares.flatMap((share) => {
+    const cycle = dueCycle(share, localDay(share.timezone))
+    const reason = cycle && holdReason(share)
+    if (!cycle || !reason)
+      return []
+
+    return [{
+      membershipId: share.id,
+      businessId: share.business_id,
+      farm: share.farm_name,
+      market: share.market_name,
+      packingDate: cycle.packingDate,
+      reason,
+    }]
+  })
+}
+
+export async function marketplacePackingHolds(now = new Date()): Promise<FarmPackingHold[]> {
+  const groups = new Map<string, FarmPackingHold>()
+  for (const hold of await sharesOnHold(now)) {
+    const { businessId, farm, market, packingDate, reason } = hold
+    const key = `${businessId}:${packingDate}:${reason}`
+    const group = groups.get(key)
+    if (group)
+      group.count += 1
+    else
+      groups.set(key, { farm, market, packingDate, reason, count: 1 })
+  }
+  return [...groups.values()].sort((left, right) => left.packingDate.localeCompare(right.packingDate)
+    || left.market.localeCompare(right.market) || left.farm.localeCompare(right.farm) || left.reason.localeCompare(right.reason))
+}
+
+export async function packingHoldsForFarm(businessId: number, now: Date): Promise<Map<number, PackingHold>> {
+  return new Map((await sharesOnHold(now, businessId)).map(({ membershipId, packingDate, reason }) => [membershipId, { packingDate, reason }]))
 }
 
 export async function packCsaBoxes(now = new Date()): Promise<{ packed: number, resumed: number }> {
   const candidates = await db.unsafe(`${packingShares} ORDER BY s.id`).execute() as PackingShare[]
-  const dayByTimezone = new Map<string, ReturnType<typeof farmDate>>()
+  const localDay = marketClock(now)
   let packed = 0
   let resumed = 0
   for (const candidate of candidates) {
-    const day = dayByTimezone.get(candidate.timezone) ?? farmDate(now, candidate.timezone)
-    dayByTimezone.set(candidate.timezone, day)
+    const day = localDay(candidate.timezone)
     const scheduled = candidate.status === 'paused' ? candidate.paused_until : candidate.next_box_at
     if (day.hour < 5 || !scheduled || scheduled > day.date)
       continue
@@ -79,20 +177,11 @@ export async function packCsaBoxes(now = new Date()): Promise<{ packed: number, 
         return 'resumed'
       }
 
-      const due = share.next_box_at
-      if (!due || due > day.date || !canPack(share))
+      const cycle = dueCycle(share, day)
+      if (!cycle || holdReason(share))
         return null
 
-      if (!Number.isFinite(Date.parse(due)))
-        return null
-      // Resume at the current cycle when several packing days elapsed during downtime.
-      let packingDate = due
-      let nextBoxAt = nextPackingCycle(packingDate, share.cadence)
-      while (nextBoxAt <= day.date) {
-        packingDate = nextBoxAt
-        nextBoxAt = nextPackingCycle(packingDate, share.cadence)
-      }
-
+      const { packingDate, nextBoxAt } = cycle
       const existing = await db.selectFrom('csa_boxes').where('csa_subscription_id', '=', share.id)
         .where('packing_date', '=', packingDate).select('id').executeTakeFirst()
       if (!existing)
