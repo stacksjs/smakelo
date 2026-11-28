@@ -429,6 +429,7 @@ claims:
   lede: De vermeldingen komen uit open data, dus de meesten die schrijven willen eraf. Dat is een redelijke wens, en het is hier de eerste optie.
 
 kitchen:
+  courier_failed: Bezorgprobleem gemeld
   courier_waiting: Wacht op een lokale koerier
   courier_offered: Aanbod verzonden naar een lokale koerier
   courier_assigned: Koerier toegewezen
@@ -483,6 +484,11 @@ admin:
   listings_lede: Een vermelding verbergen haalt hem van de ontdekpagina, uit het zoeken, van de kaart en van zijn eigen pagina, en er kan niet meer besteld worden. De regel blijft staan, zodat hij terug kan komen als blijkt dat het verzoek van iemand kwam die de zaak helemaal niet runt.
 
 marketplace:
+  delivery_issues: "Bezorgproblemen"
+  no_delivery_issues: "Geen openstaande bezorgproblemen."
+  pickup_failed: "Ophalen mislukt"
+  dropoff_failed: "Afleveren mislukt"
+  delivery_order: "Bestelling #{id}"
   coverage_title: Koeriersdekking
   coverage_market: Markt
   coverage_on_shift: Koeriers in dienst

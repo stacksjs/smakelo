@@ -33,6 +33,7 @@ export type Permission =
   | 'claims.read'
   | 'claims.decide'
   | 'couriers.manage'
+  | 'deliveries.read.issues'
   /* A business, always in combination with membership of the team that owns it. */
   | 'business.manage'
   | 'business.board'
@@ -73,6 +74,7 @@ export const permissions = defineRolePermissions<Role, Permission>({
     'claims.read',
     'claims.decide',
     'couriers.manage',
+    'deliveries.read.issues',
     'earnings.read.all',
     'earnings.read.own',
     'payouts.record',
@@ -110,6 +112,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'listings.curate': 'Take a listing down, or put it back.',
   'claims.read': 'Read the claims people file about their own listing.',
   'claims.decide': 'Approve or reject a claim.',
+  'deliveries.read.issues': 'Read failed delivery attempts and the courier’s report.',
   'couriers.manage': 'Manage which markets a courier can serve.',
   'business.manage': 'Edit a business you operate: its menu, its hours, how it takes orders.',
   'business.board': 'Work the orders board of a business you operate.',

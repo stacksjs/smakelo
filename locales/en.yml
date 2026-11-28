@@ -430,6 +430,7 @@ claims:
   lede: The listings come from open data, so most people writing in are asking to come off it. That is a reasonable thing to want, and it is the first option here.
 
 kitchen:
+  courier_failed: Delivery problem reported
   courier_waiting: Waiting for a local courier
   courier_offered: Offer sent to a local courier
   courier_assigned: Courier assigned
@@ -484,6 +485,11 @@ admin:
   listings_lede: Hiding a listing takes it off the discover page, the search, the map and its own page, and stops it being ordered from. The row stays, so it can come back if the request turns out to have come from somebody who did not run the place after all.
 
 marketplace:
+  delivery_issues: "Delivery issues"
+  no_delivery_issues: "No unresolved delivery issues."
+  pickup_failed: "Pickup failed"
+  dropoff_failed: "Drop-off failed"
+  delivery_order: "Order #{id}"
   coverage_title: Courier coverage
   coverage_market: Market
   coverage_on_shift: Couriers on shift

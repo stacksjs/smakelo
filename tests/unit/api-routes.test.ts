@@ -384,6 +384,7 @@ describe('what is closed to a stranger', () => {
     ['GET', '/admin/guards'],
     ['GET', '/admin/listings'],
     ['GET', '/admin/courier-coverage'],
+    ['GET', '/admin/delivery-issues'],
     ['POST', '/admin/courier-coverage/1/1'],
     ['POST', '/admin/listings/a-shop/hide'],
   ]
@@ -584,6 +585,19 @@ describe('what a signed-in stranger still may not do', () => {
     expect(tracking.body.data).toMatchObject({ courier: null, deliveryIssue: 'pickup', stop: { type: 'pickup', status: 'failed', etaAt: null } })
     expect(JSON.stringify(tracking.body)).not.toContain('Closed kitchen')
     assertDatabaseHas('delivery_stops', { order_id: orderId, type: 'dropoff', status: 'skipped' })
+
+    const { boardFor } = await import('../../app/Actions/Merchant/board')
+    const board = await boardFor('a-shop')
+    expect(board?.active).toMatchObject([{ id: orderId, dispatchProgress: 'failed' }])
+    expect(JSON.stringify(board)).not.toContain('Closed kitchen')
+    expect((await get('/admin/delivery-issues', headers)).status).toBe(403)
+
+    const token = await signIn(['admin'])
+    const issues = await get('/admin/delivery-issues', { authorization: `Bearer ${token}` })
+    expect(issues.status).toBe(200)
+    expect(issues.body.data).toMatchObject([{
+      orderId, businessName: 'A Shop', courierName: 'A Courier', type: 'pickup', reason: 'Closed kitchen',
+    }])
   })
 
   test('a failed drop-off stays unearned and its failure can be retried', async () => {

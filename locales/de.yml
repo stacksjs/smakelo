@@ -429,6 +429,7 @@ claims:
   lede: Die Einträge stammen aus offenen Daten, deshalb schreiben die meisten, weil sie herauswollen. Das ist ein vernünftiger Wunsch, und er steht hier an erster Stelle.
 
 kitchen:
+  courier_failed: Lieferproblem gemeldet
   courier_waiting: Wartet auf einen Kurier vor Ort
   courier_offered: Angebot an einen Kurier vor Ort gesendet
   courier_assigned: Kurier zugewiesen
@@ -483,6 +484,11 @@ admin:
   listings_lede: Einen Eintrag auszublenden nimmt ihn von der Entdecken-Seite, aus der Suche, von der Karte und von seiner eigenen Seite, und man kann dort nicht mehr bestellen. Die Zeile bleibt, damit er zurückkommen kann, falls sich herausstellt, dass die Anfrage von jemandem kam, der den Betrieb gar nicht führt.
 
 marketplace:
+  delivery_issues: "Lieferprobleme"
+  no_delivery_issues: "Keine offenen Lieferprobleme."
+  pickup_failed: "Abholung fehlgeschlagen"
+  dropoff_failed: "Zustellung fehlgeschlagen"
+  delivery_order: "Bestellung #{id}"
   coverage_title: Kurierabdeckung
   coverage_market: Markt
   coverage_on_shift: Kuriere im Dienst

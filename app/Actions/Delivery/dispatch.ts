@@ -1,6 +1,7 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
 import { distanceInMeters } from '../Business/geo'
+import { currentFailedStop } from './issues'
 
 const OFFER_DURATION_SECONDS = 60
 
@@ -284,12 +285,16 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
   }, sqliteWriteOptions())
 }
 
-export type DispatchProgress = 'assigned' | 'offered' | 'waiting' | 'uncovered'
+export type DispatchProgress = 'failed' | 'assigned' | 'offered' | 'waiting' | 'uncovered'
 
 export async function dispatchProgressFor(businessId: number): Promise<Array<{ id: number, progress: DispatchProgress }>> {
   return await db.unsafe(`
     SELECT orders.id,
       CASE
+        WHEN EXISTS (
+          SELECT 1 FROM delivery_stops AS failed
+          WHERE failed.order_id = orders.id AND ${currentFailedStop}
+        ) THEN 'failed'
         WHEN EXISTS (
           SELECT 1 FROM delivery_stops WHERE delivery_stops.order_id = orders.id
         ) THEN 'assigned'
@@ -317,7 +322,7 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
     JOIN businesses ON businesses.id = orders.business_id
     LEFT JOIN markets ON markets.id = businesses.market_id
     WHERE businesses.id = ? AND businesses.self_delivery = 0
-      AND orders.order_type = 'DELIVERY' AND orders.status = 'SHIPPED'
+      AND orders.order_type = 'DELIVERY' AND orders.status IN ('SHIPPED', 'OUT_FOR_DELIVERY')
   `, [unixSeconds(), businessId]).execute() as Array<{ id: number, progress: DispatchProgress }>
 }
 

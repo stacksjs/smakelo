@@ -10,6 +10,7 @@ import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Ac
 import { allCouriers, consoleFor, openCourierStops, setShift } from '../app/Actions/Courier/console'
 import { recordBatch, recordPing } from '../app/Actions/Courier/pings'
 import { dispatchReadyDeliveries, respondToDeliveryOffer } from '../app/Actions/Delivery/dispatch'
+import { openDeliveryIssues } from '../app/Actions/Delivery/issues'
 import { accountState } from '../app/Actions/Account/session'
 import { linkVisitorToUser } from '../app/Actions/Visitor/identity'
 import { courierCoverage, setCourierMarket } from '../app/Actions/Admin/courier-coverage'
@@ -1005,6 +1006,15 @@ route.post('/admin/listings/{slug}/{action}', async (request: any) => {
     return response.json({ message: result.reason }, 422)
 
   return response.json({ data: { ok: true } })
+})
+
+route.get('/admin/delivery-issues', async (request: any) => {
+  const viewer = await viewerOf(request)
+
+  if (!can(viewer, 'deliveries.read.issues'))
+    return refuse(viewer)
+
+  return Response.json({ data: await openDeliveryIssues() }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.get('/admin/courier-coverage', async (request: any) => {
