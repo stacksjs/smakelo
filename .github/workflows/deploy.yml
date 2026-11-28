@@ -99,7 +99,7 @@ jobs:
 
       - name: Setup Pantry
         if: steps.check.outputs.configured == 'true'
-        uses: home-lang/pantry/packages/action@main
+        uses: home-lang/pantry/packages/action@v0.11.231
 
       - name: Setup Bun
         if: steps.check.outputs.configured == 'true'
