@@ -1,4 +1,5 @@
 import { shippings } from '@stacksjs/commerce'
+import { publishTrackingChangeForStop } from '../Order/tracking-stream'
 
 /**
  * Where the courier is.
@@ -26,15 +27,21 @@ export async function recordPing(courierId: number, input: PingInput): Promise<{
   if (check)
     return { ok: false, reason: check }
 
-  await shippings.tracking.recordCourierPing({
+  const stopId = await storePosition(courierId, input)
+  await publishTrackingChangeForStop(stopId)
+  return { ok: true }
+}
+
+async function storePosition(courierId: number, input: PingInput): Promise<number | null> {
+  const result = await shippings.tracking.recordCourierPing({
     courierId,
     latitude: input.latitude,
     longitude: input.longitude,
     accuracy: Number(input.accuracy ?? 25),
     speed: Number(input.speed ?? 0),
+    heading: Number.isFinite(input.heading) ? input.heading : undefined,
   })
-
-  return { ok: true }
+  return result.stopId
 }
 
 /**
@@ -50,21 +57,23 @@ export async function recordPing(courierId: number, input: PingInput): Promise<{
  * only record of a delivery nobody was watching.
  */
 export async function recordBatch(courierId: number, positions: PingInput[]): Promise<{ ok: boolean, accepted: number, rejected: number }> {
-  const ordered = [...positions].sort((a, b) => Number(a.recordedAt ?? 0) - Number(b.recordedAt ?? 0))
+  const ordered = [...positions].sort((a, b) => Number(a?.recordedAt ?? 0) - Number(b?.recordedAt ?? 0))
 
   let accepted = 0
-  let rejected = 0
+  const changedStops = new Set<number>()
 
   for (const position of ordered) {
-    const result = await recordPing(courierId, position)
+    if (plausible(position))
+      continue
 
-    if (result.ok)
-      accepted += 1
-    else
-      rejected += 1
+    const stopId = await storePosition(courierId, position)
+    if (stopId)
+      changedStops.add(stopId)
+    accepted += 1
   }
 
-  return { ok: true, accepted, rejected }
+  await Promise.all([...changedStops].map(publishTrackingChangeForStop))
+  return { ok: true, accepted, rejected: positions.length - accepted }
 }
 
 /**
@@ -74,7 +83,7 @@ export async function recordBatch(courierId: number, positions: PingInput[]): Pr
  * Gulf of Guinea on a courier's track is worse than a gap in it.
  */
 function plausible(input: PingInput): string | null {
-  const { latitude, longitude } = input
+  const { latitude, longitude } = input ?? {}
 
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude))
     return 'That is not a position.'

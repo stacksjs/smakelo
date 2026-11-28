@@ -73,6 +73,8 @@ const canonicalPath = '/track'
           <p :if="order().deliveryIssue === 'dropoff'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.dropoff_failed') }}</p>
           <p :if="order().deliveryIssue === 'retrying'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.delivery_retrying') }}</p>
           <p :if="order().deliveryIssue === 'exhausted'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.delivery_retry_exhausted') }}</p>
+          <p :if="approach() === 'arrived'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.courier_arrived') }}</p>
+          <p :if="approach() === 'nearby'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.courier_nearby') }}</p>
 
           {{-- The map is set up once and then only moved. It sits outside any
             binding that could re-render it: tearing down a map every five
@@ -98,7 +100,7 @@ const canonicalPath = '/track'
           </ol>
 
           <dl class="pt-6 mt-8 space-y-2 text-[14px] border-t" style="border-color: var(--line)">
-            <div :if="!cancelled() && !order().deliveryIssue && order().status !== 'DELIVERED' && (!isPickup() || order().status !== 'SHIPPED')" class="flex justify-between">
+            <div :if="!cancelled() && !order().deliveryIssue && approach() !== 'arrived' && order().status !== 'DELIVERED' && (!isPickup() || order().status !== 'SHIPPED')" class="flex justify-between">
               <dt style="color: var(--ink-soft)">
                 <span :if="isPickup() || isDineIn()">{{ t('tracking.estimated_wait') }}</span>
                 <span :if="!isPickup() && !isDineIn()">{{ t('tracking.arriving') }}</span>
@@ -146,6 +148,7 @@ const canonicalPath = '/track'
     </main>
 
     <script client>
+      import { useBroadcastStream } from '@stacksjs/stx/composables/use-broadcast-stream'
       import { Marker, TsMap, vectorTileLayer } from 'ts-maps'
       import { basemap, keepSized } from '../functions/map'
       import { money } from '../functions/session'
@@ -176,6 +179,16 @@ const canonicalPath = '/track'
       const isPickup = derived(() => order()?.orderType === 'PICKUP')
       const isDineIn = derived(() => order()?.orderType === 'DINE_IN')
       const cancelled = derived(() => ['CANCELLED', 'REFUNDED'].includes(order()?.status))
+      const approach = derived(() => {
+        const current = order()
+        if (current?.status !== 'OUT_FOR_DELIVERY' || current.stop?.type !== 'dropoff' || current.deliveryIssue)
+          return null
+
+        if (current.stop.status === 'arrived')
+          return 'arrived'
+
+        return current.stop.nearby ? 'nearby' : null
+      })
 
       const steps = derived(() => {
         const current = order()
@@ -233,46 +246,95 @@ const canonicalPath = '/track'
         return say('tracking.about_minutes', 'about {minutes} min').replace('{minutes}', current.estimatedMinutes)
       })
 
-      async function tick() {
-        const found = new URLSearchParams(location.search).get('code') || ''
+      let stream = null
+      let connected = false
+      let refreshing = false
+      let refreshQueued = false
+      let refreshTimer
 
-        code.set(found)
+      function refreshTracking() {
+        clearTimeout(refreshTimer)
+        if (refreshing) {
+          refreshQueued = true
+          return
+        }
+        void readTracking()
+      }
 
-        if (!found) {
-          loading.set(false)
+      function paymentStillOpen(data) {
+        return data?.cancellationPayment === 'pending' || data?.cancellationPayment === 'review'
+      }
+
+      function finished(data) {
+        return ['DELIVERED', 'CANCELLED', 'REFUNDED'].includes(data?.status) && !paymentStillOpen(data)
+      }
+
+      async function readTracking() {
+        refreshing = true
+        let missing = false
+
+        try {
+          const response = await fetch(`/api/orders/track/${encodeURIComponent(code())}`, { cache: 'no-store' })
+          if (response.status === 404) {
+            missing = true
+            order.set(null)
+            loading.set(false)
+          }
+          else if (response.ok) {
+            const { data } = await response.json()
+            order.set(data)
+            loading.set(false)
+            void nextTick(() => updateMap(data))
+          }
+        }
+        catch {
+          // Keep the last confirmed status during a network interruption.
+        }
+
+        refreshing = false
+        const data = order()
+        if (missing || finished(data)) {
+          stream?.close()
+          stream = null
           return
         }
 
-        const response = await fetch(`/api/orders/track/${encodeURIComponent(found)}`)
-
-        if (!response.ok) {
-          order.set(null)
-          loading.set(false)
-          return
+        if (!stream && data) {
+          stream = useBroadcastStream({
+            endpoint: '/api/orders/tracking/events',
+            request: (path, init) => fetch(path, { ...init, headers: { ...init.headers, 'x-tracking-code': code() } }),
+            onStatus: value => { connected = value },
+            onConnected: refreshTracking,
+            onMessage: frame => {
+              if (frame.event === 'order:changed')
+                refreshTracking()
+            },
+          })
         }
 
-        const { data } = await response.json()
+        // Workers can change an order outside the API process. Re-read the
+        // snapshot periodically and after the stream reconnects.
+        const delay = data?.cancellationPayment === 'review' ? 60000
+          : !connected || data?.cancellationPayment === 'pending' ? 5000 : 20000
+        if (refreshQueued) {
+          refreshQueued = false
+          refreshTracking()
+        }
+        else {
+          refreshTimer = setTimeout(refreshTracking, delay)
+        }
+      }
 
-        order.set(data)
-        loading.set(false)
-
-        void nextTick(() => {
-          if (cancelled()) {
-            map?.remove()
-            map = null
-            courierMarker = null
-          }
-          else if (mapElement.current) {
-            setupMap(data, mapElement.current)
-            moveCourier(data)
-          }
-        })
-
-        // Stop asking once there is nothing left to change.
-        if ((!cancelled() && data.status !== 'DELIVERED') || data.cancellationPayment === 'pending')
-          setTimeout(tick, 5000)
-        else if (data.cancellationPayment === 'review')
-          setTimeout(tick, 60000)
+      function updateMap(data) {
+        if (cancelled()) {
+          map?.remove()
+          map = null
+          courierMarker = null
+        }
+        else if (mapElement.current) {
+          setupMap(data, mapElement.current)
+          moveCourier(data)
+        }
       }
 
       function setupMap(current, el) {
@@ -320,7 +382,12 @@ const canonicalPath = '/track'
         map.panTo(position)
       }
 
-      tick()
+      const found = new URLSearchParams(location.search).get('code') || ''
+      code.set(found)
+      if (found)
+        refreshTracking()
+      else
+        loading.set(false)
     </script>
     @include('footer')
   </body>

@@ -4,6 +4,7 @@ import { toSvg } from 'ts-qr-codes'
 import { businessBySlug, searchBusinesses } from '../app/Actions/Business/search'
 import { menuFor } from '../app/Actions/Order/menu'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder } from '../app/Actions/Order/api'
+import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
 import { closeTab, sessionForToken, tableCodesFor } from '../app/Actions/Dine/tables'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
@@ -151,9 +152,17 @@ route.get('/orders/track/{token}', async (request: any) => {
   const tracked = await trackOrder(token)
 
   if (!tracked)
-    return response.json({ message: 'No order with that tracking code.' }, 404)
+    return Response.json({ message: 'No order with that tracking code.' }, { status: 404, headers: { 'Cache-Control': 'private, no-store' } })
 
-  return response.json({ data: tracked })
+  return Response.json({ data: tracked }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.get('/orders/tracking/events', async (request) => {
+  const token = request.header('x-tracking-code') ?? ''
+  const stream = await trackOrderChanges(token, request.signal)
+  return stream ?? Response.json({ message: 'No order with that tracking code.' }, {
+    status: 404, headers: { 'Cache-Control': 'private, no-store' },
+  })
 })
 
 /** A receipt QR opens the public review form without carrying the order token. */
@@ -315,6 +324,7 @@ route.post('/merchant/orders/{id}/status', async (request: any) => {
   if (!result.ok)
     return response.json({ message: result.reason }, 422)
 
+  publishTrackingChange(orderId)
   return response.json({ data: { orderId, status: result.status } })
 })
 
@@ -389,6 +399,7 @@ route.post('/delivery-offers/{id}/respond', async (request: any) => {
   if (!result.ok)
     return response.json({ message: result.reason }, 409)
 
+  publishTrackingChange(result.orderId)
   return response.json({ data: { accepted: body.accept } })
 })
 
@@ -457,7 +468,7 @@ route.post('/courier/stops/{id}/{action}', async (request: any) => {
       if (current.type === 'pickup')
         await tracking.startRoute(routeId)
 
-      return { reply: response.json({ data: stop }), dispatch: false }
+      return { reply: response.json({ data: stop }), orderId: current.order_id, dispatch: false }
     }
 
     if (action === 'complete') {
@@ -468,7 +479,7 @@ route.post('/courier/stops/{id}/{action}', async (request: any) => {
       if (!stop)
         return { reply: response.json({ message: 'No such stop.' }, 404), dispatch: false }
 
-      return { reply: response.json({ data: stop }), dispatch: current.type === 'dropoff' }
+      return { reply: response.json({ data: stop }), orderId: current.order_id, dispatch: current.type === 'dropoff' }
     }
 
     const reason = typeof body?.reason === 'string' ? body.reason.trim() : ''
@@ -488,12 +499,13 @@ route.post('/courier/stops/{id}/{action}', async (request: any) => {
     if (!stop)
       return { reply: response.json({ message: 'No such stop.' }, 404), dispatch: false }
 
-    return { reply: response.json({ data: stop }), dispatch: true }
+    return { reply: response.json({ data: stop }), orderId: current.order_id, dispatch: true }
   }, sqliteWriteOptions())
 
   if (result.dispatch)
     await dispatchReadyDeliveries()
 
+  publishTrackingChange(result.orderId == null ? null : Number(result.orderId))
   return result.reply
 })
 
@@ -1050,6 +1062,7 @@ route.post('/admin/delivery-issues/{stop}/retry', async (request: any) => {
       : response.json({ message: t('marketplace.delivery_retry_unavailable') }, 409)
   }
 
+  await publishTrackingChangeForStop(stopId)
   return response.json({ data: { retryId: result.retryId } })
 })
 
@@ -1066,6 +1079,7 @@ route.post('/admin/delivery-issues/{stop}/cancel', async (request: any) => {
   if (!cancellation)
     return response.json({ message: t('marketplace.delivery_cancel_unavailable') }, 409)
 
+  await publishTrackingChangeForStop(stopId)
   return response.json({ data: { id: cancellation.id, paymentState: cancellation.payment_state } })
 })
 

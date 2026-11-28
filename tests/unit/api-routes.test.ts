@@ -542,6 +542,67 @@ describe('what a signed-in stranger still may not do', () => {
     return { headers, trackingPath, businessId, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff }
   }
 
+  test('streams changes only to the matching tracking code and closes a revoked subscription', async () => {
+    const { headers, courierId, orderId, pickup, trackingPath } = await deliveryWithCourier()
+    const { publishTrackingChange } = await import('../../app/Actions/Order/tracking-stream')
+    const otherCode = crypto.randomUUID().replace(/-/g, '').slice(0, 24)
+    const [otherOrder] = database.seed('orders', [{
+      uuid: crypto.randomUUID(), tracking_token: otherCode, order_type: 'DELIVERY',
+      status: 'PENDING', total_amount: 1000, currency: 'eur',
+    }])
+    const eventPath = '/orders/tracking/events'
+    expect((await get(eventPath)).status).toBe(404)
+    expect((await get(eventPath, { 'x-tracking-code': '123456789123456789123456' })).status).toBe(404)
+
+    async function connect(token: string) {
+      const response = await route.handleRequest(new Request(`http://localhost${eventPath}`, {
+        headers: { 'x-tracking-code': token },
+        signal: AbortSignal.timeout(8000),
+      })) as Response
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toContain('text/event-stream')
+      expect(response.headers.get('cache-control')).toContain('private, no-store')
+      const reader = response.body!.getReader()
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe(': connected\n\n')
+      return reader
+    }
+
+    async function frame(reader: ReadableStreamDefaultReader<Uint8Array>) {
+      const chunk = await reader.read()
+      return JSON.parse(new TextDecoder().decode(chunk.value).slice('data: '.length))
+    }
+
+    const code = trackingPath.split('/').at(-1)!
+    const subscribed = await connect(code)
+    const unrelated = await connect(otherCode)
+    try {
+      expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+      expect(await frame(subscribed)).toMatchObject({ channel: `private-order.${orderId}.tracking`, event: 'order:changed' })
+
+      const position = { latitude: 34.04, longitude: -118.43, heading: 78, accuracy: 20 }
+      expect((await post(`/courier/${courierId}/ping`, position, headers)).status).toBe(200)
+      const changed = await frame(subscribed)
+      expect(changed.event).toBe('order:changed')
+      expect(changed.data ?? null).toBeNull()
+      expect((await get(trackingPath)).body.data.courier).toMatchObject({
+        latitude: position.latitude, longitude: position.longitude, heading: position.heading,
+      })
+
+      publishTrackingChange(otherOrder)
+      expect(await frame(unrelated)).toMatchObject({ channel: `private-order.${otherOrder}.tracking`, event: 'order:changed' })
+
+      database.connection().query('UPDATE orders SET tracking_token = ? WHERE id = ?').run(
+        crypto.randomUUID().replace(/-/g, '').slice(0, 24), orderId,
+      )
+      publishTrackingChange(orderId)
+      expect((await subscribed.read()).done).toBe(true)
+      expect((await get(trackingPath)).status).toBe(404)
+    }
+    finally {
+      await Promise.allSettled([subscribed.cancel(), unrelated.cancel()])
+    }
+  })
+
   test('acceptance and pickup hold courier earnings until one completed drop-off', async () => {
     const { headers, courierId, courierPath, statementPath, pickup, dropoff, trackingPath } = await deliveryWithCourier()
     const { recordPayout } = await import('../../app/Actions/Money/statements')

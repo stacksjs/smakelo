@@ -41,6 +41,7 @@ export const actions = {
   'Actions/Order/menu': '../../../app/Actions/Order/menu.ts',
   'Actions/Order/place': '../../../app/Actions/Order/place.ts',
   'Actions/Order/pricing': '../../../app/Actions/Order/pricing.ts',
+  'Actions/Order/tracking-stream': '../../../app/Actions/Order/tracking-stream.ts',
   'Actions/Payment/checkout': '../../../app/Actions/Payment/checkout.ts',
   'Actions/Request/context': '../../../app/Actions/Request/context.ts',
   'Actions/Review/write': '../../../app/Actions/Review/write.ts',

@@ -25,6 +25,7 @@ export interface DispatchResult {
   ok: boolean
   reason?: string
   routeId?: number
+  orderId?: number
   courierId?: number
   courierName?: string
 }
@@ -291,7 +292,7 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
     }
     await closeOffer(offer, 'accepted')
     await offerReadyDeliveries()
-    return result
+    return { ...result, orderId: offer.order_id }
   }, sqliteWriteOptions())
 }
 

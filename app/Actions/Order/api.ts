@@ -116,7 +116,7 @@ export async function trackOrder(token: string) {
     .executeTakeFirst() as Record<string, unknown> | undefined
 
   const stops = await db.unsafe(`
-    SELECT stop.delivery_route_id, stop.type, stop.status, stop.eta_at, stop.arrived_at,
+    SELECT stop.delivery_route_id, stop.type, stop.status, stop.eta_at, stop.arrived_at, stop.notified_nearby_at,
       delivery.status AS route_status, courier.name AS courier_name, courier.latitude,
       courier.longitude, courier.heading, courier.last_ping_at, retry.id AS retry_id,
       (retry.id IS NOT NULL AND ${retryRoundExhausted}) AS retry_exhausted
@@ -137,6 +137,7 @@ export async function trackOrder(token: string) {
     status: string
     eta_at: unknown
     arrived_at: unknown
+    notified_nearby_at: unknown
     route_status: string | null
     courier_name: string | null
     latitude: number | null
@@ -191,6 +192,7 @@ export async function trackOrder(token: string) {
           status: String(stop.status),
           etaAt: openStop?.eta_at ?? null,
           arrivedAt: stop.arrived_at ?? null,
+          nearby: openStop?.type === 'dropoff' && Boolean(openStop.notified_nearby_at),
         }
       : null,
     courier: openStop?.courier_name
