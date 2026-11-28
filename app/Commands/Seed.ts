@@ -867,7 +867,7 @@ async function seedCourier(courier: { name: string, vehicle: string, lat: number
     speed: 0,
   }).returning('id').executeTakeFirstOrThrow()
 
-  await db.insertInto('courier_markets').values({ courier_id: saved.id, market_id: marketId }).execute()
+  await db.insertInto('courier_markets').values({ courier_id: Number(saved.id), market_id: marketId }).execute()
   return true
 }
 

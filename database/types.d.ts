@@ -545,6 +545,14 @@ declare module '@stacksjs/database' {
       end_date: string
       product_id: number
     }
+    courier_markets: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      courier_id: number
+      market_id: number
+    }
     courier_pings: {
       // columns
       id: number
@@ -623,6 +631,40 @@ declare module '@stacksjs/database' {
       last_order: string
       status: "Active" | "Inactive"
       avatar: string
+      user_id: number
+    }
+    delivery_cancellations: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      payment_state: "none" | "pending" | "refunded" | "review"
+      order_id: number
+      delivery_stop_id: number
+      user_id: number
+    }
+    delivery_offers: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      order_id: number
+      courier_id: number
+      status: "pending" | "accepted" | "declined" | "expired" | "withdrawn"
+      expires_at: number
+      delivery_retry_id: number
+    }
+    delivery_retries: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      round: number
+      confirmation: "pickup_ready" | "replacement_ready"
+      delivery_stop_id: number
+      delivery_route_id: number
       user_id: number
     }
     delivery_routes: {
