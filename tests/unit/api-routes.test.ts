@@ -603,6 +603,49 @@ describe('what a signed-in stranger still may not do', () => {
     }
   })
 
+  test('retains and deduplicates recorded fixes without moving a live delivery backwards', async () => {
+    const { headers, courierId, pickup, trackingPath } = await deliveryWithCourier()
+    const positionPath = `/courier/${courierId}`
+    const now = Date.now()
+    const [oldRoute] = database.seed('delivery_routes', [{
+      courier: 'A Courier', courier_id: courierId, vehicle: 'Bike', stops: 2, delivery_time: 20,
+      total_distance: 1400, last_active: now - 180_000, status: 'completed',
+      started_at: new Date(now - 240_000).toISOString(), completed_at: new Date(now - 180_000).toISOString(),
+    }])
+
+    expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+    const live = { latitude: 34.04, longitude: -118.43, recordedAt: Date.now() + 200 }
+    expect((await post(positionPath + '/ping', live, headers)).status).toBe(200)
+    const history = { latitude: 34.05, longitude: -118.42, recordedAt: now - 200_000 }
+    const beforeLive = { latitude: 34.06, longitude: -118.42, recordedAt: live.recordedAt - 1 }
+    const positions = [live, history, null, beforeLive, { latitude: 34.02, longitude: -118.43 }]
+
+    const duplicate = await Promise.all([
+      post(positionPath + '/pings', { positions }, headers),
+      post(positionPath + '/pings', { positions }, headers),
+    ])
+    expect(duplicate.map(result => result.body.data)).toEqual([
+      { ok: true, accepted: 3, rejected: 2 }, { ok: true, accepted: 3, rejected: 2 },
+    ])
+    expect((await get(trackingPath)).body.data.courier).toMatchObject({ latitude: 34.04, longitude: -118.43 })
+    const connection = database.connection()
+    expect(connection.query(
+      'SELECT COUNT(*) AS count FROM courier_pings WHERE courier_id = ?',
+    ).get(courierId)).toEqual({ count: 3 })
+    assertDatabaseHas('courier_pings', { courier_id: courierId, delivery_route_id: oldRoute, recorded_at: new Date(history.recordedAt).toISOString() })
+    assertDatabaseHas('courier_pings', { courier_id: courierId, recorded_at: new Date(beforeLive.recordedAt).toISOString() })
+    const oversized = Array.from({ length: 501 }, (_, index) => ({ ...history, recordedAt: history.recordedAt - index }))
+    expect((await post(positionPath + '/pings', { positions: oversized }, headers)).status).toBe(413)
+    expect(connection.query(
+      'SELECT COUNT(*) AS count FROM courier_pings WHERE courier_id = ?',
+    ).get(courierId)).toEqual({ count: 3 })
+
+    const newLive = { latitude: 34.07, longitude: -118.43, recordedAt: live.recordedAt + 100 }
+    const previous = { latitude: 34.08, longitude: -118.43, recordedAt: live.recordedAt + 50 }
+    expect((await post(positionPath + '/pings', { positions: [newLive, previous] }, headers)).body.data.accepted).toBe(2)
+    expect((await get(trackingPath)).body.data.courier).toMatchObject({ latitude: 34.07, longitude: -118.43 })
+  })
+
   test('acceptance and pickup hold courier earnings until one completed drop-off', async () => {
     const { headers, courierId, courierPath, statementPath, pickup, dropoff, trackingPath } = await deliveryWithCourier()
     const { recordPayout } = await import('../../app/Actions/Money/statements')

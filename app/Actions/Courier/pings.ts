@@ -1,15 +1,11 @@
 import { shippings } from '@stacksjs/commerce'
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { publishTrackingChangeForStop } from '../Order/tracking-stream'
 
-/**
- * Where the courier is.
- *
- * One position, or a batch of them recorded while the phone had no signal.
- * Both go through the framework's `recordCourierPing`, which is what advances
- * the route, moves the marker on the customer's tracking page, and recomputes
- * the arrival estimate. Writing to `courier_pings` directly would put a dot on
- * a map and change nothing else.
- */
+export const courierPingBatchLimit = 500
+
+// Only a recent fix can move the courier on the live map or change a stop.
+const livePositionMaxAge = 120_000
 
 export interface PingInput {
   latitude: number
@@ -17,85 +13,117 @@ export interface PingInput {
   accuracy?: number
   speed?: number
   heading?: number
-  /** Milliseconds since the epoch, for a position recorded earlier. */
+  /** Milliseconds since the epoch, for a fix taken by the courier's device. */
   recordedAt?: number
 }
 
+type Position = Omit<PingInput, 'recordedAt'> & { recordedAt: string }
+
 export async function recordPing(courierId: number, input: PingInput): Promise<{ ok: boolean, reason?: string }> {
-  const check = plausible(input)
+  const now = Date.now()
+  const position = parsePosition(input, now, false)
+  if (typeof position === 'string')
+    return { ok: false, reason: position }
 
-  if (check)
-    return { ok: false, reason: check }
-
-  const stopId = await storePosition(courierId, input)
-  await publishTrackingChangeForStop(stopId)
+  await recordPositions(courierId, [position], now)
   return { ok: true }
 }
 
-async function storePosition(courierId: number, input: PingInput): Promise<number | null> {
-  const result = await shippings.tracking.recordCourierPing({
-    courierId,
-    latitude: input.latitude,
-    longitude: input.longitude,
-    accuracy: Number(input.accuracy ?? 25),
-    speed: Number(input.speed ?? 0),
-    heading: Number.isFinite(input.heading) ? input.heading : undefined,
-  })
-  return result.stopId
+export async function recordBatch(courierId: number, positions: PingInput[]): Promise<{ ok: true, accepted: number, rejected: number }> {
+  const now = Date.now()
+  const valid = positions.map(position => parsePosition(position, now, true)).filter(position => typeof position !== 'string')
+
+  if (valid.length)
+    await recordPositions(courierId, valid, now)
+
+  return { ok: true, accepted: valid.length, rejected: positions.length - valid.length }
 }
 
-/**
- * Drain a recording made while the app was in the background.
- *
- * A phone in a pocket, in a lift, in a car park with no signal, keeps recording
- * and hands over the whole track when it reconnects. They arrive oldest first
- * so the route advances in the order it actually happened; replaying them
- * newest-first would walk the courier backwards through their own delivery.
- *
- * A batch that is partly bad is accepted for the parts that are good. Rejecting
- * the lot because one fix came back with a wild accuracy would throw away the
- * only record of a delivery nobody was watching.
- */
-export async function recordBatch(courierId: number, positions: PingInput[]): Promise<{ ok: boolean, accepted: number, rejected: number }> {
-  const ordered = [...positions].sort((a, b) => Number(a?.recordedAt ?? 0) - Number(b?.recordedAt ?? 0))
+async function recordPositions(courierId: number, positions: Position[], now: number): Promise<void> {
+  const distinct = new Map(positions.map(position => [position.recordedAt, position]))
+  const ordered = [...distinct.values()].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
+  const latest = ordered.at(-1)!
 
-  let accepted = 0
-  const changedStops = new Set<number>()
+  const stopId = await db.transaction(async () => {
+    const courier = await db.selectFrom('couriers').where('id', '=', courierId)
+      .select('last_ping_at').executeTakeFirstOrThrow()
+    const routes = await db.unsafe(`
+      SELECT id, started_at, completed_at, status FROM delivery_routes
+      WHERE courier_id = ? AND (status = 'active' OR (started_at <= ? AND completed_at >= ?))
+      ORDER BY id DESC
+    `, [courierId, latest.recordedAt, ordered[0]!.recordedAt]).execute() as Array<{
+      id: number, started_at: string | null, completed_at: string | null, status: string
+    }>
+    const activeRoute = routes.find(route => route.status === 'active')
+    const lastPing = Date.parse(String(courier.last_ping_at ?? ''))
+    const routeStart = Date.parse(activeRoute?.started_at ?? '')
+    const known = await db.selectFrom('courier_pings').where('courier_id', '=', courierId)
+      .where('recorded_at', 'in', [...distinct.keys()]).select('recorded_at').execute()
+    const storedTimes = new Set(known.map(row => String(row.recorded_at)))
+    let changedStop: number | null = null
 
-  for (const position of ordered) {
-    if (plausible(position))
-      continue
+    for (const position of ordered) {
+      if (storedTimes.has(position.recordedAt))
+        continue
 
-    const stopId = await storePosition(courierId, position)
-    if (stopId)
-      changedStops.add(stopId)
-    accepted += 1
-  }
+      const time = Date.parse(position.recordedAt)
+      const live = position === latest && time >= now - livePositionMaxAge
+        && (!Number.isFinite(lastPing) || time > lastPing)
+        && (!activeRoute || (Number.isFinite(routeStart) && time >= routeStart))
+      if (live) {
+        const result = await shippings.tracking.recordCourierPing({ courierId, ...position })
+        changedStop = result.stopId
+      }
+      else {
+        // A replay can arrive after handoff or after another route starts.
+        const route = routes.find(route => route.started_at && position.recordedAt >= route.started_at
+          && (route.status === 'active' || (route.completed_at && position.recordedAt <= route.completed_at)))
+        await storeHistory(courierId, position, route?.id ?? null)
+      }
+    }
 
-  await Promise.all([...changedStops].map(publishTrackingChangeForStop))
-  return { ok: true, accepted, rejected: positions.length - accepted }
+    return changedStop
+  }, sqliteWriteOptions())
+
+  await publishTrackingChangeForStop(stopId)
 }
 
-/**
- * Refuse a position that cannot be true.
- *
- * A phone with no fix reports 0,0 with a huge accuracy, and an island in the
- * Gulf of Guinea on a courier's track is worse than a gap in it.
- */
-function plausible(input: PingInput): string | null {
-  const { latitude, longitude } = input ?? {}
+async function storeHistory(courierId: number, position: Position, routeId: number | null): Promise<void> {
+  await db.insertInto('courier_pings').values({
+    uuid: crypto.randomUUID(),
+    courier_id: courierId,
+    delivery_route_id: routeId,
+    latitude: position.latitude,
+    longitude: position.longitude,
+    accuracy: position.accuracy,
+    speed: position.speed,
+    heading: position.heading,
+    recorded_at: position.recordedAt,
+  }).execute()
+}
 
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude))
+function parsePosition(input: PingInput | null, now: number, timestampRequired: boolean): Position | string {
+  const { latitude, longitude, accuracy = 25, speed = 0, heading } = input ?? {}
+  const time = input?.recordedAt ?? (timestampRequired ? NaN : now)
+
+  if (typeof latitude !== 'number' || typeof longitude !== 'number' || !Number.isFinite(latitude) || !Number.isFinite(longitude))
     return 'That is not a position.'
 
-  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180)
-    return 'That position is off the planet.'
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || (latitude === 0 && longitude === 0))
+    return 'That position is outside the supported range.'
 
-  if (latitude === 0 && longitude === 0)
-    return 'Null Island is not a delivery address; the phone had no fix.'
-
-  if (input.accuracy !== undefined && Number(input.accuracy) > 250)
+  if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 250)
     return 'Too vague to place. Stored positions have to mean something.'
 
-  return null
+  if (!Number.isSafeInteger(time) || time < 1 || time > now + 30_000)
+    return 'That position needs a valid recording time.'
+
+  return {
+    latitude,
+    longitude,
+    accuracy,
+    speed: Number.isFinite(speed) && speed >= 0 ? speed : 0,
+    heading: heading !== undefined && Number.isFinite(heading) && heading >= 0 && heading < 360 ? heading : undefined,
+    recordedAt: new Date(time).toISOString(),
+  }
 }

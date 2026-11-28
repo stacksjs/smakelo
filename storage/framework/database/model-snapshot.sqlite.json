@@ -4575,6 +4575,14 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "courier_pings_courier_recorded_index",
+            "columns": [
+              "courier_id",
+              "recorded_at"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -4847,6 +4855,14 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "delivery_routes_courier_start_index",
+            "columns": [
+              "courier_id",
+              "started_at"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -17951,7 +17967,7 @@
       }
     ]
   },
-  "hash": "828d566668d88e784c020c3e1c6f16c215305378020e7874925b4379a3d2c2f6",
+  "hash": "c4e015f73ce62a5d662d04216de3bb3aa0fb9fed8ba3a29503534b78e882eee1",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-28T21:11:27.844Z"
+  "updatedAt": "2026-11-28T21:49:17.489Z"
 }

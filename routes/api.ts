@@ -9,7 +9,7 @@ import { closeTab, sessionForToken, tableCodesFor } from '../app/Actions/Dine/ta
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
 import { allCouriers, consoleFor, openCourierStops, setShift } from '../app/Actions/Courier/console'
-import { recordBatch, recordPing } from '../app/Actions/Courier/pings'
+import { courierPingBatchLimit, recordBatch, recordPing } from '../app/Actions/Courier/pings'
 import { dispatchReadyDeliveries, respondToDeliveryOffer } from '../app/Actions/Delivery/dispatch'
 import { openDeliveryIssues } from '../app/Actions/Delivery/issues'
 import { retryDelivery } from '../app/Actions/Delivery/retry'
@@ -1130,8 +1130,8 @@ route.post('/admin/courier-coverage/{courier}/{market}', async (request: any) =>
  * Courier positions.
  *
  * `POST /api/courier/{id}/ping` for a live fix, `/pings` for a batch recorded
- * while the phone had no signal. Both go through the framework's tracking
- * pipeline, so a position advances the route rather than only moving a dot.
+ * while the phone had no signal. The newest fix can advance the route
+ * through the framework. Earlier fixes retain their original timestamp.
  *
  * The courier ID must match the account sharing its position.
  */
@@ -1149,7 +1149,8 @@ route.post('/courier/{id}/ping', async (request: any) => {
     longitude: Number(body?.longitude),
     accuracy: body?.accuracy === undefined ? undefined : Number(body.accuracy),
     speed: body?.speed === undefined ? undefined : Number(body.speed),
-    heading: body?.heading === undefined ? undefined : Number(body.heading),
+    heading: body?.heading == null ? undefined : Number(body.heading),
+    recordedAt: body?.recordedAt == null ? undefined : Number(body.recordedAt),
   })
 
   if (!result.ok)
@@ -1171,8 +1172,10 @@ route.post('/courier/{id}/pings', async (request: any) => {
   if (positions.length === 0)
     return response.json({ message: 'No positions in that batch.' }, 422)
 
-  // Bounded so one bad client cannot hand over a day of history in one request.
-  const result = await recordBatch(id, positions.slice(0, 500))
+  if (positions.length > courierPingBatchLimit)
+    return response.json({ message: `Send up to ${courierPingBatchLimit} positions at a time.` }, 413)
+
+  const result = await recordBatch(id, positions)
 
   return response.json({ data: result })
 })

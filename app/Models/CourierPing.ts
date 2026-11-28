@@ -2,8 +2,8 @@
  * One position fix from a courier's device.
  *
  * Copied from the framework for the same reason as Courier: the app's
- * scaffolded defaults tree predates the rename. Writes go through
- * `recordCourierPing`, never directly, which is why this has no `useApi`.
+ * scaffolded defaults tree predates the rename. Courier writes are scoped
+ * by the app's authenticated position endpoints.
  */
 
 import { defineModel } from '@stacksjs/orm'
@@ -19,9 +19,8 @@ import { schema } from '@stacksjs/validation'
  * speed rather than straight-line distance.
  *
  * Deliberately not `useSearch` (indexing a row every few seconds is pointless
- * and expensive) and not `useApi` (writes come through
- * `recordCourierPing`, which does the fan-out, and reads are scoped to a
- * route). `usePrunable` keeps the table from growing without bound.
+ * and expensive) and not `useApi`. Live fixes use `recordCourierPing`
+ * for ETA updates and broadcasts. Older fixes only extend the history.
  */
 export default defineModel({
   name: 'CourierPing',
@@ -36,6 +35,8 @@ export default defineModel({
   },
 
   belongsTo: ['Courier', 'DeliveryRoute'],
+
+  indexes: [{ name: 'courier_pings_courier_recorded_index', columns: ['courier_id', 'recorded_at'] }],
 
   attributes: {
     latitude: {

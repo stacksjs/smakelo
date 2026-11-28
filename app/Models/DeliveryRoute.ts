@@ -32,6 +32,8 @@ export default defineModel({
   belongsTo: ['Courier'],
   hasMany: ['DeliveryStop', 'CourierPing'],
 
+  indexes: [{ name: 'delivery_routes_courier_start_index', columns: ['courier_id', 'started_at'] }],
+
   attributes: {
     courier: {
       order: 1,

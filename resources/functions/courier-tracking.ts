@@ -9,8 +9,8 @@ import { send } from './session'
  * recording with the phone pocketed and hands over the whole track when the app
  * comes back, which is most of a delivery.
  *
- * Both feed the same endpoint, so the customer's map does not know or care
- * which one is running.
+ * Foreground fixes can update the live map. The backfill endpoint preserves
+ * the original timestamps for readings recorded away from the network.
  */
 
 export interface TrackingHandle {
@@ -43,14 +43,18 @@ function bridge(): CraftBridge['geolocation'] | null {
 export function startTracking(courierId: number, minIntervalMs = 5000): TrackingHandle {
   const native = bridge()
 
+  const supportsRecording = Boolean(native?.startRecording && native.readRecording && native.stopRecording)
+  const cursorKey = `smakelo.track.cursor.${courierId}`
   let lastSentAt = 0
+  let draining = false
+  let stopped = false
   let watchId: number | null = null
   let drainTimer: ReturnType<typeof setInterval> | null = null
 
   async function report(position: any): Promise<void> {
     const now = Date.now()
 
-    if (now - lastSentAt < minIntervalMs)
+    if (stopped || now - lastSentAt < minIntervalMs)
       return
 
     lastSentAt = now
@@ -60,49 +64,18 @@ export function startTracking(courierId: number, minIntervalMs = 5000): Tracking
       longitude: position.coords?.longitude ?? position.longitude,
       accuracy: position.coords?.accuracy ?? position.accuracy,
       speed: position.coords?.speed ?? position.speed ?? 0,
-      heading: position.coords?.heading ?? position.heading ?? 0,
-    })
+      heading: position.coords?.heading ?? position.heading,
+      recordedAt: position.timestamp ?? position.recordedAt,
+    }).catch(() => undefined)
   }
 
   if (native?.watchPosition) {
     watchId = native.watchPosition(report, () => undefined, { enableHighAccuracy: true })
 
-    /*
-     * Background recording, drained on a timer.
-     *
-     * The cursor is the timestamp of the last position handed over, kept in
-     * storage rather than memory: the point of background recording is that
-     * the app may have been killed in between, and a cursor that dies with the
-     * process would replay the whole track or skip it.
-     */
-    native.startRecording?.().catch(() => undefined)
-
-    drainTimer = setInterval(async () => {
-      const since = Number(localStorage.getItem('smakelo.track.cursor') || 0)
-      const recorded = await native.readRecording?.(since).catch(() => [])
-
-      if (!recorded || recorded.length === 0)
-        return
-
-      const positions = recorded.map((entry: any) => ({
-        latitude: entry.latitude ?? entry.coords?.latitude,
-        longitude: entry.longitude ?? entry.coords?.longitude,
-        accuracy: entry.accuracy ?? entry.coords?.accuracy,
-        speed: entry.speed ?? 0,
-        recordedAt: entry.timestamp ?? entry.recordedAt ?? Date.now(),
-      }))
-
-      const response = await send(`/api/courier/${courierId}/pings`, { positions })
-
-      // The cursor only moves once the server has them. A cursor advanced on
-      // send would lose the batch that failed on a flaky connection, which is
-      // the connection this exists for.
-      if (response.ok) {
-        const newest = Math.max(...positions.map(entry => Number(entry.recordedAt) || 0))
-
-        localStorage.setItem('smakelo.track.cursor', String(newest))
-      }
-    }, 30_000)
+    if (supportsRecording) {
+      native.startRecording?.().catch(() => undefined)
+      drainTimer = setInterval(drainRecording, 30_000)
+    }
   }
   else if (typeof navigator !== 'undefined' && navigator.geolocation) {
     watchId = navigator.geolocation.watchPosition(report, () => undefined, {
@@ -111,20 +84,60 @@ export function startTracking(courierId: number, minIntervalMs = 5000): Tracking
     })
   }
 
+  async function drainRecording(): Promise<void> {
+    if (draining || stopped)
+      return
+    draining = true
+    try {
+      const since = Number(localStorage.getItem(cursorKey) || 0)
+      const recorded = await native?.readRecording?.(since)
+      const positions = (recorded ?? []).map(entry => ({
+        latitude: entry.latitude ?? entry.coords?.latitude,
+        longitude: entry.longitude ?? entry.coords?.longitude,
+        accuracy: entry.accuracy ?? entry.coords?.accuracy,
+        speed: entry.speed ?? entry.coords?.speed,
+        heading: entry.heading ?? entry.coords?.heading,
+        recordedAt: Number(entry.timestamp ?? entry.recordedAt),
+      })).filter(entry => Number.isSafeInteger(entry.recordedAt) && entry.recordedAt > since)
+        .sort((first, second) => first.recordedAt - second.recordedAt)
+
+      for (let offset = 0; offset < positions.length && !stopped; offset += 500) {
+        const chunk = positions.slice(offset, offset + 500)
+        const response = await send(`/api/courier/${courierId}/pings`, { positions: chunk })
+        if (!response.ok)
+          break
+
+        const { data } = await response.json()
+        if (data?.accepted + data?.rejected !== chunk.length)
+          break
+
+        localStorage.setItem(cursorKey, String(chunk.at(-1)!.recordedAt))
+      }
+    }
+    catch {
+      // The last acknowledged position is still the cursor for the next upload.
+    }
+    finally {
+      draining = false
+    }
+  }
+
   return {
-    native: Boolean(native?.watchPosition),
+    native: supportsRecording,
     stop() {
+      stopped = true
       if (watchId !== null) {
         if (native?.clearWatch)
           native.clearWatch(watchId)
         else if (typeof navigator !== 'undefined')
-          navigator.geolocation.clearWatch(watchId)
+          navigator.geolocation?.clearWatch(watchId)
       }
 
       if (drainTimer)
         clearInterval(drainTimer)
 
-      native?.stopRecording?.().catch(() => undefined)
+      if (supportsRecording)
+        native?.stopRecording?.().catch(() => undefined)
     },
   }
 }
