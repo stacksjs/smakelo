@@ -81,6 +81,10 @@ const canonicalPath = '/track'
           </div>
 
           <p :if="cancelled()" role="status" class="mt-8 text-[15px] font-medium" style="color: var(--accent)">{{ t('status.cancelled') }}</p>
+          <p :if="order().cancellationPayment === 'none'" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_no_payment') }}</p>
+          <p :if="order().cancellationPayment === 'pending'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_pending') }}</p>
+          <p :if="order().cancellationPayment === 'refunded'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_refunded') }}</p>
+          <p :if="order().cancellationPayment === 'review'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_review') }}</p>
           <ol :if="!cancelled()" aria-live="polite" class="mt-8 space-y-3">
             <li :for="step in steps()" :aria-current="step.current ? 'step' : undefined" class="flex gap-3 items-center text-[15px]">
               <span
@@ -171,7 +175,7 @@ const canonicalPath = '/track'
 
       const isPickup = derived(() => order()?.orderType === 'PICKUP')
       const isDineIn = derived(() => order()?.orderType === 'DINE_IN')
-      const cancelled = derived(() => order()?.status === 'CANCELLED')
+      const cancelled = derived(() => ['CANCELLED', 'REFUNDED'].includes(order()?.status))
 
       const steps = derived(() => {
         const current = order()
@@ -260,8 +264,10 @@ const canonicalPath = '/track'
         })
 
         // Stop asking once there is nothing left to change.
-        if (data.status !== 'DELIVERED' && data.status !== 'CANCELLED')
+        if ((!cancelled() && data.status !== 'DELIVERED') || data.cancellationPayment === 'pending')
           setTimeout(tick, 5000)
+        else if (data.cancellationPayment === 'review')
+          setTimeout(tick, 60000)
       }
 
       function setupMap(current, el) {

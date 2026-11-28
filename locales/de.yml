@@ -243,6 +243,10 @@ status:
   shipped: Übergeben
 
 tracking:
+  cancelled_no_payment: "Es wurde keine Kartenzahlung abgebucht."
+  cancelled_payment_pending: "Wir prüfen deine Zahlung."
+  cancelled_payment_refunded: "Deine Kartenzahlung wurde erstattet."
+  cancelled_payment_review: "Deine Zahlung wird überprüft."
   delivery_retry_exhausted: "Wir haben noch keinen Kurier für den nächsten Zustellversuch gefunden."
   delivery_retrying: "Wir organisieren einen neuen Zustellversuch."
   pickup_failed: Der Kurier konnte deine Bestellung nicht abholen.
@@ -487,6 +491,13 @@ admin:
   listings_lede: Einen Eintrag auszublenden nimmt ihn von der Entdecken-Seite, aus der Suche, von der Karte und von seiner eigenen Seite, und man kann dort nicht mehr bestellen. Die Zeile bleibt, damit er zurückkommen kann, falls sich herausstellt, dass die Anfrage von jemandem kam, der den Betrieb gar nicht führt.
 
 marketplace:
+  cancel_delivery: "Bestellung stornieren"
+  cancel_delivery_confirm: "Nutze dies, wenn die Bestellung nicht zugestellt werden kann. Eine Kartenzahlung wird auf eine Rückerstattung geprüft."
+  retry_refund: "Zahlung erneut prüfen"
+  retry_refund_confirm: "Prüfe die Zahlung erneut und schließe eine offene Rückerstattung ab."
+  cancelled_payment_pending: "Bestellung storniert. Zahlung wird geprüft."
+  cancelled_payment_review: "Bestellung storniert. Die Zahlung muss geprüft werden."
+  delivery_cancel_unavailable: "Über diese Meldung kann die Bestellung nicht storniert werden."
   reopen_dispatch: "Kuriersuche neu starten"
   reopen_pickup_confirm: "Bestätige, dass die Bestellung noch in der Küche bereitsteht. Kuriere können ein neues Angebot erhalten."
   reopen_replacement_confirm: "Bestätige, dass der frische Ersatz noch in der Küche bereitsteht. Kuriere können ein neues Angebot erhalten."
@@ -547,6 +558,7 @@ shares:
   pause_until: Pausieren bis
 
 earnings:
+  order_cancellation: "Bestellstornierung"
   pending_courier: Ausstehender Kurierverdienst
   pending_delivery: Zustellung steht noch aus
   unearned_delivery: Zustellung nicht abgeschlossen

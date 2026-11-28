@@ -243,6 +243,10 @@ status:
   shipped: Overgedragen
 
 tracking:
+  cancelled_no_payment: "Er is geen kaartbetaling afgeschreven."
+  cancelled_payment_pending: "We controleren je betaling."
+  cancelled_payment_refunded: "Je kaartbetaling is terugbetaald."
+  cancelled_payment_review: "We bekijken je betaling."
   delivery_retry_exhausted: "We hebben nog geen bezorger gevonden voor de volgende poging."
   delivery_retrying: "We regelen een nieuwe bezorgpoging."
   pickup_failed: De bezorger kon je bestelling niet ophalen.
@@ -487,6 +491,13 @@ admin:
   listings_lede: Een vermelding verbergen haalt hem van de ontdekpagina, uit het zoeken, van de kaart en van zijn eigen pagina, en er kan niet meer besteld worden. De regel blijft staan, zodat hij terug kan komen als blijkt dat het verzoek van iemand kwam die de zaak helemaal niet runt.
 
 marketplace:
+  cancel_delivery: "Bestelling annuleren"
+  cancel_delivery_confirm: "Gebruik dit als de bestelling niet kan worden bezorgd. Een kaartbetaling wordt gecontroleerd op terugbetaling."
+  retry_refund: "Betaling opnieuw controleren"
+  retry_refund_confirm: "Controleer de betaling opnieuw en rond een openstaande terugbetaling af."
+  cancelled_payment_pending: "Bestelling geannuleerd. Betaling wordt gecontroleerd."
+  cancelled_payment_review: "Bestelling geannuleerd. De betaling moet worden gecontroleerd."
+  delivery_cancel_unavailable: "Via deze melding kan de bestelling niet worden geannuleerd."
   reopen_dispatch: "Bezorgers opnieuw zoeken"
   reopen_pickup_confirm: "Bevestig dat de bestelling nog klaarstaat in de keuken. Bezorgers kunnen een nieuw aanbod krijgen."
   reopen_replacement_confirm: "Bevestig dat de verse vervanging nog klaarstaat in de keuken. Bezorgers kunnen een nieuw aanbod krijgen."
@@ -547,6 +558,7 @@ shares:
   pause_until: Pauzeren tot
 
 earnings:
+  order_cancellation: "Annulering bestelling"
   pending_courier: Koeriersinkomsten in afwachting
   pending_delivery: Wacht op bezorging
   unearned_delivery: Bezorging niet voltooid

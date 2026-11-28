@@ -12,6 +12,7 @@ import { recordBatch, recordPing } from '../app/Actions/Courier/pings'
 import { dispatchReadyDeliveries, respondToDeliveryOffer } from '../app/Actions/Delivery/dispatch'
 import { openDeliveryIssues } from '../app/Actions/Delivery/issues'
 import { retryDelivery } from '../app/Actions/Delivery/retry'
+import { cancelFailedDelivery, retryCancellationPayment } from '../app/Actions/Delivery/cancel'
 import { accountState } from '../app/Actions/Account/session'
 import { linkVisitorToUser } from '../app/Actions/Visitor/identity'
 import { courierCoverage, setCourierMarket } from '../app/Actions/Admin/courier-coverage'
@@ -1050,6 +1051,36 @@ route.post('/admin/delivery-issues/{stop}/retry', async (request: any) => {
   }
 
   return response.json({ data: { retryId: result.retryId } })
+})
+
+route.post('/admin/delivery-issues/{stop}/cancel', async (request: any) => {
+  const viewer = await viewerOf(request)
+  if (!viewer || !can(viewer, 'deliveries.cancel'))
+    return refuse(viewer)
+
+  const stopId = Number(request?.getParam?.('stop'))
+  if (!Number.isSafeInteger(stopId) || stopId < 1)
+    return response.json({ message: t('marketplace.delivery_cancel_unavailable') }, 404)
+
+  const cancellation = await cancelFailedDelivery(stopId, viewer.id)
+  if (!cancellation)
+    return response.json({ message: t('marketplace.delivery_cancel_unavailable') }, 409)
+
+  return response.json({ data: { id: cancellation.id, paymentState: cancellation.payment_state } })
+})
+
+route.post('/admin/delivery-issues/{stop}/retry-refund', async (request: any) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'deliveries.cancel'))
+    return refuse(viewer)
+
+  const stopId = Number(request?.getParam?.('stop'))
+  if (!Number.isSafeInteger(stopId) || stopId < 1)
+    return response.json({ message: t('marketplace.delivery_cancel_unavailable') }, 404)
+  if (!await retryCancellationPayment(stopId))
+    return response.json({ message: t('marketplace.delivery_cancel_unavailable') }, 409)
+
+  return response.json({ data: { ok: true } })
 })
 
 route.get('/admin/courier-coverage', async (request: any) => {

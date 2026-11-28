@@ -17834,10 +17834,124 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "delivery_cancellations",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "payment_state",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "enumValues": [
+              "none",
+              "pending",
+              "refunded",
+              "review"
+            ]
+          },
+          {
+            "name": "order_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "orders",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "delivery_stop_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "delivery_stops",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "user_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "users",
+              "column": "id",
+              "onDelete": "set null"
+            }
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "uuid",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": true,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "delivery_cancellations_order_unique",
+            "columns": [
+              "order_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "delivery_cancellations_stop_unique",
+            "columns": [
+              "delivery_stop_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "delivery_cancellations_uuid_unique",
+            "columns": [
+              "uuid"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "b6952ea1edb46d8974405047d8d0a271b217062120a7fdbb0dc598e753b881fb",
+  "hash": "828d566668d88e784c020c3e1c6f16c215305378020e7874925b4379a3d2c2f6",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-28T20:45:47.927Z"
+  "updatedAt": "2026-11-28T21:11:27.844Z"
 }

@@ -1,4 +1,5 @@
 import { db } from '@stacksjs/database/runtime'
+import type { CancellationPaymentState } from './cancel'
 
 // A new attempt supersedes the failure without removing its stop history.
 export const currentFailedStop = `
@@ -73,6 +74,8 @@ export type DeliveryIssue = {
   retrying: boolean
   canRetry: boolean
   canReopen: boolean
+  canCancel: boolean
+  paymentState: CancellationPaymentState | null
   retryId: number | null
 }
 
@@ -80,7 +83,9 @@ export async function openDeliveryIssues(): Promise<DeliveryIssue[]> {
   const rows = await db.unsafe(`
     SELECT failed.id AS stopId, orders.id AS orderId, businesses.name AS businessName,
       markets.name AS marketName, delivery.courier AS courierName, failed.type,
-      failed.notes AS reason, delivery.completed_at AS reportedAt, retry.id IS NOT NULL AS retrying,
+      failed.notes AS reason, delivery.completed_at AS reportedAt, (retry.id IS NOT NULL AND cancellation.id IS NULL) AS retrying,
+      cancellation.payment_state AS paymentState,
+      (cancellation.id IS NULL AND businesses.self_delivery = 0 AND ${orderHasNoOpenStops}) AS canCancel,
       (retry.id IS NULL AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0 AND ${orderHasNoOpenStops}) AS canRetry,
       (retry.id IS NOT NULL AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0
         AND ${orderHasNoOpenStops} AND ${retryRoundExhausted}) AS canReopen,
@@ -91,14 +96,17 @@ export async function openDeliveryIssues(): Promise<DeliveryIssue[]> {
     LEFT JOIN markets ON markets.id = businesses.market_id
     JOIN delivery_routes AS delivery ON delivery.id = failed.delivery_route_id
     LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
+    LEFT JOIN delivery_cancellations AS cancellation ON cancellation.delivery_stop_id = failed.id
     WHERE ${currentFailedStop}
-      AND orders.order_type = 'DELIVERY' AND orders.status IN ('SHIPPED', 'OUT_FOR_DELIVERY')
+      AND orders.order_type = 'DELIVERY'
+      AND (orders.status IN ('SHIPPED', 'OUT_FOR_DELIVERY') OR cancellation.payment_state IN ('pending', 'review'))
     ORDER BY delivery.completed_at DESC, failed.id DESC
-  `).execute() as Array<Omit<DeliveryIssue, 'retrying' | 'canRetry' | 'canReopen'> & { retrying: number, canRetry: number, canReopen: number }>
+  `).execute() as Array<Omit<DeliveryIssue, 'retrying' | 'canRetry' | 'canReopen' | 'canCancel'> & { retrying: number, canRetry: number, canReopen: number, canCancel: number }>
   return rows.map(row => ({
     ...row,
     retrying: Boolean(row.retrying),
     canRetry: Boolean(row.canRetry),
     canReopen: Boolean(row.canReopen),
+    canCancel: Boolean(row.canCancel),
   }))
 }

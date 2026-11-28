@@ -244,6 +244,10 @@ status:
   shipped: Handed over
 
 tracking:
+  cancelled_no_payment: "No card payment was taken."
+  cancelled_payment_pending: "We’re checking your payment."
+  cancelled_payment_refunded: "Your card payment was refunded."
+  cancelled_payment_review: "We’re reviewing your payment."
   delivery_retry_exhausted: "We haven’t found a courier for the next attempt."
   delivery_retrying: "We’re arranging another delivery attempt."
   pickup_failed: The courier couldn’t pick up your order.
@@ -488,6 +492,13 @@ admin:
   listings_lede: Hiding a listing takes it off the discover page, the search, the map and its own page, and stops it being ordered from. The row stays, so it can come back if the request turns out to have come from somebody who did not run the place after all.
 
 marketplace:
+  cancel_delivery: "Cancel order"
+  cancel_delivery_confirm: "Use this when the order cannot be delivered. Any card charge will be checked for a refund."
+  retry_refund: "Check payment again"
+  retry_refund_confirm: "Check the provider again and complete any remaining refund."
+  cancelled_payment_pending: "Order cancelled. Checking payment."
+  cancelled_payment_review: "Order cancelled. Payment needs review."
+  delivery_cancel_unavailable: "This order cannot be cancelled from this report."
   reopen_dispatch: "Reopen dispatch"
   reopen_pickup_confirm: "Confirm the order is still ready at the kitchen. Couriers can receive a new offer."
   reopen_replacement_confirm: "Confirm the fresh replacement is still ready at the kitchen. Couriers can receive a new offer."
@@ -548,6 +559,7 @@ shares:
   pause_until: Pause until
 
 earnings:
+  order_cancellation: "Order cancellation"
   pending_courier: Pending courier earnings
   pending_delivery: Pending drop-off
   unearned_delivery: Delivery incomplete

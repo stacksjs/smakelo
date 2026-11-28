@@ -386,6 +386,8 @@ describe('what is closed to a stranger', () => {
     ['GET', '/admin/courier-coverage'],
     ['GET', '/admin/delivery-issues'],
     ['POST', '/admin/delivery-issues/1/retry'],
+    ['POST', '/admin/delivery-issues/1/cancel'],
+    ['POST', '/admin/delivery-issues/1/retry-refund'],
     ['POST', '/admin/courier-coverage/1/1'],
     ['POST', '/admin/listings/a-shop/hide'],
   ]
@@ -537,7 +539,7 @@ describe('what a signed-in stranger still may not do', () => {
     const pickup = `/courier/stops/${accepted.data.current.stopId}`
     const dropoff = `/courier/stops/${accepted.data.remaining[0].stopId}`
     const trackingPath = `/orders/track/${trackingToken}`
-    return { headers, trackingPath, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff }
+    return { headers, trackingPath, businessId, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff }
   }
 
   test('acceptance and pickup hold courier earnings until one completed drop-off', async () => {
@@ -693,6 +695,50 @@ describe('what a signed-in stranger still may not do', () => {
     expect(connection.query('SELECT COUNT(*) AS credits FROM ledger_entries WHERE order_id = ?').get(orderId)).toEqual({ credits: 2 })
     assertDatabaseHas('delivery_stops', { id: pickupId, status: 'failed', notes: 'Kitchen closed' })
     assertDatabaseHas('delivery_stops', { id: failedDropoff, status: 'failed', notes: 'Unable to reach customer' })
+  })
+
+  test('operations can cancel a failed delivery once, withdraw its offer and reverse its allocations', async () => {
+    const { headers, businessId, courierPath, orderId, pickup, statementPath, trackingPath } = await deliveryWithCourier()
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const stopId = Number(pickup.split('/').at(-1))
+    const path = `/admin/delivery-issues/${stopId}`
+    expect((await post(path + '/cancel', {}, admin)).status).toBe(409)
+    expect((await post(pickup + '/fail', { reason: 'Kitchen closed' }, headers)).status).toBe(200)
+    expect((await post(path + '/cancel', {}, headers)).status).toBe(403)
+    expect((await get('/admin/delivery-issues', admin)).body.data).toMatchObject([{ stopId, canCancel: true }])
+    const replay = await post(path + '/retry', { confirmation: 'pickup_ready' }, admin)
+    expect(replay.status).toBe(200)
+    const { body: console } = await get(courierPath, headers)
+    const offerId = Number(console.data.offer.id)
+
+    database.seed('ledger_entries', [
+      { party_type: 'business', party_id: businessId, kind: 'order_revenue', amount_cents: 1380 },
+      { party_type: 'business', party_id: businessId, kind: 'tax_withheld', amount_cents: -220 },
+      { party_type: 'platform', party_id: 0, kind: 'service_fee', amount_cents: 150 },
+      { party_type: 'tax', party_id: 0, kind: 'tax_collected', amount_cents: 220 },
+    ].map(entry => ({ ...entry, uuid: crypto.randomUUID(), order_id: orderId, currency: 'eur' })))
+
+    const [first, second] = await Promise.all([post(path + '/cancel', {}, admin), post(path + '/cancel', {}, admin)])
+    expect(first.status).toBe(200)
+    expect(second).toEqual(first)
+    expect(first.body.data).toMatchObject({ paymentState: 'none' })
+    expect((await post(path + '/retry-refund', {}, admin)).status).toBe(409)
+    assertDatabaseHas('delivery_cancellations', { id: first.body.data.id, order_id: orderId, delivery_stop_id: stopId })
+    assertDatabaseHas('delivery_offers', { id: offerId, status: 'withdrawn' })
+    assertDatabaseHas('delivery_stops', { id: stopId, status: 'failed', notes: 'Kitchen closed' })
+    expect((await post(`/delivery-offers/${offerId}/respond`, { accept: true }, headers)).status).toBe(409)
+    expect((await get('/admin/delivery-issues', admin)).body.data).toEqual([])
+    expect((await get(trackingPath)).body.data).toMatchObject({ status: 'CANCELLED', courier: null, cancellationPayment: 'none' })
+    expect((await get(statementPath, headers)).body.data).toMatchObject({
+      outstandingCents: 0,
+      pendingCents: 0,
+      lines: [{ settlement: 'unearned' }, { settlement: 'unearned' }],
+    })
+    const { statementFor } = await import('../../app/Actions/Money/statements')
+    expect(await statementFor('business', businessId, 'eur')).toMatchObject({ outstandingCents: 0, pendingCents: 0 })
+    expect(database.connection().query(
+      "SELECT amount_cents FROM ledger_entries WHERE order_id = ? AND kind = 'refund' ORDER BY amount_cents",
+    ).all(orderId)).toEqual([-1380, -220, -150, 220].map(amount_cents => ({ amount_cents })))
   })
 
   test('operations can reopen only an exhausted offer round and preserve its history', async () => {

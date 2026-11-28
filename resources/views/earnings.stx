@@ -36,6 +36,7 @@ const clientStrings = JSON.stringify({
   'earnings.sales_tax': t('earnings.sales_tax'),
   'earnings.tax_inside': t('earnings.tax_inside'),
   'earnings.service_fee': t('earnings.service_fee'),
+  'earnings.order_cancellation': t('earnings.order_cancellation'),
   'earnings.paid_out': t('earnings.paid_out'),
   'earnings.owed_to': t('earnings.owed_to'),
   'earnings.kept_by_platform': t('earnings.kept_by_platform'),
@@ -310,6 +311,7 @@ const canonicalPath = '/earnings'
         tax_collected: say('earnings.sales_tax', 'Sales tax'),
         tax_withheld: say('earnings.tax_inside', 'Tax inside the menu price'),
         service_fee: say('earnings.service_fee', 'Service fee'),
+        refund: say('earnings.order_cancellation', 'Order cancellation'),
         payout: say('earnings.paid_out', 'Paid out'),
       }
 

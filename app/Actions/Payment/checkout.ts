@@ -1,6 +1,7 @@
 import type { Stripe } from '@stacksjs/payments'
 import { config } from '@stacksjs/config'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { reconcileLateCancellationPayment } from '../Delivery/cancel'
 import { customerIdsForBuyer } from '../Visitor/identity'
 
 /**
@@ -253,6 +254,7 @@ async function savePayment(order: CheckoutOrder, intent: CheckoutIntent): Promis
     notes: 'Stripe test mode. No money moved.',
   } as never).execute()
 
+  await reconcileLateCancellationPayment(order.id)
   return status
 }
 

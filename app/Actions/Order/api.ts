@@ -148,7 +148,10 @@ export async function trackOrder(token: string) {
   }>
 
   const latestStops = stops.filter(stop => stop.delivery_route_id === stops[0]?.delivery_route_id)
-  const isActive = order.status !== 'DELIVERED' && order.status !== 'CANCELLED'
+  const closed = order.status === 'CANCELLED' || order.status === 'REFUNDED'
+  const cancellation = closed && await db.selectFrom('delivery_cancellations')
+    .where('order_id', '=', Number(order.id)).select('payment_state').executeTakeFirst()
+  const isActive = order.status !== 'DELIVERED' && !closed
   const failedStop = isActive ? latestStops.findLast(stop => stop.status === 'failed') : undefined
   const openStop = isActive && !failedStop
     ? latestStops.find(stop => ['planned', 'active'].includes(String(stop.route_status)) && ['pending', 'en_route', 'arrived'].includes(stop.status))
@@ -157,6 +160,7 @@ export async function trackOrder(token: string) {
 
   return {
     status: String(order.status),
+    cancellationPayment: (cancellation && cancellation.payment_state) || null,
     reviewPath: order.status === 'DELIVERED' && Number(business?.is_partner) === 1
       ? `/places/${encodeURIComponent(String(business?.slug))}#reviews`
       : null,

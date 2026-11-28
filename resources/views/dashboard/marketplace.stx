@@ -12,6 +12,10 @@ export const operationLabels = {
   failed: t('common.error'),
   pickupFailed: t('marketplace.pickup_failed'),
   retryPickup: t('marketplace.retry_pickup'),
+  cancelDelivery: t('marketplace.cancel_delivery'),
+  cancelDeliveryConfirm: t('marketplace.cancel_delivery_confirm'),
+  retryRefund: t('marketplace.retry_refund'),
+  retryRefundConfirm: t('marketplace.retry_refund_confirm'),
   reopenDispatch: t('marketplace.reopen_dispatch'),
   reopenPickupConfirm: t('marketplace.reopen_pickup_confirm'),
   reopenReplacementConfirm: t('marketplace.reopen_replacement_confirm'),
@@ -165,7 +169,13 @@ defineClientPayload({ operationLabels })
         <p :if="issue.reason" class="mt-2 break-words text-gray-900 text-sm dark:text-gray-200">{{ issue.reason }}</p>
         <p :if="issue.retrying && !issue.canReopen" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.delivery_retry_queued') }}</p>
         <p :if="issue.canReopen" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.delivery_retry_exhausted') }}</p>
-        <Button :if="issue.canRetry || issue.canReopen" variant="secondary" class="mt-3" @click="askRetry(issue)">{{ retryLabel(issue) }}</Button>
+        <p :if="issue.paymentState === 'pending'" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.cancelled_payment_pending') }}</p>
+        <p :if="issue.paymentState === 'review'" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.cancelled_payment_review') }}</p>
+        <div :if="issue.canRetry || issue.canReopen || issue.canCancel || issue.paymentState === 'review'" class="flex flex-wrap gap-2 mt-3">
+          <Button :if="issue.canRetry || issue.canReopen" variant="secondary" @click="askRetry(issue)">{{ retryLabel(issue) }}</Button>
+          <Button :if="issue.canCancel" variant="secondary" @click="askCancellation(issue)">{{ t('marketplace.cancel_delivery') }}</Button>
+          <Button :if="issue.paymentState === 'review'" variant="secondary" @click="askCancellation(issue, true)">{{ t('marketplace.retry_refund') }}</Button>
+        </div>
       </article>
     </div>
   </section>
@@ -433,6 +443,19 @@ function askRetry(issue) {
     title: label + '?',
     label,
     description,
+  })
+}
+
+function askCancellation(issue, paymentOnly = false) {
+  const label = paymentOnly ? labels.retryRefund : labels.cancelDelivery
+  const action = paymentOnly ? 'retry-refund' : 'cancel'
+  mutationError.set('')
+  task.set({
+    path: `/api/admin/delivery-issues/${issue.stopId}/${action}`,
+    title: label + '?',
+    label,
+    description: paymentOnly ? labels.retryRefundConfirm : labels.cancelDeliveryConfirm,
+    danger: !paymentOnly,
   })
 }
 
