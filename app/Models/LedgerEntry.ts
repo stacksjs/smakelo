@@ -35,8 +35,8 @@ export default defineModel({
     useSeeder: { count: 0 },
 
     useApi: {
-      // Money. Staff only, both ways.
-      middleware: ['auth'],
+      routes: ['index', 'show'],
+      middleware: ['auth', 'role:admin'],
       uri: 'ledger-entries',
     },
 
@@ -44,6 +44,10 @@ export default defineModel({
   },
 
   belongsTo: ['Order'],
+
+  indexes: [
+    { name: 'ledger_entries_party_currency_index', columns: ['party_type', 'party_id', 'currency'] },
+  ],
 
   attributes: {
     /** Who this row is about. */
@@ -123,5 +127,7 @@ export default defineModel({
 
   dashboard: {
     highlight: true,
+    roles: ['admin'],
+    writes: [],
   },
 } as const)

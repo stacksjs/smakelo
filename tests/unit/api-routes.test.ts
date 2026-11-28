@@ -472,8 +472,39 @@ describe('what a signed-in stranger still may not do', () => {
 
     expect((await get('/admin/guards', { authorization: `Bearer ${token}` })).status).toBe(403)
     expect((await get('/admin/listings', { authorization: `Bearer ${token}` })).status).toBe(403)
+    expect((await get('/money/balances', { authorization: `Bearer ${token}` })).status).toBe(403)
+    expect((await post('/money/courier/1/payout', { amountCents: 200, currency: 'eur' }, { authorization: `Bearer ${token}` })).status).toBe(403)
     expect((await get('/admin/courier-coverage', { authorization: `Bearer ${token}` })).status).toBe(403)
     expect((await post('/admin/courier-coverage/1/1', { enabled: true }, { authorization: `Bearer ${token}` })).status).toBe(403)
+  })
+
+  test('only operations can record a currency-selected payout and retry it safely', async () => {
+    const [courierId] = database.seed('couriers', [factory.courier()])
+    database.seed('ledger_entries', ['eur', 'usd'].map(currency => ({
+      uuid: crypto.randomUUID(),
+      party_type: 'courier',
+      party_id: courierId,
+      kind: 'delivery_fee',
+      currency,
+      amount_cents: currency === 'eur' ? 550 : 400,
+    })))
+    const token = await signIn(['admin'])
+    const headers = { authorization: `Bearer ${token}` }
+    const statementPath = `/money/courier/${courierId}`
+    const payoutPath = `${statementPath}/payout`
+    const requestId = crypto.randomUUID()
+
+    expect((await get(statementPath + '?currency=EUR', headers)).body.data).toMatchObject({ currency: 'eur', currencies: ['eur', 'usd'], outstandingCents: 550 })
+    expect((await get(statementPath + '?currency=gbp', headers)).status).toBe(404)
+    expect((await post(payoutPath, { amountCents: 500 }, headers)).status).toBe(422)
+    expect((await post(payoutPath, { amountCents: 500, currency: 'usd' }, headers)).status).toBe(422)
+    expect((await post(payoutPath, { amountCents: '550', currency: 'eur' }, headers)).status).toBe(422)
+    expect((await post(payoutPath, { amountCents: 550, currency: 'eur', requestId }, headers)).body.data)
+      .toEqual({ currency: 'eur', paidCents: 550 })
+    expect((await post(payoutPath, { amountCents: 550, currency: 'eur', requestId }, headers)).status).toBe(200)
+    expect((await post(payoutPath, { amountCents: 550, currency: 'usd', requestId }, headers)).status).toBe(409)
+    expect((await get(statementPath + '?currency=eur', headers)).body.data.outstandingCents).toBe(0)
+    expect((await get(statementPath + '?currency=usd', headers)).body.data.outstandingCents).toBe(400)
   })
 
   test('operations can grant and remove market coverage for a linked courier', async () => {

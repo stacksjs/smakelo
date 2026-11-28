@@ -24,6 +24,12 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
  * silently falls back to English. The shared strings are in partials/head.stx.
  */
 const clientStrings = JSON.stringify({
+  'earnings.number_locale': currentLocale(),
+  'earnings.record_payout': t('earnings.record_payout'),
+  'earnings.payout_confirm': t('earnings.payout_confirm', { amount: '{amount}', currency: '{currency}' }),
+  'earnings.payout_recorded': t('earnings.payout_recorded'),
+  'common.error': t('common.error'),
+  'common.cancel': t('common.cancel'),
   'earnings.food_and_drink': t('earnings.food_and_drink'),
   'earnings.delivery': t('earnings.delivery'),
   'earnings.tips': t('earnings.tips'),
@@ -80,35 +86,40 @@ const canonicalPath = '/earnings'
             {{ t('earnings.lede') }}
           </p>
 
-          <div class="grid grid-cols-1 gap-3 mt-8 sm:grid-cols-3">
-            <div :for="tile in tiles()" class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
-              <span class="flex justify-center items-center w-9 h-9 rounded-[0.75rem]" style="background: var(--accent-soft); color: var(--accent)">
-                <i class="w-4.5 h-4.5" :class="tile.icon"></i>
-              </span>
-              <p class="mt-4 text-[28px] font-semibold tracking-[-0.02em] tabular-nums">{{ money(tile.cents) }}</p>
-              <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
-            </div>
-          </div>
+          <p :if="!balanceGroups().length && !error()" class="mt-8 text-[15px]">{{ t('earnings.nothing_yet') }}</p>
 
-          <div class="mt-10 space-y-2">
-            <a
-              :for="row in balances()"
-              :href="'/earnings?party=' + row.partyType + ':' + row.partyId"
-              class="flex gap-4 justify-between items-center p-5 rounded-[1.25rem] transition-transform duration-500 hover:-translate-y-0.5"
-              style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)"
-            >
-              <span class="flex flex-1 gap-3 items-center min-w-0">
-                <span class="flex justify-center items-center w-9 h-9 rounded-[0.7rem] shrink-0" style="background: var(--accent-soft); color: var(--accent)">
-                  <i class="w-4 h-4" :class="partyIcon(row.partyType)"></i>
-                </span>
+          <section :for="group in balanceGroups()" :data-currency="group.currency" class="mt-10">
+            <h2 class="font-semibold text-[20px]">{{ group.currency.toUpperCase() }}</h2>
+            <dl class="grid gap-3 grid-cols-1 sm:grid-cols-3 mt-4">
+              <div class="p-5 rounded-[1.25rem]" style="background: var(--paper-raised)">
+                <dt class="text-[13px]" style="color: var(--ink-soft)">{{ t('earnings.owed_to') }}</dt>
+                <dd class="mt-1 font-semibold tabular-nums text-[24px]">{{ amount(group.owedCents, group.currency) }}</dd>
+              </div>
+              <div class="p-5 rounded-[1.25rem]" style="background: var(--paper-raised)">
+                <dt class="text-[13px]" style="color: var(--ink-soft)">{{ t('earnings.kept_by_platform') }}</dt>
+                <dd class="mt-1 font-semibold tabular-nums text-[24px]">{{ amount(group.platformCents, group.currency) }}</dd>
+              </div>
+              <div class="p-5 rounded-[1.25rem]" style="background: var(--paper-raised)">
+                <dt class="text-[13px]" style="color: var(--ink-soft)">{{ t('earnings.sales_tax_held') }}</dt>
+                <dd class="mt-1 font-semibold tabular-nums text-[24px]">{{ amount(group.taxCents, group.currency) }}</dd>
+              </div>
+            </dl>
+
+            <div class="mt-4 space-y-2">
+              <a
+                :for="row in group.rows"
+                :href="statementLink(row, row.currency)"
+                class="flex gap-4 items-center justify-between p-4 rounded-[1.25rem]"
+                style="background: var(--paper-raised)"
+              >
                 <span class="min-w-0">
-                  <span class="block text-[15px] font-medium truncate">{{ partyName(row) }}</span>
+                  <span class="block break-words font-medium text-[15px]">{{ partyName(row) }}</span>
                   <span class="block text-[12px]" style="color: var(--ink-soft)">{{ partyKind(row.partyType) }}</span>
                 </span>
-              </span>
-              <span class="text-[15px] tabular-nums shrink-0">{{ money(row.balanceCents) }}</span>
-            </a>
-          </div>
+                <span class="shrink-0 tabular-nums text-[15px]">{{ amount(row.balanceCents, group.currency) }}</span>
+              </a>
+            </div>
+          </section>
         </div>
 
         {{-- One party's statement. --}}
@@ -117,11 +128,21 @@ const canonicalPath = '/earnings'
           <a :if="canSeeAll()" href="/earnings" class="text-[13px] transition-opacity duration-500 hover:opacity-70" style="color: var(--ink-soft)">← {{ t('earnings.all_balances') }}</a>
 
           <h1 class="mt-4 text-[clamp(1.9rem,4vw,2.75rem)] font-semibold tracking-[-0.03em]">{{ partyName(statement().party) }}</h1>
-          <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ partyKind(statement().party.partyType) }}</p>
+          <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ partyKind(statement().party.partyType) }} · {{ statement().currency.toUpperCase() }}</p>
+
+          <nav :if="statement().currencies.length > 1" class="flex flex-wrap gap-2 mt-5" aria-label="{{ t('earnings.statement_currency') }}">
+            <a
+              :for="currency in statement().currencies"
+              :href="statementLink(statement().party, currency)"
+              :aria-current="currency === requestedCurrency() ? 'true' : undefined"
+              class="px-4 py-2 font-medium text-[14px] rounded-full"
+              :style="currency === requestedCurrency() ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'"
+            >{{ currency.toUpperCase() }}</a>
+          </nav>
 
           <div class="grid grid-cols-1 gap-3 mt-8 sm:grid-cols-3">
             <div :for="tile in statementTiles()" class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
-              <p class="text-[26px] font-semibold tracking-[-0.02em] tabular-nums">{{ money(tile.cents, statement().currency) }}</p>
+              <p class="text-[26px] font-semibold tracking-[-0.02em] tabular-nums">{{ amount(tile.cents, statement().currency) }}</p>
               <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
             </div>
           </div>
@@ -131,19 +152,19 @@ const canonicalPath = '/earnings'
             <ul class="mt-4 space-y-2 text-[15px]">
               <li :for="row in earned()" class="flex gap-4 justify-between">
                 <span>{{ label(row.kind) }}</span>
-                <span class="tabular-nums">{{ money(row.cents, statement().currency) }}</span>
+                <span class="tabular-nums">{{ amount(row.cents, statement().currency) }}</span>
               </li>
             </ul>
           </section>
 
-          <div :if="canPayOut()" class="p-6 mt-10 rounded-[1.5rem]" style="background: var(--accent-soft)">
+          <p :if="choosePayoutCurrency()" class="mt-8 text-[14px]" style="color: var(--ink-soft)">{{ t('earnings.payout_error_select_currency') }}</p>
+          <div :if="canPayOut()" class="mt-8 p-6 rounded-[1.5rem]" style="background: var(--accent-soft)">
             <p class="text-[14px] leading-relaxed" style="color: var(--ink)">
               {{ t('earnings.payout_note') }}
             </p>
-            <button @click="payOut()" class="px-5 py-2.5 mt-4 text-[14px] font-medium rounded-full transition-all duration-500 active:scale-[0.98]" style="background: var(--accent); color: #fff">
-              {{ t('earnings.pay_out') }} {{ money(statement().outstandingCents, statement().currency) }}
+            <button type="button" @click="askPayout()" class="mt-4 px-5 py-2.5 font-medium text-[14px] rounded-full" style="background: var(--ink); color: var(--paper)">
+              {{ t('earnings.record_payout') }} {{ amount(statement().outstandingCents, statement().currency) }}
             </button>
-            <p :if="error()" class="mt-3 text-[13px]" style="color: var(--ink)">{{ error() }}</p>
           </div>
 
           <section class="mt-10">
@@ -158,19 +179,32 @@ const canonicalPath = '/earnings'
                   <span :if="line.orderId" class="block text-[12px]" style="color: var(--ink-soft)">{{ orderRef(line.orderId) }}</span>
                 </span>
                 <span class="tabular-nums shrink-0" :style="line.amountCents < 0 ? 'color: var(--ink-soft)' : ''">
-                  {{ line.amountCents < 0 ? '−' : '' }}{{ money(line.amountCents, statement().currency) }}
+                  {{ amount(line.amountCents, statement().currency) }}
                 </span>
               </li>
             </ul>
           </section>
         </div>
 
-        <p :if="!loading() && party() && !denied() && !statement()" class="text-[15px]">{{ t('earnings.no_statement') }}</p>
+        <p :if="notice()" class="mt-4 text-[14px]" role="status">{{ notice() }}</p>
+        <p :if="error()" class="mt-4 text-[14px]" role="alert">{{ error() }}</p>
+        <ConfirmDialog
+          :isOpen="Boolean(payout())"
+          :title="say('earnings.record_payout', 'Record payout')"
+          :description="payoutDescription()"
+          :cancelLabel="say('common.cancel', 'Cancel')"
+          :confirmLabel="say('earnings.record_payout', 'Record payout')"
+          :busy="paying()"
+          :error="payoutError()"
+          @close="payout.set(null)"
+          @confirm="payOut"
+        />
       </div>
     </main>
 
     <script client>
-      import { apiGet, may, me, money, send } from '../functions/session'
+      import { balancesByCurrency, isLedgerPayee, isPayableStatement, ledgerAmount, ledgerPartyPath, payoutFor } from '../functions/ledger'
+      import { apiGet, may, me, send } from '../functions/session'
 
       /*
        * The words this script writes, in the language the server served.
@@ -186,6 +220,16 @@ const canonicalPath = '/earnings'
 
       const party = state('')
       const balances = state([])
+      const balanceGroups = derived(() => balancesByCurrency(balances()))
+      const requestedCurrency = state('')
+
+      function amount(cents, currency) {
+        return ledgerAmount(cents, currency, say('earnings.number_locale', 'en'))
+      }
+
+      function statementLink(current, currency) {
+        return '/earnings?party=' + encodeURIComponent(current.partyType + ':' + current.partyId) + '&currency=' + currency
+      }
 
       /* Who is signed in, and whether they read everybody's ledger or one. */
       const signedIn = state(false)
@@ -244,6 +288,10 @@ const canonicalPath = '/earnings'
 
       const loading = state(true)
       const error = state('')
+      const payout = state(null)
+      const payoutError = state('')
+      const paying = state(false)
+      const notice = state('')
 
       const LABELS = {
         order_revenue: say('earnings.food_and_drink', 'Food and drink'),
@@ -255,28 +303,9 @@ const canonicalPath = '/earnings'
         payout: say('earnings.paid_out', 'Paid out'),
       }
 
-      function partyIcon(type) {
-        return {
-          business: 'i-hugeicons-restaurant-01',
-          courier: 'i-hugeicons-bicycle-01',
-          platform: 'i-hugeicons-money-bag-02',
-          tax: 'i-hugeicons-checkmark-circle-02',
-        }[type] || 'i-hugeicons-user-circle'
-      }
-
       function label(kind) {
         return LABELS[kind] || String(kind).replace(/_/g, ' ')
       }
-
-      const sumOf = types => balances()
-        .filter(row => types.includes(row.partyType))
-        .reduce((total, row) => total + row.balanceCents, 0)
-
-      const tiles = derived(() => [
-        { label: say('earnings.owed_to', 'Owed to merchants and couriers'), cents: sumOf(['business', 'courier']), icon: 'i-hugeicons-delivery-truck-01' },
-        { label: say('earnings.kept_by_platform', 'Kept by the platform'), cents: sumOf(['platform']), icon: 'i-hugeicons-money-bag-02' },
-        { label: say('earnings.sales_tax_held', 'Sales tax held'), cents: sumOf(['tax']), icon: 'i-hugeicons-checkmark-circle-02' },
-      ])
 
       // Everything except payouts, which are money leaving rather than earned.
       const earned = derived(() => {
@@ -303,87 +332,106 @@ const canonicalPath = '/earnings'
         ]
       })
 
-      /*
-       * Whether to offer the payout button.
-       *
-       * Recording a payout is operations' verb, not the payee's - a merchant
-       * looking at money owed to them cannot also be the one who marks it
-       * paid. The server has always enforced that; until it was checked here
-       * too, a merchant was shown a button whose only outcome was a refusal.
-       */
-      const canPayOut = derived(() => {
-        if (!canRecordPayouts())
-          return false
-
+      const eligibleForPayout = derived(() => canRecordPayouts() && isPayableStatement(statement()))
+      const choosePayoutCurrency = derived(() => {
         const current = statement()
-
-        return Boolean(current)
-          && current.party.partyType !== 'platform'
-          && current.party.partyType !== 'tax'
-          && current.outstandingCents > 0
+        return canRecordPayouts() && current && isLedgerPayee(current.party) && current.currencies.length > 1
+          && requestedCurrency() !== current.currency
       })
+      const canPayOut = derived(() => eligibleForPayout() && !choosePayoutCurrency())
 
       async function load() {
-        const account = await me()
+        loading.set(true)
+        error.set('')
+        denied.set(false)
+        statement.set(null)
+        balances.set([])
 
-        signedIn.set(Boolean(account))
-        canSeeAll.set(may(account, 'earnings.read.all'))
-        canRecordPayouts.set(may(account, 'payouts.record'))
+        try {
+          const account = await me()
+          signedIn.set(Boolean(account))
+          canSeeAll.set(may(account, 'earnings.read.all'))
+          canRecordPayouts.set(may(account, 'payouts.record'))
 
-        /*
-         * With no party asked for, operations gets the list of every balance
-         * and everybody else goes straight to the one statement that is
-         * theirs. `me` already worked out which that is - it is the same
-         * decision the account page's links are built from.
-         */
-        const own = account
-          ? (account.surfaces.find(surface => surface.key === 'earnings') || {}).href || ''
-          : ''
+          const own = account?.surfaces.find(surface => surface.key === 'earnings')?.href ?? ''
+          const url = new URLSearchParams(location.search)
+          const asked = url.get('party')
+            || (!canSeeAll() && own.includes('?party=') ? own.split('?party=')[1] : '')
+          const currency = url.get('currency')?.toLowerCase() ?? ''
 
-        const asked = new URLSearchParams(location.search).get('party')
-          || (!canSeeAll() && own.includes('?party=') ? own.split('?party=')[1] : '')
+          party.set(asked)
+          requestedCurrency.set(currency)
 
-        party.set(asked)
+          if (!asked && !canSeeAll())
+            return
 
-        if (!asked) {
-          if (!canSeeAll()) {
-            // Nothing to show and nothing to fetch: signed out, or an account
-            // that is neither a business nor a courier. operator-empty says which.
-            loading.set(false)
+          const [partyType, partyId] = asked.split(':')
+          const path = asked ? ledgerPartyPath({ partyType, partyId }) : '/api/money/balances'
+          const response = await apiGet(currency && asked ? path + '?currency=' + encodeURIComponent(currency) : path)
+          denied.set(response.status === 401 || response.status === 403)
+          const result = await response.json()
+          if (!response.ok) {
+            if (!denied())
+              error.set(result.message || say('common.error', 'Something went wrong'))
             return
           }
 
-          const response = await apiGet('/api/money/balances')
-
-          balances.set(response.ok ? (await response.json()).data : [])
-          denied.set(response.status === 401 || response.status === 403)
-          loading.set(false)
-          return
+          if (asked)
+            statement.set(result.data)
+          else
+            balances.set(result.data)
         }
+        catch {
+          error.set(say('common.error', 'Something went wrong'))
+        }
+        finally {
+          loading.set(false)
+        }
+      }
 
-        const [partyType, partyId] = asked.split(':')
-        const response = await apiGet(`/api/money/${encodeURIComponent(partyType)}/${encodeURIComponent(partyId)}`)
+      function askPayout() {
+        if (!canPayOut())
+          return
 
-        denied.set(response.status === 401 || response.status === 403)
-        statement.set(response.ok ? (await response.json()).data : null)
-        loading.set(false)
+        payoutError.set('')
+        notice.set('')
+        payout.set(payoutFor(statement()))
+      }
+
+      function payoutDescription() {
+        const request = payout()
+        return request ? say('earnings.payout_confirm', 'Record {amount} in {currency} for this demo payout.')
+          .replace('{amount}', amount(request.amountCents, request.currency))
+          .replace('{currency}', request.currency.toUpperCase()) : ''
       }
 
       async function payOut() {
-        const current = statement()
-        const [partyType, partyId] = party().split(':')
-
-        const response = await send(`/api/money/${partyType}/${partyId}/payout`, {
-          amountCents: current.outstandingCents,
-        })
-
-        if (!response.ok) {
-          error.set((await response.json()).message)
+        const request = payout()
+        if (!request || paying())
           return
-        }
 
-        error.set('')
-        load()
+        payoutError.set('')
+        paying.set(true)
+
+        try {
+          const { path, ...body } = request
+          const response = await send(path, body)
+          const result = await response.json()
+          if (!response.ok) {
+            payoutError.set(result.message || say('common.error', 'Something went wrong'))
+            return
+          }
+
+          payout.set(null)
+          notice.set(say('earnings.payout_recorded', 'Demo payout recorded.'))
+          await load()
+        }
+        catch {
+          payoutError.set(say('common.error', 'Something went wrong'))
+        }
+        finally {
+          paying.set(false)
+        }
       }
 
       load()

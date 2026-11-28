@@ -1,7 +1,7 @@
 @extends('../../../storage/framework/defaults/views/dashboard/layouts/default.stx')
 
 <script server>
-import { t } from '../../../app/Actions/Locale/translate'
+import { currentLocale, t } from '../../../app/Actions/Locale/translate'
 
 export const operationLabels = {
   approved: t('claims.approve'),
@@ -12,6 +12,11 @@ export const operationLabels = {
   failed: t('common.error'),
   assignMarket: t('marketplace.coverage_assign'),
   removeMarket: t('marketplace.coverage_remove'),
+  numberLocale: currentLocale(),
+  recordPayout: t('earnings.record_payout'),
+  payoutConfirm: t('earnings.payout_confirm', { amount: '{amount}', currency: '{currency}' }),
+  taxParty: t('earnings.party_tax'),
+  unassignedCourier: t('earnings.party_unassigned'),
 }
 defineClientPayload({ operationLabels })
 </script>
@@ -26,6 +31,7 @@ defineClientPayload({ operationLabels })
     <button type="button" :aria-pressed="active() === 'claims'" @click="select('claims')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('claims.title') }}</button>
     <button type="button" :aria-pressed="active() === 'listings'" @click="select('listings')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('admin.listings') }}</button>
     <button type="button" :aria-pressed="active() === 'coverage'" @click="select('coverage')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('marketplace.coverage_title') }}</button>
+    <button type="button" :aria-pressed="active() === 'balances'" @click="select('balances')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('earnings.balances') }}</button>
     <button type="button" :aria-pressed="active() === 'guards'" @click="select('guards')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('marketplace.demo_checks') }}</button>
   </div>
 
@@ -133,6 +139,81 @@ defineClientPayload({ operationLabels })
     </div>
   </section>
 
+  <section :if="active() === 'balances' && !failure() && !loading()" class="mt-7" aria-labelledby="marketplace-balances">
+    <h2 id="marketplace-balances" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('earnings.balances') }}</h2>
+
+    <p :if="!balanceSelection() && !balanceGroups().length" class="mt-2 text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.nothing_yet') }}</p>
+
+    <div :if="!balanceSelection()">
+      <section :for="group in balanceGroups()" :data-currency="group.currency" class="mt-5">
+        <h3 class="font-semibold text-gray-900 dark:text-white">{{ group.currency.toUpperCase() }}</h3>
+        <dl class="grid gap-3 grid-cols-1 sm:grid-cols-3 mt-3">
+          <div>
+            <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.owed_to') }}</dt>
+            <dd class="mt-1 font-semibold tabular-nums">{{ amount(group.owedCents, group.currency) }}</dd>
+          </div>
+          <div>
+            <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.kept_by_platform') }}</dt>
+            <dd class="mt-1 font-semibold tabular-nums">{{ amount(group.platformCents, group.currency) }}</dd>
+          </div>
+          <div>
+            <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.sales_tax_held') }}</dt>
+            <dd class="mt-1 font-semibold tabular-nums">{{ amount(group.taxCents, group.currency) }}</dd>
+          </div>
+        </dl>
+        <ul class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+          <li :for="row in group.rows">
+            <button type="button" @click="openStatement(row, group.currency)" class="flex gap-4 items-center justify-between py-3 w-full text-left">
+              <span class="min-w-0 break-words font-medium">{{ ledgerName(row) }}</span>
+              <span class="shrink-0 tabular-nums">{{ amount(row.balanceCents, group.currency) }}</span>
+            </button>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <div :if="ledgerStatement()" class="mt-4" :data-currency="ledgerStatement().currency">
+      <button type="button" @click="closeStatement()" class="font-medium text-blue-700 text-sm dark:text-blue-300">{{ t('earnings.all_balances') }}</button>
+      <h3 class="mt-4 break-words font-semibold text-gray-900 text-lg dark:text-white">{{ ledgerName(ledgerStatement().party) }}</h3>
+      <p class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ ledgerStatement().currency.toUpperCase() }}</p>
+
+      <div :if="ledgerStatement().currencies.length > 1" class="flex flex-wrap gap-2 mt-3" role="group" aria-label="{{ t('earnings.statement_currency') }}">
+        <button
+          :for="currency in ledgerStatement().currencies"
+          type="button"
+          :aria-pressed="ledgerStatement().currency === currency"
+          @click="openStatement(ledgerStatement().party, currency)"
+          class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab"
+        >{{ currency.toUpperCase() }}</button>
+      </div>
+
+      <dl class="grid gap-3 grid-cols-1 sm:grid-cols-3 mt-5">
+        <div>
+          <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.earned') }}</dt>
+          <dd class="mt-1 font-semibold tabular-nums">{{ amount(ledgerStatement().outstandingCents + ledgerStatement().paidOutCents, ledgerStatement().currency) }}</dd>
+        </div>
+        <div>
+          <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.paid_out') }}</dt>
+          <dd class="mt-1 font-semibold tabular-nums">{{ amount(ledgerStatement().paidOutCents, ledgerStatement().currency) }}</dd>
+        </div>
+        <div>
+          <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.outstanding') }}</dt>
+          <dd class="mt-1 font-semibold tabular-nums">{{ amount(ledgerStatement().outstandingCents, ledgerStatement().currency) }}</dd>
+        </div>
+      </dl>
+
+      <Button :if="isPayableStatement(ledgerStatement())" variant="secondary" class="mt-5" @click="askPayout">{{ t('earnings.record_payout') }}</Button>
+      <h4 class="mt-6 font-semibold">{{ t('earnings.every_row') }}</h4>
+      <p :if="!ledgerStatement().lines.length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.nothing_yet') }}</p>
+      <ul :if="ledgerStatement().lines.length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+        <li :for="line in ledgerStatement().lines" class="flex gap-4 justify-between py-3 text-sm">
+          <span class="min-w-0 break-words">{{ line.description || line.kind }}</span>
+          <span class="shrink-0 tabular-nums">{{ amount(line.amountCents, ledgerStatement().currency) }}</span>
+        </li>
+      </ul>
+    </div>
+  </section>
+
   <section :if="active() === 'guards' && !failure() && !loading()" class="mt-7" aria-labelledby="demo-checks">
     <h2 id="demo-checks" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('marketplace.demo_checks') }}</h2>
     <p :if="report()?.allPassed" class="mt-2 text-gray-600 text-sm dark:text-gray-400">{{ t('admin.all_holding') }}</p>
@@ -178,6 +259,7 @@ defineClientPayload({ operationLabels })
 
 <script client>
 import { dashboardApi, DashboardApiError } from '@stacksjs/defaults/functions/dashboard-api'
+import { balancesByCurrency, isPayableStatement, ledgerAmount, ledgerPartyPath, payoutFor } from '../../functions/ledger'
 
 const labels = operationLabels
 const active = state('claims')
@@ -188,6 +270,10 @@ const claims = state([])
 const listings = state([])
 const report = state(null)
 const coverage = state(null)
+const balances = state([])
+const balanceGroups = derived(() => balancesByCurrency(balances()))
+const balanceSelection = state(null)
+const ledgerStatement = state(null)
 const marketId = state(0)
 const market = derived(() => coverage()?.markets.find(entry => entry.id === marketId()) ?? null)
 const query = state('')
@@ -216,10 +302,15 @@ async function load() {
   failure.set(null)
 
   try {
-    const endpoint = section === 'claims' ? '/api/claims'
-      : section === 'guards' ? '/api/admin/guards'
-        : section === 'coverage' ? '/api/admin/courier-coverage'
-          : '/api/admin/listings?q=' + encodeURIComponent(search())
+    const endpoints = {
+      claims: '/api/claims',
+      guards: '/api/admin/guards',
+      coverage: '/api/admin/courier-coverage',
+      listings: '/api/admin/listings?q=' + encodeURIComponent(search()),
+    }
+    const selected = balanceSelection()
+    const ledgerPath = selected ? ledgerPartyPath(selected.row) + '?currency=' + selected.currency : '/api/money/balances'
+    const endpoint = section === 'balances' ? ledgerPath : endpoints[section]
     const { data } = await dashboardApi(endpoint)
 
     if (request !== requestNumber)
@@ -233,6 +324,12 @@ async function load() {
       coverage.set(data)
       if (!data.markets.some(entry => entry.id === marketId()))
         marketId.set(data.markets[0]?.id ?? 0)
+    }
+    else if (section === 'balances') {
+      if (selected)
+        ledgerStatement.set(data)
+      else
+        balances.set(data)
     }
     else
       listings.set(data)
@@ -287,6 +384,51 @@ function askCoverage(courier) {
     title: label + '?',
     description: courier.name + ' · ' + selected.name,
     danger: !enabled,
+  })
+}
+
+function amount(cents, currency) {
+  return ledgerAmount(cents, currency, labels.numberLocale)
+}
+
+function ledgerName(row) {
+  if (row.partyType === 'tax')
+    return labels.taxParty
+
+  if (row.partyType === 'courier' && row.partyId === 0)
+    return labels.unassignedCourier
+
+  return row.name
+}
+
+function openStatement(row, currency) {
+  notice.set(false)
+  balanceSelection.set({ row, currency })
+  load()
+}
+
+function closeStatement() {
+  notice.set(false)
+  balanceSelection.set(null)
+  ledgerStatement.set(null)
+  load()
+}
+
+function askPayout() {
+  const statement = ledgerStatement()
+  if (!isPayableStatement(statement))
+    return
+
+  const { path, ...body } = payoutFor(statement)
+  mutationError.set('')
+  task.set({
+    path,
+    body,
+    title: labels.recordPayout,
+    label: labels.recordPayout,
+    description: labels.payoutConfirm
+      .replace('{amount}', amount(body.amountCents, body.currency))
+      .replace('{currency}', body.currency.toUpperCase()),
   })
 }
 

@@ -6944,6 +6944,15 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "ledger_entries_party_currency_index",
+            "columns": [
+              "party_type",
+              "party_id",
+              "currency"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -17695,7 +17704,7 @@
       }
     ]
   },
-  "hash": "faca0d8e80611839174204d36e8f1b511acf6e5c3e0761660387579688b70f36",
+  "hash": "50183f123c4dfc7095377a124f7088bf74eebd673092d11c3f133cbcd256e97f",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-28T19:09:41.840Z"
+  "updatedAt": "2026-11-28T19:36:30.191Z"
 }

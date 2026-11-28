@@ -27,7 +27,7 @@ import { favoritesFor, toggleFavorite } from '../app/Actions/Favorite/favorites'
 import { subscribe } from '../app/Actions/Subscriber/subscribe'
 import { respondToReview, reviewsFor, statsFor, submitReview, voteOnReview } from '../app/Actions/Review/write'
 import type { PartyType } from '../app/Actions/Money/statements'
-import { outstandingBalances, recordPayout, statementFor } from '../app/Actions/Money/statements'
+import { ledgerCurrency, outstandingBalances, recordPayout, statementFor } from '../app/Actions/Money/statements'
 
 /**
  * Smakelo's JSON API, mounted under `/api` and answered by the API process.
@@ -477,7 +477,7 @@ route.get('/money/balances', async (request: any) => {
   if (!can(viewer, 'earnings.read.all'))
     return refuse(viewer)
 
-  return response.json({ data: await outstandingBalances() })
+  return Response.json({ data: await outstandingBalances() }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.get('/money/{partyType}/{id}', async (request: any) => {
@@ -492,12 +492,17 @@ route.get('/money/{partyType}/{id}', async (request: any) => {
   if (!await canReadStatement(viewer, partyType, partyId))
     return refuse(viewer)
 
-  const statement = await statementFor(partyType as PartyType, partyId)
+  const requestedCurrency = request?.query?.currency
+  const currency = ledgerCurrency(requestedCurrency)
+  if (!Number.isSafeInteger(partyId) || partyId < 0 || (requestedCurrency !== undefined && !currency))
+    return response.json({ message: t('earnings.payout_error_invalid') }, 422)
+
+  const statement = await statementFor(partyType as PartyType, partyId, currency)
 
   if (!statement)
-    return response.json({ message: 'No such party.' }, 404)
+    return response.json({ message: t('earnings.no_statement') }, 404)
 
-  return response.json({ data: statement })
+  return Response.json({ data: statement }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 /** `POST /api/money/{partyType}/{id}/payout` */
@@ -510,15 +515,19 @@ route.post('/money/{partyType}/{id}/payout', async (request: any) => {
     return refuse(viewer)
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
 
-  if (!['business', 'courier'].includes(partyType))
-    return response.json({ message: 'Only a business or a courier is paid out.' }, 422)
+  if (partyType !== 'business' && partyType !== 'courier')
+    return response.json({ message: t('earnings.payout_error_party') }, 422)
 
-  const result = await recordPayout(partyType as 'business' | 'courier', partyId, Number(body?.amountCents ?? 0))
+  if (typeof body?.amountCents !== 'number' || (body.currency !== undefined && typeof body.currency !== 'string')
+    || (body.requestId !== undefined && typeof body.requestId !== 'string'))
+    return response.json({ message: t('earnings.payout_error_invalid') }, 422)
+
+  const result = await recordPayout(partyType, partyId, body.amountCents, { currency: body.currency, requestId: body.requestId })
 
   if (!result.ok)
-    return response.json({ message: result.reason }, 422)
+    return response.json({ message: t(`earnings.payout_error_${result.reason}`) }, result.reason === 'conflict' ? 409 : 422)
 
-  return response.json({ data: { paidCents: result.paidCents } })
+  return response.json({ data: { paidCents: result.paidCents, currency: result.currency } })
 })
 
 /**

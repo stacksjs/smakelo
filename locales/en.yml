@@ -518,6 +518,16 @@ shares:
   pause_until: Pause until
 
 earnings:
+  statement_currency: "Statement currency"
+  record_payout: "Record payout"
+  payout_confirm: "Record a demo payout of {amount} in {currency}."
+  payout_recorded: "Demo payout recorded."
+  payout_error_invalid: "Enter a valid payout amount and currency."
+  payout_error_party: "This party cannot receive a payout."
+  payout_error_select_currency: "Choose the payout currency."
+  payout_error_currency: "There is no balance in that currency."
+  payout_error_limit: "The payout exceeds the available balance in this currency."
+  payout_error_conflict: "This payout request was already used with different details."
   title: Earnings
   balances: Balances
   all_balances: All balances
@@ -538,14 +548,14 @@ earnings:
   earned: Earned
   outstanding: Outstanding
   pay_out: Pay out
-  lede: "Every order writes one row per party: the food to the merchant, the delivery fee and the whole tip to the courier, the service fee to the platform, and the sales tax into a pile that belongs to the state. The rows add up to exactly what the customer paid. Nothing here is recomputed from the orders, it is summed from those rows."
+  lede: "Balances are grouped by ledger currency."
   party_tax: Sales tax held for remittance
   party_unassigned: Awaiting a courier
   type_business: Business
   type_courier: Courier
   type_platform: Platform
   type_tax: Tax
-  payout_note: "Paying out writes a negative row rather than clearing the balance, so the history of what was owed and then paid survives. No money moves here: these accounts belong to invented businesses."
+  payout_note: "A demo payout is recorded in the ledger."
   order_ref: "Order #{id}"
   none_of_yours: There is no statement on this account. Statements belong to a business or a courier.
 

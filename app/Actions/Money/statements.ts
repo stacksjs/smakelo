@@ -1,14 +1,17 @@
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 
-/**
- * What the platform owes, and to whom.
- *
- * Every figure here is a sum over `ledger_entries`, never a recomputation from
- * orders. That is the point of having a ledger: one place decides what a party
- * is owed, and the merchant's statement, the courier's earnings screen and the
- * platform's own books all read it. Recomputing in three places is how three
- * screens end up disagreeing about the same order.
- */
+export type PartyType = 'business' | 'courier' | 'platform' | 'tax'
+
+interface Party {
+  partyType: PartyType
+  partyId: number
+  name: string
+}
+
+export interface Balance extends Party {
+  currency: string
+  balanceCents: number
+}
 
 export interface StatementLine {
   orderId: number
@@ -19,16 +22,9 @@ export interface StatementLine {
 }
 
 export interface Statement {
-  /*
-   * Spelled the same as a row of `outstandingBalances`, on purpose. The two
-   * endpoints describe the same party and used to name its fields differently
-   * - `type`/`id` here, `partyType`/`partyId` there - so a caller handling
-   * both had to know which shape it was holding, and one that forgot silently
-   * read `undefined`.
-   */
-  party: { partyType: string, partyId: number, name: string }
+  party: Party
   currency: string
-  /** Signed sum. Positive is owed to the party. */
+  currencies: string[]
   balanceCents: number
   paidOutCents: number
   outstandingCents: number
@@ -36,156 +32,205 @@ export interface Statement {
   lines: StatementLine[]
 }
 
-export type PartyType = 'business' | 'courier' | 'platform' | 'tax'
+type PayoutFailure = 'invalid' | 'party' | 'select_currency' | 'currency' | 'limit' | 'conflict'
+type PayoutResult = { ok: false, reason: PayoutFailure } | { ok: true, paidCents: number, currency: string }
 
-export async function statementFor(partyType: PartyType, partyId: number): Promise<Statement | null> {
-  const name = await partyName(partyType, partyId)
-
-  if (name === null)
-    return null
-
-  const rows = await db.selectFrom('ledger_entries')
-    .where('party_type', '=', partyType)
-    .where('party_id', '=', partyId)
-    .orderBy('id', 'desc')
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
-
-  const byKind: Record<string, number> = {}
-  let balanceCents = 0
-  let paidOutCents = 0
-
-  for (const row of rows) {
-    const amount = Number(row.amount_cents ?? 0)
-    const kind = String(row.kind)
-
-    byKind[kind] = (byKind[kind] ?? 0) + amount
-    balanceCents += amount
-
-    // A payout is money that has left, recorded as a negative row. Summing it
-    // separately is what lets the screen say "earned, paid, still owed" rather
-    // than one number that answers none of those.
-    if (kind === 'payout')
-      paidOutCents += Math.abs(amount)
-  }
-
-  return {
-    party: { partyType, partyId, name },
-    currency: String(rows[0]?.currency ?? 'usd'),
-    balanceCents,
-    paidOutCents,
-    outstandingCents: balanceCents,
-    byKind,
-    lines: rows.slice(0, 50).map(row => ({
-      orderId: Number(row.order_id ?? 0),
-      kind: String(row.kind),
-      amountCents: Number(row.amount_cents ?? 0),
-      description: String(row.description ?? ''),
-      createdAt: row.created_at ?? null,
-    })),
-  }
+export function ledgerCurrency(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[a-z]{3}$/i.test(value) ? value.toLowerCase() : undefined
 }
 
-/**
- * Record a payout.
- *
- * Written as a negative ledger row rather than by clearing the balance,
- * because the history of what was owed and then paid is the part an operator
- * reads when somebody asks where their money went. Clearing a balance answers
- * that question with silence.
- *
- * In this demo nothing moves: Stripe Connect can make the transfer for real
- * (the framework gained `createTransfer` in stacksjs/stacks#2383), but the
- * accounts here belong to invented businesses, so the row is written and the
- * money stays put. The arithmetic is the part worth demonstrating.
- */
+async function ledgerBalances(partyType: PartyType, partyId: number): Promise<Array<{ currency: string, cents: number }>> {
+  return await db.unsafe(`
+    SELECT lower(currency) AS currency, SUM(amount_cents) AS cents
+    FROM ledger_entries
+    WHERE party_type = ? AND party_id = ?
+    GROUP BY lower(currency)
+    ORDER BY lower(currency)
+  `, [partyType, partyId]).execute() as Array<{ currency: string, cents: number }>
+}
+
+async function marketCurrencies(partyType: PartyType, partyId: number): Promise<string[]> {
+  const rows = partyType === 'business'
+    ? await db.unsafe(`
+        SELECT lower(markets.currency) AS currency
+        FROM businesses JOIN markets ON markets.id = businesses.market_id
+        WHERE businesses.id = ?
+      `, [partyId]).execute() as Array<{ currency: string }>
+    : partyType === 'courier'
+      ? await db.unsafe(`
+          SELECT DISTINCT lower(markets.currency) AS currency
+          FROM courier_markets JOIN markets ON markets.id = courier_markets.market_id
+          WHERE courier_markets.courier_id = ?
+          ORDER BY currency
+        `, [partyId]).execute() as Array<{ currency: string }>
+      : []
+
+  return rows.length > 0 ? rows.map(row => row.currency) : ['usd']
+}
+
+export async function statementFor(partyType: PartyType, partyId: number, currency?: string): Promise<Statement | null> {
+  // Keep the selected currency, totals, and latest rows on one ledger snapshot.
+  return await db.transaction(async () => {
+    const name = await partyName(partyType, partyId)
+    if (name === null)
+      return null
+
+    const totals = await ledgerBalances(partyType, partyId)
+    const currencies = totals.length > 0
+      ? totals.map(row => row.currency)
+      : await marketCurrencies(partyType, partyId)
+    const selected = currency === undefined ? currencies[0]! : ledgerCurrency(currency)
+
+    if (!selected || !currencies.includes(selected))
+      return null
+
+    const entries = await db.unsafe(`
+      SELECT kind, SUM(amount_cents) AS cents
+      FROM ledger_entries
+      WHERE party_type = ? AND party_id = ? AND lower(currency) = ?
+      GROUP BY kind
+    `, [partyType, partyId, selected]).execute() as Array<{ kind: string, cents: number }>
+
+    const rows = await db.unsafe(`
+      SELECT order_id, kind, amount_cents, description, created_at
+      FROM ledger_entries
+      WHERE party_type = ? AND party_id = ? AND lower(currency) = ?
+      ORDER BY id DESC LIMIT 50
+    `, [partyType, partyId, selected]).execute() as Array<{
+      order_id: number | null
+      kind: string
+      amount_cents: number
+      description: string | null
+      created_at: unknown
+    }>
+
+    const byKind = Object.fromEntries(entries.map(row => [row.kind, row.cents]))
+    const balanceCents = totals.find(row => row.currency === selected)?.cents ?? 0
+
+    return {
+      party: { partyType, partyId, name },
+      currency: selected,
+      currencies,
+      balanceCents,
+      paidOutCents: byKind.payout ? -byKind.payout : 0,
+      outstandingCents: balanceCents,
+      byKind,
+      lines: rows.map(row => ({
+        orderId: row.order_id ?? 0,
+        kind: row.kind,
+        amountCents: row.amount_cents,
+        description: row.description ?? '',
+        createdAt: row.created_at,
+      })),
+    }
+  })
+}
+
+/** Record a demo payout in the named currency as a negative ledger entry. */
 export async function recordPayout(
   partyType: 'business' | 'courier',
   partyId: number,
   amountCents: number,
-  reference = '',
-): Promise<{ ok: boolean, reason?: string, paidCents?: number }> {
-  if (!Number.isFinite(amountCents) || amountCents <= 0)
-    return { ok: false, reason: 'A payout must be a positive amount.' }
+  options: { currency?: string, requestId?: string } = {},
+): Promise<PayoutResult> {
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0)
+    return { ok: false, reason: 'invalid' }
 
-  const statement = await statementFor(partyType, partyId)
+  if (!Number.isSafeInteger(partyId) || partyId <= 0)
+    return { ok: false, reason: 'party' }
 
-  if (!statement)
-    return { ok: false, reason: 'No such party.' }
+  const selected = ledgerCurrency(options.currency)
+  if (options.currency !== undefined && !selected)
+    return { ok: false, reason: 'currency' }
 
-  if (amountCents > statement.outstandingCents)
-    return { ok: false, reason: `That is more than the ${statement.outstandingCents} cents outstanding.` }
+  const id = options.requestId?.toLowerCase()
+  if (id !== undefined && !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id))
+    return { ok: false, reason: 'invalid' }
 
-  await db.insertInto('ledger_entries').values({
-    uuid: crypto.randomUUID(),
-    order_id: null,
-    party_type: partyType,
-    party_id: partyId,
-    kind: 'payout',
-    amount_cents: -Math.round(amountCents),
-    currency: statement.currency,
-    description: 'Payout',
-    external_reference: reference,
-  } as never).executeTakeFirst()
+  return await db.transaction(async () => {
+    if (id) {
+      const existing = await db.selectFrom('ledger_entries')
+        .where('uuid', '=', id)
+        .select(['party_type', 'party_id', 'kind', 'amount_cents', 'currency'])
+        .executeTakeFirst() as { party_type: string, party_id: number, kind: string, amount_cents: number, currency: string } | undefined
 
-  return { ok: true, paidCents: amountCents }
+      if (existing) {
+        if (existing.kind !== 'payout' || existing.party_type !== partyType || existing.party_id !== partyId
+          || existing.amount_cents !== -amountCents || (selected && existing.currency !== selected))
+          return { ok: false, reason: 'conflict' }
+
+        return { ok: true, paidCents: amountCents, currency: existing.currency }
+      }
+    }
+
+    if (await partyName(partyType, partyId) === null)
+      return { ok: false, reason: 'party' }
+
+    const balances = await ledgerBalances(partyType, partyId)
+    if (!selected && balances.length > 1)
+      return { ok: false, reason: 'select_currency' }
+
+    const balance = selected ? balances.find(row => row.currency === selected) : balances[0]
+    if (selected && !balance)
+      return { ok: false, reason: 'currency' }
+
+    if (!balance || amountCents > balance.cents)
+      return { ok: false, reason: 'limit' }
+
+    await db.insertInto('ledger_entries').values({
+      uuid: id ?? crypto.randomUUID(),
+      order_id: null,
+      party_type: partyType,
+      party_id: partyId,
+      kind: 'payout',
+      amount_cents: -amountCents,
+      currency: balance.currency,
+      description: 'Payout',
+      external_reference: '',
+    }).execute()
+
+    return { ok: true, paidCents: amountCents, currency: balance.currency }
+  }, sqliteWriteOptions())
 }
 
-/** Everyone the platform owes something to, for the admin view. */
-export async function outstandingBalances(): Promise<Array<{
-  partyType: string
-  partyId: number
-  name: string
-  balanceCents: number
-}>> {
-  const rows = await db.selectFrom('ledger_entries')
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
+export async function outstandingBalances(): Promise<Balance[]> {
+  const rows = await db.unsafe(`
+    SELECT ledger.party_type AS partyType, ledger.party_id AS partyId, lower(ledger.currency) AS currency,
+      COALESCE(businesses.name, couriers.name) AS name, SUM(ledger.amount_cents) AS balanceCents
+    FROM ledger_entries AS ledger
+    LEFT JOIN businesses ON ledger.party_type = 'business' AND businesses.id = ledger.party_id
+    LEFT JOIN couriers ON ledger.party_type = 'courier' AND couriers.id = ledger.party_id
+    GROUP BY ledger.party_type, ledger.party_id, lower(ledger.currency)
+    ORDER BY lower(ledger.currency), balanceCents DESC, ledger.party_type, ledger.party_id
+  `).execute() as Array<Omit<Balance, 'name'> & { name: string | null }>
 
-  const totals = new Map<string, number>()
-
-  for (const row of rows) {
-    const key = `${row.party_type}:${row.party_id}`
-    totals.set(key, (totals.get(key) ?? 0) + Number(row.amount_cents ?? 0))
-  }
-
-  const balances = []
-
-  for (const [key, balanceCents] of totals) {
-    const [partyType = '', rawId] = key.split(':')
-    const partyId = Number(rawId)
-    const name = await partyName(partyType as PartyType, partyId)
-
-    balances.push({ partyType, partyId, name: name ?? `#${partyId}`, balanceCents })
-  }
-
-  return balances.sort((a, b) => b.balanceCents - a.balanceCents)
+  return rows.map(row => ({
+    ...row,
+    name: specialPartyName(row.partyType, row.partyId) ?? row.name ?? `#${row.partyId}`,
+  }))
 }
 
-async function partyName(partyType: string, partyId: number): Promise<string | null> {
+function specialPartyName(partyType: PartyType, partyId: number): string | undefined {
   if (partyType === 'platform')
     return 'Smakelo'
 
-  // Tax is held, not earned. It gets a statement because "what is sitting here
-  // that belongs to the state" is a question somebody eventually asks.
   if (partyType === 'tax')
     return 'Sales tax held for remittance'
 
-  /*
-   * An order's delivery money is owed from the moment it is placed, which is
-   * before anybody has been assigned to carry it. Those rows sit against
-   * courier zero until dispatch reassigns them, and the balance sheet should
-   * say what that pile is rather than print a bare `#0` and let a reader guess.
-   */
   if (partyType === 'courier' && partyId === 0)
     return 'Awaiting a courier'
+}
+
+async function partyName(partyType: PartyType, partyId: number): Promise<string | null> {
+  const special = specialPartyName(partyType, partyId)
+  if (special)
+    return special
 
   const table = partyType === 'business' ? 'businesses' : 'couriers'
-
-  const row = await db.selectFrom(table as never)
+  const row = await db.selectFrom(table)
     .where('id', '=', partyId)
-    .select(['name'])
-    .executeTakeFirst() as { name?: string } | undefined
+    .select('name')
+    .executeTakeFirst()
 
   return row?.name ? String(row.name) : null
 }

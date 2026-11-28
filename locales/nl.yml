@@ -517,6 +517,16 @@ shares:
   pause_until: Pauzeren tot
 
 earnings:
+  statement_currency: "Valuta van het overzicht"
+  record_payout: "Uitbetaling boeken"
+  payout_confirm: "Boek een demo-uitbetaling van {amount} in {currency}."
+  payout_recorded: "Demo-uitbetaling geboekt."
+  payout_error_invalid: "Voer een geldig bedrag en een geldige valuta in."
+  payout_error_party: "Deze partij kan geen uitbetaling ontvangen."
+  payout_error_select_currency: "Kies de valuta van de uitbetaling."
+  payout_error_currency: "Er is geen saldo in die valuta."
+  payout_error_limit: "De uitbetaling is hoger dan het beschikbare saldo in deze valuta."
+  payout_error_conflict: "Dit uitbetalingsverzoek is al met andere gegevens gebruikt."
   title: Inkomsten
   balances: Saldi
   all_balances: Alle saldi
@@ -537,14 +547,14 @@ earnings:
   earned: Verdiend
   outstanding: Openstaand
   pay_out: Uitbetalen
-  lede: "Elke bestelling schrijft één regel per partij: het eten aan de zaak, de bezorgkosten en de hele fooi aan de koerier, de servicekosten aan het platform, en de omzetbelasting op een stapel die van de staat is. De regels tellen op tot precies wat de klant betaalde. Niets hier wordt uit de bestellingen herberekend, het wordt uit die regels opgeteld."
+  lede: "De saldi zijn gegroepeerd op grootboekvaluta."
   party_tax: Ingehouden omzetbelasting voor afdracht
   party_unassigned: Wacht op een koerier
   type_business: Zaak
   type_courier: Koerier
   type_platform: Platform
   type_tax: Belasting
-  payout_note: "Uitbetalen schrijft een negatieve regel in plaats van het saldo op nul te zetten, zodat de geschiedenis van wat verschuldigd was en toen betaald werd blijft bestaan. Hier gaat geen geld heen: deze rekeningen horen bij verzonnen zaken."
+  payout_note: "Een demo-uitbetaling wordt in het grootboek geboekt."
   order_ref: "Bestelling #{id}"
   none_of_yours: Bij dit account hoort geen afrekening. Afrekeningen horen bij een zaak of een koerier.
 

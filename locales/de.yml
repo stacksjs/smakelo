@@ -517,6 +517,16 @@ shares:
   pause_until: Pausieren bis
 
 earnings:
+  statement_currency: "Währung der Abrechnung"
+  record_payout: "Auszahlung buchen"
+  payout_confirm: "Buche eine Demo-Auszahlung über {amount} in {currency}."
+  payout_recorded: "Demo-Auszahlung gebucht."
+  payout_error_invalid: "Gib einen gültigen Betrag und eine gültige Währung ein."
+  payout_error_party: "Diese Partei kann keine Auszahlung erhalten."
+  payout_error_select_currency: "Wähle die Währung der Auszahlung."
+  payout_error_currency: "In dieser Währung gibt es keinen Saldo."
+  payout_error_limit: "Die Auszahlung übersteigt den verfügbaren Saldo in dieser Währung."
+  payout_error_conflict: "Diese Auszahlungsanfrage wurde bereits mit anderen Angaben verwendet."
   title: Einnahmen
   balances: Salden
   all_balances: Alle Salden
@@ -537,14 +547,14 @@ earnings:
   earned: Verdient
   outstanding: Offen
   pay_out: Auszahlen
-  lede: "Jede Bestellung schreibt eine Zeile pro Partei: das Essen dem Betrieb, die Liefergebühr und das gesamte Trinkgeld dem Kurier, die Servicegebühr der Plattform, und die Umsatzsteuer auf einen Stapel, der dem Staat gehört. Die Zeilen ergeben genau das, was die Kundschaft bezahlt hat. Nichts hier wird aus den Bestellungen neu berechnet, es wird aus diesen Zeilen summiert."
+  lede: "Die Salden sind nach Währung gruppiert."
   party_tax: Einbehaltene Umsatzsteuer zur Abführung
   party_unassigned: Wartet auf einen Kurier
   type_business: Betrieb
   type_courier: Kurier
   type_platform: Plattform
   type_tax: Steuer
-  payout_note: "Eine Auszahlung schreibt eine negative Zeile, statt den Saldo zurückzusetzen - so bleibt die Geschichte dessen erhalten, was geschuldet und dann bezahlt wurde. Hier fließt kein Geld: diese Konten gehören erfundenen Betrieben."
+  payout_note: "Eine Demo-Auszahlung wird im Hauptbuch gebucht."
   order_ref: "Bestellung #{id}"
   none_of_yours: Zu diesem Konto gibt es keine Abrechnung. Abrechnungen gehören zu einem Betrieb oder einem Kurier.
 
