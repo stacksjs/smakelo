@@ -296,7 +296,7 @@ const canonicalPath = '/account'
 
     <script client>
       import {
-        apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, get, me,
+        apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, get, loadAuthToken, me,
         rememberSocialInvitation, send, setAuthToken, socialSignInUrl, takeSocialSignInReturn, visitorToken,
       } from '../functions/session'
 
@@ -454,7 +454,7 @@ const canonicalPath = '/account'
 
       async function load() {
         const headers = { 'x-visitor': visitorToken() }
-        const token = authToken()
+        const token = await loadAuthToken()
 
         if (token)
           headers.Authorization = `Bearer ${token}`
@@ -645,7 +645,7 @@ const canonicalPath = '/account'
       }
 
       async function establishAccount(token) {
-        setAuthToken(token)
+        await setAuthToken(token)
         forgetMe()
         await send('/api/account/link')
       }
@@ -687,7 +687,7 @@ const canonicalPath = '/account'
             return
           }
 
-          clearAuthToken()
+          await clearAuthToken()
           forgetMe()
           user.set(null)
           account.set(null)

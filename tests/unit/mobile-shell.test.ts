@@ -6,7 +6,6 @@ import { mobileAppIcon, mobileFallbackPage, renderMobileAppIcon, renderMobileFal
 test('both Craft shells open the customer storefront and use the same offline assets', () => {
   for (const shell of [mobile.ios, mobile.android]) {
     expect(shell.renderer).toBe('web')
-    expect(shell.url).toBe('https://tipami.org/')
     expect(shell.appName).toBe(site.name)
     expect(shell.fallbackWebAssets).toBe('public/offline')
   }
@@ -16,6 +15,31 @@ test('both Craft shells open the customer storefront and use the same offline as
   expect(mobile.android.packageName).toBe(mobile.ios.bundleId)
   expect(mobile.android.version).toBe(mobile.ios.version)
   expect(String(mobile.android.versionCode)).toBe(mobile.ios.buildNumber)
+})
+
+test('mobile builds use the configured app URL and default to the hosted storefront', () => {
+  const cases = [
+    { input: undefined, expected: 'https://tipami.org/' },
+    { input: 'https://tipami.example.invalid', expected: 'https://tipami.example.invalid/' },
+    { input: 'http://localhost:47217', expected: 'http://localhost:47217/' },
+    { input: 'tipami.localhost', expected: 'https://tipami.localhost/' },
+  ]
+  for (const { input, expected } of cases) {
+    const env = { ...process.env }
+    if (input === undefined)
+      delete env.APP_URL
+    else
+      env.APP_URL = input
+
+    const result = Bun.spawnSync([
+      process.execPath,
+      '--no-env-file',
+      '-e',
+      "import mobile from './config/mobile.ts'; console.log(JSON.stringify([mobile.ios.url, mobile.android.url]))",
+    ], { env })
+    expect(result.exitCode).toBe(0)
+    expect(JSON.parse(result.stdout.toString())).toEqual([expected, expected])
+  }
 })
 
 test('the offline fallback contains its stylesheet and each language without external files', async () => {

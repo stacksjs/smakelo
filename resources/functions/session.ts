@@ -1,3 +1,5 @@
+import type { SecureStorageApi } from '@stacksjs/mobile'
+import { craftRoot, hasNativeMobileHost, whenBridgeReady } from '@stacksjs/mobile'
 import { readSessionHandoffCode, stripSessionHandoff } from '@stacksjs/composables/session-handoff'
 
 /**
@@ -53,49 +55,115 @@ export function visitorToken(): string {
   }
 }
 
-/**
- * The bearer for a signed-in account, when there is one.
- *
- * Accounts are optional: everything works from the visitor token alone, and
- * this is only present once somebody has signed in. Kept in localStorage
- * rather than a cookie because the framework's auth endpoints answer with a
- * bearer and expect it back in a header.
- */
-export function authToken(): string {
+const browserAuthKey = 'smakelo.auth'
+let nativeToken = ''
+let nativeSession: Promise<void> | undefined
+
+function browserToken(): string {
   try {
-    return localStorage.getItem('smakelo.auth') ?? ''
+    return localStorage.getItem(browserAuthKey) ?? ''
   }
   catch {
     return ''
   }
 }
 
-export function setAuthToken(token: string): void {
+function clearBrowserToken(): void {
   try {
-    localStorage.setItem('smakelo.auth', String(token ?? ''))
-  }
-  catch {
-    // A browser refusing storage cannot stay signed in between pages. It can
-    // still use the whole site as a guest, which is the point of guests.
-  }
-}
-
-export function clearAuthToken(): void {
-  try {
-    localStorage.removeItem('smakelo.auth')
+    localStorage.removeItem(browserAuthKey)
   }
   catch {}
 }
 
+async function nativeAuthStore() {
+  await whenBridgeReady()
+  const store = craftRoot()?.secureStorage as SecureStorageApi | undefined
+  if (!store)
+    throw new Error('Native session storage is unavailable')
+
+  // A staging or preview host in the same shell has its own session.
+  return { store, key: `tipami.session:${globalThis.location.origin}` }
+}
+
+async function persistNativeToken(store: SecureStorageApi, key: string, token: string): Promise<void> {
+  await store.set(key, token)
+  if (await store.get(key) !== token)
+    throw new Error('Native session could not be saved')
+}
+
+async function hydrateNativeSession(): Promise<void> {
+  const { store, key } = await nativeAuthStore()
+  const stored = await store.get(key)
+  if (stored) {
+    nativeToken = stored
+  }
+  else {
+    const legacy = browserToken()
+    if (legacy) {
+      await persistNativeToken(store, key, legacy)
+      nativeToken = legacy
+    }
+  }
+  clearBrowserToken()
+}
+
+/** Read the bearer already available to this page. */
+export function authToken(): string {
+  return hasNativeMobileHost() ? nativeToken : browserToken()
+}
+
+/** Wait for the secure store before making the first authenticated request. */
+export async function loadAuthToken(): Promise<string> {
+  if (!hasNativeMobileHost())
+    return browserToken()
+
+  nativeSession ??= hydrateNativeSession().catch(() => {
+    nativeSession = undefined
+  })
+  await nativeSession
+  return nativeToken
+}
+
+export async function setAuthToken(token: string): Promise<void> {
+  const bearer = String(token ?? '')
+  if (hasNativeMobileHost()) {
+    await loadAuthToken()
+    const { store, key } = await nativeAuthStore()
+    await persistNativeToken(store, key, bearer)
+    nativeToken = bearer
+    clearBrowserToken()
+    return
+  }
+
+  try {
+    localStorage.setItem(browserAuthKey, bearer)
+  }
+  catch {
+    // A browser that blocks storage can still use guest ordering.
+  }
+}
+
+export async function clearAuthToken(): Promise<void> {
+  if (hasNativeMobileHost()) {
+    await loadAuthToken()
+    const { store, key } = await nativeAuthStore()
+    await store.delete(key)
+    nativeToken = ''
+    if (await store.get(key))
+      throw new Error('Native session could not be removed')
+  }
+  clearBrowserToken()
+}
+
 /** POST JSON with every token this request could need. */
-export function send(url: string, body?: unknown): Promise<Response> {
+export async function send(url: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'x-csrf-token': csrfToken(),
     'x-visitor': visitorToken(),
   }
 
-  const bearer = authToken()
+  const bearer = hasNativeMobileHost() ? await loadAuthToken() : browserToken()
 
   if (bearer)
     headers.Authorization = `Bearer ${bearer}`
@@ -161,9 +229,9 @@ export function money(cents: number, currency = 'usd'): string {
 }
 
 /** GET, carrying the same tokens `send` does. */
-export function apiGet(url: string, cache?: RequestCache): Promise<Response> {
+export async function apiGet(url: string, cache?: RequestCache): Promise<Response> {
   const headers: Record<string, string> = { 'x-visitor': visitorToken() }
-  const bearer = authToken()
+  const bearer = hasNativeMobileHost() ? await loadAuthToken() : browserToken()
 
   if (bearer)
     headers.Authorization = `Bearer ${bearer}`
@@ -195,7 +263,8 @@ export interface MeState {
 export function me(): Promise<MeState | null> {
   if (!pending) {
     pending = (async () => {
-      if (!authToken())
+      const token = hasNativeMobileHost() ? await loadAuthToken() : browserToken()
+      if (!token)
         return null
 
       try {

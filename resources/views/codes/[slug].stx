@@ -62,7 +62,7 @@ defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness), tableMe
 
     <script client>
       import { codeSheet } from '../../functions/code-sheet'
-      import { apiGet, authToken, send } from '../../functions/session'
+      import { apiGet, loadAuthToken, send } from '../../functions/session'
 
       const sheet = state([])
       const loading = state(true)
@@ -93,7 +93,7 @@ defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness), tableMe
       const tableOverlay = derived(() => Boolean(tableDraft() || tableConfirmation()))
 
       async function loadTableSetup() {
-        if (!authToken())
+        if (!await loadAuthToken())
           return
 
         const response = await apiGet(tablesPath)

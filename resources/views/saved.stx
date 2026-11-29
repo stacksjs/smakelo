@@ -109,7 +109,6 @@ const canonicalPath = '/saved'
     <script client>
       import { ACCOUNT_CHANGED, apiGet, authToken, send } from '../functions/session'
 
-      // Known at once, from storage, so the right sentence is the first one drawn.
       const signedIn = state(Boolean(authToken()))
       useEventListener(ACCOUNT_CHANGED, () => signedIn.set(Boolean(authToken())))
 
@@ -144,6 +143,8 @@ const canonicalPath = '/saved'
 
         try {
           const response = await apiGet('/api/saved')
+
+          signedIn.set(Boolean(authToken()))
 
           if (!response.ok) {
             failed.set(true)

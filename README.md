@@ -93,7 +93,8 @@ checks each configured provider's redirect before reporting success.
 The iOS and Android Craft shells open the Tipami storefront. Customers use the
 same STX views and API as the web to browse, save places and order from demo
 kitchens. Courier accounts can open their console from Account, and Craft
-provides device capabilities for location tracking.
+provides device capabilities for location tracking. The native apps keep sign-in
+tokens in the device's secure store.
 
 Run `bun run build:mobile-assets` after editing the offline STX template,
 locale strings, or Tipami SVG. The generated fallback and app icon are bundled

@@ -37,18 +37,19 @@ declare global {
   const basemap: typeof autoImports.basemap
   const placeMap: typeof autoImports.placeMap
   const placeHandlers: typeof autoImports.placeHandlers
-  const csrfToken: typeof autoImports.csrfToken
-  const visitorToken: typeof autoImports.visitorToken
-  const authToken: typeof autoImports.authToken
+  const loadAuthToken: typeof autoImports.loadAuthToken
   const setAuthToken: typeof autoImports.setAuthToken
   const clearAuthToken: typeof autoImports.clearAuthToken
   const send: typeof autoImports.send
+  const apiGet: typeof autoImports.apiGet
+  const csrfToken: typeof autoImports.csrfToken
+  const visitorToken: typeof autoImports.visitorToken
+  const authToken: typeof autoImports.authToken
   const courierInvitationChallenge: typeof autoImports.courierInvitationChallenge
   const socialSignInUrl: typeof autoImports.socialSignInUrl
   const rememberSocialInvitation: typeof autoImports.rememberSocialInvitation
   const takeSocialSignInReturn: typeof autoImports.takeSocialSignInReturn
   const money: typeof autoImports.money
-  const apiGet: typeof autoImports.apiGet
   const me: typeof autoImports.me
   const forgetMe: typeof autoImports.forgetMe
   const may: typeof autoImports.may
