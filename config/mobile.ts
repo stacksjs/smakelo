@@ -17,6 +17,7 @@ const courierShell = {
   fallbackWebAssets: 'public/offline',
   darkMode: true,
   backgroundColor: '#faf9f7',
+  backgroundColorDark: '#0c0b0a',
   capabilities: {
     geolocation: true,
     backgroundLocation: true,
