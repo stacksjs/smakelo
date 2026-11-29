@@ -29,6 +29,7 @@ const clientStrings = JSON.stringify({
   'courier_invitation.expired': t('courier_invitation.expired'),
   'courier_invitation.unavailable': t('courier_invitation.unavailable'),
   'courier_invitation.market_unavailable': t('courier_invitation.market_unavailable'),
+  'courier.vehicle_required': t('courier.vehicle_required'),
   'account.sign_in': t('account.sign_in'),
   'account.one_moment': t('account.one_moment'),
   'account.make_the_account': t('account.make_the_account'),
@@ -107,7 +108,19 @@ const canonicalPath = '/account'
             <p :if="invitationBusy()" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('common.loading') }}</p>
             <p :if="invitationError()" role="alert" class="mt-2 text-[14px]" style="color: var(--accent)">{{ invitationError() }}</p>
             <button :if="invitationProblem() === 'wrong_account'" type="button" :disabled="signingOut()" @click="signOut()" class="mt-4 w-full storefront-secondary">{{ t('courier_invitation.different_account') }}</button>
-            <button :if="invitation() && !invitation()?.accepted" type="button" :disabled="invitationBusy()" @click="acceptInvitation()" class="mt-4 w-full storefront-cta">{{ t('courier_invitation.accept') }}</button>
+            <form :if="invitation() && !invitation()?.accepted" @submit.prevent="acceptInvitation()" class="mt-4">
+              <div :if="!invitation()?.vehicleType">
+                <label for="invitation-vehicle" class="block font-medium text-[14px]">{{ t('courier.vehicle_type') }}</label>
+                <select id="invitation-vehicle" :value="invitationVehicle()" @change="invitationVehicle.set($event.target.value)"
+                  :disabled="invitationBusy()" required class="mt-2 px-3 min-h-11 w-full text-[16px] border rounded-xl"
+                  style="background: var(--paper); border-color: var(--line); color: var(--ink)">
+                  <option value="" disabled>{{ t('courier.vehicle_placeholder') }}</option>
+                  <option value="bicycle">{{ t('courier.vehicle_bicycle') }}</option>
+                  <option value="motor_vehicle">{{ t('courier.vehicle_motor') }}</option>
+                </select>
+              </div>
+              <button type="submit" :disabled="invitationBusy()" class="mt-4 w-full storefront-cta">{{ t('courier_invitation.accept') }}</button>
+            </form>
             <div :if="invitation()?.accepted">
               <p class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('courier_invitation.accepted') }}</p>
               <a href="/courier" class="mt-4 w-full storefront-cta">{{ t('courier_invitation.open_console') }}</a>
@@ -330,6 +343,7 @@ const canonicalPath = '/account'
       const user = state(null)
       const invitationChallenge = courierInvitationChallenge()
       const invitation = state(null)
+      const invitationVehicle = state('')
       const invitationBusy = state(false)
       const invitationError = state('')
       const invitationProblem = state('')
@@ -557,7 +571,9 @@ const canonicalPath = '/account'
         invitationError.set('')
         invitationProblem.set('')
         try {
-          const response = await send('/api/courier-invitation/' + (accept ? 'accept' : 'preview'), { challenge: invitationChallenge })
+          const response = await send('/api/courier-invitation/' + (accept ? 'accept' : 'preview'), accept
+            ? { challenge: invitationChallenge, vehicleType: invitationVehicle() }
+            : { challenge: invitationChallenge })
           const payload = await response.json()
           if (authToken() !== token)
             return
@@ -565,7 +581,8 @@ const canonicalPath = '/account'
           if (!response.ok) {
             invitationProblem.set(payload.code ?? '')
             const message = payload.message || say('common.error', 'Something went wrong.')
-            invitationError.set(payload.code ? say('courier_invitation.' + payload.code, message) : message)
+            const key = payload.code === 'vehicle_required' ? 'courier.vehicle_required' : 'courier_invitation.' + payload.code
+            invitationError.set(payload.code ? say(key, message) : message)
             return
           }
 
@@ -738,6 +755,7 @@ const canonicalPath = '/account'
           user.set(null)
           account.set(null)
           invitation.set(null)
+          invitationVehicle.set('')
           invitationError.set('')
           invitationProblem.set('')
           password.set('')

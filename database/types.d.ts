@@ -591,6 +591,7 @@ declare module '@stacksjs/database' {
       name: string
       phone: string
       vehicle_number: string
+      vehicle_type: "bicycle" | "motor_vehicle" | null
       license: string
       status: "active" | "on_delivery" | "on_break" | "offline"
       latitude: number
@@ -759,6 +760,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       courier: string
       vehicle: string
+      vehicle_type: "bicycle" | "motor_vehicle" | null
       stops: number
       delivery_time: number
       total_distance: number

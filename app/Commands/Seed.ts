@@ -2,6 +2,7 @@ import { defineCommand, log } from '@stacksjs/cli'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { makeHash } from '@stacksjs/security'
 import { nextPackingDay } from '../Actions/Csa/membership'
+import type { CourierVehicleType } from '../Actions/Courier/vehicle-type'
 import { dispatchOrder, offerReadyDeliveries } from '../Actions/Delivery/dispatch'
 import { advanceOrder } from '../Actions/Merchant/board'
 import { placeOrder } from '../Actions/Order/place'
@@ -43,6 +44,7 @@ export default defineCommand((cli) => {
 
           if (listing) {
             await reconcileDemoOperator()
+            await reconcileDemoCourierVehicles()
             await seedNewDemoCourier()
             log.info('Marketplace already initialized. Keeping existing orders and listings.')
             return
@@ -55,8 +57,12 @@ export default defineCommand((cli) => {
 
       if (options.fresh)
         await clearDemoRows()
-      else
-        await db.transaction(migrateDemoAccounts, sqliteWriteOptions())
+      else {
+        await db.transaction(async () => {
+          await migrateDemoAccounts()
+          await reconcileDemoCourierVehicles()
+        }, sqliteWriteOptions())
+      }
 
       await seedDemo()
     })
@@ -383,7 +389,24 @@ const GERMAN_COURIER = {
   courier: 'Mara Stein',
 } as const satisfies DemoAccount
 
-const GERMAN_VEHICLE = { name: GERMAN_COURIER.name, vehicle: 'Bike 4201', lat: 51.2562, lng: 7.1508, market: 'nordrhein-westfalen' }
+type DemoCourier = { name: string, vehicle: string, vehicleType: CourierVehicleType, lat: number, lng: number }
+
+const GERMAN_VEHICLE = {
+  name: GERMAN_COURIER.name, vehicle: 'Bike 4201', vehicleType: 'bicycle', lat: 51.2562, lng: 7.1508, market: 'nordrhein-westfalen',
+} as const
+const LA_COURIERS: DemoCourier[] = [
+  { name: 'Rosa Delgado', vehicle: 'Vespa 2141', vehicleType: 'motor_vehicle', lat: 34.0195, lng: -118.4912 },
+  { name: 'Tomas Neal', vehicle: 'Bike 0071', vehicleType: 'bicycle', lat: 34.0089, lng: -118.4973 },
+  { name: 'Priya Raman', vehicle: 'Vespa 3382', vehicleType: 'motor_vehicle', lat: 33.9903, lng: -118.4664 },
+  { name: 'Bea Whitfield', vehicle: 'Bike 0114', vehicleType: 'bicycle', lat: 34.0270, lng: -118.4880 },
+  { name: 'Ade Okonjo', vehicle: 'Car 8820', vehicleType: 'motor_vehicle', lat: 34.0161, lng: -118.4956 },
+  { name: 'Sam Ruiz', vehicle: 'Bike 0203', vehicleType: 'bicycle', lat: 33.9928, lng: -118.4741 },
+  { name: 'Nia Fletcher', vehicle: 'Vespa 5566', vehicleType: 'motor_vehicle', lat: 34.0316, lng: -118.4977 },
+  { name: 'Ivan Petrov', vehicle: 'Car 4417', vehicleType: 'motor_vehicle', lat: 34.0104, lng: -118.4917 },
+]
+const DEMO_COURIERS = [...LA_COURIERS.map(courier => ({ ...courier, market: 'los-angeles' })), GERMAN_VEHICLE]
+const DEMO_COURIER_PHONE = '+15550000000'
+const DEMO_COURIER_LICENSE = 'DEMO'
 
 const ACCOUNTS: DemoAccount[] = [
   {
@@ -869,20 +892,21 @@ async function seedNewDemoCourier(): Promise<void> {
   await offerReadyDeliveries()
 }
 
-async function seedCouriers(marketIds: Record<string, number>): Promise<number> {
-  const couriers = [
-    { name: 'Rosa Delgado', vehicle: 'Vespa 2141', lat: 34.0195, lng: -118.4912 },
-    { name: 'Tomas Neal', vehicle: 'Bike 0071', lat: 34.0089, lng: -118.4973 },
-    { name: 'Priya Raman', vehicle: 'Vespa 3382', lat: 33.9903, lng: -118.4664 },
-    { name: 'Bea Whitfield', vehicle: 'Bike 0114', lat: 34.0270, lng: -118.4880 },
-    { name: 'Ade Okonjo', vehicle: 'Car 8820', lat: 34.0161, lng: -118.4956 },
-    { name: 'Sam Ruiz', vehicle: 'Bike 0203', lat: 33.9928, lng: -118.4741 },
-    { name: 'Nia Fletcher', vehicle: 'Vespa 5566', lat: 34.0316, lng: -118.4977 },
-    { name: 'Ivan Petrov', vehicle: 'Car 4417', lat: 34.0104, lng: -118.4917 },
-  ].map(courier => ({ ...courier, market: 'los-angeles' }))
+async function reconcileDemoCourierVehicles(): Promise<void> {
+  for (const courier of DEMO_COURIERS) {
+    await db.updateTable('couriers').set({ vehicle_type: courier.vehicleType })
+      .where('vehicle_type', 'is', null)
+      .where('license', '=', DEMO_COURIER_LICENSE)
+      .where('phone', '=', DEMO_COURIER_PHONE)
+      .where('name', '=', courier.name)
+      .where('vehicle_number', '=', courier.vehicle)
+      .execute()
+  }
+}
 
+async function seedCouriers(marketIds: Record<string, number>): Promise<number> {
   let count = 0
-  for (const courier of [...couriers, GERMAN_VEHICLE]) {
+  for (const courier of DEMO_COURIERS) {
     const marketId = marketIds[courier.market]
     if (marketId && await seedCourier(courier, marketId))
       count++
@@ -891,7 +915,7 @@ async function seedCouriers(marketIds: Record<string, number>): Promise<number> 
   return count
 }
 
-async function seedCourier(courier: { name: string, vehicle: string, lat: number, lng: number }, marketId: number): Promise<boolean> {
+async function seedCourier(courier: DemoCourier, marketId: number): Promise<boolean> {
   const existing = await db.selectFrom('couriers').where('name', '=', courier.name).select('id').executeTakeFirst()
   if (existing)
     return false
@@ -899,9 +923,10 @@ async function seedCourier(courier: { name: string, vehicle: string, lat: number
   const saved = await db.insertInto('couriers').values({
     uuid: crypto.randomUUID(),
     name: courier.name,
-    phone: '+15550000000',
+    phone: DEMO_COURIER_PHONE,
     vehicle_number: courier.vehicle,
-    license: 'DEMO',
+    vehicle_type: courier.vehicleType,
+    license: DEMO_COURIER_LICENSE,
     status: 'active',
     latitude: courier.lat,
     longitude: courier.lng,

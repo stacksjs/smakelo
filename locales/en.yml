@@ -493,6 +493,15 @@ offline:
   detail: "Reconnect to browse, see your saved places, or order."
 
 courier:
+  vehicle_type: Vehicle type
+  vehicle_placeholder: Choose a vehicle
+  vehicle_bicycle: Bicycle
+  vehicle_motor: Motor vehicle
+  vehicle_applies: Changes apply to future deliveries.
+  vehicle_save: Save vehicle
+  vehicle_saved: Vehicle saved.
+  vehicle_save_error: Could not save the vehicle. Try again.
+  vehicle_required: Choose bicycle or motor vehicle.
   cannot_pick_up: Can’t pick up
   cannot_drop_off: Can’t complete drop-off
   stop_reason: Reason for the operations team

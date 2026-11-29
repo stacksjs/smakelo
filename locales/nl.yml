@@ -492,6 +492,15 @@ offline:
   detail: "Maak opnieuw verbinding om plekken te ontdekken, je bewaarde plekken te bekijken of te bestellen."
 
 courier:
+  vehicle_type: Type voertuig
+  vehicle_placeholder: Kies een voertuig
+  vehicle_bicycle: Fiets
+  vehicle_motor: Motorvoertuig
+  vehicle_applies: Wijzigingen gelden voor toekomstige bezorgingen.
+  vehicle_save: Voertuig opslaan
+  vehicle_saved: Voertuig opgeslagen.
+  vehicle_save_error: Het voertuig kon niet worden opgeslagen. Probeer het opnieuw.
+  vehicle_required: Kies fiets of motorvoertuig.
   cannot_pick_up: Kan niet ophalen
   cannot_drop_off: Kan niet afleveren
   stop_reason: Reden voor het operationele team

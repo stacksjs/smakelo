@@ -10,6 +10,7 @@
 
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation'
+import { courierVehicleTypes } from '../Actions/Courier/vehicle-type'
 
 export default defineModel({
   name: 'Courier',
@@ -77,6 +78,11 @@ export default defineModel({
         },
       },
       factory: faker => faker.vehicle.vrm(),
+    },
+
+    vehicleType: {
+      nullable: true,
+      validation: { rule: schema.enum([...courierVehicleTypes]) },
     },
 
     license: {

@@ -142,7 +142,7 @@ async function readTrackedOrder(token: string) {
   const stops = await db.unsafe(`
     SELECT stop.id, stop.latitude AS stop_latitude, stop.longitude AS stop_longitude,
       stop.delivery_route_id, stop.type, stop.status, stop.eta_at, stop.arrived_at, stop.notified_nearby_at,
-      delivery.status AS route_status, delivery.started_at AS route_started_at, delivery.vehicle, markets.slug AS market_slug,
+      delivery.status AS route_status, delivery.started_at AS route_started_at, delivery.vehicle_type, markets.slug AS market_slug,
       courier.name AS courier_name, courier.latitude,
       courier.longitude, courier.heading, courier.last_ping_at, retry.id AS retry_id, release.id AS release_id,
       EXISTS (
@@ -176,7 +176,7 @@ async function readTrackedOrder(token: string) {
     route_started_at: string | null
     position_on_route: number
     market_slug: string | null
-    vehicle: string | null
+    vehicle_type: string | null
     courier_name: string | null
     latitude: number | null
     longitude: number | null
@@ -205,7 +205,7 @@ async function readTrackedOrder(token: string) {
     && openStop.latitude != null && openStop.longitude != null
 
   const canRoute = canSharePosition && openStop.status === 'en_route' && order.order_type === 'DELIVERY'
-  const engine = canRoute ? roadEngine(openStop.market_slug ?? '', openStop.vehicle ?? '') : null
+  const engine = canRoute ? roadEngine(openStop.market_slug ?? '', openStop.vehicle_type) : null
   const from = canRoute ? coordinates(openStop.latitude, openStop.longitude) : null
   const to = canRoute ? coordinates(openStop.stop_latitude, openStop.stop_longitude) : null
   const leg = engine && from && to && openStop ? { id: openStop.id, from, to, ...engine } : null

@@ -4446,6 +4446,18 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "vehicle_type",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "enumValues": [
+              "bicycle",
+              "motor_vehicle"
+            ]
           }
         ],
         "indexes": [
@@ -4846,6 +4858,18 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "vehicle_type",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "enumValues": [
+              "bicycle",
+              "motor_vehicle"
+            ]
           }
         ],
         "indexes": [
@@ -19274,7 +19298,7 @@
       }
     ]
   },
-  "hash": "da2e3c54f6887dc2dc6dde97916b79355084de4fe09c95310dd5f7ec33c11a52",
+  "hash": "14b8959d1fe2a70ca80ea154dd1ff2260610ff5cbfd685d78c101d3f59549b17",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T11:05:50.684Z"
+  "updatedAt": "2026-11-29T13:15:14.968Z"
 }

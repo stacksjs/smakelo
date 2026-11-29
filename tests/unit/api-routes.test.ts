@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
 import { placeViewModel } from '../../app/Actions/Business/place-view'
+import type { CourierVehicleType } from '../../app/Actions/Courier/vehicle-type'
 import { farmDate } from '../../app/Actions/Csa/calendar'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
@@ -765,7 +766,7 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(statementPath + '?currency=usd', headers)).body.data.outstandingCents).toBe(400)
   })
 
-  async function deliveryWithCourier() {
+  async function deliveryWithCourier(vehicleType?: CourierVehicleType) {
     const { businessId, marketId } = seedShop({ offers_delivery: 1 })
     const trackingToken = crypto.randomUUID().replace(/-/g, '').slice(0, 24)
     const [orderId] = database.seed('orders', [{
@@ -784,6 +785,9 @@ describe('what a signed-in stranger still may not do', () => {
     const { dispatchReadyDeliveries } = await import('../../app/Actions/Delivery/dispatch')
     await dispatchReadyDeliveries()
     const headers = { authorization: `Bearer ${token}` }
+    if (vehicleType)
+      expect((await post(`/courier/${courierId}/vehicle`, { vehicleType }, headers)).status).toBe(200)
+
     const courierPath = `/courier/${courierId}/console`
     const statementPath = `/money/courier/${courierId}?currency=eur`
     const { body } = await get(courierPath, headers)
@@ -796,6 +800,31 @@ describe('what a signed-in stranger still may not do', () => {
       .query<{ delivery_route_id: number }, [number]>('SELECT delivery_route_id FROM delivery_stops WHERE id = ?').get(accepted.data.current.stopId)!
     return { headers, trackingPath, businessId, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff, routeId, offerId: body.data.offer.id }
   }
+
+  test('courier vehicle edits apply to the next assignment and preserve active delivery history', async () => {
+    const { headers, courierId, courierPath, businessId, pickup, dropoff, routeId } = await deliveryWithCourier('bicycle')
+    assertDatabaseHas('delivery_routes', { id: routeId, vehicle_type: 'bicycle' })
+    expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+    expect((await post(`/courier/${courierId}/vehicle`, { vehicleType: 'motor_vehicle' }, headers)).status).toBe(200)
+    assertDatabaseHas('delivery_routes', { id: routeId, vehicle_type: 'bicycle' })
+
+    expect((await post(pickup + '/complete', {}, headers)).status).toBe(200)
+    expect((await post(dropoff + '/start', {}, headers)).status).toBe(200)
+    expect((await post(dropoff + '/complete', {}, headers)).status).toBe(200)
+    const [nextOrder] = database.seed('orders', [{
+      uuid: crypto.randomUUID(), business_id: businessId, status: 'SHIPPED', total_amount: 2000,
+      order_type: 'DELIVERY', currency: 'eur', delivery_address: '12 Main Street',
+      delivery_latitude: 34.02, delivery_longitude: -118.49,
+    }])
+    const { dispatchReadyDeliveries } = await import('../../app/Actions/Delivery/dispatch')
+    await dispatchReadyDeliveries()
+    const { offer } = (await get(courierPath, headers)).body.data
+    expect((await post(`/delivery-offers/${offer.id}/respond`, { accept: true }, headers)).status).toBe(200)
+    const { current } = (await get(courierPath, headers)).body.data
+    expect(current.orderId).toBe(nextOrder)
+    assertDatabaseHas('delivery_routes', { id: current.routeId, vehicle_type: 'motor_vehicle' })
+    assertDatabaseHas('delivery_routes', { id: routeId, vehicle_type: 'bicycle' })
+  })
 
   test('operations releases only an unstarted route and offers the prepared order to a different courier', async () => {
     const { headers, courierId, courierPath, marketId, orderId, pickup, routeId, offerId, trackingPath } = await deliveryWithCourier()
@@ -1006,12 +1035,11 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(trackingPath)).body.data.courier).toMatchObject(masked)
   })
 
-  async function roadDelivery(vehicle: string, market: string) {
-    const order = await deliveryWithCourier()
+  async function roadDelivery(vehicleType: CourierVehicleType, market: string) {
+    const order = await deliveryWithCourier(vehicleType)
     const stopId = Number(order.pickup.split('/').at(-1))
     const connection = database.connection()
     connection.query('UPDATE markets SET slug = ? WHERE id = ?').run(market, order.marketId)
-    connection.query('UPDATE delivery_routes SET vehicle = ? WHERE id = ?').run(vehicle, order.routeId)
     connection.query('UPDATE delivery_stops SET latitude = ?, longitude = ? WHERE id = ?').run(34.019, -118.488, stopId)
     return { ...order, stopId, roadPath: `${order.trackingPath}/route` }
   }
@@ -1029,7 +1057,8 @@ describe('what a signed-in stranger still may not do', () => {
     const before = process.env[environment]
     process.env[environment] = engine.url.origin
     try {
-      const { headers, orderId, courierId, pickup, roadPath, stopId, trackingPath } = await roadDelivery('Bike 0071', 'nordrhein-westfalen')
+      const { headers, orderId, courierId, pickup, roadPath, stopId, trackingPath } = await roadDelivery('bicycle', 'nordrhein-westfalen')
+      expect((await post(`/courier/${courierId}/vehicle`, { vehicleType: 'motor_vehicle' }, headers)).status).toBe(200)
       expect((await get('/orders/track/invalid/route')).status).toBe(404)
       expect((await get(roadPath)).body.data).toBeNull()
       expect(requests).toBe(0)
@@ -1069,7 +1098,7 @@ describe('what a signed-in stranger still may not do', () => {
     const before = process.env[environment]
     process.env[environment] = process.env.TIPAMI_OSRM_TEST_URL!
     try {
-      const { headers, courierId, pickup, roadPath, stopId } = await roadDelivery('Car 8820', 'los-angeles')
+      const { headers, courierId, pickup, roadPath, stopId } = await roadDelivery('motor_vehicle', 'los-angeles')
       expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
       expect((await post(`/courier/${courierId}/ping`, { latitude: 34.017, longitude: -118.490 }, headers)).status).toBe(200)
       const response = await route.handleRequest(new Request(`http://localhost${roadPath}`))
@@ -1638,19 +1667,33 @@ describe('what a signed-in stranger still may not do', () => {
       expect((await post(preview, payload, demo)).status).toBe(403)
       expect((await post(accept, payload, demo)).status).toBe(403)
       expect((await post(accept, { challenge: payload.challenge.replace('signature=', 'signature=0') }, recipient)).status).toBe(404)
-      expect((await post(preview, payload, recipient)).body.data).toEqual({ market: 'Los Angeles', accepted: false })
+      expect((await post(preview, payload, recipient)).body.data).toEqual({ market: 'Los Angeles', accepted: false, vehicleType: null })
+      expect(await post(accept, payload, recipient)).toMatchObject({ status: 422, body: { code: 'vehicle_required' } })
+      expect((await post(accept, { ...payload, vehicleType: 'Bike 0071' }, recipient)).status).toBe(422)
       assertDatabaseCount('couriers', 0)
+      assertDatabaseCount('courier_markets', 0)
+      assertDatabaseHas('courier_invitations', { id: list.body.data[0].id, status: 'pending', accepted_by_user_id: null })
 
-      expect((await post(accept, payload, recipient)).status).toBe(200)
-      expect((await post(accept, payload, recipient)).status).toBe(200)
+      expect((await post(accept, { ...payload, vehicleType: 'bicycle' }, recipient)).status).toBe(200)
+      expect((await post(accept, { ...payload, vehicleType: 'motor_vehicle' }, recipient)).status).toBe(200)
       expect((await post(preview, payload, recipient)).body.data.accepted).toBe(true)
       assertDatabaseCount('couriers', 1)
       assertDatabaseCount('courier_markets', 1)
       const profile = database.connection().query<{ id: number, user_id: number }, []>('SELECT id,user_id FROM couriers').get()!
-      assertDatabaseHas('couriers', { id: profile.id, status: 'offline' })
+      assertDatabaseHas('couriers', { id: profile.id, status: 'offline', vehicle_type: 'bicycle' })
       assertDatabaseHas('courier_markets', { courier_id: profile.id, market_id: marketId })
       assertDatabaseHas('courier_invitations', { id: list.body.data[0].id, status: 'accepted', accepted_by_user_id: profile.user_id })
-      expect((await get(`/courier/${profile.id}/console`, recipient)).status).toBe(200)
+      const vehiclePath = `/courier/${profile.id}/vehicle`
+      const consolePath = `/courier/${profile.id}/console`
+      expect((await get(consolePath, recipient)).body.data.courier.vehicleType).toBe('bicycle')
+      expect((await post(vehiclePath, { vehicleType: 'motor_vehicle' })).status).toBe(401)
+      expect((await post(vehiclePath, { vehicleType: 'motor_vehicle' }, admin)).status).toBe(403)
+      expect((await post(vehiclePath, { vehicleType: 'motor_vehicle' }, demo)).status).toBe(403)
+      expect((await post(vehiclePath, { vehicleType: null }, recipient)).status).toBe(422)
+      expect((await get(consolePath, recipient)).body.data.courier.vehicleType).toBe('bicycle')
+      expect(await post(vehiclePath, { vehicleType: 'motor_vehicle' }, recipient))
+        .toMatchObject({ status: 200, body: { data: { vehicleType: 'motor_vehicle' } } })
+      expect((await get(consolePath, recipient)).body.data.courier.vehicleType).toBe('motor_vehicle')
       expect((await post(`${invitations}/${list.body.data[0].id}/revoke`, {}, admin)).status).toBe(409)
 
       const next = await post(invitations, { email: 'new-courier@example.invalid', marketId }, admin)

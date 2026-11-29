@@ -30,6 +30,9 @@ const clientStrings = JSON.stringify({
   'courier.offer_title': t('courier.offer_title'),
   'courier.shift_end': t('courier.shift_end'),
   'courier.shift_start': t('courier.shift_start'),
+  'courier.vehicle_bicycle': t('courier.vehicle_bicycle'),
+  'courier.vehicle_motor': t('courier.vehicle_motor'),
+  'courier.vehicle_save_error': t('courier.vehicle_save_error'),
   'courier.sharing_position': t('courier.sharing_position'),
   'courier.position_private': t('courier.position_private'),
   'courier.location_start_error': t('courier.location_start_error'),
@@ -73,7 +76,7 @@ const operatorNothing = t('courier.not_a_courier')
     <div class="flex flex-wrap gap-4 justify-between items-center">
       <div>
         <h1 class="text-[clamp(1.7rem,4vw,2.25rem)] font-semibold tracking-[-0.03em]">{{ view().courier.name }}</h1>
-        <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ view().courier.vehicle }}</p>
+        <p :if="vehicleLabel()" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ vehicleLabel() }}</p>
       </div>
 
       <button
@@ -242,6 +245,27 @@ const operatorNothing = t('courier.not_a_courier')
         </li>
       </ul>
     </section>
+
+    <section class="mt-8 p-5 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+      <form @submit.prevent="saveVehicle()">
+        <label for="courier-vehicle" class="block font-semibold text-[15px]">{{ t('courier.vehicle_type') }}</label>
+        <p id="courier-vehicle-note" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('courier.vehicle_applies') }}</p>
+        <div class="flex flex-wrap gap-3 mt-3">
+          <select id="courier-vehicle" aria-describedby="courier-vehicle-note" :value="selectedVehicle()"
+            @change="chooseVehicle($event.target.value)" :disabled="vehicleSaving()" required
+            class="flex-1 px-3 min-h-11 min-w-[12rem] text-[16px] border rounded-xl"
+            style="background: var(--paper); border-color: var(--line); color: var(--ink)">
+            <option value="" disabled>{{ t('courier.vehicle_placeholder') }}</option>
+            <option value="bicycle">{{ t('courier.vehicle_bicycle') }}</option>
+            <option value="motor_vehicle">{{ t('courier.vehicle_motor') }}</option>
+          </select>
+          <button type="submit" :disabled="vehicleSaving() || !selectedVehicle() || selectedVehicle() === view().courier.vehicleType"
+            class="whitespace-nowrap storefront-secondary">{{ t('courier.vehicle_save') }}</button>
+        </div>
+        <p :if="vehicleError()" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ vehicleError() }}</p>
+        <p :if="vehicleSaved()" role="status" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('courier.vehicle_saved') }}</p>
+      </form>
+    </section>
   </div>
 </div>
 </template>
@@ -285,6 +309,19 @@ const operatorNothing = t('courier.not_a_courier')
   const responding = state(false)
   const shifting = state(false)
   const updatingStop = state(false)
+  const vehicleDraft = state(null)
+  const vehicleSaving = state(false)
+  const vehicleSaved = state(false)
+  const vehicleError = state('')
+  const selectedVehicle = derived(() => vehicleDraft() ?? view()?.courier.vehicleType ?? '')
+  const vehicleLabel = derived(() => {
+    const courier = view()?.courier
+    if (courier?.vehicleType === 'bicycle')
+      return say('courier.vehicle_bicycle', 'Bicycle')
+    if (courier?.vehicleType === 'motor_vehicle')
+      return say('courier.vehicle_motor', 'Motor vehicle')
+    return courier?.vehicle ?? ''
+  })
   const reportStopId = state(null)
   const reportReason = state('')
   const stopReported = state(false)
@@ -446,6 +483,38 @@ const operatorNothing = t('courier.not_a_courier')
     }
     finally {
       shifting.set(false)
+    }
+  }
+
+  function chooseVehicle(vehicle) {
+    vehicleDraft.set(vehicle)
+    vehicleSaved.set(false)
+    vehicleError.set('')
+  }
+
+  async function saveVehicle() {
+    if (vehicleSaving() || !vehicleDraft() || vehicleDraft() === view()?.courier.vehicleType)
+      return
+
+    vehicleSaving.set(true)
+    vehicleError.set('')
+    try {
+      const response = await send(`/api/courier/${courierId()}/vehicle`, { vehicleType: vehicleDraft() })
+      if (!response.ok)
+        throw new Error('Vehicle update failed')
+
+      refreshVersion++
+      const current = view()
+      if (current)
+        view.set({ ...current, courier: { ...current.courier, vehicleType: vehicleDraft() } })
+      vehicleDraft.set(null)
+      vehicleSaved.set(true)
+    }
+    catch {
+      vehicleError.set(say('courier.vehicle_save_error', 'Could not save the vehicle. Try again.'))
+    }
+    finally {
+      vehicleSaving.set(false)
     }
   }
 

@@ -16,8 +16,9 @@ import { closeEmptyMerchantTab, merchantTabs } from '../app/Actions/Dine/merchan
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
 import { readMenuOptions, saveMenuOptions } from '../app/Actions/Merchant/menu-options'
-import { allCouriers, consoleFor, openCourierStops, setShift } from '../app/Actions/Courier/console'
+import { allCouriers, consoleFor, openCourierStops, setCourierVehicleType, setShift } from '../app/Actions/Courier/console'
 import { acceptCourierInvitation, courierInvitationLink, courierInvitations, createCourierInvitation, previewCourierInvitation, revokeCourierInvitation } from '../app/Actions/Courier/invitations'
+import { isCourierVehicleType } from '../app/Actions/Courier/vehicle-type'
 import { courierPingBatchLimit, recordBatch, recordPing } from '../app/Actions/Courier/pings'
 import { dispatchReadyDeliveries, respondToDeliveryOffer } from '../app/Actions/Delivery/dispatch'
 import { openDeliveryIssues } from '../app/Actions/Delivery/issues'
@@ -432,6 +433,24 @@ route.get('/courier/{id}/console', async (request: any) => {
     return response.json({ message: 'No such courier.' }, 404)
 
   return Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+/** `POST /api/courier/{id}/vehicle` */
+route.post('/courier/{id}/vehicle', async (request) => {
+  const id = Number(request.getParam('id'))
+  const viewer = await viewerOf(request)
+
+  if (!viewer || !await isThisCourier(viewer, id))
+    return refuse(viewer)
+
+  const body = await request.all()
+  if (!isCourierVehicleType(body?.vehicleType))
+    return response.json({ message: t('courier.vehicle_required') }, 422)
+
+  if (!await setCourierVehicleType(id, viewer.id, body.vehicleType))
+    return response.json({ message: t('courier.no_such_courier') }, 404)
+
+  return response.json({ data: { vehicleType: body.vehicleType } })
 })
 
 /** `POST /api/courier/{id}/shift` */
@@ -1491,8 +1510,9 @@ function invitationReply(result: { data?: unknown, reason?: string }) {
   if (!reason)
     return Response.json(result, { headers: invitationHeaders })
 
-  const status = reason === 'wrong_account' ? 403 : reason === 'expired' ? 410 : reason === 'market_unavailable' ? 409 : 404
-  return Response.json({ code: reason, message: t(`courier_invitation.${reason}`) }, { status, headers: invitationHeaders })
+  const status = reason === 'wrong_account' ? 403 : reason === 'expired' ? 410 : reason === 'market_unavailable' ? 409 : reason === 'vehicle_required' ? 422 : 404
+  const message = reason === 'vehicle_required' ? t('courier.vehicle_required') : t(`courier_invitation.${reason}`)
+  return Response.json({ code: reason, message }, { status, headers: invitationHeaders })
 }
 
 route.post('/courier-invitation/preview', async (request) => {
@@ -1510,7 +1530,7 @@ route.post('/courier-invitation/accept', async (request) => {
     return refuse(viewer)
 
   const body = await request.all()
-  return invitationReply(await acceptCourierInvitation(body?.challenge, viewer))
+  return invitationReply(await acceptCourierInvitation(body?.challenge, viewer, body?.vehicleType))
 })
 
 route.get('/admin/markets', async (request) => {

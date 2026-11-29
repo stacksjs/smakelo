@@ -1,5 +1,7 @@
 import type { Coordinates } from '../Business/geo'
 import { distanceInMeters } from '../Business/geo'
+import type { CourierVehicleType } from '../Courier/vehicle-type'
+import { isCourierVehicleType } from '../Courier/vehicle-type'
 
 type Profile = 'car' | 'bike'
 type Market = 'los-angeles' | 'nordrhein-westfalen'
@@ -10,6 +12,8 @@ const endpoints: Record<Market, Record<Profile, string>> = {
   'nordrhein-westfalen': { car: 'TIPAMI_OSRM_NRW_CAR_URL', bike: 'TIPAMI_OSRM_NRW_BIKE_URL' },
 }
 
+const profiles: Record<CourierVehicleType, Profile> = { bicycle: 'bike', motor_vehicle: 'car' }
+
 export const roadRefreshMeters = 60
 const requestTimeout = 1800
 const retryInterval = 5000
@@ -17,17 +21,11 @@ const routeLifetime = 30_000
 const maxEntries = 128
 const maxResponseBytes = 128 * 1024
 
-export function roadEngine(market: string, vehicle: string): { origin: string, profile: Profile } | null {
-  if (market !== 'los-angeles' && market !== 'nordrhein-westfalen')
+export function roadEngine(market: string, vehicleType: unknown): { origin: string, profile: Profile } | null {
+  if ((market !== 'los-angeles' && market !== 'nordrhein-westfalen') || !isCourierVehicleType(vehicleType))
     return null
 
-  // Existing routes snapshot the courier's vehicle label. Unknown labels do
-  // not identify a routing profile reliably.
-  const label = vehicle.trim()
-  const profile = /^(?:bike|bicycle)\b/i.test(label) ? 'bike' : /^(?:car|vespa|motorcycle)\b/i.test(label) ? 'car' : null
-  if (!profile)
-    return null
-
+  const profile = profiles[vehicleType]
   try {
     const endpoint = new URL(process.env[endpoints[market][profile]] ?? '')
     const loopback = endpoint.hostname === '127.0.0.1' || endpoint.hostname === '[::1]'

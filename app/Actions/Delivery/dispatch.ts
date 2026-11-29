@@ -1,6 +1,7 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
 import { distanceInMeters } from '../Business/geo'
+import { isCourierVehicleType } from '../Courier/vehicle-type'
 import { courierEligibleForRetry, currentInterruptedStop, currentRetry, dispatchableOrders, retryRoundExhausted } from './issues'
 
 const OFFER_DURATION_SECONDS = 60
@@ -357,6 +358,7 @@ async function createRoute(
     courier_id: Number(courier.id),
     courier: String(courier.name),
     vehicle: String(courier.vehicle_number ?? ''),
+    vehicle_type: isCourierVehicleType(courier.vehicle_type) ? courier.vehicle_type : null,
     stops: 2,
     delivery_time: 0,
     total_distance: 0,

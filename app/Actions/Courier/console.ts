@@ -3,6 +3,8 @@ import type { CourierOffer } from '../Delivery/dispatch'
 import { distanceInMeters } from '../Business/geo'
 import { offerForCourier, offerReadyDeliveries, withdrawCourierOffer } from '../Delivery/dispatch'
 import { completedDropoff, ledgerSettlement } from '../Money/settlement'
+import type { CourierVehicleType } from './vehicle-type'
+import { isCourierVehicleType } from './vehicle-type'
 
 /**
  * What a courier sees and does.
@@ -37,6 +39,7 @@ export interface CourierConsole {
     id: number
     name: string
     vehicle: string
+    vehicleType: CourierVehicleType | null
     status: string
     latitude: number | null
     longitude: number | null
@@ -102,6 +105,7 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
       id: courierId,
       name: String(courier.name),
       vehicle: String(courier.vehicle_number ?? ''),
+      vehicleType: isCourierVehicleType(courier.vehicle_type) ? courier.vehicle_type : null,
       status: String(courier.status),
       latitude: courier.latitude == null ? null : Number(courier.latitude),
       longitude: courier.longitude == null ? null : Number(courier.longitude),
@@ -111,6 +115,12 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
     remaining: runs.slice(1),
     earnings: await courierEarnings(courierId),
   }
+}
+
+export async function setCourierVehicleType(courierId: number, userId: number, vehicleType: CourierVehicleType): Promise<boolean> {
+  const updated = await db.updateTable('couriers').set({ vehicle_type: vehicleType })
+    .where('id', '=', courierId).where('user_id', '=', userId).returning('id').executeTakeFirst()
+  return Boolean(updated)
 }
 
 async function courierEarnings(courierId: number): Promise<CourierConsole['earnings']> {

@@ -4,6 +4,7 @@ import { signUrl, verifySignedUrl } from '@stacksjs/router'
 import { GUARD } from '../../Permissions'
 import type { Viewer } from '../Account/access'
 import { storefrontOrigin } from '../Request/context'
+import { isCourierVehicleType } from './vehicle-type'
 
 const inviteLifetime = 7 * 24 * 60 * 60
 const inviteFields = ['id', 'uuid', 'market_id', 'email', 'expires_at', 'status', 'accepted_by_user_id'] as const
@@ -135,10 +136,12 @@ export async function previewCourierInvitation(challenge: unknown, viewer: Viewe
   const result = await invitationFor(identity.uuid, viewer)
   if ('reason' in result)
     return { reason: result.reason } as const
-  return { data: { market: result.market.name, accepted: result.invitation.status === 'accepted' } } as const
+  const profile = await db.selectFrom('couriers').select('vehicle_type').where('user_id', '=', viewer.id).executeTakeFirst()
+  const vehicleType = isCourierVehicleType(profile?.vehicle_type) ? profile.vehicle_type : null
+  return { data: { market: result.market.name, accepted: result.invitation.status === 'accepted', vehicleType } } as const
 }
 
-export async function acceptCourierInvitation(challenge: unknown, viewer: Viewer) {
+export async function acceptCourierInvitation(challenge: unknown, viewer: Viewer, vehicleType: unknown) {
   const identity = inviteIdentity(challenge)
   if ('reason' in identity)
     return identity
@@ -149,15 +152,23 @@ export async function acceptCourierInvitation(challenge: unknown, viewer: Viewer
       return { reason: result.reason } as const
 
     const { invitation, market } = result
-    const profile = await db.selectFrom('couriers').select('id').where('user_id', '=', viewer.id).executeTakeFirst()
+    const profile = await db.selectFrom('couriers').select(['id', 'vehicle_type']).where('user_id', '=', viewer.id).executeTakeFirst()
     if (invitation.status === 'accepted')
       return profile ? { data: { accepted: true } } as const : { reason: 'unavailable' } as const
 
+    const existingVehicle = isCourierVehicleType(profile?.vehicle_type) ? profile.vehicle_type : null
+    const selectedVehicle = existingVehicle ?? vehicleType
+    if (!isCourierVehicleType(selectedVehicle))
+      return { reason: 'vehicle_required' } as const
+
     const courier = profile ?? await db.insertInto('couriers').values({
       uuid: crypto.randomUUID(), user_id: viewer.id, name: viewer.name, status: 'offline',
-      phone: '', vehicle_number: '', license: '',
+      phone: '', vehicle_number: '', license: '', vehicle_type: selectedVehicle,
     }).returning('id').executeTakeFirstOrThrow()
     const courierId = Number(courier.id)
+    if (profile && !existingVehicle)
+      await db.updateTable('couriers').set({ vehicle_type: selectedVehicle }).where('id', '=', courierId).execute()
+
     const existing = await db.selectFrom('courier_markets').select('id')
       .where('courier_id', '=', courierId).where('market_id', '=', market.id).executeTakeFirst()
     if (!existing)
