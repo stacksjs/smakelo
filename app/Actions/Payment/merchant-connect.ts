@@ -4,7 +4,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { can, viewerFor } from '../Account/access'
 import { storefrontOrigin } from '../Request/context'
-import { sandboxKeys } from './checkout'
+import { sandboxKeys } from './sandbox'
 
 type Country = 'US' | 'DE'
 type ConnectState = 'disabled' | 'new' | 'onboarding' | 'ready' | 'review' | 'unavailable'
@@ -23,6 +23,7 @@ interface Merchant {
 interface Association {
   uuid: string
   country: Country
+  id: number
   stripe_account_id: string | null
   created_at: string
 }
@@ -63,7 +64,7 @@ export async function merchantConnectAccess(viewer: Viewer | null, slug: string)
   if (!business?.uuid)
     return null
 
-  const country = business.market === 'los-angeles' ? 'US' : business.market === 'nordrhein-westfalen' ? 'DE' : null
+  const country = connectCountry(business.market)
   const canOnboard = can(viewer, 'business.manage')
     && viewer.teams.some(team => team.teamId === business.team_id && team.role === 'owner')
   if (!country || (!canOnboard && !can(viewer, 'earnings.read.all')))
@@ -72,10 +73,36 @@ export async function merchantConnectAccess(viewer: Viewer | null, slug: string)
   return { id: business.id, uuid: business.uuid, slug, country, canOnboard, viewerId: viewer.id }
 }
 
+function connectCountry(market: string): Country | null {
+  return market === 'los-angeles' ? 'US' : market === 'nordrhein-westfalen' ? 'DE' : null
+}
+
+export async function destinationIsReady(businessId: number, associationId: number, accountId: string, loadProvider = stripeMerchantConnect): Promise<boolean> {
+  const provider = await loadProvider()
+  if (!provider)
+    return false
+
+  const business = await db.selectFrom('businesses')
+    .innerJoin('markets', 'markets.id', '=', 'businesses.market_id')
+    .where('businesses.id', '=', businessId)
+    .where('businesses.is_partner', '=', 1)
+    .where('businesses.deleted_at', 'is', null)
+    .select(['businesses.uuid', 'markets.slug as market'])
+    .executeTakeFirst()
+  const country = typeof business?.market === 'string' && connectCountry(business.market)
+  const association = await associationFor(businessId)
+  if (typeof business?.uuid !== 'string' || !business.uuid || !country || association?.id !== associationId || association.stripe_account_id !== accountId)
+    return false
+
+  const merchant = { uuid: business.uuid, country }
+  const account = await provider.retrieve(accountId)
+  return ownsStripeAccount(account, merchant, association) && stripeAccountState(account) === 'ready'
+}
+
 async function associationFor(businessId: number): Promise<Association | undefined> {
   return await db.selectFrom('business_connect_accounts')
     .where('business_id', '=', businessId)
-    .select(['uuid', 'country', 'stripe_account_id', 'created_at'])
+    .select(['id', 'uuid', 'country', 'stripe_account_id', 'created_at'])
     .executeTakeFirst() as Association | undefined
 }
 
@@ -85,7 +112,7 @@ function creationIsRecoverable(association: Association): boolean {
   return age >= 0 && age < accountCreationWindow
 }
 
-function ownsStripeAccount(account: ConnectAccount, merchant: Merchant, association: Association): boolean {
+function ownsStripeAccount(account: ConnectAccount, merchant: Pick<Merchant, 'uuid' | 'country'>, association: Association): boolean {
   return account.livemode === false
     && /^acct_[A-Z\d]+$/i.test(account.id)
     && (!association.stripe_account_id || account.id === association.stripe_account_id)

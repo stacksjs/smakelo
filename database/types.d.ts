@@ -1407,6 +1407,27 @@ declare module '@stacksjs/database' {
       audiences: string
       workspace_id: string
     }
+    order_connect_payments: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      order_id: number
+      business_connect_account_id: number
+      stripe_account_id: string
+      currency: "usd" | "eur"
+      total_cents: number
+      merchant_cents: number
+      platform_cents: number
+      courier_cents: number
+      tax_cents: number
+      intent_started_at: number | null
+      stripe_charge_id: string | null
+      stripe_transfer_id: string | null
+      stripe_fee_id: string | null
+      reversed_at: number | null
+    }
     order_idempotency: {
       // columns
       id: number

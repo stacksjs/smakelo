@@ -4,6 +4,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { deliveryAddressLine, distanceToDestination, resolveDeliveryAddress } from '../Customer/delivery-destination'
 import { tableTabForCode } from '../Dine/tables'
 import { t } from '../Locale/translate'
+import { saveOrderConnectPayment } from '../Payment/order-connect'
 import { customerForBuyer } from '../Visitor/identity'
 import { priceOrder } from './pricing'
 import { newTrackingCode } from './tracking-stream'
@@ -120,6 +121,8 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder | 
 
     await writeLines(orderId, lines, input.lines)
     await writeLedger(orderId, Number(business.id), pricing, currency)
+    if (tableId === null)
+      await saveOrderConnectPayment(orderId, Number(business.id), currency, pricing)
 
     return { ok: true, orderId, trackingToken, pricing }
   }, sqliteWriteOptions())

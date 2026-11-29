@@ -1,8 +1,13 @@
 import type { Stripe } from '@stacksjs/payments'
-import { config } from '@stacksjs/config'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { reconcileLateCancellationPayment } from '../Order/cancel'
 import { customerIdsForBuyer } from '../Visitor/identity'
+import { destinationIsReady } from './merchant-connect'
+import type { OrderConnectPayment, ReadConnectFunds } from './order-connect'
+import { claimConnectIntent, connectFee, connectIntentMatches, orderConnectPayment, readStripeConnectFunds, recordConnectFunds, verifyConnectFunds } from './order-connect'
+import { sandboxKeys } from './sandbox'
+
+export { assessKeys, sandboxKeys } from './sandbox'
 
 /**
  * Taking the money.
@@ -30,47 +35,21 @@ export interface PaymentSetup {
   reason?: string
 }
 
-/**
- * A test key, and only a test key.
- *
- * Pure and exported so it can be tested directly. This is the one rule in the
- * app that must never quietly stop working: everything else in this file would
- * work perfectly well against a live Stripe account, and the only thing
- * standing between demonstrating a checkout and charging a stranger for food
- * from a restaurant that does not exist is this string comparison.
- */
-export function assessKeys(secret: string, publishable: string): { secret: string, publishable: string } | { reason: string } {
-  if (!secret || !publishable)
-    return { reason: 'No payment provider is configured.' }
-
-  if (secret.startsWith('sk_live_') || publishable.startsWith('pk_live_'))
-    return { reason: 'Tipami refuses live Stripe keys. This is a demonstration and must never take a real payment.' }
-
-  if (!secret.startsWith('sk_test_') || !publishable.startsWith('pk_test_'))
-    return { reason: 'Those do not look like Stripe test keys.' }
-
-  return { secret, publishable }
-}
-
-export function sandboxKeys(): { secret: string, publishable: string } | { reason: string } {
-  const payment = config.payment as Record<string, any> | undefined
-
-  return assessKeys(
-    String(payment?.stripe?.secretKey ?? ''),
-    String(payment?.stripe?.publishableKey ?? ''),
-  )
-}
 
 type Buyer = { visitorToken: string, userId: number | null }
-type CheckoutOrder = { id: number, uuid: string, customer_id: number, total_amount: number, currency: string, status: string, tab_id: number | null }
+type CheckoutOrder = { id: number, uuid: string, customer_id: number, business_id: number | null, total_amount: number, currency: string, status: string, tab_id: number | null }
 type CheckoutIntent = Pick<Stripe.PaymentIntent, 'id' | 'livemode' | 'amount' | 'amount_received' | 'currency' | 'metadata' | 'status' | 'client_secret'>
+  & Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount' | 'latest_charge'>>
+type CheckedFunds = Awaited<ReturnType<typeof verifyConnectFunds>>
 type CheckoutPayment = { transaction_id: string | null, status: string, amount: number, currency: string }
 type Confirmation = { ok: true } | { ok: false, status: 404 | 409 | 422 | 502, reason: string }
 
 export interface CheckoutProvider {
   publishableKey: string
-  create: (order: CheckoutOrder) => Promise<CheckoutIntent>
+  create: (order: CheckoutOrder, plan?: OrderConnectPayment) => Promise<CheckoutIntent>
   retrieve: (id: string) => Promise<CheckoutIntent>
+  destinationReady?: typeof destinationIsReady
+  connectFunds?: ReadConnectFunds
 }
 
 async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
@@ -78,16 +57,26 @@ async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
   if ('reason' in keys)
     return keys
 
-  const { stripe, stacksIdempotencyKey } = await import('@stacksjs/payments')
+  const { stripe, stacksIdempotencyKey, destinationPaymentIntentParams } = await import('@stacksjs/payments')
   return {
     publishableKey: keys.publishable,
-    create: order => stripe.paymentIntents.create({
+    create: (order, plan) => stripe.paymentIntents.create({
       amount: order.total_amount,
       currency: order.currency.toLowerCase(),
-      metadata: { orderId: String(order.id), orderUuid: order.uuid },
-      automatic_payment_methods: { enabled: true },
+      metadata: {
+        orderId: String(order.id), orderUuid: order.uuid,
+        ...(plan ? { tipamiConnectOrder: plan.uuid! } : {}),
+      },
+      ...(plan
+        ? {
+            payment_method_types: ['card'],
+            ...destinationPaymentIntentParams(plan.total_cents, { destination: plan.stripe_account_id, feeCents: connectFee(plan) }),
+          }
+        : { automatic_payment_methods: { enabled: true } }),
     }, { idempotencyKey: stacksIdempotencyKey('smakelo.order.intent', order.uuid) }),
     retrieve: id => stripe.paymentIntents.retrieve(id),
+    destinationReady: destinationIsReady,
+    connectFunds: readStripeConnectFunds,
   }
 }
 
@@ -102,14 +91,32 @@ async function buyerOrder(orderId: number, buyer: Buyer): Promise<CheckoutOrder 
   return await db.selectFrom('orders')
     .where('id', '=', orderId)
     .where('customer_id', 'in', customerIds)
-    .select(['id', 'uuid', 'customer_id', 'total_amount', 'currency', 'status', 'tab_id'])
+    .select(checkoutOrderFields)
     .executeTakeFirst() as CheckoutOrder | undefined
 }
 
-function intentMatches(intent: CheckoutIntent, order: CheckoutOrder): boolean {
+const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_amount', 'currency', 'status', 'tab_id'] as const
+
+function intentMatches(intent: CheckoutIntent, order: CheckoutOrder, plan: OrderConnectPayment | undefined): boolean {
   return intent.livemode === false && intent.metadata.orderId === String(order.id) && intent.metadata.orderUuid === order.uuid
     && intent.currency === order.currency.toLowerCase() && intent.amount === order.total_amount
+    && (!plan || (plan.total_cents === intent.amount && plan.currency === intent.currency && plan.uuid === intent.metadata.tipamiConnectOrder))
+    && connectIntentMatches(intent, plan)
     && (intent.status !== 'succeeded' || intent.amount_received === order.total_amount)
+}
+
+async function checkedFunds(plan: OrderConnectPayment | undefined, intent: CheckoutIntent, provider: CheckoutProvider): Promise<CheckedFunds | undefined> {
+  if (!plan || intent.status !== 'succeeded')
+    return
+  if (!provider.connectFunds)
+    return { state: 'waiting' }
+
+  try {
+    return await verifyConnectFunds(plan, intent, provider.connectFunds)
+  }
+  catch {
+    return { state: 'waiting' }
+  }
 }
 
 function refunded(status: string): boolean {
@@ -153,22 +160,38 @@ export async function preparePayment(
   if ('reason' in provider)
     return unavailable(provider.reason, order)
 
+  const plan = await orderConnectPayment(order.id)
+  if (plan && (!plan.uuid || plan.total_cents !== order.total_amount || plan.currency !== order.currency.toLowerCase()))
+    return unavailable('The saved payment allocation needs review.', order)
+
   let intent: CheckoutIntent
   try {
-    intent = payment?.transaction_id ? await provider.retrieve(payment.transaction_id) : await provider.create(order)
+    if (payment?.transaction_id) {
+      intent = await provider.retrieve(payment.transaction_id)
+    }
+    else {
+      if (plan) {
+        if (!order.business_id || !await provider.destinationReady?.(order.business_id, plan.business_connect_account_id, plan.stripe_account_id))
+          return unavailable('This merchant cannot receive Stripe test payments right now.', order)
+        if (!await claimConnectIntent(plan))
+          return unavailable('The Stripe checkout attempt needs review before it can be retried.', order)
+      }
+      intent = await provider.create(order, plan)
+    }
   }
   catch {
     return unavailable('The payment provider could not prepare checkout. Please try again.', order)
   }
 
   if ((payment && (intent.id !== payment.transaction_id || payment.amount !== order.total_amount
-    || payment.currency.toLowerCase() !== order.currency.toLowerCase())) || !intentMatches(intent, order))
+    || payment.currency.toLowerCase() !== order.currency.toLowerCase())) || !intentMatches(intent, order, plan))
     return unavailable('The payment does not match this order.', order)
 
+  const funds = await checkedFunds(plan, intent, provider)
   // Keep a reference to a newly created intent even if the checkout closes
   // while Stripe replies. Operations must be able to reconcile that intent.
   const { current, paymentStatus } = await db.transaction(async () => {
-    const paymentStatus = await savePayment(order, intent)
+    const paymentStatus = await savePayment(order, intent, plan, funds)
     return { paymentStatus, current: await buyerOrder(order.id, buyer) }
   }, sqliteWriteOptions())
 
@@ -221,22 +244,35 @@ export function paymentNotice(): { sandbox: boolean, message: string } {
 }
 
 /** Called inside the transaction that reconciles the provider's response. */
-async function savePayment(order: CheckoutOrder, intent: CheckoutIntent): Promise<string | undefined> {
-  const status = intent.status === 'succeeded'
-    ? 'succeeded'
-    : intent.status === 'processing' ? 'processing' : intent.status === 'canceled' ? 'failed' : 'pending'
+async function savePayment(
+  order: CheckoutOrder,
+  intent: CheckoutIntent,
+  plan: OrderConnectPayment | undefined,
+  funds: CheckedFunds | undefined,
+): Promise<string | undefined> {
+  let status: 'processing' | 'failed' | 'pending' | 'succeeded' = intent.status === 'processing' ? 'processing' : intent.status === 'canceled' ? 'failed' : 'pending'
 
   const existing = await db.selectFrom('payments')
     .where('transaction_id', '=', intent.id)
     .select(['id', 'order_id', 'payment_provider', 'status'])
     .executeTakeFirst() as { id: number, order_id: number, payment_provider: string, status: string } | undefined
 
-  if (existing) {
-    if (existing.order_id !== order.id || existing.payment_provider !== 'stripe')
-      return
+  if (existing && (existing.order_id !== order.id || existing.payment_provider !== 'stripe' || refunded(existing.status)))
+    return
 
-    // An older provider response can arrive after a payment or refund settled.
-    if (status !== 'succeeded' || !['pending', 'processing', 'failed'].includes(existing.status))
+  if (!existing && await db.selectFrom('payments').where('order_id', '=', order.id).where('payment_provider', '=', 'stripe').select('id').executeTakeFirst())
+    return
+
+  if (intent.status === 'succeeded') {
+    status = 'processing'
+    if (!plan || (funds?.state === 'matched' && funds.credited && await recordConnectFunds(plan, funds)))
+      status = 'succeeded'
+  }
+
+  if (existing) {
+    // An older provider response can arrive after the payment settled.
+    if (!['pending', 'processing', 'failed'].includes(existing.status)
+      || (status === 'pending' && existing.status !== 'pending'))
       return existing.status
 
     await db.updateTable('payments').set({ status }).where('id', '=', existing.id).execute()
@@ -296,13 +332,15 @@ export async function confirmPayment(
     return { ok: false, status: 502, reason: 'The payment provider could not confirm the payment. Please try again.' }
   }
 
+  const plan = await orderConnectPayment(order.id)
   if (intent.id !== transactionId || payment.amount !== order.total_amount
-    || payment.currency.toLowerCase() !== order.currency.toLowerCase() || !intentMatches(intent, order))
+    || payment.currency.toLowerCase() !== order.currency.toLowerCase() || !intentMatches(intent, order, plan))
     return { ok: false, status: 422, reason: 'The payment does not match this order.' }
 
   if (intent.status !== 'succeeded')
     return { ok: false, status: 422, reason: 'The payment has not succeeded yet.' }
 
+  const funds = await checkedFunds(plan, intent, provider)
   return await db.transaction(async () => {
     const current = await buyerOrder(order.id, buyer)
     if (!current)
@@ -314,8 +352,45 @@ export async function confirmPayment(
     if (!recorded || refunded(String(recorded.status)))
       return closed
 
-    const status = await savePayment(order, intent)
-    return status === 'succeeded' || status === 'completed' ? { ok: true } : closed
+    const status = await savePayment(order, intent, plan, funds)
+    // The buyer has paid even if Stripe has yet to expose the merchant's transfer and fee.
+    return status === 'succeeded' || status === 'completed' || status === 'processing' ? { ok: true } : closed
+  }, sqliteWriteOptions())
+}
+
+/** A signed Stripe event wakes reconciliation. Its snapshot never settles the ledger. */
+export async function settleConnectOrderEvent(
+  intentId: string,
+  metadata: Stripe.Metadata,
+  loadProvider = stripeSandbox,
+): Promise<boolean> {
+  const orderId = Number(metadata.orderId)
+  if (!Number.isSafeInteger(orderId) || orderId < 1 || !metadata.tipamiConnectOrder || !/^pi_[a-z0-9]+$/i.test(intentId))
+    return true
+
+  const order = await db.selectFrom('orders').where('id', '=', orderId).select(checkoutOrderFields)
+    .executeTakeFirst() as CheckoutOrder | undefined
+  const plan = order && await orderConnectPayment(order.id)
+  if (!order || !plan || plan.uuid !== metadata.tipamiConnectOrder || order.uuid !== metadata.orderUuid)
+    return true
+
+  const provider = await loadProvider()
+  if ('reason' in provider)
+    return false
+
+  const intent = await provider.retrieve(intentId)
+  if (intent.id !== intentId || !intentMatches(intent, order, plan))
+    return false
+
+  const funds = await checkedFunds(plan, intent, provider)
+  return await db.transaction(async () => {
+    const current = await db.selectFrom('orders').where('id', '=', order.id).select('status').executeTakeFirst()
+    if (!current)
+      return true
+
+    const status = await savePayment(order, intent, plan, funds)
+    const closed = current.status === 'CANCELLED' || current.status === 'REFUNDED'
+    return closed || (status !== undefined && (intent.status !== 'succeeded' || status === 'succeeded' || status === 'completed'))
   }, sqliteWriteOptions())
 }
 

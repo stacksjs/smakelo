@@ -1,6 +1,8 @@
 import type { Stripe } from '@stacksjs/payments'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { paymentNotice } from '../Payment/checkout'
+import type { ReadConnectFunds } from '../Payment/order-connect'
+import { connectIntentMatches, orderConnectPayment, readStripeConnectFunds, recordConnectFunds, verifyConnectFunds } from '../Payment/order-connect'
 import { enqueueCancellationPayment } from './cancel'
 
 type RefundIntent = Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'amount_received' | 'currency' | 'livemode'
@@ -8,12 +10,14 @@ type RefundIntent = Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'amount_receive
 type Refund = Pick<Stripe.Refund, 'id' | 'amount' | 'currency' | 'status' | 'metadata'>
 type PaymentRow = { id: number, transaction_id: string | null, payment_provider: string | null, amount: number, currency: string }
 type CancellationOrder = { id: number, uuid: string, order_id: number, order_uuid: string, currency: string, total_amount: number }
-type PaymentOutcome = { state: 'review' | 'pending' } | { state: 'resolved', refundedCents: number }
+type MatchedFunds = Extract<Awaited<ReturnType<typeof verifyConnectFunds>>, { state: 'matched' }>
+type PaymentOutcome = { state: 'review' | 'pending' } | { state: 'resolved', refundedCents: number, funds?: MatchedFunds }
 
 export interface OrderRefundProvider {
   intent: (id: string) => Promise<RefundIntent>
   cancel: (id: string, cancellationId: string) => Promise<RefundIntent>
   refunds: (id: string) => Promise<Refund[]>
+  connectFunds?: ReadConnectFunds
   refund: (intent: RefundIntent, amount: number, cancellationId: string, failedRefunds: string[]) => Promise<Refund>
 }
 
@@ -24,6 +28,7 @@ async function stripeRefundProvider(): Promise<OrderRefundProvider | null> {
   const { stripe, stacksIdempotencyKey, connectRefundParams } = await import('@stacksjs/payments')
   return {
     intent: id => stripe.paymentIntents.retrieve(id, { expand: ['latest_charge'] }),
+    connectFunds: readStripeConnectFunds,
     cancel: (id, cancellationId) => stripe.paymentIntents.cancel(id, {}, {
       idempotencyKey: stacksIdempotencyKey('smakelo.delivery.cancel', cancellationId, id),
     }),
@@ -56,6 +61,11 @@ async function reconcilePayment(
     || intent.currency !== payment.currency.toLowerCase())
     return { state: 'review' }
 
+  const plan = await orderConnectPayment(order.order_id)
+  if (!connectIntentMatches(intent, plan) || (plan && (plan.uuid !== intent.metadata.tipamiConnectOrder
+    || plan.total_cents !== payment.amount || plan.currency !== intent.currency)))
+    return { state: 'review' }
+
   if (intent.status === 'processing')
     return { state: 'pending' }
 
@@ -72,6 +82,28 @@ async function reconcilePayment(
   if (intent.amount_received !== payment.amount || !Number.isSafeInteger(payment.amount) || payment.amount < 1)
     return { state: 'review' }
 
+  const connect = provider.connectFunds
+  if (plan) {
+    if (!connect)
+      return { state: 'pending' }
+
+    const funds = await verifyConnectFunds(plan, intent, connect)
+    if (funds.state !== 'matched')
+      return { state: funds.state === 'review' ? 'review' : 'pending' }
+  }
+
+  async function fullRefund(): Promise<PaymentOutcome> {
+    if (!plan || !connect)
+      return { state: 'resolved', refundedCents: payment.amount }
+
+    const funds = await verifyConnectFunds(plan, intent, connect)
+    if (funds.state === 'review')
+      return { state: 'review' }
+    if (funds.state !== 'matched' || !funds.reversed)
+      return { state: 'pending' }
+    return { state: 'resolved', refundedCents: payment.amount, funds }
+  }
+
   const refunds = await provider.refunds(intent.id)
   if (refunds.some(refund => refund.currency !== intent.currency || !Number.isSafeInteger(refund.amount) || refund.amount < 1))
     return { state: 'review' }
@@ -85,7 +117,7 @@ async function reconcilePayment(
   if (remaining < 0)
     return { state: 'review' }
   if (remaining === 0)
-    return { state: 'resolved', refundedCents: refunded }
+    return await fullRefund()
 
   // A failed refund can be attempted again after operations has reviewed it.
   // Its id gives the new request a stable key, including across worker retries.
@@ -100,7 +132,7 @@ async function reconcilePayment(
   if (refund.amount !== remaining || refund.currency !== intent.currency)
     return { state: 'review' }
   if (refund.status === 'succeeded')
-    return { state: 'resolved', refundedCents: refunded + refund.amount }
+    return await fullRefund()
   return refund.status === 'pending' ? { state: 'pending' } : { state: 'review' }
 }
 
@@ -145,8 +177,16 @@ export async function reconcileOrderCancellation(
     if (current?.payment_state !== 'pending')
       return
 
-    for (const { paymentId, outcome } of outcomes) {
+    for (const result of outcomes) {
+      const { paymentId, outcome } = result
       if (outcome.state === 'resolved') {
+        if (outcome.funds) {
+          const plan = await orderConnectPayment(order.order_id)
+          if (!plan || !await recordConnectFunds(plan, outcome.funds)) {
+            result.outcome = { state: 'review' }
+            continue
+          }
+        }
         await db.updateTable('payments').set({
           status: outcome.refundedCents ? 'refunded' : 'failed',
           refund_amount: outcome.refundedCents,

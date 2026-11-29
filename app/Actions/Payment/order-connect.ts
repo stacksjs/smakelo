@@ -1,0 +1,185 @@
+import type { Stripe } from '@stacksjs/payments'
+import type { Pricing } from '../Order/pricing'
+import process from 'node:process'
+import { db } from '@stacksjs/database/runtime'
+import { env } from '@stacksjs/env'
+import { sandboxKeys } from './sandbox'
+
+export type OrderConnectPayment = NonNullable<Awaited<ReturnType<typeof orderConnectPayment>>>
+
+type IntentFields = Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount'>>
+type MatchedFunds = { state: 'matched', chargeId: string, transferId: string, feeId: string | null, credited: boolean, reversed: boolean }
+type ConnectFunds = MatchedFunds | { state: 'waiting' | 'review' }
+
+export type ReadConnectFunds = (chargeId: string) => Promise<{
+  charge: Pick<Stripe.Charge, 'id' | 'livemode' | 'payment_intent' | 'currency' | 'amount' | 'amount_captured' | 'amount_refunded'
+    | 'paid' | 'captured' | 'transfer_data' | 'transfer' | 'application_fee' | 'application_fee_amount'>
+  transfer: Pick<Stripe.Transfer, 'id' | 'livemode' | 'destination' | 'source_transaction' | 'currency' | 'amount' | 'reversed' | 'amount_reversed'> | null
+  fee: Pick<Stripe.ApplicationFee, 'id' | 'livemode' | 'account' | 'currency' | 'amount' | 'amount_refunded'
+    | 'originating_transaction' | 'charge' | 'refunded'> | null
+}>
+
+export function orderStripeWebhookSecret(): string | null {
+  const secret = process.env.STRIPE_ORDER_WEBHOOK_SECRET ?? ''
+  return !('reason' in sandboxKeys()) && /^whsec_[a-z0-9]+$/i.test(secret) ? secret : null
+}
+
+/** The order and its payment allocation are saved in the same write transaction. */
+export async function saveOrderConnectPayment(orderId: number, businessId: number, currency: string, pricing: Pricing): Promise<void> {
+  if (!env.TIPAMI_STRIPE_CONNECT_ENABLED || !orderStripeWebhookSecret())
+    return
+
+  const account = await db.selectFrom('business_connect_accounts')
+    .where('business_id', '=', businessId)
+    .select(['id', 'stripe_account_id', 'country']).executeTakeFirst()
+  if (!account?.stripe_account_id)
+    return
+
+  const code = currency.toLowerCase()
+  const taxCents = pricing.taxCents
+  const merchantCents = pricing.split.businessCents - (pricing.taxMode === 'inclusive' ? taxCents : 0)
+  const platformCents = pricing.split.platformCents
+  const courierCents = pricing.split.courierCents
+  const totalCents = pricing.totalCents
+  if ((code !== 'usd' && code !== 'eur') || (code === 'eur' ? 'DE' : 'US') !== account.country
+    || ![merchantCents, platformCents, courierCents, taxCents, totalCents].every(cents => Number.isSafeInteger(cents) && cents >= 0)
+    || merchantCents < 1 || merchantCents + platformCents + courierCents + taxCents !== totalCents)
+    throw new Error('The saved order cannot be allocated to its Stripe destination.')
+
+  await db.insertInto('order_connect_payments').values({
+    uuid: crypto.randomUUID(),
+    order_id: orderId,
+    business_connect_account_id: account.id,
+    stripe_account_id: account.stripe_account_id,
+    currency: code,
+    total_cents: totalCents,
+    merchant_cents: merchantCents,
+    platform_cents: platformCents,
+    courier_cents: courierCents,
+    tax_cents: taxCents,
+  }).execute()
+}
+
+export async function orderConnectPayment(orderId: number) {
+  return await db.selectFrom('order_connect_payments').where('order_id', '=', orderId).selectAll().executeTakeFirst()
+}
+
+export function connectFee(plan: OrderConnectPayment): number {
+  return plan.platform_cents + plan.courier_cents + plan.tax_cents
+}
+
+export function connectIntentMatches(intent: IntentFields, plan: OrderConnectPayment | undefined): boolean {
+  if (!plan)
+    return !intent.transfer_data?.destination && !intent.application_fee_amount
+
+  return intent.transfer_data?.destination === plan.stripe_account_id
+    && (intent.application_fee_amount ?? 0) === connectFee(plan)
+    && (intent.transfer_data.amount == null || intent.transfer_data.amount === plan.total_cents)
+}
+
+/** Stripe keeps intent idempotency keys for at least 24 hours. */
+export async function claimConnectIntent(plan: OrderConnectPayment): Promise<boolean> {
+  const now = Math.floor(Date.now() / 1000)
+  await db.updateTable('order_connect_payments').set({ intent_started_at: now })
+    .where('id', '=', plan.id).where('intent_started_at', 'is', null).execute()
+
+  const current = await orderConnectPayment(plan.order_id)
+  const startedAt = current?.intent_started_at
+  return Boolean(startedAt && startedAt <= now && now - startedAt < 23 * 60 * 60)
+}
+
+function objectId(object: { id: string } | string | null | undefined): string | undefined {
+  return typeof object === 'string' ? object : object?.id
+}
+
+export async function readStripeConnectFunds(chargeId: string) {
+  const { stripe } = await import('@stacksjs/payments')
+  const charge = await stripe.charges.retrieve(chargeId)
+  const transferId = objectId(charge.transfer)
+  const feeId = objectId(charge.application_fee)
+  const [transfer, fee] = await Promise.all([
+    transferId ? stripe.transfers.retrieve(transferId) : null,
+    feeId ? stripe.applicationFees.retrieve(feeId) : null,
+  ])
+  return { charge, transfer, fee }
+}
+
+export async function verifyConnectFunds(
+  plan: OrderConnectPayment,
+  intent: Pick<Stripe.PaymentIntent, 'id'> & Partial<Pick<Stripe.PaymentIntent, 'latest_charge'>>,
+  read: ReadConnectFunds,
+): Promise<ConnectFunds> {
+  const chargeId = objectId(intent.latest_charge)
+  if (!chargeId)
+    return { state: 'waiting' }
+
+  const { charge, transfer, fee } = await read(chargeId)
+  const feeCents = connectFee(plan)
+  if (charge.id !== chargeId || charge.livemode !== false || objectId(charge.payment_intent) !== intent.id || !charge.paid || !charge.captured
+    || charge.currency !== plan.currency || charge.amount !== plan.total_cents || charge.amount_captured !== plan.total_cents
+    || charge.transfer_data?.destination !== plan.stripe_account_id || (charge.application_fee_amount ?? 0) !== feeCents)
+    return { state: 'review' }
+
+  if (!transfer || (feeCents > 0 && !fee))
+    return { state: 'waiting' }
+
+  if (transfer.id !== objectId(charge.transfer) || transfer.livemode !== false
+    || objectId(transfer.destination) !== plan.stripe_account_id || objectId(transfer.source_transaction) !== chargeId
+    || transfer.currency !== plan.currency || transfer.amount !== plan.total_cents
+    || (fee && (fee.id !== objectId(charge.application_fee) || fee.livemode !== false
+      || objectId(fee.account) !== plan.stripe_account_id || fee.currency !== plan.currency || fee.amount !== feeCents
+      || (objectId(fee.originating_transaction) ?? objectId(fee.charge)) !== chargeId)))
+    return { state: 'review' }
+
+  const reversed = charge.amount_refunded === plan.total_cents && transfer.reversed === true
+    && transfer.amount_reversed === transfer.amount && (!fee || (fee.refunded && fee.amount_refunded === feeCents))
+  const credited = charge.amount_refunded === 0 && !transfer.reversed && transfer.amount_reversed === 0 && !fee?.refunded && !fee?.amount_refunded
+  return { state: 'matched', chargeId, transferId: transfer.id, feeId: fee?.id ?? null, credited, reversed }
+}
+
+/** Called by checkout or cancellation inside their existing ledger write transaction. */
+export async function recordConnectFunds(plan: OrderConnectPayment, funds: MatchedFunds): Promise<boolean> {
+  const current = await orderConnectPayment(plan.order_id)
+  if (!current)
+    return false
+
+  const order = await db.selectFrom('orders').where('id', '=', plan.order_id).select('business_id').executeTakeFirst()
+  if (typeof order?.business_id !== 'number' || (current.stripe_charge_id && (current.stripe_charge_id !== funds.chargeId
+    || current.stripe_transfer_id !== funds.transferId || current.stripe_fee_id !== funds.feeId)))
+    return false
+
+  if (!current.stripe_charge_id) {
+    await db.insertInto('ledger_entries').values({
+      uuid: crypto.randomUUID(),
+      order_id: plan.order_id,
+      party_type: 'business',
+      party_id: order.business_id,
+      kind: 'payout',
+      amount_cents: -plan.merchant_cents,
+      currency: plan.currency,
+      description: 'Stripe transfer to merchant balance',
+      external_reference: funds.transferId,
+    }).execute()
+    await db.updateTable('order_connect_payments').set({
+      stripe_charge_id: funds.chargeId, stripe_transfer_id: funds.transferId, stripe_fee_id: funds.feeId,
+    }).where('id', '=', plan.id).execute()
+  }
+
+  if (funds.reversed && !current.reversed_at) {
+    await db.insertInto('ledger_entries').values({
+      uuid: crypto.randomUUID(),
+      order_id: plan.order_id,
+      party_type: 'business',
+      party_id: order.business_id,
+      kind: 'payout',
+      amount_cents: plan.merchant_cents,
+      currency: plan.currency,
+      description: 'Stripe transfer reversal',
+      external_reference: funds.transferId,
+    }).execute()
+    await db.updateTable('order_connect_payments').set({ reversed_at: Math.floor(Date.now() / 1000) })
+      .where('id', '=', plan.id).execute()
+  }
+
+  return !current.reversed_at || funds.reversed
+}

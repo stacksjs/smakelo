@@ -4,6 +4,8 @@ import { dispatchProgressFor, offerReadyDeliveries } from '../Delivery/dispatch'
 import type { CancellationPaymentState } from '../Order/cancel'
 import { findCancellation, recordOrderCancellation } from '../Order/cancel'
 import { recordCsaBoxHandoff } from '../Csa/boxes'
+import { t } from '../Locale/translate'
+import { orderConnectPayment } from '../Payment/order-connect'
 
 /**
  * What a kitchen and a merchant need to see.
@@ -23,6 +25,7 @@ export interface BoardOrder {
   totalCents: number
   tableLabel: string | null
   dispatchProgress: DispatchProgress | null
+  awaitingPayment: boolean
   canCancel: boolean
   cancellationPayment: CancellationPaymentState | null
   csaBox: { planName: string, feeds: string, packingDate: string } | null
@@ -69,11 +72,13 @@ export async function boardFor(slug: string): Promise<MerchantBoard | null> {
 
   const orders = await db.unsafe(`
     SELECT orders.*, tabs.status AS tab_status, tabs.paid_cents AS tab_paid, cancellation.payment_state AS cancellation_payment,
+      destination.id IS NOT NULL AND destination.stripe_transfer_id IS NULL AS awaiting_payment,
       box.plan_name AS csa_plan_name, box.feeds AS csa_feeds, box.packing_date AS csa_packing_date
     FROM orders
     LEFT JOIN tabs ON tabs.id = orders.tab_id
     LEFT JOIN delivery_cancellations AS cancellation ON cancellation.order_id = orders.id
     LEFT JOIN csa_boxes AS box ON box.order_id = orders.id
+    LEFT JOIN order_connect_payments AS destination ON destination.order_id = orders.id
     WHERE orders.business_id = ?
     ORDER BY orders.id
   `, [Number(business.id)]).execute() as Array<Record<string, unknown>>
@@ -174,6 +179,7 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
     totalCents: Number(order.total_amount ?? 0),
     tableLabel,
     dispatchProgress,
+    awaitingPayment: Number(order.awaiting_payment) === 1,
     canCancel: canCancelInKitchen(order.status, order.order_type) && canChangeTab(order),
     cancellationPayment: (order.cancellation_payment ?? null) as CancellationPaymentState | null,
     csaBox: order.csa_packing_date ? {
@@ -236,6 +242,12 @@ export async function advanceOrder(
 
     if (!next || next !== to)
       return { ok: false, reason: 'This order cannot move to that status from the kitchen.' }
+
+    if (order.status === 'PENDING') {
+      const destination = await orderConnectPayment(orderId)
+      if (destination && !destination.stripe_transfer_id)
+        return { ok: false, reason: t('kitchen.waiting_payment') }
+    }
 
     await db.updateTable('orders')
       .set({ status: to } as never)

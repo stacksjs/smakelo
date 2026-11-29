@@ -67,6 +67,15 @@ The hosted demo reads the flag from the GitHub `production` environment
 variables. Partner team owners open Stripe setup from Manage. Operators can
 check readiness in the Marketplace listing editor.
 
+After Stripe enables marketplace charges for the sandbox, register the platform
+webhook at `https://tipami.org/api/payment/order-webhook` for
+`payment_intent.succeeded`, `payment_intent.canceled`, and `charge.updated`. Store
+its signing secret as `STRIPE_ORDER_WEBHOOK_SECRET` in the GitHub environment.
+New pickup and delivery orders for linked merchants use destination card
+payments when both sandbox Connect and the order webhook are configured. A
+Stripe balance transfer is recorded after the charge, transfer, and fee agree.
+Cancelling a paid order also verifies the transfer and fee reversals.
+
 For optional social sign-in, set a complete provider secret group on the same
 GitHub environment. Deploy derives the callbacks from the storefront domain.
 

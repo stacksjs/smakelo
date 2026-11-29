@@ -39,6 +39,12 @@ const unsettledDineOrder = `
 /** Derive availability from verified bill payments and completed courier handoffs. */
 export const ledgerSettlement = `
   COALESCE((${unsettledDineOrder}), CASE
+    WHEN EXISTS (
+      SELECT 1 FROM order_connect_payments AS stripe
+      JOIN orders ON orders.id = stripe.order_id
+      WHERE stripe.order_id = ledger.order_id AND stripe.stripe_transfer_id IS NULL
+        AND orders.status NOT IN ('CANCELLED', 'REFUNDED')
+    ) THEN 'pending'
     WHEN ledger.party_type <> 'courier' OR ledger.kind NOT IN ('delivery_fee', 'tip')
       OR ledger.order_id IS NULL THEN 'available'
     WHEN EXISTS (

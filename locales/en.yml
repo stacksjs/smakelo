@@ -585,6 +585,7 @@ kitchen:
   cancel_title: "Cancel order"
   cancel_confirm: "This removes the order from the kitchen queue. Any card payment will be checked for a refund."
   keep_order: "Keep order"
+  waiting_payment: Waiting for Stripe payment confirmation
   payment_refunded: "Payment refunded."
   cancel_tab_closed: "This round belongs to a closed or partially paid tab."
   courier_retry_exhausted: "No courier took the retry offer"

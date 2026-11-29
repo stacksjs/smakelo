@@ -41,6 +41,7 @@ import { claims, decideClaim, submitClaim } from '../app/Actions/Claim/claims'
 import { confirmDeliveryAddress } from '../app/Actions/Customer/address-confirmation'
 import { addressesFor, removeAddress, saveAddress } from '../app/Actions/Customer/addresses'
 import { confirmPayment, paymentNotice, preparePayment } from '../app/Actions/Payment/checkout'
+import { receiveOrderPaymentWebhook } from '../app/Actions/Payment/order-webhook'
 import { merchantConnectAccess, merchantConnectStatus, startMerchantConnect } from '../app/Actions/Payment/merchant-connect'
 import { beginShareCheckout, receiveShareBillingWebhook, shareBillingConfigured, shareCheckoutStatus } from '../app/Actions/Csa/billing'
 import { changeBilledMembership } from '../app/Actions/Csa/billing-state'
@@ -848,6 +849,8 @@ route.get('/orders/mine', async (request: any) => {
  * Sandbox only. `preparePayment` refuses a live Stripe key outright, so these
  * endpoints cannot be pointed at a real account by configuration alone.
  */
+route.post('/payment/order-webhook', request => receiveOrderPaymentWebhook(request)).skipCsrf()
+
 route.get('/payment/notice', async () => {
   return response.json({ data: paymentNotice() })
 })

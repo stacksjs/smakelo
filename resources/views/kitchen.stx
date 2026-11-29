@@ -151,7 +151,8 @@ const canonicalPath = '/kitchen'
                       class="storefront-cta storefront-cta-small"
                     >{{ nextStep(order).label }}</button>
 
-                    <span :if="!nextStep(order) && !order.dispatchProgress" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.waiting_handover') }}</span>
+                    <span :if="order.awaitingPayment" role="status" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.waiting_payment') }}</span>
+                    <span :if="!order.awaitingPayment && !nextStep(order) && !order.dispatchProgress" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.waiting_handover') }}</span>
                     <span :if="order.dispatchProgress === 'waiting'" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.courier_waiting') }}</span>
                     <span :if="order.dispatchProgress === 'offered'" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.courier_offered') }}</span>
                     <span :if="order.dispatchProgress === 'assigned'" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.courier_assigned') }}</span>
@@ -303,6 +304,9 @@ const canonicalPath = '/kitchen'
       }
 
       function nextStep(order) {
+        if (order.awaitingPayment)
+          return null
+
         if (order.csaBox && order.status === 'PENDING')
           return { to: 'PROCESSING', label: say('shares.start_packing', 'Start packing') }
         if (order.csaBox && order.status === 'PROCESSING')

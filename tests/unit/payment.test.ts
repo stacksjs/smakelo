@@ -1,10 +1,19 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { config } from '@stacksjs/config'
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import type { OrderRefundProvider } from '../../app/Actions/Order/refund'
 import type { CheckoutProvider } from '../../app/Actions/Payment/checkout'
+import type { ReadConnectFunds } from '../../app/Actions/Payment/order-connect'
 import { retryDeliveryCancellationPayment } from '../../app/Actions/Delivery/cancel'
+import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
+import { statementFor } from '../../app/Actions/Money/statements'
+import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
+import { placeOrder } from '../../app/Actions/Order/place'
 import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
-import { assessKeys, confirmPayment, preparePayment } from '../../app/Actions/Payment/checkout'
-import { assertDatabaseHas, refreshDatabase } from '../support/database'
+import { assessKeys, confirmPayment, preparePayment, settleConnectOrderEvent } from '../../app/Actions/Payment/checkout'
+import { orderConnectPayment } from '../../app/Actions/Payment/order-connect'
+import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
+import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 const database = refreshDatabase()
 
@@ -225,5 +234,263 @@ describe('recording the buyer’s sandbox payment', () => {
     assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'refunded' })
     assertDatabaseHas('payments', { order_id: orderId, status: 'refunded', refund_amount: 1380 })
     expect(await retryDeliveryCancellationPayment(stopId)).toBe(false)
+  })
+})
+
+describe('Stripe destination checkout', () => {
+  const destination = 'acct_connectedmerchant'
+  const buyer = { visitorToken: 'connectedpaybrowser123', userId: null }
+  const chargeId = 'ch_connected123'
+  const transferId = 'tr_connected123'
+  const feeId = 'fee_connected123'
+  const webhookSecret = 'whsec_testordersigningfixture'
+  const originalConfig = config.payment.stripe
+  const oldConnect = process.env.TIPAMI_STRIPE_CONNECT_ENABLED
+  const oldWebhookSecret = process.env.STRIPE_ORDER_WEBHOOK_SECRET
+
+  beforeEach(() => {
+    config.payment.stripe = { ...originalConfig, secretKey: 'sk_test_orderfixture', publishableKey: 'pk_test_orderfixture' }
+    process.env.TIPAMI_STRIPE_CONNECT_ENABLED = 'true'
+    process.env.STRIPE_ORDER_WEBHOOK_SECRET = webhookSecret
+  })
+
+  afterEach(() => {
+    config.payment.stripe = originalConfig
+    if (oldConnect === undefined)
+      delete process.env.TIPAMI_STRIPE_CONNECT_ENABLED
+    else
+      process.env.TIPAMI_STRIPE_CONNECT_ENABLED = oldConnect
+    if (oldWebhookSecret === undefined)
+      delete process.env.STRIPE_ORDER_WEBHOOK_SECRET
+    else
+      process.env.STRIPE_ORDER_WEBHOOK_SECRET = oldWebhookSecret
+  })
+
+  async function connectedOrder(currency: 'usd' | 'eur') {
+    const inclusive = currency === 'eur'
+    const [marketId] = database.seed('markets', [factory.market({
+      slug: inclusive ? 'nordrhein-westfalen' : 'los-angeles',
+      country_code: inclusive ? 'DE' : 'US', tax_mode: inclusive ? 'inclusive' : 'exclusive',
+      currency, default_tax_rate: inclusive ? 19 : 10,
+    })])
+    const [businessId] = database.seed('businesses', [factory.business({
+      uuid: crypto.randomUUID(), market_id: marketId, slug: 'linked-merchant', is_partner: 1, offers_pickup: 1, offers_delivery: 1,
+    })])
+    const [associationId] = database.seed('business_connect_accounts', [{
+      uuid: crypto.randomUUID(), business_id: businessId, country: inclusive ? 'DE' : 'US', stripe_account_id: destination,
+    }])
+    const [productId] = database.seed('products', [factory.product({ business_id: businessId, price: 1190 })])
+    let deliveryAddressId: number | undefined
+    if (!inclusive) {
+      const [customerId] = database.seed('customers', [{
+        name: 'Guest', email: `visitor-${buyer.visitorToken}@demo.smakelo.invalid`, avatar: '',
+      }])
+      const [savedAddress] = database.seed('addresses', [{
+        customer_id: customerId, line: '1 Example St', city: 'Santa Monica', postal_code: '90401',
+        latitude: 34.0195, longitude: -118.4912, verified_market: 'los-angeles',
+      }])
+      deliveryAddressId = savedAddress
+    }
+    const placed = await placeOrder({
+      ...buyer, businessSlug: 'linked-merchant', fulfilment: inclusive ? 'pickup' : 'delivery',
+      deliveryAddressId, tipCents: inclusive ? 0 : 200, lines: [{ productId: productId!, quantity: 1 }],
+    })
+    if (!placed.ok)
+      throw new Error(placed.reason)
+
+    const { orderId, pricing } = placed
+    const plan = await orderConnectPayment(orderId)
+    expect(plan).toMatchObject({
+      business_connect_account_id: associationId,
+      stripe_account_id: destination,
+      total_cents: pricing.totalCents,
+      merchant_cents: inclusive ? 981 : 1190,
+      platform_cents: pricing.serviceFeeCents,
+      tax_cents: inclusive ? 209 : 161,
+      courier_cents: inclusive ? 0 : 499,
+      currency,
+    })
+    const { uuid } = database.connection().query<{ uuid: string }, [number]>('SELECT uuid FROM orders WHERE id = ?').get(orderId)!
+    const amount = pricing.totalCents
+    const applicationFee = plan!.tax_cents + plan!.platform_cents + plan!.courier_cents
+    const intent: Awaited<ReturnType<CheckoutProvider['retrieve']>> = {
+      id: 'pi_connected123', livemode: false, amount, amount_received: 0, currency,
+      metadata: { orderId: String(orderId), orderUuid: uuid, tipamiConnectOrder: plan!.uuid! },
+      transfer_data: { destination, amount: null },
+      application_fee_amount: applicationFee,
+      status: 'requires_payment_method', client_secret: 'connected-fixture',
+    }
+    const funds: Awaited<ReturnType<ReadConnectFunds>> = {
+      charge: {
+        id: chargeId, livemode: false, payment_intent: intent.id, currency,
+        amount, amount_captured: amount, amount_refunded: 0, paid: true, captured: true,
+        transfer_data: { destination, amount: null }, transfer: transferId,
+        application_fee: feeId, application_fee_amount: applicationFee,
+      },
+      transfer: {
+        id: transferId, livemode: false, destination, source_transaction: chargeId, currency, amount,
+        reversed: false, amount_reversed: 0,
+      },
+      fee: {
+        id: feeId, livemode: false, account: destination, currency, amount: applicationFee,
+        refunded: false, amount_refunded: 0, originating_transaction: chargeId, charge: 'ch_destination123',
+      },
+    }
+    return { orderId, businessId: businessId!, intent, funds, plan: plan! }
+  }
+
+  test('retries the saved USD allocation, then recognizes one transfer through reordered deliveries', async () => {
+    const { orderId, businessId, intent, funds, plan } = await connectedOrder('usd')
+    let available = false
+    let failCreate = true
+    let feeVisible = false
+    const observed: number[] = []
+    const provider: CheckoutProvider = {
+      publishableKey: 'pk_test_orderfixture',
+      destinationReady: async (id, associationId, stripeAccount) => {
+        expect([id, associationId, stripeAccount]).toEqual([businessId, plan.business_connect_account_id, destination])
+        return available
+      },
+      create: async (_order, reserved) => {
+        expect(reserved).toMatchObject({ uuid: plan.uuid, stripe_account_id: plan.stripe_account_id, merchant_cents: plan.merchant_cents })
+        expect((await orderConnectPayment(orderId))!.intent_started_at).toBeGreaterThan(0)
+        observed.push(reserved!.merchant_cents)
+        if (failCreate)
+          throw new Error('The network closed while Stripe prepared the intent')
+        return intent
+      },
+      retrieve: async () => intent,
+      connectFunds: async () => ({ ...funds, fee: feeVisible ? funds.fee : null }),
+    }
+    const load = async () => provider
+    const pending = await statementFor('business', businessId)
+    expect(pending).toMatchObject({ outstandingCents: 0, pendingCents: 1190 })
+    expect((await boardFor('linked-merchant'))?.active).toMatchObject([{ id: orderId, awaitingPayment: true, canCancel: true }])
+    expect(await advanceOrder(orderId, 'PROCESSING')).toMatchObject({ ok: false })
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: false, reason: 'This merchant cannot receive Stripe test payments right now.' })
+    assertDatabaseCount('payments', 0)
+
+    available = true
+    expect((await preparePayment(orderId, buyer, load))?.configured).toBe(false)
+    const startedAt = (await orderConnectPayment(orderId))!.intent_started_at
+    failCreate = false
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true })
+    expect(observed).toEqual([1190, 1190])
+    expect((await orderConnectPayment(orderId))!.intent_started_at).toEqual(startedAt)
+
+    intent.status = 'succeeded'
+    intent.amount_received = intent.amount
+    intent.latest_charge = chargeId
+    expect(await confirmPayment(intent.id, buyer, load)).toEqual({ ok: true })
+    assertDatabaseHas('payments', { order_id: orderId, status: 'processing' })
+    expect(await settleConnectOrderEvent(intent.id, intent.metadata, load)).toBe(false)
+    feeVisible = true
+    funds.transfer!.destination = 'acct_othermerchant'
+    expect(await settleConnectOrderEvent(intent.id, intent.metadata, load)).toBe(false)
+    funds.transfer!.destination = destination
+    expect(await Promise.all([settleConnectOrderEvent(intent.id, intent.metadata, load), settleConnectOrderEvent(intent.id, intent.metadata, load)]))
+      .toEqual([true, true])
+    assertDatabaseHas('order_connect_payments', { order_id: orderId, stripe_charge_id: chargeId, stripe_transfer_id: transferId, stripe_fee_id: feeId })
+    assertDatabaseHas('payments', { order_id: orderId, status: 'succeeded' })
+    expect((await boardFor('linked-merchant'))?.active).toMatchObject([{ id: orderId, awaitingPayment: false }])
+    expect(await advanceOrder(orderId, 'PROCESSING')).toMatchObject({ ok: true, status: 'PROCESSING' })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'payout', amount_cents: -1190, external_reference: transferId })
+    expect(await statementFor('business', businessId)).toMatchObject({ outstandingCents: 0, paidOutCents: 1190, pendingCents: 0 })
+    expect(database.connection().query("SELECT count(*) AS count FROM ledger_entries WHERE kind = 'payout'").get()).toEqual({ count: 1 })
+  })
+
+  test('waits for both EUR reversals even after Stripe has refunded the buyer', async () => {
+    const { orderId, businessId, intent, funds } = await connectedOrder('eur')
+    const load = async (): Promise<CheckoutProvider> => ({
+      publishableKey: 'pk_test_orderfixture', create: async () => intent, retrieve: async () => intent,
+      destinationReady: async () => true, connectFunds: async () => funds,
+    })
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true })
+    intent.status = 'succeeded'
+    intent.amount_received = intent.amount
+    intent.latest_charge = chargeId
+    expect(await confirmPayment(intent.id, buyer, load)).toEqual({ ok: true })
+    const cancellation = await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())
+
+    const refundIntent = { ...intent, latest_charge: chargeId, transfer_data: intent.transfer_data!, application_fee_amount: intent.application_fee_amount! }
+    type Refund = Awaited<ReturnType<OrderRefundProvider['refund']>>
+    const refunds: Refund[] = []
+    let requests = 0
+    const provider: OrderRefundProvider = {
+      intent: async () => refundIntent, connectFunds: async () => funds,
+      cancel: async () => { throw new Error('A captured payment cannot be cancelled') },
+      refunds: async () => refunds,
+      refund: async (_intent, amount) => {
+        requests++
+        const refunded: Refund = { id: 're_connected123', status: 'succeeded', currency: 'eur', amount, metadata: {} }
+        refunds.push(refunded)
+        funds.charge.amount_refunded = amount
+        return refunded
+      },
+    }
+    await reconcileOrderCancellation(cancellation.id, 0, async () => provider)
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'pending' })
+    funds.transfer!.reversed = true
+    funds.transfer!.amount_reversed = funds.transfer!.amount
+    await reconcileOrderCancellation(cancellation.id, 1, async () => provider)
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'pending' })
+
+    funds.fee!.refunded = true
+    funds.fee!.amount_refunded = funds.fee!.amount
+    await reconcileOrderCancellation(cancellation.id, 2, async () => provider)
+    await reconcileOrderCancellation(cancellation.id, 3, async () => provider)
+    expect(requests).toBe(1)
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'refunded' })
+    assertDatabaseHas('payments', { order_id: orderId, status: 'refunded', refund_amount: intent.amount })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'payout', amount_cents: 981, external_reference: transferId })
+    expect(await statementFor('business', businessId)).toMatchObject({ outstandingCents: 0, paidOutCents: 0, pendingCents: 0 })
+    expect(database.connection().query("SELECT count(*) AS count FROM ledger_entries WHERE kind = 'payout'").get()).toEqual({ count: 2 })
+  })
+
+  test('requires review instead of reusing an expired Stripe creation attempt', async () => {
+    const { orderId, intent } = await connectedOrder('usd')
+    const expired = Math.floor(Date.now() / 1000) - 24 * 60 * 60
+    database.connection().query('UPDATE order_connect_payments SET intent_started_at = ? WHERE order_id = ?').run(expired, orderId)
+    let created = false
+    const load = async (): Promise<CheckoutProvider> => ({
+      publishableKey: 'pk_test_orderfixture', retrieve: async () => intent, destinationReady: async () => true,
+      create: async () => {
+        created = true
+        return intent
+      },
+    })
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({
+      configured: false, reason: 'The Stripe checkout attempt needs review before it can be retried.',
+    })
+    expect(created).toBe(false)
+    expect((await orderConnectPayment(orderId))?.intent_started_at).toBe(expired)
+  })
+
+  test('requires a Stripe signature and ignores live and connected-account events', async () => {
+    const { stripe } = await import('@stacksjs/payments')
+    let calls = 0
+    const settle = async (intent: string) => {
+      expect(intent).toBe('pi_connected123')
+      calls++
+      return calls > 1
+    }
+    const endpoint = 'https://tipami.example.invalid/api/payment/order-webhook'
+    const deliver = async (fields: { livemode: boolean, account?: string }, sign: boolean) => {
+      const payload = JSON.stringify({
+        id: 'evt_connected123', type: 'payment_intent.succeeded', data: { object: { id: 'pi_connected123', metadata: {} } },
+        ...fields,
+      })
+      const signature = await stripe.webhooks.generateTestHeaderStringAsync({ payload, secret: webhookSecret })
+      const request = new Request(endpoint, { method: 'POST', body: payload,
+        headers: { 'stripe-signature': sign ? signature : 'invalid' } })
+      return (await receiveOrderPaymentWebhook(request, settle)).status
+    }
+
+    expect(await deliver({ livemode: false }, false)).toBe(400)
+    expect(await deliver({ livemode: true }, true)).toBe(200)
+    expect(await deliver({ livemode: false, account: destination }, true)).toBe(200)
+    expect(calls).toBe(0)
+    expect(await deliver({ livemode: false }, true)).toBe(503)
+    expect(await deliver({ livemode: false }, true)).toBe(200)
   })
 })

@@ -89,6 +89,7 @@ declare global {
   const ModifierGroup: typeof import('../../../app/Models/ModifierGroup')['default']
   const Order: typeof import('../../../app/Models/Order')['default']
   const OrderCancellation: typeof import('../../../app/Models/OrderCancellation')['default']
+  const OrderConnectPayment: typeof import('../../../app/Models/OrderConnectPayment')['default']
   const OrderItemModifier: typeof import('../../../app/Models/OrderItemModifier')['default']
   const Payment: typeof import('../../../app/Models/Payment')['default']
   const Product: typeof import('../../../app/Models/Product')['default']
