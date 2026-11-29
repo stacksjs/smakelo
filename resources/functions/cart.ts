@@ -2,6 +2,7 @@ import type { OrderTimes } from '../../app/Actions/Order/order-times'
 import { arrivalWindow, firstEstimateMinutes } from '../../app/Actions/Order/arrival-window'
 import { deliveryFee, PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { clockLabel, dayChip, orderDayLabel, orderSlotLabel, timeWindowLabel } from '../lib/order-time'
+import { uploadPhoto } from '../lib/order-photos'
 import { apiGet, money, send } from './session'
 
 /**
@@ -76,7 +77,23 @@ export interface CartSignals {
    * being typed into it, and the seconds left on the review. See `newFlow`.
    */
   flow: any
+  /**
+   * Photographs of the door, chosen at checkout: `DoorPhoto[]`. They are sent
+   * once there is an order to attach them to. A page with no checkout of its
+   * own leaves this out.
+   */
+  doorPhotos?: any
 }
+
+/** A photograph the buyer picked before the order exists: the file, and a way to show it. */
+export interface DoorPhoto {
+  id: string
+  file: Blob
+  src: string
+}
+
+/** As many as an order keeps of one kind (`PHOTOS_PER_KIND` on the server). */
+export const MAX_DOOR_PHOTOS = 4
 
 /**
  * Somewhere else the basket is kept, when it is not this browser's alone.
@@ -1243,9 +1260,79 @@ export function cartHandlers(page: CartSignals) {
       throw new Error('Could not recover the checkout response')
 
     const { data } = await response.json()
-    showReceipt(data)
+    await finishPlacement(data)
     page.cartOpen.set(true)
     return true
+  }
+
+  /* --------------------------------------- photographs for the courier -- */
+
+  function doorPhotos(): DoorPhoto[] {
+    return page.doorPhotos?.() ?? []
+  }
+
+  /** Take the pictures a file input was just given, up to what an order keeps. */
+  function addDoorPhotos(event: { target: { files?: ArrayLike<Blob> | null, value: string } }): void {
+    const room = MAX_DOOR_PHOTOS - doorPhotos().length
+    const picked = Array.from(event.target.files ?? []).slice(0, Math.max(0, room))
+    // The same file can be chosen again after it was removed.
+    event.target.value = ''
+    if (!page.doorPhotos || picked.length === 0)
+      return
+
+    page.doorPhotos.set([
+      ...doorPhotos(),
+      ...picked.map(file => ({ id: crypto.randomUUID(), file, src: URL.createObjectURL(file) })),
+    ])
+  }
+
+  function removeDoorPhoto(id: string): void {
+    const gone = doorPhotos().find(photo => photo.id === id)
+    if (!gone)
+      return
+    URL.revokeObjectURL(gone.src)
+    page.doorPhotos.set(doorPhotos().filter(photo => photo.id !== id))
+  }
+
+  function doorPhotosLabel(): string {
+    const count = doorPhotos().length
+    return count === 1
+      ? say('checkout.door_photos_one', '1 photo for the courier')
+      : say('checkout.door_photos_many', '{count} photos for the courier').replace('{count}', String(count))
+  }
+
+  /**
+   * Attach the chosen photographs to the order that now exists.
+   *
+   * Only a delivery has a door. The order is placed whatever happens here:
+   * the answer is how many did not go, so the receipt can say where to add
+   * them, and none is kept either way, since the checkout is over.
+   */
+  async function sendDoorPhotos(data: any): Promise<number> {
+    const chosen = doorPhotos()
+    if (chosen.length === 0)
+      return 0
+
+    let unsent = 0
+    const wanted = data?.fulfilment === 'delivery' || (!data?.fulfilment && page.checkout().fulfilment === 'delivery')
+    if (wanted && typeof data?.trackingToken === 'string' && data.trackingToken) {
+      const url = `/api/orders/track/${encodeURIComponent(data.trackingToken)}/photos`
+      for (const photo of chosen) {
+        if (!(await uploadPhoto(url, photo.file, 'instruction')).ok)
+          unsent += 1
+      }
+    }
+
+    for (const photo of chosen)
+      URL.revokeObjectURL(photo.src)
+    page.doorPhotos.set([])
+    return unsent
+  }
+
+  /** The order exists: send what was waiting for it, then show the receipt. */
+  async function finishPlacement(data: any): Promise<void> {
+    const photosUnsent = await sendDoorPhotos(data)
+    showReceipt(photosUnsent > 0 ? { ...data, photosUnsent } : data)
   }
 
   async function placeOrder(): Promise<void> {
@@ -1276,7 +1363,7 @@ export function cartHandlers(page: CartSignals) {
       const response = await send('/api/orders', attemptRequest)
       const payload = await response.json()
       if (response.ok) {
-        showReceipt(payload.data)
+        await finishPlacement(payload.data)
         return
       }
 
@@ -2006,5 +2093,8 @@ export function cartHandlers(page: CartSignals) {
     itemsLabel,
     dropoffLabel,
     baseDeliveryCents,
+    addDoorPhotos,
+    removeDoorPhoto,
+    doorPhotosLabel,
   }
 }

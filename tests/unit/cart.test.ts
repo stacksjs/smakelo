@@ -1121,6 +1121,79 @@ describe('walking the checkout', () => {
     expect(cart.storeTipLabel()).toBe('Give $2.00 to the kitchen')
   })
 
+  test('photographs of the door wait for the order, go with it, and are counted when they do not', async () => {
+    const { page, cart, sent } = shop()
+    const home = { id: 5, line: '10 Sample Avenue', city: 'Santa Monica', postalCode: '90401', latitude: 34.0245, longitude: -118.4912, verifiedMarket: 'la' }
+    const uploads: Array<{ url: string, kind: unknown }> = []
+    let refuse = 0
+    const answering = globalThis.fetch
+    ;(globalThis as any).fetch = async (url: string, request?: RequestInit) => {
+      if (url.endsWith('/photos')) {
+        uploads.push({ url, kind: (request!.body as FormData).get('kind') })
+        return refuse-- > 0
+          ? Response.json({ message: 'Too large.' }, { status: 422 })
+          : Response.json({ data: { id: `p${uploads.length}`, url: '/x', kind: 'instruction' } }, { status: 201 })
+      }
+      return answering(url, request)
+    }
+    const urls = { made: 0, revoked: 0 }
+    const { createObjectURL, revokeObjectURL } = URL
+    URL.createObjectURL = () => `blob:door-${++urls.made}`
+    URL.revokeObjectURL = () => { urls.revoked += 1 }
+
+    try {
+      page.doorPhotos = signal<any[]>([])
+      const handlers = cartHandlers(page)
+      const picture = () => new Blob(['door'], { type: 'image/jpeg' })
+
+      page.menu.set({ ...page.menu(), business: { ...page.menu().business, market: 'la' } })
+      page.checkout.set({ ...page.checkout(), fulfilment: 'delivery' })
+      handlers.addOne(PLAIN.id)
+      handlers.chooseAddress(home)
+      handlers.openCart()
+      await settle()
+
+      // Six picked, four kept: an order holds no more of one kind.
+      const input = { target: { files: [picture(), picture(), picture(), picture(), picture(), picture()], value: 'C:\\fakepath\\door.jpg' } }
+      handlers.addDoorPhotos(input)
+      expect(page.doorPhotos().length).toBe(4)
+      expect(input.target.value).toBe('')
+      expect(handlers.doorPhotosLabel()).toBe('4 photos for the courier')
+
+      handlers.removeDoorPhoto(page.doorPhotos()[0].id)
+      handlers.removeDoorPhoto(page.doorPhotos()[0].id)
+      expect(page.doorPhotos().length).toBe(2)
+      expect(urls.revoked).toBe(2)
+      handlers.removeDoorPhoto(page.doorPhotos()[0].id)
+      expect(handlers.doorPhotosLabel()).toBe('1 photo for the courier')
+      handlers.addDoorPhotos({ target: { files: [picture()], value: '' } })
+
+      // Nothing is sent before there is an order to send it to.
+      expect(uploads).toEqual([])
+
+      refuse = 1
+      await handlers.placeOrder()
+
+      expect(sent.at(-1)!.url).toBe('/api/orders')
+      expect(uploads).toEqual([
+        { url: '/api/orders/track/receipt-9/photos', kind: 'instruction' },
+        { url: '/api/orders/track/receipt-9/photos', kind: 'instruction' },
+      ])
+      // The order stands, the receipt says one did not go, and nothing is kept for a next order.
+      expect(page.placed()).toMatchObject({ orderId: 9, photosUnsent: 1 })
+      expect(page.doorPhotos()).toEqual([])
+      expect(urls.revoked).toBe(urls.made)
+    }
+    finally {
+      URL.createObjectURL = createObjectURL
+      URL.revokeObjectURL = revokeObjectURL
+      delete (page as any).doorPhotos
+    }
+
+    // A page with no door photos places an order exactly as before.
+    expect(cart.doorPhotosLabel()).toBe('0 photos for the courier')
+  })
+
   test('pins are placed in the editor, sent with the address they belong to, and dropped when it changes', async () => {
     const { page, cart, sent } = shop()
     const home = { id: 5, line: '10 Sample Avenue', city: 'Santa Monica', postalCode: '90401', latitude: 34.0245, longitude: -118.4912, verifiedMarket: 'la' }

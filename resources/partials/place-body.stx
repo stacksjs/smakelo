@@ -756,6 +756,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
           <a :if="!placed().tabUrl" :href="'/track?code=' + placed().trackingToken" class="storefront-cta storefront-cta-small">{{ t('checkout.track_it') }}</a>
           <a :if="!placed().tabUrl" href="/orders" class="flex min-h-11 items-center text-sm underline underline-offset-4">{{ t('checkout.view_orders') }}</a>
         </div>
+        <p :if="placed().photosUnsent" role="status" class="mt-3 text-[13px]" style="color: var(--accent)">{{ t('checkout.door_photos_unsent') }}</p>
 
         <div :if="cartOpen() && !placed().tabUrl">
           <BuyerOrderPayment :orderId="placed().orderId" />
@@ -985,6 +986,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                   <span class="checkout-row-title">{{ dropoffLabel(checkout().dropoffOption) }}</span>
                   <span :if="!checkout().instructions" class="checkout-row-detail" style="color: var(--accent)">{{ t('checkout.add_instructions') }}</span>
                   <span :if="checkout().instructions" class="checkout-row-detail line-clamp-2">{{ checkout().instructions }}</span>
+                  <span :if="doorPhotos().length" class="checkout-row-detail">{{ doorPhotosLabel() }}</span>
                 </span>
                 <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
               </button>
@@ -1293,6 +1295,28 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
           <label class="block mt-3 text-[13px]" for="contact-phone">{{ t('checkout.phone_label') }}
             <input id="contact-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="32" :value="flow().draftPhone" @input="setDraft('draftPhone', $event.target.value)" class="checkout-input mt-1">
           </label>
+
+          {{-- Which door is theirs, shown instead of described. Kept on this
+            phone until the order exists, then sent with it. --}}
+          <div class="mt-4" data-door-photos>
+            <p class="text-[13px]">{{ t('order_photos.instruction_title') }}</p>
+            <p class="text-[13px]" style="color: var(--ink-soft)">{{ t('order_photos.instruction_hint') }}</p>
+            <div class="order-photos mt-2">
+              <ul :if="doorPhotos().length" class="order-photos-list">
+                <li :for="photo in doorPhotos()" x-cloak>
+                  <img :src="photo.src" alt="" width="96" height="96" decoding="async">
+                  <button type="button" @click="removeDoorPhoto(photo.id)" class="order-photos-remove" aria-label="{{ t('order_photos.remove') }}">
+                    <i class="w-3.5 h-3.5 i-hugeicons-cancel-01" aria-hidden="true"></i>
+                  </button>
+                </li>
+              </ul>
+              <label :if="doorPhotos().length < 4" class="pill order-photos-add">
+                <input type="file" accept="image/*" multiple class="sr-only" @change="addDoorPhotos($event)">
+                <i class="w-4 h-4 i-hugeicons-camera-01" aria-hidden="true"></i>
+                <span>{{ t('order_photos.add') }}</span>
+              </label>
+            </div>
+          </div>
           <button type="button" @click="saveSheet()" class="storefront-cta mt-4 w-full">{{ t('checkout.done') }}</button>
         </div>
 
