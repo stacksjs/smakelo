@@ -982,7 +982,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
   reviews are not: they are content, and machine-translating a menu is how a
   demonstration starts lying about what a kitchen serves. --}}
 <div
-  id="smakelo-i18n"
+  id="tipami-i18n"
   hidden
   data-locale="{{ currentLocale() }}"
   data-i18n-strings="{{ JSON.stringify({
@@ -1036,8 +1036,8 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
 <script>
   ;(function () {
-    window.Smakelo = window.Smakelo || {}
-    window.Smakelo.locale = (document.getElementById('smakelo-i18n') || {}).dataset?.locale || 'en'
+    window.Tipami = window.Tipami || {}
+    window.Tipami.locale = (document.getElementById('tipami-i18n') || {}).dataset?.locale || 'en'
 
     var strings = null
 
@@ -1068,7 +1068,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
       }
 
       strings = merged
-      window.Smakelo.strings = merged
+      window.Tipami.strings = merged
 
       return merged
     }
@@ -1081,7 +1081,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
      * than as `search.open_now`. A page in the wrong language is a bug; a
      * page showing its own key names is a broken page.
      */
-    window.Smakelo.t = function (key, english) {
+    window.Tipami.t = function (key, english) {
       var table = strings || collect()
 
       return table[key] || english || key

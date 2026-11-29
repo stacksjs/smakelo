@@ -60,7 +60,7 @@ test('production startup initializes empty data and preserves marketplace record
     database.query('INSERT INTO claims (uuid, business_id, status, claimant_name, claimant_email, message) VALUES (?, ?, ?, ?, ?, ?)')
       .run(crypto.randomUUID(), listing.id, 'pending', 'Demo claimant', 'claimant@example.invalid', 'Please correct the opening hours.')
 
-    const demoOperator = database.query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get('ops@smakelo.test')
+    const demoOperator = database.query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get('ops@tipami.test')
     if (!demoOperator)
       throw new Error('Expected the seeded demo operator.')
 
@@ -71,6 +71,8 @@ test('production startup initializes empty data and preserves marketplace record
     expect(assignedRoles.all(demoOperator.id)).toEqual([{ name: 'demo-operator' }])
     const roleId = database.query<{ id: number }, [string]>('SELECT id FROM roles WHERE name = ?').get('admin')!.id
     database.query('UPDATE user_roles SET role_id = ? WHERE user_id = ?').run(roleId, demoOperator.id)
+    database.query('UPDATE users SET email = ?, password = ? WHERE id = ?')
+      .run('ops@smakelo.test', await Bun.password.hash('smakelo-demo'), demoOperator.id)
 
     const curated = readMarketplace(path)
     expect(curated.claims).toHaveLength(1)
@@ -80,6 +82,9 @@ test('production startup initializes empty data and preserves marketplace record
 
     expect(readMarketplace(path)).toEqual(curated)
     expect(assignedRoles.all(demoOperator.id)).toEqual([{ name: 'demo-operator' }])
+    const migratedOperator = database.query<{ email: string, password: string }, [number]>('SELECT email, password FROM users WHERE id = ?').get(demoOperator.id)
+    expect(migratedOperator?.email).toBe('ops@tipami.test')
+    expect(await Bun.password.verify('tipami-demo', migratedOperator!.password)).toBe(true)
   })
 }, 120_000)
 

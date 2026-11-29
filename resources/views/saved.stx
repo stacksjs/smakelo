@@ -106,7 +106,7 @@ const canonicalPath = '/saved'
        * is in partials/head.stx.
        */
       function say(key, english) {
-        return globalThis.Smakelo?.t?.(key, english) ?? english
+        return globalThis.Tipami?.t?.(key, english) ?? english
       }
 
       /* A place's rating, with the numbers where the sentence wants them. */

@@ -1,5 +1,6 @@
 import { defineCommand, log } from '@stacksjs/cli'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { makeHash } from '@stacksjs/security'
 import { nextPackingDay } from '../Actions/Csa/membership'
 import { dispatchOrder, offerReadyDeliveries } from '../Actions/Delivery/dispatch'
 import { advanceOrder } from '../Actions/Merchant/board'
@@ -37,6 +38,7 @@ export default defineCommand((cli) => {
 
       if (options.ifEmpty) {
         await db.transaction(async () => {
+          await migrateDemoAccounts()
           const listing = await db.selectFrom('businesses').select(['id']).executeTakeFirst()
 
           if (listing) {
@@ -53,6 +55,8 @@ export default defineCommand((cli) => {
 
       if (options.fresh)
         await clearDemoRows()
+      else
+        await db.transaction(migrateDemoAccounts, sqliteWriteOptions())
 
       await seedDemo()
     })
@@ -371,7 +375,7 @@ interface DemoAccount {
 }
 
 const GERMAN_COURIER = {
-  email: 'courier-de@smakelo.test',
+  email: 'courier-de@tipami.test',
   name: 'Mara Stein',
   role: 'courier',
   courier: 'Mara Stein',
@@ -386,7 +390,7 @@ const ACCOUNTS: DemoAccount[] = [
     role: 'demo-operator',
   },
   {
-    email: 'nonna@smakelo.test',
+    email: 'nonna@tipami.test',
     name: 'Pia Marchetti',
     role: 'merchant',
     team: {
@@ -401,7 +405,7 @@ const ACCOUNTS: DemoAccount[] = [
      * breaks an operator screen which assumes a person has exactly one
      * business, and the only way to see whether the switcher works.
      */
-    email: 'tworooms@smakelo.test',
+    email: 'tworooms@tipami.test',
     name: 'Dora Ellis',
     role: 'merchant',
     team: {
@@ -412,7 +416,7 @@ const ACCOUNTS: DemoAccount[] = [
   },
   {
     /* A German operator, so the German pages have somebody to be run by. */
-    email: 'laterne@smakelo.test',
+    email: 'laterne@tipami.test',
     name: 'Sabine Wirtz',
     role: 'merchant',
     team: {
@@ -422,7 +426,7 @@ const ACCOUNTS: DemoAccount[] = [
     },
   },
   {
-    email: 'cardoon@smakelo.test',
+    email: 'cardoon@tipami.test',
     name: 'Iris Calloway',
     role: 'farmer',
     team: {
@@ -432,7 +436,7 @@ const ACCOUNTS: DemoAccount[] = [
     },
   },
   {
-    email: 'berkelaue@smakelo.test',
+    email: 'berkelaue@tipami.test',
     name: 'Jost Wiggering',
     role: 'farmer',
     team: {
@@ -442,14 +446,14 @@ const ACCOUNTS: DemoAccount[] = [
     },
   },
   {
-    email: 'courier@smakelo.test',
+    email: 'courier@tipami.test',
     name: 'Rosa Delgado',
     role: 'courier',
     courier: 'Rosa Delgado',
   },
   GERMAN_COURIER,
   {
-    email: 'customer@smakelo.test',
+    email: 'customer@tipami.test',
     name: 'Alex Rivera',
     role: 'customer',
   },
@@ -816,6 +820,20 @@ async function seedAccountUser(account: DemoAccount): Promise<{ id: number, crea
   return { id: Number(user.id), created: !existing }
 }
 
+async function migrateDemoAccounts(): Promise<void> {
+  for (const { email } of ACCOUNTS) {
+    const previousEmail = email.replace('@tipami.test', '@smakelo.test')
+    const user = await db.selectFrom('users').where('email', '=', previousEmail).select('id').executeTakeFirst()
+    if (!user)
+      continue
+
+    await db.updateTable('users')
+      .set({ email, password: await makeHash(DEMO_PASSWORD) })
+      .where('id', '=', Number(user.id))
+      .execute()
+  }
+}
+
 async function reconcileDemoOperator(): Promise<void> {
   const user = await db.selectFrom('users').where('email', '=', DEMO_OPERATOR_EMAIL).select('id').executeTakeFirst()
   if (!user)
@@ -836,7 +854,7 @@ async function reconcileDemoOperator(): Promise<void> {
 
 /** Populate the added demo persona on an existing deployment once. */
 async function seedNewDemoCourier(): Promise<void> {
-  const original = await db.selectFrom('users').where('email', '=', 'courier@smakelo.test').select('id').executeTakeFirst()
+  const original = await db.selectFrom('users').where('email', '=', 'courier@tipami.test').select('id').executeTakeFirst()
   const existing = await db.selectFrom('users').where('email', '=', GERMAN_COURIER.email).select('id').executeTakeFirst()
   const market = await db.selectFrom('markets').where('slug', '=', GERMAN_VEHICLE.market).select('id').executeTakeFirst()
 

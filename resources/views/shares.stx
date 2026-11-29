@@ -162,7 +162,7 @@ const canonicalPath = '/shares'
        * partials/head.stx.
        */
       function say(key, english) {
-        return window.Smakelo && window.Smakelo.t ? window.Smakelo.t(key, english) : english
+        return window.Tipami && window.Tipami.t ? window.Tipami.t(key, english) : english
       }
 
       /* How many boxes have arrived, with the count where the sentence wants it. */

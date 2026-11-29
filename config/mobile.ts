@@ -4,6 +4,7 @@ import site from './site'
 
 const version = '1.0.0'
 const build = 1
+const applicationId = 'org.tipami.app'
 const androidGoogleServices = process.env.ANDROID_GOOGLE_SERVICES_FILE || undefined
 
 // Start in the storefront and let the shared STX navigation handle the rest.
@@ -31,8 +32,7 @@ const tipamiShell = {
 export default {
   ios: {
     ...tipamiShell,
-    // Keep the existing application identity and WebView data on upgrade.
-    bundleId: 'com.smakelo.courier',
+    bundleId: applicationId,
     buildNumber: String(build),
     output: process.env.IOS_OUTPUT,
     deploymentTarget: '16.0',
@@ -41,7 +41,7 @@ export default {
 
   android: {
     ...tipamiShell,
-    packageName: 'com.smakelo.courier',
+    packageName: applicationId,
     versionCode: build,
     output: process.env.ANDROID_OUTPUT,
     googleServicesFile: androidGoogleServices,

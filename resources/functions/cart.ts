@@ -76,9 +76,9 @@ export function cartHandlers(page: CartSignals) {
    * so a string no page carries reads as English rather than as its own name.
    */
   function say(key: string, english: string): string {
-    const smakelo = (globalThis as any).Smakelo
+    const tipami = (globalThis as any).Tipami
 
-    return smakelo && smakelo.t ? smakelo.t(key, english) : english
+    return tipami && tipami.t ? tipami.t(key, english) : english
   }
 
   /** Update one field of a grouped signal, keeping the rest. */

@@ -290,7 +290,7 @@ const canonicalPath = '/manage'
        * is in partials/head.stx.
        */
       function say(key, english) {
-        return window.Smakelo && window.Smakelo.t ? window.Smakelo.t(key, english) : english
+        return window.Tipami && window.Tipami.t ? window.Tipami.t(key, english) : english
       }
 
       const slug = state('')
@@ -318,7 +318,7 @@ const canonicalPath = '/manage'
        * the number decides the language on the wrong side of the wire.
        */
       function dayName(dayOfWeek) {
-        const locale = (window.Smakelo && window.Smakelo.locale) || 'en'
+        const locale = (window.Tipami && window.Tipami.locale) || 'en'
 
         // 2024-01-07 was a Sunday, read in UTC so the server's zone cannot
         // shift the answer by a day.
@@ -377,7 +377,7 @@ const canonicalPath = '/manage'
         if (!iso)
           return ''
 
-        const locale = (window.Smakelo && window.Smakelo.locale) || 'en'
+        const locale = (window.Tipami && window.Tipami.locale) || 'en'
         const parsed = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`)
 
         return Number.isNaN(parsed.getTime())

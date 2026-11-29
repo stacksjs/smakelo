@@ -12,6 +12,8 @@ test('both Craft shells open the customer storefront and use the same offline as
   }
 
   expect(mobile.android.appIcon).toBe(mobile.ios.appIcon)
+  expect(mobile.ios.bundleId).toBe('org.tipami.app')
+  expect(mobile.android.packageName).toBe(mobile.ios.bundleId)
   expect(mobile.android.version).toBe(mobile.ios.version)
   expect(String(mobile.android.versionCode)).toBe(mobile.ios.buildNumber)
 })

@@ -186,9 +186,9 @@ export function placeHandlers(page: PlaceSignals) {
    * name. The holder for this partial is in partials/place-body.stx.
    */
   function say(key: string, english: string): string {
-    const smakelo = (globalThis as any).Smakelo
+    const tipami = (globalThis as any).Tipami
 
-    return smakelo && smakelo.t ? smakelo.t(key, english) : english
+    return tipami && tipami.t ? tipami.t(key, english) : english
   }
 
   function cadence(value: string): string {
@@ -214,7 +214,7 @@ export function placeHandlers(page: PlaceSignals) {
    * cannot shift the answer by a day.
    */
   function dayName(dayOfWeek: number): string {
-    const locale = (globalThis as any).Smakelo?.locale ?? 'en'
+    const locale = (globalThis as any).Tipami?.locale ?? 'en'
 
     // 2024-01-07 was a Sunday.
     return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' })

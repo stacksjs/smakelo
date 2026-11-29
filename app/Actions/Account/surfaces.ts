@@ -123,8 +123,8 @@ export async function meState(viewer: Viewer | null): Promise<MeState | null> {
  * so the sign-in page cannot end up offering a password that was changed in
  * the seeder and nowhere else.
  */
-export const DEMO_PASSWORD = 'smakelo-demo'
-export const DEMO_OPERATOR_EMAIL = 'ops@smakelo.test'
+export const DEMO_PASSWORD = 'tipami-demo'
+export const DEMO_OPERATOR_EMAIL = 'ops@tipami.test'
 
 export interface DemoAccount {
   email: string
@@ -155,7 +155,7 @@ export async function demoAccounts(): Promise<DemoAccount[]> {
   const accounts: DemoAccount[] = []
 
   for (const user of users) {
-    if (!String(user.email).endsWith('.test'))
+    if (!String(user.email).endsWith('@tipami.test'))
       continue
 
     const viewer = await import('./access').then(module => module.viewerFor(Number(user.id)))
