@@ -1537,6 +1537,87 @@ html::view-transition-group(stx-content) {
 .rate-photos {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+.rate-photos > li { position: relative; aspect-ratio: 1; border-radius: .85rem; overflow: hidden; background: var(--paper-raised); }
+.rate-photos img { width: 100%; height: 100%; object-fit: cover; }
+
+.rate-photos button {
+  position: absolute;
+  top: .3rem;
+  right: .3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: rgb(0 0 0 / .62);
+  color: #fff;
+}
+
+.rate-photo-pick { cursor: pointer; }
+
+/* The one button that sends it, under the thumb however long the form is. */
+.rate-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 1.5rem;
+  padding: 1rem 0 max(.75rem, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, transparent, var(--paper) 1rem);
+}
+
+.rate-foot .storefront-cta { min-height: 3.25rem; font-size: 1rem; }
+.rate-foot .storefront-cta:disabled { opacity: .5; cursor: default; }
+
+/* The words a reviewer picked when rating an order, under their review. */
+.review-tags { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rate-thumb, .rate-star { transition: none; }
+}
+
+/*
+ * Group orders.
+ *
+ * A line over the menu saying whose order the page is adding to, and the
+ * small control the host has for taking somebody's line out.
+ */
+.group-banner {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  margin: 1rem 0 1.5rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.group-banner > i { color: var(--accent); }
+
+.group-line-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-inline-end: -.5rem;
+  border-radius: 999px;
+  color: var(--ink-soft);
+}
+
+.group-line-remove:hover { color: var(--accent); }
+
+@media (max-width: 520px) {
+  .group-banner { flex-wrap: wrap; }
+}
+
 /* ── The delivery, as the buyer lives it ─────────────────────────────────────
 
    The courier's card on the tracking page, the thread between buyer and
@@ -1604,56 +1685,6 @@ html::view-transition-group(stx-content) {
   margin-top: 1rem;
 }
 
-.rate-photos > li { position: relative; aspect-ratio: 1; border-radius: .85rem; overflow: hidden; background: var(--paper-raised); }
-.rate-photos img { width: 100%; height: 100%; object-fit: cover; }
-
-.rate-photos button {
-  position: absolute;
-  top: .3rem;
-  right: .3rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 999px;
-  background: rgb(0 0 0 / .62);
-  color: #fff;
-}
-
-.rate-photo-pick { cursor: pointer; }
-
-/* The one button that sends it, under the thumb however long the form is. */
-.rate-foot {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  margin-top: 1.5rem;
-  padding: 1rem 0 max(.75rem, env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, transparent, var(--paper) 1rem);
-}
-
-.rate-foot .storefront-cta { min-height: 3.25rem; font-size: 1rem; }
-.rate-foot .storefront-cta:disabled { opacity: .5; cursor: default; }
-
-/* The words a reviewer picked when rating an order, under their review. */
-.review-tags { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
-
-@media (prefers-reduced-motion: reduce) {
-  .rate-thumb, .rate-star { transition: none; }
- * Group orders.
- *
- * A line over the menu saying whose order the page is adding to, and the
- * small control the host has for taking somebody's line out.
- */
-.group-banner {
-  display: flex;
-  align-items: center;
-  gap: .85rem;
-  margin: 1rem 0 1.5rem;
-  padding: .85rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 1rem;
 .courier-card-call {
   flex: none;
   display: grid;
@@ -1742,25 +1773,6 @@ html::view-transition-group(stx-content) {
   color: var(--ink);
 }
 
-.group-banner > i { color: var(--accent); }
-
-.group-line-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 2.5rem;
-  height: 2.5rem;
-  margin-inline-end: -.5rem;
-  border-radius: 999px;
-  color: var(--ink-soft);
-}
-
-.group-line-remove:hover { color: var(--accent); }
-
-@media (max-width: 520px) {
-  .group-banner { flex-wrap: wrap; }
-}
 .order-thread-time { margin: .15rem .4rem 0; color: var(--ink-soft); font-size: .6875rem; }
 
 .order-thread-quick {
