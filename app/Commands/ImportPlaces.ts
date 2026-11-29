@@ -28,10 +28,15 @@ import { REGIONS, regionBySlug } from '../Actions/Business/regions'
 
 interface OsmElement {
   id: number
+  type: 'node'
   lat: number
   lon: number
   tags: Record<string, string>
 }
+
+const amenities = new Map([['restaurant', 'restaurant'], ['cafe', 'cafe']])
+const shops = new Map([['bakery', 'bakery'], ['greengrocer', 'grocery'], ['farm', 'farm']])
+const weekdays = new Map(['su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'].map((day, i) => [day, i]))
 
 /** The export name and file each region's listings are written to. */
 function fileFor(region: Region): { path: string, constant: string } {
@@ -59,18 +64,21 @@ export default defineCommand((cli) => {
     .command('import:places', 'Fetch real listings for a region from OpenStreetMap')
     .option('--region <slug>', `Which region: ${REGIONS.map(region => region.slug).join(', ')}`, { default: 'los-angeles' })
     .option('--limit <count>', 'How many to keep', { default: 250 })
-    .action(async (options: { region?: string, limit?: number }) => {
+    .option('--output <file>', 'Write a reviewable JSON snapshot instead of the seed file')
+    .action(async (options: { region?: string, limit?: number, output?: string }) => {
       const region = regionBySlug(options.region)
 
-      if (!region) {
-        log.error(`No region called "${options.region}". Known regions: ${REGIONS.map(entry => entry.slug).join(', ')}.`)
-        return
-      }
+      if (!region)
+        throw new Error(`Unknown region "${options.region}".`)
+      const limit = Number(options.limit ?? 250)
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 400)
+        throw new Error('Choose an import limit between 1 and 400.')
 
       log.info(`Asking Overpass for restaurants, cafes and food shops around ${region.name}...`)
 
       const response = await fetch('https://overpass-api.de/api/interpreter', {
         method: 'POST',
+        signal: AbortSignal.timeout(105_000),
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           // Overpass answers 406 to a request with no User-Agent. Saying who
@@ -80,13 +88,13 @@ export default defineCommand((cli) => {
         body: `data=${encodeURIComponent(queryFor(region))}`,
       })
 
-      if (!response.ok) {
-        log.error(`Overpass answered ${response.status}. The checked-in file is unchanged.`)
-        return
-      }
+      if (!response.ok)
+        throw new Error(`Overpass answered ${response.status}.`)
 
-      const payload = await response.json() as { elements?: OsmElement[] }
-      const elements = payload.elements ?? []
+      const payload = await response.json() as { elements?: OsmElement[], remark?: string }
+      if (payload.remark || !Array.isArray(payload.elements))
+        throw new Error('Overpass returned an incomplete snapshot.')
+      const elements = payload.elements
 
       log.info(`Overpass returned ${elements.length} places`)
 
@@ -108,8 +116,17 @@ export default defineCommand((cli) => {
         seen.add(listing.slug)
         listings.push(listing)
 
-        if (listings.length >= Number(options.limit ?? 250))
+        if (listings.length >= limit)
           break
+      }
+
+      if (!listings.length)
+        throw new Error('The snapshot contains no usable listings.')
+
+      if (options.output) {
+        writeFileSync(options.output, JSON.stringify({ region: region.slug, listings }, null, 2) + '\n', { flag: 'wx' })
+        log.success(`Saved ${listings.length} listings to ${options.output}`)
+        return
       }
 
       const file = fileFor(region)
@@ -125,18 +142,15 @@ export default defineCommand((cli) => {
 
 function shape(element: OsmElement, region: Region) {
   const tags = element.tags ?? {}
-  const name = String(tags.name ?? '').trim()
+  const name = clean(tags.name ?? '', 60)
 
-  if (!name || name.length > 60 || !Number.isFinite(element.lat))
+  if (element.type !== 'node' || !Number.isSafeInteger(element.id) || element.id < 1
+    || !name || !slugify(name) || !Number.isFinite(element.lat) || !Number.isFinite(element.lon))
     return null
 
-  const type = ({
-    restaurant: 'restaurant',
-    cafe: 'cafe',
-    bakery: 'bakery',
-    greengrocer: 'grocery',
-    farm: 'farm',
-  } as Record<string, string>)[tags.amenity ?? tags.shop ?? ''] ?? 'restaurant'
+  const type = amenities.get(tags.amenity ?? '') ?? shops.get(tags.shop ?? '')
+  if (!type)
+    return null
 
   const parts = [tags['addr:housenumber'], tags['addr:street']]
   const street = (region.addressStyle === 'street-first' ? parts.reverse() : parts)
@@ -149,23 +163,29 @@ function shape(element: OsmElement, region: Region) {
    */
   return {
     name,
+    source: 'osm' as const,
+    sourceId: `node/${element.id}`,
     // Two towns three thousand miles apart both have a Ristorante Roma, and a
     // slug is the primary key the seeder deduplicates on. Prefixing everything
     // outside the first region keeps the older Los Angeles slugs - and the
     // URLs somebody may have linked to - exactly as they were.
     slug: region.slug === 'los-angeles' ? slugify(name) : `${region.slug}-${slugify(name)}`,
     type,
-    cuisine: cuisine(tags),
+    cuisine: clean(cuisine(tags), 200),
     description: '',
-    address: street,
-    city: tags['addr:city'] || region.cityFallback,
-    postalCode: tags['addr:postcode'] || '',
+    address: clean(street, 500),
+    city: clean(tags['addr:city'] ?? '', 120) || region.cityFallback,
+    postalCode: clean(tags['addr:postcode'] ?? '', 30),
     latitude: Number(element.lat.toFixed(6)),
     longitude: Number(element.lon.toFixed(6)),
     priceTier: 2,
     region: region.slug,
     hours: parseHours(String(tags.opening_hours ?? '')),
   }
+}
+
+function clean(value: string, max: number): string {
+  return value.replace(/\s+/g, ' ').trim().slice(0, max).trim()
 }
 
 /** OSM's `cuisine` tag is semicolon-separated and lowercase with underscores. */
@@ -196,30 +216,32 @@ function parseHours(value: string): Array<{ day: number, open: number, close: nu
   if (value.trim() === '24/7')
     return [0, 1, 2, 3, 4, 5, 6].map(day => ({ day, open: 0, close: 1440 }))
 
-  const DAYS: Record<string, number> = { su: 0, mo: 1, tu: 2, we: 3, th: 4, fr: 5, sa: 6 }
   const out: Array<{ day: number, open: number, close: number }> = []
 
   for (const rule of value.split(';')) {
     const match = rule.trim().match(/^([A-Za-z,\-]+)\s+(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/)
 
     if (!match)
-      continue
+      return []
 
     const [, dayPart, openHour, openMinute, closeHour, closeMinute] = match
     const open = Number(openHour) * 60 + Number(openMinute)
     const close = Number(closeHour) * 60 + Number(closeMinute)
+    if (Number(openMinute) > 59 || Number(closeMinute) > 59 || open >= 1440 || close >= 2880 || close === open || close > open + 1440)
+      return []
+    const endsAt = close < open ? close + 1440 : close
 
     for (const token of String(dayPart).split(',')) {
       const range = token.trim().toLowerCase().split('-')
-      const from = DAYS[range[0] ?? '']
-      const to = range.length > 1 ? DAYS[range[1] ?? ''] : from
+      const from = weekdays.get(range[0] ?? '')
+      const to = range.length > 1 ? weekdays.get(range[1] ?? '') : from
 
       if (from === undefined || to === undefined)
-        continue
+        return []
 
       // Ranges wrap: "Th-Mo" is Thursday through Monday, not an error.
       for (let day = from; ; day = (day + 1) % 7) {
-        out.push({ day, open, close })
+        out.push({ day, open, close: endsAt })
 
         if (day === to)
           break
@@ -227,16 +249,10 @@ function parseHours(value: string): Array<{ day: number, open: number, close: nu
     }
   }
 
-  // One entry per day wins: a place with a lunch and a dinner rule would need
-  // split hours, which this app models but this parser will not guess at.
-  const byDay = new Map<number, { day: number, open: number, close: number }>()
-
-  for (const entry of out) {
-    if (!byDay.has(entry.day))
-      byDay.set(entry.day, entry)
-  }
-
-  return [...byDay.values()].sort((a, b) => a.day - b.day)
+  // Split days require a complete schedule. Reject ambiguous input as a whole.
+  if (new Set(out.map(entry => entry.day)).size !== out.length)
+    return []
+  return out.sort((a, b) => a.day - b.day)
 }
 
 function slugify(name: string): string {
@@ -248,6 +264,7 @@ function slugify(name: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
+    .replace(/-+$/, '')
 }
 
 function render(listings: unknown[], region: Region, constant: string): string {

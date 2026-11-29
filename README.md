@@ -85,12 +85,32 @@ output directory. Android push uses the Firebase file set in
 
 ## Data
 
-Business listings come from Foursquare's Open Source Places dataset (Apache
-2.0), cross-checked against OpenStreetMap. Map tiles are served by
-OpenStreetMap. Checkout confirms delivery points against the [Los Angeles
+Directory listings come from regional OpenStreetMap snapshots and a curated
+seed informed by OpenStreetMap and Foursquare Open Source Places. The planned
+Foursquare cross-check is tracked in [issue #18](https://github.com/stacksjs/smakelo/issues/18).
+Map tiles are served by OpenStreetMap. Checkout confirms delivery points against the [Los Angeles
 County Countywide Address Management System](https://cams-lacounty.hub.arcgis.com/)
 and [Geobasis NRW Gebäudereferenzen](https://ogc-api.nrw.de/gebref/v1/).
 Partner menus, reviews, orders, and couriers are invented.
+
+### Import directory updates
+
+Fetch a regional review file, then preview selected provider IDs against the
+database for the marketplace you are operating.
+
+```bash
+./buddy import:places --region los-angeles --output /tmp/places.json
+./buddy import:places:review /tmp/places.json
+./buddy import:places:review /tmp/places.json --only node/416766635,node/439817143
+./buddy import:places:review /tmp/places.json --only node/416766635,node/439817143 --apply "$reviewed_revision"
+```
+
+Set `reviewed_revision` to the revision from the preview for that exact
+selection. The preview shows address, coordinate, and hours changes before
+applying. A changed snapshot or database requires a new review. Claimed,
+hidden, merged, partner, and hand-curated listings remain under curation.
+Updates retain the original listing URL and buyer saves. New directory
+entries are discoverable and do not take orders.
 
 ## License
 

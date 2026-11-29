@@ -46,6 +46,8 @@ export interface SeedBusiness {
   priceTier: number
   /** Real business copied from open data, or an invented partner. */
   partner?: boolean
+  source?: 'osm'
+  sourceId?: string
   /**
    * Which region in `app/Actions/Business/regions.ts` this sits in. Absent
    * means Los Angeles, which is every row that predates the second region and
@@ -959,10 +961,9 @@ export const NRW_HOME_KITCHENS: SeedBusiness[] = [
  * described in `app/Actions/Business/regions.ts`; this file only needs to know
  * that every row carries the slug of the one it belongs to.
  */
-export const ALL_BUSINESSES: SeedBusiness[] = (() => {
-  const curated = [...LISTINGS, ...PARTNERS, ...NRW_PARTNERS, ...HOME_KITCHENS, ...NRW_HOME_KITCHENS]
-  const taken = new Set(curated.map(business => business.slug))
-  const imported = [...OSM_LISTINGS, ...OSM_LISTINGS_WUPPERTAL, ...OSM_LISTINGS_GESCHER]
-
-  return [...curated, ...imported.filter(business => !taken.has(business.slug))]
-})()
+const curated = [...LISTINGS, ...PARTNERS, ...NRW_PARTNERS, ...HOME_KITCHENS, ...NRW_HOME_KITCHENS]
+const curatedSlugs = new Set(curated.map(business => business.slug))
+export const IMPORTED_LISTINGS = [...OSM_LISTINGS, ...OSM_LISTINGS_WUPPERTAL, ...OSM_LISTINGS_GESCHER]
+  .filter(business => !curatedSlugs.has(business.slug))
+  .map(business => ({ ...business, source: 'osm' as const }))
+export const ALL_BUSINESSES: SeedBusiness[] = [...curated, ...IMPORTED_LISTINGS]
