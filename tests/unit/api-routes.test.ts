@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
+import { placeViewModel } from '../../app/Actions/Business/place-view'
 import { farmDate } from '../../app/Actions/Csa/calendar'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
@@ -385,6 +386,8 @@ describe('what is closed to a stranger', () => {
     ['POST', '/manage/a-shop/fulfilment'],
     ['GET', '/admin/guards'],
     ['GET', '/admin/listings'],
+    ['GET', '/admin/listings/a-shop/details'],
+    ['POST', '/admin/listings/a-shop/details'],
     ['GET', '/admin/courier-coverage'],
     ['GET', '/admin/delivery-issues'],
     ['POST', '/admin/delivery-issues/1/retry'],
@@ -518,6 +521,37 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await post('/money/courier/1/payout', { amountCents: 200, currency: 'eur' }, { authorization: `Bearer ${token}` })).status).toBe(403)
     expect((await get('/admin/courier-coverage', { authorization: `Bearer ${token}` })).status).toBe(403)
     expect((await post('/admin/courier-coverage/1/1', { enabled: true }, { authorization: `Bearer ${token}` })).status).toBe(403)
+  })
+
+  test('operations can correct a public listing without changing its URL or attribution', async () => {
+    const { marketId } = seedShop({ source: 'fsq', source_id: 'fsq-existing' })
+    database.seed('businesses', [factory.business({ slug: 'private-kitchen', type: 'home_kitchen', market_id: marketId })])
+    const operator = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const path = '/admin/listings/a-shop/details'
+    expect((await get(path, merchant)).status).toBe(403)
+    expect((await post(path, {}, merchant)).status).toBe(403)
+    expect((await get('/admin/listings/private-kitchen/details', operator)).status).toBe(404)
+    const { status, body: { data: original } } = await get(path, operator)
+    expect(status).toBe(200)
+    expect(original).toMatchObject({ slug: 'a-shop', source: 'fsq', details: { name: 'A Shop' } })
+
+    const details = {
+      name: 'Bluebird Café', description: 'Seasonal food and coffee.', cuisine: 'Bakery',
+      phone: '+49 202 123456', website: 'https://example.test/menu',
+    }
+    const revision = original.revision
+    expect((await post(path, { revision, details: { ...details, website: 'javascript:void(0)' } }, operator)).status).toBe(422)
+    expect((await post(path, { revision, details: { ...details, phone: 'call us' } }, operator)).status).toBe(422)
+    expect((await post(path, { revision, details }, operator)).status).toBe(200)
+    expect((await post(path, { revision, details: original.details }, operator)).status).toBe(409)
+    expect((await post('/admin/listings/private-kitchen/details', { revision, details }, operator)).status).toBe(404)
+
+    const { body: { data: place } } = await get('/businesses/a-shop')
+    expect(place.business).toMatchObject({ ...details, slug: 'a-shop', source: 'fsq', source_id: 'fsq-existing', market_id: marketId })
+    expect(placeViewModel(place)).toMatchObject({ phoneLink: 'tel:+49202123456', website: details.website })
+    expect(placeViewModel({ business: { ...place.business, type: 'home_kitchen' } })).toMatchObject({ phoneLink: '', website: '' })
+    expect((await get('/businesses?q=Bluebird')).body.data.map((row: { slug: string }) => row.slug)).toEqual(['a-shop'])
   })
 
   test('merchant options reach the menu and checkout while archived choices retain their order history', async () => {

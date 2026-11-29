@@ -1,4 +1,7 @@
-import { db } from '@stacksjs/database'
+import { createHash } from 'node:crypto'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { businessPhone, businessWebsite } from '../Business/contact'
+import { hidesAddress } from '../Business/privacy'
 
 /**
  * Taking a listing down.
@@ -79,4 +82,58 @@ export async function setHidden(slug: string, hidden: boolean): Promise<{ ok: bo
     .execute()
 
   return { ok: true }
+}
+
+const limits = { name: 160, description: 2000, cuisine: 200, phone: 40, website: 255 } as const
+const fields = ['name', 'description', 'cuisine', 'phone', 'website'] as const
+type ListingDetails = Record<typeof fields[number], string>
+
+export async function listingDetails(slug: string) {
+  const row = await db.selectFrom('businesses').where('slug', '=', slug)
+    .select(['id', 'slug', 'type', 'source', ...fields]).executeTakeFirst()
+  if (!row || hidesAddress(row.type))
+    return null
+
+  const details = {
+    name: row.name,
+    description: row.description ?? '',
+    cuisine: row.cuisine ?? '',
+    phone: row.phone ?? '',
+    website: row.website ?? '',
+  }
+  const revision = createHash('sha256').update(JSON.stringify([row.id, details])).digest('hex')
+  return { slug: row.slug, source: row.source, details, revision }
+}
+
+/** Correct the public profile without changing attribution or marketplace ownership. */
+export async function saveListingDetails(slug: string, revision: unknown, input: unknown) {
+  if (typeof revision !== 'string' || !input || typeof input !== 'object')
+    return { reason: 'invalid' } as const
+
+  const details = {} as ListingDetails
+  const candidate = input as Partial<ListingDetails>
+  for (const field of fields) {
+    const value = candidate[field]
+    if (typeof value !== 'string' || value.length > limits[field])
+      return { reason: 'invalid' } as const
+    details[field] = value.trim()
+  }
+  if (!details.name)
+    return { reason: 'invalid' } as const
+  if (details.phone && !businessPhone(details.phone))
+    return { reason: 'phone' } as const
+  if (details.website && !businessWebsite(details.website))
+    return { reason: 'website' } as const
+
+  return await db.transaction(async () => {
+    const listing = await listingDetails(slug)
+    if (!listing)
+      return { reason: 'missing' } as const
+    if (listing.revision !== revision)
+      return { reason: 'conflict' } as const
+
+    await db.updateTable('businesses').set({ ...details, updated_at: new Date().toISOString() })
+      .where('slug', '=', listing.slug).execute()
+    return { data: { ok: true } } as const
+  }, sqliteWriteOptions())
 }

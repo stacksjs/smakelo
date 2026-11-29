@@ -11,6 +11,7 @@ export const actions = {
   'Actions/Admin/courier-coverage': '../../../app/Actions/Admin/courier-coverage.ts',
   'Actions/Admin/curation': '../../../app/Actions/Admin/curation.ts',
   'Actions/Admin/guards': '../../../app/Actions/Admin/guards.ts',
+  'Actions/Business/contact': '../../../app/Actions/Business/contact.ts',
   'Actions/Business/geo': '../../../app/Actions/Business/geo.ts',
   'Actions/Business/hours': '../../../app/Actions/Business/hours.ts',
   'Actions/Business/identity': '../../../app/Actions/Business/identity.ts',

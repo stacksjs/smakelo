@@ -625,6 +625,20 @@ admin:
   guards_lede: What this site promises about itself, checked against what is actually stored. A guard nobody can see the state of is one you find out about afterwards.
   listings_lede: Hiding a listing takes it off the discover page, the search, the map and its own page, and stops it being ordered from. The row stays, so it can come back if the request turns out to have come from somebody who did not run the place after all.
 
+listing_editor:
+  edit: "Edit listing"
+  description: "These details appear on the public place page."
+  name: "Display name"
+  description_label: "Description"
+  cuisine: "Cuisine"
+  phone_label: "Phone number"
+  website_label: "Website"
+  invalid: "Enter a name and check the length of each field."
+  phone: "Enter a public phone number with 5 to 15 digits."
+  website: "Enter a full website address that begins with http:// or https://."
+  missing: "This listing is unavailable for editing."
+  conflict: "Someone changed these details. Close and reopen the editor to load the current listing."
+
 marketplace:
   payment_check_pending: "Checking card payment."
   payment_check_review: "Payment needs review."

@@ -24,7 +24,7 @@ import { cancellationPayments, retryCancellationPayment } from '../app/Actions/O
 import { accountState } from '../app/Actions/Account/session'
 import { linkVisitorToUser } from '../app/Actions/Visitor/identity'
 import { courierCoverage, setCourierMarket } from '../app/Actions/Admin/courier-coverage'
-import { listings, setHidden } from '../app/Actions/Admin/curation'
+import { listingDetails, listings, saveListingDetails, setHidden } from '../app/Actions/Admin/curation'
 import type { Viewer } from '../app/Actions/Account/access'
 import { can, canActOnBusiness, canReadStatement, courierFor, viewerFor } from '../app/Actions/Account/access'
 import { DEMO_PASSWORD, demoAccounts, meState } from '../app/Actions/Account/surfaces'
@@ -1152,6 +1152,29 @@ route.get('/admin/listings', async (request: any) => {
   const data = await listings(String(request?.query?.q ?? ''))
 
   return Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.get('/admin/listings/{slug}/details', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'listings.curate'))
+    return refuse(viewer)
+
+  const data = await listingDetails(String(request.getParam('slug') ?? ''))
+  return data
+    ? Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
+    : response.json({ message: t('listing_editor.missing') }, 404)
+})
+
+route.post('/admin/listings/{slug}/details', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'listings.curate'))
+    return refuse(viewer)
+
+  const body = await request.all()
+  const result = await saveListingDetails(String(request.getParam('slug') ?? ''), body?.revision, body?.details)
+  if ('reason' in result)
+    return response.json({ message: t(`listing_editor.${result.reason}`) }, result.reason === 'missing' ? 404 : result.reason === 'conflict' ? 409 : 422)
+  return response.json(result)
 })
 
 route.post('/admin/listings/{slug}/{action}', async (request: any) => {

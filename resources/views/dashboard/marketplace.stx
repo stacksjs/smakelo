@@ -134,6 +134,7 @@ defineClientPayload({ operationLabels })
           <span :if="listing.hidden" class="text-gray-700 dark:text-gray-300">{{ t('admin.hidden') }}</span>
           <span :if="listing.isPartner" class="text-gray-700 dark:text-gray-300">{{ t('marketplace.partner') }}</span>
           <span :if="listing.isClaimed && !listing.isPartner" class="text-gray-700 dark:text-gray-300">{{ t('marketplace.claimed') }}</span>
+          <Button :if="listing.type !== 'home_kitchen'" variant="secondary" :disabled="working()" @click="editListing(listing)">{{ t('listing_editor.edit') }}</Button>
           <Button :if="listing.hidden" variant="secondary" @click="ask('restore', listing)">{{ t('admin.put_back') }}</Button>
           <Button :if="!listing.hidden && !listing.isPartner" variant="secondary" @click="ask('hide', listing)">{{ t('admin.take_down') }}</Button>
         </div>
@@ -432,6 +433,47 @@ defineClientPayload({ operationLabels })
   />
 
   <Modal
+    :isOpen="Boolean(editingListing())"
+    title="{{ t('listing_editor.edit') }}"
+    description="{{ t('listing_editor.description') }}"
+    :closable="!working()"
+    size="lg"
+    @close="editingListing.set(null)"
+  >
+    <p class="font-medium text-gray-900 dark:text-white">{{ editingListing()?.name }}</p>
+    <p :if="working() && !listingDraft()" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('common.loading') }}</p>
+    <form @submit.prevent="saveListing()" class="mt-4 space-y-4">
+      <div :if="listingDraft()" class="grid gap-3 sm:grid-cols-2">
+        <label class="grid gap-1 sm:col-span-2 text-sm">
+          {{ t('listing_editor.name') }}
+          <input :value="listingDraft()?.details.name" @input="changeListing('name', $event.target.value)" required maxlength="160" :disabled="working()" class="marketplace-field">
+        </label>
+        <label class="grid gap-1 sm:col-span-2 text-sm">
+          {{ t('listing_editor.description_label') }}
+          <textarea :value="listingDraft()?.details.description" @input="changeListing('description', $event.target.value)" cols="20" rows="3" maxlength="2000" :disabled="working()" class="resize-y marketplace-field"></textarea>
+        </label>
+        <label class="grid gap-1 sm:col-span-2 text-sm">
+          {{ t('listing_editor.cuisine') }}
+          <input :value="listingDraft()?.details.cuisine" @input="changeListing('cuisine', $event.target.value)" maxlength="200" :disabled="working()" class="marketplace-field">
+        </label>
+        <label class="grid gap-1 text-sm">
+          {{ t('listing_editor.phone_label') }}
+          <input :value="listingDraft()?.details.phone" @input="changeListing('phone', $event.target.value)" type="tel" maxlength="40" :disabled="working()" class="marketplace-field">
+        </label>
+        <label class="grid gap-1 text-sm">
+          {{ t('listing_editor.website_label') }}
+          <input :value="listingDraft()?.details.website" @input="changeListing('website', $event.target.value)" type="url" maxlength="255" :disabled="working()" class="marketplace-field">
+        </label>
+      </div>
+      <p :if="mutationError()" role="alert" class="text-red-700 text-sm dark:text-red-300">{{ mutationError() }}</p>
+      <div class="flex flex-wrap gap-2 justify-end">
+        <Button type="button" variant="secondary" :disabled="working()" @click="editingListing.set(null)">{{ t('common.cancel') }}</Button>
+        <Button :if="listingDraft()" type="submit" :loading="working()">{{ t('common.save') }}</Button>
+      </div>
+    </form>
+  </Modal>
+
+  <Modal
     :isOpen="Boolean(releasing())"
     title="{{ t('marketplace.release_assignment') }}"
     description="{{ t('marketplace.release_details') }}"
@@ -453,6 +495,19 @@ defineClientPayload({ operationLabels })
 </section>
 
 <style>
+.marketplace-field {
+  min-width: 0;
+  min-height: 2.75rem;
+  width: 100%;
+  padding: .5rem .75rem;
+  border: 1px solid var(--color-gray-300, #d1d5db);
+  border-radius: .5rem;
+  background: white;
+}
+.dark .marketplace-field {
+  border-color: var(--color-gray-700, #374151);
+  background: var(--color-gray-900, #111827);
+}
 .marketplace-tab[aria-pressed="true"] {
   background: var(--color-gray-900, #111827);
   border-color: var(--color-gray-900, #111827);
@@ -495,6 +550,8 @@ const unstartedPickups = derived(() => (coverage()?.assignments ?? []).filter(as
 const query = state('')
 const search = state('')
 const task = state(null)
+const editingListing = state(null)
+const listingDraft = state(null)
 const releasing = state(null)
 const releaseReason = state('')
 const working = state(false)
@@ -602,6 +659,42 @@ function searchListings(event) {
   search.set(query().trim())
   notice.set(false)
   load()
+}
+
+function listingPath(listing) {
+  return `/api/admin/listings/${encodeURIComponent(listing.slug)}/details`
+}
+
+async function editListing(listing) {
+  if (working())
+    return
+
+  mutationError.set('')
+  listingDraft.set(null)
+  editingListing.set(listing)
+  working.set(true)
+  try {
+    const { data } = await dashboardApi(listingPath(listing))
+    listingDraft.set(data)
+  }
+  catch (error) {
+    mutationError.set(error instanceof DashboardApiError ? error.message : labels.failed)
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+function changeListing(field, value) {
+  const draft = listingDraft()
+  if (draft)
+    listingDraft.set({ ...draft, details: { ...draft.details, [field]: value } })
+}
+
+async function saveListing() {
+  const draft = listingDraft()
+  if (draft)
+    await postChange({ path: listingPath(draft), body: { revision: draft.revision, details: draft.details } }, () => editingListing.set(null))
 }
 
 function ask(action, item) {

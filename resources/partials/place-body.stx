@@ -79,6 +79,17 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
           <p class="place-description mt-3">{{ vm.description }}</p>
 
+          @if (vm.phoneLink || vm.website)
+            <div class="flex flex-wrap gap-4 items-center mt-3 text-sm">
+              @if (vm.phoneLink)
+                <a href="{{ vm.phoneLink }}" class="inline-flex items-center min-h-11 underline underline-offset-4">{{ vm.phone }}</a>
+              @endif
+              @if (vm.website)
+                <a href="{{ vm.website }}" class="inline-flex items-center min-h-11 underline underline-offset-4">{{ t('listing_editor.website_label') }}</a>
+              @endif
+            </div>
+          @endif
+
           @if (vm.ordersPaused)
             <p class="mt-4 text-[14px] font-medium" style="color: var(--ink-soft)">{{ t('checkout.market_orders_paused') }}</p>
           @endif

@@ -1,4 +1,5 @@
 import { translateFor } from '../Locale/translate'
+import { businessPhone, businessWebsite } from './contact'
 import { formatMinuteOfDay } from './hours'
 import { visualFor } from './identity'
 import { hidesAddress, publicAddress, publicCoordinates, publicLocation } from './privacy'
@@ -73,6 +74,9 @@ export interface PlaceViewModel {
   ratingPercent: number
   description: string
   cuisine: string
+  phone: string
+  phoneLink: string
+  website: string
   address: string
   city: string
   /** Address and city, joined by what is actually there. */
@@ -153,6 +157,9 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
     typeLabel: typeLabel(business.type),
     description: String(business.description ?? ''),
     cuisine: String(business.cuisine ?? ''),
+    phone: String(business.phone ?? ''),
+    phoneLink: hidesAddress(business.type) ? '' : businessPhone(business.phone),
+    website: hidesAddress(business.type) ? '' : businessWebsite(business.website),
     address: publicAddress(business.address, business.type),
     city: String(business.city ?? ''),
     location: publicLocation(business.address, business.city, business.type),

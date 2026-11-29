@@ -624,6 +624,20 @@ admin:
   guards_lede: Wat deze site over zichzelf belooft, getoetst aan wat er werkelijk is opgeslagen. Een controle waarvan niemand de stand kan zien, is er een waar je achteraf van hoort.
   listings_lede: Een vermelding verbergen haalt hem van de ontdekpagina, uit het zoeken, van de kaart en van zijn eigen pagina, en er kan niet meer besteld worden. De regel blijft staan, zodat hij terug kan komen als blijkt dat het verzoek van iemand kwam die de zaak helemaal niet runt.
 
+listing_editor:
+  edit: "Vermelding bewerken"
+  description: "Deze gegevens staan op de openbare pagina van de zaak."
+  name: "Weergavenaam"
+  description_label: "Beschrijving"
+  cuisine: "Keuken"
+  phone_label: "Telefoonnummer"
+  website_label: "Website"
+  invalid: "Vul een naam in en controleer de lengte van elk veld."
+  phone: "Vul een openbaar telefoonnummer in met 5 tot 15 cijfers."
+  website: "Vul een volledig webadres in dat begint met http:// of https://."
+  missing: "Deze vermelding kan niet worden bewerkt."
+  conflict: "Iemand heeft deze gegevens gewijzigd. Sluit het venster en open het opnieuw om de huidige vermelding te laden."
+
 marketplace:
   payment_check_pending: "Kaartbetaling wordt gecontroleerd."
   payment_check_review: "Betaling moet worden gecontroleerd."
