@@ -37,7 +37,16 @@ Tipami mounts its JSON API under `/api` (`routes/api.ts`). Every endpoint calls 
 | `GET /api/orders/track/{token}` | Token | Public tracking snapshot for one order |
 | `GET /api/orders/track/{token}/route` | Token | Private OSRM road polyline to the current stop |
 | `GET /api/orders/tracking/events` | `x-tracking-code` | Live SSE stream of order and stop updates |
+| `POST /api/orders/track/{token}/delivery` | Token | Update dropoff option, delivery instructions, entrance/parking pins, or contact phone |
+| `POST /api/orders/track/{token}/activity` | Token | Register a native Live Activity push token for live order updates |
+| `GET/POST /api/orders/track/{token}/messages` | Token | Read or send buyer-courier messages on an active delivery |
+| `POST /api/orders/track/{token}/photos`, `DELETE .../photos/{uuid}`, `POST .../guide-photo`, `GET /api/orders/photos/{uuid}` | Token | Upload, delete, or read buyer guide photos and delivery proof photos |
+| `GET/POST /api/orders/track/{token}/adjustments`, `POST .../quote`, `POST .../{id}/pay`, `POST .../{id}/confirm` | Token | Quote, submit, and settle post-placement edits (tip, priority, items, delivery address) |
+| `GET/POST /api/orders/track/{token}/rating` | Token | Read or submit a post-delivery order, dish, and courier rating |
 | `GET /api/orders/track/{token}/review-code` | Token | SVG receipt QR code opening the public review form |
+| `POST /api/groups`, `GET /api/groups/{code}` | Visitor / User | Start or read a shared group order at a restaurant (rate-limited 10/min on create) |
+| `POST /api/groups/{code}/lines`, `POST .../lines/{id}/remove` | Visitor / User | Add, update, or remove lines in a group order |
+| `POST /api/groups/{code}/name`, `POST .../status` | Visitor / User | Rename a group member or change group status (`open`, `locked`, `cancelled`) |
 | `GET /api/payment/notice` | Public | Reports whether Stripe sandbox checkout is configured |
 | `POST /api/payment/{orderId}/intent` | Visitor / User | Create a Stripe sandbox PaymentIntent for an order |
 | `POST /api/payment/confirm` | Visitor / User | Confirm a Stripe sandbox transaction |
@@ -96,6 +105,7 @@ All merchant endpoints require a bearer token, the matching role permission, and
 | `GET/POST /api/manage/{slug}/menu-availability` | `business.manage` | Read or save scheduled item/category windows |
 | `POST /api/manage/{slug}/hours` | `business.manage` | Save split opening hours per weekday |
 | `POST /api/manage/{slug}/fulfilment` | `business.manage` | Toggle delivery, pickup, dine-in, and self-delivery |
+| `GET/POST /api/manage/{slug}/promos`, `POST .../promos/{id}` | `business.manage` | List, create, or update merchant promo codes |
 | `GET/POST /api/manage/{slug}/tables`, `POST .../tables/{id}` | `business.manage` | List, add, edit, or rotate dining tables |
 | `GET /api/manage/{slug}/codes` | `business.codes` | Printable SVG QR codes for every active table |
 | `GET /api/manage/{slug}/review-code` | `business.manage` | Printable SVG review QR code for the counter |
@@ -113,6 +123,8 @@ All merchant endpoints require a bearer token, the matching role permission, and
 | `POST /api/courier/{id}/vehicle` | Matching courier | Set `bicycle` or `motor_vehicle` |
 | `POST /api/delivery-offers/{id}/respond` | Signed-in courier | Accept or decline a pending delivery offer |
 | `POST /api/courier/stops/{id}/{action}` | Matching courier | Advance active stop (`start`, `complete`, `fail`) |
+| `POST /api/courier/{id}/stops/{stopId}/photo` | Matching courier | Upload a proof-of-delivery photo for a stop |
+| `GET/POST /api/courier/{id}/orders/{orderId}/messages` | Matching courier | Read or send messages with the buyer on an active delivery |
 | `POST /api/courier/{id}/ping` | Matching courier | Submit a single live GPS ping |
 | `POST /api/courier/{id}/pings` | Matching courier | Submit an offline batch of GPS pings |
 | `POST /api/courier-invitation/preview`, `POST .../accept` | Bearer | Preview and accept a courier market invitation |

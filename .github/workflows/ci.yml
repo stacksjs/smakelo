@@ -85,6 +85,9 @@ jobs:
       - name: Check translation keys
         run: ./buddy lang:check --strict
 
+      - name: Check documentation links
+        run: ./buddy docs:links:check
+
   test:
     runs-on: ${{ matrix.os }}
 

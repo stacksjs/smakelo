@@ -13,9 +13,9 @@ Tipami deploys automatically from `main` after CI passes (`.github/workflows/ci.
 | `dashboard` | `smakelo-ops.stacksjs.com` | `127.0.0.1:3220` | Hosted Stacks Admin Dashboard with the Marketplace operations module |
 | `dashboard-api` | Loopback only | `127.0.0.1:3228` | Dashboard API with `STACKS_DEFAULT_ROUTES=auth,dashboard` sharing Tipami's live SQLite database |
 
-### Persistent SQLite Database
+### Persistent SQLite Database and Uploads
 
-All four processes share `/var/lib/smakelo/smakelo.sqlite`, stored outside the release directory so deployments never discard live orders, claims, favorites, or table QR codes.
+All four processes share `/var/lib/smakelo/smakelo.sqlite`, and `STORAGE_ROOT` points local file storage at `/var/lib/smakelo/uploads` beside it, both outside the release directory so deployments never discard live orders, claims, favorites, table QR codes, or uploaded delivery and guide photos.
 
 On release startup (`preStart`), `main` runs:
 
@@ -46,6 +46,7 @@ On release startup (`preStart`), `main` runs:
 | `APP_URL` | Yes | Public origin (`https://tipami.org`) used in QR codes, OAuth callbacks, and Craft mobile builds |
 | `DB_CONNECTION` | Yes | `sqlite` |
 | `DB_DATABASE`, `DB_DATABASE_PATH` | Production | Path to persistent SQLite file (`/var/lib/smakelo/smakelo.sqlite`) |
+| `STORAGE_ROOT` | Production | Persistent uploads directory outside the release directory (`/var/lib/smakelo/uploads`; local dev defaults to `storage/app`) |
 | `QUEUE_DRIVER` | Production | `database` |
 
 ### Stripe Sandbox and Connect
