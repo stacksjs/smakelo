@@ -70,7 +70,7 @@ Craft adds device capabilities to the shared tracking code in
 `resources/functions/courier-tracking.ts`.
 
 Run `bun run build:courier-assets` after editing the offline STX template,
-locale strings, or Tipami SVG. The generated offline pages and app icon are
+locale strings, or Tipami SVG. The generated offline page and app icon are
 bundled by `./buddy build:ios` and `./buddy build:android`. The tests verify
 that the generated assets match their sources. Set `APP_URL` when building
 against a local or staging server. For Android push, set

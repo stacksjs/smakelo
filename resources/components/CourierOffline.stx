@@ -1,27 +1,31 @@
 <!doctype html>
-<html lang="{{ locale }}">
+<html lang="{{ defaultLocale }}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
     <meta name="color-scheme" content="light dark">
-    <title>{{ heading }} | {{ brand }}</title>
-    <link rel="stylesheet" href="offline.css">
+    <title>{{ title }}</title>
+    <style>{!! stylesheet !!}</style>
   </head>
   <body>
     <main>
-      <p class="brand">{{ brand }}</p>
-      <h1>{{ heading }}</h1>
-      <p>{{ detail }}</p>
-      <nav aria-label="{{ languageLabel }}">
-        @foreach (languages as language)
-          @if (language.code === locale)
-            <span lang="{{ language.code }}" aria-current="page">{{ language.label }}</span>
-          @else
-            <a href="{{ language.file }}" lang="{{ language.code }}" hreflang="{{ language.code }}">{{ language.label }}</a>
-          @endif
-        @endforeach
-      </nav>
+      @foreach (page in pages)
+        <section id="{{ page.code }}" lang="{{ page.code }}" class="offline-language" aria-labelledby="heading-{{ page.code }}" @if (page.code === defaultLocale) data-default @endif>
+          <p class="brand">{{ page.brand }}</p>
+          <h1 id="heading-{{ page.code }}">{{ page.heading }}</h1>
+          <p>{{ page.detail }}</p>
+          <nav aria-label="{{ page.languageLabel }}">
+            @foreach (language in languages)
+              @if (language.code === page.code)
+                <span lang="{{ language.code }}" aria-current="page">{{ language.label }}</span>
+              @else
+                <a href="#{{ language.code }}" lang="{{ language.code }}" hreflang="{{ language.code }}">{{ language.label }}</a>
+              @endif
+            @endforeach
+          </nav>
+        </section>
+      @endforeach
     </main>
   </body>
 </html>

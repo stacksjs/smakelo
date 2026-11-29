@@ -81,3 +81,8 @@ a:focus-visible {
   outline: 2px solid currentcolor;
   outline-offset: 4px;
 }
+
+.offline-language:not([data-default]):not(:target),
+main:has(.offline-language:target) .offline-language:not(:target) {
+  display: none;
+}

@@ -7,18 +7,117 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="color-scheme" content="light dark">
     <title>You’re offline | Tipami Courier</title>
-    <link rel="stylesheet" href="offline.css">
+    <style>:root {
+  color-scheme: light dark;
+  --paper: #faf9f7;
+  --ink: #14110f;
+  --muted: #5c534c;
+  --accent: #a23c14;
+  --line: #ded7cf;
+  font-family: system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0c0b0a;
+    --ink: #f7f3ef;
+    --muted: #c9bcb0;
+    --accent: #ffac84;
+    --line: #3b312b;
+  }
+}
+body {
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  min-block-size: 100dvh;
+  margin: 0;
+  padding: max(56px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(32px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  background: var(--paper);
+  color: var(--ink);
+}
+main {
+  inline-size: min(100%, 27rem);
+  margin-inline: auto;
+}
+h1 {
+  margin-block: 16px 12px;
+  font-size: clamp(2rem, 8vw, 3rem);
+  line-height: 1.14;
+  letter-spacing: -0.04em;
+}
+p {
+  margin-block: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.brand {
+  color: var(--accent);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  margin-block-start: 32px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+  font-size: 0.9375rem;
+}
+nav > * {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+a:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: 4px;
+}
+.offline-language:not([data-default]):not(:target),
+main:has(.offline-language:target) .offline-language:not(:target) {
+  display: none;
+}
+</style>
 </head>
   <body>
     <main>
-      <p class="brand">Tipami Courier</p>
-      <h1>You’re offline</h1>
-      <p>Reconnect to open the courier console.</p>
-      <nav aria-label="Language">
-            <span lang="en" aria-current="page">English</span>
-            <a href="de.html" lang="de" hreflang="de">Deutsch</a>
-            <a href="nl.html" lang="nl" hreflang="nl">Nederlands</a>
-      </nav>
+        <section id="en" lang="en" class="offline-language" aria-labelledby="heading-en"  data-default >
+          <p class="brand">Tipami Courier</p>
+          <h1 id="heading-en">You’re offline</h1>
+          <p>Reconnect to open the courier console.</p>
+          <nav aria-label="Language">
+                <span lang="en" aria-current="page">English</span>
+                <a href="#de" lang="de" hreflang="de">Deutsch</a>
+                <a href="#nl" lang="nl" hreflang="nl">Nederlands</a>
+          </nav>
+        </section>
+        <section id="de" lang="de" class="offline-language" aria-labelledby="heading-de" >
+          <p class="brand">Tipami Kurier</p>
+          <h1 id="heading-de">Du bist offline</h1>
+          <p>Stelle die Verbindung wieder her, um die Kurieransicht zu öffnen.</p>
+          <nav aria-label="Sprache">
+                <a href="#en" lang="en" hreflang="en">English</a>
+                <span lang="de" aria-current="page">Deutsch</span>
+                <a href="#nl" lang="nl" hreflang="nl">Nederlands</a>
+          </nav>
+        </section>
+        <section id="nl" lang="nl" class="offline-language" aria-labelledby="heading-nl" >
+          <p class="brand">Tipami Bezorger</p>
+          <h1 id="heading-nl">Je bent offline</h1>
+          <p>Maak opnieuw verbinding om het bezorgscherm te openen.</p>
+          <nav aria-label="Taal">
+                <a href="#en" lang="en" hreflang="en">English</a>
+                <a href="#de" lang="de" hreflang="de">Deutsch</a>
+                <span lang="nl" aria-current="page">Nederlands</span>
+          </nav>
+        </section>
     </main>
   </body>
 </html>
