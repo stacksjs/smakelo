@@ -219,6 +219,8 @@ export const tsCloud: TsCloudConfig = {
       domain: dashboardDomain,
       start: 'bun node_modules/@stacksjs/actions/dist/serve/dashboard.js',
       port: 3220,
+      // The dashboard server picks another port if its assigned port is occupied.
+      zeroDowntime: false,
       preStart: ['bun install --frozen-lockfile'],
       env: {
         ...dashboardEnv,
