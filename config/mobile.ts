@@ -2,7 +2,6 @@ import process from 'node:process'
 import type { MobileConfig } from '@stacksjs/types'
 import site from './site'
 
-const version = '1.0.0'
 const build = 1
 const applicationId = 'org.tipami.app'
 const androidGoogleServices = process.env.ANDROID_GOOGLE_SERVICES_FILE || undefined
@@ -13,7 +12,6 @@ const mobileUrl = new URL(appUrl.includes('://') ? appUrl : `https://${appUrl}`)
 const tipamiShell = {
   renderer: 'web' as const,
   appName: site.name,
-  version,
   appIcon: 'public/images/logos/tipami-app.png',
   splash: { logo: 'public/images/logos/tipami.svg' },
   url: mobileUrl,
@@ -36,9 +34,15 @@ const tipamiShell = {
   },
 }
 
-export default {
+const shells = {
   ios: {
     ...tipamiShell,
+    /*
+     * The app's version, written here and nowhere else: `buddy release:ios`
+     * reads it from this block and `--bump` rewrites it in place. Android
+     * takes it from here below, so the two stores never disagree.
+     */
+    version: '1.0.0',
     bundleId: applicationId,
     buildNumber: String(build),
     output: process.env.IOS_OUTPUT,
@@ -72,4 +76,9 @@ export default {
       pushNotifications: Boolean(androidGoogleServices),
     },
   },
+} satisfies MobileConfig
+
+export default {
+  ...shells,
+  android: { ...shells.android, version: shells.ios.version },
 } satisfies MobileConfig
