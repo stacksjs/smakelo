@@ -118,6 +118,10 @@ test('production startup initializes empty data and preserves marketplace record
     expect(demoOrderTimes.filter(order => openStatus(hours.all(order.business_id), order.timezone, new Date(order.created_at)).state !== 'open')).toEqual([])
     const beforePings = database.query('SELECT count(*) AS count FROM courier_pings').get()
 
+    const scanId = crypto.randomUUID()
+    database.query('INSERT INTO storage_item_tasks (uuid, disk, path, kind, state) VALUES (?, ?, ?, ?, ?)')
+      .run(scanId, 'local', 'release-qa/scan.txt', 'scan', 'queued')
+
     const courierVehicle = database.query<{ vehicle_type: string | null }, [string]>(
       'SELECT vehicle_type FROM couriers WHERE name = ?',
     )
@@ -158,6 +162,8 @@ test('production startup initializes empty data and preserves marketplace record
     await startRelease()
 
     expect(readMarketplace(path)).toEqual(curated)
+    expect(database.query('SELECT kind, state FROM storage_item_tasks WHERE uuid = ?').get(scanId))
+      .toEqual({ kind: 'scan', state: 'queued' })
     expect(database.query('SELECT count(*) AS count FROM courier_pings').get()).toEqual(beforePings)
     expect(courierVehicle.get('Rosa Delgado')).toEqual({ vehicle_type: 'motor_vehicle' })
     expect(courierVehicle.get('Mara Stein')).toEqual({ vehicle_type: 'motor_vehicle' })
