@@ -200,6 +200,7 @@ jobs:
               exit 1
             fi
             printf 'STRIPE_CSA_WEBHOOK_SECRET=%s\n' "$STRIPE_CSA_WEBHOOK_SECRET" >> .env
+            echo 'stripe_csa_sandbox=true' >> "$GITHUB_OUTPUT"
           fi
 
           # Belt and braces: if APP_KEY were ever empty the line above would
@@ -297,6 +298,25 @@ jobs:
             sleep 5
           done
           echo "::error::The hosted checkout did not receive its Stripe sandbox configuration."
+          exit 1
+
+      - name: Verify hosted farm-share billing
+        if: steps.runtime.outputs.stripe_csa_sandbox == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        env:
+          SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
+        run: |
+          for attempt in $(seq 1 6); do
+            if curl -fsS --max-time 10 "${SITE_URL%/}/api/csa/cardoon-farm/plans" \
+              | jq -e '(.data | length) > 0 and all(.data[]; .testCheckout == true)' >/dev/null; then
+              status=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' --json '{}' "${SITE_URL%/}/api/csa/billing/webhook" || true)
+              if [ "$status" = '400' ]; then
+                echo '::notice::Farm-share test checkout is available and its webhook requires a signature.'
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo '::error::Hosted farm-share billing did not enable sandbox checkout and signed webhooks.'
           exit 1
 
       - name: Verify the hosted dashboard
