@@ -72,7 +72,7 @@ cleanup() {
 trap cleanup EXIT
 
 download=(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https'
-  --retry 3 --connect-timeout 20 --max-time 600)
+  --retry 3 --retry-connrefused --connect-timeout 20 --max-time 600)
 "${download[@]}" "$source_url.md5" --output "$work/source.md5"
 read -r published_md5 published_name < "$work/source.md5"
 if [[ ! "$published_md5" =~ ^[a-f0-9]{32}$ || "$published_name" != "$source_name" ]]; then
@@ -112,11 +112,18 @@ for check in "${checks[@]}"; do
   place=${check%%|*}
   coordinates=${check#*|}
   route="$origin/route/v1/$profile/$coordinates?overview=simplified&geometries=geojson&steps=false&generate_hints=false&skip_waypoints=true&radiuses=150;150"
-  latency=$(curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 \
-    --write-out '%{time_total}' --output "$work/route.json" "$route")
-  distance=$(jq -er 'select(.code == "Ok").routes[0]
-    | select(.distance > 0 and .geometry.type == "LineString" and (.geometry.coordinates | length) >= 2)
-    | .distance' "$work/route.json")
+  : > "$work/route.json"
+  if ! latency=$(curl --fail-with-body --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 \
+    --write-out '%{time_total}' --output "$work/route.json" "$route") \
+    || ! distance=$(jq -er 'select(.code == "Ok").routes[0]
+      | select(.distance > 0 and .geometry.type == "LineString" and (.geometry.coordinates | length) >= 2)
+      | .distance' "$work/route.json"); then
+    echo "The $profile graph failed its route check in $place." >&2
+    if [[ -s "$work/route.json" ]]; then
+      jq -c '{code, message}' "$work/route.json" >&2
+    fi
+    exit 1
+  fi
   printf '%s (%s): %s m in %s s\n' "$place" "$profile" "$distance" "$latency"
 done
 
