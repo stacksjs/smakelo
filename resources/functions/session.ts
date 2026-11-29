@@ -233,14 +233,14 @@ export function money(cents: number, currency = 'usd'): string {
 }
 
 /** GET, carrying the same tokens `send` does. */
-export async function apiGet(url: string, cache?: RequestCache): Promise<Response> {
+export async function apiGet(url: string, cache?: RequestCache, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { 'x-visitor': visitorToken() }
   const bearer = hasNativeMobileHost() ? await loadAuthToken() : browserToken()
 
   if (bearer)
     headers.Authorization = `Bearer ${bearer}`
 
-  return fetch(url, { headers, credentials: 'same-origin', cache })
+  return fetch(url, { headers, credentials: 'same-origin', cache, signal })
 }
 
 /**

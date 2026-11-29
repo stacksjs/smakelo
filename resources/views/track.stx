@@ -7,7 +7,9 @@
  * delivery service makes for a link somebody opens on a phone without
  * signing in.
  */
+import { orderProgressStrings } from '../../app/Actions/Locale/order-strings'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
+import { Drawer } from '@stacksjs/components'
 
 /*
  * The strings this page's own script writes, already translated.
@@ -19,18 +21,11 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
  * silently falls back to English. The shared strings are in partials/head.stx.
  */
 const clientStrings = JSON.stringify({
-  'status.pending': t('status.pending'),
-  'status.processing': t('status.processing'),
-  'status.out_for_delivery': t('status.out_for_delivery'),
-  'status.delivered': t('status.delivered'),
-  'status.cancelled': t('status.cancelled'),
-  'tracking.pickup_ready': t('tracking.pickup_ready'),
-  'tracking.picked_up': t('tracking.picked_up'),
-  'tracking.served': t('tracking.served'),
-  'tracking.courier_ready': t('tracking.courier_ready'),
-  'tracking.about_minutes': t('tracking.about_minutes', { minutes: '{minutes}' }),
-  'tracking.arriving_now': t('tracking.arriving_now'),
+  ...orderProgressStrings(),
   'tracking.your_address': t('tracking.your_address'),
+  'tracking.could_not_save': t('tracking.could_not_save'),
+  'checkout.dropoff_door': t('checkout.dropoff_door'),
+  'checkout.dropoff_hand': t('checkout.dropoff_hand'),
 })
 
 const pageTitle = t('meta.track_title')
@@ -62,12 +57,18 @@ const canonicalPath = '/track'
 
         <div :if="order()">
           <p class="text-[13px]" style="color: var(--ink-soft)">{{ order().business ? order().business.name : '' }}</p>
-          <h1 aria-live="polite" class="mt-1 text-[clamp(2rem,4.5vw,3rem)] font-semibold tracking-[-0.035em]">
-            <span :if="cancelled()">{{ t('tracking.cancelled_title') }}</span>
-            <span :if="!cancelled() && isPickup()">{{ t('tracking.pickup_title') }}</span>
-            <span :if="!cancelled() && isDineIn()">{{ t('tracking.dine_in_title') }}</span>
-            <span :if="!cancelled() && !isPickup() && !isDineIn()">{{ t('tracking.title') }}</span>
-          </h1>
+          {{-- What is happening, in the page's largest type, and when it
+            arrives under it. This used to be a fixed title over a checklist,
+            which made the reader find their place in a list to learn what the
+            page could simply say. --}}
+          <h1 aria-live="polite" class="mt-1 text-[clamp(1.75rem,4.5vw,3rem)] font-semibold tracking-[-0.035em] leading-tight">{{ progress().headline }}</h1>
+          <p :if="progress().arrival" class="mt-1 text-[17px] tabular-nums" style="color: var(--ink-soft)">{{ progress().arrival }}</p>
+
+          <ol :if="!cancelled()" class="order-progress" aria-label="{{ t('tracking.title') }}">
+            <li :for="step in progress().stages" x-cloak :aria-current="step.current ? 'step' : undefined" :data-done="step.done" :data-current="step.current">
+              <span class="sr-only">{{ step.label }}</span>
+            </li>
+          </ol>
 
           <p :if="order().deliveryIssue === 'pickup'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.pickup_failed') }}</p>
           <p :if="order().deliveryIssue === 'dropoff'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.dropoff_failed') }}</p>
@@ -89,17 +90,28 @@ const canonicalPath = '/track'
           <p :if="order().cancellationPayment === 'pending'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_pending') }}</p>
           <p :if="order().cancellationPayment === 'refunded'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_refunded') }}</p>
           <p :if="order().cancellationPayment === 'review'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_review') }}</p>
-          <ol :if="!cancelled()" aria-live="polite" class="mt-8 space-y-3">
-            <li :for="step in steps()" x-cloak :aria-current="step.current ? 'step' : undefined" class="flex gap-3 items-center text-[15px]">
-              <span
-                class="inline-flex justify-center items-center w-6 h-6 rounded-full shrink-0"
-                :style="step.done ? 'background: var(--accent); color: #fff' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-              >
-                <i :if="step.done" class="w-3 h-3 i-hugeicons-tick-02"></i>
-              </span>
-              <span :style="step.done ? '' : 'color: var(--ink-soft)'">{{ step.label }}</span>
-            </li>
-          </ol>
+
+          {{-- What was agreed about the door, and the few things that can
+            still be done about this order. --}}
+          <section :if="!cancelled() && !order().csaBox" class="order-card mt-6" aria-labelledby="order-details-heading">
+            <p id="order-details-heading" class="text-[13px]" style="color: var(--ink-soft)">
+              <span :if="order().delivery">{{ t('tracking.delivery_details') }}</span>
+              <span :if="!order().delivery">{{ t('tracking.order_details') }}</span>
+            </p>
+            <p :if="order().delivery" class="mt-0.5 text-[17px] font-semibold leading-snug">{{ dropoffLabel(order().delivery.dropoffOption) }}<span :if="order().deliveryAddress">, {{ order().deliveryAddress }}</span></p>
+            <p :if="isPickup() && order().business" class="mt-0.5 text-[17px] font-semibold leading-snug">{{ order().business.address }}</p>
+            <p :if="order().delivery && order().delivery.instructions" class="mt-1 text-[14px] whitespace-pre-line" style="color: var(--ink-soft)">{{ order().delivery.instructions }}</p>
+
+            <ul :if="order().items.length" class="mt-3 space-y-1 text-[14px]" style="color: var(--ink-soft)">
+              <li :for="item in order().items" x-cloak class="flex gap-3"><span class="w-7 tabular-nums">{{ item.quantity }}x</span><span>{{ item.name }}</span></li>
+            </ul>
+
+            <div class="order-actions">
+              <a :if="order().business" :href="'/places/' + order().business.slug" class="pill"><i class="w-4 h-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
+              <button :if="order().delivery && order().delivery.editable" type="button" @click="openDelivery()" class="pill"><i class="w-4 h-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</button>
+              <a href="mailto:chris@stacksjs.com?subject=Tipami%20order" class="pill"><i class="w-4 h-4 i-hugeicons-help-circle" aria-hidden="true"></i>{{ t('tracking.help') }}</a>
+            </div>
+          </section>
 
           <dl class="pt-6 mt-8 space-y-2 text-[14px] border-t" style="border-color: var(--line)">
             <div :if="order().scheduledFor" class="flex gap-4 justify-between">
@@ -108,13 +120,6 @@ const canonicalPath = '/track'
                 <span :if="!isPickup()">{{ t('checkout.courier_handoff') }}</span>
               </dt>
               <dd class="text-right"><time :datetime="order().scheduledFor">{{ scheduledTimeLabel(order().scheduledFor, order().timeZone) }}</time></dd>
-            </div>
-            <div :if="!order().csaBox && (!order().scheduledFor || order().stop?.etaAt) && !cancelled() && !order().deliveryIssue && approach() !== 'arrived' && order().status !== 'DELIVERED' && (!isPickup() || order().status !== 'SHIPPED')" class="flex justify-between">
-              <dt style="color: var(--ink-soft)">
-                <span :if="isPickup() || isDineIn()">{{ t('tracking.estimated_wait') }}</span>
-                <span :if="!isPickup() && !isDineIn()">{{ t('tracking.arriving') }}</span>
-              </dt>
-              <dd>{{ arriving() }}</dd>
             </div>
             <div :if="isPickup() && order().business" class="flex gap-4 justify-between">
               <dt style="color: var(--ink-soft)">{{ t('tracking.pickup_address') }}</dt>
@@ -127,6 +132,10 @@ const canonicalPath = '/track'
             <div :if="order().deliveryAddress" class="flex justify-between">
               <dt style="color: var(--ink-soft)">{{ t('tracking.to') }}</dt>
               <dd>{{ order().deliveryAddress }}</dd>
+            </div>
+            <div :if="order().tipCents" class="flex justify-between">
+              <dt style="color: var(--ink-soft)">{{ t('order.tip') }}</dt>
+              <dd class="tabular-nums">{{ money(order().tipCents, order().currency) }}</dd>
             </div>
             <div :if="!order().csaBox" class="flex justify-between">
               <dt style="color: var(--ink-soft)">{{ t('tracking.total') }}</dt>
@@ -157,12 +166,40 @@ const canonicalPath = '/track'
           </div>
         </div>
       </div>
+
+    {{-- Correcting what the courier was told, while it can still matter. --}}
+    <Drawer
+      :open="deliveryOpen()"
+      @close="closeDelivery()"
+      position="bottom"
+      panelStyle="background: var(--paper-raised); color: var(--ink); border-radius: 1.25rem 1.25rem 0 0"
+      backdropClass="bg-black/40"
+    >
+      <div class="place-drawer-content checkout-sheet">
+        <p class="checkout-sheet-title">{{ t('checkout.instructions_title') }}</p>
+        <div class="segmented mt-4" role="group" aria-label="{{ t('checkout.handoff') }}">
+          <button type="button" @click="setDeliveryDraft('dropoffOption', 'door')" :aria-pressed="deliveryDraft().dropoffOption === 'door'">{{ t('checkout.dropoff_door') }}</button>
+          <button type="button" @click="setDeliveryDraft('dropoffOption', 'hand')" :aria-pressed="deliveryDraft().dropoffOption === 'hand'">{{ t('checkout.dropoff_hand') }}</button>
+        </div>
+        <label class="block mt-4 text-[13px]" for="tracked-instructions">{{ t('checkout.instructions_label') }}
+          <textarea id="tracked-instructions" rows="4" maxlength="500" placeholder="{{ t('checkout.instructions_placeholder') }}" :value="deliveryDraft().instructions" @input="setDeliveryDraft('instructions', $event.target.value)" class="checkout-input mt-1 resize-none"></textarea>
+        </label>
+        <label class="block mt-3 text-[13px]" for="tracked-phone">{{ t('checkout.phone_label') }}
+          <input id="tracked-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="32" :value="deliveryDraft().phone" @input="setDeliveryDraft('phone', $event.target.value)" class="checkout-input mt-1">
+        </label>
+        <p :if="deliveryDraft().error" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ deliveryDraft().error }}</p>
+        <button type="button" @click="saveDelivery()" :disabled="deliveryDraft().saving" class="storefront-cta mt-4 w-full">{{ t('checkout.done') }}</button>
+      </div>
+    </Drawer>
     </main>
+
 
     <script client>
       import { scheduledTimeLabel } from '../lib/order-time'
+      import { orderActivity, syncOrderActivity } from '../lib/order-activity'
+      import { orderProgress } from '../lib/order-progress'
       import { useBroadcastStream } from '@stacksjs/stx/composables/use-broadcast-stream'
-      import { money } from '../functions/session'
+      import { apiGet, money, send } from '../functions/session'
       import { setupTrackingMap } from '../lib/tracking-map'
 
       /*
@@ -203,61 +240,60 @@ const canonicalPath = '/track'
         return current.stop.nearby ? 'nearby' : null
       })
 
-      const steps = derived(() => {
-        const current = order()
+      const EMPTY = { stages: [], step: 0, headline: '', arrival: '', window: '', minutes: '', finished: false, cancelled: false }
 
-        if (!current)
-          return []
+      // The headline, the arrival line and the bar, from the same reading of
+      // the order the home page's card and the Live Activity use.
+      const progress = derived(() => order() ? orderProgress(order(), say) : EMPTY)
 
-        const stages = [
-          { status: 'PENDING', label: say('status.pending', 'Order received') },
-          { status: 'PROCESSING', label: say('status.processing', 'Being prepared') },
-        ]
+      function dropoffLabel(option) {
+        return option === 'hand' ? say('checkout.dropoff_hand', 'Hand it to me') : say('checkout.dropoff_door', 'Leave at my door')
+      }
 
-        if (isPickup()) {
-          stages.push(
-            { status: 'SHIPPED', label: say('tracking.pickup_ready', 'Ready for pickup') },
-            { status: 'DELIVERED', label: say('tracking.picked_up', 'Picked up') },
-          )
+      /*
+       * Correcting the delivery details.
+       *
+       * Opened by its button here, or by `&edit=delivery` on the link the Live
+       * Activity's second button carries.
+       */
+      const deliveryDraft = state({ open: false, dropoffOption: 'door', instructions: '', phone: '', error: '', saving: false })
+      const deliveryOpen = derived(() => deliveryDraft().open)
+
+      function openDelivery() {
+        const details = order()?.delivery
+        if (details?.editable)
+          deliveryDraft.set({ open: true, dropoffOption: details.dropoffOption, instructions: details.instructions, phone: details.phone, error: '', saving: false })
+      }
+
+      function closeDelivery() {
+        deliveryDraft.set({ ...deliveryDraft(), open: false })
+      }
+
+      function setDeliveryDraft(field, value) {
+        deliveryDraft.set({ ...deliveryDraft(), [field]: value, error: '' })
+      }
+
+      async function saveDelivery() {
+        const draft = deliveryDraft()
+        if (draft.saving)
+          return
+        deliveryDraft.set({ ...draft, saving: true, error: '' })
+        try {
+          const response = await send(`/api/orders/track/${encodeURIComponent(code())}/delivery`, {
+            dropoffOption: draft.dropoffOption, deliveryInstructions: draft.instructions, contactPhone: draft.phone,
+          })
+          const payload = await response.json()
+          if (!response.ok)
+            throw new Error(payload.message || '')
+          order.set(payload.data)
+          deliveryDraft.set({ ...deliveryDraft(), open: false, saving: false })
         }
-        else if (isDineIn()) {
-          stages.push({ status: 'DELIVERED', label: say('tracking.served', 'Served') })
+        catch (error) {
+          deliveryDraft.set({ ...deliveryDraft(), saving: false, error: error.message || say('tracking.could_not_save', 'That could not be saved. Try again.') })
         }
-        else {
-          stages.push(
-            { status: 'SHIPPED', label: say('tracking.courier_ready', 'Ready for the courier') },
-            { status: 'OUT_FOR_DELIVERY', label: say('status.out_for_delivery', 'On the way') },
-            { status: 'DELIVERED', label: say('status.delivered', 'Delivered') },
-          )
-        }
+      }
 
-        const status = isDineIn() && current.status === 'SHIPPED' ? 'PROCESSING' : current.status
-        const reached = stages.findIndex(stage => stage.status === status)
-
-        return stages.map((stage, index) => ({ ...stage, done: reached >= index, current: reached === index }))
-      })
-
-      const arriving = derived(() => {
-        const current = order()
-
-        if (!current)
-          return ''
-
-        if (current.stop && current.stop.etaAt) {
-          const minutes = Math.round((new Date(current.stop.etaAt) - Date.now()) / 60000)
-
-          /* An estimate that has passed said "about 1 min", and kept saying it
-             for as long as the courier was late. Once it is up, the honest
-             answer is that the order is arriving, not that it is one minute
-             away for the fourth time. */
-          if (minutes < 1)
-            return say('tracking.arriving_now', 'Arriving now')
-
-          return say('tracking.about_minutes', 'about {minutes} min').replace('{minutes}', minutes)
-        }
-
-        return say('tracking.about_minutes', 'about {minutes} min').replace('{minutes}', current.estimatedMinutes)
-      })
+      let wantsDeliveryEdit = false
 
       let stream = null
       let connected = false
@@ -297,7 +333,9 @@ const canonicalPath = '/track'
         let missing = false
 
         try {
-          const response = await fetch(`/api/orders/track/${encodeURIComponent(code())}`, { cache: 'no-store', signal: trackingRequest.signal })
+          // With the buyer's own tokens: the order's owner is also shown, and
+          // may correct, what they told the courier.
+          const response = await apiGet(`/api/orders/track/${encodeURIComponent(code())}`, 'no-store', trackingRequest.signal)
           if (response.status === 404) {
             missing = true
             updateMap(null)
@@ -310,6 +348,12 @@ const canonicalPath = '/track'
               return
             order.set(data)
             loading.set(false)
+            // In the iPhone app the same reading goes to the lock screen.
+            void syncOrderActivity(orderActivity(data, orderProgress(data, say), code(), say))
+            if (wantsDeliveryEdit) {
+              wantsDeliveryEdit = false
+              openDelivery()
+            }
             void nextTick(() => {
               if (!trackingRequest.signal.aborted && order() === data)
                 updateMap(data)
@@ -374,7 +418,9 @@ const canonicalPath = '/track'
         trackingMap?.centerCourier()
       }
 
-      const found = new URLSearchParams(location.search).get('code') || ''
+      const query = new URLSearchParams(location.search)
+      const found = query.get('code') || ''
+      wantsDeliveryEdit = query.get('edit') === 'delivery'
       code.set(found)
       if (found)
         refreshTracking()

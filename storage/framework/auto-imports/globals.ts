@@ -13,7 +13,9 @@ declare global {
   const basemapStyle: typeof autoImports.basemapStyle
   const DARK: typeof autoImports.DARK
   const LIGHT: typeof autoImports.LIGHT
+  const newFlow: typeof autoImports.newFlow
   const cartHandlers: typeof autoImports.cartHandlers
+  const REVIEW_SECONDS: typeof autoImports.REVIEW_SECONDS
   const codeSheet: typeof autoImports.codeSheet
   const increment: typeof autoImports.increment
   const decrement: typeof autoImports.decrement

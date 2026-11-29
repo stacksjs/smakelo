@@ -13,6 +13,7 @@
  * is no signal-driven grid here, so the page is complete before any script
  * runs.
  */
+import { orderProgressStrings } from '../../app/Actions/Locale/order-strings'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 import { requestQuery } from '../../app/Actions/Request/context'
 import { searchBusinesses } from '../../app/Actions/Business/search'
@@ -48,6 +49,9 @@ const discoverPath = searchLocale === 'en' ? '/discover' : '/' + searchLocale + 
 const discoverHref = '/discover?region=' + region.slug
 const openHref = discoverHref + '&when=open'
 const farmHref = discoverHref + '&type=farm'
+
+// What the order card's script says, already translated.
+const orderStrings = JSON.stringify(orderProgressStrings())
 
 const pageTitle = t('meta.home_title')
 const pageDescription = t('meta.home_description', { region: region.name })
@@ -167,6 +171,33 @@ function typeIcon(type) {
     @include('chrome')
 
     <main class="mx-auto px-4 sm:px-8 max-w-7xl" data-stx-content>
+      {{-- An order on its way comes before anything else on the page: it is
+        the reason this person opened the app. Nothing is rendered, and no
+        space is held, for everybody without one. --}}
+      <div hidden data-i18n-strings="{{ orderStrings }}"></div>
+      <section :if="activeOrder()" class="order-card home-order" aria-labelledby="home-order-heading">
+        <div class="flex gap-4 justify-between items-start">
+          <div class="min-w-0">
+            <p class="text-[13px]" style="color: var(--ink-soft)">{{ activeOrder().order.business ? activeOrder().order.business.name : '' }}</p>
+            <h2 id="home-order-heading" class="mt-0.5 text-[22px] font-semibold tracking-[-0.025em] leading-tight" aria-live="polite">{{ activeOrder().progress.headline }}</h2>
+            <p :if="activeOrder().progress.arrival" class="mt-0.5 text-[15px] tabular-nums" style="color: var(--ink-soft)">{{ activeOrder().progress.arrival }}</p>
+          </div>
+          <a :href="'/track?code=' + activeOrder().code" class="storefront-cta storefront-cta-small flex-none">{{ t('tracking.track_order') }}</a>
+        </div>
+
+        <ol class="order-progress" aria-label="{{ t('tracking.active_order') }}">
+          <li :for="step in activeOrder().progress.stages" x-cloak :aria-current="step.current ? 'step' : undefined" :data-done="step.done" :data-current="step.current">
+            <span class="sr-only">{{ step.label }}</span>
+          </li>
+        </ol>
+
+        <div class="order-actions">
+          <a :if="activeOrder().order.business" :href="'/places/' + activeOrder().order.business.slug" class="pill"><i class="w-4 h-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
+          <a :if="activeOrder().order.delivery && activeOrder().order.delivery.editable" :href="'/track?code=' + activeOrder().code + '&edit=delivery'" class="pill"><i class="w-4 h-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</a>
+          <a href="/orders" class="pill"><i class="w-4 h-4 i-hugeicons-invoice-03" aria-hidden="true"></i>{{ t('orders.title') }}</a>
+        </div>
+      </section>
+
       <section class="home-hero">
         <div class="home-hero-copy">
           <h1>{{ t('home.title') }}</h1>
@@ -441,8 +472,55 @@ function typeIcon(type) {
     @include('footer')
 
     <script client>
-      import { send } from '../functions/session'
+      import { apiGet, send } from '../functions/session'
       import { say } from '../functions/i18n'
+      import { orderActivity, syncOrderActivity } from '../lib/order-activity'
+      import { LIVE_STATUSES, orderProgress } from '../lib/order-progress'
+
+      /*
+       * The order that is on its way, if there is one.
+       *
+       * Asked for after the page is on screen, since most visits have none
+       * and none of them should wait for the answer. The newest live order of
+       * this browser or account is read the same way the tracking page reads
+       * it, and in the iPhone app it also goes to the lock screen.
+       */
+      const activeOrder = state(null)
+      let orderTimer
+
+      async function loadActiveOrder() {
+        clearTimeout(orderTimer)
+        try {
+          const mine = await apiGet('/api/orders/mine', 'no-store')
+          if (!mine.ok)
+            return
+          const live = (await mine.json()).data.find(order => LIVE_STATUSES.includes(order.status) && order.trackingToken)
+          if (!live) {
+            activeOrder.set(null)
+            return
+          }
+
+          const tracked = await apiGet(`/api/orders/track/${encodeURIComponent(live.trackingToken)}`, 'no-store')
+          if (!tracked.ok)
+            return
+          const order = (await tracked.json()).data
+          const progress = orderProgress(order, say)
+          activeOrder.set(progress.finished ? null : { code: live.trackingToken, order, progress })
+          void syncOrderActivity(orderActivity(order, progress, live.trackingToken, say))
+          if (!progress.finished)
+            orderTimer = setTimeout(loadActiveOrder, 30000)
+        }
+        catch {
+          // Offline, or the API is away: the page is still a page.
+        }
+      }
+
+      onDestroy(() => clearTimeout(orderTimer))
+      useEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible')
+          loadActiveOrder()
+      })
+      loadActiveOrder()
 
       /*
        * The signup at the foot of the page, and nothing else.

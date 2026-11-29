@@ -1063,8 +1063,69 @@ body :where(a, button, select, input, summary):focus-visible {
   transition: transform 1s linear;
 }
 
+/*
+ * An order's progress as a row of segments: filled for what is done, moving
+ * for what is under way. The same bar on the tracking page and the home card.
+ */
+.order-progress {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: .4rem;
+  margin-top: 1rem;
+}
+
+.order-progress > li {
+  position: relative;
+  height: .3rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.order-progress > li[data-done='true'] { background: var(--accent); }
+.order-progress > li[data-current='true'] { background: var(--line); }
+
+.order-progress > li[data-current='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left center;
+  animation: order-progress-fill 2.4s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+
+@keyframes order-progress-fill {
+  0% { transform: scaleX(.08); opacity: 1; }
+  70% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: .25; }
+}
+
+.order-card {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: var(--paper-raised);
+}
+
+.home-order { margin-top: 1rem; }
+
+.order-actions {
+  display: flex;
+  gap: .5rem;
+  margin: .9rem -1.1rem 0;
+  padding: 0 1.1rem .1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.order-actions::-webkit-scrollbar { display: none; }
+.order-actions > * { flex: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .review-confirm::after { transition: none; }
+  .order-progress > li[data-current='true']::after { animation: none; transform: scaleX(.5); }
   .qty-pill > button, .addon-add { transition: none; }
 }
 

@@ -28,6 +28,10 @@ const tipamiShell = {
     pushNotifications: true,
     secureStorage: true,
     haptics: true,
+    // An order on its way is a Live Activity, and a tap on it comes back in
+    // as a `tipami://` link (resources/lib/order-activity.ts).
+    liveActivities: true,
+    deepLinks: true,
   },
 }
 
@@ -44,6 +48,9 @@ export default {
     },
     deviceFamilies: ['iphone'],
     orientations: ['portrait'],
+    urlSchemes: ['tipami'],
+    // Tipami's Apple developer team. Not a secret: it is in every signed build.
+    teamId: process.env.APPLE_TEAM_ID || '3JJRNQW6B7',
   },
 
   android: {

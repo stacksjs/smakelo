@@ -36,6 +36,7 @@ import { t } from '../../app/Actions/Locale/translate'
 </header>
 
 <script client>
+import { deepLinks, followDeepLinks, hasNativeMobileHost } from '@stacksjs/mobile'
 import { say } from '../functions/i18n'
 import { ACCOUNT_CHANGED, me } from '../functions/session'
 
@@ -65,4 +66,14 @@ async function loadAccountName() {
 
 useEventListener(ACCOUNT_CHANGED, loadAccountName)
 loadAccountName()
+
+/*
+ * In the phone app, a link into the app opens its page.
+ *
+ * A tap on the order's Live Activity, or on one of its two buttons, arrives
+ * as `tipami://track?code=...`. Only this app's own paths are followed: the
+ * mobile package refuses a link to anywhere else before `go` is called.
+ */
+if (hasNativeMobileHost())
+  onDestroy(followDeepLinks(path => globalThis.location.assign(path), deepLinks))
 </script>
