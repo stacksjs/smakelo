@@ -1,3 +1,4 @@
+import type { GroupLineView, GroupView } from '../../app/Actions/Order/group'
 import type { BasketStore } from './cart'
 import { hasNativeMobileHost, share as nativeShare } from '@stacksjs/mobile'
 import { apiGet, money, send } from './session'
@@ -517,6 +518,14 @@ export function groupHandlers(page: GroupSignals, cart: GroupCart) {
     return live(group) ? group.members.filter((member: any) => !member.mine) : []
   }
 
+  function groupCheckoutLines(): Array<GroupLineView & { memberName: string }> {
+    const group = page.group() as GroupView | null
+    if (!group?.isHost || !live(group))
+      return []
+
+    return group.members.flatMap(member => member.lines.map(line => ({ ...line, memberName: member.name })))
+  }
+
   function groupPrice(cents: number): string {
     return money(cents, page.group()?.business.currency)
   }
@@ -527,14 +536,15 @@ export function groupHandlers(page: GroupSignals, cart: GroupCart) {
 
   /** "3 people, 7 items" for the place the checkout sums the order up. */
   function groupSummary(): string {
-    const group = page.group()
+    const group = page.group() as GroupView | null
     if (!group)
       return ''
     // One person is not "1 people": each half has its own singular.
+    const count = group.members.reduce((total, member) => total + member.lines.reduce((sum, line) => sum + line.quantity, 0), 0)
     const people = (group.memberCount === 1 ? say('group_order.people_one', '{count} person') : say('group_order.people_other', '{count} people'))
       .replace('{count}', String(group.memberCount))
-    const items = (group.lineCount === 1 ? say('group_order.items_one', '{count} item') : say('group_order.items_other', '{count} items'))
-      .replace('{count}', String(group.lineCount))
+    const items = (count === 1 ? say('group_order.items_one', '{count} item') : say('group_order.items_other', '{count} items'))
+      .replace('{count}', String(count))
     return `${people}, ${items}`
   }
 
@@ -615,6 +625,7 @@ export function groupHandlers(page: GroupSignals, cart: GroupCart) {
     setGroupLocked,
     cancelGroup,
     groupOthers,
+    groupCheckoutLines,
     groupPrice,
     groupLineLabel,
     groupSummary,

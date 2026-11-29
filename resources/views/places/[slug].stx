@@ -212,13 +212,15 @@ const canonicalPath = vm.canonicalPath
       const {
         groupJoined, groupHost, groupGuest, canStartGroup, openGroupStart, setGroupName, closeGroupSheet,
         startGroup, joinGroup, askGroupName, groupShareLink, canShareGroup, shareGroup, copyGroupLink,
-        removeGroupLine, setGroupLocked, cancelGroup, groupOthers, groupPrice, groupLineLabel, groupSummary,
+        removeGroupLine, setGroupLocked, cancelGroup, groupOthers, groupCheckoutLines, groupPrice, groupLineLabel, groupSummary,
         groupBanner, groupTrackingUrl,
         load: loadGroup, stop: stopGroup,
       } = groupHandlers(
         { slug: placePoint.slug, group, groupFlow, cart, menu, cartOpen },
         { useBasketStore, basketFrom, keepBasket, forgetBasket, refreshQuote },
       )
+
+      const checkoutLines = derived(() => groupHost() ? groupCheckoutLines() : cartLines())
 
       onDestroy(stopGroup)
 

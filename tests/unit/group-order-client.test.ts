@@ -268,7 +268,8 @@ describe('joining from the link', () => {
     expect(server.state.writes.at(-1)).toEqual({ name: 'Ana', lines: [{ productId: 2, quantity: 2, modifierIds: [], notes: '' }] })
     expect(held.has('tipami.cart.nonna-pia')).toBe(false)
     expect(group.groupOthers().map((member: any) => member.name)).toEqual(['Chris'])
-    expect(group.groupSummary()).toBe('2 people, 2 items')
+    expect(group.groupSummary()).toBe('2 people, 4 items')
+    expect(group.groupCheckoutLines()).toEqual([])
     expect(group.groupPrice(1200)).toBe('$12.00')
 
     // A guest adds and is done: no quote is asked for, and no checkout begins.
@@ -381,6 +382,22 @@ describe('the host checks out for everybody', () => {
     await built.group.load()
     return { server, ...built }
   }
+
+  test('reviews each member’s dishes, quantities and instructions together', async () => {
+    const { server, group } = await hosting()
+    server.others('Ana', [{ productId: 2, quantity: 3, notes: 'Pack separately' }])
+    await group.refresh()
+
+    expect(group.groupCheckoutLines()).toMatchObject([
+      { name: 'Focaccia', memberName: 'Chris', quantity: 1, lineCents: 600 },
+      { name: 'Olives', memberName: 'Ana', quantity: 3, lineCents: 900, notes: 'Pack separately' },
+    ])
+    expect(group.groupSummary()).toBe('2 people, 4 items')
+    server.state.status = 'ordered'
+    await group.refresh()
+    expect(group.groupCheckoutLines()).toEqual([])
+    group.stop()
+  })
 
   test('sees the others\' lines, counts them, and can take one out or stop additions', async () => {
     const { server, groupPage, group } = await hosting()

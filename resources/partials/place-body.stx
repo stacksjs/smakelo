@@ -634,6 +634,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
       :open="itemOpen()"
       @close="closeItem()"
       size="xl"
+      className="min-w-0"
       panelStyle="background: var(--paper-raised); color: var(--ink)"
       backdropClass="bg-black/40"
     >
@@ -732,6 +733,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
       :open="cartOpen()"
       @close="closeCart()"
       size="xl"
+      className="min-w-0"
       panelStyle="background: var(--paper-raised); color: var(--ink)"
       backdropClass="bg-black/40"
     >
@@ -1047,16 +1049,22 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
               </span>
               <span class="flex-1 min-w-0">
                 <span class="checkout-row-title">{{ vm.name }}</span>
-                <span class="checkout-row-detail">{{ itemsLabel(cartCount()) }}<span :if="groupHost()"> · {{ t('group_order.for_everyone') }} ({{ groupSummary() }})</span></span>
+                <span :if="groupHost()" class="checkout-row-detail">{{ groupSummary() }}</span>
+                <span :if="!groupHost()" class="checkout-row-detail">{{ itemsLabel(cartCount()) }}</span>
               </span>
               <i :if="!flow().summaryOpen" class="w-4 h-4 i-hugeicons-arrow-down-01" aria-hidden="true"></i>
               <i :if="flow().summaryOpen" class="w-4 h-4 i-hugeicons-arrow-up-01" aria-hidden="true"></i>
             </button>
             <ul :if="flow().summaryOpen" class="checkout-lines">
-              <li :for="line in cartLines()" x-cloak class="flex gap-3 items-baseline py-3 text-[14px]">
+              <li :for="line in checkoutLines()" x-cloak class="flex gap-3 items-baseline py-3 text-[14px]">
                 <span class="flex-none px-1.5 min-w-6 text-center tabular-nums rounded" style="background: var(--paper); border: 1px solid var(--line)">{{ line.quantity }}</span>
-                <span class="flex-1 min-w-0">{{ line.name }}<span :if="line.labels.length > 0" class="block text-[12px]" style="color: var(--ink-soft)">{{ line.labels.join(', ') }}</span></span>
-                <span class="tabular-nums">{{ linePrice(line) }}</span>
+                <span class="flex-1 min-w-0">
+                  {{ line.name }}
+                  <span :if="line.memberName" class="block break-words font-medium text-[12px]" style="color: var(--ink-soft)">{{ line.memberName }}</span>
+                  <span :if="line.labels.length > 0" class="block text-[12px]" style="color: var(--ink-soft)">{{ line.labels.join(', ') }}</span>
+                  <span :if="line.memberName && line.notes" class="block break-words text-[12px]" style="color: var(--ink-soft)">{{ line.notes }}</span>
+                </span>
+                <span class="shrink-0 tabular-nums">{{ line.memberName ? groupPrice(line.lineCents) : linePrice(line) }}</span>
               </li>
             </ul>
           </section>
@@ -1218,8 +1226,14 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
               <i class="mt-0.5 w-5 h-5 flex-none i-hugeicons-shopping-bag-01" aria-hidden="true"></i>
               <span class="flex-1 min-w-0">
                 <span class="block font-medium">{{ vm.name }}</span>
-                <span :for="line in cartLines()" x-cloak class="flex gap-3 mt-1 text-[14px]" style="color: var(--ink-soft)">
-                  <span class="w-7 tabular-nums">{{ line.quantity }}x</span><span>{{ line.name }}</span>
+                <span :for="line in checkoutLines()" x-cloak class="flex gap-3 mt-1 text-[14px]" style="color: var(--ink-soft)">
+                  <span class="shrink-0 w-7 tabular-nums">{{ line.quantity }}x</span>
+                  <span class="min-w-0">
+                    {{ line.name }}
+                    <span :if="line.memberName" class="block break-words font-medium text-[12px]">{{ line.memberName }}</span>
+                    <span :if="line.memberName && line.labels.length > 0" class="block text-[12px]">{{ line.labels.join(', ') }}</span>
+                    <span :if="line.memberName && line.notes" class="block break-words text-[12px]">{{ line.notes }}</span>
+                  </span>
                 </span>
               </span>
             </li>
