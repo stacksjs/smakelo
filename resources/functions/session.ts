@@ -180,6 +180,36 @@ export async function send(url: string, body?: unknown): Promise<Response> {
   })
 }
 
+/** The tokens every write carries, without saying what kind of body follows. */
+async function writeHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'x-csrf-token': csrfToken(),
+    'x-visitor': visitorToken(),
+  }
+
+  const bearer = hasNativeMobileHost() ? await loadAuthToken() : browserToken()
+
+  if (bearer)
+    headers.Authorization = `Bearer ${bearer}`
+
+  return headers
+}
+
+/**
+ * POST a form, files and all, with the tokens `send` carries.
+ *
+ * No `Content-Type` here on purpose: a multipart body needs a boundary only
+ * the browser knows, and it writes the header itself when it is left alone.
+ */
+export async function upload(url: string, form: FormData): Promise<Response> {
+  return fetch(url, { method: 'POST', headers: await writeHeaders(), credentials: 'same-origin', body: form })
+}
+
+/** DELETE, with the same tokens. */
+export async function discard(url: string): Promise<Response> {
+  return fetch(url, { method: 'DELETE', headers: await writeHeaders(), credentials: 'same-origin' })
+}
+
 /** The invite credentials stay in the fragment and never travel in a request URL. */
 export function courierInvitationChallenge(): string {
   const fragment = globalThis.location?.hash.slice(1) ?? ''

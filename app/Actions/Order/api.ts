@@ -14,6 +14,7 @@ import { currentRetry, retryRoundExhausted } from '../Delivery/issues'
 import { coordinates, requestRoadRoute, roadEngine, sameRoadLeg } from '../Delivery/road-routing'
 import { resumableOrderPayments } from '../Payment/checkout'
 import { reviewPathFor } from '../Review/link'
+import { orderIsRateable, ratePathFor } from '../Review/order-rating'
 import { customerIdsForBuyer } from '../Visitor/identity'
 
 /**
@@ -147,14 +148,18 @@ export async function trackOrder(token: string, buyer?: { visitorToken: unknown,
   if (!tracked)
     return null
 
-  const { snapshot, customerId } = tracked
+  const { snapshot, customerId, rateable } = tracked
   const own = buyer && customerId !== null
     ? (await customerIdsForBuyer(buyer.visitorToken, buyer.userId)).includes(customerId)
     : false
-  if (own || !snapshot.delivery)
-    return snapshot
+  // Rating an order is the buyer's, and the path carries the tracking code, so
+  // it is only ever handed to the buyer. `reviewPath` stays the public one: it
+  // is what the receipt's QR code holds, and a printed code must not hold this.
+  const seen = { ...snapshot, ratePath: own && rateable ? ratePathFor(token) : null }
+  if (own || !seen.delivery)
+    return seen
 
-  return { ...snapshot, delivery: { ...snapshot.delivery, instructions: '', phone: '', editable: false } }
+  return { ...seen, delivery: { ...seen.delivery, instructions: '', phone: '', editable: false } }
 }
 
 export async function trackRoadRoute(token: string) {
@@ -350,7 +355,13 @@ async function readTrackedOrder(token: string) {
         }
       : null,
   }
-  return { snapshot, leg, customerId: order.customer_id == null ? null : Number(order.customer_id) }
+  return {
+    snapshot,
+    leg,
+    customerId: order.customer_id == null ? null : Number(order.customer_id),
+    // Delivered, at a place that can be reviewed, and not rated yet.
+    rateable: orderIsRateable(order, business, csaBox) && !order.rated_at,
+  }
 }
 
 /**
@@ -416,7 +427,7 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
     const business = await db.selectFrom('businesses')
       .where('businesses.id', '=', Number(row.business_id))
       .leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
-      .select(['businesses.name', 'businesses.slug', 'businesses.type', 'businesses.cuisine', 'markets.timezone'])
+      .select(['businesses.name', 'businesses.slug', 'businesses.type', 'businesses.cuisine', 'businesses.is_partner', 'markets.timezone'])
       .executeTakeFirst() as Record<string, unknown> | undefined
 
     const items = await db.selectFrom('order_items')
@@ -438,6 +449,8 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
       currency: String(row.currency ?? 'usd'),
       canPay: resumablePayments.has(Number(row.id)),
       trackingToken: String(row.tracking_token ?? ''),
+      // Where to rate it, while that is still to do. This list is the buyer's own.
+      ratePath: row.tracking_token && orderIsRateable(row, business, csaBox) && !row.rated_at ? ratePathFor(String(row.tracking_token)) : null,
       items: csaBox ? [csaBox.plan_name] : names,
       csaBox: csaBox ? { planName: csaBox.plan_name, packingDate: csaBox.packing_date } : null,
       placedAt: row.created_at ?? null,

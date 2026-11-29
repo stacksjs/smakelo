@@ -1,5 +1,7 @@
 import { db } from '@stacksjs/database'
+import { t } from '../Locale/translate'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
+import { storedTags } from './rating-tags'
 
 /**
  * Writing, rating and answering reviews.
@@ -103,6 +105,123 @@ export async function submitReview(input: ReviewInput): Promise<ReviewResult> {
   await recomputeRating(Number(business.id))
 
   return { ok: true, reviewId: Number(created?.id ?? 0), verified: order !== null }
+}
+
+export interface OrderReviewInput {
+  orderId: number
+  businessId: number
+  /** The customer the order belongs to, and every customer row that is the same person. */
+  customerId: number
+  customerIds: number[]
+  rating: number
+  /** Optional here: the stars and the tags are already an answer. */
+  body: string
+  /** Tag keys, already checked against the list the rating allows. */
+  tags: string[]
+}
+
+/**
+ * The review an order's rating leaves behind.
+ *
+ * Rating an order is reviewing the restaurant with the proof attached, so it
+ * is written here, under the same rules as a review typed on the place page:
+ * only a partner business can be reviewed, a person has one review per place,
+ * and the business's average is worked out again from the rows.
+ *
+ * Two things differ, both because of where it comes from. The text is
+ * optional, since stars and a few chosen words say something on their own -
+ * but text that is given still has to say something, by the same twenty
+ * characters. And a person who has reviewed this place before is not refused:
+ * they are rating a newer order, so their one review is brought up to date
+ * and tied to the order it now describes.
+ *
+ * Runs inside the caller's transaction.
+ */
+export async function saveOrderReview(input: OrderReviewInput): Promise<ReviewResult> {
+  const business = await db.selectFrom('businesses')
+    .where('id', '=', Number(input.businessId))
+    .select(['id', 'name', 'is_partner'])
+    .executeTakeFirst() as { id: number, name: string, is_partner: number } | undefined
+
+  if (!business)
+    return { ok: false, reason: 'That business is not listed.' }
+
+  if (Number(business.is_partner) !== 1) {
+    return {
+      ok: false,
+      reason: `${business.name} is a real place listed from open data. Tipami will not publish invented reviews about it.`,
+    }
+  }
+
+  const rating = Math.round(Number(input.rating))
+
+  if (!Number.isFinite(rating) || rating < 1 || rating > 5)
+    return { ok: false, reason: t('rating.stars_required') }
+
+  const body = String(input.body ?? '').trim().slice(0, 4000)
+
+  if (body.length > 0 && body.length < 20)
+    return { ok: false, reason: t('rating.body_too_short') }
+
+  const customerIds = input.customerIds.length ? input.customerIds : [input.customerId]
+  const forOrder = await db.selectFrom('business_reviews')
+    .where('order_id', '=', Number(input.orderId))
+    .select(['id', 'body'])
+    .executeTakeFirst() as { id: number, body: string } | undefined
+  const existing = forOrder ?? await db.selectFrom('business_reviews')
+    .where('business_id', '=', Number(business.id))
+    .where('customer_id', 'in', customerIds)
+    .select(['id', 'body'])
+    .orderBy('id', 'desc')
+    .executeTakeFirst() as { id: number, body: string } | undefined
+
+  const tags = JSON.stringify(input.tags)
+
+  if (existing) {
+    await db.updateTable('business_reviews')
+      .set({
+        order_id: Number(input.orderId),
+        rating,
+        // Words written earlier are kept when this rating brings none of its own.
+        body: body || String(existing.body ?? ''),
+        tags,
+        is_published: 1,
+      } as never)
+      .where('id', '=', Number(existing.id))
+      .execute()
+
+    await recomputeRating(Number(business.id))
+
+    return { ok: true, reviewId: Number(existing.id), verified: true }
+  }
+
+  const uuid = crypto.randomUUID()
+
+  await db.insertInto('business_reviews').values({
+    uuid,
+    business_id: Number(business.id),
+    customer_id: Number(input.customerId),
+    order_id: Number(input.orderId),
+    rating,
+    title: '',
+    body,
+    dishes: '',
+    tags,
+    owner_response: '',
+    owner_responded_at: null,
+    helpful_count: 0,
+    is_published: 1,
+    visited_at: null,
+  } as never).executeTakeFirst()
+
+  const created = await db.selectFrom('business_reviews')
+    .where('uuid', '=', uuid)
+    .select(['id'])
+    .executeTakeFirst() as { id: number } | undefined
+
+  await recomputeRating(Number(business.id))
+
+  return { ok: true, reviewId: Number(created?.id ?? 0), verified: true }
 }
 
 /**
@@ -263,6 +382,9 @@ export async function reviewsFor(businessId: number, visitorToken?: unknown, use
       title: String(row.title ?? ''),
       body: String(row.body ?? ''),
       dishes: String(row.dishes ?? ''),
+      // The words picked when rating an order, in the reader's language. The
+      // keys stay in the row; a tag is translated where it is read.
+      tagLabels: storedTags(row.tags).map(tag => t(`rating.tag_${tag}`)),
       ownerResponse: String(row.owner_response ?? ''),
       helpfulCount: Number(row.helpful_count ?? 0),
       verified: row.order_id != null,

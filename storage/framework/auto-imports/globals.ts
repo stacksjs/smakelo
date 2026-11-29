@@ -40,10 +40,15 @@ declare global {
   const basemap: typeof autoImports.basemap
   const placeMap: typeof autoImports.placeMap
   const placeHandlers: typeof autoImports.placeHandlers
+  const newRatingForm: typeof autoImports.newRatingForm
+  const rateHandlers: typeof autoImports.rateHandlers
+  const MAX_DISH_PHOTOS: typeof autoImports.MAX_DISH_PHOTOS
   const loadAuthToken: typeof autoImports.loadAuthToken
   const setAuthToken: typeof autoImports.setAuthToken
   const clearAuthToken: typeof autoImports.clearAuthToken
   const send: typeof autoImports.send
+  const upload: typeof autoImports.upload
+  const discard: typeof autoImports.discard
   const apiGet: typeof autoImports.apiGet
   const csrfToken: typeof autoImports.csrfToken
   const visitorToken: typeof autoImports.visitorToken

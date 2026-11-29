@@ -1419,3 +1419,127 @@ html::view-transition-group(stx-content) {
   .skeleton::after,
   .settle { animation: none; }
 }
+
+/*
+ * Rate your order.
+ *
+ * One form in sections: the courier, the restaurant, each dish, a photograph.
+ * A thumb or a star that is on is filled with ink, so what was chosen is read
+ * by shape and weight and not by colour alone.
+ */
+.rate-section {
+  margin-top: 1.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.rate-heading { font-size: 1.25rem; font-weight: 650; letter-spacing: -.02em; }
+.rate-question { margin-top: .15rem; font-size: .9375rem; color: var(--ink-soft); }
+
+.rate-thumb {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper-raised);
+  color: var(--ink);
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.rate-thumb:active { transform: scale(.94); }
+.rate-thumb[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.rate-thumb-small { width: 2.75rem; height: 2.75rem; }
+
+.rate-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+.rate-chips > .pill[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); box-shadow: none; }
+
+/* A tag shown back after rating: the pill's shape, without being a button. */
+.rate-chip-said {
+  padding: .3rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: .8125rem;
+  color: var(--ink-soft);
+}
+
+.rate-stars { display: flex; gap: .15rem; margin-top: .75rem; }
+
+.rate-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: .75rem;
+  font-size: 2.25rem;
+  line-height: 1;
+  color: var(--line-strong, color-mix(in srgb, var(--ink) 22%, transparent));
+  cursor: pointer;
+  transition: color 150ms ease, transform 120ms ease;
+}
+
+.rate-star[data-on='true'] { color: var(--accent); }
+.rate-star:active { transform: scale(.9); }
+
+/* The radio inside is hidden, so the label wears its focus ring. */
+.rate-star:focus-within,
+.rate-photo-pick:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 3px;
+}
+
+.rate-photos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+.rate-photos > li { position: relative; aspect-ratio: 1; border-radius: .85rem; overflow: hidden; background: var(--paper-raised); }
+.rate-photos img { width: 100%; height: 100%; object-fit: cover; }
+
+.rate-photos button {
+  position: absolute;
+  top: .3rem;
+  right: .3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: rgb(0 0 0 / .62);
+  color: #fff;
+}
+
+.rate-photo-pick { cursor: pointer; }
+
+/* The one button that sends it, under the thumb however long the form is. */
+.rate-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 1.5rem;
+  padding: 1rem 0 max(.75rem, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, transparent, var(--paper) 1rem);
+}
+
+.rate-foot .storefront-cta { min-height: 3.25rem; font-size: 1rem; }
+.rate-foot .storefront-cta:disabled { opacity: .5; cursor: default; }
+
+/* The words a reviewer picked when rating an order, under their review. */
+.review-tags { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rate-thumb, .rate-star { transition: none; }
+}

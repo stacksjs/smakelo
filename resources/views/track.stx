@@ -148,7 +148,15 @@ const canonicalPath = '/track'
           </dl>
 
           <div :if="order().reviewPath" class="flex flex-wrap gap-4 items-start mt-6">
+            {{-- The buyer rates the order itself: courier, dishes and all.
+              Anybody else with this link is offered the public review form. --}}
             <a
+              :if="order().ratePath"
+              :href="order().ratePath"
+              class="storefront-cta storefront-cta-small"
+            >{{ t('rating.rate_order') }}</a>
+            <a
+              :if="!order().ratePath"
               :href="order().reviewPath"
               class="storefront-cta storefront-cta-small"
             >{{ t('review.write') }}</a>

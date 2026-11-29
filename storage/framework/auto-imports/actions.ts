@@ -89,6 +89,8 @@ export const actions = {
   'Actions/Payment/sandbox': '../../../app/Actions/Payment/sandbox.ts',
   'Actions/Request/context': '../../../app/Actions/Request/context.ts',
   'Actions/Review/link': '../../../app/Actions/Review/link.ts',
+  'Actions/Review/order-rating': '../../../app/Actions/Review/order-rating.ts',
+  'Actions/Review/rating-tags': '../../../app/Actions/Review/rating-tags.ts',
   'Actions/Review/write': '../../../app/Actions/Review/write.ts',
   'Actions/RobotsAction': '../../../app/Actions/RobotsAction.ts',
   'Actions/SendWelcomeEmail': '../../../app/Actions/SendWelcomeEmail.ts',

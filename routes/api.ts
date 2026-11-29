@@ -58,6 +58,7 @@ import { join, membershipsFor, plansFor, seasonFor, setMembershipState, updateMe
 import { favoritesFor, toggleFavorite } from '../app/Actions/Favorite/favorites'
 import { subscribe } from '../app/Actions/Subscriber/subscribe'
 import { reviewPathFor } from '../app/Actions/Review/link'
+import { orderRating, pendingRatePath, rateOrder } from '../app/Actions/Review/order-rating'
 import { respondToReview, reviewsFor, statsFor, submitReview, voteOnReview } from '../app/Actions/Review/write'
 import type { PartyType } from '../app/Actions/Money/statements'
 import { ledgerCurrency, outstandingBalances, recordPayout, statementCursor, statementFor } from '../app/Actions/Money/statements'
@@ -257,6 +258,36 @@ route.post('/orders/track/{token}/activity', async (request: any) => {
 
   return result.ok
     ? Response.json({ data: { ok: true } }, { headers })
+    : Response.json({ message: result.reason }, { status: result.status, headers })
+})
+
+/**
+ * Rating an order that has arrived.
+ *
+ * `GET /api/orders/track/{token}/rating` is what there is to rate, or what was
+ * said. `POST` saves the buyer's answers about the courier, the restaurant and
+ * each dish, once. Both are the buyer's alone: the tracking code names the
+ * order, and the browser or account that placed it has to be the one asking.
+ */
+route.get('/orders/track/{token}/rating', async (request: any) => {
+  const result = await orderRating(String(request.getParam('token') ?? ''), { visitorToken: visitorOf(request), userId: await signedInUserId(request) })
+  const headers = { 'Cache-Control': 'private, no-store' }
+
+  return result.ok
+    ? Response.json({ data: result.data }, { headers })
+    : Response.json({ message: result.reason }, { status: result.status, headers })
+})
+
+route.post('/orders/track/{token}/rating', async (request: any) => {
+  const result = await rateOrder(
+    String(request.getParam('token') ?? ''),
+    { visitorToken: visitorOf(request), userId: await signedInUserId(request) },
+    typeof request?.all === 'function' ? await request.all() : request?.body ?? {},
+  )
+  const headers = { 'Cache-Control': 'private, no-store' }
+
+  return result.ok
+    ? Response.json({ data: result.data }, { status: 201, headers })
     : Response.json({ message: result.reason }, { status: result.status, headers })
 })
 
@@ -781,8 +812,11 @@ route.get('/businesses/{slug}/reviews', async (request: any) => {
   // Only the invented partners can be reviewed. The client asks rather than
   // assumes, so the composer is never rendered where it would be refused.
   const canReview = Number(place.business.is_partner) === 1
+  // Somebody with a delivered order here rates that order, which is the same
+  // review with its proof attached, in place of composing a bare one.
+  const ratePath = canReview ? await pendingRatePath(businessId, { visitorToken: visitorOf(request), userId }) : null
 
-  return Response.json({ data: { reviews: list, stats, canReview } }, { headers: { 'Cache-Control': 'private, no-store' } })
+  return Response.json({ data: { reviews: list, stats, canReview, ratePath } }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 /** `POST /api/businesses/{slug}/reviews` */

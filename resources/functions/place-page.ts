@@ -80,6 +80,10 @@ export function placeHandlers(page: PlaceSignals) {
     page.reviews.set(data.reviews)
     page.stats.set(data.stats)
     page.canReview.set(data.canReview)
+    // An order from here that is waiting to be rated: the composer steps aside
+    // for it, since rating the order writes the same review with more in it.
+    if (data.ratePath)
+      setComposer('ratePath', data.ratePath)
     page.loadingReviews.set(false)
   }
 

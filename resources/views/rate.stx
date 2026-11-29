@@ -1,0 +1,243 @@
+<script server>
+/*
+ * Rate your order.
+ *
+ * Reached as `/rate?code=<token>` once an order has arrived. The code says
+ * which order, the same as on the tracking page, but here it is not enough on
+ * its own: only the browser or account that placed the order may rate it, and
+ * the server refuses anybody else. A tracking link gets forwarded; an opinion
+ * about dinner should come from whoever ate it.
+ *
+ * One form about three things - the courier, the restaurant, each dish - sent
+ * once. After that the page shows what was said.
+ */
+import { ALL_RATING_TAGS } from '../../app/Actions/Review/rating-tags'
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+/*
+ * The strings this page's script writes, already translated, carried to the
+ * markup on a data attribute the way the rest of this app does it.
+ */
+const clientStrings = JSON.stringify({
+  // Every tag there is: which ones are offered depends on the answers given.
+  ...Object.fromEntries(ALL_RATING_TAGS.map(tag => [`rating.tag_${tag}`, t(`rating.tag_${tag}`)])),
+  'rating.not_found': t('rating.not_found'),
+  'rating.failed': t('rating.failed'),
+  'rating.stars_required': t('rating.stars_required'),
+  'rating.star_one': t('rating.star_one'),
+  'rating.star_other': t('rating.star_other', { count: '{count}' }),
+  'rating.photos_limit': t('rating.photos_limit'),
+  'rating.photos_failed': t('rating.photos_failed'),
+  'rating.courier_question': t('rating.courier_question', { name: '{name}' }),
+  'rating.store_question': t('rating.store_question', { name: '{name}' }),
+  'rating.tip_thanks': t('rating.tip_thanks'),
+  'rating.tip_add_title': t('rating.tip_add_title'),
+  'rating.tip_given': t('rating.tip_given', { amount: '{amount}' }),
+  'rating.tip_none': t('rating.tip_none'),
+  'rating.tip_add': t('rating.tip_add'),
+  'rating.tip_add_more': t('rating.tip_add_more'),
+  'rating.before_discounts': t('rating.before_discounts', { amount: '{amount}' }),
+  'rating.thanks_body': t('rating.thanks_body', { name: '{name}' }),
+  'rating.item_up': t('rating.item_up', { name: '{name}' }),
+  'rating.item_down': t('rating.item_down', { name: '{name}' }),
+})
+
+const pageTitle = t('rating.meta_title')
+const pageDescription = t('rating.meta_description')
+const canonicalPath = '/rate'
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+  </head>
+
+  <body>
+    @include('chrome')
+
+    <main class="mx-auto px-4 sm:px-8 max-w-2xl" data-stx-content>
+      <div class="pt-10 pb-10 sm:pb-24">
+        {{-- What this page's own script writes, already translated. --}}
+        <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+        <p :if="phase() === 'loading'" role="status" class="text-[15px]" style="color: var(--ink-soft)">{{ t('rating.looking') }}</p>
+        <p :if="phase() === 'missing'" class="text-[15px]">{{ t('rating.no_code') }} <a class="underline underline-offset-4" href="/orders">{{ t('rating.your_orders') }}</a></p>
+        <p :if="phase() === 'refused'" role="alert" class="text-[15px]">{{ notice() }}</p>
+
+        {{-- The questions. --}}
+        <form :if="phase() === 'ready' && rating()" @submit.prevent="submit()" novalidate data-rate-form>
+          <header class="flex gap-4 justify-between items-start">
+            <div class="min-w-0">
+              <h1 class="text-[clamp(1.75rem,4.5vw,2.5rem)] font-semibold tracking-[-0.035em] leading-tight">{{ t('rating.title') }}</h1>
+              <p class="mt-1 text-[15px]" style="color: var(--ink-soft)">{{ rating().business.name }} · <time :datetime="rating().deliveredAt">{{ deliveredLabel() }}</time></p>
+            </div>
+            <span class="cover flex flex-none justify-center items-center w-14 h-14 rounded-full" :style="'--h: ' + rating().business.hue + '; --h2: ' + rating().business.hueEnd">
+              <i class="cover-mark w-6 h-6" :class="rating().business.iconClass" aria-hidden="true"></i>
+            </span>
+          </header>
+
+          {{-- The person who carried it. Asked only when somebody did. --}}
+          <section :if="rating().courier" class="rate-section" aria-labelledby="rate-courier-title">
+            <h2 id="rate-courier-title" class="rate-heading">{{ t('rating.courier_title') }}</h2>
+            <p class="rate-question">{{ courierQuestion() }}</p>
+
+            <div class="flex gap-4 mt-4">
+              <button type="button" @click="setThumbs('down')" :aria-pressed="form().thumbs === 'down'" class="rate-thumb" aria-label="{{ t('rating.thumb_down') }}">
+                <i class="w-7 h-7 i-hugeicons-thumbs-down" aria-hidden="true"></i>
+              </button>
+              <button type="button" @click="setThumbs('up')" :aria-pressed="form().thumbs === 'up'" class="rate-thumb" aria-label="{{ t('rating.thumb_up') }}">
+                <i class="w-7 h-7 i-hugeicons-thumbs-up" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <div :if="form().thumbs" class="rate-chips" role="group" aria-labelledby="rate-courier-title">
+              <button :for="tag in courierTagChoices()" x-cloak type="button" @click="toggleCourierTag(tag.key)" :aria-pressed="tag.on" class="pill">{{ tag.label }}</button>
+            </div>
+          </section>
+
+          {{-- A tip, which is the tracking page's to take: it is money. --}}
+          <section :if="rating().orderType === 'DELIVERY'" class="rate-section" aria-labelledby="rate-tip-title">
+            <h2 id="rate-tip-title" class="rate-heading">{{ tipHeading() }}</h2>
+            <p class="rate-question">{{ beforeDiscountsLine() }}</p>
+            <div class="flex flex-wrap gap-x-4 gap-y-2 items-center mt-4">
+              <a :href="tipHref()" class="pill">
+                <i class="w-4 h-4 i-hugeicons-coins-01" style="color: var(--accent)" aria-hidden="true"></i>{{ tipButton() }}
+              </a>
+              <p class="text-[14px] tabular-nums" style="color: var(--ink-soft)">{{ tipLine() }}</p>
+            </div>
+          </section>
+
+          {{-- The place that cooked it. The one answer the form cannot do without. --}}
+          <section class="rate-section" aria-labelledby="rate-store-title">
+            <h2 id="rate-store-title" class="rate-heading">{{ t('rating.store_title') }}</h2>
+            <p id="rate-store-question" class="rate-question">{{ storeQuestion() }}</p>
+
+            <div class="rate-stars" role="radiogroup" aria-labelledby="rate-store-question">
+              <label :for="star in starChoices()" x-cloak class="rate-star" :data-on="star.on">
+                <input type="radio" name="stars" class="sr-only" :value="star.value" :checked="star.checked" @change="setStars(star.value)">
+                <span aria-hidden="true">★</span>
+                <span class="sr-only">{{ star.label }}</span>
+              </label>
+            </div>
+
+            <p :if="form().stars > 0" class="mt-3 text-[14px]" style="color: var(--ink-soft)">{{ t('rating.tags_hint') }}</p>
+            <div :if="form().stars > 0" class="rate-chips" role="group" aria-labelledby="rate-store-title">
+              <button :for="tag in storeTagChoices()" x-cloak type="button" @click="toggleStoreTag(tag.key)" :aria-pressed="tag.on" class="pill">{{ tag.label }}</button>
+            </div>
+
+            <label class="sr-only" for="rate-body">{{ t('rating.review_label') }}</label>
+            <textarea id="rate-body" rows="4" maxlength="4000" placeholder="{{ t('rating.review_placeholder') }}" :value="form().body" @input="setBody($event.target.value)" class="checkout-input mt-5 resize-none"></textarea>
+          </section>
+
+          {{-- Each dish, with a thumb. --}}
+          <section :if="rating().items.length" class="rate-section" aria-labelledby="rate-items-title">
+            <h2 id="rate-items-title" class="rate-heading">{{ t('rating.items_title') }}</h2>
+
+            <ul class="mt-2 checkout-lines">
+              <li :for="item in rating().items" x-cloak class="flex gap-3 items-center py-3">
+                <div class="cover flex flex-none justify-center items-center w-14 h-14 rounded-[0.85rem]" :data-blur="item.photoBlur" :style="'--h: ' + rating().business.hue + '; --h2: ' + rating().business.hueEnd">
+                  <i class="cover-mark w-5 h-5" :class="item.iconClass" aria-hidden="true"></i>
+                  <img :if="item.photo" class="cover-photo" :src="item.photo" alt="" loading="lazy" decoding="async" width="400" height="280">
+                </div>
+                <p class="flex-1 min-w-0 text-[15px] font-medium leading-snug">{{ item.name }}</p>
+                <button type="button" @click="setItem(item.id, -1)" :aria-pressed="itemRating(item.id) === -1" class="rate-thumb rate-thumb-small" :aria-label="itemLabel(item.name, false)">
+                  <i class="w-5 h-5 i-hugeicons-thumbs-down" aria-hidden="true"></i>
+                </button>
+                <button type="button" @click="setItem(item.id, 1)" :aria-pressed="itemRating(item.id) === 1" class="rate-thumb rate-thumb-small" :aria-label="itemLabel(item.name, true)">
+                  <i class="w-5 h-5 i-hugeicons-thumbs-up" aria-hidden="true"></i>
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          {{-- A picture of the dish, for whoever is deciding next. --}}
+          <section class="rate-section" aria-labelledby="rate-photos-title">
+            <h2 id="rate-photos-title" class="rate-heading">{{ t('rating.photos_title') }}</h2>
+            <p class="rate-question">{{ t('rating.photos_hint') }}</p>
+
+            <ul :if="form().photos.length" class="rate-photos">
+              <li :for="photo in form().photos" x-cloak>
+                <img :src="photo.url" alt="{{ t('rating.photo_alt') }}" loading="lazy" decoding="async">
+                <button type="button" @click="removePhoto(photo.id)" aria-label="{{ t('rating.photos_remove') }}">
+                  <i class="w-4 h-4 i-hugeicons-cancel-01" aria-hidden="true"></i>
+                </button>
+              </li>
+            </ul>
+
+            <label :if="photoRoom() > 0 && !form().uploading" class="pill rate-photo-pick mt-4">
+              <input type="file" accept="image/*" multiple class="sr-only" @change="pickPhotos($event)">
+              <i class="w-4 h-4 i-hugeicons-camera-01" aria-hidden="true"></i>{{ t('rating.photos_add') }}
+            </label>
+            <p :if="form().uploading" role="status" class="mt-4 text-[14px]" style="color: var(--ink-soft)">{{ t('rating.uploading') }}</p>
+            <p :if="form().photoError" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ form().photoError }}</p>
+          </section>
+
+          <p class="mt-8 text-[13px] leading-relaxed" style="color: var(--ink-soft)">{{ t('rating.terms_prefix') }} <a class="underline underline-offset-4" href="/terms">{{ t('rating.terms_link') }}</a>{{ t('rating.terms_suffix') }}</p>
+
+          <div class="rate-foot">
+            <p :if="form().error" role="alert" class="mb-2 text-[13px] text-center" style="color: var(--accent)">{{ form().error }}</p>
+            <button type="submit" :disabled="!canSubmit()" class="storefront-cta w-full">
+              <span :if="form().saving">{{ t('rating.submitting') }}</span>
+              <span :if="!form().saving">{{ t('rating.submit') }}</span>
+            </button>
+          </div>
+        </form>
+
+        {{-- Said, and saved. The page now shows the answer back. --}}
+        <section :if="phase() === 'done' && rating()" aria-labelledby="rate-done-title" data-rate-done>
+          <h1 id="rate-done-title" class="text-[clamp(1.75rem,4.5vw,2.5rem)] font-semibold tracking-[-0.035em] leading-tight">{{ t('rating.thanks_title') }}</h1>
+          <p class="mt-2 text-[15px] leading-relaxed" style="color: var(--ink-soft)">{{ thanksLine() }}</p>
+
+          <div :if="rating().rated" class="order-card mt-6">
+            <p class="text-[13px]" style="color: var(--ink-soft)">{{ t('rating.your_rating') }} · {{ rating().business.name }}</p>
+            <p class="mt-1 text-[22px] tracking-[0.12em]" style="color: var(--accent)" :aria-label="rating().rated.stars + ' / 5'">{{ givenStars() }}</p>
+            <ul :if="givenTags().length" class="rate-chips" style="margin-top: .6rem">
+              <li :for="tag in givenTags()" x-cloak class="rate-chip-said">{{ tag }}</li>
+            </ul>
+            <p :if="rating().rated.body" class="mt-3 text-[15px] leading-relaxed whitespace-pre-line">{{ rating().rated.body }}</p>
+          </div>
+
+          <div class="flex flex-wrap gap-3 mt-6">
+            <a :href="'/places/' + rating().business.slug + '#reviews'" class="storefront-cta storefront-cta-small">{{ t('rating.see_place') }}</a>
+            <a href="/orders" class="pill">{{ t('rating.your_orders') }}</a>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script client>
+      import { newRatingForm, rateHandlers } from '../functions/rate-order'
+
+      /*
+       * The signals live here and the work lives in `rateHandlers`: a page's
+       * bindings only see signals its own script declares.
+       */
+      const code = state(new URLSearchParams(location.search).get('code') || '')
+      const phase = state('loading')
+      const notice = state('')
+      const rating = state(null)
+      const form = state(newRatingForm())
+
+      const {
+        load, setThumbs, courierTagChoices, toggleCourierTag, starChoices, setStars, storeTagChoices, toggleStoreTag,
+        setBody, itemRating, setItem, photoRoom, addPhotos, removePhoto, canSubmit, submit,
+        deliveredLabel, courierQuestion, storeQuestion, tipHeading, tipLine, tipButton, beforeDiscountsLine,
+        thanksLine, itemLabel, givenStars, givenTags, tipHref,
+      } = rateHandlers({ code, phase, notice, rating, form })
+
+      /*
+       * The files leave the input as they are read, so choosing the same
+       * photograph again after removing it is still a change the input reports.
+       */
+      function pickPhotos(event) {
+        const files = Array.from(event.target.files || [])
+        event.target.value = ''
+        void addPhotos(files)
+      }
+
+      load()
+    </script>
+    @include('footer')
+  </body>
+</html>

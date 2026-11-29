@@ -82,7 +82,8 @@ const paymentDrawerTitle = t('orders.resume_payment')
 
                 <button :if="order.canPay" type="button" @click="openPayment(order)" class="min-h-11 text-sm font-medium underline underline-offset-4">{{ t('orders.resume_payment') }}</button>
                 <a :if="isLive(order) && order.trackingToken" :href="'/track?code=' + order.trackingToken" class="ml-auto text-[13px] underline underline-offset-4">{{ t('orders.track') }}</a>
-                <a :if="!isLive(order)" :href="'/places/' + order.businessSlug" class="ml-auto text-[13px] underline underline-offset-4">{{ t('orders.write_review') }}</a>
+                <a :if="!isLive(order) && order.ratePath" :href="order.ratePath" class="ml-auto text-[13px] underline underline-offset-4">{{ t('rating.rate_order') }}</a>
+                <a :if="!isLive(order) && !order.ratePath" :href="'/places/' + order.businessSlug" class="ml-auto text-[13px] underline underline-offset-4">{{ t('orders.write_review') }}</a>
               </div>
             </div>
           </article>
