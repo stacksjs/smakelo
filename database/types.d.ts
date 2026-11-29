@@ -807,6 +807,24 @@ declare module '@stacksjs/database' {
       automatic_delivery: number
       status: "active" | "inactive"
     }
+    dine_share_refunds: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      dine_tab_share_id: number
+      user_id: number
+      state: "pending" | "review" | "refunded"
+      review_reason: "ledger" | "payment" | "provider" | "confirmation" | "failed" | null
+      amount_cents: number
+      currency: string
+      allocation: string | null
+      requested_at: number
+      check_number: number
+      stripe_refund_id: string | null
+      refunded_at: number | null
+    }
     dine_tab_shares: {
       // columns
       id: number

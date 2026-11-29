@@ -18,6 +18,15 @@ export const operationLabels = {
   cancelDeliveryConfirm: t('marketplace.cancel_delivery_confirm'),
   retryRefund: t('marketplace.retry_refund'),
   retryRefundConfirm: t('marketplace.retry_refund_confirm'),
+  recheckDineRefund: t('dine_refunds.recheck'),
+  recheckDineRefundConfirm: t('dine_refunds.recheck_confirm'),
+  dineRefundReasons: {
+    ledger: t('dine_refunds.ledger'),
+    payment: t('dine_refunds.payment'),
+    provider: t('dine_refunds.provider'),
+    confirmation: t('dine_refunds.confirmation'),
+    failed: t('dine_refunds.failed'),
+  },
   reopenDispatch: t('marketplace.reopen_dispatch'),
   reopenPickupConfirm: t('marketplace.reopen_pickup_confirm'),
   reopenReplacementConfirm: t('marketplace.reopen_replacement_confirm'),
@@ -269,6 +278,7 @@ defineClientPayload({ operationLabels })
       <h2 id="marketplace-payment-review" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('marketplace.payment_review_title') }}</h2>
       <Button variant="secondary" @click="load">{{ t('marketplace.payment_review_refresh') }}</Button>
     </div>
+    <h3 class="mt-5 font-semibold text-gray-900 dark:text-white">{{ t('dine_refunds.cancelled_orders') }}</h3>
     <p :if="!paymentReview().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.payment_review_empty') }}</p>
     <div :if="paymentReview().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
       <article :for="check in paymentReview()" class="flex flex-wrap gap-3 items-start justify-between py-4">
@@ -283,6 +293,19 @@ defineClientPayload({ operationLabels })
           <p :if="check.paymentState === 'review'" role="status" class="mt-1 font-medium text-gray-900 text-sm dark:text-white">{{ t('marketplace.payment_check_review') }}</p>
         </div>
         <Button :if="check.paymentState === 'review'" variant="secondary" @click="askPaymentCheck(check)">{{ t('marketplace.retry_refund') }}</Button>
+      </article>
+    </div>
+    <h3 class="mt-6 font-semibold text-gray-900 dark:text-white">{{ t('dine_refunds.operations_title') }}</h3>
+    <p :if="!dineRefunds().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('dine_refunds.operations_empty') }}</p>
+    <div :if="dineRefunds().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+      <article :for="check in dineRefunds()" class="flex flex-wrap gap-3 items-start justify-between py-4">
+        <div>
+          <h4 class="font-medium text-gray-900 dark:text-white">{{ check.businessName }} · {{ t('dine_refunds.bill') }} #{{ check.tabId }}</h4>
+          <p class="mt-1 text-gray-700 text-sm dark:text-gray-300">{{ t('kitchen.table') }} {{ check.tableName }} · {{ t('dine_refunds.share') }} {{ check.shareNumber }} · {{ amount(check.amountCents, check.currency) }}</p>
+          <p :if="check.state === 'pending'" role="status" class="mt-1 text-gray-700 text-sm dark:text-gray-300">{{ t('dine_refunds.pending') }}</p>
+          <p :if="check.state === 'review'" role="status" class="mt-1 font-medium text-gray-900 text-sm dark:text-white">{{ labels.dineRefundReasons[check.reason] }}</p>
+        </div>
+        <Button :if="check.state === 'review' && check.reason !== 'ledger' && check.reason !== 'failed'" variant="secondary" @click="askDineRefundCheck(check)">{{ t('dine_refunds.recheck') }}</Button>
       </article>
     </div>
   </section>
@@ -451,6 +474,7 @@ const coverage = state(null)
 const markets = state([])
 const deliveryIssues = state([])
 const paymentReview = state([])
+const dineRefunds = state([])
 const farmBoxHolds = state([])
 const packingDate = new Intl.DateTimeFormat(labels.numberLocale, { dateStyle: 'medium', timeZone: 'UTC' })
 const issueDate = new Intl.DateTimeFormat(labels.numberLocale, { dateStyle: 'medium', timeStyle: 'short' })
@@ -520,7 +544,10 @@ async function load() {
     const selected = balanceSelection()
     const ledgerPath = selected ? ledgerPartyPath(selected.row) + '?currency=' + selected.currency : '/api/money/balances'
     const endpoint = section === 'balances' ? ledgerPath : endpoints[section]
-    const { data } = await dashboardApi(endpoint)
+    const [{ data }, refunds] = await Promise.all([
+      dashboardApi(endpoint),
+      section === 'paymentReview' ? dashboardApi('/api/admin/dine-refunds') : null,
+    ])
 
     if (request !== requestNumber)
       return
@@ -540,8 +567,10 @@ async function load() {
       deliveryIssues.set(data)
     else if (section === 'farmBoxHolds')
       farmBoxHolds.set(data)
-    else if (section === 'paymentReview')
+    else if (section === 'paymentReview') {
       paymentReview.set(data)
+      dineRefunds.set(refunds.data)
+    }
     else if (section === 'balances') {
       if (selected)
         ledgerStatement.set(data)
@@ -622,6 +651,16 @@ function askPaymentCheck(check) {
     title: labels.retryRefund + '?',
     label: labels.retryRefund,
     description: labels.retryRefundConfirm,
+  })
+}
+
+function askDineRefundCheck(check) {
+  mutationError.set('')
+  task.set({
+    path: `/api/admin/dine-refunds/${check.id}/recheck`,
+    title: labels.recheckDineRefund + '?',
+    label: labels.recheckDineRefund,
+    description: labels.recheckDineRefundConfirm,
   })
 }
 

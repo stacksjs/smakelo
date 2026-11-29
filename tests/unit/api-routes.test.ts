@@ -379,6 +379,8 @@ describe('what is closed to a stranger', () => {
     ['GET', '/manage/a-shop'],
     ['GET', '/manage/a-shop/codes'],
     ['GET', '/manage/a-shop/shares'],
+    ['GET', '/manage/a-shop/dine-payments'],
+    ['POST', '/manage/a-shop/dine-payments/1/refund'],
     ['POST', '/manage/a-shop/hours'],
     ['POST', '/manage/a-shop/fulfilment'],
     ['GET', '/admin/guards'],
@@ -391,6 +393,8 @@ describe('what is closed to a stranger', () => {
     ['GET', '/admin/cancellation-payments'],
     ['GET', '/admin/farm-box-holds'],
     ['POST', '/admin/cancellation-payments/1/retry'],
+    ['GET', '/admin/dine-refunds'],
+    ['POST', '/admin/dine-refunds/1/recheck'],
     ['POST', '/admin/courier-coverage/1/1'],
     ['POST', '/admin/listings/a-shop/hide'],
   ]
@@ -514,6 +518,54 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await post('/money/courier/1/payout', { amountCents: 200, currency: 'eur' }, { authorization: `Bearer ${token}` })).status).toBe(403)
     expect((await get('/admin/courier-coverage', { authorization: `Bearer ${token}` })).status).toBe(403)
     expect((await post('/admin/courier-coverage/1/1', { enabled: true }, { authorization: `Bearer ${token}` })).status).toBe(403)
+  })
+
+  test('only a restaurant manager can request its share refund and operations can see its review', async () => {
+    const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
+    const { businessId } = seedShop({ team_id: teamId, offers_dine_in: 1 })
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const { id: userId } = database.connection().query<{ id: number }, []>('SELECT id FROM users').get()!
+    database.seed('team_members', [{ team_id: teamId, user_id: userId, role: 'owner' }])
+    const [otherTeamId] = database.seed('teams', [{ name: 'Another Shop', uuid: crypto.randomUUID() }])
+    database.seed('businesses', [factory.business({ slug: 'another-shop', team_id: otherTeamId, is_partner: 1 })])
+    const stranger = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const otherUser = database.connection().query<{ id: number }, []>('SELECT id FROM users ORDER BY id DESC LIMIT 1').get()!
+    database.seed('team_members', [{ team_id: otherTeamId, user_id: otherUser.id, role: 'owner' }])
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+
+    const [tableId] = database.seed('tables', [{ business_id: businessId, label: 'Garden', seats: 2, qr_token: crypto.randomUUID() }])
+    const [tabId] = database.seed('tabs', [{
+      business_id: businessId, table_id: tableId, uuid: crypto.randomUUID(), status: 'closed',
+      total_cents: 1801, paid_cents: 1801, split_mode: 'even',
+    }])
+    const [shareId] = database.seed('dine_tab_shares', [{
+      uuid: crypto.randomUUID(), tab_id: tabId, currency: 'usd', amount_cents: 901, share_number: 1,
+      paid_at: 1700000000, stripe_checkout_id: 'cs_test_example', stripe_payment_id: 'pi_example',
+    }])
+    const restaurant = '/manage/a-shop/dine-payments'
+    const refund = `${restaurant}/${shareId}/refund`
+    expect((await get(restaurant, stranger)).status).toBe(403)
+    expect((await post(refund, {}, stranger)).status).toBe(403)
+    expect((await post(`/manage/another-shop/dine-payments/${shareId}/refund`, {}, stranger)).status).toBe(404)
+    expect((await get(`${restaurant}?tab=wrong`, merchant)).status).toBe(422)
+    expect((await get(`${restaurant}?tab=${Number(tabId) + 1}`, merchant)).body.data).toEqual([])
+    const { status, body } = await get(`${restaurant}?tab=${tabId}`, merchant)
+    expect(status).toBe(200)
+    expect(body.data).toEqual([{
+      id: shareId, tabId, shareNumber: 1, tableName: 'Garden', amountCents: 901, currency: 'usd',
+      paidAt: 1700000000, refundState: null,
+    }])
+
+    // An incomplete legacy ledger must go to review before contacting Stripe.
+    expect((await post(refund, { amountCents: 1 }, merchant)).body.data.state).toBe('review')
+    assertDatabaseCount('dine_share_refunds', 1)
+    assertDatabaseCount('jobs', 0)
+    const queue = '/admin/dine-refunds'
+    expect((await get(queue, merchant)).status).toBe(403)
+    const [review] = (await get(queue, admin)).body.data
+    expect(review).toMatchObject({ state: 'review', reason: 'ledger', amountCents: 901, businessName: 'A Shop' })
+    expect((await post(`${queue}/${review.id}/recheck`, {}, merchant)).status).toBe(403)
+    expect((await post(`${queue}/${review.id}/recheck`, {}, admin)).status).toBe(409)
   })
 
   test('kitchen cancellation reverses the order once and operations can recheck the card payment', async () => {

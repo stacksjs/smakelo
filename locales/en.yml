@@ -387,6 +387,37 @@ table:
   error_payment_pending: Stripe is still confirming this payment.
   error_provider_unavailable: The payment service is unavailable. Try again.
 
+dine_refunds:
+  title: Dine-in payments
+  bill: Bill
+  bill_number: Bill number
+  bill_closed: The restaurant closed this bill.
+  share: Share
+  find: Find payments
+  recent: Show recent
+  empty: No settled dine-in payments found.
+  action: Refund share
+  confirm: Return this share to the original card.
+  confirm_action: Confirm refund
+  pending: Refund requested
+  review: Refund under review
+  refunded: Refunded
+  buyer_pending: The restaurant requested a refund for your share.
+  buyer_refunded: Stripe refunded your share to the original payment method.
+  recheck: Check refund status
+  recheck_confirm: Check Stripe for the existing refund.
+  unavailable: This dine-in payment could not be loaded or updated.
+  invalid_bill: Enter a valid bill number.
+  cancelled_orders: Cancelled orders
+  operations_title: Dine-in refunds
+  operations_empty: No dine-in refunds need attention.
+  ledger: The original ledger does not match this bill.
+  payment: The Stripe payment does not match this share.
+  provider: The Stripe refund needs review.
+  confirmation: Stripe has yet to confirm this refund.
+  failed: Stripe could not complete the refund.
+  buyer_failed: The refund failed. Contact the restaurant for help.
+
 partner:
   payouts: Payouts
   staff_access: "Requires staff access"

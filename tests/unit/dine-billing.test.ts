@@ -2,6 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { freezeDineBill, tableBill } from '../../app/Actions/Dine/bill'
 import { beginDinePayment, dinePaymentStatus, recordDinePayment } from '../../app/Actions/Dine/billing'
 import type { DinePaymentProvider } from '../../app/Actions/Dine/billing'
+import type { DineRefundProvider } from '../../app/Actions/Dine/refunds'
+import { allocateDineRefund } from '../../app/Actions/Dine/refund-allocation'
+import { marketplaceDineRefunds, recheckDineRefund, reconcileDineShareRefund, recordDineRefundEvent, requestDineRefund, restaurantDinePayments } from '../../app/Actions/Dine/refunds'
 import { advanceOrder } from '../../app/Actions/Merchant/board'
 import { sessionForToken } from '../../app/Actions/Dine/tables'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
@@ -65,6 +68,55 @@ function stripeFixture() {
 
       return session = { ...session, status: 'complete', payment_status: 'paid', payment_intent: paymentIntent }
     },
+  }
+}
+
+function originalLedger(orderId: number, businessId: number, cents = 2001) {
+  database.seed('ledger_entries', [
+    { party_type: 'business', party_id: businessId, kind: 'order_revenue', amount_cents: cents - 100 },
+    { party_type: 'business', party_id: businessId, kind: 'tax_withheld', amount_cents: -200 },
+    { party_type: 'platform', party_id: 0, kind: 'service_fee', amount_cents: 50 },
+    { party_type: 'tax', party_id: 0, kind: 'tax_collected', amount_cents: 200 },
+    { party_type: 'courier', party_id: 0, kind: 'tip', amount_cents: 50 },
+  ].map(row => ({
+    ...row, uuid: crypto.randomUUID(), order_id: orderId, currency: 'usd', description: row.kind, external_reference: '',
+  })))
+}
+
+async function payTwoShares(code: string, tabId: number) {
+  const checkouts: Checkout[] = []
+  for (const [index, diner] of [buyer, otherBuyer].entries()) {
+    const stripe = stripeFixture()
+    await beginDinePayment(code, tabId, index + 1, diner, 'en', stripe.load)
+    const checkout = stripe.paid()
+    await recordDinePayment(checkout)
+    checkouts.push(checkout)
+  }
+  return checkouts
+}
+
+type ProviderRefund = Awaited<ReturnType<DineRefundProvider['create']>>
+
+function refundFixture(checkout: Checkout) {
+  let created = 0
+  let saved: ProviderRefund | undefined
+  const provider: DineRefundProvider = {
+    async checkout() { return checkout },
+    async refunds() { return saved ? [saved] : [] },
+    async create(paymentId, amount, reference) {
+      created++
+      return saved = {
+        id: 're_share', amount, currency: 'usd', payment_intent: paymentId, status: 'pending',
+        metadata: { tipamiDineRefund: reference },
+      }
+    },
+  }
+  return {
+    provider,
+    load: async () => provider,
+    created: () => created,
+    result: () => saved!,
+    finish() { saved!.status = 'succeeded' },
   }
 }
 
@@ -160,4 +212,125 @@ describe('dine-in bill settlement', () => {
     ] } })
   })
 
+})
+
+describe('dine-in share refunds', () => {
+  test('reconciles one delayed refund once while the other receipt and settled bill stay paid', async () => {
+    const { code, tabId, orderId, businessId } = await seedTable()
+    originalLedger(orderId, businessId)
+    await freezeDineBill(code, tabId, { mode: 'even', diners: 2 })
+    const [payment] = await payTwoShares(code, tabId)
+    const stripe = refundFixture(payment!)
+    const [userId] = database.seed('users', [{ name: 'Restaurant manager', email: 'manager@example.invalid', password: 'x' }])
+    const [second, first] = await restaurantDinePayments('bills-test-kitchen', tabId)
+    expect(first).toMatchObject({ amountCents: 1001, refundState: null, shareNumber: 1 })
+    expect(second).toMatchObject({ amountCents: 1000, refundState: null, shareNumber: 2 })
+
+    const id = Number(first!.id)
+    expect(await requestDineRefund('another-restaurant', id, userId!)).toBeNull()
+    const requests = await Promise.all([
+      requestDineRefund('bills-test-kitchen', id, userId!),
+      requestDineRefund('bills-test-kitchen', id, userId!),
+    ])
+    expect(requests).toEqual(['pending', 'pending'])
+    assertDatabaseCount('dine_share_refunds', 1)
+    assertDatabaseCount('jobs', 1)
+    assertDatabaseHas('jobs', { queue: 'dine-refunds' })
+    const { id: refundId } = database.connection().query<{ id: number }, []>('SELECT id FROM dine_share_refunds').get()!
+    expect(await marketplaceDineRefunds()).toMatchObject([{ id: refundId, amountCents: 1001, state: 'pending' }])
+    expect(await dinePaymentStatus(payment!.id, buyer)).toMatchObject({ refund: { status: 'pending' } })
+
+    await reconcileDineShareRefund(refundId, 0, 0, false, stripe.load)
+    assertDatabaseHas('dine_share_refunds', { id: refundId, state: 'pending', stripe_refund_id: 're_share', check_number: 1 })
+    assertDatabaseCount('ledger_entries', 5)
+    stripe.finish()
+
+    await Promise.all([
+      reconcileDineShareRefund(refundId, 1, 1, false, stripe.load),
+      reconcileDineShareRefund(refundId, 1, 1, false, stripe.load),
+    ])
+    expect(stripe.created()).toBe(1)
+    expect(await requestDineRefund('bills-test-kitchen', id, userId!)).toBe('refunded')
+    expect(await recheckDineRefund(refundId)).toBe(false)
+    expect(await marketplaceDineRefunds()).toEqual([])
+    expect(await dinePaymentStatus(payment!.id, buyer)).toMatchObject({
+      status: 'paid', refund: { status: 'refunded' }, bill: { totalCents: 2001, paidCents: 2001 },
+    })
+    expect(await dinePaymentStatus(payment!.id, otherBuyer)).toBeNull()
+    expect(await dinePaymentStatus('cs_test_tab2', otherBuyer)).toMatchObject({ status: 'paid', refund: null })
+    assertDatabaseHas('tabs', { id: tabId, status: 'closed', paid_cents: 2001 })
+    assertDatabaseHas('orders', { id: orderId, status: 'DELIVERED' })
+    expect(database.connection().query(
+      "SELECT party_type, amount_cents FROM ledger_entries WHERE kind = 'refund' ORDER BY party_type",
+    ).all()).toEqual([
+      { party_type: 'business', amount_cents: -876 },
+      { party_type: 'platform', amount_cents: -25 },
+      { party_type: 'tax', amount_cents: -100 },
+    ])
+
+    const succeeded = { ...stripe.result() }
+    await recordDineRefundEvent({ ...succeeded, status: 'failed', payment_intent: 'pi_another_share' })
+    expect(await dinePaymentStatus(payment!.id, buyer)).toMatchObject({ refund: { status: 'refunded' } })
+    const failed = { ...succeeded, status: 'failed' }
+    await Promise.all([recordDineRefundEvent(failed), recordDineRefundEvent(failed)])
+    await recordDineRefundEvent(succeeded)
+    expect(await marketplaceDineRefunds()).toMatchObject([{ state: 'review', reason: 'failed' }])
+    expect(await recheckDineRefund(refundId)).toBe(false)
+    expect(await dinePaymentStatus(payment!.id, buyer)).toMatchObject({ refund: { status: 'failed' } })
+    expect(await dinePaymentStatus('cs_test_tab2', otherBuyer)).toMatchObject({ status: 'paid', refund: null })
+    expect(database.connection().query(
+      "SELECT COUNT(*) AS entries, SUM(amount_cents) AS cents FROM ledger_entries WHERE kind = 'refund'",
+    ).get()).toEqual({ entries: 6, cents: 0 })
+  })
+
+  test('uses the original item assignments across rounds for both diner allocations', async () => {
+    const { code, tabId, orderId, businessId } = await seedTable()
+    const [otherRound] = database.seed('orders', [{
+      business_id: businessId, tab_id: tabId, order_type: 'DINE_IN', status: 'DELIVERED', currency: 'usd',
+      total_amount: 555, subtotal_cents: 555,
+    }])
+    const [productId] = database.seed('products', [factory.product({ business_id: businessId })])
+    const [main, sides] = database.seed('order_items', [
+      { order_id: orderId, product_id: productId, quantity: 1, price: 1500 },
+      { order_id: otherRound, product_id: productId, quantity: 1, price: 400 },
+    ])
+    originalLedger(orderId, businessId)
+    originalLedger(otherRound!, businessId, 555)
+    await freezeDineBill(code, tabId, {
+      mode: 'by_item', diners: 2, assignments: [{ itemId: main!, diner: 1 }, { itemId: sides!, diner: 2 }],
+    })
+    await payTwoShares(code, tabId)
+    const [first, second] = await Promise.all([
+      allocateDineRefund(tabId, businessId!, 1), allocateDineRefund(tabId, businessId!, 2),
+    ])
+    expect(first?.map(row => row.orderId)).toEqual([orderId, orderId, orderId])
+    expect(second?.map(row => row.orderId)).toEqual([otherRound, otherRound, otherRound])
+    expect(first?.reduce((sum, row) => sum + row.cents, 0)).toBe(2001)
+    expect(second?.reduce((sum, row) => sum + row.cents, 0)).toBe(555)
+  })
+
+  test('a mismatched Stripe payment goes to review without creating a refund', async () => {
+    const { code, tabId, orderId, businessId } = await seedTable()
+    originalLedger(orderId, businessId)
+    await freezeDineBill(code, tabId, { mode: 'even', diners: 2 })
+    const [payment, unrelatedPayment] = await payTwoShares(code, tabId)
+    const [userId] = database.seed('users', [{ name: 'Restaurant manager', email: 'manager@example.invalid', password: 'x' }])
+    const [, first] = await restaurantDinePayments('bills-test-kitchen')
+    await requestDineRefund('bills-test-kitchen', Number(first!.id), userId!)
+    const [refund] = await marketplaceDineRefunds()
+    const stripe = refundFixture(unrelatedPayment!)
+    const refundId = Number(refund!.id)
+    await reconcileDineShareRefund(refundId, 0, 0, false, stripe.load)
+    expect(await marketplaceDineRefunds()).toMatchObject([{ state: 'review', reason: 'payment' }])
+    expect(stripe.created()).toBe(0)
+    assertDatabaseCount('ledger_entries', 5)
+
+    expect(await recheckDineRefund(refundId)).toBe(true)
+    expect(await recheckDineRefund(refundId)).toBe(true)
+    assertDatabaseCount('jobs', 2)
+    const checked = refundFixture(payment!)
+    await reconcileDineShareRefund(refundId, 2, 0, true, checked.load)
+    expect(await marketplaceDineRefunds()).toMatchObject([{ state: 'review', reason: 'confirmation' }])
+    expect(checked.created()).toBe(0)
+  })
 })

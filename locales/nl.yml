@@ -386,6 +386,37 @@ table:
   error_payment_pending: Stripe bevestigt deze betaling nog.
   error_provider_unavailable: De betaaldienst is niet bereikbaar. Probeer het opnieuw.
 
+dine_refunds:
+  title: Betalingen in het restaurant
+  bill: Rekening
+  bill_number: Rekeningnummer
+  bill_closed: Het restaurant heeft deze rekening afgesloten.
+  share: Aandeel
+  find: Zoek betalingen
+  recent: Recente betalingen
+  empty: Geen afgeronde betalingen in het restaurant gevonden.
+  action: Betaal aandeel terug
+  confirm: Betaal dit aandeel terug op de oorspronkelijke kaart.
+  confirm_action: Bevestig terugbetaling
+  pending: Terugbetaling aangevraagd
+  review: Terugbetaling wordt beoordeeld
+  refunded: Terugbetaald
+  buyer_pending: Het restaurant heeft een terugbetaling voor jouw aandeel aangevraagd.
+  buyer_refunded: Stripe heeft je aandeel terugbetaald via de oorspronkelijke betaalmethode.
+  recheck: Controleer de terugbetaling
+  recheck_confirm: Controleer de bestaande terugbetaling bij Stripe.
+  unavailable: Deze betaling kon niet worden geladen of bijgewerkt.
+  invalid_bill: Voer een geldig rekeningnummer in.
+  cancelled_orders: Geannuleerde bestellingen
+  operations_title: Terugbetalingen in het restaurant
+  operations_empty: Er zijn geen terugbetalingen in het restaurant die aandacht vragen.
+  ledger: De oorspronkelijke boekingen komen niet overeen met deze rekening.
+  payment: De Stripe-betaling komt niet overeen met dit aandeel.
+  provider: De Stripe-terugbetaling moet worden beoordeeld.
+  confirmation: Stripe heeft deze terugbetaling nog niet bevestigd.
+  failed: Stripe kon de terugbetaling niet voltooien.
+  buyer_failed: De terugbetaling is mislukt. Neem contact op met het restaurant.
+
 partner:
   payouts: Uitbetalingen
   staff_access: "Toegang voor medewerkers"

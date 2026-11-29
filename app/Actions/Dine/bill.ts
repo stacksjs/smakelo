@@ -117,13 +117,22 @@ async function splitBill(split: DineSplit, totalCents: number, rounds: BillRound
   if (split.mode === 'even')
     return splitEvenly(totalCents, split.diners).map(amountCents => ({ amountCents, itemIds: [] }))
 
-  const items = await db.selectFrom('order_items').where('order_id', 'in', rounds.map(round => round.id))
-    .orderBy('id', 'asc').select(['id', 'order_id', 'price', 'quantity']).execute()
   const owner = new Map(split.assignments.map(({ itemId, diner }) => [itemId, diner - 1]))
-  if (owner.size !== items.length || split.assignments.length !== items.length)
+  if (owner.size !== split.assignments.length)
     return null
 
-  const portions: BillPortion[] = Array.from({ length: split.diners }, () => ({ amountCents: 0, itemIds: [] }))
+  return (await itemRoundPortions(rounds, split.diners, owner))?.portions ?? null
+}
+
+/** Use the same rounded item assignments to settle a check and reverse its ledger. */
+export async function itemRoundPortions(rounds: BillRound[], diners: number, owner: Map<number, number>) {
+  const items = await db.selectFrom('order_items').where('order_id', 'in', rounds.map(round => round.id))
+    .orderBy('id', 'asc').select(['id', 'order_id', 'price', 'quantity']).execute()
+  if (owner.size !== items.length)
+    return null
+
+  const portions: BillPortion[] = Array.from({ length: diners }, () => ({ amountCents: 0, itemIds: [] }))
+  const amountsByRound = new Map<number, number[]>()
   for (const round of rounds) {
     const weights = portions.map(() => 0)
     for (const item of items.filter(item => item.order_id === round.id)) {
@@ -140,17 +149,19 @@ async function splitBill(split: DineSplit, totalCents: number, rounds: BillRound
     const amounts = allocateRound(round.total_amount, weights)
     if (!amounts)
       return null
+    amountsByRound.set(round.id, amounts)
     for (const [index, amount] of amounts.entries())
       portions[index]!.amountCents += amount
   }
-  return portions
+  return { portions, amountsByRound }
 }
 
-/** Allocate the saved round total, including tax, fees and tip, by item value. */
-function allocateRound(totalCents: number, weights: number[]): number[] | null {
+/** Allocate exact cents by weight, resolving remainder ties in the original order. */
+export function allocateRound(totalCents: number, weights: number[]): number[] | null {
   const weightTotal = weights.reduce((sum, weight) => sum + weight, 0)
   if (!Number.isSafeInteger(weightTotal) || weightTotal <= 0
-    || !Number.isSafeInteger(totalCents) || totalCents < 0)
+    || !Number.isSafeInteger(totalCents) || totalCents < 0
+    || weights.some(weight => !Number.isSafeInteger(weight) || weight < 0))
     return null
 
   const denominator = BigInt(weightTotal)

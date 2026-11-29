@@ -72,9 +72,18 @@ const canonicalPath = '/t'
           <p :if="receipt().status === 'pending'" role="status" class="mt-3">{{ t('table.receipt_pending') }}</p>
           <p :if="receipt().status === 'paid'" role="status" class="mt-3">{{ t('table.receipt_paid') }}</p>
           <p :if="receipt().status === 'returned'" role="status" class="mt-3">{{ t('table.receipt_returned') }}</p>
+          <p :if="receipt().status === 'paid'" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('dine_refunds.bill') }} #{{ receipt().bill.tabId }} · {{ t('dine_refunds.share') }} {{ receipt().shareNumber }}</p>
+          <p :if="receipt().refund?.status === 'pending'" role="status" class="mt-3">{{ t('dine_refunds.buyer_pending') }}</p>
+          <p :if="receipt().refund?.status === 'review'" role="status" class="mt-3">{{ t('dine_refunds.review') }}</p>
+          <p :if="receipt().refund?.status === 'refunded'" role="status" class="mt-3">{{ t('dine_refunds.buyer_refunded') }}</p>
+          <p :if="receipt().refund?.status === 'failed'" role="status" class="mt-3">{{ t('dine_refunds.buyer_failed') }}</p>
           <dl class="mt-6 space-y-3">
             <div :if="receipt().status === 'paid'" class="flex gap-4 justify-between">
               <dt>{{ t('table.your_payment') }}</dt>
+              <dd class="font-semibold tabular-nums">{{ money(receipt().amountCents, currency()) }}</dd>
+            </div>
+            <div :if="receipt().refund?.status === 'refunded'" class="flex gap-4 justify-between">
+              <dt>{{ t('dine_refunds.refunded') }}</dt>
               <dd class="font-semibold tabular-nums">{{ money(receipt().amountCents, currency()) }}</dd>
             </div>
             <div class="flex gap-4 justify-between">
@@ -82,9 +91,11 @@ const canonicalPath = '/t'
               <dd class="tabular-nums">{{ money(receipt().bill.totalCents - receipt().bill.paidCents, currency()) }}</dd>
             </div>
           </dl>
-          <p :if="receipt().reviewPath" class="mt-5 text-[14px]">{{ t('table.receipt_settled') }}</p>
+          <p :if="receipt().reviewPath && !receipt().refund" class="mt-5 text-[14px]">{{ t('table.receipt_settled') }}</p>
+          <p :if="receipt().reviewPath && receipt().refund" class="mt-5 text-[14px]">{{ t('dine_refunds.bill_closed') }}</p>
           <div class="flex flex-wrap gap-4 items-center mt-5">
             <button :if="receipt().status === 'pending'" :disabled="busy()" @click="refreshReceipt()" class="storefront-cta storefront-cta-small">{{ t('table.check_payment') }}</button>
+            <button :if="receipt().refund?.status === 'pending' || receipt().refund?.status === 'review'" :disabled="busy()" @click="refreshReceipt()" class="storefront-cta-small storefront-secondary">{{ t('dine_refunds.recheck') }}</button>
             <a :if="receipt().tablePath" :href="receipt().tablePath" class="font-medium text-[14px] underline underline-offset-4">{{ t('table.return_bill') }}</a>
             <a :if="receipt().reviewPath" :href="receipt().reviewPath" class="storefront-cta storefront-cta-small">{{ t('table.review_place') }}</a>
           </div>

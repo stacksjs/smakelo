@@ -103,6 +103,24 @@ function sessionMatches(session: Checkout, share: Share): boolean {
     && session.amount_total === share.amount_cents && session.currency === share.currency
 }
 
+function settledSandboxPayment(session: Checkout) {
+  const payment = session.payment_intent
+  if (session.status !== 'complete' || session.payment_status !== 'paid' || !payment || typeof payment === 'string'
+    || payment.livemode !== false || !payment.id.startsWith('pi_') || payment.status !== 'succeeded'
+    || payment.amount !== session.amount_total || payment.amount_received !== session.amount_total
+    || payment.currency !== session.currency)
+    return null
+  return payment
+}
+
+export function verifiedDineRefundPayment(session: Checkout, share: Share): string | null {
+  if (session.id !== share.stripe_checkout_id || !sessionMatches(session, share))
+    return null
+
+  const payment = settledSandboxPayment(session)
+  return payment && payment.id === share.stripe_payment_id && !payment.transfer_data ? payment.id : null
+}
+
 export async function beginDinePayment(
   tableCode: string,
   tabId: number,
@@ -168,13 +186,8 @@ export async function beginDinePayment(
 }
 
 export async function recordDinePayment(session: Checkout) {
-  if (!session.id.startsWith('cs_test_') || session.status !== 'complete' || session.payment_status !== 'paid')
-    return null
-  const payment = session.payment_intent
-  if (!payment || typeof payment === 'string' || payment.livemode !== false
-    || !payment.id.startsWith('pi_') || payment.status !== 'succeeded'
-    || payment.amount !== session.amount_total || payment.amount_received !== session.amount_total
-    || payment.currency !== session.currency)
+  const payment = settledSandboxPayment(session)
+  if (!session.id.startsWith('cs_test_') || !payment)
     return null
 
   return await db.transaction(async () => {
@@ -236,10 +249,17 @@ export async function receiveDinePaymentWebhook(request: Request): Promise<Respo
     return Response.json({ ok: false }, { status: 400 })
   }
 
-  if (!event.livemode && (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded')
+  if (event.livemode)
+    return Response.json({ ok: true })
+
+  if ((event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded')
     && event.data.object.metadata?.tipamiDineAttempt) {
     const session = await provider.retrieve(event.data.object.id)
     await recordDinePayment(session)
+  }
+  if (event.type === 'refund.created' || event.type === 'refund.updated' || event.type === 'refund.failed') {
+    const { recordDineRefundEvent } = await import('./refunds')
+    await recordDineRefundEvent(event.data.object)
   }
   return Response.json({ ok: true })
 }
@@ -270,11 +290,14 @@ export async function dinePaymentStatus(reference: string, buyer: Buyer) {
     return null
 
   const status = share.paid_at ? 'paid' : column === 'checkout_attempt' ? 'returned' : 'pending'
+  const refund = share.paid_at ? await db.selectFrom('dine_share_refunds').where('dine_tab_share_id', '=', share.id)
+    .select(['state', 'review_reason']).executeTakeFirst() : null
   const settled = bill.paidCents === bill.totalCents
   const qrToken = typeof context.qr_token === 'string' ? context.qr_token : ''
   const slug = typeof context.slug === 'string' ? context.slug : ''
   return {
     status,
+    refund: refund ? { status: refund.review_reason === 'failed' ? 'failed' as const : refund.state } : null,
     bill,
     name: String(context.name ?? ''),
     amountCents: share.amount_cents,

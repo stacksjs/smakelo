@@ -386,6 +386,37 @@ table:
   error_payment_pending: Stripe bestätigt diese Zahlung noch.
   error_provider_unavailable: Der Zahlungsdienst ist nicht erreichbar. Versuche es erneut.
 
+dine_refunds:
+  title: Zahlungen im Restaurant
+  bill: Rechnung
+  bill_number: Rechnungsnummer
+  bill_closed: Das Restaurant hat diese Rechnung abgeschlossen.
+  share: Anteil
+  find: Zahlungen suchen
+  recent: Letzte Zahlungen
+  empty: Keine abgeschlossenen Zahlungen im Restaurant gefunden.
+  action: Anteil erstatten
+  confirm: Diesen Anteil auf die ursprünglich verwendete Karte zurückzahlen.
+  confirm_action: Erstattung bestätigen
+  pending: Erstattung beantragt
+  review: Erstattung wird geprüft
+  refunded: Erstattet
+  buyer_pending: Das Restaurant hat eine Erstattung für deinen Anteil beantragt.
+  buyer_refunded: Stripe hat deinen Anteil über die ursprüngliche Zahlungsmethode erstattet.
+  recheck: Erstattungsstatus prüfen
+  recheck_confirm: Den Status der vorhandenen Erstattung bei Stripe prüfen.
+  unavailable: Diese Zahlung konnte nicht geladen oder aktualisiert werden.
+  invalid_bill: Gib eine gültige Rechnungsnummer ein.
+  cancelled_orders: Stornierte Bestellungen
+  operations_title: Erstattungen im Restaurant
+  operations_empty: Keine Erstattungen im Restaurant zu prüfen.
+  ledger: Die ursprünglichen Buchungen stimmen nicht mit dieser Rechnung überein.
+  payment: Die Stripe-Zahlung stimmt nicht mit diesem Anteil überein.
+  provider: Die Stripe-Erstattung muss geprüft werden.
+  confirmation: Stripe hat diese Erstattung noch nicht bestätigt.
+  failed: Stripe konnte die Erstattung nicht abschließen.
+  buyer_failed: Die Erstattung ist fehlgeschlagen. Wende dich an das Restaurant.
+
 partner:
   payouts: Auszahlungen
   staff_access: "Zugang für Mitarbeitende"

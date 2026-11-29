@@ -8,6 +8,7 @@ import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges 
 import type { DineSplit } from '../app/Actions/Dine/bill'
 import { freezeDineBill, tableBill } from '../app/Actions/Dine/bill'
 import { beginDinePayment, dineBillingConfigured, dinePaymentStatus, receiveDinePaymentWebhook } from '../app/Actions/Dine/billing'
+import { marketplaceDineRefunds, recheckDineRefund, requestDineRefund, restaurantDinePayments } from '../app/Actions/Dine/refunds'
 import { sessionForToken, tableCodesFor } from '../app/Actions/Dine/tables'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
@@ -984,6 +985,34 @@ route.get('/manage/{slug}/shares', async (request: any) => {
   return Response.json({ data: season }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
+route.get('/manage/{slug}/dine-payments', async (request) => {
+  const viewer = await viewerOf(request)
+  const slug = String(request?.getParam?.('slug') ?? '')
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const tab = request.query?.tab
+  const tabId = tab === undefined ? undefined : Number(tab)
+  if (tabId !== undefined && (!Number.isSafeInteger(tabId) || tabId < 1))
+    return response.json({ message: t('dine_refunds.invalid_bill') }, 422)
+
+  return Response.json({ data: await restaurantDinePayments(slug, tabId) }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/manage/{slug}/dine-payments/{id}/refund', async (request) => {
+  const viewer = await viewerOf(request)
+  const slug = String(request?.getParam?.('slug') ?? '')
+  if (!viewer || !await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const id = Number(request?.getParam?.('id'))
+  const state = Number.isSafeInteger(id) && id > 0 ? await requestDineRefund(slug, id, viewer.id) : null
+  if (!state)
+    return response.json({ message: t('dine_refunds.unavailable') }, 404)
+
+  return response.json({ data: { state } }, state === 'pending' ? 202 : 200)
+})
+
 route.get('/manage/{slug}', async (request: any) => {
   const viewer = await viewerOf(request)
 
@@ -1210,6 +1239,26 @@ route.post('/admin/cancellation-payments/{id}/retry', async (request: any) => {
     return response.json({ message: t('marketplace.payment_review_unavailable') }, 409)
 
   return response.json({ data: { ok: true } })
+})
+
+route.get('/admin/dine-refunds', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'payments.review'))
+    return refuse(viewer)
+
+  return Response.json({ data: await marketplaceDineRefunds() }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/admin/dine-refunds/{id}/recheck', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'payments.review'))
+    return refuse(viewer)
+
+  const id = Number(request?.getParam?.('id'))
+  if (!Number.isSafeInteger(id) || id < 1 || !await recheckDineRefund(id))
+    return response.json({ message: t('dine_refunds.unavailable') }, 409)
+
+  return response.json({ data: { ok: true } }, 202)
 })
 
 route.get('/admin/courier-coverage', async (request: any) => {
