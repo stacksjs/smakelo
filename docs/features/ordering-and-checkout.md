@@ -88,4 +88,3 @@ One order that several people fill. Somebody starts it on a restaurant's page (`
 - **After placement:** the order carries `group_order_id`, the group becomes `ordered` and takes no more changes, and the kitchen board labels each dish with the name of the person it is for. The link then says the order was placed, with the tracking link shown to the host only.
 - **Limits:** 20 people and 60 lines per group, names up to 40 characters, one day to order before the group closes, and each member's changes are paced on their own (a whole office shares one address, so the limit is per member and not per IP). Group orders are not offered for table orders.
 - **Idempotency:** `placementKey` works as for any order. Its fingerprint includes the group code only when one is present, so attempts begun before group orders existed still match.
-
