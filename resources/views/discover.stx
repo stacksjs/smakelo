@@ -385,7 +385,10 @@ const searchRemotely = everything.length >= listingLimit
                       <span :class="card.openState === 'open' ? 'listing-open' : ''">{{ card.openLabel }}</span>
                       <span :if="card.distance"><i class="i-hugeicons-navigation-03" aria-hidden="true"></i>{{ card.distance }}</span>
                     </div>
-                    <div :if="card.isPartner" class="meta-row listing-service">
+                    <div :if="card.ordersPaused" class="listing-service meta-row">
+                      <span>{{ t('search.orders_paused') }}</span>
+                    </div>
+                    <div :if="card.acceptsOrders" class="listing-service meta-row">
                       <span :if="card.offersDelivery"><i class="i-hugeicons-bicycle-01" aria-hidden="true"></i><span :if="card.eta">{{ card.eta }} · {{ card.deliveryFee }}</span><span :if="!card.eta">{{ t('order.delivery') }}</span></span>
                       <span :if="card.offersPickup">{{ t('order.pickup') }}</span>
                       <span :if="card.offersDineIn">{{ t('order.dine_in') }}</span>
@@ -682,10 +685,13 @@ const searchRemotely = everything.length >= listingLimit
           if (type() && card.type !== type())
             return false
 
-          if (partnersOnly() && !card.isPartner)
+          if (partnersOnly() && !card.acceptsOrders)
             return false
 
           if (!options.ignoreTime && when() !== 'any' && card.openState !== 'open')
+            return false
+
+          if (fulfilment() && card.ordersPaused)
             return false
 
           if (fulfilment() === 'delivery' && !card.offersDelivery)
@@ -892,7 +898,7 @@ const searchRemotely = everything.length >= listingLimit
         const link = document.createElement('a')
         link.className = 'map-card-link'
         link.href = placeBase + card.slug
-        link.textContent = card.isPartner ? say('discover.popup_order', 'Order or read reviews') : say('discover.popup_details', 'See details')
+        link.textContent = card.acceptsOrders ? say('discover.popup_order', 'Order or read reviews') : say('discover.popup_details', 'See details')
         body.append(link)
 
         root.append(body)
@@ -971,7 +977,7 @@ const searchRemotely = everything.length >= listingLimit
           const marker = new Marker([pin.lat, pin.lng], {
             icon: divIcon({
               className: 'pin-wrap',
-              html: `<span class="pin${pin.isPartner ? ' pin-partner' : ''}"></span>`,
+              html: `<span class="pin${pin.acceptsOrders ? ' pin-partner' : ''}"></span>`,
               iconSize: [18, 18],
               iconAnchor: [9, 9],
             }),

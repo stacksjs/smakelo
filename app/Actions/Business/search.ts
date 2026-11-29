@@ -49,6 +49,7 @@ export interface BusinessResult {
   ratingAverage: number
   ratingCount: number
   isPartner: boolean
+  ordersPaused: boolean
   offersDelivery: boolean
   offersPickup: boolean
   offersDineIn: boolean
@@ -138,13 +139,18 @@ export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise
   }
 
   const hoursByBusiness = await loadHours(rows.map(row => Number(row.id)))
-  const timezones = await markets()
+  const marketContexts = await markets()
   const now = new Date()
 
   const results: BusinessResult[] = []
 
   for (const row of rows) {
     if (!matchesText(row))
+      continue
+
+    const market = marketContexts.get(Number(row.market_id))
+    const ordersPaused = market?.ordersPaused ?? false
+    if (query.partnersOnly && ordersPaused)
       continue
 
     const latitude = Number(row.latitude)
@@ -162,7 +168,7 @@ export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise
         continue
     }
 
-    const status = openStatus(hoursByBusiness.get(Number(row.id)) ?? [], timezones.get(Number(row.market_id))?.timezone ?? FALLBACK_TIMEZONE, now)
+    const status = openStatus(hoursByBusiness.get(Number(row.id)) ?? [], market?.timezone ?? FALLBACK_TIMEZONE, now)
 
     // `unknown` survives an open-now filter on purpose. A listing whose hours
     // nobody recorded is not a closed business, and dropping it would quietly
@@ -199,6 +205,7 @@ export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise
       ratingAverage: Number(row.rating_average ?? 0),
       ratingCount: Number(row.rating_count ?? 0),
       isPartner: Number(row.is_partner) === 1,
+      ordersPaused,
       offersDelivery: Number(row.offers_delivery) === 1,
       offersPickup: Number(row.offers_pickup) === 1,
       offersDineIn: Number(row.offers_dine_in) === 1,
@@ -223,12 +230,11 @@ function sortResults(results: BusinessResult[], sort: 'distance' | 'rating' | 'n
   }
 
   if (sort === 'rating') {
-    // Unrated places sink rather than tie at the top, and a partner outranks a
-    // listing at the same rating because only one of them can take the order.
+    // Unrated places sink, and places taking orders win at the same rating.
     results.sort((a, b) =>
       b.ratingAverage - a.ratingAverage
       || b.ratingCount - a.ratingCount
-      || Number(b.isPartner) - Number(a.isPartner)
+      || Number(b.isPartner && !b.ordersPaused) - Number(a.isPartner && !a.ordersPaused)
       || a.name.localeCompare(b.name))
     return
   }

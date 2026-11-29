@@ -1118,6 +1118,8 @@ describe('what a signed-in stranger still may not do', () => {
     ])
     expect((await get('/businesses/a-shop')).body.data.ordersPaused).toBe(true)
     expect((await get('/businesses/a-shop/menu')).body.data.business.ordersPaused).toBe(true)
+    expect((await get('/businesses')).body.data).toMatchObject([{ slug: 'a-shop', ordersPaused: true }])
+    expect((await get('/businesses?partners_only=1')).body.data).toEqual([])
     expect((await get('/csa/a-shop/plans')).body.data[0].ordersPaused).toBe(true)
     expect((await post('/orders/quote', order, buyer)).body.code).toBe('market_orders_paused')
     expect((await post('/orders', order, buyer)).body.code).toBe('market_orders_paused')
@@ -1133,6 +1135,7 @@ describe('what a signed-in stranger still may not do', () => {
 
     expect((await post(path, { paused: false }, admin)).body.data).toEqual({ ordersPaused: false })
     expect((await get('/businesses/a-shop/menu')).body.data.business.ordersPaused).toBe(false)
+    expect((await get('/businesses?partners_only=1')).body.data).toMatchObject([{ slug: 'a-shop', ordersPaused: false }])
     expect((await post('/orders/quote', order, buyer)).status).toBe(200)
     expect((await post('/orders', order, buyer)).status).toBe(201)
     expect((await post('/csa/join', share, buyer)).status).toBe(201)

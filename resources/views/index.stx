@@ -75,7 +75,7 @@ const everything = await searchBusinesses({
  * do, and `openNow` was lost entirely in an edit, leaving a stat card with a
  * label and no number above it.
  */
-const partners = everything.filter(business => business.isPartner)
+const partners = everything.filter(business => business.isPartner && !business.ordersPaused)
 const openNow = everything.filter(business => business.openState === 'open')
 
 /*
@@ -110,15 +110,7 @@ for (const business of everything) {
     openCards.push(business)
 }
 
-const partnerCards = []
-
-for (const business of everything) {
-  if (partnerCards.length >= 6)
-    break
-
-  if (business.isPartner)
-    partnerCards.push(business)
-}
+const partnerCards = partners.slice(0, 6)
 
 const farmCards = []
 

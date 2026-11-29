@@ -22,7 +22,7 @@ function openingHours(business: BusinessResult, translate: Translate): string {
 }
 
 function deliveryEstimate(business: BusinessResult): string {
-  if (!business.isPartner || !business.offersDelivery || business.distanceMeters === null)
+  if (!business.isPartner || business.ordersPaused || !business.offersDelivery || business.distanceMeters === null)
     return ''
 
   const prep = Number(business.prepTimeMinutes)
@@ -50,7 +50,8 @@ export function discoveryListing(business: BusinessResult, currency: string, loc
     distanceMeters: business.distanceMeters,
     openLabel: openingHours(business, translate),
     openState: business.openState,
-    isPartner: business.isPartner,
+    acceptsOrders: business.isPartner && !business.ordersPaused,
+    ordersPaused: business.isPartner && business.ordersPaused,
     offersDelivery: business.offersDelivery,
     offersPickup: business.offersPickup,
     offersDineIn: business.offersDineIn,
