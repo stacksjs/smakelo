@@ -31,9 +31,9 @@ export default {
       items: [
         { label: 'Operations', href: '/marketplace', icon: 'activity', roles: operatorRoles },
         { label: 'Orders', href: '/models/order', icon: 'orders', roles: operatorRoles },
-        { label: 'Business listings', href: '/models/business', icon: 'cart', roles: operatorRoles },
-        { label: 'Claims', href: '/models/claim', icon: 'document', roles: operatorRoles },
-        { label: 'Markets', href: '/models/market', icon: 'globe', roles: operatorRoles },
+        { label: 'Business listings', href: '/marketplace?section=listings', icon: 'cart', roles: operatorRoles },
+        { label: 'Claims', href: '/marketplace?section=claims', icon: 'document', roles: operatorRoles },
+        { label: 'Markets', href: '/marketplace?section=markets', icon: 'globe', roles: operatorRoles },
         { label: 'Couriers', href: '/models/courier', icon: 'user', roles: operatorRoles },
         { label: 'Delivery routes', href: '/models/delivery-route', icon: 'truck', roles: operatorRoles },
       ],

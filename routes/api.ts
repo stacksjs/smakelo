@@ -1338,7 +1338,7 @@ route.get('/admin/courier-coverage', async (request: any) => {
 
 route.get('/admin/markets', async (request) => {
   const viewer = await viewerOf(request)
-  if (!can(viewer, 'markets.manage'))
+  if (!can(viewer, 'markets.read'))
     return refuse(viewer)
 
   const markets = await db.selectFrom('markets')
@@ -1348,7 +1348,7 @@ route.get('/admin/markets', async (request) => {
   return Response.json({ data: markets.map(market => ({
     id: market.id, name: market.name,
     active: Number(market.is_active) === 1, ordersPaused: Number(market.orders_paused) === 1,
-  })) }, { headers: { 'Cache-Control': 'private, no-store' } })
+  })), canManage: can(viewer, 'markets.manage') }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.post('/admin/markets/{id}/orders', async (request: any) => {

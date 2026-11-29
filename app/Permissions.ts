@@ -30,6 +30,7 @@ export type Permission =
   /* The operations surface. */
   | 'guards.read'
   | 'listings.curate'
+  | 'markets.read'
   | 'markets.manage'
   | 'claims.read'
   | 'claims.decide'
@@ -69,6 +70,7 @@ const RUNS_A_BUSINESS = [
 const RUNS_MARKETPLACE = [
   'guards.read',
   'listings.curate',
+  'markets.read',
   'claims.read',
   'claims.decide',
   'couriers.manage',
@@ -117,7 +119,8 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
 /** Every permission, and what it lets somebody do. */
 export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'guards.read': 'Read the operations page: whether the site is keeping its own promises.',
-  'listings.curate': 'Take a listing down, or put it back.',
+  'listings.curate': 'Correct, hide or restore a listing.',
+  'markets.read': 'See whether each market is accepting orders.',
   'markets.manage': 'Pause and resume new orders and farm-share sign-ups in a market.',
   'claims.read': 'Read the claims people file about their own listing.',
   'claims.decide': 'Approve or reject a claim.',

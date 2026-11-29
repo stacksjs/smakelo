@@ -153,7 +153,7 @@ defineClientPayload({ operationLabels })
           <p :if="entry.active && entry.ordersPaused" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.market_orders_paused') }}</p>
           <p :if="entry.active && !entry.ordersPaused" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.market_orders_accepting') }}</p>
         </div>
-        <Button :if="entry.active" variant="secondary" @click="askOrderStatus(entry)">{{ entry.ordersPaused ? labels.resumeOrders : labels.pauseOrders }}</Button>
+        <Button :if="entry.active && canManageMarket()" variant="secondary" @click="askOrderStatus(entry)">{{ entry.ordersPaused ? labels.resumeOrders : labels.pauseOrders }}</Button>
       </li>
     </ul>
   </section>
@@ -525,7 +525,10 @@ import { dashboardApi, DashboardApiError } from '@stacksjs/defaults/functions/da
 import { balancesByCurrency, isPayableStatement, ledgerAmount, ledgerPartyPath, payoutFor } from '../../functions/ledger'
 
 const labels = operationLabels
-const active = state('claims')
+const route = useRoute()
+const sections = new Set(['claims', 'listings', 'markets', 'coverage', 'deliveryIssues', 'farmBoxHolds', 'paymentReview', 'balances', 'guards'])
+const routeSection = derived(() => sections.has(route.query.section) ? route.query.section : 'claims')
+const active = state(routeSection())
 const loading = state(true)
 const failure = state(null)
 const notice = state(false)
@@ -534,6 +537,7 @@ const listings = state([])
 const report = state(null)
 const coverage = state(null)
 const markets = state([])
+const canManageMarket = state(false)
 const deliveryIssues = state([])
 const paymentReview = state([])
 const dineRefunds = state([])
@@ -608,7 +612,7 @@ async function load() {
     const selected = balanceSelection()
     const ledgerPath = selected ? ledgerPartyPath(selected.row) + '?currency=' + selected.currency : '/api/money/balances'
     const endpoint = section === 'balances' ? ledgerPath : endpoints[section]
-    const [{ data }, refunds] = await Promise.all([
+    const [{ data, canManage }, refunds] = await Promise.all([
       dashboardApi(endpoint),
       section === 'paymentReview' ? dashboardApi('/api/admin/dine-refunds') : null,
     ])
@@ -620,8 +624,10 @@ async function load() {
       claims.set(data)
     else if (section === 'guards')
       report.set(data)
-    else if (section === 'markets')
+    else if (section === 'markets') {
       markets.set(data)
+      canManageMarket.set(canManage === true)
+    }
     else if (section === 'coverage') {
       coverage.set(data)
       if (!data.markets.some(entry => entry.id === marketId()))
@@ -900,6 +906,7 @@ async function postChange(change, close) {
   }
 }
 
+watch(routeSection, section => select(section))
 load()
 </script>
 @endsection

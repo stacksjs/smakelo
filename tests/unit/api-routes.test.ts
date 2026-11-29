@@ -1275,16 +1275,18 @@ describe('what a signed-in stranger still may not do', () => {
     expect(membership.status).toBe(201)
     expect((await get('/admin/markets')).status).toBe(401)
     expect((await post(path, { paused: true })).status).toBe(401)
-    for (const headers of [demo, merchant]) {
-      expect((await get('/admin/markets', headers)).status).toBe(403)
+    expect((await get('/admin/markets', demo)).body).toMatchObject({ canManage: false, data: [
+      { id: marketId, active: true, ordersPaused: false }, { id: inactive, active: false, ordersPaused: false },
+    ] })
+    expect((await get('/admin/markets', merchant)).status).toBe(403)
+    for (const headers of [demo, merchant])
       expect((await post(path, { paused: true }, headers)).status).toBe(403)
-    }
     expect((await post(path, { paused: 'true' }, admin)).status).toBe(422)
     expect((await post(`/admin/markets/${inactive}/orders`, { paused: false }, admin)).status).toBe(409)
     expect((await post(path, { paused: true }, admin)).body.data).toEqual({ ordersPaused: true })
-    expect((await get('/admin/markets', admin)).body.data).toMatchObject([
+    expect((await get('/admin/markets', admin)).body).toMatchObject({ canManage: true, data: [
       { id: marketId, active: true, ordersPaused: true }, { id: inactive, active: false, ordersPaused: false },
-    ])
+    ] })
     expect((await get('/businesses/a-shop')).body.data.ordersPaused).toBe(true)
     expect((await get('/businesses/a-shop/menu')).body.data.business.ordersPaused).toBe(true)
     expect((await get('/businesses')).body.data).toMatchObject([{ slug: 'a-shop', ordersPaused: true }])
