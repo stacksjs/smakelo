@@ -1,117 +1,118 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
+import type { RegionBox } from '../Actions/Business/regions'
 import { defineCommand, log } from '@stacksjs/cli'
+import { ALL_BUSINESSES } from '../../database/data/businesses'
 import { REGIONS } from '../Actions/Business/regions'
 
-/**
- * Fetch the map tiles this site needs and store them so we serve them.
- *
- * The map is vector tiles rendered in the browser, which is what lets the
- * cartography be ours. The tiles themselves were still somebody else's
- * service in the request path of every map on the site - and a service that
- * can rate-limit, change terms, or go down, for data that does not change.
- *
- * So they are fetched once and served from `public/tiles`. Only the ground the
- * site actually shows: a padded box around each region, from the world down to
- * `MAX_ZOOM`. Past that the map overzooms - vector geometry scales cleanly, so
- * a z13 tile drawn at z16 is sharp, just carrying less detail than a z16 tile
- * would have.
- *
- * The data is OpenStreetMap's, under ODbL, which asks for attribution and
- * allows redistribution. The site credits it under every map.
- *
- *   buddy build:tiles
- */
-
-/**
- * The deepest zoom stored.
- *
- * Each level is roughly four times the tiles of the one above, so this number
- * is the whole size question. 13 keeps street names and the road network at
- * the zooms the place pages use; 14 would be about four times the bytes for
- * detail that only shows when somebody deliberately zooms in on one building.
- */
+/** Stores vector detail for streets and lets the browser overzoom it. */
 const MAX_ZOOM = 13
+const REGION_PADDING = 0.08
+/** Keep the viewport around listings that sit outside the regional import bounds. */
+const LISTING_PADDING = 0.04
+const ARCHIVE_BUCKET = 'https://btrfs.openfreemap.com'
 
-/** How far outside each region's box to keep tiles, in degrees. */
-const PADDING = 0.08
-
-function tileX(lon: number, z: number): number {
-  return Math.floor(((lon + 180) / 360) * 2 ** z)
+function tileX(longitude: number, zoom: number): number {
+  return Math.floor(((longitude + 180) / 360) * 2 ** zoom)
 }
 
-function tileY(lat: number, z: number): number {
-  const r = (lat * Math.PI) / 180
-
-  return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z)
+function tileY(latitude: number, zoom: number): number {
+  const radians = latitude * Math.PI / 180
+  return Math.floor((1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2 * 2 ** zoom)
 }
 
-export default defineCommand((cli) => {
-  cli
-    .command('build:tiles', 'Fetch the map tiles the site serves')
-    .action(async () => {
-      const meta = await fetch('https://tiles.openfreemap.org/planet').then(r => r.json()) as { tiles: string[] }
-      const template = meta.tiles[0]!
-      const outRoot = join(process.cwd(), 'public/tiles')
+export function requiredMapTiles(): Set<string> {
+  const wanted = new Set<string>()
 
-      log.info(`Source ${template}`)
-
-      // One set, not one per region: the boxes overlap at low zoom, and a tile
-      // fetched twice is a tile stored twice.
-      const wanted = new Set<string>()
-
-      for (const region of REGIONS) {
-        const box = {
-          south: region.box.south - PADDING,
-          north: region.box.north + PADDING,
-          west: region.box.west - PADDING,
-          east: region.box.east + PADDING,
-        }
-
-        for (let z = 0; z <= MAX_ZOOM; z++) {
-          for (let x = tileX(box.west, z); x <= tileX(box.east, z); x++) {
-            for (let y = tileY(box.north, z); y <= tileY(box.south, z); y++)
-              wanted.add(`${z}/${x}/${y}`)
-          }
-        }
+  function include(box: RegionBox, padding: number): void {
+    for (let zoom = 0; zoom <= MAX_ZOOM; zoom++) {
+      const west = tileX(box.west - padding, zoom)
+      const east = tileX(box.east + padding, zoom)
+      const north = tileY(box.north + padding, zoom)
+      const south = tileY(box.south - padding, zoom)
+      for (let x = west; x <= east; x++) {
+        for (let y = north; y <= south; y++)
+          wanted.add(`${zoom}/${x}/${y}`)
       }
+    }
+  }
 
-      log.info(`${wanted.size} tiles to fetch`)
+  for (const { box } of REGIONS)
+    include(box, REGION_PADDING)
 
-      let bytes = 0
-      let failed = 0
-      let done = 0
+  for (const { latitude, longitude } of ALL_BUSINESSES)
+    include({ south: latitude, north: latitude, west: longitude, east: longitude }, LISTING_PADDING)
 
-      for (const key of wanted) {
-        const [z, x, y] = key.split('/')
-        const to = join(outRoot, `${key}.pbf`)
+  return wanted
+}
 
-        try {
-          const response = await fetch(template.replace('{z}', z!).replace('{x}', x!).replace('{y}', y!))
+async function latestPlanetArchive(): Promise<string> {
+  const index = await fetch(`${ARCHIVE_BUCKET}/files.txt`, { signal: AbortSignal.timeout(30_000) })
+  if (!index.ok)
+    throw new Error(`OpenFreeMap archive index returned HTTP ${index.status}`)
 
-          if (!response.ok)
-            throw new Error(`HTTP ${response.status}`)
+  const entries = new Set((await index.text()).split(/\s+/))
+  const archive = [...entries]
+    .filter(path => /^areas\/planet\/\d{8}_\d{6}_pt\/tiles\.pmtiles$/.test(path))
+    .filter(path => entries.has(`${dirname(path)}/done`))
+    .sort()
+    .at(-1)
+  if (!archive)
+    throw new Error('OpenFreeMap has no completed planet archive in its index')
 
-          const body = new Uint8Array(await response.arrayBuffer())
+  return `${ARCHIVE_BUCKET}/${archive}`
+}
 
-          // An empty tile is a real answer - ocean, or past the edge of the
-          // data - and storing it is what stops the map asking again.
-          mkdirSync(dirname(to), { recursive: true })
-          writeFileSync(to, body)
-          bytes += body.byteLength
-        }
-        catch (error) {
-          failed++
-          log.warn(`  ${key}: ${error instanceof Error ? error.message : String(error)}`)
-        }
+function writeAtomically(file: string, contents: string | Uint8Array): void {
+  const temporary = `${file}.${randomUUID()}.tmp`
+  mkdirSync(dirname(file), { recursive: true })
+  try {
+    writeFileSync(temporary, contents)
+    renameSync(temporary, file)
+  }
+  finally {
+    rmSync(temporary, { force: true })
+  }
+}
 
-        if (++done % 100 === 0)
-          log.info(`  ${done}/${wanted.size}  ${(bytes / 1024 / 1024).toFixed(1)}MB`)
+export default defineCommand({
+  name: 'build:tiles',
+  description: 'Build the self-hosted map tile collection from OpenFreeMap’s public archive',
+  options: {
+    '--refresh': 'Replace existing tiles with the current archive version',
+  },
+  async handle({ refresh }) {
+    const outRoot = join(process.cwd(), 'public/tiles')
+    const wanted = requiredMapTiles()
+    const missing = [...wanted].filter(key => refresh || !existsSync(join(outRoot, `${key}.pbf`)))
+
+    if (missing.length > 0) {
+      // Read byte ranges from the published self-hosting archive. The live
+      // OpenFreeMap tile server is intended for interactive map requests.
+      const { FetchSource, PMTiles, TileType } = await import('pmtiles')
+      const url = await latestPlanetArchive()
+      const source = new FetchSource(url, new Headers({ 'User-Agent': 'Tipami map build (https://tipami.org)' }))
+      const archive = new PMTiles(source)
+      const header = await archive.getHeader()
+      if (header.tileType !== TileType.Mvt || header.minZoom !== 0 || header.maxZoom < MAX_ZOOM)
+        throw new Error('The OpenFreeMap archive does not contain the required vector tile zoom levels')
+
+      log.info(`Reading ${missing.length} tiles from ${url}`)
+      for (const [index, key] of missing.entries()) {
+        const [zoom, x, y] = key.split('/').map(Number) as [number, number, number]
+        const tile = await archive.getZxy(zoom, x, y, AbortSignal.timeout(30_000))
+        if (!tile)
+          throw new Error(`The OpenFreeMap planet archive is missing tile ${key}`)
+
+        writeAtomically(join(outRoot, `${key}.pbf`), new Uint8Array(tile.data))
+        if ((index + 1) % 50 === 0)
+          log.info(`Read ${index + 1} of ${missing.length} tiles`)
       }
+    }
 
-      writeFileSync(join(outRoot, 'meta.json'), `${JSON.stringify({ maxzoom: MAX_ZOOM, tiles: wanted.size }, null, 2)}\n`)
-
-      log.success(`${wanted.size - failed} tiles, ${(bytes / 1024 / 1024).toFixed(1)}MB${failed ? `, ${failed} failed` : ''}`)
-    })
+    writeAtomically(join(outRoot, 'meta.json'), `${JSON.stringify({ maxzoom: MAX_ZOOM, tiles: wanted.size }, null, 2)}\n`)
+    log.success(`${wanted.size} map tiles ready (${missing.length} updated)`)
+  },
 })

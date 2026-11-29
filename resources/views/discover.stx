@@ -326,7 +326,7 @@ const searchRemotely = everything.length >= listingLimit
                 {{ t('discover.follow_map') }}
               </button>
             </div>
-            <p class="map-attribution">{{ t('discover.attribution') }}</p>
+            @include('map-attribution')
           </div>
 
           <div class="discover-list">
