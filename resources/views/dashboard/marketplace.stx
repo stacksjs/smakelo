@@ -131,11 +131,13 @@ defineClientPayload({ operationLabels })
           <p class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ listing.city }} · {{ listing.type }}</p>
         </div>
         <div class="flex flex-wrap gap-2 items-center text-sm">
-          <span :if="listing.hidden" class="text-gray-700 dark:text-gray-300">{{ t('admin.hidden') }}</span>
+          <span :if="listing.hidden && !listing.merged" class="text-gray-700 dark:text-gray-300">{{ t('admin.hidden') }}</span>
+          <span :if="listing.merged" class="text-gray-700 dark:text-gray-300">{{ t('listing_merge.merged') }}</span>
           <span :if="listing.isPartner" class="text-gray-700 dark:text-gray-300">{{ t('marketplace.partner') }}</span>
           <span :if="listing.isClaimed && !listing.isPartner" class="text-gray-700 dark:text-gray-300">{{ t('marketplace.claimed') }}</span>
-          <Button :if="listing.type !== 'home_kitchen'" variant="secondary" :disabled="working()" @click="editListing(listing)">{{ t('listing_editor.edit') }}</Button>
-          <Button :if="listing.hidden" variant="secondary" @click="ask('restore', listing)">{{ t('admin.put_back') }}</Button>
+          <Button :if="!listing.merged && listing.type !== 'home_kitchen'" variant="secondary" :disabled="working()" @click="editListing(listing)">{{ t('listing_editor.edit') }}</Button>
+          <Button :if="listing.mergeEligible" variant="secondary" :disabled="working()" @click="openMerge(listing)">{{ t('listing_merge.open') }}</Button>
+          <Button :if="listing.hidden && !listing.merged" variant="secondary" @click="ask('restore', listing)">{{ t('admin.put_back') }}</Button>
           <Button :if="!listing.hidden && !listing.isPartner" variant="secondary" @click="ask('hide', listing)">{{ t('admin.take_down') }}</Button>
         </div>
       </div>
@@ -474,6 +476,55 @@ defineClientPayload({ operationLabels })
   </Modal>
 
   <Modal
+    :isOpen="Boolean(mergingListing())"
+    title="{{ t('listing_merge.open') }}"
+    description="{{ t('listing_merge.description') }}"
+    :closable="!working()"
+    size="lg"
+    @close="mergingListing.set(null)"
+  >
+    <div class="space-y-4">
+      <div :if="mergePreview()" class="grid gap-3 sm:grid-cols-2">
+        <div class="p-3 border border-gray-200 rounded-lg dark:border-gray-700">
+          <p class="text-gray-600 text-sm dark:text-gray-400">{{ t('listing_merge.remove') }}</p>
+          <p class="mt-1 break-words font-medium text-gray-900 dark:text-white">{{ mergePreview()?.source.name }}</p>
+          <p class="break-words text-gray-600 text-sm dark:text-gray-400">{{ listingLocation(mergePreview()?.source) }}</p>
+          <p :if="mergePreview()?.source.source" class="mt-1 text-gray-600 text-xs dark:text-gray-400">{{ mergePreview()?.source.source }}</p>
+        </div>
+        <div :if="mergeTarget()" class="p-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 rounded-lg dark:border-gray-700">
+          <p class="text-gray-600 text-sm dark:text-gray-400">{{ t('listing_merge.keep') }}</p>
+          <p class="mt-1 break-words font-medium text-gray-900 dark:text-white">{{ mergeTarget()?.name }}</p>
+          <p class="break-words text-gray-600 text-sm dark:text-gray-400">{{ listingLocation(mergeTarget()) }}</p>
+          <p :if="mergeTarget()?.source" class="mt-1 text-gray-600 text-xs dark:text-gray-400">{{ mergeTarget()?.source }}</p>
+        </div>
+      </div>
+      <form :if="mergePreview()" @submit.prevent="searchMerge()" class="flex flex-wrap gap-2 items-end">
+        <label class="grid flex-1 gap-1 min-w-0 text-sm">
+          {{ t('listing_merge.find') }}
+          <input type="search" maxlength="100" :value="mergeQuery()" @input="mergeQuery.set($event.target.value)" :disabled="working()" required class="marketplace-field">
+        </label>
+        <Button type="submit" variant="secondary" :disabled="working()">{{ t('marketplace.search') }}</Button>
+      </form>
+      <p :if="working()" role="status" class="text-gray-600 text-sm dark:text-gray-400">{{ t('common.loading') }}</p>
+      <p :if="!working() && mergeSearched() && !mergePreview()?.candidates.length && !mutationError()" role="status" class="text-gray-600 text-sm dark:text-gray-400">{{ t('listing_merge.no_results') }}</p>
+      <ul :if="!working() && mergePreview()?.candidates.length" aria-label="{{ t('listing_merge.results') }}" class="overflow-y-auto max-h-52 border border-gray-200 divide-gray-200 divide-y rounded-lg dark:border-gray-700 dark:divide-gray-700">
+        <li :for="candidate in mergePreview()?.candidates">
+          <button type="button" :aria-pressed="mergeTarget()?.slug === candidate.slug ? 'true' : 'false'" @click="mergeTarget.set(candidate)" class="block px-3 py-2.5 w-full font-medium text-gray-900 text-left text-sm dark:text-white aria-pressed:bg-gray-100 hover:bg-gray-50 dark:aria-pressed:bg-gray-800 dark:hover:bg-gray-800 focus-visible:outline-2 -outline-offset-2">
+            <span class="block break-words">{{ candidate.name }}</span>
+            <span class="block break-words font-normal text-gray-600 dark:text-gray-400">{{ listingLocation(candidate) }}</span>
+            <span :if="candidate.source" class="block font-normal text-gray-600 text-xs dark:text-gray-400">{{ candidate.source }}</span>
+          </button>
+        </li>
+      </ul>
+      <p :if="mutationError()" role="alert" class="text-red-700 text-sm dark:text-red-300">{{ mutationError() }}</p>
+      <div class="flex flex-wrap gap-2 justify-end">
+        <Button type="button" variant="secondary" :disabled="working()" @click="mergingListing.set(null)">{{ t('common.cancel') }}</Button>
+        <Button :if="mergeTarget()" type="button" variant="danger" :loading="working()" @click="confirmMerge()">{{ t('listing_merge.confirm') }}</Button>
+      </div>
+    </div>
+  </Modal>
+
+  <Modal
     :isOpen="Boolean(releasing())"
     title="{{ t('marketplace.release_assignment') }}"
     description="{{ t('marketplace.release_details') }}"
@@ -556,6 +607,11 @@ const search = state('')
 const task = state(null)
 const editingListing = state(null)
 const listingDraft = state(null)
+const mergingListing = state(null)
+const mergePreview = state(null)
+const mergeTarget = state(null)
+const mergeQuery = state('')
+const mergeSearched = state(false)
 const releasing = state(null)
 const releaseReason = state('')
 const working = state(false)
@@ -701,6 +757,61 @@ async function saveListing() {
   const draft = listingDraft()
   if (draft)
     await postChange({ path: listingPath(draft), body: { revision: draft.revision, details: draft.details } }, () => editingListing.set(null))
+}
+
+function mergePath() {
+  return `/api/admin/listings/${encodeURIComponent(mergingListing()?.slug ?? '')}/merge`
+}
+
+function listingLocation(listing) {
+  return [listing?.address, [listing?.postalCode, listing?.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+}
+
+async function openMerge(listing) {
+  if (working())
+    return
+
+  mergingListing.set(listing)
+  mergePreview.set(null)
+  mergeQuery.set('')
+  mergeSearched.set(false)
+  await loadMergePreview('')
+}
+
+async function searchMerge() {
+  const query = mergeQuery().trim()
+  if (!working() && query)
+    await loadMergePreview(query)
+}
+
+async function loadMergePreview(query) {
+  working.set(true)
+  mutationError.set('')
+  mergeTarget.set(null)
+  mergeSearched.set(Boolean(query))
+  try {
+    const { data } = await dashboardApi(mergePath() + '?q=' + encodeURIComponent(query))
+    mergePreview.set(data)
+  }
+  catch (error) {
+    mergePreview.set(null)
+    mutationError.set(error instanceof DashboardApiError ? error.message : labels.failed)
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function confirmMerge() {
+  const source = mergePreview()?.source
+  const target = mergeTarget()
+  if (!source || !target)
+    return
+
+  await postChange({
+    path: mergePath(),
+    body: { targetSlug: target.slug, sourceRevision: source.revision, targetRevision: target.revision },
+  }, () => mergingListing.set(null))
 }
 
 function ask(action, item) {

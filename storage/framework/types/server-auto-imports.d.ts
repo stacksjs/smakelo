@@ -81,6 +81,7 @@ declare global {
   const DineTabShare: typeof import('../../../app/Models/DineTabShare')['default']
   const Favorite: typeof import('../../../app/Models/Favorite')['default']
   const LedgerEntry: typeof import('../../../app/Models/LedgerEntry')['default']
+  const ListingMerge: typeof import('../../../app/Models/ListingMerge')['default']
   const Market: typeof import('../../../app/Models/Market')['default']
   const Modifier: typeof import('../../../app/Models/Modifier')['default']
   const ModifierGroup: typeof import('../../../app/Models/ModifierGroup')['default']

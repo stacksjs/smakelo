@@ -1157,6 +1157,15 @@ declare module '@stacksjs/database' {
       team_member_id: number
       user_id: number
     }
+    listing_merges: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      source_business_id: number
+      target_business_id: number
+      user_id: number
+    }
     logs: {
       // columns
       id: number

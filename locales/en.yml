@@ -649,6 +649,23 @@ listing_editor:
   missing: "This listing is unavailable for editing."
   conflict: "Someone changed these details. Close and reopen the editor to load the current listing."
 
+listing_merge:
+  open: "Merge duplicate"
+  description: "Choose which listing to keep public. Saved places, photos, and reviews will move to it, and links to the duplicate will lead there."
+  remove: "Remove from search"
+  keep: "Keep public"
+  find: "Find the listing to keep"
+  results: "Matching listings"
+  no_results: "No eligible listings in this market match your search."
+  confirm: "Confirm merge"
+  merged: "Merged"
+  archived: "This listing has been merged and cannot be restored."
+  invalid: "Choose a different listing to keep."
+  missing: "One of the listings is no longer available."
+  ineligible: "Both listings must be public, unclaimed directory listings without commerce records in the same market."
+  conflict: "One of the listings changed. Reopen the merge to review the current details."
+  claim: "Resolve the open claim before merging these listings."
+
 marketplace:
   payment_check_pending: "Checking card payment."
   payment_check_review: "Payment needs review."

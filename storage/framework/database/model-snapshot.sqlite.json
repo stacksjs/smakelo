@@ -19067,10 +19067,88 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "listing_merges",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "source_business_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "businesses",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "target_business_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "businesses",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "user_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "users",
+              "column": "id",
+              "onDelete": "set null"
+            }
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "listing_merges_source_business_unique",
+            "columns": [
+              "source_business_id"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "0306b1594a2ff72b1c2dbaf2c5e62de43c47ea8c3584c7a54e62218d4fcff568",
+  "hash": "1817b8e5af3035a28b703677d581eedc1374b2afcdb01037daec633691d07df5",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T09:16:11.160Z"
+  "updatedAt": "2026-11-29T10:51:47.418Z"
 }

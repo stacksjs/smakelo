@@ -2,6 +2,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { response, route } from '@stacksjs/router'
 import { toSvg } from 'ts-qr-codes'
 import { businessBySlug, searchBusinesses } from '../app/Actions/Business/search'
+import { mergedListingSlug } from '../app/Actions/Business/listing-redirect'
 import { menuFor } from '../app/Actions/Order/menu'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder } from '../app/Actions/Order/api'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
@@ -25,6 +26,7 @@ import { accountState } from '../app/Actions/Account/session'
 import { linkVisitorToUser } from '../app/Actions/Visitor/identity'
 import { courierCoverage, setCourierMarket } from '../app/Actions/Admin/courier-coverage'
 import { listingDetails, listings, saveListingDetails, setHidden } from '../app/Actions/Admin/curation'
+import { mergeCandidates, mergeListing } from '../app/Actions/Admin/listing-merge'
 import type { Viewer } from '../app/Actions/Account/access'
 import { can, canActOnBusiness, canReadStatement, courierFor, viewerFor } from '../app/Actions/Account/access'
 import { DEMO_PASSWORD, demoAccounts, meState } from '../app/Actions/Account/surfaces'
@@ -82,8 +84,17 @@ route.get('/businesses/{slug}', async (request: any) => {
   const slug = String(request?.getParam?.('slug') ?? request?.params?.slug ?? '')
   const found = await businessBySlug(slug)
 
-  if (!found)
+  if (!found) {
+    const destination = await mergedListingSlug(slug)
+    if (destination) {
+      const url = new URL(request.url)
+      return new Response(null, {
+        status: 308,
+        headers: { Location: `/api/businesses/${encodeURIComponent(destination)}${url.search}`, 'Cache-Control': 'no-store' },
+      })
+    }
     return response.json({ message: `No business with slug "${slug}".` }, 404)
+  }
 
   return response.json({ data: found })
 })
@@ -1191,6 +1202,32 @@ route.post('/admin/listings/{slug}/details', async (request) => {
   const result = await saveListingDetails(String(request.getParam('slug') ?? ''), body?.revision, body?.details)
   if ('reason' in result)
     return response.json({ message: t(`listing_editor.${result.reason}`) }, result.reason === 'missing' ? 404 : result.reason === 'conflict' ? 409 : 422)
+  return response.json(result)
+})
+
+route.get('/admin/listings/{slug}/merge', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'listings.curate'))
+    return refuse(viewer)
+
+  const result = await mergeCandidates(String(request.getParam('slug') ?? ''), String(request.query?.q ?? ''))
+  if ('reason' in result)
+    return response.json({ message: t(`listing_merge.${result.reason}`) }, result.reason === 'missing' ? 404 : 422)
+  return Response.json(result, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/admin/listings/{slug}/merge', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!viewer || !can(viewer, 'listings.curate'))
+    return refuse(viewer)
+
+  const body = await request.all()
+  const targetSlug = typeof body?.targetSlug === 'string' && body.targetSlug.length <= 180 ? body.targetSlug : ''
+  const result = await mergeListing(String(request.getParam('slug') ?? ''), targetSlug, body?.sourceRevision, body?.targetRevision, viewer.id)
+  if ('reason' in result && result.reason) {
+    const status = result.reason === 'missing' ? 404 : ['conflict', 'claim'].includes(result.reason) ? 409 : 422
+    return response.json({ message: t(`listing_merge.${result.reason}`) }, status)
+  }
   return response.json(result)
 })
 

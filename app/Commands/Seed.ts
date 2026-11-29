@@ -118,6 +118,7 @@ async function clearDemoRows(): Promise<void> {
     'review_photos',
     'review_votes',
     'claims',
+    'listing_merges',
     'favorites',
     'delivery_assignment_releases',
     'delivery_offers',

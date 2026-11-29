@@ -648,6 +648,23 @@ listing_editor:
   missing: "Dieser Eintrag kann nicht bearbeitet werden."
   conflict: "Diese Angaben wurden geändert. Schließe die Bearbeitung und öffne sie erneut, um den aktuellen Eintrag zu laden."
 
+listing_merge:
+  open: "Doppelten Eintrag zusammenführen"
+  description: "Wähle, welcher Eintrag öffentlich bleibt. Gespeicherte Orte, Fotos und Bewertungen werden dorthin übertragen. Alte Links führen zum verbleibenden Eintrag."
+  remove: "Aus der Suche entfernen"
+  keep: "Öffentlich behalten"
+  find: "Verbleibenden Eintrag suchen"
+  results: "Passende Einträge"
+  no_results: "In diesem Markt wurde kein passender Eintrag gefunden."
+  confirm: "Zusammenführung bestätigen"
+  merged: "Zusammengeführt"
+  archived: "Dieser Eintrag wurde zusammengeführt und kann nicht wiederhergestellt werden."
+  invalid: "Wähle einen anderen Eintrag, der öffentlich bleiben soll."
+  missing: "Einer der Einträge ist nicht mehr verfügbar."
+  ineligible: "Beide Einträge müssen öffentlich und unbeansprucht sein, im selben Markt liegen und dürfen keine Verkaufsdaten enthalten."
+  conflict: "Ein Eintrag wurde geändert. Öffne die Zusammenführung erneut, um die aktuellen Angaben zu prüfen."
+  claim: "Bearbeite die offene Inhaberanfrage, bevor du die Einträge zusammenführst."
+
 marketplace:
   payment_check_pending: "Kartenzahlung wird geprüft."
   payment_check_review: "Zahlung muss geprüft werden."

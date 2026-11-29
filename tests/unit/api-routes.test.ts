@@ -1397,6 +1397,99 @@ describe('what a signed-in stranger still may not do', () => {
     assertDatabaseHas('claims', { id: reject.body.data.claimId, status: 'rejected' })
   })
 
+  test('an operator can merge duplicates while preserving buyer content, attribution and old URLs', async () => {
+    const { marketId } = seedShop()
+    const [differentMarket] = database.seed('markets', [factory.market({ slug: 'elsewhere' })])
+    const [source, target, last] = database.seed('businesses', [
+      factory.business({ slug: 'duplicate', name: 'Garden Cafe', address: '42 Meadow Lane', market_id: marketId, source: 'osm', source_id: 'node/123' }),
+      factory.business({ slug: 'canonical', name: 'Garden Café', address: '42 Meadow Lane', market_id: marketId }),
+      factory.business({ slug: 'canonical-later', name: 'Garden Café Annex', market_id: marketId }),
+      factory.business({ slug: 'distant', name: 'Garden Cafe', market_id: differentMarket }),
+    ])
+    const [buyer] = database.seed('customers', [{ name: 'Diner', email: 'fan@example.invalid', avatar: '' }])
+    const [favorite, existingFavorite] = database.seed('favorites', [
+      { business_id: source, customer_id: buyer, note: 'Lunch' },
+      { business_id: target, customer_id: buyer, note: 'Dinner' },
+    ])
+    const [photo] = database.seed('business_photos', [{ business_id: source, url: '/garden.webp', credit: 'Garden Photo' }])
+    const [review, unpublished] = database.seed('business_reviews', [
+      { business_id: source, customer_id: buyer, rating: 5, body: 'Lovely lunch', helpful_count: 2 },
+      { business_id: source, rating: 1, body: 'Moderated review', is_published: 0 },
+      { business_id: target, rating: 3, body: 'Good dinner' },
+    ])
+    const path = '/admin/listings/duplicate/merge'
+    const admin = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+
+    expect((await get(path)).status).toBe(401)
+    expect((await get(path, merchant)).status).toBe(403)
+    expect((await post(path, {}, merchant)).status).toBe(403)
+    const preview = (await get(path + '?q=meadow', admin)).body.data
+    expect(preview.source).toMatchObject({ name: 'Garden Cafe', address: '42 Meadow Lane', source: 'osm' })
+    expect(preview.candidates.map((entry: { slug: string }) => entry.slug)).toEqual(['canonical'])
+    expect((await get(path + '?q=garden', admin)).body.data.candidates.map((entry: { slug: string }) => entry.slug))
+      .toEqual(['canonical', 'canonical-later'])
+
+    const choice = { targetSlug: 'canonical', sourceRevision: preview.source.revision, targetRevision: preview.candidates[0].revision }
+    expect((await post(path, { ...choice, sourceRevision: 'old' }, admin)).status).toBe(409)
+    const claim = await post('/businesses/duplicate/claim', { name: 'A Claimant', email: 'claimant@example.invalid' })
+    expect(claim.status).toBe(200)
+    expect((await post(path, choice, admin)).status).toBe(409)
+    assertDatabaseCount('listing_merges', 0)
+    expect((await post(`/claims/${claim.body.data.claimId}/rejected`, {}, admin)).status).toBe(200)
+    expect(await post(path, choice, admin)).toMatchObject({ status: 200, body: { data: { targetSlug: 'canonical' } } })
+    expect((await post(path, choice, admin)).status).toBe(200)
+    assertDatabaseCount('listing_merges', 1)
+    assertDatabaseHas('listing_merges', { source_business_id: source, target_business_id: target })
+    assertDatabaseHas('businesses', { id: source, source: 'osm', source_id: 'node/123' })
+    assertDatabaseHas('businesses', { id: target, rating_average: 4, rating_count: 2 })
+    assertDatabaseHas('favorites', { id: favorite, business_id: target, note: 'Lunch' })
+    assertDatabaseHas('favorites', { id: existingFavorite, business_id: target, note: 'Dinner' })
+    assertDatabaseHas('business_photos', { id: photo, business_id: target, credit: 'Garden Photo' })
+    assertDatabaseHas('business_reviews', { id: review, business_id: target, helpful_count: 2 })
+    assertDatabaseHas('business_reviews', { id: unpublished, business_id: target, is_published: 0 })
+    expect((await get('/businesses?q=Garden')).body.data.map((entry: { slug: string }) => entry.slug)).not.toContain('duplicate')
+    expect((await get('/admin/listings?q=duplicate', admin)).body.data).toMatchObject([{ slug: 'duplicate', merged: true, hidden: true, mergeEligible: false }])
+    expect((await post('/admin/listings/duplicate/restore', {}, admin)).status).toBe(422)
+    expect((await get('/admin/listings/duplicate/details', admin)).status).toBe(404)
+    expect((await post('/businesses/duplicate/claim', { name: 'Another Claimant', email: 'another@example.invalid' })).status).toBe(422)
+
+    async function expectRedirect(destination: string) {
+      const reply = await route.handleRequest(new Request('http://localhost/businesses/duplicate?source=shared'))
+      expect(reply?.status).toBe(308)
+      expect(reply?.headers.get('location')).toBe(`/api/businesses/${destination}?source=shared`)
+    }
+    await expectRedirect('canonical')
+
+    const nextPath = '/admin/listings/canonical/merge'
+    const next = (await get(nextPath + '?q=annex', admin)).body.data
+    expect((await post(nextPath, {
+      targetSlug: 'canonical-later',
+      sourceRevision: next.source.revision,
+      targetRevision: next.candidates[0].revision,
+    }, admin)).status).toBe(200)
+    assertDatabaseHas('listing_merges', { source_business_id: target, target_business_id: last })
+    assertDatabaseHas('business_reviews', { id: review, business_id: last })
+    await expectRedirect('canonical-later')
+    expect((await post('/admin/listings/canonical-later/hide', {}, admin)).status).toBe(200)
+    expect((await get('/businesses/duplicate')).status).toBe(404)
+  })
+
+  test('a listing with a menu cannot be merged even if its partner flag was cleared', async () => {
+    const { marketId, businessId } = seedShop({ is_partner: 0 })
+    database.seed('products', [factory.product({ name: 'Lunch', business_id: businessId })])
+    database.seed('businesses', [factory.business({ slug: 'other-listing', name: 'Other Listing', market_id: marketId })])
+    const headers = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+    const path = '/admin/listings/a-shop/merge'
+    const { source, candidates } = (await get(path + '?q=other', headers)).body.data
+    expect((await post(path, {
+      targetSlug: candidates[0].slug,
+      sourceRevision: source.revision,
+      targetRevision: candidates[0].revision,
+    }, headers)).status).toBe(422)
+    assertDatabaseCount('listing_merges', 0)
+  })
+
   test('buyer history includes signed-in and linked guest orders across devices', async () => {
     const { productId } = shopWithADish()
     const order = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }

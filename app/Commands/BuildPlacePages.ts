@@ -78,6 +78,8 @@ import { currentLocale, t } from '../../../app/Actions/Locale/translate'
 import { placeViewModel } from '../../../app/Actions/Business/place-view'
 import { businessBySlug } from '../../../app/Actions/Business/search'
 
+definePageMeta({ middleware: ['listing-redirect'] })
+
 const vm = placeViewModel(await businessBySlug('${slug}'), currentLocale())
 
 /*

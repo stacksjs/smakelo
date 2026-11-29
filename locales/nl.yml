@@ -648,6 +648,23 @@ listing_editor:
   missing: "Deze vermelding kan niet worden bewerkt."
   conflict: "Iemand heeft deze gegevens gewijzigd. Sluit het venster en open het opnieuw om de huidige vermelding te laden."
 
+listing_merge:
+  open: "Dubbele vermelding samenvoegen"
+  description: "Kies welke vermelding openbaar blijft. Opgeslagen locaties, foto’s en recensies worden overgezet. Oude links verwijzen naar de vermelding die je behoudt."
+  remove: "Uit zoekresultaten verwijderen"
+  keep: "Openbaar houden"
+  find: "Zoek de vermelding die je wilt behouden"
+  results: "Overeenkomende vermeldingen"
+  no_results: "Er zijn geen geschikte vermeldingen in deze markt gevonden."
+  confirm: "Samenvoegen bevestigen"
+  merged: "Samengevoegd"
+  archived: "Deze vermelding is samengevoegd en kan niet worden hersteld."
+  invalid: "Kies een andere vermelding om te behouden."
+  missing: "Een van de vermeldingen is niet meer beschikbaar."
+  ineligible: "Beide vermeldingen moeten openbaar en niet geclaimd zijn, in dezelfde markt liggen en geen verkoopgegevens bevatten."
+  conflict: "Een vermelding is gewijzigd. Open het samenvoegvenster opnieuw om de actuele gegevens te bekijken."
+  claim: "Handel de openstaande claim af voordat je deze vermeldingen samenvoegt."
+
 marketplace:
   payment_check_pending: "Kaartbetaling wordt gecontroleerd."
   payment_check_review: "Betaling moet worden gecontroleerd."
