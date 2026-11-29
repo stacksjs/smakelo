@@ -2298,17 +2298,14 @@ describe('the open endpoints stay open', () => {
     expect(body.data.stats.distribution.length).toBe(5)
   })
 
-  test('the demo accounts hand out their own password, on purpose', async () => {
-    // Worth being explicit about, because it looks like a leak and is not:
-    // every account behind this endpoint is invented, they exist so a visitor
-    // can sign in and look around, and they all share one documented password.
-    // The test is here so that changing what this returns is a decision rather
-    // than an accident.
-    const { status, body } = await get('/demo-accounts')
+  test('no public route hands out the seeded accounts', async () => {
+    // The sign-in page used to list every seeded account beside their shared
+    // password, served from here. That is a development convenience, and it
+    // now lives in the debug bar, which production never loads. This keeps the
+    // public API from growing the endpoint back.
+    const { status } = await get('/demo-accounts')
 
-    expect(status).toBe(200)
-    expect(body.data.password).toBe('tipami-demo')
-    expect(Array.isArray(body.data.accounts)).toBe(true)
+    expect(status).toBe(404)
   })
 })
 

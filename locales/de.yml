@@ -64,7 +64,7 @@ business:
 
 home:
   title: "Ich kenne da ein Lokal."
-  lede: "Entdecke Restaurants, Cafés und Bäckereien in deiner Nähe. Teile deinen Fund oder probiere eine Demo-Bestellung aus."
+  lede: "Entdecke Restaurants, Cafés und Bäckereien in deiner Nähe. Teile deinen Fund oder bestelle zur Abholung, Lieferung oder an den Tisch."
   stat_listed: Orte gelistet
   stat_open: gerade geöffnet
   stat_orders: nehmen Bestellungen
@@ -73,7 +73,7 @@ home:
   open_lead: Jetzt
   open_rest: geöffnet
   see_all: "Alle {count} ansehen"
-  orders_heading: "Eine Testbestellung ausprobieren"
+  orders_heading: "Heute bestellen"
   browse_everything: Alles durchsehen
   farms_lead: Direkt
   farms_rest: vom Hof
@@ -86,7 +86,7 @@ home:
   how_share_title: "Teile deinen Fund"
   how_share_body: "Kopiere den Link in den Gruppenchat oder merke dir den Ort für deinen nächsten Besuch."
   how_order_title: "Probiere die Speisekarte aus"
-  how_order_body: "Teste Abholung, Lieferung oder Tischbestellung bei {count} Demo-Küchen in dieser Region."
+  how_order_body: "Bestelle zur Abholung, Lieferung oder an den Tisch bei {count} Küchen in dieser Region."
   subscribe_title: Erfahre, wenn ein Ort in deiner Nähe zu liefern anfängt.
   subscribe_body: "{count} dieser Orte nehmen heute Bestellungen an. Wenn einer der anderen dazukommt, erfährst du es so."
   subscribe_label: E-Mail-Adresse
@@ -98,7 +98,7 @@ home:
   subscribe_failed: Das ging nicht raus. Versuch es gleich noch einmal.
   search_hint: "Pizza oder Kaffee"
   hero_alt: "Tacos mit frischem Belag und Limette"
-  demo_kitchens: "Demo-Lokale"
+  demo_kitchens: "Online bestellen"
   see_open: "Alle {count} geöffneten Orte"
 
 discover:
@@ -211,7 +211,7 @@ meta:
   claims_title: Ansprüche - Tipami
   claims_description: Menschen, die nach ihrem eigenen Eintrag fragen.
   partner_title: Für Betriebe - Tipami
-  partner_description: "Entdecke Speisekarten, Tischbestellungen und die Küchenansicht in der Tipami-Demo für Betriebe."
+  partner_description: "Speisekarten, Tischbestellungen und die Küchenansicht für Betriebe bei Tipami."
   kitchen_title: Bestellungen - Tipami
   kitchen_description: Das Küchenboard.
   manage_title: Verwalten - Tipami
@@ -464,7 +464,7 @@ dine_refunds:
 partner:
   payouts: Auszahlungen
   staff_access: "Zugang für Mitarbeitende"
-  try_order: "Testbestellung ausprobieren"
+  try_order: "Bestellung aufgeben"
   see_it: "Vorschau"
   menu_title: Speisekarte
   menu_body: "Sieh, wie Gäste Gerichte finden, Optionen wählen und Extras hinzufügen."
@@ -475,14 +475,14 @@ partner:
   tables_title: "QR-Codes für Tische"
   tables_body: "Drucke für jeden Tisch einen QR-Code. Gäste können die Karte öffnen und weitere Runden auf ihre Rechnung setzen."
   couriers_title: "Bestellung verfolgen"
-  couriers_body: "Gib eine Testbestellung zur Lieferung auf und verfolge sie von der Abholung bis zur Übergabe."
+  couriers_body: "Gib eine Bestellung zur Lieferung auf und verfolge sie von der Abholung bis zur Übergabe."
   reviews_title: Bewertungen
-  reviews_body: "Sieh, wie Bewertungen und Antworten in einem Demo-Eintrag angezeigt werden."
+  reviews_body: "Sieh, wie Bewertungen und Antworten in einem Eintrag angezeigt werden."
   ops_title: Betrieb
-  ops_body: "Prüfe die Schutzmaßnahmen der Demo und verwalte, welche Einträge sichtbar sind."
+  ops_body: "Prüfe die Schutzmaßnahmen und verwalte, welche Einträge sichtbar sind."
   claims_title: "Anfragen zu Einträgen"
   claims_body: "Prüfe Anfragen von Betrieben, die ihren Eintrag korrigieren oder entfernen lassen möchten."
-  payouts_body: "Sieh, wie die Beträge einer Testbestellung auf Betrieb, Kurier und Plattform verteilt werden."
+  payouts_body: "Sieh, wie die Beträge einer Bestellung auf Betrieb, Kurier und Plattform verteilt werden."
   headline: "Mach es Gästen leicht, dich zu finden."
   intro: "Sieh, wie Gäste deinen Betrieb sehen, und entdecke Werkzeuge für Speisekarten, Tischbestellungen, Abholung und Lieferung."
   claim_note: "Dein Betrieb steht auf Tipami? Öffne den Eintrag und wähle „Das ist mein Betrieb“, um eine Korrektur oder Entfernung anzufragen."
@@ -992,13 +992,6 @@ account:
   role_farmer: Hof
   role_courier: Kurier
   role_customer: Gast
-  demo_head: Konten zum Ausprobieren
-  demo_body: "Das hier ist eine Demo, also steht die Haustür offen. Jedes Konto unten ist erfunden, auf einer Domain, die keine Post empfangen kann, und alle teilen sich ein Passwort."
-  demo_password: "Passwort für alle: {password}"
-  demo_use: Eintragen
-  demo_nothing_run: Bestellen, Orte merken, Bewertungen schreiben.
-  demo_runs_operations: Prüfungen, Einträge, Ansprüche, alle Abrechnungen.
-  demo_runs_courier: Bestellungen ausfahren.
 
 cart:
   your_order: Deine Bestellung

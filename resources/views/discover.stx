@@ -184,7 +184,7 @@ const searchRemotely = everything.length >= listingLimit
         <div class="discover-toolbar">
           <div class="discover-categories" role="group" aria-label="{{ t('discover.category') }}">
             <button
-              :for="entry in typeFilters()"
+              :for="entry in typeFilters()" x-cloak
               type="button"
               class="pill"
               :aria-pressed="type() === entry.type ? 'true' : 'false'"
@@ -213,7 +213,7 @@ const searchRemotely = everything.length >= listingLimit
         </div>
 
         <div class="discover" :data-map="mapView() ? 'on' : 'off'">
-          <aside id="discover-filters" class="discover-rail" :hidden="!moreFilters()">
+          <aside id="discover-filters" class="discover-rail" hidden :hidden="!moreFilters()">
             <div class="filter-panel">
               <div class="flex justify-between gap-2 items-center">
                 <h2 class="font-semibold">{{ t('discover.filters') }}</h2>
@@ -226,7 +226,7 @@ const searchRemotely = everything.length >= listingLimit
                   <div class="fade-list mt-3 max-h-[188px]">
                     <div class="flex flex-col gap-1 pr-1">
                       <button
-                        :for="entry in cuisineFilters()"
+                        :for="entry in cuisineFilters()" x-cloak
                         type="button"
                         class="flex gap-3 justify-between items-center py-2 text-left"
                         :aria-pressed="cuisines().includes(entry.value) ? 'true' : 'false'"
@@ -249,7 +249,7 @@ const searchRemotely = everything.length >= listingLimit
                     you would widen the range again. --}}
                   <div class="flex gap-1.5 items-end mt-4 h-12">
                     <span
-                      :for="bar in priceHistogram()"
+                      :for="bar in priceHistogram()" x-cloak
                       class="flex-1 rounded-t-[4px] transition-all duration-500"
                       :style="'height: ' + Math.max(6, bar.share * 100) + '%; background: ' + (bar.tier <= maxPrice() ? 'var(--accent)' : 'var(--line)') + '; opacity: ' + (bar.tier <= maxPrice() ? 1 : 0.9)"
                     ></span>
@@ -277,7 +277,7 @@ const searchRemotely = everything.length >= listingLimit
                 <h2 class="rail-head"><i class="i-hugeicons-star"></i>{{ t('discover.rating_lead') }} <span>{{ t('discover.rating_rest') }}</span></h2>
                 <div class="seg mt-3">
                   <button
-                    :for="entry in ratingFilters"
+                    :for="entry in ratingFilters" x-cloak
                     type="button"
                     :aria-pressed="minRating() === entry.value ? 'true' : 'false'"
                     @click="minRating.set(minRating() === entry.value ? 0 : entry.value)"
@@ -289,7 +289,7 @@ const searchRemotely = everything.length >= listingLimit
           </aside>
 
           {{-- A pin per result, and a popup that links through. --}}
-          <div id="discover-map-panel" class="discover-map" :hidden="!mapView()">
+          <div id="discover-map-panel" class="discover-map" hidden :hidden="!mapView()">
             <div id="discover-map-shell" class="relative p-2 h-full rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -24px rgba(20,17,15,0.14)">
               <div id="discover-map" ref="discoveryMap" class="w-full h-full rounded-[calc(1.5rem-0.5rem)] overflow-hidden" style="background: var(--paper)"></div>
 
@@ -366,7 +366,17 @@ const searchRemotely = everything.length >= listingLimit
 
             <p :if="saveFailed()" class="storefront-message mb-4" role="alert">{{ t('discover.save_failed') }}</p>
             <div class="discover-results">
-              <article :for="card in visibleCards()" class="storefront-listing discover-card">
+              {{-- What stands in the grid until the script has drawn it. The
+                cards are rendered in the browser, so without these the first
+                paint is a heading over an empty page. `:if="false"` is the
+                whole mechanism: present in the markup, gone once bound. --}}
+              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
+              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
+              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
+              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
+              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
+              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
+              <article :for="card in visibleCards()" x-cloak class="storefront-listing discover-card">
                 <a :href="placeBase + card.slug" class="listing-link">
                   <div class="cover flex justify-center items-center aspect-[16/10]" :data-blur="card.photoBlur" :style="'--h: ' + card.hue + '; --h2: ' + card.hueEnd">
                     <i class="cover-mark w-9 h-9" :class="'i-hugeicons-' + card.icon" aria-hidden="true"></i>

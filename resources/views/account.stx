@@ -70,10 +70,6 @@ const clientStrings = JSON.stringify({
   'account.role_farmer': t('account.role_farmer'),
   'account.role_courier': t('account.role_courier'),
   'account.role_customer': t('account.role_customer'),
-  'account.demo_password': t('account.demo_password', { password: '{password}' }),
-  'account.demo_nothing_run': t('account.demo_nothing_run'),
-  'account.demo_runs_operations': t('account.demo_runs_operations'),
-  'account.demo_runs_courier': t('account.demo_runs_courier'),
 })
 
 const pageTitle = t('meta.account_title')
@@ -129,7 +125,7 @@ const canonicalPath = '/account'
           </section>
 
           <div class="grid grid-cols-2 gap-3 mt-8 sm:grid-cols-4">
-            <a :for="tile in tiles()" :href="tile.href" class="p-5 rounded-[1.25rem] transition-transform duration-500 hover:-translate-y-0.5" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+            <a :for="tile in tiles()" x-cloak :href="tile.href" class="p-5 rounded-[1.25rem] transition-transform duration-500 hover:-translate-y-0.5" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
               <i class="w-5 h-5" :class="tile.icon"></i>
               <p class="mt-3 text-[20px] font-semibold tabular-nums">{{ tile.count }}</p>
               <p class="text-[12px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
@@ -147,7 +143,7 @@ const canonicalPath = '/account'
             <p :if="!addressesLoading() && !addressesFailed() && addresses().length === 0" class="mt-3 text-[14px]" style="color: var(--ink-soft)">{{ t('account.no_addresses') }}</p>
 
             <div class="mt-4 space-y-2">
-              <div :for="address in addresses()" class="flex gap-3 items-start justify-between p-4 rounded-[1.25rem]" style="background: var(--paper-raised)">
+              <div :for="address in addresses()" x-cloak class="flex gap-3 items-start justify-between p-4 rounded-[1.25rem]" style="background: var(--paper-raised)">
                 <div class="min-w-0">
                   <p class="font-medium text-[14px]">{{ address.label }}<span :if="address.isDefault" class="ml-2 font-normal text-[12px]" style="color: var(--ink-soft)">{{ t('account.default_address') }}</span></p>
                   <p class="mt-1 break-words text-[14px]" style="color: var(--ink-soft)">{{ address.line }}</p>
@@ -182,7 +178,7 @@ const canonicalPath = '/account'
 
             <div class="grid grid-cols-1 gap-2 mt-5 sm:grid-cols-2">
               <a
-                :for="surface in surfaces()"
+                :for="surface in surfaces()" x-cloak
                 :href="surface.href"
                 class="flex gap-3 items-center p-4 rounded-[1.25rem] transition-transform duration-500 hover:-translate-y-0.5"
                 style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)"
@@ -217,7 +213,7 @@ const canonicalPath = '/account'
 
           <div :if="providers().length" class="mt-8 space-y-2">
             <a
-              :for="provider in providers()"
+              :for="provider in providers()" x-cloak
               :href="socialSignInUrl(provider.name)"
               @click="rememberSocialInvitation(invitationChallenge)"
               class="storefront-secondary w-full"
@@ -294,35 +290,6 @@ const canonicalPath = '/account'
             {{ t('account.agree_prefix') }} <a href="/terms" class="underline underline-offset-4">{{ t('account.terms') }}</a>{{ t('account.agree_middle') }}
             <a href="/privacy" class="underline underline-offset-4">{{ t('account.privacy') }}</a>{{ t('account.agree_suffix') }}
           </p>
-
-          {{-- The front door, held open.
-
-            Every account below is invented and none of the addresses can
-            receive mail. They are published because the merchant, farm,
-            courier and operations screens are the substance of this thing and
-            a demonstration that hides its own credentials is only demonstrating
-            the parts nobody needed to sign in for. --}}
-          <section :if="!invitationChallenge && demo().length > 0" class="pt-8 mt-10" style="border-top: 1px solid var(--line)">
-            <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('account.demo_head') }}</h2>
-            <p class="mt-2 text-[14px] leading-relaxed" style="color: var(--ink-soft)">{{ t('account.demo_body') }}</p>
-            <p class="mt-1 text-[13px] tabular-nums" style="color: var(--ink-soft)">{{ passwordLine() }}</p>
-
-            <div class="mt-5 space-y-2">
-              <button
-                :for="account in demo()"
-                type="button"
-                @click="useDemo(account)"
-                class="flex gap-4 justify-between items-center p-4 w-full text-left rounded-[1.25rem] transition-transform duration-500 hover:-translate-y-0.5"
-                style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)"
-              >
-                <span class="min-w-0">
-                  <span class="block text-[14px] font-medium truncate">{{ account.name }}</span>
-                  <span class="block text-[12px] truncate" style="color: var(--ink-soft)">{{ account.runsLine }}</span>
-                </span>
-                <span class="px-3 py-1 text-[11px] rounded-full shrink-0" style="background: var(--accent-soft); color: var(--accent)">{{ account.roleLabel }}</span>
-              </button>
-            </div>
-          </section>
         </div>
       </div>
     </main>
@@ -365,8 +332,6 @@ const canonicalPath = '/account'
 
       /* What this account runs, and the accounts anybody may try. */
       const account = state(null)
-      const demo = state([])
-      const demoPassword = state('')
       const mode = state('login')
       const name = state('')
       const email = state('')
@@ -436,10 +401,6 @@ const canonicalPath = '/account'
         }))
       })
 
-      const passwordLine = derived(() =>
-        say('account.demo_password', 'Password for all of them: {password}').replace('{password}', demoPassword()),
-      )
-
       const tiles = derived(() => [
         { label: tileLabel('saved', carries().saved, 'saved place', 'saved places'), count: carries().saved, href: '/saved', icon: 'i-hugeicons-bookmark-02' },
         { label: tileLabel('orders', carries().orders, 'order', 'orders'), count: carries().orders, href: '/orders', icon: 'i-hugeicons-delivery-truck-01' },
@@ -489,57 +450,6 @@ const canonicalPath = '/account'
       function toggleMode() {
         mode.set(mode() === 'register' ? 'login' : 'register')
         error.set('')
-      }
-
-      /*
-       * Fill the form in rather than signing in outright.
-       *
-       * One tap short of being signed in as somebody else, on purpose: the
-       * password is on the screen above, and a button that logs you straight
-       * into an operations account teaches nothing about what actually
-       * happened.
-       */
-      function useDemo(entry) {
-        mode.set('login')
-        email.set(entry.email)
-        password.set(demoPassword())
-        error.set('')
-      }
-
-      /*
-       * What an account is for, in one line.
-       *
-       * A merchant and a farm are named by what they run. Operations and a
-       * courier are not: operations runs no business, and a courier's own name
-       * came back as the thing they run, so the row read "Rosa Delgado / Rosa
-       * Delgado".
-       */
-      function runsLine(entry) {
-        if (entry.isAdmin)
-          return say('account.demo_runs_operations', 'Guards, listings, claims, every ledger.')
-
-        if (entry.role === 'courier')
-          return say('account.demo_runs_courier', 'Carrying orders.')
-
-        return entry.runs.length > 0
-          ? entry.runs.join(', ')
-          : say('account.demo_nothing_run', 'Ordering, saving places, writing reviews.')
-      }
-
-      async function loadDemo() {
-        const response = await apiGet('/api/demo-accounts')
-
-        if (!response.ok)
-          return
-
-        const { data } = await response.json()
-
-        demoPassword.set(data.password)
-        demo.set(data.accounts.map(entry => ({
-          ...entry,
-          roleLabel: say(`account.role_${entry.role}`, entry.role),
-          runsLine: runsLine(entry),
-        })))
       }
 
       async function load() {
@@ -803,8 +713,6 @@ const canonicalPath = '/account'
       }
 
       initializeAccount()
-      if (!invitationChallenge)
-        loadDemo()
     </script>
     @include('footer')
   </body>

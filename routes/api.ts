@@ -33,7 +33,7 @@ import { listingDetails, listings, saveListingDetails, setHidden } from '../app/
 import { mergeCandidates, mergeListing } from '../app/Actions/Admin/listing-merge'
 import type { Viewer } from '../app/Actions/Account/access'
 import { can, canActOnBusiness, canReadStatement, courierFor, viewerFor } from '../app/Actions/Account/access'
-import { DEMO_PASSWORD, demoAccounts, meState } from '../app/Actions/Account/surfaces'
+import { meState } from '../app/Actions/Account/surfaces'
 import { currentLocale, t } from '../app/Actions/Locale/translate'
 import { runGuards } from '../app/Actions/Admin/guards'
 import { storefrontOrigin } from '../app/Actions/Request/context'
@@ -1777,18 +1777,6 @@ route.get('/me', async (request: any) => {
     return response.json({ message: 'Sign in first.' }, 401)
 
   return response.json({ data: state })
-})
-
-/**
- * `GET /api/demo-accounts` - the invented accounts this demo was seeded with.
- *
- * Public on purpose: every one is fictional, on a domain that cannot receive
- * mail, and they exist so the merchant, farm, courier and operations screens
- * can be opened by somebody who was not handed credentials. A site with real
- * customers would not serve this.
- */
-route.get('/demo-accounts', async () => {
-  return response.json({ data: { password: DEMO_PASSWORD, accounts: await demoAccounts() } })
 })
 
 /** `POST /api/account/link` - carry this browser's history onto an account. */

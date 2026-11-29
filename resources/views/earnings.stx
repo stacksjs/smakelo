@@ -89,7 +89,7 @@ const canonicalPath = '/earnings'
 
           <p :if="!balanceGroups().length && !error()" class="mt-8 text-[15px]">{{ t('earnings.nothing_yet') }}</p>
 
-          <section :for="group in balanceGroups()" :data-currency="group.currency" class="mt-10">
+          <section :for="group in balanceGroups()" x-cloak :data-currency="group.currency" class="mt-10">
             <h2 class="font-semibold text-[20px]">{{ group.currency.toUpperCase() }}</h2>
             <dl class="grid gap-3 grid-cols-1 sm:grid-cols-3 mt-4">
               <div class="p-5 rounded-[1.25rem]" style="background: var(--paper-raised)">
@@ -112,7 +112,7 @@ const canonicalPath = '/earnings'
 
             <div class="mt-4 space-y-2">
               <a
-                :for="row in group.rows"
+                :for="row in group.rows" x-cloak
                 :href="statementLink(row, row.currency)"
                 class="flex gap-4 items-center justify-between p-4 rounded-[1.25rem]"
                 style="background: var(--paper-raised)"
@@ -137,7 +137,7 @@ const canonicalPath = '/earnings'
 
           <nav :if="statement().currencies.length > 1" class="flex flex-wrap gap-2 mt-5" aria-label="{{ t('earnings.statement_currency') }}">
             <a
-              :for="currency in statement().currencies"
+              :for="currency in statement().currencies" x-cloak
               :href="statementLink(statement().party, currency)"
               :aria-current="currency === requestedCurrency() ? 'true' : undefined"
               class="px-4 py-2 font-medium text-[14px] rounded-full"
@@ -146,7 +146,7 @@ const canonicalPath = '/earnings'
           </nav>
 
           <div class="grid grid-cols-1 gap-3 mt-8 sm:grid-cols-3">
-            <div :for="tile in statementTiles()" class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
+            <div :for="tile in statementTiles()" x-cloak class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
               <p class="text-[26px] font-semibold tracking-[-0.02em] tabular-nums">{{ amount(tile.cents, statement().currency) }}</p>
               <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
             </div>
@@ -159,7 +159,7 @@ const canonicalPath = '/earnings'
           <section :if="earned().length > 0" class="mt-10">
             <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('earnings.where_from') }}</h2>
             <ul class="mt-4 space-y-2 text-[15px]">
-              <li :for="row in earned()" class="flex gap-4 justify-between">
+              <li :for="row in earned()" x-cloak class="flex gap-4 justify-between">
                 <span>{{ label(row.kind) }}</span>
                 <span class="tabular-nums">{{ amount(row.cents, statement().currency) }}</span>
               </li>
@@ -182,7 +182,7 @@ const canonicalPath = '/earnings'
             <p :if="statement().lines.length === 0" class="mt-4 text-[15px]" style="color: var(--ink-soft)">{{ t('earnings.nothing_yet') }}</p>
 
             <ul class="mt-4 space-y-2 text-[14px]">
-              <li :for="line in statement().lines" class="flex gap-4 justify-between py-2 border-b" style="border-color: var(--line)">
+              <li :for="line in statement().lines" x-cloak class="flex gap-4 justify-between py-2 border-b" style="border-color: var(--line)">
                 <span class="min-w-0">
                   <span class="block truncate">{{ line.description || label(line.kind) }}</span>
                   <span :if="line.orderId" class="block text-[12px]" style="color: var(--ink-soft)">{{ orderRef(line.orderId) }}</span>

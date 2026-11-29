@@ -13,7 +13,7 @@ import { t } from '../../app/Actions/Locale/translate'
   <p :if="!tabsLoading() && !tabsUnavailable() && !diningTabs().length" class="mt-4 text-[14px]" style="color: var(--ink-soft)">{{ t('merchant_tabs.empty') }}</p>
 
   <ul :if="!tabsLoading() && !tabsUnavailable() && diningTabs().length" class="mt-4 border-y" style="border-color: var(--line)">
-    <li :for="tab in diningTabs()" class="py-4 not-last:border-b" style="border-color: var(--line)">
+    <li :for="tab in diningTabs()" x-cloak class="py-4 not-last:border-b" style="border-color: var(--line)">
       <div class="flex flex-wrap gap-3 items-start justify-between">
         <div class="min-w-0">
           <h3 class="break-words font-medium text-[15px]">{{ t('kitchen.table') }} {{ tab.tableName }} · #{{ tab.id }}</h3>

@@ -64,7 +64,7 @@ business:
 
 home:
   title: "Ik weet wel een plek."
-  lede: "Ontdek restaurants, cafés en bakkers in de buurt. Deel een vondst of probeer een bestelling bij een demokeuken."
+  lede: "Ontdek restaurants, cafés en bakkers in de buurt. Deel een vondst of bestel om af te halen, te laten bezorgen of aan tafel."
   stat_listed: zaken vermeld
   stat_open: nu open
   stat_orders: nemen bestellingen
@@ -73,7 +73,7 @@ home:
   open_lead: Nu
   open_rest: open
   see_all: "Alle {count} bekijken"
-  orders_heading: "Probeer een demobestelling"
+  orders_heading: "Bestel vanavond"
   browse_everything: Alles bekijken
   farms_lead: Rechtstreeks
   farms_rest: van de boerderij
@@ -86,7 +86,7 @@ home:
   how_share_title: "Deel een goede vondst"
   how_share_body: "Kopieer de link naar de groepschat of bewaar de plek voor je volgende bezoek."
   how_order_title: "Probeer het menu"
-  how_order_body: "Probeer afhalen, bezorgen of bestellen aan tafel bij {count} demokeukens in deze streek."
+  how_order_body: "Bestel om af te halen, te laten bezorgen of aan tafel bij {count} keukens in deze streek."
   subscribe_title: Hoor het wanneer een zaak bij jou in de buurt gaat bezorgen.
   subscribe_body: "{count} van deze zaken nemen vandaag bestellingen aan. Gaat er nog een van start, dan hoor je het zo."
   subscribe_label: E-mailadres
@@ -98,7 +98,7 @@ home:
   subscribe_failed: Dat is niet verstuurd. Probeer het zo nog eens.
   search_hint: "Pizza of koffie"
   hero_alt: "Taco’s met verse toppings en limoen"
-  demo_kitchens: "Demokeukens"
+  demo_kitchens: "Online bestellen"
   see_open: "Bekijk alle {count} open plekken"
 
 discover:
@@ -211,7 +211,7 @@ meta:
   claims_title: Claims - Tipami
   claims_description: Mensen die naar hun eigen vermelding vragen.
   partner_title: Voor zaken - Tipami
-  partner_description: "Bekijk menu’s, tafelbestellingen en het keukenscherm in de Tipami-demo voor ondernemers."
+  partner_description: "Menu’s, tafelbestellingen en het keukenscherm voor ondernemers op Tipami."
   kitchen_title: Bestellingen - Tipami
   kitchen_description: Het keukenbord.
   manage_title: Beheren - Tipami
@@ -464,7 +464,7 @@ dine_refunds:
 partner:
   payouts: Uitbetalingen
   staff_access: "Toegang voor medewerkers"
-  try_order: "Probeer een demobestelling"
+  try_order: "Plaats een bestelling"
   see_it: "Voorbeeld"
   menu_title: Menu
   menu_body: "Bekijk hoe gasten gerechten vinden, opties kiezen en extra’s toevoegen."
@@ -475,14 +475,14 @@ partner:
   tables_title: "QR-codes voor tafels"
   tables_body: "Print een QR-code per tafel. Gasten openen het menu en zetten een volgende ronde op hun rekening."
   couriers_title: "Bestelling volgen"
-  couriers_body: "Plaats een demobestelling en volg de bezorger van ophalen tot afleveren."
+  couriers_body: "Plaats een bezorgbestelling en volg de bezorger van ophalen tot afleveren."
   reviews_title: Reviews
-  reviews_body: "Bekijk hoe beoordelingen en reacties eruitzien bij een demokeuken."
+  reviews_body: "Bekijk hoe beoordelingen en reacties eruitzien bij een vermelding."
   ops_title: Bedrijfsvoering
-  ops_body: "Controleer de beveiliging van de demo en beheer welke vermeldingen zichtbaar zijn."
+  ops_body: "Controleer de beveiliging en beheer welke vermeldingen zichtbaar zijn."
   claims_title: "Verzoeken over vermeldingen"
   claims_body: "Bekijk verzoeken van ondernemers om een vermelding te corrigeren of te verwijderen."
-  payouts_body: "Bekijk hoe het bedrag van een demobestelling wordt verdeeld tussen de zaak, bezorger en het platform."
+  payouts_body: "Bekijk hoe het bedrag van een bestelling wordt verdeeld tussen de zaak, bezorger en het platform."
   headline: "Maak het je gasten makkelijk om je te vinden."
   intro: "Bekijk hoe gasten je zaak zien en ontdek de functies voor menu’s, tafelbestellingen, afhalen en bezorgen."
   claim_note: "Staat jouw zaak op Tipami? Open de vermelding en kies “Dit is mijn zaak” om een correctie of verwijdering aan te vragen."
@@ -992,13 +992,6 @@ account:
   role_farmer: Boerderij
   role_courier: Koerier
   role_customer: Gast
-  demo_head: Accounts om te proberen
-  demo_body: "Dit is een demo, dus de voordeur staat open. Elk account hieronder is verzonnen, op een domein dat geen post kan ontvangen, en ze delen één wachtwoord."
-  demo_password: "Wachtwoord voor allemaal: {password}"
-  demo_use: Invullen
-  demo_nothing_run: Bestellen, plekken bewaren, recensies schrijven.
-  demo_runs_operations: Controles, vermeldingen, claims, alle afrekeningen.
-  demo_runs_courier: Bestellingen bezorgen.
 
 cart:
   your_order: Je bestelling

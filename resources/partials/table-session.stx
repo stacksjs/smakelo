@@ -123,7 +123,7 @@ const canonicalPath = '/t'
             <h2 class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('table.tab_open') }}</h2>
 
             <div class="mt-4 space-y-3">
-              <div :for="round in numberedRounds()" class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
+              <div :for="round in numberedRounds()" x-cloak class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
                 <div class="p-5 rounded-[calc(1.5rem-0.375rem)]">
                   <div class="flex items-baseline justify-between">
                     <p class="font-medium text-[14px]">{{ say('table.round', 'Round') }} {{ round.number }}</p>
@@ -131,7 +131,7 @@ const canonicalPath = '/t'
                   </div>
 
                   <ul class="mt-3 space-y-1 text-[14px]" style="color: var(--ink-soft)">
-                    <li :for="item in round.items">
+                    <li :for="item in round.items" x-cloak>
                       {{ item.quantity }} × {{ item.name }}<span :if="item.modifiers.length > 0" style="opacity:.75"> ({{ item.modifiers.join(', ') }})</span>
                     </li>
                   </ul>
@@ -175,11 +175,11 @@ const canonicalPath = '/t'
                     <input type="number" min="2" max="40" :value="diners()" @change="changeDiners(Number($event.target.value))" class="p-2 w-20 rounded-lg" style="background: var(--paper); border: 1px solid var(--line)">
                   </label>
                   <div :if="splitMode() === 'by_item'" class="mt-5 space-y-3">
-                    <label :for="item in orderedItems()" class="grid gap-2 items-center sm:grid-cols-[1fr_auto] text-[14px]">
+                    <label :for="item in orderedItems()" x-cloak class="grid gap-2 items-center sm:grid-cols-[1fr_auto] text-[14px]">
                       <span>{{ item.quantity }} × {{ item.name }}</span>
                       <select :value="assignments()[item.id] || ''" @change="assignItem(item.id, Number($event.target.value))" class="px-3 min-h-11 min-w-0 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
                         <option value="">{{ t('table.choose_diner') }}</option>
-                        <option :for="seat in seatOptions()" :value="seat">{{ say('table.person', 'Person') }} {{ seat }}</option>
+                        <option :for="seat in seatOptions()" x-cloak :value="seat">{{ say('table.person', 'Person') }} {{ seat }}</option>
                       </select>
                     </label>
                   </div>
@@ -204,7 +204,7 @@ const canonicalPath = '/t'
           </dl>
 
           <ul class="mt-6 space-y-4">
-            <li :for="share in bill().shares" class="grid gap-3 items-center sm:grid-cols-[1fr_auto] pt-4 border-t" style="border-color: var(--line)">
+            <li :for="share in bill().shares" x-cloak class="grid gap-3 items-center sm:grid-cols-[1fr_auto] pt-4 border-t" style="border-color: var(--line)">
               <div>
                 <p :if="bill().shares.length > 1" class="font-medium">{{ say('table.person', 'Person') }} {{ share.number }}</p>
                 <p class="tabular-nums">{{ money(share.amountCents, currency()) }}</p>

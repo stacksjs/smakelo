@@ -96,7 +96,7 @@ const canonicalPath = '/admin'
           <p :if="loading()" class="mt-4 text-[15px]" style="color: var(--ink-soft)">{{ t('admin.checking') }}</p>
 
           <div class="mt-4 space-y-2">
-            <div :for="guard in guards()" class="p-1.5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+            <div :for="guard in guards()" x-cloak class="p-1.5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
               <div class="p-5 rounded-[calc(1.25rem-0.375rem)]">
                 <div class="flex gap-4 justify-between items-baseline">
                   <p class="text-[15px] font-medium">{{ guardName(guard) }}</p>
@@ -132,7 +132,7 @@ const canonicalPath = '/admin'
           <p :if="error()" class="mt-3 text-[13px]" style="color: var(--accent)">{{ error() }}</p>
 
           <div class="mt-5 space-y-2">
-            <div :for="row in rows()" class="flex flex-wrap gap-4 items-center p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+            <div :for="row in rows()" x-cloak class="flex flex-wrap gap-4 items-center p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
               <div class="flex-1 min-w-[200px]" :style="row.hidden ? 'opacity: 0.5' : ''">
                 <a :href="'/places/' + row.slug" class="text-[15px] font-medium transition-opacity duration-500 hover:opacity-70">{{ row.name }}</a>
                 <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">

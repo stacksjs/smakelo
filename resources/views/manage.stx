@@ -98,7 +98,7 @@ const canonicalPath = '/manage'
               {{-- Only when there is something to switch to. --}}
               <div :if="mine().length > 1" class="flex flex-wrap gap-1.5 mt-3">
                 <a
-                  :for="place in mine()"
+                  :for="place in mine()" x-cloak
                   :href="'/manage?business=' + place.slug"
                   class="px-3 py-1.5 text-[12px] rounded-full transition-all duration-500"
                   :style="place.slug === slug() ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
@@ -127,7 +127,7 @@ const canonicalPath = '/manage'
             </div>
 
             <div class="mt-4 space-y-2">
-              <div :for="item in view().items" class="p-1.5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+              <div :for="item in view().items" x-cloak class="p-1.5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
                 <div class="flex flex-wrap gap-4 items-center p-4 rounded-[calc(1.25rem-0.375rem)]">
                   <div class="flex-1 min-w-[200px]" :style="item.isAvailable ? '' : 'opacity: 0.5'">
                     <p class="text-[15px] font-medium">{{ item.name }}</p>
@@ -171,7 +171,7 @@ const canonicalPath = '/manage'
             <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('business.hours') }}</h2>
 
             <div class="mt-4 space-y-2">
-              <div :for="hour in view().hours" class="flex flex-wrap gap-3 items-center p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+              <div :for="hour in view().hours" x-cloak class="flex flex-wrap gap-3 items-center p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
                 <span class="w-24 text-[14px] font-medium">{{ dayName(hour.dayOfWeek) }}</span>
 
                 <input
@@ -219,7 +219,7 @@ const canonicalPath = '/manage'
             <p :if="season().market" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ season().market }}</p>
 
             <div class="grid grid-cols-2 gap-3 mt-4 lg:grid-cols-4">
-              <div :for="tile in seasonTiles()" class="p-5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+              <div :for="tile in seasonTiles()" x-cloak class="p-5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
                 <p class="text-[26px] font-semibold tracking-[-0.02em] tabular-nums">{{ tile.count }}</p>
                 <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
               </div>
@@ -228,7 +228,7 @@ const canonicalPath = '/manage'
             <h3 class="mt-8 text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('season.plans') }}</h3>
 
             <div class="mt-3 space-y-2">
-              <div :for="plan in season().plans" class="flex flex-wrap gap-4 justify-between items-baseline p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+              <div :for="plan in season().plans" x-cloak class="flex flex-wrap gap-4 justify-between items-baseline p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
                 <div>
                   <p class="text-[15px] font-medium">{{ plan.name }}</p>
                   <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">{{ planLine(plan) }}</p>
@@ -242,7 +242,7 @@ const canonicalPath = '/manage'
             <p :if="season().members.length === 0" class="mt-3 text-[15px]" style="color: var(--ink-soft)">{{ t('season.nobody') }}</p>
 
             <div class="mt-3 space-y-2">
-              <div :for="member in season().members" class="flex flex-wrap gap-4 justify-between items-baseline p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+              <div :for="member in season().members" x-cloak class="flex flex-wrap gap-4 justify-between items-baseline p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
                 <div class="min-w-0">
                   <p class="text-[15px] font-medium truncate">{{ memberName(member) }}</p>
                   <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">{{ memberLine(member) }}</p>
@@ -269,7 +269,7 @@ const canonicalPath = '/manage'
 
             <div class="flex flex-wrap gap-2 mt-4">
               <button
-                :for="mode in modes()"
+                :for="mode in modes()" x-cloak
                 type="button"
                 :aria-pressed="mode.on"
                 @click="setMode(mode.key, !mode.on)"
@@ -304,7 +304,7 @@ const canonicalPath = '/manage'
             <p :if="dineError() && !selectedRefund()" role="alert" class="mt-4 text-[14px]" style="color: var(--accent)">{{ t('dine_refunds.unavailable') }}</p>
             <p :if="!dineLoading() && !dineError() && !dinePayments().length" class="mt-4 text-[14px]" style="color: var(--ink-soft)">{{ t('dine_refunds.empty') }}</p>
             <div :if="!dineLoading() && dinePayments().length" class="mt-4">
-              <article :for="check in dinePayments()" class="py-4 border-t" style="border-color: var(--line)">
+              <article :for="check in dinePayments()" x-cloak class="py-4 border-t" style="border-color: var(--line)">
                 <div class="flex flex-wrap gap-3 items-start justify-between">
                   <div>
                     <h3 class="font-medium text-[15px]">{{ t('dine_refunds.bill') }} #{{ check.tabId }} · {{ t('dine_refunds.share') }} {{ check.shareNumber }}</h3>

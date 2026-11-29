@@ -66,7 +66,11 @@ const canonicalPath = '/shares'
             class="mt-3 storefront-cta storefront-cta-small" :disabled="checkingCheckout()" @click="checkCheckout()">{{ t('shares.checkout_check') }}</button>
         </div>
 
-        <p :if="loading()" class="mt-10 text-[15px]" style="color: var(--ink-soft)">{{ t('common.loading') }}…</p>
+        <div :if="loading()" x-no-cloak class="mt-10 space-y-3" role="status" aria-label="{{ t('common.loading') }}">
+          <div class="skeleton h-[8rem] rounded-[1.5rem]"></div>
+          <div class="skeleton h-[8rem] rounded-[1.5rem]"></div>
+          <div class="skeleton h-[8rem] rounded-[1.5rem]"></div>
+        </div>
 
         <div :if="!loading() && live().length === 0" class="p-8 mt-10 text-center rounded-[1.75rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
           <p class="text-[15px]" style="color: var(--ink-soft)">{{ t('shares.none') }}</p>
@@ -74,7 +78,7 @@ const canonicalPath = '/shares'
         </div>
 
         <div class="mt-10 space-y-3">
-          <div :for="share in live()" class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
+          <div :for="share in live()" x-cloak class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
             <div class="p-6 rounded-[calc(1.5rem-0.375rem)]">
               <div class="flex flex-wrap gap-4 justify-between items-baseline">
                 <div>
@@ -140,7 +144,7 @@ const canonicalPath = '/shares'
         <section :if="past().length > 0" class="mt-12">
           <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('shares.ended') }}</h2>
           <ul class="mt-4 space-y-2 text-[14px]">
-            <li :for="share in past()" style="color: var(--ink-soft)">
+            <li :for="share in past()" x-cloak style="color: var(--ink-soft)">
               {{ share.farmName }} · {{ share.planName }}
               <a :if="share.latestBox" :href="'/track?code=' + share.latestBox.trackingToken" class="ml-2 underline underline-offset-4">{{ t('shares.view_box') }}</a>
             </li>

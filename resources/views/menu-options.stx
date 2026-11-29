@@ -31,7 +31,7 @@ defineClientPayload({ editorLocale })
 
       <form :if="item()" @submit.prevent="save()" class="mt-6">
         <p :if="!groups().length" class="text-sm menu-options-muted">{{ t('menu_options.empty') }}</p>
-        <article :for="(group, groupIndex) in groups()" :key="group.key" class="mb-4 p-4 sm:p-6 rounded-2xl menu-options-panel">
+        <article :for="(group, groupIndex) in groups()" x-cloak :key="group.key" class="mb-4 p-4 sm:p-6 rounded-2xl menu-options-panel">
           <div class="flex flex-wrap gap-2 items-center justify-between">
             <h2 class="font-semibold text-base">{{ group.name || t('menu_options.new_group') }}</h2>
             <button type="button" @click="removeGroup(groupIndex)" :disabled="saving()" class="min-h-11 text-sm underline underline-offset-4">{{ t('menu_options.remove_group') }}</button>
@@ -56,7 +56,7 @@ defineClientPayload({ editorLocale })
           </div>
 
           <h3 class="mt-6 font-semibold text-sm">{{ t('menu_options.choices_title') }}</h3>
-          <fieldset :for="(option, optionIndex) in group.options" :key="option.key" class="mt-3 pb-3 px-3 min-w-0 rounded-xl menu-options-choice">
+          <fieldset :for="(option, optionIndex) in group.options" x-cloak :key="option.key" class="mt-3 pb-3 px-3 min-w-0 rounded-xl menu-options-choice">
             <legend class="px-1 font-medium text-sm">{{ option.name || t('menu_options.new_choice') }}</legend>
             <div class="grid gap-3 items-end sm:grid-cols-[1fr_10rem]">
               <label class="grid gap-1 text-sm">

@@ -300,7 +300,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             </p>
 
             <div class="grid grid-cols-1 gap-4 mt-8 sm:grid-cols-2">
-              <div :for="plan in plans()" class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
+              <div :for="plan in plans()" x-cloak class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
                 <div class="flex flex-col p-6 h-full rounded-[calc(1.5rem-0.375rem)]">
                   <div class="flex gap-4 justify-between items-baseline">
                     <p class="text-[16px] font-semibold">{{ plan.name }}</p>
@@ -382,7 +382,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             </div>
 
             <div :if="stats() && stats().count > 0" class="mt-6 space-y-1.5 max-w-xs">
-              <div :for="bar in barsFrom(stats())" class="flex gap-3 items-center text-[12px]" style="color: var(--ink-soft)">
+              <div :for="bar in barsFrom(stats())" x-cloak class="flex gap-3 items-center text-[12px]" style="color: var(--ink-soft)">
                 <span class="w-3 tabular-nums text-right">{{ bar.star }}</span>
                 <span class="overflow-hidden flex-1 h-1.5 rounded-full" style="background: var(--line)">
                   <span class="block h-full rounded-full" :style="'width: ' + bar.percent + '%; background: var(--accent)'"></span>
@@ -394,7 +394,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             <p :if="!loadingReviews() && reviews().length === 0" class="mt-6 text-[15px]" style="color: var(--ink-soft)">{{ t('place.no_reviews_yet') }}</p>
 
             <div class="mt-6 space-y-4">
-              <article :for="review in reviews()" class="p-1.5 rounded-[1.75rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 16px 32px -22px rgba(20,17,15,0.12)">
+              <article :for="review in reviews()" x-cloak class="p-1.5 rounded-[1.75rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 16px 32px -22px rgba(20,17,15,0.12)">
                 <div class="p-6 rounded-[calc(1.75rem-0.375rem)]">
                   <div class="flex gap-4 items-start">
                     {{-- Initials in a colour of their own. The honest version
@@ -464,7 +464,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
                 <div class="flex gap-1 mt-2" role="group" aria-label="{{ t('review.rating') }}">
                   <button
-                    :for="star in [1, 2, 3, 4, 5]"
+                    :for="star in [1, 2, 3, 4, 5]" x-cloak
                     type="button"
                     @click="setComposer('rating', star)"
                     :aria-label="starLabel(star)"
@@ -575,7 +575,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
         <p :if="config().item.allergens.length > 0" class="mt-2 text-[12px]" style="color: var(--ink-soft)">{{ allergenLine(config().item.allergens) }}</p>
 
         {{-- What has to be chosen, and what may be. --}}
-        <div :for="group in config().item.groups" class="pt-5 mt-5 border-t" style="border-color: var(--line)">
+        <div :for="group in config().item.groups" x-cloak class="pt-5 mt-5 border-t" style="border-color: var(--line)">
           <p class="text-[13px] font-medium">
             {{ group.name }}
             <span class="ml-1 text-[12px]" style="color: var(--ink-soft)">{{ groupRule(group) }}</span>
@@ -584,7 +584,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
           <div class="flex flex-wrap gap-2 mt-3">
             <button
-              :for="option in group.options"
+              :for="option in group.options" x-cloak
               @click="toggleChoice(group, option.id)"
               :aria-pressed="chosenIn(group.id, option.id)"
               class="px-3.5 py-2 text-[13px] rounded-full transition-all duration-500"
@@ -709,7 +709,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
         {{-- What is in it. --}}
         <ul :if="cartCount() > 0" class="mt-6 space-y-4">
-          <li :for="line in cartLines()" class="flex gap-3 items-start">
+          <li :for="line in cartLines()" x-cloak class="flex gap-3 items-start">
             <div class="cover flex flex-none justify-center items-center w-14 h-14 rounded-[0.85rem]" :data-blur="line.photoBlur" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
               <img class="cover-photo" :src="line.photo" alt="" decoding="async" width="400" height="280">
             </div>
@@ -758,7 +758,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             <p class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('cart.how') }}</p>
             <div class="flex flex-wrap gap-2 mt-3">
               <button
-                :for="mode in fulfilmentChoices()"
+                :for="mode in fulfilmentChoices()" x-cloak
                 @click="setFulfilment(mode.value)"
                 :aria-pressed="checkout().fulfilment === mode.value"
                 class="px-4 py-2 text-[13px] rounded-full transition-all duration-500"
@@ -774,7 +774,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
             <div :if="addresses().length > 0" class="flex flex-wrap gap-2 mt-3">
               <button
-                :for="address in addresses()"
+                :for="address in addresses()" x-cloak
                 @click="chooseAddress(address)"
                 :aria-pressed="checkout().address && checkout().address.id === address.id"
                 class="px-3.5 py-2 text-[13px] rounded-full duration-500 transition-all"
@@ -841,7 +841,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             <p class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('order.tip') }}</p>
             <div class="flex flex-wrap gap-2 mt-3">
               <button
-                :for="option in tipChoices()"
+                :for="option in tipChoices()" x-cloak
                 @click="setTip(option.cents)"
                 :aria-pressed="checkout().tipCents === option.cents"
                 class="px-3.5 py-2 text-[13px] rounded-full transition-all duration-500"

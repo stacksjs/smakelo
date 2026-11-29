@@ -90,7 +90,7 @@ const canonicalPath = '/track'
           <p :if="order().cancellationPayment === 'refunded'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_refunded') }}</p>
           <p :if="order().cancellationPayment === 'review'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_review') }}</p>
           <ol :if="!cancelled()" aria-live="polite" class="mt-8 space-y-3">
-            <li :for="step in steps()" :aria-current="step.current ? 'step' : undefined" class="flex gap-3 items-center text-[15px]">
+            <li :for="step in steps()" x-cloak :aria-current="step.current ? 'step' : undefined" class="flex gap-3 items-center text-[15px]">
               <span
                 class="inline-flex justify-center items-center w-6 h-6 rounded-full shrink-0"
                 :style="step.done ? 'background: var(--accent); color: #fff' : 'border: 1px solid var(--line); color: var(--ink-soft)'"

@@ -117,11 +117,8 @@ export async function meState(viewer: Viewer | null): Promise<MeState | null> {
 /**
  * The one password every seeded account shares.
  *
- * Published with the accounts, because all of them are invented and the point
- * is to be able to open the merchant, farm, courier and operations screens
- * without being handed anything out of band. The seeder imports it from here
- * so the sign-in page cannot end up offering a password that was changed in
- * the seeder and nowhere else.
+ * A development fixture. The seeder imports it from here so there is one place
+ * it is spelled. Nothing the site serves carries it.
  */
 export const DEMO_PASSWORD = 'tipami-demo'
 export const DEMO_OPERATOR_EMAIL = 'ops@tipami.test'
@@ -136,13 +133,13 @@ export interface DemoAccount {
 }
 
 /**
- * The accounts this demo was seeded with.
+ * The seeded accounts, for the debug bar's "sign in as" list.
  *
- * Published, deliberately. Every account here is invented, on a `.test` domain
- * that cannot receive mail, and they exist so somebody can look at the
- * merchant, farm, courier and operations screens without being handed
- * credentials out of band. A site with real customers would not have this
- * endpoint; a demonstration that hides its own front door is not one.
+ * Every one is invented, on a `.test` domain that cannot receive mail. They
+ * used to be listed on the sign-in page itself, password and all, which made
+ * the page a demonstration rather than a sign-in page. Development still needs
+ * to move between a merchant, a farm, a courier and operations quickly, and
+ * that is what the debug bar is for; production does not load it.
  *
  * Read from the database rather than from the seeder's list, so it says what
  * is actually there.
