@@ -3,22 +3,22 @@
 
 Videos and screenshots from automated end-to-end journeys.
 
-- Finding a place and ordering, without an account (browser): **not-run**
+- [Finding a place and ordering, without an account](runs/2026-11-29T21-24-50-874Z-75d73db2-b9b1-40d6-881d-459c80d671a0/guest/index.md) (browser): **passed**
 
-- A customer with an account (browser): **not-run**
+- [A customer with an account](runs/2026-11-29T21-24-50-874Z-75d73db2-b9b1-40d6-881d-459c80d671a0/customer/index.md) (browser): **passed**
 
-- [Nonna Pia: running a restaurant](runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/index.md) (browser): **passed**
+- [Nonna Pia: running a restaurant](runs/2026-11-29T21-24-50-874Z-75d73db2-b9b1-40d6-881d-459c80d671a0/restaurant/index.md) (browser): **passed**
 
-- [Two restaurants under one account](runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/index.md) (browser): **passed**
+- [Two restaurants under one account](runs/2026-11-29T21-24-50-874Z-75d73db2-b9b1-40d6-881d-459c80d671a0/two-restaurants/index.md) (browser): **passed**
 
-- [Zur Schwebenden Laterne: a restaurant, in German](runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/index.md) (browser): **passed**
+- [Zur Schwebenden Laterne: a restaurant, in German](runs/2026-11-29T21-24-50-874Z-75d73db2-b9b1-40d6-881d-459c80d671a0/restaurant-de/index.md) (browser): **passed**
 
-- [Cardoon Farm: running a farm](runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/index.md) (browser): **passed**
+- [Cardoon Farm: running a farm](runs/2026-11-29T21-24-50-874Z-75d73db2-b9b1-40d6-881d-459c80d671a0/farm/index.md) (browser): **passed**
 
-- [Hofladen Berkelaue: a farm, in German](runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/index.md) (browser): **passed**
+- [Hofladen Berkelaue: a farm, in German](runs/2026-11-29T21-24-50-874Z-75d73db2-b9b1-40d6-881d-459c80d671a0/farm-de/index.md) (browser): **passed**
 
-- [Rosa Delgado: carrying orders](runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier/index.md) (browser): **passed**
+- [Rosa Delgado: carrying orders](runs/2026-11-29T21-24-50-874Z-75d73db2-b9b1-40d6-881d-459c80d671a0/courier/index.md) (browser): **passed**
 
-- [Mara Stein: a courier, in German](runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier-de/index.md) (browser): **passed**
+- [Mara Stein: a courier, in German](runs/2026-11-29T21-24-50-874Z-75d73db2-b9b1-40d6-881d-459c80d671a0/courier-de/index.md) (browser): **passed**
 
-- [Operations](runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/index.md) (browser): **passed**
+- [Operations](runs/2026-11-29T21-24-50-874Z-75d73db2-b9b1-40d6-881d-459c80d671a0/operations/index.md) (browser): **passed**
