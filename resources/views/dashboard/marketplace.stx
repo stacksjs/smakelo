@@ -51,6 +51,12 @@ export const operationLabels = {
   pauseOrdersDescription: t('marketplace.market_orders_pause_description'),
   resumeOrdersDescription: t('marketplace.market_orders_resume_description'),
   numberLocale: currentLocale(),
+  inviteStatus: {
+    pending: t('courier_invitation.pending'),
+    accepted: t('courier_invitation.accepted_status'),
+    revoked: t('courier_invitation.revoked_status'),
+    expired: t('courier_invitation.expired_status'),
+  },
   farmHoldCopy: farmHoldCopy(),
   recordPayout: t('earnings.record_payout'),
   payoutConfirm: t('earnings.payout_confirm', { amount: '{amount}', currency: '{currency}' }),
@@ -161,7 +167,10 @@ defineClientPayload({ operationLabels })
   </section>
 
   <section :if="active() === 'coverage' && !failure() && !loading()" class="mt-7" aria-labelledby="courier-coverage">
-    <h2 id="courier-coverage" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('marketplace.coverage_title') }}</h2>
+    <div class="flex flex-wrap gap-3 items-center justify-between">
+      <h2 id="courier-coverage" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('marketplace.coverage_title') }}</h2>
+      <Button :if="coverage()?.canInvite" variant="secondary" :disabled="working()" @click="openInvitations()">{{ t('courier_invitation.manage') }}</Button>
+    </div>
     <p :if="!market()" class="mt-2 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_no_markets') }}</p>
 
     <div :if="market()" class="mt-4">
@@ -526,6 +535,65 @@ defineClientPayload({ operationLabels })
   </Modal>
 
   <Modal
+    :isOpen="invitationPanel()"
+    title="{{ t('courier_invitation.manage') }}"
+    description="{{ t('courier_invitation.description') }}"
+    :closable="!working()"
+    size="lg"
+    @close="closeInvitations()"
+  >
+    <div class="space-y-4">
+      <form :if="inviteMarkets().length" class="flex flex-col gap-3" @submit.prevent="createInvitation()">
+        <label class="grid gap-1 text-sm">
+          {{ t('courier_invitation.recipient') }}
+          <input type="email" autocomplete="off" maxlength="320" required :value="inviteEmail()" @input="inviteEmail.set($event.target.value)" :disabled="working()" class="marketplace-field">
+        </label>
+        <div class="grid gap-1 text-sm">
+          <label for="courier-invitation-market">{{ t('courier_invitation.market') }}</label>
+          <select id="courier-invitation-market" x-model.number="inviteMarket" :disabled="working()" required class="marketplace-field">
+            <option :for="entry in inviteMarkets()" :value="entry.id">{{ entry.name }}</option>
+          </select>
+        </div>
+        <Button type="submit" :disabled="working()">{{ t('courier_invitation.create') }}</Button>
+      </form>
+      <p :if="!inviteMarkets().length" class="text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_no_markets') }}</p>
+      <div :if="inviteLink()" class="p-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 rounded-lg dark:border-gray-700">
+        <label class="grid gap-1 text-sm">
+          {{ t('courier_invitation.link') }}
+          <input readonly :value="inviteLink()?.link" @focus="$event.target.select()" class="marketplace-field">
+        </label>
+        <div class="flex flex-wrap gap-2 items-center mt-2">
+          <Button type="button" variant="secondary" @click="copyInvitation()">{{ t('courier_invitation.copy') }}</Button>
+          <span :if="inviteCopied()" role="status" class="text-gray-600 text-sm dark:text-gray-400">{{ t('courier_invitation.copied') }}</span>
+        </div>
+      </div>
+      <p :if="working()" role="status" class="text-gray-600 text-sm dark:text-gray-400">{{ t('common.loading') }}</p>
+      <p :if="mutationError()" role="alert" class="text-red-700 text-sm dark:text-red-300">{{ mutationError() }}</p>
+      <p :if="!working() && !mutationError() && !invitations().length" class="text-gray-600 text-sm dark:text-gray-400">{{ t('courier_invitation.no_invites') }}</p>
+      <ul :if="invitations().length" class="overflow-y-auto max-h-64 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+        <li :for="invite in invitations()" class="py-3">
+          <div class="flex flex-wrap gap-2 items-center justify-between">
+            <div class="min-w-0">
+              <p class="break-words font-medium text-gray-900 text-sm dark:text-white">{{ invite.email }}</p>
+              <p class="text-gray-600 text-sm dark:text-gray-400">{{ invite.marketName }} · {{ labels.inviteStatus[invite.status] }}</p>
+              <p :if="invite.status === 'pending'" class="text-gray-600 text-xs dark:text-gray-400">{{ t('courier_invitation.expires') }} <time :datetime="invite.expiresAt">{{ issueTime(invite.expiresAt) }}</time></p>
+            </div>
+            <div :if="invite.status === 'pending' && revokeSelection() !== invite.id" class="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" :disabled="working()" @click="showInvitation(invite.id)">{{ t('courier_invitation.show') }}</Button>
+              <Button type="button" variant="ghost" :disabled="working()" @click="revokeSelection.set(invite.id)">{{ t('courier_invitation.revoke') }}</Button>
+            </div>
+          </div>
+          <div :if="revokeSelection() === invite.id" class="flex flex-wrap gap-2 items-center mt-2 text-sm">
+            <p class="w-full">{{ t('courier_invitation.revoke_title') }}</p>
+            <Button type="button" variant="secondary" :disabled="working()" @click="revokeSelection.set(0)">{{ t('common.cancel') }}</Button>
+            <Button type="button" variant="danger" :disabled="working()" @click="revokeInvitation(invite.id)">{{ t('courier_invitation.revoke') }}</Button>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </Modal>
+
+  <Modal
     :isOpen="Boolean(releasing())"
     title="{{ t('marketplace.release_assignment') }}"
     description="{{ t('marketplace.release_details') }}"
@@ -613,6 +681,15 @@ const mergePreview = state(null)
 const mergeTarget = state(null)
 const mergeQuery = state('')
 const mergeSearched = state(false)
+const invitationPanel = state(false)
+const invitations = state([])
+const inviteEmail = state('')
+const inviteMarket = state(0)
+const inviteLink = state(null)
+const inviteCopied = state(false)
+const revokeSelection = state(0)
+const inviteMarkets = derived(() => coverage()?.markets.filter(entry => entry.active) ?? [])
+const clipboard = useClipboard()
 const releasing = state(null)
 const releaseReason = state('')
 const working = state(false)
@@ -813,6 +890,83 @@ async function confirmMerge() {
     path: mergePath(),
     body: { targetSlug: target.slug, sourceRevision: source.revision, targetRevision: target.revision },
   }, () => mergingListing.set(null))
+}
+
+async function checkInvitations() {
+  const { data } = await dashboardApi('/api/admin/courier-invitations')
+  invitations.set(data)
+}
+
+async function changeInvitations(action = checkInvitations) {
+  if (working())
+    return
+
+  working.set(true)
+  mutationError.set('')
+  try {
+    await action()
+  }
+  catch (error) {
+    mutationError.set(error instanceof DashboardApiError ? error.message : labels.failed)
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+function closeInvitations() {
+  invitationPanel.set(false)
+  inviteLink.set(null)
+  revokeSelection.set(0)
+}
+
+async function openInvitations() {
+  if (working())
+    return
+
+  invitations.set([])
+  inviteEmail.set('')
+  inviteCopied.set(false)
+  inviteMarket.set(market()?.active ? marketId() : inviteMarkets()[0]?.id ?? 0)
+  invitationPanel.set(true)
+  await changeInvitations()
+}
+
+async function createInvitation() {
+  await changeInvitations(async () => {
+    const { data } = await dashboardApi('/api/admin/courier-invitations', {
+      method: 'POST',
+      body: { email: inviteEmail().trim(), marketId: inviteMarket() },
+    })
+    inviteEmail.set('')
+    inviteCopied.set(false)
+    inviteLink.set(data)
+    await checkInvitations()
+  })
+}
+
+async function showInvitation(id) {
+  await changeInvitations(async () => {
+    const { data } = await dashboardApi(`/api/admin/courier-invitations/${id}/link`)
+    inviteLink.set(data)
+    inviteCopied.set(false)
+  })
+}
+
+async function copyInvitation() {
+  const link = inviteLink()?.link
+  if (link)
+    inviteCopied.set(await clipboard.copy(link).catch(() => false))
+}
+
+async function revokeInvitation(id) {
+  await changeInvitations(async () => {
+    await dashboardApi(`/api/admin/courier-invitations/${id}/revoke`, { method: 'POST', body: {} })
+    revokeSelection.set(0)
+    if (inviteLink()?.id === id)
+      inviteLink.set(null)
+    await checkInvitations()
+  })
 }
 
 function ask(action, item) {

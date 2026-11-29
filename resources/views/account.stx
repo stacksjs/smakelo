@@ -24,6 +24,11 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
  */
 const clientStrings = JSON.stringify({
   'account.title': t('account.title'),
+  'common.error': t('common.error'),
+  'courier_invitation.wrong_account': t('courier_invitation.wrong_account'),
+  'courier_invitation.expired': t('courier_invitation.expired'),
+  'courier_invitation.unavailable': t('courier_invitation.unavailable'),
+  'courier_invitation.market_unavailable': t('courier_invitation.market_unavailable'),
   'account.sign_in': t('account.sign_in'),
   'account.one_moment': t('account.one_moment'),
   'account.make_the_account': t('account.make_the_account'),
@@ -95,6 +100,19 @@ const canonicalPath = '/account'
 
           <h1 class="text-[clamp(1.9rem,4vw,2.5rem)] font-semibold tracking-[-0.03em]">{{ user().name || say('account.title', 'Your account') }}</h1>
           <p class="mt-2 text-[15px]" style="color: var(--ink-soft)">{{ user().email }}</p>
+
+          <section :if="invitationChallenge" aria-labelledby="courier-invitation" class="mt-7 p-5 rounded-[1.25rem]" style="background: var(--paper-raised)">
+            <h2 id="courier-invitation" class="font-semibold text-[18px]">{{ t('courier_invitation.title') }}</h2>
+            <p :if="invitation()" class="mt-2 text-[15px]" style="color: var(--ink-soft)">{{ invitation()?.market }}</p>
+            <p :if="invitationBusy()" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('common.loading') }}</p>
+            <p :if="invitationError()" role="alert" class="mt-2 text-[14px]" style="color: var(--accent)">{{ invitationError() }}</p>
+            <button :if="invitationProblem() === 'wrong_account'" type="button" :disabled="signingOut()" @click="signOut()" class="mt-4 w-full storefront-secondary">{{ t('courier_invitation.different_account') }}</button>
+            <button :if="invitation() && !invitation()?.accepted" type="button" :disabled="invitationBusy()" @click="acceptInvitation()" class="mt-4 w-full storefront-cta">{{ t('courier_invitation.accept') }}</button>
+            <div :if="invitation()?.accepted">
+              <p class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('courier_invitation.accepted') }}</p>
+              <a href="/courier" class="mt-4 w-full storefront-cta">{{ t('courier_invitation.open_console') }}</a>
+            </div>
+          </section>
 
           <div class="grid grid-cols-2 gap-3 mt-8 sm:grid-cols-4">
             <a :for="tile in tiles()" :href="tile.href" class="p-5 rounded-[1.25rem] transition-transform duration-500 hover:-translate-y-0.5" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
@@ -177,7 +195,8 @@ const canonicalPath = '/account'
             {{ mode() === 'register' ? say('account.make_the_account', 'Create account') : say('account.sign_in', 'Sign in') }}
           </h1>
 
-          <p class="mt-3 text-[15px] leading-relaxed" style="color: var(--ink-soft)">
+          <p :if="invitationChallenge" class="mt-3 leading-relaxed text-[15px]" style="color: var(--ink-soft)">{{ t('courier_invitation.sign_in') }}</p>
+          <p :if="!invitationChallenge" class="mt-3 text-[15px] leading-relaxed" style="color: var(--ink-soft)">
             {{ t('account.intro_head') }}{{ carriesLine() }}.
             {{ t('account.intro_tail') }}
           </p>
@@ -268,7 +287,7 @@ const canonicalPath = '/account'
             courier and operations screens are the substance of this thing and
             a demonstration that hides its own credentials is only demonstrating
             the parts nobody needed to sign in for. --}}
-          <section :if="demo().length > 0" class="pt-8 mt-10" style="border-top: 1px solid var(--line)">
+          <section :if="!invitationChallenge && demo().length > 0" class="pt-8 mt-10" style="border-top: 1px solid var(--line)">
             <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('account.demo_head') }}</h2>
             <p class="mt-2 text-[14px] leading-relaxed" style="color: var(--ink-soft)">{{ t('account.demo_body') }}</p>
             <p class="mt-1 text-[13px] tabular-nums" style="color: var(--ink-soft)">{{ passwordLine() }}</p>
@@ -294,7 +313,7 @@ const canonicalPath = '/account'
     </main>
 
     <script client>
-      import { apiGet, authToken, clearAuthToken, forgetMe, get, me, send, setAuthToken, visitorToken } from '../functions/session'
+      import { apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, get, me, send, setAuthToken, visitorToken } from '../functions/session'
 
       /*
        * The words this script writes, in the language the server served.
@@ -309,6 +328,11 @@ const canonicalPath = '/account'
       }
 
       const user = state(null)
+      const invitationChallenge = courierInvitationChallenge()
+      const invitation = state(null)
+      const invitationBusy = state(false)
+      const invitationError = state('')
+      const invitationProblem = state('')
       const addresses = state([])
       const addressesLoading = state(true)
       const addressesFailed = state(false)
@@ -521,7 +545,50 @@ const canonicalPath = '/account'
         carries.set(data.carries)
         account.set(loadedAccount)
         if (data.user)
-          await loadAddresses()
+          await Promise.all([loadAddresses(), reviewInvitation()])
+      }
+
+      async function reviewInvitation(accept = false) {
+        if (!invitationChallenge || invitationBusy())
+          return
+
+        const token = authToken()
+        invitationBusy.set(true)
+        invitationError.set('')
+        invitationProblem.set('')
+        try {
+          const response = await send('/api/courier-invitation/' + (accept ? 'accept' : 'preview'), { challenge: invitationChallenge })
+          const payload = await response.json()
+          if (authToken() !== token)
+            return
+
+          if (!response.ok) {
+            invitationProblem.set(payload.code ?? '')
+            const message = payload.message || say('common.error', 'Something went wrong.')
+            invitationError.set(payload.code ? say('courier_invitation.' + payload.code, message) : message)
+            return
+          }
+
+          if (accept) {
+            invitation.set({ ...invitation(), accepted: true })
+            forgetMe()
+            account.set(await me())
+          }
+          else
+            invitation.set(payload.data)
+        }
+        catch {
+          if (authToken() === token)
+            invitationError.set(say('common.error', 'Something went wrong.'))
+        }
+        finally {
+          invitationBusy.set(false)
+        }
+      }
+
+      async function acceptInvitation() {
+        if (invitation() && !invitation()?.accepted)
+          await reviewInvitation(true)
       }
 
       async function loadAddresses() {
@@ -670,6 +737,9 @@ const canonicalPath = '/account'
           forgetMe()
           user.set(null)
           account.set(null)
+          invitation.set(null)
+          invitationError.set('')
+          invitationProblem.set('')
           password.set('')
           addresses.set([])
           addressLine.set('')
@@ -688,7 +758,8 @@ const canonicalPath = '/account'
       }
 
       load()
-      loadDemo()
+      if (!invitationChallenge)
+        loadDemo()
     </script>
     @include('footer')
   </body>

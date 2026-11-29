@@ -101,6 +101,12 @@ export function send(url: string, body?: unknown): Promise<Response> {
   })
 }
 
+/** The invite credentials stay in the fragment and never travel in a request URL. */
+export function courierInvitationChallenge(): string {
+  const fragment = globalThis.location?.hash.slice(1) ?? ''
+  return new URLSearchParams(fragment).has('courier-invite') ? fragment : ''
+}
+
 /** Cents to something a person reads, in the market's currency. */
 export function money(cents: number, currency = 'usd'): string {
   const symbol = currency === 'eur' ? '€' : '$'

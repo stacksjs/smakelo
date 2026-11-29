@@ -24,6 +24,7 @@ export const actions = {
   'Actions/Business/search': '../../../app/Actions/Business/search.ts',
   'Actions/Claim/claims': '../../../app/Actions/Claim/claims.ts',
   'Actions/Courier/console': '../../../app/Actions/Courier/console.ts',
+  'Actions/Courier/invitations': '../../../app/Actions/Courier/invitations.ts',
   'Actions/Courier/pings': '../../../app/Actions/Courier/pings.ts',
   'Actions/Csa/billing-state': '../../../app/Actions/Csa/billing-state.ts',
   'Actions/Csa/billing': '../../../app/Actions/Csa/billing.ts',

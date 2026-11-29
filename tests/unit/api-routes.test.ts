@@ -424,10 +424,10 @@ describe('what a signed-in stranger still may not do', () => {
    * made-up role name therefore grants nothing at all, which is a confusing
    * way to write a test that passes for the wrong reason.
    */
-  async function signIn(roles: string[] = []): Promise<string> {
+  async function signIn(roles: string[] = [], email = `user-${Math.random().toString(36).slice(2, 8)}@example.invalid`): Promise<string> {
     const [userId] = database.seed('users', [{
       name: 'A User',
-      email: `user-${Math.random().toString(36).slice(2, 8)}@example.invalid`,
+      email,
       password: 'x',
       uuid: crypto.randomUUID(),
     }])
@@ -1492,6 +1492,78 @@ describe('what a signed-in stranger still may not do', () => {
       targetRevision: candidates[0].revision,
     }, headers)).status).toBe(422)
     assertDatabaseCount('listing_merges', 0)
+  })
+
+  test('a private courier invitation grants the signing-in recipient one off-shift profile in the invited market', async () => {
+    const previousSecret = process.env.STACKS_SIGNED_URL_SECRET
+    process.env.STACKS_SIGNED_URL_SECRET = 'tipami-test-invitations-signing-key'
+    try {
+      const { marketId } = seedShop()
+      database.seed('roles', [{ name: 'courier', guard_name: 'web', description: 'Courier' }])
+      const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+      const demo = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+      const recipient = { authorization: `Bearer ${await signIn(['customer'], 'new-courier@example.invalid')}` }
+      const invitations = '/admin/courier-invitations'
+      const preview = '/courier-invitation/preview'
+      const accept = '/courier-invitation/accept'
+
+      expect((await get(invitations)).status).toBe(401)
+      expect((await get(invitations, demo)).status).toBe(403)
+      expect((await post(invitations, { email: 'new-courier@example.invalid', marketId }, demo)).status).toBe(403)
+      expect((await post(invitations, { email: 'ops@tipami.test', marketId }, admin)).status).toBe(422)
+      const invite = await post(invitations, { email: ' New-Courier@Example.Invalid ', marketId }, admin)
+      expect(invite.status).toBe(201)
+      expect((await post(invitations, { email: 'new-courier@example.invalid', marketId }, admin)).status).toBe(409)
+      const link = new URL(invite.body.data.link)
+      expect(link.pathname).toBe('/account')
+      expect(link.search).toBe('')
+      expect(link.hash).not.toContain('@')
+      const payload = { challenge: link.hash.slice(1) }
+      const list = await get(invitations, admin)
+      expect(list.body.data).toMatchObject([{ status: 'pending', email: 'new-courier@example.invalid', marketName: 'Los Angeles' }])
+      expect(list.body.data[0].link).toBeUndefined()
+      const linkPath = `${invitations}/${list.body.data[0].id}/link`
+      expect((await get(linkPath, demo)).status).toBe(403)
+      expect((await get(linkPath, admin)).body.data.link).toBe(link.href)
+      expect((await post(preview, payload)).status).toBe(401)
+      expect((await post(preview, payload, demo)).status).toBe(403)
+      expect((await post(accept, payload, demo)).status).toBe(403)
+      expect((await post(accept, { challenge: payload.challenge.replace('signature=', 'signature=0') }, recipient)).status).toBe(404)
+      expect((await post(preview, payload, recipient)).body.data).toEqual({ market: 'Los Angeles', accepted: false })
+      assertDatabaseCount('couriers', 0)
+
+      expect((await post(accept, payload, recipient)).status).toBe(200)
+      expect((await post(accept, payload, recipient)).status).toBe(200)
+      expect((await post(preview, payload, recipient)).body.data.accepted).toBe(true)
+      assertDatabaseCount('couriers', 1)
+      assertDatabaseCount('courier_markets', 1)
+      const profile = database.connection().query<{ id: number, user_id: number }, []>('SELECT id,user_id FROM couriers').get()!
+      assertDatabaseHas('couriers', { id: profile.id, status: 'offline' })
+      assertDatabaseHas('courier_markets', { courier_id: profile.id, market_id: marketId })
+      assertDatabaseHas('courier_invitations', { id: list.body.data[0].id, status: 'accepted', accepted_by_user_id: profile.user_id })
+      expect((await get(`/courier/${profile.id}/console`, recipient)).status).toBe(200)
+      expect((await post(`${invitations}/${list.body.data[0].id}/revoke`, {}, admin)).status).toBe(409)
+
+      const next = await post(invitations, { email: 'new-courier@example.invalid', marketId }, admin)
+      const pending = (await get(invitations, admin)).body.data[0]
+      expect((await post(`${invitations}/${pending.id}/revoke`, {}, admin)).status).toBe(200)
+      expect((await post(accept, { challenge: new URL(next.body.data.link).hash.slice(1) }, recipient)).status).toBe(404)
+      assertDatabaseHas('courier_invitations', { id: pending.id, status: 'revoked' })
+
+      const expiring = (await post(invitations, { email: 'new-courier@example.invalid', marketId }, admin)).body.data
+      database.connection().query('UPDATE courier_invitations SET expires_at = ? WHERE id = ?')
+        .run(new Date(Date.now() - 1000).toISOString(), expiring.id)
+      const expired = await post(preview, { challenge: new URL(expiring.link).hash.slice(1) }, recipient)
+      expect(expired).toMatchObject({ status: 410, body: { code: 'expired' } })
+      expect((await get(`${invitations}/${expiring.id}/link`, admin)).status).toBe(409)
+      expect((await get(invitations, admin)).body.data[0].status).toBe('expired')
+    }
+    finally {
+      if (previousSecret === undefined)
+        delete process.env.STACKS_SIGNED_URL_SECRET
+      else
+        process.env.STACKS_SIGNED_URL_SECRET = previousSecret
+    }
   })
 
   test('buyer history includes signed-in and linked guest orders across devices', async () => {

@@ -15,6 +15,7 @@ import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
 import { readMenuOptions, saveMenuOptions } from '../app/Actions/Merchant/menu-options'
 import { allCouriers, consoleFor, openCourierStops, setShift } from '../app/Actions/Courier/console'
+import { acceptCourierInvitation, courierInvitationLink, courierInvitations, createCourierInvitation, previewCourierInvitation, revokeCourierInvitation } from '../app/Actions/Courier/invitations'
 import { courierPingBatchLimit, recordBatch, recordPing } from '../app/Actions/Courier/pings'
 import { dispatchReadyDeliveries, respondToDeliveryOffer } from '../app/Actions/Delivery/dispatch'
 import { openDeliveryIssues } from '../app/Actions/Delivery/issues'
@@ -1370,7 +1371,79 @@ route.get('/admin/courier-coverage', async (request: any) => {
   if (!can(viewer, 'couriers.manage'))
     return refuse(viewer)
 
-  return Response.json({ data: await courierCoverage() }, { headers: { 'Cache-Control': 'private, no-store' } })
+  return Response.json({
+    data: { ...await courierCoverage(), canInvite: can(viewer, 'couriers.invite') },
+  }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+const invitationHeaders = { 'Cache-Control': 'private, no-store' }
+
+route.get('/admin/courier-invitations', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'couriers.invite'))
+    return refuse(viewer)
+
+  return Response.json({ data: await courierInvitations() }, { headers: invitationHeaders })
+})
+
+route.post('/admin/courier-invitations', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!viewer || !can(viewer, 'couriers.invite'))
+    return refuse(viewer)
+
+  const body = await request.all()
+  const result = await createCourierInvitation(body?.email, body?.marketId, viewer.id)
+  if (result.reason)
+    return Response.json({ message: t(`courier_invitation.${result.reason}`) }, { status: result.reason === 'invalid' ? 422 : 409, headers: invitationHeaders })
+  return Response.json(result, { status: 201, headers: invitationHeaders })
+})
+
+route.get('/admin/courier-invitations/{id}/link', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'couriers.invite'))
+    return refuse(viewer)
+
+  const data = await courierInvitationLink(Number(request.getParam('id')))
+  return data
+    ? Response.json({ data }, { headers: invitationHeaders })
+    : Response.json({ message: t('courier_invitation.unavailable') }, { status: 409, headers: invitationHeaders })
+})
+
+route.post('/admin/courier-invitations/{id}/revoke', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'couriers.invite'))
+    return refuse(viewer)
+  if (!await revokeCourierInvitation(Number(request.getParam('id'))))
+    return Response.json({ message: t('courier_invitation.unavailable') }, { status: 409, headers: invitationHeaders })
+
+  return Response.json({ data: { ok: true } }, { headers: invitationHeaders })
+})
+
+function invitationReply(result: { data?: unknown, reason?: string }) {
+  const { reason } = result
+  if (!reason)
+    return Response.json(result, { headers: invitationHeaders })
+
+  const status = reason === 'wrong_account' ? 403 : reason === 'expired' ? 410 : reason === 'market_unavailable' ? 409 : 404
+  return Response.json({ code: reason, message: t(`courier_invitation.${reason}`) }, { status, headers: invitationHeaders })
+}
+
+route.post('/courier-invitation/preview', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!viewer)
+    return refuse(viewer)
+
+  const body = await request.all()
+  return invitationReply(await previewCourierInvitation(body?.challenge, viewer))
+})
+
+route.post('/courier-invitation/accept', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!viewer)
+    return refuse(viewer)
+
+  const body = await request.all()
+  return invitationReply(await acceptCourierInvitation(body?.challenge, viewer))
 })
 
 route.get('/admin/markets', async (request) => {

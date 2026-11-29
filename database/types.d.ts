@@ -546,6 +546,19 @@ declare module '@stacksjs/database' {
       end_date: string
       product_id: number
     }
+    courier_invitations: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      market_id: number
+      email: string
+      status: "pending" | "accepted" | "revoked"
+      expires_at: string
+      invited_by_user_id: number
+      accepted_by_user_id: number
+    }
     courier_markets: {
       // columns
       id: number

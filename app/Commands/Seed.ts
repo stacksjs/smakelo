@@ -160,6 +160,7 @@ async function clearDemoRows(): Promise<void> {
     'tabs',
     'tables',
     'courier_markets',
+    'courier_invitations',
     'couriers',
     'products',
     'businesses',

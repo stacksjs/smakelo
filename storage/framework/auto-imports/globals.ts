@@ -42,6 +42,7 @@ declare global {
   const setAuthToken: typeof autoImports.setAuthToken
   const clearAuthToken: typeof autoImports.clearAuthToken
   const send: typeof autoImports.send
+  const courierInvitationChallenge: typeof autoImports.courierInvitationChallenge
   const money: typeof autoImports.money
   const apiGet: typeof autoImports.apiGet
   const me: typeof autoImports.me
