@@ -308,9 +308,7 @@ export function placeHandlers(page: PlaceSignals) {
 /**
  * The map.
  *
- * Imperative because it owns its own DOM, and given its point rather than
- * reading it here: a raw echo inside `<script client>` is not processed by the
- * views build, so the coordinates travel in a data attribute.
+ * The map library owns its DOM. The route supplies the public coordinates.
  */
 export async function placeMap(element: HTMLElement | null, point: any): Promise<void> {
   if (!element || !Number.isFinite(point?.lat))

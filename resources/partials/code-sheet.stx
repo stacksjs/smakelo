@@ -14,21 +14,8 @@ const operatorNothing = t('operator.nothing_to_manage')
 
 {{-- Printable table codes.
 
-  Included by every generated view under resources/views/codes/, each of which
-  supplies `codeSlug` and the signals this markup binds to.
-
-  The codes arrive from `/api/manage/{slug}/codes` rather than in the page.
-  They used to be rendered into it, which meant every restaurant's table codes
-  were readable by anyone who guessed the URL - and a table code is what opens
-  a tab at that table. The QR is still an SVG built on the server, so it prints
-  at any size without going soft and a phone camera reads a real vector; only
-  the delivery changed.
-
-  The document skeleton and the client script are in the generated view rather
-  than here, for the same reason they are for place-body: stx stamps its setup
-  marker onto the `<body>` of the page it compiles and registers a scope
-  against it, and with those inside a partial it found neither - so every
-  binding on this sheet resolved against nothing. --}}
+  Each QR code is fetched from the merchant-only codes API. The server creates
+  an SVG so a printout remains sharp at any size. --}}
     <main class="mx-auto px-4 sm:px-8 max-w-5xl" data-stx-content>
       <section class="pt-10 pb-8 no-print">
         <h1 class="text-[clamp(1.9rem,4vw,2.75rem)] font-semibold tracking-[-0.03em]">{{ t('manage.table_codes') }}</h1>

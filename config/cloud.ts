@@ -99,9 +99,8 @@ export const tsCloud: TsCloudConfig = {
      * The stx app server.
      *
      * Apply committed migrations to the shared SQLite database and seed only
-     * on first initialization. Regenerate place pages from the saved listings
-     * on every release. Orders, claims, saved places, and table QR codes must
-     * survive a new application build.
+     * on first initialization. Orders, claims, saved places, and table QR
+     * codes remain in the shared database across application builds.
      */
     main: {
       root: '.',
@@ -116,7 +115,6 @@ export const tsCloud: TsCloudConfig = {
         'mkdir -p /var/lib/smakelo',
         'bun node_modules/@stacksjs/buddy/dist/cli.js migrate --no-generate',
         'bun node_modules/@stacksjs/buddy/dist/cli.js seed:demo --if-empty',
-        'bun node_modules/@stacksjs/buddy/dist/cli.js build:places',
         /*
          * No static build here, deliberately.
          *

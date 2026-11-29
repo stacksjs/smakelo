@@ -8,15 +8,10 @@ import { apiGet, authToken, me } from './session'
  * a table code is what opens a tab at that table. They now come from
  * `/api/manage/{slug}/codes`, which checks the permission and the team.
  *
- * The signals stay in the generated page's own script, because that is the
- * only place stx looks when it builds a page's setup; handed back from a
- * factory and destructured, they are invisible to it and every binding on the
- * page silently does nothing. This holds the logic so eighteen generated views
- * do not each hold a copy.
  */
 
 export interface SheetSignals {
-  /** The codes to print. Named `sheet` in the page: see the generated view. */
+  /** The codes displayed on the print sheet. */
   sheet: { set: (value: unknown[]) => void }
   loading: { set: (value: boolean) => void }
   signedIn: { set: (value: boolean) => void }

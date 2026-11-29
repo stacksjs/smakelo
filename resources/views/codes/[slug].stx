@@ -1,0 +1,75 @@
+<script server>
+import { db } from '@stacksjs/database'
+import { currentLocale, t } from '../../../app/Actions/Locale/translate'
+
+const codePageSlug = params.slug ?? ''
+const pageBusiness = codePageSlug
+  ? await db.selectFrom('businesses').select('id').where('slug', '=', codePageSlug)
+      .where('offers_dine_in', '=', 1).where('deleted_at', 'is', null).executeTakeFirst()
+  : null
+if (!pageBusiness)
+  setResponseStatus(404)
+
+const pageTitle = t(pageBusiness ? 'meta.codes_title' : 'place.not_found')
+const pageDescription = t(pageBusiness ? 'meta.codes_description' : 'place.not_found_body')
+const canonicalPath = `/codes/${encodeURIComponent(codePageSlug)}`
+defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness) })
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+    <style>
+      /* The sheet is for printing. Everything that is not a code gets out of
+         the way, and each card is kept whole across a page break. */
+      @media print {
+        .no-print { display: none !important; }
+        body { background: #fff; }
+        .code-card { break-inside: avoid; box-shadow: none !important; border: 1px solid #ddd; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="no-print">
+      @include('chrome')
+    </div>
+
+    @if (pageBusiness)
+      @include('code-sheet')
+    @else
+      <main class="mt-10 mx-auto px-4 max-w-5xl" data-stx-content>
+        <h1 class="font-semibold text-[2rem]">{{ t('place.not_found') }}</h1>
+        <p class="mt-3 text-[15px]">{{ t('place.not_found_body') }}</p>
+      </main>
+    @endif
+
+    <script client>
+      import { codeSheet } from '../../functions/code-sheet'
+
+      const sheet = state([])
+      const loading = state(true)
+
+      /* Who is signed in; see functions/session.ts. */
+      const signedIn = state(false)
+      const denied = state(false)
+
+      // The shared operator state receives a single business on this route.
+      const mine = state([])
+      const slug = state('')
+
+      /* What this page resolved; see partials/operator-empty.stx. */
+      const allowed = derived(() => sheet().length > 0)
+
+      function operatorLink() {
+        return `/codes/${encodeURIComponent(codePageSlug)}`
+      }
+
+      const { load } = codeSheet(codePageSlug, { sheet, loading, signedIn, denied, slug })
+
+      if (hasCodeSheet)
+        load()
+    </script>
+  </body>
+</html>
