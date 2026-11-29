@@ -124,9 +124,8 @@ jobs:
         run: bun buddy migrate
 
       - name: Start private OSRM for route integration tests
-        env:
-          OSRM_IMAGE: ghcr.io/project-osrm/osrm-backend:26.11.0-debian@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b
         run: |
+          OSRM_IMAGE=$(cat cloud/road-routing/osrm-image)
           dir=$(mktemp -d)
           cp tests/fixtures/route-turn.osm "$dir/turn.osm"
           docker pull "$OSRM_IMAGE"

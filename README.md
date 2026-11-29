@@ -116,6 +116,22 @@ When an assignment has no saved type or its engine is unavailable, the buyer
 can still see the map and order status. Provisioning and hosted market checks
 are tracked in [issue #65](https://github.com/stacksjs/smakelo/issues/65).
 
+Build a fresh graph set off the production server using the **Build road
+graphs** GitHub workflow. Choose the same published Geofabrik archive date
+(`YYMMDD`) for Southern California and Nordrhein-Westfalen.
+
+```sh
+gh workflow run road-graphs.yml -f snapshot=261128
+```
+
+Each job checks the source extract's published checksum, builds one market
+and profile, and verifies public sample routes through an OSRM container
+bound to loopback. Successful jobs publish seven-day artifacts containing
+the runtime graph, source and engine manifest, attribution, and an archive
+checksum. After downloading an artifact, verify it with
+`sha256sum --check *.tar.zst.sha256` from the artifact directory. Use the
+manifest's engine image and MLD algorithm when serving the graph.
+
 ### Import directory updates
 
 Fetch a regional review file, then preview selected provider IDs against the
