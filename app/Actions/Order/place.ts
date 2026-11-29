@@ -380,7 +380,7 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
  * another item, or an unavailable option all fail here rather than becoming a
  * cheaper order.
  */
-async function priceLines(
+export async function priceLines(
   businessId: number,
   requested: OrderRequestLine[],
   available: (id: number, categoryId: number) => boolean,
@@ -481,7 +481,7 @@ async function priceLines(
  * option is renamed, a group is deleted, and none of that may retroactively
  * rewrite what somebody was charged.
  */
-async function writeLines(orderId: number, priced: PricedLine[], requested: OrderRequestLine[]): Promise<void> {
+export async function writeLines(orderId: number, priced: PricedLine[], requested: OrderRequestLine[]): Promise<void> {
   for (let index = 0; index < priced.length; index++) {
     const line = priced[index]!
     const modifierTotal = line.modifiers.reduce((sum, modifier) => sum + modifier.priceDeltaCents * modifier.quantity, 0)

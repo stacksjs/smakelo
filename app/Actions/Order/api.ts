@@ -1,5 +1,6 @@
 import type { PlaceOrderInput } from './place'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { allowedChangesFor, NO_CHANGES } from './adjustments'
 import { arrivalWindow } from './arrival-window'
 import { orderHandoff, publicHandoff } from './handoff'
 import { scheduledHandoff } from './order-times'
@@ -160,7 +161,10 @@ export async function trackOrder(token: string, buyer?: { visitorToken: unknown,
   // Rating an order is the buyer's, and the path carries the tracking code, so
   // it is only ever handed to the buyer. `reviewPath` stays the public one: it
   // is what the receipt's QR code holds, and a printed code must not hold this.
-  const seen = { ...snapshot, ratePath: own && rateable ? ratePathFor(token) : null }
+  // What the buyer may still change about the order is theirs alone as well:
+  // nobody else is told, and nobody else may. See adjustments.ts.
+  const changes = own ? await allowedChangesFor(tracked.orderId) : NO_CHANGES
+  const seen = { ...snapshot, changes, ratePath: own && rateable ? ratePathFor(token) : null }
   if (own)
     return seen
 
@@ -371,6 +375,7 @@ async function readTrackedOrder(token: string) {
     snapshot,
     leg,
     customerId: order.customer_id == null ? null : Number(order.customer_id),
+    orderId: Number(order.id),
     // Delivered, at a place that can be reviewed, and not rated yet.
     rateable: orderIsRateable(order, business, csaBox) && !order.rated_at,
   }

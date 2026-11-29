@@ -50,11 +50,20 @@ function cancellationOf(refund: Refund): string | undefined {
   return refund.metadata?.tipamiCancellationId ?? refund.metadata?.smakeloCancellationId
 }
 
+/**
+ * Give back one charge of a cancelled order.
+ *
+ * `adjustment` names a change that was charged on its own after the order was
+ * paid. Each charge is reconciled as what it is: the order's own payment never
+ * carries a change's name, a change's charge always carries its own, and a
+ * change's charge is the platform's alone, so it has no destination to check.
+ */
 async function reconcilePayment(
   payment: PaymentRow,
   order: CancellationOrder,
   provider: OrderRefundProvider,
   recheck: boolean,
+  adjustment?: string,
 ): Promise<PaymentOutcome> {
   if (payment.payment_provider !== 'stripe' || !payment.transaction_id || payment.amount !== order.total_amount
     || payment.currency.toLowerCase() !== order.currency.toLowerCase())
@@ -63,10 +72,10 @@ async function reconcilePayment(
   const intent = await provider.intent(payment.transaction_id)
   if (intent.livemode !== false || intent.id !== payment.transaction_id || intent.metadata.orderId !== String(order.order_id)
     || intent.metadata.orderUuid !== order.order_uuid || intent.amount !== payment.amount
-    || intent.currency !== payment.currency.toLowerCase())
+    || intent.currency !== payment.currency.toLowerCase() || (intent.metadata.orderAdjustment || undefined) !== adjustment)
     return { state: 'review' }
 
-  const plan = await orderConnectPayment(order.order_id)
+  const plan = adjustment ? undefined : await orderConnectPayment(order.order_id)
   if (!connectIntentMatches(intent, plan) || (plan && (plan.uuid !== intent.metadata.tipamiConnectOrder
     || plan.total_cents !== payment.amount || plan.currency !== intent.currency)))
     return { state: 'review' }
@@ -141,6 +150,21 @@ async function reconcilePayment(
   return refund.status === 'pending' ? { state: 'pending' } : { state: 'review' }
 }
 
+function readPayload(payload: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(payload || '{}')
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  }
+  catch {
+    return {}
+  }
+}
+
+/** Whether a change's charge has already been given back. */
+function refundOf(payload: string): boolean {
+  return Boolean(readPayload(payload).refund)
+}
+
 const recheckDelays = [15, 30, 60, 300, 900, 1800, 3600, 3600]
 
 export async function reconcileOrderCancellation(
@@ -148,9 +172,16 @@ export async function reconcileOrderCancellation(
   attempt: number,
   loadProvider = stripeRefundProvider,
 ): Promise<void> {
+  // The total the order's own payment covers: what the order comes to, less
+  // every change that was charged on its own. Those are given back below, one
+  // charge at a time, as the separate payments they were.
   const [order] = await db.unsafe(`
     SELECT cancellation.id, cancellation.uuid, orders.id AS order_id, orders.uuid AS order_uuid,
-      orders.currency, orders.total_amount
+      orders.currency,
+      orders.total_amount - COALESCE((
+        SELECT SUM(change.amount_cents) FROM order_adjustments AS change
+        WHERE change.order_id = orders.id AND change.status = 'applied' AND change.payment_reference <> ''
+      ), 0) AS total_amount
     FROM delivery_cancellations AS cancellation
     JOIN orders ON orders.id = cancellation.order_id
     WHERE cancellation.id = ? AND cancellation.payment_state = 'pending' AND orders.status IN ('CANCELLED', 'REFUNDED')
@@ -163,8 +194,19 @@ export async function reconcileOrderCancellation(
     .select(['id', 'transaction_id', 'payment_provider', 'amount', 'currency'])
     .orderBy('id').execute() as PaymentRow[]
 
+  // A change's charge that has not been given back yet. One that was paid but
+  // never applied is not part of the order's total, and is owed back all the same.
+  const changes = (await db.selectFrom('order_adjustments')
+    .where('order_id', '=', order.order_id)
+    .where('status', 'in', ['applied', 'paid'])
+    .where('payment_reference', '!=', '')
+    .select(['id', 'uuid', 'amount_cents', 'payment_reference', 'payload'])
+    .orderBy('id').execute() as Array<{ id: number, uuid: string, amount_cents: number, payment_reference: string, payload: string }>)
+    .filter(change => !refundOf(change.payload))
+
   const outcomes: Array<{ paymentId: number, outcome: PaymentOutcome }> = []
-  const provider = payments.length ? await loadProvider() : null
+  const changeOutcomes: Array<{ changeId: number, payload: string, outcome: PaymentOutcome }> = []
+  const provider = payments.length || changes.length ? await loadProvider() : null
   for (const payment of payments) {
     let outcome: PaymentOutcome
     try {
@@ -174,6 +216,25 @@ export async function reconcileOrderCancellation(
       outcome = { state: 'pending' }
     }
     outcomes.push({ paymentId: payment.id, outcome })
+  }
+
+  for (const change of changes) {
+    let outcome: PaymentOutcome
+    try {
+      outcome = provider
+        ? await reconcilePayment(
+            { id: change.id, transaction_id: change.payment_reference, payment_provider: 'stripe', amount: change.amount_cents, currency: order.currency },
+            { ...order, total_amount: change.amount_cents },
+            provider,
+            attempt > 0,
+            change.uuid,
+          )
+        : { state: 'review' }
+    }
+    catch {
+      outcome = { state: 'pending' }
+    }
+    changeOutcomes.push({ changeId: change.id, payload: change.payload, outcome })
   }
 
   await db.transaction(async () => {
@@ -200,21 +261,32 @@ export async function reconcileOrderCancellation(
       }
     }
 
+    // The change stays applied: it is still part of what the order came to.
+    // What is recorded is that its charge has gone back, so it is not asked for twice.
+    for (const { changeId, payload, outcome } of changeOutcomes) {
+      if (outcome.state === 'resolved') {
+        await db.updateTable('order_adjustments')
+          .set({ payload: JSON.stringify({ ...readPayload(payload), refund: { cents: outcome.refundedCents, cancellation: cancellationId } }) } as never)
+          .where('id', '=', changeId).execute()
+      }
+    }
+
     const recorded = await db.selectFrom('payments').where('order_id', '=', order.order_id).select('id').execute()
     if (recorded.some(row => !outcomes.some(result => result.paymentId === row.id))) {
       await enqueueCancellationPayment(cancellationId)
       return
     }
 
-    const waiting = outcomes.some(row => row.outcome.state === 'pending')
+    const every = [...outcomes, ...changeOutcomes]
+    const waiting = every.some(row => row.outcome.state === 'pending')
     const delay = recheckDelays[attempt]
     if (waiting && delay !== undefined) {
       await enqueueCancellationPayment(cancellationId, attempt + 1, delay)
       return
     }
 
-    const review = waiting || outcomes.some(row => row.outcome.state === 'review')
-    const refunded = outcomes.some(row => row.outcome.state === 'resolved' && row.outcome.refundedCents > 0)
+    const review = waiting || every.some(row => row.outcome.state === 'review')
+    const refunded = every.some(row => row.outcome.state === 'resolved' && row.outcome.refundedCents > 0)
     await db.updateTable('delivery_cancellations')
       .set({ payment_state: review ? 'review' : refunded ? 'refunded' : 'none', updated_at: new Date().toISOString() })
       .where('id', '=', cancellationId).execute()

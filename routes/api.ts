@@ -9,6 +9,7 @@ import { isOrderTimeAvailable, orderScheduleFor, orderTimesFor } from '../app/Ac
 import { normalizePlacementKey, placementAttempt } from '../app/Actions/Order/placement-attempt'
 import type { PlacedOrder } from '../app/Actions/Order/place'
 import { registerActivityToken } from '../app/Actions/Order/activity-push'
+import { confirmAdjustment, listAdjustments, payAdjustment, quoteAdjustment, requestAdjustment } from '../app/Actions/Order/adjustments'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute, updateTrackedDelivery } from '../app/Actions/Order/api'
 import { putGroupLines, readGroupOrder, removeGroupLine, renameGroupMember, setGroupStatus, startGroupOrder } from '../app/Actions/Order/group'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
@@ -435,6 +436,68 @@ route.get('/orders/photos/{uuid}', async (request: any) => {
       'Cache-Control': photo.public ? 'public, max-age=86400' : 'private, no-store',
     },
   })
+})
+
+/**
+ * Changing an order after it was placed: a larger tip, a switch to priority,
+ * something added, another address.
+ *
+ * `GET  /api/orders/track/{token}/adjustments`               what was changed and what still can be
+ * `POST /api/orders/track/{token}/adjustments/quote`         what a change would cost
+ * `POST /api/orders/track/{token}/adjustments`               make it
+ * `POST /api/orders/track/{token}/adjustments/{id}/pay`      the payment for a change to a paid order
+ * `POST /api/orders/track/{token}/adjustments/{id}/confirm`  the provider is asked whether it was paid
+ *
+ * The tracking code says which order and the buyer's own tokens say whose, as
+ * for the delivery details above. Every number in every answer is the server's.
+ */
+const orderChangeHeaders = { 'Cache-Control': 'private, no-store' }
+
+async function orderChangeBuyer(request: any) {
+  return { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+}
+
+route.get('/orders/track/{token}/adjustments', async (request: any) => {
+  const data = await listAdjustments(String(request.getParam('token') ?? ''), await orderChangeBuyer(request))
+  return data
+    ? Response.json({ data }, { headers: orderChangeHeaders })
+    : Response.json({ message: t('order_changes.missing') }, { status: 404, headers: orderChangeHeaders })
+})
+
+route.post('/orders/track/{token}/adjustments/quote', async (request: any) => {
+  const result = await quoteAdjustment(
+    String(request.getParam('token') ?? ''),
+    await orderChangeBuyer(request),
+    typeof request?.all === 'function' ? await request.all() : request?.body ?? {},
+  )
+  return result.ok
+    ? Response.json({ data: result.quote }, { headers: orderChangeHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: orderChangeHeaders })
+})
+
+route.post('/orders/track/{token}/adjustments', async (request: any) => {
+  const result = await requestAdjustment(
+    String(request.getParam('token') ?? ''),
+    await orderChangeBuyer(request),
+    typeof request?.all === 'function' ? await request.all() : request?.body ?? {},
+  )
+  return result.ok
+    ? Response.json({ data: { adjustment: result.adjustment, quote: result.quote } }, { status: 201, headers: orderChangeHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: orderChangeHeaders })
+})
+
+route.post('/orders/track/{token}/adjustments/{id}/pay', async (request: any) => {
+  const setup = await payAdjustment(String(request.getParam('token') ?? ''), await orderChangeBuyer(request), String(request.getParam('id') ?? ''))
+  return setup
+    ? Response.json({ data: setup }, { headers: orderChangeHeaders })
+    : Response.json({ message: t('order_changes.missing') }, { status: 404, headers: orderChangeHeaders })
+})
+
+route.post('/orders/track/{token}/adjustments/{id}/confirm', async (request: any) => {
+  const result = await confirmAdjustment(String(request.getParam('token') ?? ''), await orderChangeBuyer(request), String(request.getParam('id') ?? ''))
+  return result.ok
+    ? Response.json({ data: { ok: true } }, { headers: orderChangeHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: orderChangeHeaders })
 })
 
 route.get('/orders/track/{token}/route', async (request) => {

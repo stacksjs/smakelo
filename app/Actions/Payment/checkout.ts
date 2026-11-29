@@ -1,5 +1,6 @@
 import type { Stripe } from '@stacksjs/payments'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { separatelyChargedCents, unpaidRevision } from '../Order/adjustment-charges'
 import { reconcileLateCancellationPayment } from '../Order/cancel'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { destinationIsReady } from './merchant-connect'
@@ -38,7 +39,11 @@ export interface PaymentSetup {
 
 
 type Buyer = { visitorToken: string, userId: number | null }
-type CheckoutOrder = { id: number, uuid: string, customer_id: number, business_id: number | null, total_amount: number, currency: string, status: string, tab_id: number | null, payment_preference: string | null }
+type CheckoutOrder = {
+  id: number, uuid: string, customer_id: number, business_id: number | null, total_amount: number, currency: string, status: string, tab_id: number | null, payment_preference: string | null
+  /** How many times the total was changed before anybody paid. See `unpaidRevision`. */
+  revision?: number
+}
 type CheckoutIntent = Pick<Stripe.PaymentIntent, 'id' | 'livemode' | 'amount' | 'amount_received' | 'currency' | 'metadata' | 'status' | 'client_secret'>
   & Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount' | 'latest_charge'>>
 type CheckedFunds = Awaited<ReturnType<typeof verifyConnectFunds>>
@@ -74,7 +79,9 @@ async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
             ...destinationPaymentIntentParams(plan.total_cents, { destination: plan.stripe_account_id, feeCents: connectFee(plan) }),
           }
         : { automatic_payment_methods: { enabled: true } }),
-    }, { idempotencyKey: stacksIdempotencyKey('tipami.order.intent', order.uuid) }),
+      // One key per total. An order changed before it was paid is not the
+      // order an earlier key was used for, and must not be handed its intent.
+    }, { idempotencyKey: stacksIdempotencyKey('tipami.order.intent', order.uuid, ...(order.revision ? [`r${order.revision}`] : [])) }),
     retrieve: id => stripe.paymentIntents.retrieve(id),
     destinationReady: destinationIsReady,
     connectFunds: readStripeConnectFunds,
@@ -89,11 +96,27 @@ async function buyerOrder(orderId: number, buyer: Buyer): Promise<CheckoutOrder 
   if (customerIds.length === 0)
     return
 
-  return await db.selectFrom('orders')
+  const order = await db.selectFrom('orders')
     .where('id', '=', orderId)
     .where('customer_id', 'in', customerIds)
     .select(checkoutOrderFields)
     .executeTakeFirst() as CheckoutOrder | undefined
+  return order && await ownCharge(order)
+}
+
+/**
+ * The order as its own payment sees it.
+ *
+ * A change made after an order was paid is charged on its own, so the order's
+ * total grows past what its payment was for. Everything below compares the
+ * payment with the order, and means the part of the order that payment covers.
+ */
+async function ownCharge(order: CheckoutOrder): Promise<CheckoutOrder> {
+  return {
+    ...order,
+    total_amount: order.total_amount - await separatelyChargedCents(order.id),
+    revision: await unpaidRevision(order.id),
+  }
 }
 
 const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_amount', 'currency', 'status', 'tab_id', 'payment_preference'] as const
@@ -406,8 +429,9 @@ export async function settleConnectOrderEvent(
   if (!Number.isSafeInteger(orderId) || orderId < 1 || !metadata.tipamiConnectOrder || !/^pi_[a-z0-9]+$/i.test(intentId))
     return true
 
-  const order = await db.selectFrom('orders').where('id', '=', orderId).select(checkoutOrderFields)
+  const stored = await db.selectFrom('orders').where('id', '=', orderId).select(checkoutOrderFields)
     .executeTakeFirst() as CheckoutOrder | undefined
+  const order = stored && await ownCharge(stored)
   const plan = order && await orderConnectPayment(order.id)
   if (!order || !plan || plan.uuid !== metadata.tipamiConnectOrder || order.uuid !== metadata.orderUuid)
     return true
