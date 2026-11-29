@@ -17,6 +17,7 @@ const tipamiShell = {
   appIcon: 'public/images/logos/tipami-app.png',
   splash: { logo: 'public/images/logos/tipami.svg' },
   url: mobileUrl,
+  urlSchemes: ['tipami'],
   fallbackWebAssets: 'public/offline',
   darkMode: true,
   backgroundColor: '#faf9f7',
@@ -48,7 +49,6 @@ export default {
     },
     deviceFamilies: ['iphone'],
     orientations: ['portrait'],
-    urlSchemes: ['tipami'],
     // Tipami's Apple developer team. Not a secret: it is in every signed build.
     teamId: process.env.APPLE_TEAM_ID || '3JJRNQW6B7',
   },

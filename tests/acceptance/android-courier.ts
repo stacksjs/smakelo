@@ -200,6 +200,14 @@ try {
     return response.ok && (await response.json()).data.status === 'DELIVERED'
   }, 20_000, { label: 'Delivered status in the buyer tracking API' })
   console.log('Courier stopped sharing, completed the handoff, and buyer tracking confirmed delivery.')
+
+  const trackingLink = `tipami://track?code=${encodeURIComponent(assignment.tracking_token)}`
+  await adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', trackingLink, packageName)
+  await waitFor(() => web.evaluate<boolean>(`
+    location.pathname === '/track' && new URLSearchParams(location.search).get('code') === ${JSON.stringify(assignment.tracking_token)}
+  `), 20_000, { label: 'Matching order tracking page opened from the Android link' })
+  await text('Delivered')
+  console.log('The Android order link opened the delivered order in Tipami.')
 }
 catch (error) {
   await Bun.write(resolve(artifactsDirectory, 'device-log.txt'), await adb('logcat', '-d', '-t', '1000').catch(String))

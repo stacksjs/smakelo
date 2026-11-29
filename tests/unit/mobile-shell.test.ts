@@ -8,6 +8,8 @@ test('both Craft shells open the customer storefront and use the same offline as
     expect(shell.renderer).toBe('web')
     expect(shell.appName).toBe(site.name)
     expect(shell.fallbackWebAssets).toBe('public/offline')
+    expect(shell.capabilities.deepLinks).toBe(true)
+    expect(shell.urlSchemes).toContain('tipami')
   }
 
   expect(mobile.android.appIcon).toBe(mobile.ios.appIcon)
