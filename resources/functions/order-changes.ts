@@ -120,6 +120,7 @@ export function orderChangeHandlers(
   // an answer that arrives after the buyer has moved on is an answer to nothing.
   let opening = 0
   let asking = 0
+  let checkingAddress = 0
 
   const unavailable = () => say('order_changes.unavailable', 'That could not be changed just now. Try again.')
 
@@ -133,6 +134,7 @@ export function orderChangeHandlers(
   function reset(): void {
     opening += 1
     asking += 1
+    checkingAddress += 1
     page.sheet.set(newChangeSheet())
     page.quote.set(null)
     page.cart.set([])
@@ -249,12 +251,10 @@ export function orderChangeHandlers(
     const mine = ++asking
 
     page.quote.set(null)
-    if (!body) {
-      patch({ quoting: false })
+    patch({ quoting: Boolean(body), error: '' })
+    if (!body)
       return
-    }
 
-    patch({ quoting: true, error: '' })
     try {
       const response = await send(path('/quote'), body)
       const payload = await response.json()
@@ -385,12 +385,14 @@ export function orderChangeHandlers(
   /** The one button: what pressing it does and what it costs, or what it is still waiting for. */
   function confirmLabel(): string {
     const quote: AdjustmentQuote | null = page.quote()
-    const { kind, saving, quoting } = page.sheet()
+    const { kind, saving, quoting, error } = page.sheet()
     const amount = price(Math.max(0, quote?.amountCents ?? 0))
 
     if (saving)
       return say('order_changes.saving', 'Updating your order')
     if (!quote) {
+      if (error)
+        return say('order_changes.change_unavailable', 'Change unavailable')
       if (quoting || kind === 'priority')
         return say('order_changes.pricing', 'Getting the price')
       if (kind === 'tip')
@@ -640,6 +642,7 @@ export function orderChangeHandlers(
   }
 
   function chooseAddress(address: any): void {
+    checkingAddress += 1
     const confirmed = Boolean(address.verifiedMarket) && address.verifiedMarket === page.account()?.market
     patch({
       address: confirmed ? address : null,
@@ -654,6 +657,7 @@ export function orderChangeHandlers(
 
   /** Typing over a confirmed address makes it an unconfirmed one, and its price goes with it. */
   function setAddressField(field: 'addressLine' | 'addressCity' | 'addressPostalCode', value: string): void {
+    checkingAddress += 1
     patch({ [field]: value, address: null, addressError: '', addressBusy: false })
     void requestQuote()
   }
@@ -670,7 +674,8 @@ export function orderChangeHandlers(
     if (sheet.addressBusy || !addressComplete())
       return
 
-    const mine = opening
+    // A new draft or a saved address replaces the one sent for verification.
+    const mine = ++checkingAddress
     patch({ addressBusy: true, addressError: '' })
     try {
       const response = await send('/api/addresses/confirm', {
@@ -680,7 +685,7 @@ export function orderChangeHandlers(
         postalCode: sheet.addressPostalCode,
       })
       const payload = await response.json()
-      if (mine !== opening)
+      if (mine !== checkingAddress)
         return
       if (!response.ok) {
         patch({ addressBusy: false, addressError: payload.message || say('checkout.address_lookup_unavailable', 'That address could not be checked just now.') })
@@ -690,7 +695,7 @@ export function orderChangeHandlers(
       void requestQuote()
     }
     catch {
-      if (mine === opening)
+      if (mine === checkingAddress)
         patch({ addressBusy: false, addressError: say('checkout.address_lookup_unavailable', 'That address could not be checked just now.') })
     }
   }

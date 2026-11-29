@@ -302,6 +302,7 @@ describe('a change the server refuses', () => {
 
     expect(page.sheet().error).toBe('That can no longer be changed on this order.')
     expect(sheet.ready()).toBe(false)
+    expect(sheet.confirmLabel()).toBe('Change unavailable')
     await sheet.confirm()
     expect(posted(BASE)).toEqual([])
   })
@@ -451,6 +452,47 @@ describe('another address', () => {
     expect(page.sheet().address).toBe(null)
     expect(page.quote()).toBe(null)
     expect(sheet.ready()).toBe(false)
+  })
+
+  test('a confirmed address with a refused quote shows the pricing error until the buyer edits it', async () => {
+    const reason = 'That change is too small to charge.'
+    answers[`POST ${BASE}/quote`] = { status: 409, message: reason }
+    const { sheet, page } = build()
+    await sheet.open('address')
+    sheet.chooseAddress(HOME)
+    await settled()
+
+    expect(page.sheet().address).toEqual(HOME)
+    expect(page.sheet().error).toBe(reason)
+    expect(sheet.confirmLabel()).toBe('Change unavailable')
+    expect(sheet.ready()).toBe(false)
+
+    sheet.setAddressField('addressLine', '12 Near Avenue')
+    expect(page.sheet().error).toBe('')
+    expect(sheet.confirmLabel()).toBe('Confirm an address first')
+  })
+
+  test('a slow address confirmation cannot replace or quote a newer address', async () => {
+    const first = Promise.withResolvers<{ data: object }>()
+    const next = { ...OLD, line: '6 Unchecked Road', confirmationToken: 'new-address' }
+    answers['POST /api/addresses/confirm'] = (body: any) => body.line === OLD.line
+      ? first.promise
+      : { data: next }
+    const { sheet, page } = build()
+    await sheet.open('address')
+    sheet.chooseAddress(OLD)
+
+    const initial = sheet.checkAddress()
+    sheet.setAddressField('addressLine', next.line)
+    await sheet.checkAddress()
+    await settled()
+    first.resolve({ data: { ...OLD, confirmationToken: 'previous-address' } })
+    await initial
+    await settled()
+
+    expect(page.sheet().address).toEqual(next)
+    expect(posted(`${BASE}/quote`).map(call => call.body.deliveryAddressToken)).toEqual(['new-address'])
+    expect(sheet.ready()).toBe(true)
   })
 
   test('an address that cannot be delivered to says so and confirms nothing', async () => {
