@@ -13,7 +13,7 @@
           {{ t('legal.back_to_account') }}
         </a>
 
-        <h1 class="mt-6 font-semibold text-[clamp(2rem,5vw,3.25rem)] tracking-[-0.035em]">{{ heading }}</h1>
+        <h1 class="mt-6 break-words font-semibold text-[clamp(1.7rem,5vw,3.25rem)] tracking-[-0.035em]">{{ heading }}</h1>
         <p class="mt-2 text-[14px]" style="color: var(--ink-soft)">
           {{ t('legal.effective') }} <time datetime="2026-11-28">{{ t('legal.date') }}</time>
         </p>
