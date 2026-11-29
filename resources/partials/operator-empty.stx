@@ -30,7 +30,7 @@ import { t } from '../../app/Actions/Locale/translate'
 {{-- Signed out. The only one of the four with an obvious next step. --}}
 <div :if="!loading() && !signedIn()" class="max-w-md">
   <p class="text-[15px]">{{ t('operator.sign_in_first') }}</p>
-  <a href="/account" class="inline-block px-5 py-2.5 mt-4 text-[14px] rounded-full transition-all duration-500" style="background: var(--ink); color: var(--paper)">{{ t('operator.go_to_account') }}</a>
+  <a href="/account" class="storefront-cta mt-4">{{ t('operator.go_to_account') }}</a>
 </div>
 
 {{-- Signed in, asked for something that is somebody else's. --}}

@@ -101,7 +101,7 @@ const canonicalPath = '/manage'
             </div>
 
             <div class="flex flex-wrap gap-2 text-[13px]">
-              <a :href="'/kitchen?business=' + view().business.slug" class="px-4 py-2 rounded-full transition-all duration-500" style="background: var(--ink); color: var(--paper)">
+              <a :href="'/kitchen?business=' + view().business.slug" class="storefront-cta storefront-cta-small">
                 <span :if="!season()">{{ t('kitchen.orders') }}</span>
                 <span :if="season()">{{ t('manage.orders_and_boxes') }}</span>
                 {{ view().counts.openOrders > 0 ? ' (' + view().counts.openOrders + ')' : '' }}

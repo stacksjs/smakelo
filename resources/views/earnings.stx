@@ -171,7 +171,7 @@ const canonicalPath = '/earnings'
             <p class="text-[14px] leading-relaxed" style="color: var(--ink)">
               {{ t('earnings.payout_note') }}
             </p>
-            <button type="button" @click="askPayout()" class="mt-4 px-5 py-2.5 font-medium text-[14px] rounded-full" style="background: var(--ink); color: var(--paper)">
+            <button type="button" @click="askPayout()" class="storefront-cta mt-4">
               {{ t('earnings.record_payout') }} {{ amount(statement().outstandingCents, statement().currency) }}
             </button>
           </div>

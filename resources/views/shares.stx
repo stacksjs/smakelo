@@ -101,7 +101,7 @@ const canonicalPath = '/shares'
                     <input autocomplete="postal-code" inputmode="numeric" maxlength="5" :value="address().postalCode" @input="setAddress('postalCode', $event.target.value)" class="px-4 py-3 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
                   </label>
                   <div class="flex flex-wrap gap-3 items-center sm:col-span-2">
-                    <button type="button" @click="saveAddress(share)" class="px-4 py-2 font-medium text-[14px] rounded-full" style="background: var(--ink); color: var(--paper)">{{ t('checkout.save_it') }}</button>
+                    <button type="button" @click="saveAddress(share)" class="storefront-cta storefront-cta-small">{{ t('checkout.save_it') }}</button>
                     <button type="button" @click="openAddress(share.id)" class="px-4 py-2 text-[14px] rounded-full" style="border: 1px solid var(--line)">{{ t('common.cancel') }}</button>
                     <span :if="address().busy" role="status" class="text-[13px]">{{ t('checkout.address_checking') }}</span>
                   </div>
@@ -111,7 +111,7 @@ const canonicalPath = '/shares'
               </div>
 
               <div class="flex flex-wrap gap-2 items-center mt-5">
-                <button :if="share.status === 'paused'" @click="act(share.id, 'resume')" class="px-4 py-2 text-[13px] font-medium rounded-full transition-all duration-500 active:scale-[0.98]" style="background: var(--ink); color: var(--paper)">{{ t('shares.start_again') }}</button>
+                <button :if="share.status === 'paused'" @click="act(share.id, 'resume')" class="storefront-cta storefront-cta-small">{{ t('shares.start_again') }}</button>
 
                 <label :if="share.status !== 'paused'" class="flex gap-2 items-center text-[13px]" style="color: var(--ink-soft)">
                   {{ t('shares.pause_until') }}

@@ -79,8 +79,7 @@ const operatorNothing = t('courier.not_a_courier')
       <button
         @click="toggleShift()"
         :disabled="responding() || shifting()"
-        class="px-5 py-2.5 text-[14px] font-medium rounded-full transition-all duration-500 active:scale-[0.98]"
-        :style="online() ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+        :class="online() ? 'storefront-secondary' : 'storefront-cta'"
       >{{ online() ? say('courier.shift_end', 'Go offline') : say('courier.shift_start', 'Go online') }}</button>
     </div>
 
@@ -110,8 +109,8 @@ const operatorNothing = t('courier.not_a_courier')
       </div>
 
       <div class="grid gap-3 grid-cols-2 mt-6">
-        <button type="button" @click="answerOffer(false)" :disabled="responding() || shifting()" class="px-4 py-3 min-h-12 font-medium text-[15px] rounded-full disabled:opacity-60" style="border: 1px solid var(--line)">{{ t('courier.offer_decline') }}</button>
-        <button type="button" @click="answerOffer(true)" :disabled="responding() || shifting()" class="px-4 py-3 min-h-12 font-medium text-[15px] rounded-full disabled:opacity-60" style="background: var(--ink); color: var(--paper)">{{ t('courier.offer_accept') }}</button>
+        <button type="button" @click="answerOffer(false)" :disabled="responding() || shifting()" class="storefront-secondary">{{ t('courier.offer_decline') }}</button>
+        <button type="button" @click="answerOffer(true)" :disabled="responding() || shifting()" class="storefront-cta">{{ t('courier.offer_accept') }}</button>
       </div>
     </section>
 
@@ -174,16 +173,14 @@ const operatorNothing = t('courier.not_a_courier')
             :if="view().current.status === 'pending'"
             @click="advance(view().current.stopId, 'start')"
             :disabled="updatingStop() || reportingStop()"
-            class="flex justify-center items-center px-5 py-3 text-[14px] font-medium rounded-full transition-all duration-500 active:scale-[0.98] disabled:opacity-50"
-            style="background: var(--ink); color: var(--paper)"
+            class="storefront-cta"
           >{{ t('courier.on_my_way') }}</button>
 
           <button
             :if="view().current.status !== 'pending'"
             @click="advance(view().current.stopId, 'complete')"
             :disabled="updatingStop() || reportingStop()"
-            class="flex justify-center items-center px-5 py-3 text-[14px] font-medium rounded-full transition-all duration-500 active:scale-[0.98] disabled:opacity-50"
-            style="background: var(--ink); color: var(--paper)"
+            class="storefront-cta"
           >{{ view().current.type === 'pickup' ? say('courier.picked_it_up', 'Picked it up') : say('courier.handed_it_over', 'Handed it over') }}</button>
         </div>
 
@@ -217,15 +214,13 @@ const operatorNothing = t('courier.not_a_courier')
             <button
               type="submit"
               :disabled="updatingStop() || !reportReason().trim()"
-              class="px-4 min-h-10 font-medium text-[14px] rounded-full disabled:opacity-50"
-              style="background: var(--ink); color: var(--paper)"
+              class="storefront-cta storefront-cta-small"
             >{{ t('courier.report_stop') }}</button>
             <button
               type="button"
               @click="closeStopReport()"
               :disabled="updatingStop()"
-              class="px-4 min-h-10 font-medium text-[14px] border rounded-full"
-              style="border-color: var(--line)"
+              class="storefront-secondary"
             >{{ t('common.cancel') }}</button>
           </div>
         </form>

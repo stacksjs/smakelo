@@ -45,8 +45,7 @@ const canonicalPath = '/discover'
         <a
           id="order-moved-link"
           href="/discover"
-          class="inline-flex gap-3 items-center px-5 py-3 mt-8 text-[14px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] group"
-          style="background: var(--accent); color: #fff"
+          class="storefront-cta mt-8 group"
         >
           <span>{{ t('order.moved_link') }}</span>
           <span class="flex justify-center items-center w-7 h-7 rounded-full transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5" style="background: rgba(255,255,255,0.2)">

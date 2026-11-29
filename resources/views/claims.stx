@@ -76,7 +76,7 @@ const canonicalPath = '/claims'
                 <p class="mt-4 text-[15px] leading-relaxed" style="color: var(--ink-soft)">{{ claim.message || say('claims.said_nothing', 'They said nothing else.') }}</p>
 
                 <div class="flex gap-2 mt-6">
-                  <button @click="decide(claim.id, 'approved')" class="px-4 py-2 text-[14px] font-medium rounded-full transition-all duration-500 active:scale-[0.98]" style="background: var(--ink); color: var(--paper)">{{ t('claims.approve') }}</button>
+                  <button @click="decide(claim.id, 'approved')" class="storefront-cta storefront-cta-small">{{ t('claims.approve') }}</button>
                   <button @click="decide(claim.id, 'rejected')" class="px-4 py-2 text-[14px] rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('claims.reject') }}</button>
                 </div>
 

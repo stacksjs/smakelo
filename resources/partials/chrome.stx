@@ -27,7 +27,7 @@ import { t } from '../../app/Actions/Locale/translate'
       </a>
     </div>
 
-    <a href="/account" id="account-link" class="storefront-account inline-flex gap-2 items-center" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}">
+    <a href="/account" id="account-link" class="storefront-account storefront-secondary" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}">
       <i class="w-5 h-5 i-hugeicons-user-circle" aria-hidden="true"></i>
       <span :text="accountName() || say('nav.sign_in', 'Sign in')">{{ t('nav.sign_in') }}</span>
     </a>

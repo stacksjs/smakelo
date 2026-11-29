@@ -48,20 +48,21 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             {{ vm.name }}
           </h1>
 
-          <div class="flex flex-wrap gap-x-4 gap-y-2 items-center mt-4 text-[14px]" style="color: var(--ink-soft)">
+          <div class="place-facts mt-4">
             @if (vm.hasRating)
-              <span class="inline-flex gap-2 items-center">
+              <a href="#reviews" class="inline-flex gap-2 items-center">
                 <i class="w-4 h-4 i-hugeicons-star" aria-hidden="true"></i>
                 <strong style="color: var(--ink)">{{ vm.ratingAverage }}</strong>
                 <span>{{ vm.ratingLabel }}</span>
-              </span>
+              </a>
             @endif
             <span>{{ vm.cuisine }}</span>
             <span>{{ vm.priceLabel }}</span>
             <span>{{ vm.statusLabel }}</span>
           </div>
 
-          <p class="mt-4 text-[14px]" style="color: var(--ink-soft)">
+          <p class="place-address mt-4">
+            <i class="w-4 h-4 i-hugeicons-location-01" aria-hidden="true"></i>
             {{ vm.location }}
           </p>
 
@@ -82,7 +83,9 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             @if (vm.menu.length > 0)
               <a href="#menu" class="storefront-cta">{{ t('business.menu') }} <i class="w-4 h-4 i-hugeicons-arrow-down-01" aria-hidden="true"></i></a>
             @endif
-            <a href="#reviews" class="pill">{{ t('business.reviews') }}</a>
+            @if (!vm.hasRating)
+              <a href="#reviews" class="pill">{{ t('business.reviews') }}</a>
+            @endif
             <button type="button" @click="toggleSave()" class="pill" :aria-pressed="saved() ? 'true' : 'false'">
               <i class="w-4 h-4 i-hugeicons-favourite" aria-hidden="true"></i>
               {{ saved() ? say('business.saved', 'Saved') : say('business.save', 'Save') }}
@@ -111,13 +114,11 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                 <button
                   :if="menuReady()"
                   @click="openCart()"
-                  class="inline-flex gap-3 items-center px-5 py-2.5 text-[14px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] group"
-                  style="background: var(--accent); color: #fff"
+                  class="storefront-cta"
                 >
                   <span>{{ t('cart.your_order') }}</span>
                   <span
-                    class="flex justify-center items-center px-2 h-7 min-w-7 text-[13px] tabular-nums rounded-full"
-                    style="background: rgba(255,255,255,0.2)"
+                    class="place-cart-count flex justify-center items-center px-2 h-7 min-w-7 text-[13px] tabular-nums rounded-full"
                     :text="cartCount()"
                   ></span>
                 </button>
@@ -228,8 +229,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                 <button
                   :if="!claim().open && !claim().sent"
                   @click="setClaim('open', true)"
-                  class="inline-flex gap-3 items-center px-5 py-2.5 mt-6 text-[14px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] group"
-                  style="background: var(--ink); color: var(--paper)"
+                  class="storefront-cta mt-6 group"
                 >
                   <span>{{ t('place.claim_mine') }}</span>
                   <span class="flex justify-center items-center w-7 h-7 rounded-full transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5 group-hover:-translate-y-px" style="background: rgba(255,255,255,0.14)">
@@ -271,7 +271,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
                   <p :if="claim().error" class="mt-3 text-[13px]" style="color: var(--accent)">{{ claim().error }}</p>
 
-                  <button @click="sendClaim()" class="px-5 py-2.5 mt-4 text-[14px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98]" style="background: var(--ink); color: var(--paper)">
+                  <button @click="sendClaim()" class="storefront-cta mt-4">
                     {{ t('place.claim_send') }}
                   </button>
                 </div>
@@ -304,7 +304,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                     <span class="px-2.5 py-1 text-[11px] rounded-full" style="background: var(--accent-soft); color: var(--accent)">{{ cadence(plan.cadence) }}</span>
                     <span class="px-2.5 py-1 text-[11px] rounded-full" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ everyDay(plan.dayOfWeek) }}</span>
                     <span :if="plan.feeds" class="px-2.5 py-1 text-[11px] rounded-full" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ plan.feeds }}</span>
-                    <button @click="setShare('plan', plan)" :disabled="share().busy || (!plan.offersPickup && !plan.offersDelivery)" class="ml-auto px-4 py-2 font-medium text-[13px] rounded-full disabled:opacity-60" style="background: var(--ink); color: var(--paper)">{{ t('place.join') }}</button>
+                    <button @click="setShare('plan', plan)" :disabled="share().busy || (!plan.offersPickup && !plan.offersDelivery)" class="storefront-cta storefront-cta-small ml-auto">{{ t('place.join') }}</button>
                   </div>
                 </div>
               </div>
@@ -349,7 +349,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
               <p :if="share().error" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ share().error }}</p>
               <p :if="share().unavailable" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ t('shares.request_failed') }}</p>
 
-              <button type="button" @click="joinShare()" class="mt-4 px-5 py-2.5 font-medium text-[14px] rounded-full disabled:opacity-60" style="background: var(--accent); color: #fff">
+              <button type="button" @click="joinShare()" class="storefront-cta mt-4">
                 <span :if="share().busy">{{ t('common.loading') }}</span>
                 <span :if="!share().busy">{{ t('place.join_share') }}</span>
               </button>
@@ -499,7 +499,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
                 <p :if="composer().error" class="mt-3 text-[13px]" style="color: var(--accent)">{{ composer().error }}</p>
 
-                <button @click="postReview()" class="px-5 py-2.5 mt-5 text-[14px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98]" style="background: var(--ink); color: var(--paper)">
+                <button @click="postReview()" class="storefront-cta mt-5">
                   {{ t('place.review_post') }}
                 </button>
               </div>
@@ -664,7 +664,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
             <div id="card-element" class="p-4 mt-4 rounded-[1rem]" style="background: var(--paper-raised); border: 1px solid var(--line)"></div>
 
-            <button @click="payNow()" :disabled="payment().paying" class="mt-4 px-5 py-2.5 font-medium text-[14px] rounded-full disabled:opacity-50" style="background: var(--ink); color: var(--paper)">
+            <button @click="payNow()" :disabled="payment().paying" class="storefront-cta mt-4">
               {{ t('checkout.pay_test_mode') }}
             </button>
           </div>
@@ -675,14 +675,12 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
         <a
           :if="placed().tabUrl"
           :href="placed().tabUrl"
-          class="inline-flex items-center mt-6 px-5 py-3 font-medium text-[14px] rounded-full"
-          style="background: var(--ink); color: var(--paper)"
+          class="storefront-cta mt-6"
         >{{ t('table.back_to_tab') }}</a>
         <a
           :if="!placed().tabUrl"
           :href="'/track?code=' + placed().trackingToken"
-          class="inline-flex gap-3 items-center px-5 py-3 mt-6 text-[14px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] group"
-          style="background: var(--ink); color: var(--paper)"
+          class="storefront-cta mt-6 group"
         >
           <span>{{ t('checkout.track_it') }}</span>
           <span class="flex justify-center items-center w-7 h-7 rounded-full transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5" style="background: rgba(255,255,255,0.14)">
@@ -787,7 +785,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             </div>
 
             <div :if="!checkout().address" class="flex flex-wrap gap-3 items-center mt-3">
-              <button type="button" @click="saveAddress(false)" :disabled="checkout().addressBusy || !checkout().addressLine || !checkout().addressCity || (menu() && menu().business.market === 'los-angeles' && !checkout().addressPostalCode)" class="px-4 py-2.5 font-semibold text-[13px] rounded-full disabled:opacity-50" style="background: var(--ink); color: var(--paper)">{{ t('checkout.address_check') }}</button>
+              <button type="button" @click="saveAddress(false)" :disabled="checkout().addressBusy || !checkout().addressLine || !checkout().addressCity || (menu() && menu().business.market === 'los-angeles' && !checkout().addressPostalCode)" class="storefront-cta storefront-cta-small">{{ t('checkout.address_check') }}</button>
               <p :if="!checkout().addressBusy" class="text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.address_fee_hint') }}</p>
             </div>
             <p :if="checkout().addressBusy" role="status" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.address_checking') }}</p>
@@ -897,9 +895,9 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
       @click="openCart()"
       class="place-cart-float storefront-cta fixed right-4 z-40 sm:right-8"
     >
-      <span class="flex justify-center items-center px-2 h-6 min-w-6 text-[12px] font-semibold tabular-nums rounded-full" style="background: rgba(255,255,255,0.18)" :text="cartCount()"></span>
+      <span class="place-cart-count flex justify-center items-center px-2 h-6 min-w-6 text-[12px] font-semibold tabular-nums rounded-full" :text="cartCount()"></span>
       <span>{{ t('cart.your_order') }}</span>
-      <span :if="quote()" class="tabular-nums" style="opacity: .75">{{ price(quote().totalCents) }}</span>
+      <span :if="quote()" class="tabular-nums">{{ price(quote().totalCents) }}</span>
     </button>
 
     </main>

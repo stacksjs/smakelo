@@ -39,7 +39,7 @@ const operatorNothing = t('operator.nothing_to_manage')
           <p class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
             {{ t('table.codes_lede') }}
           </p>
-          <button onclick="window.print()" class="inline-flex gap-2 items-center px-5 py-2.5 mt-6 text-[14px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98]" style="background: var(--ink); color: var(--paper)">
+          <button onclick="window.print()" class="storefront-cta mt-6">
             {{ t('table.print') }}
           </button>
         </div>

@@ -66,8 +66,7 @@ const canonicalPath = '/t'
 
           <a
             :href="menuLink()"
-            class="inline-flex gap-3 items-center mt-6 px-5 py-3 font-medium text-[14px] rounded-full duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] transition-all active:scale-[0.98] group"
-            style="background: var(--accent); color: #fff"
+            class="storefront-cta mt-6 group"
           >
             <span>{{ session().rounds.length > 0 ? say('table.add_round', 'Order more') : say('table.see_menu', 'See the menu') }}</span>
             <span class="flex items-center justify-center h-7 w-7 rounded-full duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] transition-transform group-hover:translate-x-0.5" style="background: rgba(255,255,255,0.2)">

@@ -148,8 +148,7 @@ const canonicalPath = '/kitchen'
                     <button
                       :if="nextStep(order)"
                       @click="advance(order.id, nextStep(order).to)"
-                      class="px-4 py-2 text-[14px] font-medium rounded-full transition-all duration-500 active:scale-[0.98]"
-                      style="background: var(--ink); color: var(--paper)"
+                      class="storefront-cta storefront-cta-small"
                     >{{ nextStep(order).label }}</button>
 
                     <span :if="!nextStep(order) && !order.dispatchProgress" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.waiting_handover') }}</span>
@@ -219,7 +218,7 @@ const canonicalPath = '/kitchen'
 
                   <p :if="replyError() && erroredReview() === review.id" class="mt-2 text-[13px]" style="color: var(--accent)">{{ replyError() }}</p>
 
-                  <button @click="reply(review.id)" class="px-4 py-2 mt-3 text-[14px] font-medium rounded-full transition-all duration-500 active:scale-[0.98]" style="background: var(--ink); color: var(--paper)">{{ t('kitchen.reply') }}</button>
+                  <button @click="reply(review.id)" class="storefront-cta storefront-cta-small mt-3">{{ t('kitchen.reply') }}</button>
                 </div>
               </div>
             </div>

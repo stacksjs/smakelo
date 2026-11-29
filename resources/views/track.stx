@@ -133,8 +133,7 @@ const canonicalPath = '/track'
           <div :if="order().reviewPath" class="flex flex-wrap gap-4 items-start mt-6">
             <a
               :href="order().reviewPath"
-              class="inline-flex items-center px-4 min-h-10 font-medium text-[14px] rounded-full"
-              style="background: var(--ink); color: var(--paper)"
+              class="storefront-cta storefront-cta-small"
             >{{ t('review.write') }}</a>
             <details class="py-2 text-[14px]">
               <summary class="cursor-pointer">{{ t('tracking.review_code') }}</summary>

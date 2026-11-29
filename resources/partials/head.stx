@@ -567,30 +567,6 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
     opacity: 0.75;
   }
 
-  .pill {
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
-    justify-content: center;
-    padding: 10px 14px;
-    font-size: 13px;
-    font-weight: 500;
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    background: var(--paper-raised);
-    color: var(--ink);
-    cursor: pointer;
-    transition: background 400ms cubic-bezier(0.32, 0.72, 0, 1), color 400ms cubic-bezier(0.32, 0.72, 0, 1), border-color 400ms;
-  }
-
-  .pill:hover { border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
-
-  .pill[aria-pressed='true'] {
-    background: var(--sel);
-    color: var(--sel-ink);
-    border-color: var(--sel);
-  }
-
   /* A rounded square rather than a tick in a circle, because it sits at the end
      of a text row and a circle there reads as a radio - one of these, not any
      of these. */

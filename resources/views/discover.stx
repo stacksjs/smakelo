@@ -196,6 +196,10 @@ const searchRemotely = everything.length >= listingLimit
           </div>
 
           <div class="discover-tools flex flex-wrap gap-2">
+            <button type="button" class="pill discover-order-filter" :aria-pressed="partnersOnly() ? 'true' : 'false'" @click="partnersOnly.set(!partnersOnly())">
+              <i class="w-4 h-4 i-hugeicons-store-01" aria-hidden="true"></i>
+              {{ t('home.demo_kitchens') }}
+            </button>
             <button type="button" class="pill" aria-controls="discover-filters" :aria-expanded="moreFilters() ? 'true' : 'false'" @click="moreFilters.set(!moreFilters())">
               <i class="w-4 h-4 i-hugeicons-filter" aria-hidden="true"></i>
               {{ t('discover.filters') }}
@@ -215,10 +219,6 @@ const searchRemotely = everything.length >= listingLimit
                 <h2 class="font-semibold">{{ t('discover.filters') }}</h2>
                 <button type="button" class="storefront-link" @click="resetAdvanced()">{{ t('discover.reset') }}</button>
               </div>
-              <button type="button" class="pill" :aria-pressed="partnersOnly() ? 'true' : 'false'" @click="partnersOnly.set(!partnersOnly())">
-                <i class="w-4 h-4 i-hugeicons-store-01" aria-hidden="true"></i>
-                {{ t('search.takes_orders') }}
-              </button>
 
               <div class="grid gap-5 sm:grid-cols-2">
                 <div>
@@ -473,7 +473,7 @@ const searchRemotely = everything.length >= listingLimit
       if (entry.get('when') === 'open')
         when.set('open')
 
-      const filterCount = derived(() => cuisines().length + Number(maxPrice() < 4) + Number(minRating() > 0) + Number(partnersOnly()))
+      const filterCount = derived(() => cuisines().length + Number(maxPrice() < 4) + Number(minRating() > 0))
       const visibleCards = derived(() => shown().slice(0, limit()))
 
       function loadMore() {
@@ -484,13 +484,13 @@ const searchRemotely = everything.length >= listingLimit
         cuisines.set([])
         maxPrice.set(4)
         minRating.set(0)
-        partnersOnly.set(false)
       }
 
       function resetSearch() {
         onQuery('')
         type.set('')
         when.set('any')
+        partnersOnly.set(false)
         fulfilment.set('')
         followMap.set(false)
         resetAdvanced()
