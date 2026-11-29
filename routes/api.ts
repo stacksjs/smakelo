@@ -8,6 +8,7 @@ import { menuFor } from '../app/Actions/Order/menu'
 import { isOrderTimeAvailable, orderScheduleFor, orderTimesFor } from '../app/Actions/Order/order-times'
 import { normalizePlacementKey, placementAttempt } from '../app/Actions/Order/placement-attempt'
 import type { PlacedOrder } from '../app/Actions/Order/place'
+import { registerActivityToken } from '../app/Actions/Order/activity-push'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute, updateTrackedDelivery } from '../app/Actions/Order/api'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
 import type { DineSplit } from '../app/Actions/Dine/bill'
@@ -239,6 +240,23 @@ route.post('/orders/track/{token}/delivery', async (request: any) => {
 
   return result.ok
     ? Response.json({ data: result.data }, { headers })
+    : Response.json({ message: result.reason }, { status: result.status, headers })
+})
+
+/**
+ * `POST /api/orders/track/{token}/activity` - the iPhone app leaves the push
+ * token of the order's Live Activity, so the lock screen keeps up with the
+ * order while the app is closed. Sent again whenever Apple replaces it.
+ */
+route.post('/orders/track/{token}/activity', async (request: any) => {
+  const result = await registerActivityToken(
+    String(request.getParam('token') ?? ''),
+    typeof request?.all === 'function' ? await request.all() : request?.body ?? {},
+  )
+  const headers = { 'Cache-Control': 'private, no-store' }
+
+  return result.ok
+    ? Response.json({ data: { ok: true } }, { headers })
     : Response.json({ message: result.reason }, { status: result.status, headers })
 })
 

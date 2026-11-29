@@ -164,6 +164,20 @@ export default {
   },
 
   // Push Notification Services
+  /*
+   * Apple, spoken to directly. Used to keep an order's Live Activity current
+   * while the phone is locked (app/Actions/Order/activity-push.ts). `topic` is
+   * the app's bundle ID as it is: the Live Activity suffix is added on send.
+   * With any of these blank nothing is sent and nothing fails.
+   */
+  apns: {
+    teamId: String(env.APNS_TEAM_ID || ''),
+    keyId: String(env.APNS_KEY_ID || ''),
+    privateKey: String(env.APNS_PRIVATE_KEY || ''),
+    topic: String(env.APNS_TOPIC || 'org.tipami.app'),
+    sandbox: String(env.APNS_ENVIRONMENT || 'production') === 'sandbox',
+  },
+
   expo: {
     accessToken: String(env.EXPO_ACCESS_TOKEN || ''),
   },

@@ -1,7 +1,14 @@
-import type { OrderProgress, TrackedOrder } from './order-progress'
-import type { NativeLiveActivityController, NativeLiveActivityOptions } from '@stacksjs/stx/native/live-activity'
+import type { OrderActivityOptions } from './order-activity-state'
+import type { NativeLiveActivityController } from '@stacksjs/stx/native/live-activity'
 import { craftRoot, hasNativeMobileHost, whenBridgeReady } from '@stacksjs/mobile'
 import { createLiveActivity } from '@stacksjs/stx/native/live-activity'
+import { send } from '../functions/session'
+import { orderActivityId } from './order-activity-state'
+
+// The state itself is built in a module with no phone in it, which the server
+// shares. Exported from here too, where the pages have always found it.
+export { APP_SCHEME, orderActivity, orderActivityId, trackingLink } from './order-activity-state'
+export type { OrderActivityOptions } from './order-activity-state'
 
 /**
  * An order on the lock screen and in the Dynamic Island.
@@ -11,65 +18,14 @@ import { createLiveActivity } from '@stacksjs/stx/native/live-activity'
  * without opening anything. It is the tracking page said in one line, so it is
  * built from the same `orderProgress` the page reads.
  *
- * The app keeps it in step while it is open or was recently. An order whose
- * status changes with the phone locked is marked stale at the end of its
- * arrival window, and says to open Tipami, instead of showing an estimate that
- * stopped being true.
+ * The app keeps it in step while it is open. For the rest of the time it
+ * asks Apple for a push token for the activity and leaves it with the server,
+ * which then tells the lock screen itself when the order changes
+ * (`app/Actions/Order/activity-push.ts`). An activity nobody could reach is
+ * marked stale at the end of its arrival window, and says to open Tipami,
+ * instead of showing an estimate that stopped being true.
  */
 
-/** What Craft draws as a staged activity, beyond the fields stx already types. */
-export interface OrderActivityOptions extends NativeLiveActivityOptions {
-  steps: number
-  step: number
-  stepProgress: number | null
-  trailingText: string | null
-  actions: Array<{ label: string, deepLink: string }> | null
-}
-
-export const APP_SCHEME = 'tipami'
-
-/** Tipami's orange, as the island's tint. */
-const TINT = '#d1541f'
-
-/** How long after its window an activity may still be read as current. */
-const STALE_AFTER_MS = 10 * 60_000
-
-type Say = (key: string, english: string) => string
-
-export function trackingLink(code: string, edit = false): string {
-  return `${APP_SCHEME}://track?code=${encodeURIComponent(code)}${edit ? '&edit=delivery' : ''}`
-}
-
-/** The activity for an order, or null when it has ended and there is nothing left to show. */
-export function orderActivity(order: TrackedOrder & { delivery?: { editable?: boolean } | null }, progress: OrderProgress, code: string, say: Say, now = Date.now()): OrderActivityOptions | null {
-  if (progress.finished || !order.business || progress.step < 1)
-    return null
-
-  const actions = [{ label: say('tracking.activity_view', 'View order'), deepLink: trackingLink(code) }]
-  if (order.delivery?.editable)
-    actions.push({ label: say('tracking.activity_instructions', 'Instructions'), deepLink: trackingLink(code, true) })
-
-  const latest = order.arrival ? Date.parse(order.arrival.latest) : Number.NaN
-
-  return {
-    // One activity per order: starting it again from another page reattaches.
-    activityId: `${APP_SCHEME}:order:${code}`,
-    title: order.business.name.slice(0, 160),
-    status: progress.headline,
-    detail: progress.arrival,
-    symbol: order.orderType === 'PICKUP' ? 'bag.fill' : 'bicycle',
-    tint: TINT,
-    deepLink: trackingLink(code),
-    steps: progress.stages.length,
-    step: progress.step,
-    // The stage it is in is under way, not done: half a segment says so.
-    stepProgress: 0.5,
-    trailingText: progress.minutes ? progress.minutes.slice(0, 16) : null,
-    actions,
-    staleAt: Number.isFinite(latest) ? Math.max(latest, now) + STALE_AFTER_MS : now + 60 * 60_000,
-    staleStatus: say('tracking.activity_stale', 'Open Tipami for the latest'),
-  }
-}
 
 let controller: NativeLiveActivityController | null | undefined
 
@@ -98,7 +54,50 @@ export async function syncOrderActivity(options: OrderActivityOptions | null): P
   const live = await activityController()
   if (!live)
     return
-  await (options ? live.update(options) : live.end())
+  if (!options) {
+    await live.end()
+    return
+  }
+
+  await live.update({ ...options, remoteUpdates: true } as OrderActivityOptions)
+  void registerActivityToken(options.activityId)
+}
+
+/** The token each activity last left with the server, so an unchanged one is not sent again. */
+const registered = new Map<string, string>()
+
+/**
+ * Leave the activity's push token with the server.
+ *
+ * Read again on every sync, since Apple may replace a token while the
+ * activity lives, and posted only when it differs from the last one posted.
+ * The tracking code in the activity's id says which order. Nothing here may
+ * disturb the page: no token, no network or an older shell all mean the
+ * activity simply stays one the app updates while it is open.
+ */
+async function registerActivityToken(activityId: string): Promise<void> {
+  try {
+    const bridge = craftRoot()?.liveActivity
+    if (typeof bridge?.pushToken !== 'function')
+      return
+
+    const activities: Array<{ id: string, activityId: string }> = await bridge.list()
+    const activity = activities.find(entry => entry.activityId === activityId)
+    const token = activity ? await bridge.pushToken(activity.id) : null
+    if (typeof token !== 'string' || !token || registered.get(activityId) === token)
+      return
+
+    const code = activityId.slice(orderActivityId('').length)
+    const response = await send(`/api/orders/track/${encodeURIComponent(code)}/activity`, {
+      pushToken: token,
+      locale: globalThis.document?.documentElement?.lang || 'en',
+    })
+    if (response.ok)
+      registered.set(activityId, token)
+  }
+  catch {
+    // The order is fine either way.
+  }
 }
 
 /** End an activity left by an order this page no longer shows as live. */
@@ -109,6 +108,6 @@ export async function endOrderActivity(code: string): Promise<void> {
   const bridge = craftRoot()?.liveActivity
   const activities = await bridge?.list?.().catch(() => []) ?? []
   await Promise.all(activities
-    .filter((activity: { activityId: string }) => activity.activityId === `${APP_SCHEME}:order:${code}`)
+    .filter((activity: { activityId: string }) => activity.activityId === orderActivityId(code))
     .map((activity: { id: string }) => bridge.end(activity.id).catch(() => {})))
 }

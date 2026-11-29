@@ -78,7 +78,7 @@ function minutesUntil(instant: string, now: number): number {
   return Math.max(0, Math.round((Date.parse(instant) - now) / 60_000))
 }
 
-export function orderProgress(order: TrackedOrder, say: Say, now = Date.now()): OrderProgress {
+export function orderProgress(order: TrackedOrder, say: Say, now = Date.now(), locale?: string): OrderProgress {
   const cancelled = CLOSED.includes(order.status)
   const stages = stagesFor(order.orderType, say)
   // A table order is brought out, not handed over a counter: 'SHIPPED' there is still the kitchen's.
@@ -96,7 +96,7 @@ export function orderProgress(order: TrackedOrder, say: Say, now = Date.now()): 
   const showArrival = Boolean(order.arrival) && !finished && !here && !order.deliveryIssue
     // Food waiting on a counter has no "arrives".
     && !(order.orderType === 'PICKUP' && status === 'SHIPPED')
-  const window = showArrival ? timeWindowLabel(order.arrival!.earliest, order.arrival!.latest, order.timeZone) : ''
+  const window = showArrival ? timeWindowLabel(order.arrival!.earliest, order.arrival!.latest, order.timeZone, locale) : ''
   const verb = order.orderType === 'PICKUP' ? say('tracking.ready_window', 'Ready {window}') : say('tracking.arrives_window', 'Arrives {window}')
 
   let minutes = ''

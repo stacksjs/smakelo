@@ -77,7 +77,25 @@ All four variables must be loopback HTTP/HTTPS origins (`http://127.0.0.1:<port>
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Enables Google OAuth sign-in |
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Enables Sign in with Apple (`.p8` key contents) |
 | `ANDROID_GOOGLE_SERVICES_FILE` | Path to Firebase `google-services.json` to enable Android push notifications |
+| `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY` | An Apple Push Notifications key (`.p8` contents on one line, `\n` for line breaks), for order Live Activity updates |
+| `APNS_TOPIC` | The iOS bundle ID (`org.tipami.app`, the default). The Live Activity topic suffix is added on send |
+| `APNS_ENVIRONMENT` | `production` (default; TestFlight and App Store builds) or `sandbox` (builds run from Xcode) |
 | `IOS_OUTPUT`, `ANDROID_OUTPUT` | Custom output directories for `./buddy build:ios` and `./buddy build:android` |
+
+### Order Live Activity updates
+
+In the iPhone app an order on its way is a Live Activity on the lock screen and in the Dynamic Island. The app updates it while it is open. For the rest of the time it leaves the activity's push token with the server (`POST /api/orders/track/{code}/activity`, table `order_activity_tokens`), sent again whenever Apple replaces it.
+
+The server builds what the activity is told from the same reading the tracking page shows (`app/Actions/Order/activity-push.ts`): the headline, arrival window and progress, in the language the buyer was reading, and a final state when the order is delivered or cancelled. A token is dropped when its order ends or when Apple reports the activity gone.
+
+Delivery through Apple uses the five `APNS_*` values above, set in the production environment like any other secret:
+
+```bash
+./buddy env:set APNS_KEY_ID <key id> --file .env.production
+pbpaste | ./buddy env:set APNS_PRIVATE_KEY --stdin --file .env.production
+```
+
+Without them no connection is opened and nothing fails: the activity marks itself stale at the end of its arrival window and says to open Tipami. Sending also needs a `@stacksjs/push` that exports `sendLiveActivity` (Stacks releases after 0.75.731); until that is installed the tokens are kept and nothing is sent.
 
 ### GitHub Production Environment Infrastructure Secrets
 

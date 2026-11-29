@@ -42,9 +42,12 @@ export function clockLabel(instant: string, timeZone: string): string {
  *
  * Built from parts rather than `formatRange`, which joins the two ends with a
  * dash this app does not print, and repeats "PM" where once is enough.
+ *
+ * The language is the page's. The server names it instead, since it writes
+ * the same line for a lock screen and has no page to read it from.
  */
-export function timeWindowLabel(start: string, end: string, timeZone: string): string {
-  const format = new Intl.DateTimeFormat(orderTimeLocale(), { timeZone, hour: 'numeric', minute: '2-digit' })
+export function timeWindowLabel(start: string, end: string, timeZone: string, locale = orderTimeLocale()): string {
+  const format = new Intl.DateTimeFormat(locale, { timeZone, hour: 'numeric', minute: '2-digit' })
   const parts = (instant: string) => format.formatToParts(new Date(instant))
   const from = parts(start)
   const to = parts(end)
