@@ -1,6 +1,6 @@
 import type { OrderTimes } from '../../app/Actions/Order/order-times'
 import { arrivalWindow, firstEstimateMinutes } from '../../app/Actions/Order/arrival-window'
-import { PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
+import { deliveryFee, PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { clockLabel, dayChip, orderDayLabel, orderSlotLabel, timeWindowLabel } from '../lib/order-time'
 import { rememberPaymentPreference } from '../lib/payment-preference'
 import { apiGet, money, send } from './session'
@@ -1642,6 +1642,41 @@ export function cartHandlers(page: CartSignals) {
       chooseSpeed(kind)
   }
 
+  /**
+   * What a buyer wants to know before they start choosing: what delivery
+   * costs at least, how soon it could be here, and whether there is a minimum.
+   *
+   * Said on the menu, above the dishes, so nobody fills a basket to find out.
+   * The fee is "from" because the rest of it is the distance, which is not
+   * known until there is an address.
+   */
+  function orderFacts(): Array<{ value: string, label: string }> {
+    const business = page.menu()?.business
+    const times: OrderTimes | null = page.checkout().orderTimes
+    if (!business || tableOrder)
+      return []
+
+    const facts: Array<{ value: string, label: string }> = []
+    const delivered = carried()
+
+    if (delivered)
+      facts.push({ value: say('checkout.fee_from', 'from {amount}').replace('{amount}', price(deliveryFee(0))), label: say('order.delivery_fee', 'Delivery') })
+
+    if (times?.state !== 'closed' && times) {
+      facts.push({ value: soonLabel('standard'), label: delivered ? say('checkout.earliest_arrival', 'Earliest arrival') : say('checkout.earliest_pickup', 'Earliest pickup') })
+    }
+    else if (times?.days.length) {
+      const first = times.days[0]!.slots[0]!
+      const chip = dayChip(first, times.timeZone)
+      facts.push({ value: `${translatedDay(chip.relative, chip.weekday)} ${clockLabel(first, times.timeZone)}`, label: say('checkout.opens_for_orders', 'Next order time') })
+    }
+
+    if (delivered && Number(business.minimumOrderCents) > 0)
+      facts.push({ value: price(Number(business.minimumOrderCents)), label: say('checkout.minimum_order', 'Minimum order') })
+
+    return facts
+  }
+
   /** The chosen time in a few words, beside the heading. */
   function timeLabel(): string {
     const draft = page.checkout()
@@ -1772,9 +1807,11 @@ export function cartHandlers(page: CartSignals) {
       await placeOrder()
     if (!tableOrder)
       void loadAddresses()
-    if (menuCanSchedule() && !page.checkout().attemptPending) {
+    // Asked for every menu, not only ones with timed dishes: the facts above
+    // the menu say how soon an order could arrive.
+    if (!tableOrder && !page.checkout().attemptPending && !page.menu()?.business.ordersPaused) {
       await refreshOrderTimes()
-      if (page.checkout().scheduledFor)
+      if (menuCanSchedule() && page.checkout().scheduledFor)
         await refreshMenuTime()
     }
   }
@@ -1843,6 +1880,7 @@ export function cartHandlers(page: CartSignals) {
     pickScheduleDay,
     scheduleSummary,
     timeCards,
+    orderFacts,
     chooseTime,
     timeLabel,
     tipPresets,

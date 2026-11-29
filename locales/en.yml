@@ -1180,6 +1180,11 @@ home_kitchen:
   browse: Browse home kitchens
 
 checkout:
+  fee_from: "from {amount}"
+  earliest_arrival: "Earliest arrival"
+  earliest_pickup: "Earliest pickup"
+  opens_for_orders: "Next order time"
+  minimum_order: "Minimum order"
   map_label: "Map of the delivery address"
   pin_edit: "Edit pin"
   pins_title: "Edit pins"

@@ -1179,6 +1179,11 @@ home_kitchen:
   browse: Hausküchen durchsuchen
 
 checkout:
+  fee_from: "ab {amount}"
+  earliest_arrival: "Früheste Ankunft"
+  earliest_pickup: "Früheste Abholung"
+  opens_for_orders: "Nächste Bestellzeit"
+  minimum_order: "Mindestbestellwert"
   map_label: "Karte der Lieferadresse"
   pin_edit: "Pin anpassen"
   pins_title: "Pins anpassen"

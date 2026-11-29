@@ -130,6 +130,25 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                 </button>
               </div>
 
+              {{-- How it would reach you, and what that involves, before a
+                single dish is chosen. --}}
+              <div :if="menuReady() && !menu().business.ordersPaused && (fulfilmentChoices().length > 1 || orderFacts().length > 0)" class="order-bar">
+                <div :if="fulfilmentChoices().length > 1" class="segmented order-bar-toggle" role="group" aria-label="{{ t('cart.how') }}">
+                  <button
+                    :for="mode in fulfilmentChoices()" x-cloak
+                    type="button"
+                    @click="setFulfilment(mode.value)"
+                    :aria-pressed="checkout().fulfilment === mode.value"
+                  >{{ mode.label }}</button>
+                </div>
+                <dl :if="orderFacts().length > 0" class="order-facts">
+                  <div :for="fact in orderFacts()" x-cloak>
+                    <dd class="tabular-nums">{{ fact.value }}</dd>
+                    <dt>{{ fact.label }}</dt>
+                  </div>
+                </dl>
+              </div>
+
               <section :if="menuCanSchedule()" class="mt-5 p-4 rounded-2xl"
                 style="background: var(--paper-raised); border: 1px solid var(--line)" aria-labelledby="menu-order-time-heading">
                 <h3 id="menu-order-time-heading" class="font-semibold text-sm">{{ t('menu_availability.pick_time') }}</h3>
