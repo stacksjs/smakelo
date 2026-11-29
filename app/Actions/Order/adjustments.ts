@@ -750,7 +750,7 @@ export async function requestAdjustment(
 
   if (first.ok !== 'provider') {
     if (first.ok && first.adjustment.status === 'applied')
-      publishTrackingChange(await orderIdFor(token))
+      await publishTrackingChange(await orderIdFor(token))
     return first
   }
 
@@ -844,7 +844,7 @@ async function amendThenApply(
   if (!result.ok)
     await putBack()
   else
-    publishTrackingChange(Number(subject.order.id))
+    await publishTrackingChange(Number(subject.order.id))
   return result
 }
 
@@ -1036,7 +1036,7 @@ export async function settleAdjustment(
   }, sqliteWriteOptions())
 
   if (outcome === 'applied') {
-    publishTrackingChange(row.order_id)
+    await publishTrackingChange(row.order_id)
     return { ok: true }
   }
 

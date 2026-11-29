@@ -196,12 +196,51 @@ describe('telling the lock screen where the order is', () => {
 
     expect(orderActivityUpdate(delivery, 'c0de', 'en', now)!.state.actions).toEqual([
       { label: 'View order', deepLink: trackingLink('c0de') },
-      { label: 'Instructions', deepLink: trackingLink('c0de', true) },
+      { label: 'Instructions', deepLink: trackingLink('c0de', 'edit') },
     ])
 
     const atTheDoor = orderActivityUpdate({ ...delivery, stop: { type: 'dropoff', status: 'arrived' } }, 'c0de', 'en', now)!
     expect(atTheDoor.state.status).toBe('Your courier is here.')
     expect(atTheDoor.state.actions).toEqual([{ label: 'View order', deepLink: trackingLink('c0de') }])
+  })
+
+  test('around the corner the pushed state carries the accent and the courier\'s buttons, and nothing it lacks', () => {
+    const now = Date.now()
+    const near = {
+      status: 'OUT_FOR_DELIVERY', orderType: 'DELIVERY', timeZone: 'America/Los_Angeles',
+      arrival: { earliest: new Date(now + 2 * 60_000).toISOString(), latest: new Date(now + 9 * 60_000).toISOString() },
+      deliveryIssue: null, stop: { type: 'dropoff', status: 'en_route', nearby: true }, business: { name: 'A Shop', slug: 'a-shop' },
+      delivery: { dropoffOption: 'door', instructions: '', phone: '', editable: false },
+      handoff: { courier: { name: 'Rosa M.', phone: '' }, deliveredAt: null },
+      placedAt: new Date(now - 20 * 60_000).toISOString(), estimatedMinutes: 40,
+    }
+
+    expect(orderActivityUpdate(near, 'c0de', 'de', now)!.state).toEqual({
+      status: 'Gleich da!',
+      detail: 'Kommt jetzt an',
+      detailAccent: 'Pünktlich',
+      detailAccentTone: 'positive',
+      staleStatus: 'Öffne Tipami für den aktuellen Stand',
+      steps: 5,
+      step: 4,
+      stepProgress: 0.5,
+      trailingText: 'Jetzt',
+      actions: [
+        { label: 'Anrufen', deepLink: trackingLink('c0de', 'call') },
+        { label: 'Nachricht', deepLink: trackingLink('c0de', 'message') },
+      ],
+    })
+
+    const delivered = orderActivityUpdate({ ...near, status: 'DELIVERED', rateable: true, handoff: { courier: null, deliveredAt: new Date(now - 5 * 60_000).toISOString() } }, 'c0de', 'en', now)!
+    expect(delivered).toMatchObject({ event: 'end', dismissAt: now + 25 * 60_000 })
+    expect(delivered.state.status).toMatch(/^Order delivered at \d{1,2}:\d\d [AP]M$/)
+    expect(delivered.state).toMatchObject({ detail: 'Tap to rate A Shop', rating: { max: 5 }, trailingText: 'Delivered', step: 5 })
+    expect(delivered.state).not.toHaveProperty('actions')
+    expect(delivered.state).not.toHaveProperty('detailAccent')
+
+    // Seen long after: the end still goes out, and Apple is told to clear it now.
+    const stale = orderActivityUpdate({ ...near, status: 'DELIVERED', handoff: { courier: null, deliveredAt: new Date(now - 3 * 3_600_000).toISOString() } }, 'c0de', 'en', now)!
+    expect(stale.dismissAt).toBe(now)
   })
 
   test('a delivered order ends the activity, full, and is forgotten', async () => {
@@ -215,15 +254,84 @@ describe('telling the lock screen where the order is', () => {
 
     expect(sent[0]!.update).toEqual({
       event: 'end',
-      state: { status: 'Afgehaald', steps: 4, step: 4, stepProgress: 1 },
+      // In the buyer's language, every segment, and stars asking to be tapped.
+      state: { status: 'Afgehaald', detail: 'Tik om A Shop te beoordelen', steps: 4, step: 4, stepProgress: 1, trailingText: 'Afgehaald', rating: { max: 5 } },
       staleAt: null,
-      dismissAt: now + 15 * 60_000,
+      // Half an hour, counted from now: this order records no moment of arrival.
+      dismissAt: now + 30 * 60_000,
       at: now,
+      urgent: true,
     })
     assertDatabaseCount('order_activity_tokens', 0)
     // Nothing left to tell: a later change to the same order sends nothing.
     expect(await pushOrderActivity(orderId, send)).toEqual({ sent: 0, removed: 0, ended: false })
     expect(sent.length).toBe(1)
+  })
+
+  test('a phone is not told the same thing twice, and only a new stage is urgent', async () => {
+    const { orderId, code } = await order()
+    await registerActivityToken(code, { pushToken: phone })
+    setStatus(orderId, 'PROCESSING')
+    const { sent, send } = recorder()
+    const now = Date.now()
+
+    // The first word to a phone is news.
+    expect(await pushOrderActivity(orderId, send, now)).toMatchObject({ sent: 1 })
+    expect(sent[0]!.update.urgent).toBe(true)
+
+    // Nothing changed: a courier's position moved the order, not the lock screen.
+    expect(await pushOrderActivity(orderId, send, now)).toMatchObject({ sent: 0 })
+    expect(sent.length).toBe(1)
+
+    // Ten minutes on the same stage: the minutes moved, which can wait for the phone to wake.
+    expect(await pushOrderActivity(orderId, send, now + 10 * 60_000)).toMatchObject({ sent: 1 })
+    expect(sent[1]!.update).toMatchObject({ event: 'update', urgent: false })
+    expect(sent[1]!.update.state.status).toBe(sent[0]!.update.state.status)
+
+    // The next stage is worth lighting the screen for.
+    setStatus(orderId, 'SHIPPED')
+    expect(await pushOrderActivity(orderId, send, now + 10 * 60_000)).toMatchObject({ sent: 1 })
+    expect(sent[2]!.update).toMatchObject({ urgent: true, state: { status: 'Ready for pickup', step: 3 } })
+  })
+
+  test('a state that never left the building is owed again', async () => {
+    const { orderId, code } = await order()
+    await registerActivityToken(code, { pushToken: phone })
+    setStatus(orderId, 'PROCESSING')
+    const now = Date.now()
+    let calls = 0
+    const offline: ActivitySender = async () => {
+      calls += 1
+      return { gone: false, delivered: false }
+    }
+
+    await pushOrderActivity(orderId, offline, now)
+    await pushOrderActivity(orderId, offline, now)
+
+    // No credentials, or Apple away: the same state is tried again, and still as news.
+    expect(calls).toBe(2)
+    assertDatabaseHas('order_activity_tokens', { order_id: orderId, last_state: null })
+  })
+
+  test('a change queues one push for an order somebody follows, and none for one nobody does', async () => {
+    const { queueActivityPush } = await import('../../app/Actions/Order/tracking-stream')
+    const { orderId, code } = await order()
+    const before = database.connection().query('SELECT COUNT(*) AS n FROM jobs').get() as { n: number }
+    const now = Date.now()
+
+    expect(await queueActivityPush(orderId, now)).toBe(false)
+    await registerActivityToken(code, { pushToken: phone })
+    expect(await queueActivityPush(orderId, now)).toBe(true)
+    // A burst of changes while that one waits is covered by it.
+    expect(await queueActivityPush(orderId, now + 500)).toBe(false)
+    expect(await queueActivityPush(orderId, now + 2500)).toBe(true)
+
+    const after = database.connection().query('SELECT COUNT(*) AS n FROM jobs').get() as { n: number }
+    expect(after.n - before.n).toBe(2)
+    const queued = database.connection().query('SELECT queue, payload FROM jobs ORDER BY id DESC LIMIT 1').get() as { queue: string, payload: string }
+    expect(queued.queue).toBe('order-activity')
+    expect(queued.payload).toContain('PushOrderActivity')
+    expect(queued.payload).toContain(String(orderId))
   })
 
   test('a cancelled order ends it too, with no segment claimed', async () => {

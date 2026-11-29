@@ -26,6 +26,7 @@ declare global {
   const optionPriceLabel: typeof autoImports.optionPriceLabel
   const centsFrom: typeof autoImports.centsFrom
   const cartHandlers: typeof autoImports.cartHandlers
+  const MAX_DOOR_PHOTOS: typeof autoImports.MAX_DOOR_PHOTOS
   const REVIEW_SECONDS: typeof autoImports.REVIEW_SECONDS
   const TIP_PERCENTS: typeof autoImports.TIP_PERCENTS
   const STORE_TIP_CENTS: typeof autoImports.STORE_TIP_CENTS

@@ -227,7 +227,7 @@ export async function addBuyerPhoto(token: string, buyer: Buyer, kind: unknown, 
 
   try {
     const stored = await storeOrderPhoto(Number(order.id), kind, 'buyer', input)
-    publishTrackingChange(Number(order.id))
+    await publishTrackingChange(Number(order.id))
     return { ok: true, data: stored }
   }
   catch (error) {
@@ -252,7 +252,7 @@ export async function removeBuyerPhoto(token: string, buyer: Buyer, uuid: string
     return { ok: false, status: 409, reason: t('order_photos.in_review') }
 
   await discard(row)
-  publishTrackingChange(Number(order.id))
+  await publishTrackingChange(Number(order.id))
   return { ok: true, data: { id: uuid } }
 }
 

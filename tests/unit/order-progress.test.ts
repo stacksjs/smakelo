@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { orderActivity, trackingLink } from '../../resources/lib/order-activity'
+import { orderActivity, orderActivityEnd, trackingLink } from '../../resources/lib/order-activity'
 import { orderProgress } from '../../resources/lib/order-progress'
 
 /** English, as a page with no strings would say it. */
@@ -94,7 +94,8 @@ describe('an order on the lock screen', () => {
       steps: 5,
       step: 2,
       trailingText: '49-76 min',
-      deepLink: `tipami://track?code=${code}`,
+      // The card's own link says where it came from: the page sends a delivered order on to its rating.
+      deepLink: `tipami://track?code=${code}&from=activity`,
       actions: [
         { label: 'View order', deepLink: `tipami://track?code=${code}` },
         { label: 'Instructions', deepLink: `tipami://track?code=${code}&edit=delivery` },
@@ -115,11 +116,87 @@ describe('an order on the lock screen', () => {
     expect(orderActivity(pickup, orderProgress(pickup, say, now), code, say, now)).toMatchObject({ symbol: 'bag.fill', steps: 4 })
   })
 
+  test('around the corner it says so in two tones, and its buttons reach the courier', () => {
+    const near = delivery({
+      status: 'OUT_FOR_DELIVERY',
+      stop: { type: 'dropoff', status: 'en_route', nearby: true },
+      handoff: { courier: { name: 'Rosa M.' } },
+      placedAt: '2026-11-29T19:00:00.000Z',
+      estimatedMinutes: 40,
+    })
+    const onTime = orderActivity(near, orderProgress(near, say, now), code, say, now)!
+
+    expect(onTime).toMatchObject({
+      status: 'Almost here!',
+      detailAccent: 'On-time',
+      detailAccentTone: 'positive',
+      detail: 'Arriving now',
+      trailingText: 'Now',
+      step: 4,
+      actions: [
+        { label: 'Call', deepLink: `tipami://track?code=${code}&call=1` },
+        { label: 'Message', deepLink: `tipami://track?code=${code}&message=1` },
+      ],
+    })
+
+    // Long past what was first promised, the same line owns up to it.
+    const later = Date.parse('2026-11-29T21:30:00Z')
+    expect(orderActivity(near, orderProgress(near, say, later), code, say, later)).toMatchObject({ detailAccent: 'Running late', detailAccentTone: 'warning' })
+
+    // Nobody to reach: the buttons stay the order's own.
+    const alone = { ...near, handoff: { courier: null } }
+    expect(orderActivity(alone, orderProgress(alone, say, now), code, say, now)!.actions![0]).toEqual({ label: 'View order', deepLink: trackingLink(code) })
+
+    // Before the corner there is no accent to clear away later.
+    const far = delivery()
+    expect(orderActivity(far, orderProgress(far, say, now), code, say, now)).toMatchObject({ detailAccent: null, detailAccentTone: null })
+  })
+
   test('ends with the order', () => {
     const done = delivery({ status: 'DELIVERED' })
     const cancelled = delivery({ status: 'CANCELLED' })
 
     expect(orderActivity(done, orderProgress(done, say, now), code, say, now)).toBe(null)
     expect(orderActivity(cancelled, orderProgress(cancelled, say, now), code, say, now)).toBe(null)
+    // And has no last word while it is still coming.
+    expect(orderActivityEnd(delivery(), orderProgress(delivery(), say, now), say, now)).toBe(null)
+  })
+
+  test('a delivery leaves when it arrived and stars to tap, for half an hour from then', () => {
+    const done = delivery({ status: 'DELIVERED', rateable: true, handoff: { courier: null, deliveredAt: '2026-11-29T20:27:00.000Z' } })
+    const farewell = orderActivityEnd(done, orderProgress(done, say, now), say, now, 'en')!
+
+    expect(farewell).toEqual({
+      state: {
+        status: 'Order delivered at 12:27 PM',
+        detail: 'Tap to rate Lupes Burritos',
+        steps: 5,
+        step: 5,
+        stepProgress: 1,
+        trailingText: 'Delivered',
+        rating: { max: 5 },
+      },
+      dismissAt: Date.parse('2026-11-29T20:57:00.000Z'),
+      timed: true,
+    })
+  })
+
+  test('nothing to rate means no stars, and a cancelled order claims only what it reached', () => {
+    const rated = delivery({ status: 'DELIVERED', rateable: false, handoff: { deliveredAt: '2026-11-29T20:27:00.000Z' } })
+    const pickup = delivery({ status: 'DELIVERED', orderType: 'PICKUP', rateable: true, handoff: { deliveredAt: null } })
+    const cancelled = delivery({ status: 'CANCELLED' })
+
+    expect(orderActivityEnd(rated, orderProgress(rated, say, now), say, now, 'en')!.state).toMatchObject({ detail: '', rating: null })
+    // A pickup was not "delivered", and with no recorded moment the half hour counts from now.
+    expect(orderActivityEnd(pickup, orderProgress(pickup, say, now), say, now, 'en')).toMatchObject({
+      state: { status: 'Picked up', trailingText: 'Picked up', steps: 4, step: 4, rating: { max: 5 } },
+      dismissAt: now + 30 * 60_000,
+      timed: false,
+    })
+    expect(orderActivityEnd(cancelled, orderProgress(cancelled, say, now), say, now)).toMatchObject({
+      state: { status: 'Order cancelled', step: 0, rating: null, trailingText: null },
+      dismissAt: now + 15 * 60_000,
+      timed: false,
+    })
   })
 })

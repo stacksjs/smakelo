@@ -164,7 +164,9 @@ export async function trackOrder(token: string, buyer?: { visitorToken: unknown,
   // What the buyer may still change about the order is theirs alone as well:
   // nobody else is told, and nobody else may. See adjustments.ts.
   const changes = own ? await allowedChangesFor(tracked.orderId) : NO_CHANGES
-  const seen = { ...snapshot, changes, ratePath: own && rateable ? ratePathFor(token) : null }
+  // `rateable` alone is no secret, and the lock screen asks by it: a delivered
+  // order's Live Activity invites a rating whoever's phone it is on.
+  const seen = { ...snapshot, changes, rateable, ratePath: own && rateable ? ratePathFor(token) : null }
   if (own)
     return seen
 
@@ -414,7 +416,7 @@ export async function updateTrackedDelivery(token: string, buyer: { visitorToken
       .where('status', 'in', ['pending', 'en_route']).execute()
   }, sqliteWriteOptions())
 
-  publishTrackingChange(Number(order.id))
+  await publishTrackingChange(Number(order.id))
   return { ok: true, data: (await trackOrder(token, buyer))! }
 }
 

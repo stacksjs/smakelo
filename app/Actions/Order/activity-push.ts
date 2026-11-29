@@ -1,7 +1,7 @@
-import type { OrderProgress, TrackedOrder } from '../../../resources/lib/order-progress'
+import type { ActivityOrder } from '../../../resources/lib/order-activity-state'
 import { db } from '@stacksjs/database'
 import site from '../../../config/site'
-import { orderActivity } from '../../../resources/lib/order-activity-state'
+import { orderActivity, orderActivityEnd } from '../../../resources/lib/order-activity-state'
 import { LIVE_STATUSES, orderProgress } from '../../../resources/lib/order-progress'
 import { translateFor } from '../Locale/translate'
 import { trackOrder } from './api'
@@ -30,11 +30,8 @@ const TOKEN = /^[a-f\d]{64,400}$/
 /** Phones following one order. More than a household's worth is not somebody following their dinner. */
 const TOKENS_PER_ORDER = 4
 
-/** How long a finished order stays on the lock screen before it is cleared. */
-const DISMISS_AFTER_MS = 15 * 60_000
-
-/** The placeholders `orderProgress` fills in itself, left in place by the translation. */
-const PLACEHOLDERS = { window: '{window}', from: '{from}', to: '{to}' }
+/** The placeholders the lock screen's lines fill in themselves, left in place by the translation. */
+const PLACEHOLDERS = { window: '{window}', from: '{from}', to: '{to}', time: '{time}', place: '{place}' }
 
 /** What the activity is told: Craft's staged state, in this app's terms. */
 export interface OrderActivityUpdate {
@@ -49,6 +46,11 @@ export interface OrderActivityUpdate {
     stepProgress?: number
     trailingText?: string
     actions?: Array<{ label: string, deepLink: string }>
+    /** "On-time" or "Running late", before the detail and in its own colour. */
+    detailAccent?: string
+    detailAccentTone?: 'positive' | 'warning'
+    /** Stars in place of the bar: a delivered order asking to be rated. */
+    rating?: { max: number }
   }
   /** Epoch milliseconds: when this state stops being current. */
   staleAt: number | null
@@ -56,17 +58,23 @@ export interface OrderActivityUpdate {
   dismissAt: number | null
   /** Epoch milliseconds: when this state was read. Apple shows the newest. */
   at: number
+  /**
+   * Whether the order moved on (another stage, the courier at the corner, the
+   * end) since this phone was last told. Apple delivers those at once and
+   * budgets them; a state that only counted its minutes down is not urgent.
+   */
+  urgent: boolean
 }
 
 /**
  * Delivers one update to one activity.
  *
  * `gone` means Apple says the activity no longer exists (a 410, or a token it
- * does not know), which is the one answer that changes anything here: the
- * token is forgotten. Every other failure, missing credentials included, is
- * nothing to do.
+ * does not know): the token is forgotten. `delivered: false` means it did
+ * not go out at all (no credentials, Apple unreachable), so the phone is
+ * still owed this state and the next change sends it again.
  */
-export type ActivitySender = (token: string, update: OrderActivityUpdate) => Promise<{ gone: boolean }>
+export type ActivitySender = (token: string, update: OrderActivityUpdate) => Promise<{ gone: boolean, delivered?: boolean }>
 
 function localeOf(value: unknown): string {
   const wanted = typeof value === 'string' ? value.trim().toLowerCase().split('-')[0]! : ''
@@ -149,33 +157,43 @@ function timestamp(): string {
  * courier at the door yet. The button it decides only opens the tracking
  * page, which checks again for whoever tapped it.
  */
-function stillEditable(order: TrackedOrder & { delivery?: unknown }): boolean {
+function stillEditable(order: ActivityOrder): boolean {
   return order.orderType === 'DELIVERY' && Boolean(order.delivery)
     && LIVE_STATUSES.includes(order.status) && order.stop?.status !== 'arrived'
-}
-
-function finalState(progress: OrderProgress): OrderActivityUpdate['state'] {
-  return {
-    status: progress.headline,
-    steps: progress.stages.length,
-    // Every segment for an order that arrived, none added for one that was cancelled.
-    step: progress.cancelled ? Math.max(0, progress.step) : progress.stages.length,
-    stepProgress: 1,
-  }
 }
 
 /**
  * What an order's activity should say now, in one language.
  *
  * Null when there is nothing to say: no such order, or one that never had a
- * stage to show.
+ * stage to show. A pushed state replaces the whole of the last one, so only
+ * what this state has is sent, and what it lacks is gone from the lock screen.
  */
-export function orderActivityUpdate(order: TrackedOrder & { delivery?: unknown }, code: string, locale: string, now = Date.now()): OrderActivityUpdate | null {
+export function orderActivityUpdate(order: ActivityOrder, code: string, locale: string, now = Date.now()): OrderActivityUpdate | null {
   const say = sayIn(locale)
   const progress = orderProgress(order, say, now, locale)
 
-  if (progress.finished)
-    return { event: 'end', state: finalState(progress), staleAt: null, dismissAt: now + DISMISS_AFTER_MS, at: now }
+  const farewell = orderActivityEnd(order, progress, say, now, locale)
+  if (farewell) {
+    const last = farewell.state
+    return {
+      event: 'end',
+      state: {
+        status: last.status,
+        ...(last.detail ? { detail: last.detail } : {}),
+        steps: last.steps,
+        step: last.step,
+        stepProgress: last.stepProgress,
+        ...(last.trailingText ? { trailingText: last.trailingText } : {}),
+        ...(last.rating ? { rating: last.rating } : {}),
+      },
+      staleAt: null,
+      // Never in the past: Apple reads that as "at once", which is what it means.
+      dismissAt: Math.max(farewell.dismissAt, now),
+      at: now,
+      urgent: true,
+    }
+  }
 
   const activity = orderActivity({ ...order, delivery: { editable: stillEditable(order) } }, progress, code, say, now)
   if (!activity)
@@ -186,6 +204,7 @@ export function orderActivityUpdate(order: TrackedOrder & { delivery?: unknown }
     state: {
       status: String(activity.status),
       ...(activity.detail ? { detail: activity.detail } : {}),
+      ...(activity.detailAccent ? { detailAccent: activity.detailAccent, detailAccentTone: activity.detailAccentTone ?? 'positive' } : {}),
       ...(activity.staleStatus ? { staleStatus: activity.staleStatus } : {}),
       steps: activity.steps,
       step: activity.step,
@@ -196,6 +215,18 @@ export function orderActivityUpdate(order: TrackedOrder & { delivery?: unknown }
     staleAt: activity.staleAt ?? null,
     dismissAt: null,
     at: now,
+    urgent: true,
+  }
+}
+
+/** What a phone was last told, read back from its row. Anything unreadable is "nothing yet". */
+function lastTold(value: unknown): OrderActivityUpdate['state'] | null {
+  try {
+    const state = typeof value === 'string' && value ? JSON.parse(value) : null
+    return state && typeof state.status === 'string' ? state : null
+  }
+  catch {
+    return null
   }
 }
 
@@ -204,13 +235,14 @@ export function orderActivityUpdate(order: TrackedOrder & { delivery?: unknown }
  *
  * Run from a job, never from the request that changed the order: Apple may
  * take seconds to answer, and an order must not wait on a lock screen. An
- * order with nobody following costs one query. A token Apple no longer knows
- * is dropped, and an order that has ended says so once and keeps no tokens.
+ * order with nobody following costs one query. A phone that already shows
+ * this state is not told it again. A token Apple no longer knows is dropped,
+ * and an order that has ended says so once and keeps no tokens.
  */
 export async function pushOrderActivity(orderId: number, send: ActivitySender, now = Date.now()): Promise<{ sent: number, removed: number, ended: boolean }> {
   const outcome = { sent: 0, removed: 0, ended: false }
   const tokens = await db.selectFrom('order_activity_tokens').where('order_id', '=', orderId)
-    .select(['id', 'token', 'locale']).orderBy('id').execute() as Array<{ id: number, token: string, locale: string | null }>
+    .select(['id', 'token', 'locale', 'last_state']).orderBy('id').execute() as Array<{ id: number, token: string, locale: string | null, last_state: string | null }>
   if (tokens.length === 0)
     return outcome
 
@@ -228,21 +260,30 @@ export async function pushOrderActivity(orderId: number, send: ActivitySender, n
   for (const row of tokens) {
     const locale = localeOf(row.locale)
     if (!updates.has(locale))
-      updates.set(locale, orderActivityUpdate(tracked as TrackedOrder & { delivery?: unknown }, code, locale, now))
+      updates.set(locale, orderActivityUpdate(tracked as ActivityOrder, code, locale, now))
     const update = updates.get(locale)
     if (!update)
       continue
 
+    const ending = update.event === 'end'
+    const told = lastTold(row.last_state)
+    const saying = JSON.stringify(update.state)
+    // The same words as last time are not news, unless they are the last ones.
+    if (!ending && told && JSON.stringify(told) === saying)
+      continue
+
     try {
-      const answer = await send(row.token, update)
+      const answer = await send(row.token, { ...update, urgent: ending || !told || told.status !== update.state.status })
       outcome.sent += 1
       if (answer.gone)
         gone.push(Number(row.id))
+      else if (answer.delivered !== false && !ending)
+        await db.updateTable('order_activity_tokens').set({ last_state: saying } as never).where('id', '=', Number(row.id)).execute()
     }
     catch {
       // One phone that cannot be reached is no reason to skip the next.
     }
-    outcome.ended ||= update.event === 'end'
+    outcome.ended ||= ending
   }
 
   if (outcome.ended) {

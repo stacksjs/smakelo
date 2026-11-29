@@ -474,7 +474,7 @@ function typeIcon(type) {
     <script client>
       import { apiGet, send } from '../functions/session'
       import { say } from '../functions/i18n'
-      import { orderActivity, syncOrderActivity } from '../lib/order-activity'
+      import { finishOrderActivity, orderActivity, orderActivityEnd, settleOrderActivities, syncOrderActivity } from '../lib/order-activity'
       import { LIVE_STATUSES, orderProgress } from '../lib/order-progress'
 
       /*
@@ -495,6 +495,9 @@ function typeIcon(type) {
           if (!mine.ok)
             return
           const live = (await mine.json()).data.find(order => LIVE_STATUSES.includes(order.status) && order.trackingToken)
+          // An order that ended while the app was closed may still be on the
+          // lock screen as if it were coming. Give it its last word, or clear it.
+          void settleOrderActivities(live?.trackingToken ?? null, lastWordFor)
           if (!live) {
             activeOrder.set(null)
             return
@@ -506,13 +509,27 @@ function typeIcon(type) {
           const order = (await tracked.json()).data
           const progress = orderProgress(order, say)
           activeOrder.set(progress.finished ? null : { code: live.trackingToken, order, progress })
-          void syncOrderActivity(orderActivity(order, progress, live.trackingToken, say))
+          // It can end between the list and this reading: then it says so and goes.
+          const activity = orderActivity(order, progress, live.trackingToken, say)
+          void (activity ? syncOrderActivity(activity) : finishOrderActivity(live.trackingToken, orderActivityEnd(order, progress, say)))
           if (!progress.finished)
             orderTimer = setTimeout(loadActiveOrder, 30000)
         }
         catch {
           // Offline, or the API is away: the page is still a page.
         }
+      }
+
+      /* What a finished order's Live Activity ends on. Undefined leaves it be. */
+      async function lastWordFor(code) {
+        const tracked = await apiGet(`/api/orders/track/${encodeURIComponent(code)}`, 'no-store')
+        if (tracked.status === 404)
+          return null
+        if (!tracked.ok)
+          return undefined
+        const order = (await tracked.json()).data
+        const progress = orderProgress(order, say)
+        return progress.finished ? orderActivityEnd(order, progress, say) : undefined
       }
 
       onDestroy(() => clearTimeout(orderTimer))

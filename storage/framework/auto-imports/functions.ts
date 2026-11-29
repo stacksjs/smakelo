@@ -2,8 +2,8 @@
 
 export { basemapStyle, DARK, LIGHT } from '../../../resources/functions/basemap-style'
 export type { Palette } from '../../../resources/functions/basemap-style'
-export { newFlow, menuItems, defaultChoices, toggledChoices, unansweredGroup, basketLine, basketLineCents, configuredCents, requestLines, groupRuleLabel, optionPriceLabel, centsFrom, cartHandlers, REVIEW_SECONDS, TIP_PERCENTS, STORE_TIP_CENTS } from '../../../resources/functions/cart'
-export type { CartSignals, BasketStore, CheckoutStep, CheckoutSheet, PinKind } from '../../../resources/functions/cart'
+export { newFlow, menuItems, defaultChoices, toggledChoices, unansweredGroup, basketLine, basketLineCents, configuredCents, requestLines, groupRuleLabel, optionPriceLabel, centsFrom, cartHandlers, MAX_DOOR_PHOTOS, REVIEW_SECONDS, TIP_PERCENTS, STORE_TIP_CENTS } from '../../../resources/functions/cart'
+export type { CartSignals, DoorPhoto, BasketStore, CheckoutStep, CheckoutSheet, PinKind } from '../../../resources/functions/cart'
 export { codeSheet } from '../../../resources/functions/code-sheet'
 export type { SheetSignals } from '../../../resources/functions/code-sheet'
 export { increment, decrement, reset, count } from '../../../resources/functions/counter'

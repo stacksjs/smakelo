@@ -102,7 +102,7 @@ export async function retryCancellationPayment(cancellationId: number): Promise<
     return Number(cancellation.order_id)
   }, sqliteWriteOptions())
 
-  publishTrackingChange(orderId)
+  await publishTrackingChange(orderId)
   return orderId !== null
 }
 

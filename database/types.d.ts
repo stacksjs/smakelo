@@ -1468,6 +1468,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       token: string
       locale: string
+      last_state: string
       order_id: number
     }
     order_adjustments: {

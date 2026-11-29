@@ -48,6 +48,8 @@ export interface OrderProgress {
   cancelled: boolean
   /** The courier is around the corner: the page says "Almost here!" and stops counting minutes. */
   arriving: boolean
+  /** Arriving, and later than first promised. Said nowhere before the courier is close. */
+  late: boolean
 }
 
 type Say = (key: string, english: string) => string
@@ -137,6 +139,7 @@ export function orderProgress(order: TrackedOrder, say: Say, now = Date.now(), l
   const verb = order.orderType === 'PICKUP' ? say('tracking.ready_window', 'Ready {window}') : say('tracking.arrives_window', 'Arrives {window}')
 
   const arriving = !finished && isArriving(order)
+  const late = arriving && runningLate(order, now)
   if (arriving)
     headline = say('courier_card.almost_here', 'Almost here!')
 
@@ -157,13 +160,14 @@ export function orderProgress(order: TrackedOrder, say: Say, now = Date.now(), l
     step: reached + 1,
     headline,
     arrival: arriving
-      ? `${runningLate(order, now) ? say('courier_card.running_late', 'Running late') : say('courier_card.on_time', 'On-time')} · ${minutes}`
+      ? `${late ? say('courier_card.running_late', 'Running late') : say('courier_card.on_time', 'On-time')} · ${minutes}`
       : window ? verb.replace('{window}', window) : '',
     window: arriving ? '' : window,
     minutes,
     finished,
     cancelled,
     arriving,
+    late,
   }
 }
 

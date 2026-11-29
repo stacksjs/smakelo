@@ -151,6 +151,6 @@ export async function sendCourierMessage(courierId: number, orderId: number, bod
     return written
 
   // The buyer's tracking page is listening for changes to this order.
-  publishTrackingChange(orderId)
+  await publishTrackingChange(orderId)
   return { ok: true, data: await thread(orderId, 'courier', true) }
 }

@@ -87,7 +87,14 @@ All four variables must be loopback HTTP/HTTPS origins (`http://127.0.0.1:<port>
 
 In the iPhone app an order on its way is a Live Activity on the lock screen and in the Dynamic Island. The app updates it while it is open. For the rest of the time it leaves the activity's push token with the server (`POST /api/orders/track/{code}/activity`, table `order_activity_tokens`), sent again whenever Apple replaces it.
 
-The server builds what the activity is told from the same reading the tracking page shows (`app/Actions/Order/activity-push.ts`): the headline, arrival window and progress, in the language the buyer was reading, and a final state when the order is delivered or cancelled. A token is dropped when its order ends or when Apple reports the activity gone.
+The server builds what the activity is told from the same reading the tracking page shows (`app/Actions/Order/activity-push.ts`): the headline, arrival window and progress, in the language the buyer was reading. A token is dropped when its order ends or when Apple reports the activity gone.
+
+Two states are more than a line of status:
+
+- **Around the corner.** The headline is "Almost here!", the detail reads "On-time" (green) or "Running late" (orange) before "Arriving now", and the two buttons become "Call" and "Message". A widget can do neither, so they are links into the tracking page (`&call=1`, `&message=1`), which dials the courier or opens the thread.
+- **Delivered.** The activity ends on "Order delivered at 12:27 PM" and, where the place takes reviews, "Tap to rate" over a row of stars. It stays for half an hour counted from the delivery, then clears. Its tap opens the tracking page, which sends a delivered, unrated order on to `/rate`. A cancelled order stays fifteen minutes.
+
+Every change to an order queues the job `PushOrderActivity` on the `order-activity` queue (`queueActivityPush` in `app/Actions/Order/tracking-stream.ts`), at most one per two seconds per order, and only for an order some phone follows. The job sends nothing to a phone that already shows the state. A new stage goes at Apple's high priority; a state that only counted its minutes down goes at the free one.
 
 Delivery through Apple uses the five `APNS_*` values above, set in the production environment like any other secret:
 
@@ -96,7 +103,7 @@ Delivery through Apple uses the five `APNS_*` values above, set in the productio
 pbpaste | ./buddy env:set APNS_PRIVATE_KEY --stdin --file .env.production
 ```
 
-Without them no connection is opened and nothing fails: the activity marks itself stale at the end of its arrival window and says to open Tipami. Sending also needs a `@stacksjs/push` that exports `sendLiveActivity` (Stacks releases after 0.75.731); until that is installed the tokens are kept and nothing is sent.
+Without them no connection is opened and nothing fails: the activity marks itself stale at the end of its arrival window and says to open Tipami. The stars, the accent and the lingering end need an app shell built with `craft-native` 0.0.555 or newer; an older shell shows the same states without them.
 
 ### GitHub Production Environment Infrastructure Secrets
 

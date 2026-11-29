@@ -247,8 +247,39 @@ effect(() => {
   }
 })
 
-onMount(() => {
-  if (new URLSearchParams(location.search).get('message') === '1')
+/*
+ * Arriving from the lock screen.
+ *
+ * The Live Activity's "Call" and "Message" are links into this page
+ * (`&call=1`, `&message=1`), since a widget can do neither itself. Both wait
+ * for the order: until it is read nobody knows whose it is, or whether there
+ * is a courier to reach. Each is done once and taken out of the address, so
+ * coming back to the page does not dial again.
+ */
+const arrival = new URLSearchParams(globalThis.location?.search ?? '')
+let wantsCall = arrival.get('call') === '1'
+let wantsThread = arrival.get('message') === '1'
+
+function forgetIntent(name) {
+  const url = new URL(location.href)
+  url.searchParams.delete(name)
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash)
+}
+
+effect(() => {
+  if (!order() || !(wantsCall || wantsThread))
+    return
+
+  if (wantsThread) {
+    wantsThread = false
+    forgetIntent('message')
     openThread()
+  }
+  if (wantsCall) {
+    wantsCall = false
+    forgetIntent('call')
+    if (mine() && courier()?.phone)
+      location.href = telLink()
+  }
 })
 </script>

@@ -217,7 +217,7 @@ const canonicalPath = '/track'
 
     <script client>
       import { scheduledTimeLabel } from '../lib/order-time'
-      import { orderActivity, syncOrderActivity } from '../lib/order-activity'
+      import { finishOrderActivity, orderActivity, orderActivityEnd, syncOrderActivity } from '../lib/order-activity'
       import { orderProgress } from '../lib/order-progress'
       import { useBroadcastStream } from '@stacksjs/stx/composables/use-broadcast-stream'
       import { apiGet, money, send } from '../functions/session'
@@ -329,6 +329,8 @@ const canonicalPath = '/track'
       }
 
       let wantsDeliveryEdit = false
+      let fromActivity = false
+
 
       let stream = null
       let connected = false
@@ -383,8 +385,20 @@ const canonicalPath = '/track'
               return
             order.set(data)
             loading.set(false)
-            // In the iPhone app the same reading goes to the lock screen.
-            void syncOrderActivity(orderActivity(data, orderProgress(data, say), code(), say))
+            // In the iPhone app the same reading goes to the lock screen, and
+            // an order that has ended leaves its last word there.
+            const reading = orderProgress(data, say)
+            const activity = orderActivity(data, reading, code(), say)
+            void (activity ? syncOrderActivity(activity) : finishOrderActivity(code(), orderActivityEnd(data, reading, say)))
+            // "Tap to rate" on the lock screen is the activity's own link,
+            // fixed when it started: a delivered order goes on to its rating.
+            if (fromActivity) {
+              fromActivity = false
+              if (data.status === 'DELIVERED' && data.ratePath) {
+                location.replace(data.ratePath)
+                return
+              }
+            }
             if (wantsDeliveryEdit) {
               wantsDeliveryEdit = false
               openDelivery()
@@ -457,6 +471,7 @@ const canonicalPath = '/track'
       const query = new URLSearchParams(location.search)
       const found = query.get('code') || ''
       wantsDeliveryEdit = query.get('edit') === 'delivery'
+      fromActivity = query.get('from') === 'activity'
       code.set(found)
       if (found)
         refreshTracking()

@@ -109,7 +109,7 @@ export const tsCloud: TsCloudConfig = {
       start: 'bun node_modules/@stacksjs/buddy/dist/serve-entry.js',
       port: frontendPort,
       scheduler: true,
-      queues: [{ queue: 'delivery-offers' }, { queue: 'delivery-refunds' }, { queue: 'dine-refunds' }],
+      queues: [{ queue: 'delivery-offers' }, { queue: 'delivery-refunds' }, { queue: 'dine-refunds' }, { queue: 'order-activity' }],
       preStart: [
         'bun install --frozen-lockfile',
         'mkdir -p /var/lib/smakelo',

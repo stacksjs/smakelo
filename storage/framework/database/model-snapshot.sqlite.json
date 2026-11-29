@@ -19988,6 +19988,14 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "last_state",
+            "type": "text",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -20680,7 +20688,7 @@
       }
     ]
   },
-  "hash": "0ff7a91a8c92feb1c8d8576e6c8f83475cdb19143177911d2efd943e924532f7",
+  "hash": "02a6fa894357b942ea8bb7348f9093d4b8f294713fd6d02ba5cf57a22e6fc9eb",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T21:34:54.565Z"
+  "updatedAt": "2026-11-29T21:49:43.660Z"
 }

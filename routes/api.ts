@@ -738,7 +738,7 @@ route.post('/merchant/orders/{id}/status', async (request: any) => {
   if (!result.ok)
     return response.json({ message: result.code === 'tab_closed' ? t('kitchen.cancel_tab_closed') : result.reason }, 422)
 
-  publishTrackingChange(orderId)
+  await publishTrackingChange(orderId)
   return response.json({ data: { orderId, status: result.status } })
 })
 
@@ -890,7 +890,7 @@ route.post('/delivery-offers/{id}/respond', async (request: any) => {
   if (!result.ok)
     return response.json({ message: result.reason }, 409)
 
-  publishTrackingChange(result.orderId)
+  await publishTrackingChange(result.orderId)
   return response.json({ data: { accepted: body.accept } })
 })
 
@@ -1000,7 +1000,7 @@ route.post('/courier/stops/{id}/{action}', async (request: any) => {
   if (result.dispatch)
     await dispatchReadyDeliveries()
 
-  publishTrackingChange(result.orderId == null ? null : Number(result.orderId))
+  await publishTrackingChange(result.orderId == null ? null : Number(result.orderId))
   return result.reply
 })
 
@@ -2145,7 +2145,7 @@ route.post('/admin/delivery-assignments/{id}/release', async (request: any) => {
       : response.json({ message: t('marketplace.release_unavailable') }, 409)
   }
 
-  publishTrackingChange(released.orderId)
+  await publishTrackingChange(released.orderId)
   return response.json({ data: { ok: true } })
 })
 

@@ -70,6 +70,7 @@ export const actions = {
   'Actions/Money/statements': '../../../app/Actions/Money/statements.ts',
   'Actions/NotifyUser': '../../../app/Actions/NotifyUser.ts',
   'Actions/Order/activity-push': '../../../app/Actions/Order/activity-push.ts',
+  'Actions/Order/activity-sender': '../../../app/Actions/Order/activity-sender.ts',
   'Actions/Order/adjustment-charges': '../../../app/Actions/Order/adjustment-charges.ts',
   'Actions/Order/adjustment-limits': '../../../app/Actions/Order/adjustment-limits.ts',
   'Actions/Order/adjustments': '../../../app/Actions/Order/adjustments.ts',

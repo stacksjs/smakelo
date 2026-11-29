@@ -37,6 +37,18 @@ export default defineModel({
       default: 'en',
       validation: { rule: schema.string().max(8) },
     },
+
+    /**
+     * What this phone was last told, as the state that was sent. An order
+     * changes many times a minute while a courier rides, and most of those
+     * changes say nothing new to a lock screen: an unchanged state is not sent
+     * again, and one that only moved its minutes goes at Apple's free priority.
+     */
+    lastState: {
+      order: 3,
+      fillable: true,
+      validation: { rule: schema.string().max(4096) },
+    },
   },
 
   dashboard: { enabled: false },
