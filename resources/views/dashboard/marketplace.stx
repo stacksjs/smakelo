@@ -517,9 +517,10 @@ defineClientPayload({ operationLabels })
         </li>
       </ul>
       <p :if="mutationError()" role="alert" class="text-red-700 text-sm dark:text-red-300">{{ mutationError() }}</p>
+      <p :if="mergeTarget() && !mergePreview()?.canConfirm" class="text-gray-600 text-sm dark:text-gray-400">{{ t('listing_merge.admin_only') }}</p>
       <div class="flex flex-wrap gap-2 justify-end">
         <Button type="button" variant="secondary" :disabled="working()" @click="mergingListing.set(null)">{{ t('common.cancel') }}</Button>
-        <Button :if="mergeTarget()" type="button" variant="danger" :loading="working()" @click="confirmMerge()">{{ t('listing_merge.confirm') }}</Button>
+        <Button :if="mergeTarget() && mergePreview()?.canConfirm" type="button" variant="danger" :loading="working()" @click="confirmMerge()">{{ t('listing_merge.confirm') }}</Button>
       </div>
     </div>
   </Modal>
@@ -805,7 +806,7 @@ async function loadMergePreview(query) {
 async function confirmMerge() {
   const source = mergePreview()?.source
   const target = mergeTarget()
-  if (!source || !target)
+  if (!source || !target || !mergePreview()?.canConfirm)
     return
 
   await postChange({

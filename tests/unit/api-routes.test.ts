@@ -1397,7 +1397,7 @@ describe('what a signed-in stranger still may not do', () => {
     assertDatabaseHas('claims', { id: reject.body.data.claimId, status: 'rejected' })
   })
 
-  test('an operator can merge duplicates while preserving buyer content, attribution and old URLs', async () => {
+  test('an administrator can merge duplicates while preserving buyer content, attribution and old URLs', async () => {
     const { marketId } = seedShop()
     const [differentMarket] = database.seed('markets', [factory.market({ slug: 'elsewhere' })])
     const [source, target, last] = database.seed('businesses', [
@@ -1418,19 +1418,23 @@ describe('what a signed-in stranger still may not do', () => {
       { business_id: target, rating: 3, body: 'Good dinner' },
     ])
     const path = '/admin/listings/duplicate/merge'
-    const admin = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const demo = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
     const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
 
     expect((await get(path)).status).toBe(401)
     expect((await get(path, merchant)).status).toBe(403)
     expect((await post(path, {}, merchant)).status).toBe(403)
+    expect((await get(path, demo)).body.data.canConfirm).toBe(false)
     const preview = (await get(path + '?q=meadow', admin)).body.data
+    expect(preview.canConfirm).toBe(true)
     expect(preview.source).toMatchObject({ name: 'Garden Cafe', address: '42 Meadow Lane', source: 'osm' })
     expect(preview.candidates.map((entry: { slug: string }) => entry.slug)).toEqual(['canonical'])
     expect((await get(path + '?q=garden', admin)).body.data.candidates.map((entry: { slug: string }) => entry.slug))
       .toEqual(['canonical', 'canonical-later'])
 
     const choice = { targetSlug: 'canonical', sourceRevision: preview.source.revision, targetRevision: preview.candidates[0].revision }
+    expect((await post(path, choice, demo)).status).toBe(403)
     expect((await post(path, { ...choice, sourceRevision: 'old' }, admin)).status).toBe(409)
     const claim = await post('/businesses/duplicate/claim', { name: 'A Claimant', email: 'claimant@example.invalid' })
     expect(claim.status).toBe(200)
@@ -1479,7 +1483,7 @@ describe('what a signed-in stranger still may not do', () => {
     const { marketId, businessId } = seedShop({ is_partner: 0 })
     database.seed('products', [factory.product({ name: 'Lunch', business_id: businessId })])
     database.seed('businesses', [factory.business({ slug: 'other-listing', name: 'Other Listing', market_id: marketId })])
-    const headers = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+    const headers = { authorization: `Bearer ${await signIn(['admin'])}` }
     const path = '/admin/listings/a-shop/merge'
     const { source, candidates } = (await get(path + '?q=other', headers)).body.data
     expect((await post(path, {

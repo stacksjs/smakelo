@@ -1213,12 +1213,12 @@ route.get('/admin/listings/{slug}/merge', async (request) => {
   const result = await mergeCandidates(String(request.getParam('slug') ?? ''), String(request.query?.q ?? ''))
   if ('reason' in result)
     return response.json({ message: t(`listing_merge.${result.reason}`) }, result.reason === 'missing' ? 404 : 422)
-  return Response.json(result, { headers: { 'Cache-Control': 'private, no-store' } })
+  return Response.json({ data: { ...result.data, canConfirm: can(viewer, 'listings.merge') } }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.post('/admin/listings/{slug}/merge', async (request) => {
   const viewer = await viewerOf(request)
-  if (!viewer || !can(viewer, 'listings.curate'))
+  if (!viewer || !can(viewer, 'listings.merge'))
     return refuse(viewer)
 
   const body = await request.all()
