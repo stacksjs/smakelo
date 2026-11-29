@@ -127,6 +127,7 @@ export const DEMO_PASSWORD = 'tipami-demo'
 export const DEMO_OPERATOR_EMAIL = 'ops@tipami.test'
 
 export interface DemoAccount {
+  id: number
   email: string
   name: string
   role: string
@@ -167,6 +168,7 @@ export async function demoAccounts(): Promise<DemoAccount[]> {
     const courier = await courierFor(viewer)
 
     accounts.push({
+      id: Number(user.id),
       email: String(user.email),
       name: String(user.name),
       role: viewer.roles[0] ?? 'customer',
