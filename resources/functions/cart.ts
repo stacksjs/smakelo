@@ -891,7 +891,10 @@ export function cartHandlers(page: CartSignals) {
       return
 
     stripe = globals.Stripe(setup.publishableKey)
-    elements = stripe.elements({ clientSecret: setup.clientSecret })
+    elements = stripe.elements({
+      clientSecret: setup.clientSecret,
+      appearance: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'stripe' },
+    })
     elements.create('payment').mount(mount)
   }
 

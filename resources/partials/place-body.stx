@@ -7,6 +7,7 @@
  * - a page that forgets renders key names. Its own import cannot be forgotten.
  */
 import { t } from '../../app/Actions/Locale/translate'
+import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 </script>
 
 {{-- The place page's content.
@@ -545,7 +546,7 @@ import { t } from '../../app/Actions/Locale/translate'
       row, and for the same reason: the choices for a burrito are longer than
       the row is tall, and pushing the rest of the menu down to make room loses
       the reader's place in it. --}}
-    <Drawer
+    <StorefrontDrawer
       :open="itemOpen()"
       @close="closeItem()"
       size="xl"
@@ -631,10 +632,10 @@ import { t } from '../../app/Actions/Locale/translate'
           </button>
         </div>
       </div>
-    </Drawer>
+    </StorefrontDrawer>
 
     {{-- The order itself. --}}
-    <Drawer
+    <StorefrontDrawer
       :open="cartOpen()"
       @close="closeCart()"
       size="xl"
@@ -883,7 +884,7 @@ import { t } from '../../app/Actions/Locale/translate'
           <p :if="quote()" class="mt-3 mb-2 text-[11px] text-center" style="color: var(--ink-soft)">{{ t('checkout.test_mode') }}</p>
         </div>
       </div>
-    </Drawer>
+    </StorefrontDrawer>
 
     {{-- The basket, always within reach.
 
