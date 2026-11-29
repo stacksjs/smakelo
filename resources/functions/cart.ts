@@ -139,12 +139,180 @@ export function newFlow() {
 /** How long a buyer has to say "wait" before a reviewed order is sent. */
 export const REVIEW_SECONDS = 5
 
-const TIP_PERCENTS = [10, 15, 20, 25]
+export const TIP_PERCENTS = [10, 15, 20, 25]
 
 const NO_PINS: Record<PinKind, PinPoint | null> = { dropoff: null, entrance: null, parking: null }
 
 /** The tip for the kitchen that one tap adds. A fixed, small amount: it is a thank-you, not a second bill. */
 export const STORE_TIP_CENTS = 200
+
+/* ------------------------------------------------------------ a basket -- */
+
+/*
+ * The parts of a basket that need no page.
+ *
+ * A dish is chosen, configured and turned into a line the same way wherever
+ * that happens: on the restaurant's page before an order exists, and on the
+ * tracking page when something is added to one already placed
+ * (see order-changes.ts). So the rules are here once, as functions of the menu
+ * and the choices, and `cartHandlers` below is one of two callers.
+ */
+
+/** Every item on a menu, by id. */
+export function menuItems(menu: any): Map<number, any> {
+  const index = new Map<number, any>()
+
+  for (const section of menu?.sections ?? []) {
+    for (const item of section.items)
+      index.set(item.id, item)
+  }
+
+  return index
+}
+
+/** Whatever a group marks as default, so the common order is already valid. */
+export function defaultChoices(item: any): Record<number, number[]> {
+  const chosen: Record<number, number[]> = {}
+
+  for (const group of item.groups ?? [])
+    chosen[group.id] = group.options.filter((option: any) => option.isDefault).map((option: any) => option.id)
+
+  return chosen
+}
+
+/**
+ * A group's choices after one option is ticked or unticked, or null when the
+ * group's own rules say the press changes nothing.
+ *
+ * Enforced here so a dish cannot be left in a state the server would reject:
+ * a required group emptied, or a third topping on a menu that allows two. The
+ * server checks all of it again at placement, because a rule enforced in a
+ * browser is a courtesy, not a check.
+ */
+export function toggledChoices(group: any, chosen: number[], optionId: number): number[] | null {
+  if (chosen.includes(optionId)) {
+    // Unticking the last choice in a required group would leave an order
+    // that cannot be placed, so the last one stays.
+    return chosen.length <= group.min ? null : chosen.filter(id => id !== optionId)
+  }
+  if (group.max === 1)
+    return [optionId]
+
+  return chosen.length >= group.max ? null : [...chosen, optionId]
+}
+
+/** The first group still waiting for an answer, or null when the dish can be added. */
+export function unansweredGroup(item: any, choices: Record<number, number[]>): any | null {
+  return (item.groups ?? []).find((group: any) => (choices[group.id] ?? []).length < group.min) ?? null
+}
+
+/**
+ * A dish as a line of a basket.
+ *
+ * The option names travel with the line so the basket can say what it holds
+ * without going back to the menu for every row, and the ids travel with it
+ * because the ids are what the server prices.
+ */
+export function basketLine(item: any, quantity: number, choices: Record<number, number[]>, note: string): any {
+  const modifierIds: number[] = []
+  const labels: string[] = []
+
+  for (const group of item.groups ?? []) {
+    for (const optionId of choices[group.id] ?? []) {
+      modifierIds.push(optionId)
+
+      const option = group.options.find((candidate: any) => candidate.id === optionId)
+
+      if (option)
+        labels.push(option.name)
+    }
+  }
+
+  return {
+    productId: item.id,
+    name: item.name,
+    photo: item.photo,
+    photoBlur: item.photoBlur,
+    unitCents: item.priceCents,
+    quantity,
+    modifierIds,
+    labels,
+    notes: note,
+  }
+}
+
+/** What a line comes to, read against the menu item it was made from. */
+export function basketLineCents(item: any, line: any): number {
+  let cents = line.unitCents
+
+  for (const group of item?.groups ?? []) {
+    for (const optionId of line.modifierIds) {
+      const option = group.options.find((candidate: any) => candidate.id === optionId)
+
+      if (option)
+        cents += option.priceDeltaCents
+    }
+  }
+
+  return cents * line.quantity
+}
+
+/** What a dish being configured comes to: the number on the button, never the charge. */
+export function configuredCents(config: any): number {
+  if (!config)
+    return 0
+
+  let cents = config.item.priceCents
+
+  for (const group of config.item.groups ?? []) {
+    for (const optionId of config.choices[group.id] ?? []) {
+      const option = group.options.find((candidate: any) => candidate.id === optionId)
+
+      if (option)
+        cents += option.priceDeltaCents
+    }
+  }
+
+  return cents * config.quantity
+}
+
+/** The lines as the server takes them: what was chosen, and nothing about what it costs. */
+export function requestLines(lines: any[]): Array<Record<string, unknown>> {
+  return lines.map((line: any) => ({
+    productId: line.productId,
+    quantity: line.quantity,
+    modifierIds: line.modifierIds,
+    notes: line.notes,
+  }))
+}
+
+/** Whether a group must be answered, and how many it takes. */
+export function groupRuleLabel(group: any, say: (key: string, english: string) => string): string {
+  const rule = group.min > 0
+    ? say('checkout.group_required', 'required')
+    : say('checkout.group_optional', 'optional')
+
+  if (!(group.max > 1))
+    return rule
+
+  return rule + say('checkout.group_up_to', ', up to {max}').replace('{max}', group.max)
+}
+
+/** What an option adds, when it adds anything. */
+export function optionPriceLabel(option: any, price: (cents: number) => string): string {
+  if (!option.priceDeltaCents)
+    return ''
+
+  return (option.priceDeltaCents > 0 ? ' +' : ' ') + price(option.priceDeltaCents)
+}
+
+/** A typed amount as cents, or null when it is not an amount of money. */
+export function centsFrom(text: string): number | null {
+  const amount = String(text).trim().replace(',', '.')
+  if (!/^\d{0,4}(?:\.\d{0,2})?$/.test(amount) || amount === '' || amount === '.')
+    return null
+  return Math.round(Number(amount) * 100)
+}
 
 export function cartHandlers(page: CartSignals) {
   const { slug } = page
@@ -208,32 +376,11 @@ export function cartHandlers(page: CartSignals) {
    * fetched once when the page loads, and this is how a row's id finds them.
    */
   function itemsById(): Map<number, any> {
-    const index = new Map<number, any>()
-    const menu = page.menu()
-
-    if (!menu)
-      return index
-
-    for (const section of menu.sections) {
-      for (const item of section.items)
-        index.set(item.id, item)
-    }
-
-    return index
+    return menuItems(page.menu())
   }
 
   function itemById(id: number): any {
     return itemsById().get(Number(id)) ?? null
-  }
-
-  /** Whatever a group marks as default, so the common order is already valid. */
-  function defaultChoices(item: any): Record<number, number[]> {
-    const chosen: Record<number, number[]> = {}
-
-    for (const group of item.groups ?? [])
-      chosen[group.id] = group.options.filter((option: any) => option.isDefault).map((option: any) => option.id)
-
-    return chosen
   }
 
   async function loadMenu(): Promise<void> {
@@ -645,42 +792,17 @@ export function cartHandlers(page: CartSignals) {
     return (config.choices[groupId] ?? []).includes(optionId)
   }
 
-  /**
-   * Tick or untick one option.
-   *
-   * The group's own rules are enforced here so the drawer cannot be left in a
-   * state the server would reject - a required group emptied, or a third
-   * topping on a menu that allows two. The server checks all of it again at
-   * placement, because a rule enforced in a browser is a courtesy, not a check.
-   */
+  /** Tick or untick one option, within the group's own rules. See `toggledChoices`. */
   function toggleChoice(group: any, optionId: number): void {
     const config = page.config()
 
     if (!config)
       return
 
-    const chosen = config.choices[group.id] ?? []
-    let next: number[]
+    const next = toggledChoices(group, config.choices[group.id] ?? [], optionId)
 
-    if (chosen.includes(optionId)) {
-      // Unticking the last choice in a required group would leave an order
-      // that cannot be placed, so the last one stays.
-      if (chosen.length <= group.min)
-        return
-
-      next = chosen.filter((id: number) => id !== optionId)
-    }
-    else if (group.max === 1) {
-      next = [optionId]
-    }
-    else if (chosen.length >= group.max) {
-      return
-    }
-    else {
-      next = [...chosen, optionId]
-    }
-
-    setConfig('choices', { ...config.choices, [group.id]: next })
+    if (next)
+      setConfig('choices', { ...config.choices, [group.id]: next })
   }
 
   function setConfigQuantity(quantity: number): void {
@@ -695,23 +817,7 @@ export function cartHandlers(page: CartSignals) {
    * this is only the number on the button that made them press it.
    */
   function configPriceCents(): number {
-    const config = page.config()
-
-    if (!config)
-      return 0
-
-    let cents = config.item.priceCents
-
-    for (const group of config.item.groups ?? []) {
-      for (const optionId of config.choices[group.id] ?? []) {
-        const option = group.options.find((candidate: any) => candidate.id === optionId)
-
-        if (option)
-          cents += option.priceDeltaCents
-      }
-    }
-
-    return cents * config.quantity
+    return configuredCents(page.config())
   }
 
   function configPrice(): string {
@@ -725,11 +831,10 @@ export function cartHandlers(page: CartSignals) {
     if (!config || !itemCanBeAdded(config.item.id))
       return
 
-    for (const group of config.item.groups ?? []) {
-      if ((config.choices[group.id] ?? []).length < group.min) {
-        setConfig('error', say('cart.group_needs_choice', 'Pick an option for "{group}".').replace('{group}', group.name))
-        return
-      }
+    const unanswered = unansweredGroup(config.item, config.choices)
+    if (unanswered) {
+      setConfig('error', say('cart.group_needs_choice', 'Pick an option for "{group}".').replace('{group}', unanswered.name))
+      return
     }
 
     addLine(config.item, config.quantity, config.choices, config.note)
@@ -738,39 +843,9 @@ export function cartHandlers(page: CartSignals) {
 
   /* ------------------------------------------------------------ the basket -- */
 
-  /**
-   * Put a line in the basket.
-   *
-   * The option names travel with the line so the basket can say what it holds
-   * without going back to the menu for every row, and the ids travel with it
-   * because the ids are what the server prices.
-   */
+  /** Put a line in the basket. See `basketLine` for what a line carries. */
   function addLine(item: any, quantity: number, choices: Record<number, number[]>, note: string): void {
-    const modifierIds: number[] = []
-    const labels: string[] = []
-
-    for (const group of item.groups ?? []) {
-      for (const optionId of choices[group.id] ?? []) {
-        modifierIds.push(optionId)
-
-        const option = group.options.find((candidate: any) => candidate.id === optionId)
-
-        if (option)
-          labels.push(option.name)
-      }
-    }
-
-    editCart([...page.cart(), {
-      productId: item.id,
-      name: item.name,
-      photo: item.photo,
-      photoBlur: item.photoBlur,
-      unitCents: item.priceCents,
-      quantity,
-      modifierIds,
-      labels,
-      notes: note,
-    }])
+    editCart([...page.cart(), basketLine(item, quantity, choices, note)])
   }
 
   function setLineQuantity(index: number, quantity: number): void {
@@ -834,19 +909,7 @@ export function cartHandlers(page: CartSignals) {
   }
 
   function lineCents(line: any): number {
-    const menuItem = itemById(line.productId)
-    let cents = line.unitCents
-
-    for (const group of menuItem?.groups ?? []) {
-      for (const optionId of line.modifierIds) {
-        const option = group.options.find((candidate: any) => candidate.id === optionId)
-
-        if (option)
-          cents += option.priceDeltaCents
-      }
-    }
-
-    return cents * line.quantity
+    return basketLineCents(itemById(line.productId), line)
   }
 
   /* ---------------------------------------------------------- the checkout -- */
@@ -1017,12 +1080,7 @@ export function cartHandlers(page: CartSignals) {
   }
 
   function lines(): Array<Record<string, unknown>> {
-    return page.cart().map((line: any) => ({
-      productId: line.productId,
-      quantity: line.quantity,
-      modifierIds: line.modifierIds,
-      notes: line.notes,
-    }))
+    return requestLines(page.cart())
   }
 
   function checkoutRequest(): Record<string, unknown> {
@@ -1410,14 +1468,6 @@ export function cartHandlers(page: CartSignals) {
 
   function setDraft(field: string, value: unknown): void {
     setFlow({ [field]: value, draftError: '' })
-  }
-
-  /** A typed amount as cents, or null when it is not an amount of money. */
-  function centsFrom(text: string): number | null {
-    const amount = String(text).trim().replace(',', '.')
-    if (!/^\d{0,4}(?:\.\d{0,2})?$/.test(amount) || amount === '' || amount === '.')
-      return null
-    return Math.round(Number(amount) * 100)
   }
 
   function saveSheet(): void {
@@ -1819,22 +1869,12 @@ export function cartHandlers(page: CartSignals) {
 
   /** Whether a group must be answered, and how many it takes. */
   function groupRule(group: any): string {
-    const rule = group.min > 0
-      ? say('checkout.group_required', 'required')
-      : say('checkout.group_optional', 'optional')
-
-    if (!(group.max > 1))
-      return rule
-
-    return rule + say('checkout.group_up_to', ', up to {max}').replace('{max}', group.max)
+    return groupRuleLabel(group, say)
   }
 
   /** What an option adds, when it adds anything. */
   function optionPrice(option: any): string {
-    if (!option.priceDeltaCents)
-      return ''
-
-    return (option.priceDeltaCents > 0 ? ' +' : ' ') + price(option.priceDeltaCents)
+    return optionPriceLabel(option, price)
   }
 
   /** The line under "order placed", with the restaurant's name in it. */

@@ -36,17 +36,67 @@ function loadStripe(): Promise<StripeFactory> {
   return stripeRequest
 }
 
-export async function loadOrderPayment(orderId: number): Promise<PaymentSetup> {
-  const response = await send(`/api/payment/${orderId}/intent`)
+/**
+ * A change to an order that is paid for on its own.
+ *
+ * A larger tip on an order already paid is a second, smaller charge, and it is
+ * taken with the same form as the first. It is named by the order's tracking
+ * code and the change's id, since the buyer is on the tracking page and the
+ * code is what that page knows the order by.
+ */
+export interface OrderChangePayment {
+  trackingCode: string
+  changeId: string
+}
+
+/** What a payment form is for: an order, by its id, or a change to one. */
+export type PaymentSubject = number | OrderChangePayment
+
+function changePath(change: OrderChangePayment): string {
+  return `/api/orders/track/${encodeURIComponent(change.trackingCode)}/adjustments/${encodeURIComponent(change.changeId)}`
+}
+
+export async function loadOrderPayment(subject: PaymentSubject): Promise<PaymentSetup> {
+  const response = await send(typeof subject === 'number' ? `/api/payment/${subject}/intent` : `${changePath(subject)}/pay`)
   const { data } = await response.json()
   if (!response.ok || !data)
     throw new Error('Order payment is unavailable')
   return data
 }
 
-function returnUrl(orderId: number): string {
+function returnUrl(subject: PaymentSubject): string {
   const match = globalThis.location.pathname.match(/^\/(de|nl)(?:\/|$)/)
-  return new URL(`${match ? `/${match[1]}` : ''}/orders?pay=${orderId}`, globalThis.location.origin).href
+  const prefix = match ? `/${match[1]}` : ''
+  // A change comes back to the page it was made on, which is the tracking page.
+  const path = typeof subject === 'number'
+    ? `/orders?pay=${subject}`
+    : `/track?code=${encodeURIComponent(subject.trackingCode)}&change=${encodeURIComponent(subject.changeId)}`
+  return new URL(prefix + path, globalThis.location.origin).href
+}
+
+const PROVIDER_RETURN_KEYS = ['payment_intent', 'payment_intent_client_secret', 'redirect_status']
+
+/** Recover the change a provider redirect was paying for, and leave the address bar as it was. */
+export function takeChangeReturn(): string | null {
+  const url = new URL(globalThis.location.href)
+  const changeId = url.searchParams.get('change')
+  if (!changeId)
+    return null
+
+  for (const key of ['change', ...PROVIDER_RETURN_KEYS])
+    url.searchParams.delete(key)
+  globalThis.history.replaceState(globalThis.history.state, '', url)
+  return /^[\w-]{1,64}$/.test(changeId) ? changeId : null
+}
+
+/**
+ * Ask the server whether a change's charge went through.
+ *
+ * The page saying so is not evidence: the server reads the charge back from
+ * the provider before it changes anything.
+ */
+export async function confirmOrderChange(change: OrderChangePayment): Promise<boolean> {
+  return (await send(`${changePath(change)}/confirm`)).ok
 }
 
 /** Recover the owner’s order from history after a provider redirect. */
@@ -56,14 +106,14 @@ export function takePaymentReturn(): number | null {
   if (!url.searchParams.has('pay'))
     return null
 
-  for (const key of ['pay', 'payment_intent', 'payment_intent_client_secret', 'redirect_status'])
+  for (const key of ['pay', ...PROVIDER_RETURN_KEYS])
     url.searchParams.delete(key)
   globalThis.history.replaceState(globalThis.history.state, '', url)
   return Number.isSafeInteger(orderId) && orderId > 0 ? orderId : null
 }
 
 export async function mountOrderPayment(
-  orderId: number,
+  subject: PaymentSubject,
   setup: PaymentSetup,
   target: HTMLElement,
   isCurrent: () => boolean,
@@ -99,14 +149,16 @@ export async function mountOrderPayment(
   return {
     destroy: () => element.destroy(),
     async confirm() {
-      const result = await stripe.confirmPayment({ elements, redirect: 'if_required', confirmParams: { return_url: returnUrl(orderId) } })
+      const result = await stripe.confirmPayment({ elements, redirect: 'if_required', confirmParams: { return_url: returnUrl(subject) } })
       if (result.error)
         return { paid: false, providerError: result.error.message, refresh: false }
       if (!result.paymentIntent)
         return { paid: false, refresh: true }
 
-      const response = await send('/api/payment/confirm', { transactionId: result.paymentIntent.id })
-      return { paid: response.ok, refresh: !response.ok }
+      const paid = typeof subject === 'number'
+        ? (await send('/api/payment/confirm', { transactionId: result.paymentIntent.id })).ok
+        : await confirmOrderChange(subject)
+      return { paid, refresh: !paid }
     },
   }
 }

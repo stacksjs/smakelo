@@ -14,8 +14,20 @@ declare global {
   const DARK: typeof autoImports.DARK
   const LIGHT: typeof autoImports.LIGHT
   const newFlow: typeof autoImports.newFlow
+  const menuItems: typeof autoImports.menuItems
+  const defaultChoices: typeof autoImports.defaultChoices
+  const toggledChoices: typeof autoImports.toggledChoices
+  const unansweredGroup: typeof autoImports.unansweredGroup
+  const basketLine: typeof autoImports.basketLine
+  const basketLineCents: typeof autoImports.basketLineCents
+  const configuredCents: typeof autoImports.configuredCents
+  const requestLines: typeof autoImports.requestLines
+  const groupRuleLabel: typeof autoImports.groupRuleLabel
+  const optionPriceLabel: typeof autoImports.optionPriceLabel
+  const centsFrom: typeof autoImports.centsFrom
   const cartHandlers: typeof autoImports.cartHandlers
   const REVIEW_SECONDS: typeof autoImports.REVIEW_SECONDS
+  const TIP_PERCENTS: typeof autoImports.TIP_PERCENTS
   const STORE_TIP_CENTS: typeof autoImports.STORE_TIP_CENTS
   const codeSheet: typeof autoImports.codeSheet
   const increment: typeof autoImports.increment
@@ -42,6 +54,8 @@ declare global {
   const isLedgerPayee: typeof autoImports.isLedgerPayee
   const isPayableStatement: typeof autoImports.isPayableStatement
   const basemap: typeof autoImports.basemap
+  const newChangeSheet: typeof autoImports.newChangeSheet
+  const orderChangeHandlers: typeof autoImports.orderChangeHandlers
   const placeMap: typeof autoImports.placeMap
   const placeHandlers: typeof autoImports.placeHandlers
   const newRatingForm: typeof autoImports.newRatingForm

@@ -82,8 +82,10 @@ const canonicalPath = '/track'
 
           {{-- The map is set up once and then only moved. It sits outside any
             binding that could re-render it: tearing down a map every five
-            seconds would throw away the tiles it just fetched. --}}
-          <div :if="!cancelled() && !isDineIn() && !delivered()" class="relative mt-8 p-2 rounded-[2rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 24px 48px -24px rgba(20,17,15,0.16)">
+            seconds would throw away the tiles it just fetched. `isolate`
+            keeps the map's own layers and its button, which stack in the
+            hundreds, from painting over a sheet opened on this page. --}}
+          <div :if="!cancelled() && !isDineIn() && !delivered()" class="relative isolate mt-8 p-2 rounded-[2rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 24px 48px -24px rgba(20,17,15,0.16)">
             <div ref="trackingMap" class="h-[320px] w-full rounded-[calc(2rem-0.5rem)] overflow-hidden" style="background: var(--paper)"></div>
             <button :if="courierVisible()" type="button" class="absolute right-4 top-4 z-[700] tracking-center pill" @click="centerCourier()">{{ t('tracking.center_courier') }}</button>
             @include('map-attribution')
@@ -115,6 +117,7 @@ const canonicalPath = '/track'
 
             <div class="order-actions">
               <a :if="order().business" :href="'/places/' + order().business.slug" class="pill"><i class="w-4 h-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
+              <OrderChanges :code="code()" :order="order()" @changed="refreshTracking()" />
               <button :if="order().delivery && order().delivery.editable" type="button" @click="openDelivery()" class="pill"><i class="w-4 h-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</button>
               <a href="mailto:chris@stacksjs.com?subject=Tipami%20order" class="pill"><i class="w-4 h-4 i-hugeicons-help-circle" aria-hidden="true"></i>{{ t('tracking.help') }}</a>
             </div>

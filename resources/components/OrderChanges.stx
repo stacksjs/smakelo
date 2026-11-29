@@ -1,0 +1,329 @@
+<script server>
+/*
+ * What can still be changed about an order, on the page that tracks it.
+ *
+ * A pill for each change the server says is still possible, and one sheet
+ * behind them. Mounted inside the order card's row of actions, so "Add items"
+ * sits beside "Order more" and the rest follow. The root has no box of its own
+ * (see `.order-changes` in storefront.css) and the pills join that row.
+ *
+ * Given the tracking code and the snapshot the page read with it. Only the
+ * order's buyer is told any change is possible (`order.changes`), so for
+ * anybody else holding the link this renders nothing at all.
+ *
+ * Emits `changed` when the order is no longer what the snapshot says, so the
+ * page reads it again. The rules are in resources/functions/order-changes.ts
+ * and, where they count, in app/Actions/Order/adjustments.ts.
+ */
+import { Drawer } from '@stacksjs/components'
+import { t } from '../../app/Actions/Locale/translate'
+
+/*
+ * The strings this component's script writes, already translated. Built here
+ * and carried on a data attribute, as CourierConsole does and for the reason
+ * it gives. A placeholder is passed through as itself and filled in the browser.
+ */
+const amount = { amount: '{amount}' }
+const clientStrings = JSON.stringify({
+  'order_changes.unavailable': t('order_changes.unavailable'),
+  'order_changes.updated': t('order_changes.updated'),
+  'order_changes.payment_unconfirmed': t('order_changes.payment_unconfirmed'),
+  'order_changes.row_tip': t('order_changes.row_tip'),
+  'order_changes.row_priority': t('order_changes.row_priority'),
+  'order_changes.row_items': t('order_changes.row_items'),
+  'order_changes.row_delivery': t('order_changes.row_delivery'),
+  'order_changes.row_less': t('order_changes.row_less'),
+  'order_changes.row_added': t('order_changes.row_added'),
+  'order_changes.row_total': t('order_changes.row_total'),
+  'order_changes.note_less': t('order_changes.note_less'),
+  'order_changes.note_separate': t('order_changes.note_separate'),
+  'order_changes.note_unpaid': t('order_changes.note_unpaid'),
+  'order_changes.saving': t('order_changes.saving'),
+  'order_changes.pricing': t('order_changes.pricing'),
+  'order_changes.tip_choose': t('order_changes.tip_choose'),
+  'order_changes.items_choose': t('order_changes.items_choose'),
+  'order_changes.address_choose': t('order_changes.address_choose'),
+  'order_changes.tip_confirm': t('order_changes.tip_confirm', amount),
+  'order_changes.priority_confirm': t('order_changes.priority_confirm', amount),
+  'order_changes.items_confirm': t('order_changes.items_confirm', amount),
+  'order_changes.address_confirm_amount': t('order_changes.address_confirm_amount', amount),
+  'order_changes.address_confirm': t('order_changes.address_confirm'),
+  'order_changes.tip_already': t('order_changes.tip_already', amount),
+  'order_changes.tip_none': t('order_changes.tip_none'),
+  'order_changes.tip_hint': t('order_changes.tip_hint', { min: '{min}', max: '{max}' }),
+  'tracking.arrives_window': t('tracking.arrives_window', { window: '{window}' }),
+  'cart.group_needs_choice': t('cart.group_needs_choice', { group: '{group}' }),
+  'checkout.group_required': t('checkout.group_required'),
+  'checkout.group_optional': t('checkout.group_optional'),
+  'checkout.group_up_to': t('checkout.group_up_to', { max: '{max}' }),
+  'checkout.address_lookup_unavailable': t('checkout.address_lookup_unavailable'),
+})
+</script>
+
+<div class="order-changes" data-order-changes>
+  {{-- What this component's own script writes, already translated. --}}
+  <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+  <button :if="can('items')" type="button" class="pill" data-order-change-open="items" @click="open('items')"><i class="h-4 w-4 i-hugeicons-shopping-bag-add" aria-hidden="true"></i>{{ t('order_changes.items') }}</button>
+  <button :if="can('tip')" type="button" class="pill" data-order-change-open="tip" @click="open('tip')"><i class="h-4 w-4 i-hugeicons-favourite" aria-hidden="true"></i>{{ t('order_changes.tip') }}</button>
+  <button :if="can('priority')" type="button" class="pill" data-order-change-open="priority" @click="open('priority')"><i class="h-4 w-4 i-hugeicons-flash" aria-hidden="true"></i>{{ t('order_changes.priority') }}</button>
+  <button :if="can('address')" type="button" class="pill" data-order-change-open="address" @click="open('address')"><i class="h-4 w-4 i-hugeicons-location-01" aria-hidden="true"></i>{{ t('order_changes.address') }}</button>
+
+  {{-- One sheet, from the bottom, showing whichever change was asked for: the
+    thumb that pressed the pill is already where the sheet's button is, and the
+    order stays in view behind it. Taken out of the row's flow, so the drawer's
+    own wrapper is not a gap between two pills. --}}
+  <div class="order-changes-sheet-host">
+    <Drawer
+      :open="sheetOpen()"
+      @close="close()"
+      position="bottom"
+      panelStyle="background: var(--paper-raised); color: var(--ink); border-radius: 1.25rem 1.25rem 0 0"
+      backdropClass="bg-black/40"
+    >
+      <div class="order-change-sheet place-drawer-content checkout-sheet">
+        <p :if="sheet().loading" role="status" class="text-[14px]" style="color: var(--ink-soft)">{{ t('order_changes.loading') }}</p>
+
+        {{-- A larger tip. What was already given is said first, so a second
+          tip is never mistaken for the first one. --}}
+        <div :if="sheet().kind === 'tip' && !sheet().loading" data-order-change="tip">
+          <p class="checkout-sheet-title">{{ t('order_changes.tip_title') }}</p>
+          <p :if="account()" class="mt-1 text-[14px]" style="color: var(--ink-soft)">{{ tippedLabel() }}</p>
+
+          <div :if="!sheet().payingId">
+            <div class="tip-grid" role="group" aria-label="{{ t('order_changes.tip_presets') }}">
+              <button
+                :for="option in tipPresets()" x-cloak
+                type="button"
+                @click="setTipPercent(option.percent)"
+                :disabled="sheet().saving"
+                :aria-pressed="option.selected"
+                class="tip-cell"
+              >
+                <span class="font-semibold tabular-nums text-[16px]">{{ option.label }}</span>
+                <span class="tabular-nums text-[13px]">{{ option.amount }}</span>
+              </button>
+            </div>
+
+            <label class="block mt-4 text-[13px]" for="order-change-tip">{{ t('order_changes.tip_other') }}
+              <input id="order-change-tip" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="0.00" :value="sheet().draft" @input="setTipDraft($event.target.value)" :disabled="sheet().saving" class="mt-1 font-semibold tabular-nums text-[22px] text-center checkout-input" :aria-invalid="tipDraftInvalid() ? 'true' : 'false'" aria-describedby="order-change-tip-hint">
+            </label>
+            <p id="order-change-tip-hint" class="mt-2 text-[13px] text-center" :style="tipDraftInvalid() ? 'color: var(--accent)' : 'color: var(--ink-soft)'">{{ tipHint() }}</p>
+          </div>
+        </div>
+
+        {{-- Priority. Nothing to choose, so the price and the new arrival are
+          asked for as the sheet opens. --}}
+        <div :if="sheet().kind === 'priority' && !sheet().loading" data-order-change="priority">
+          <p class="checkout-sheet-title">{{ t('order_changes.priority_title') }}</p>
+          <p class="mt-1 leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ t('order_changes.priority_body') }}</p>
+          <p :if="arrivalLabel()" class="mt-4 font-semibold tabular-nums text-[17px]" aria-live="polite">{{ arrivalLabel() }}</p>
+        </div>
+
+        {{-- Something more from the same kitchen, on the same order. --}}
+        <div :if="sheet().kind === 'items' && !sheet().loading" data-order-change="items">
+          <div :if="!config()">
+            <p class="checkout-sheet-title">{{ t('order_changes.items_title') }}</p>
+            <p class="mt-1 leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ t('order_changes.items_body') }}</p>
+            <p :if="!menu() && !sheet().error" role="status" class="mt-4 text-[14px]" style="color: var(--ink-soft)">{{ t('order_changes.loading') }}</p>
+
+            <div :if="!sheet().payingId" class="order-change-menu">
+              <section :for="section in sections()" x-cloak>
+                <h3 class="checkout-heading">{{ section.name }}</h3>
+                <ul class="checkout-lines">
+                  <li :for="item in section.items" x-cloak class="order-change-item">
+                    <span class="flex-1 min-w-0">
+                      <span class="block font-medium text-[15px]">{{ item.name }}</span>
+                      <span class="block tabular-nums text-[13px]" style="color: var(--ink-soft)">{{ price(item.priceCents) }}</span>
+                    </span>
+                    <span class="qty-pill">
+                      <button :if="qtyOf(item.id) > 0" type="button" @click="removeOne(item.id)" :disabled="sheet().saving" aria-label="{{ t('cart.remove_one') }}"><i class="h-4 w-4 i-hugeicons-minus-sign" aria-hidden="true"></i></button>
+                      <span :if="qtyOf(item.id) > 0" class="tabular-nums" aria-live="polite">{{ qtyOf(item.id) }}</span>
+                      <button type="button" @click="addOne(item.id)" :disabled="!itemCanBeAdded(item.id)" aria-label="{{ t('cart.add_one') }}"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i></button>
+                    </span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+
+            <div :if="cart().length > 0" class="mt-4">
+              <p class="checkout-heading">{{ t('order_changes.items_chosen') }}</p>
+              <ul class="mt-1 text-[14px] checkout-lines">
+                <li :for="line in cart()" x-cloak class="flex gap-3 items-baseline py-2">
+                  <span class="w-7 tabular-nums" style="color: var(--ink-soft)">{{ line.quantity }}x</span>
+                  <span class="flex-1 min-w-0">{{ line.name }}<span :if="line.labels.length > 0" style="color: var(--ink-soft)"> ({{ line.labels.join(', ') }})</span></span>
+                  <span class="tabular-nums">{{ linePrice(line) }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {{-- A dish with choices to make is answered here, in the same sheet,
+            before it can be added. --}}
+          <div :if="config()" data-order-change-item>
+            <button type="button" @click="closeItem()" class="pill"><i class="h-4 w-4 i-hugeicons-arrow-left-01" aria-hidden="true"></i>{{ t('checkout.back') }}</button>
+            <p class="mt-4 checkout-sheet-title">{{ config().item.name }}</p>
+            <p :if="config().item.description" class="mt-1 leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ config().item.description }}</p>
+
+            <div :for="group in configGroups()" x-cloak class="mt-4 pt-4 border-t" style="border-color: var(--line)">
+              <p class="font-medium text-[13px]">
+                {{ group.name }}
+                <span class="ml-1 text-[12px]" style="color: var(--ink-soft)">{{ groupRule(group) }}</span>
+              </p>
+              <div class="flex flex-wrap gap-2 mt-3">
+                <button
+                  :for="option in group.options" x-cloak
+                  type="button"
+                  @click="toggleChoice(group, option.id)"
+                  :aria-pressed="chosenIn(group.id, option.id)"
+                  class="pill"
+                >{{ option.name }}{{ optionPrice(option) }}</button>
+              </div>
+            </div>
+
+            <label class="block mt-4 text-[13px]" for="order-change-note">{{ t('cart.note_label') }}
+              <textarea id="order-change-note" rows="2" maxlength="300" placeholder="{{ t('cart.note_placeholder') }}" :value="config().note" @input="setConfig('note', $event.target.value)" class="mt-1 resize-none checkout-input"></textarea>
+            </label>
+            <p :if="config().error" role="alert" class="mt-4 px-4 py-3 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ config().error }}</p>
+
+            <div class="flex gap-3 items-center checkout-foot">
+              <div class="qty-pill">
+                <button type="button" @click="setConfigQuantity(config().quantity - 1)" aria-label="{{ t('cart.remove_one') }}"><i class="h-4 w-4 i-hugeicons-minus-sign" aria-hidden="true"></i></button>
+                <span class="tabular-nums" aria-live="polite">{{ config().quantity }}</span>
+                <button type="button" @click="setConfigQuantity(config().quantity + 1)" aria-label="{{ t('cart.add_one') }}"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i></button>
+              </div>
+              <button type="button" @click="addConfigured()" class="flex-1 justify-between storefront-cta">
+                <span>{{ t('cart.add_to_order') }}</span>
+                <span class="tabular-nums">{{ configPrice() }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {{-- Somewhere else. The same check the checkout runs, and the fee
+          follows the distance. --}}
+        <div :if="sheet().kind === 'address' && !sheet().loading" data-order-change="address">
+          <p class="checkout-sheet-title">{{ t('order_changes.address_title') }}</p>
+          <p class="mt-1 leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ t('order_changes.address_body') }}</p>
+
+          <div :if="!sheet().payingId">
+            <div :if="addresses().length > 0" class="flex flex-wrap gap-2 mt-4" role="group" aria-label="{{ t('order_changes.address_saved') }}">
+              <button
+                :for="address in addresses()" x-cloak
+                type="button"
+                @click="chooseAddress(address)"
+                :disabled="sheet().saving"
+                :aria-pressed="sheet().address && sheet().address.id === address.id"
+                class="pill"
+              >{{ address.label }} · {{ address.line }}</button>
+            </div>
+
+            <div class="grid gap-3 mt-4">
+              <label class="block text-[13px]" for="order-change-street">{{ t('checkout.street_number') }}
+                <input id="order-change-street" autocomplete="address-line1" maxlength="120" :value="sheet().addressLine" @input="setAddressField('addressLine', $event.target.value)" :disabled="sheet().saving" class="mt-1 checkout-input">
+              </label>
+              <div class="flex flex-wrap gap-3">
+                <label class="block flex-1 min-w-[120px] text-[13px]" for="order-change-city">{{ t('checkout.address_city') }}
+                  <input id="order-change-city" autocomplete="address-level2" maxlength="80" :value="sheet().addressCity" @input="setAddressField('addressCity', $event.target.value)" :disabled="sheet().saving" class="mt-1 checkout-input">
+                </label>
+                <label :if="account() && account().market === 'los-angeles'" class="block w-28 text-[13px]" for="order-change-postal">{{ t('checkout.address_postal_code') }}
+                  <input id="order-change-postal" autocomplete="postal-code" inputmode="numeric" maxlength="5" :value="sheet().addressPostalCode" @input="setAddressField('addressPostalCode', $event.target.value)" :disabled="sheet().saving" class="mt-1 checkout-input">
+                </label>
+              </div>
+            </div>
+
+            <button :if="!sheet().address" type="button" @click="checkAddress()" :disabled="sheet().addressBusy || !addressComplete()" class="mt-3 storefront-cta storefront-cta-small">{{ t('checkout.address_check') }}</button>
+            <p :if="sheet().addressBusy" role="status" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.address_checking') }}</p>
+            <p :if="sheet().address" role="status" class="mt-3 font-medium text-[13px]"><i class="mr-1 i-hugeicons-tick-02" aria-hidden="true"></i>{{ t('checkout.address_confirmed') }}</p>
+            <p :if="sheet().addressError" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ sheet().addressError }}</p>
+          </div>
+        </div>
+
+        {{-- What it costs, from the server, before anything is agreed to; then
+          the one button, or the payment form where the order was already paid. --}}
+        <div :if="changing()">
+          <dl :if="quote()" class="order-change-quote" aria-live="polite">
+            <div :for="row in quoteRows()" x-cloak :data-strong="row.strong">
+              <dt>{{ row.label }}</dt>
+              <dd class="tabular-nums">{{ row.value }}</dd>
+            </div>
+          </dl>
+          <p :if="quote() && paymentNote()" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ paymentNote() }}</p>
+          <p :if="sheet().error" role="alert" class="mt-4 px-4 py-3 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ sheet().error }}</p>
+
+          <div :if="!sheet().payingId" class="checkout-foot">
+            <button type="button" @click="confirm()" :disabled="!ready()" class="w-full storefront-cta" data-order-change-confirm>{{ confirmLabel() }}</button>
+          </div>
+
+          <div :if="sheet().payingId" data-order-change-payment>
+            <BuyerOrderPayment :trackingCode="code()" :changeId="sheet().payingId" @paid="paid()" />
+          </div>
+        </div>
+
+        {{-- Said in the sheet that made the change, and after a payment that
+          had to leave the page and come back. --}}
+        <div :if="sheet().kind === 'done'" data-order-change="done">
+          <p class="checkout-sheet-title" role="status">{{ sheet().notice }}</p>
+          <button type="button" @click="close()" class="mt-4 w-full storefront-cta">{{ t('checkout.done') }}</button>
+        </div>
+      </div>
+    </Drawer>
+  </div>
+</div>
+
+<script client>
+import { newChangeSheet, orderChangeHandlers } from '../functions/order-changes'
+import { takeChangeReturn } from '../lib/order-payment'
+
+const code = useReactiveProp('code', '')
+const order = useReactiveProp('order', null)
+const emit = defineEmits(['changed'])
+
+/*
+ * Declared here and handed to the factory, not returned from it: stx builds
+ * this component's setup from the signals it can see in this script.
+ */
+const sheet = state(newChangeSheet())
+const account = state(null)
+const quote = state(null)
+const menu = state(null)
+const cart = state([])
+const config = state(null)
+const addresses = state([])
+
+// Handed to the drawer as a signal of its own. A prop tracks a signal it is
+// given directly, and an expression is read once.
+const sheetOpen = derived(() => sheet().kind !== '')
+
+// One of the four changes is on the sheet and its figures can be shown. Not
+// while a dish is being configured: that view has its own button, and the
+// order's figures under it would read as the price of the dish.
+const changing = derived(() => ['tip', 'priority', 'items', 'address'].includes(sheet().kind) && !sheet().loading && config() === null)
+
+// The groups of the dish being configured, and an empty list once it is added.
+// The loop over them outlives the dish by a moment, and has to have a list to read.
+const configGroups = derived(() => config()?.item.groups ?? [])
+
+const {
+  can, open, close, arrive, resume, ready, confirm, paid,
+  price, quoteRows, paymentNote, confirmLabel,
+  tippedLabel, tipPresets, setTipPercent, setTipDraft, tipDraftInvalid, tipHint,
+  arrivalLabel,
+  sections, itemCanBeAdded, qtyOf, addOne, removeOne, closeItem, setConfig, chosenIn, toggleChoice,
+  setConfigQuantity, configPrice, addConfigured, linePrice, groupRule, optionPrice,
+  chooseAddress, setAddressField, addressComplete, checkAddress,
+} = orderChangeHandlers({ code, order, sheet, account, quote, menu, cart, config, addresses }, () => emit('changed'))
+
+// `&tip=1` opens the tip sheet, once the snapshot says whose order this is.
+effect(() => {
+  if (order())
+    arrive()
+})
+
+// Back from a payment that had to leave the page: ask whether it went through.
+onMount(() => {
+  const returning = takeChangeReturn()
+  if (returning)
+    void resume(returning)
+})
+</script>

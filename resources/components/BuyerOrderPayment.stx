@@ -29,7 +29,19 @@ import { t } from '../../app/Actions/Locale/translate'
 import { loadOrderPayment, mountOrderPayment } from '../lib/order-payment'
 
 const orderId = useReactiveProp('orderId', 0)
+/*
+ * A change to an order already paid for (a larger tip, a switch to priority)
+ * is a second, smaller charge, taken with this same form. It is named by the
+ * order's tracking code and the change's id instead of by the order's id.
+ */
+const trackingCode = useReactiveProp('trackingCode', '')
+const changeId = useReactiveProp('changeId', '')
 const emit = defineEmits(['paid'])
+
+function subject() {
+  return changeId() ? { trackingCode: trackingCode(), changeId: changeId() } : orderId()
+}
+
 const payment = state(null)
 const loading = state(true)
 const ready = state(false)
@@ -63,8 +75,8 @@ async function load() {
   message.set('')
   payment.set(null)
   try {
-    const id = orderId()
-    const setup = await loadOrderPayment(id)
+    const paying = subject()
+    const setup = await loadOrderPayment(paying)
     if (!isCurrent())
       return
 
@@ -76,7 +88,7 @@ async function load() {
       const target = paymentElement.current
       if (!target)
         throw new Error('Payment element is unavailable')
-      const mounted = await mountOrderPayment(id, setup, target, isCurrent, () => ready.set(true), () => failed.set(true))
+      const mounted = await mountOrderPayment(paying, setup, target, isCurrent, () => ready.set(true), () => failed.set(true))
       if (!isCurrent())
         mounted?.destroy()
       else

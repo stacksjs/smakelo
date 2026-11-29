@@ -2,7 +2,7 @@
 
 export { basemapStyle, DARK, LIGHT } from '../../../resources/functions/basemap-style'
 export type { Palette } from '../../../resources/functions/basemap-style'
-export { newFlow, cartHandlers, REVIEW_SECONDS, STORE_TIP_CENTS } from '../../../resources/functions/cart'
+export { newFlow, menuItems, defaultChoices, toggledChoices, unansweredGroup, basketLine, basketLineCents, configuredCents, requestLines, groupRuleLabel, optionPriceLabel, centsFrom, cartHandlers, REVIEW_SECONDS, TIP_PERCENTS, STORE_TIP_CENTS } from '../../../resources/functions/cart'
 export type { CartSignals, BasketStore, CheckoutStep, CheckoutSheet, PinKind } from '../../../resources/functions/cart'
 export { codeSheet } from '../../../resources/functions/code-sheet'
 export type { SheetSignals } from '../../../resources/functions/code-sheet'
@@ -16,6 +16,8 @@ export type { GroupSignals, GroupCart } from '../../../resources/functions/group
 export { say } from '../../../resources/functions/i18n'
 export { loadOlderStatement, balancesByCurrency, ledgerAmount, ledgerPartyPath, statementPagePath, payoutFor, isLedgerPayee, isPayableStatement } from '../../../resources/functions/ledger'
 export { basemap } from '../../../resources/functions/map'
+export { newChangeSheet, orderChangeHandlers } from '../../../resources/functions/order-changes'
+export type { OrderChangeSignals } from '../../../resources/functions/order-changes'
 export { placeMap, placeHandlers } from '../../../resources/functions/place-page'
 export type { PlaceSignals } from '../../../resources/functions/place-page'
 export { newRatingForm, rateHandlers, MAX_DISH_PHOTOS } from '../../../resources/functions/rate-order'

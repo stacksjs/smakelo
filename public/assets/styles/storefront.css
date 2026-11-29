@@ -1914,3 +1914,63 @@ html::view-transition-group(stx-content) {
 }
 
 .tsmap-tooltip-top.tracking-door-note::before { border-top-color: var(--ink); }
+
+/*
+ * Changing a placed order (resources/components/OrderChanges.stx).
+ *
+ * The component sits inside the order card's row of actions and has no box of
+ * its own, so its pills are that row's pills: "Add items" lands beside "Order
+ * more". Two elements stand between the row and the pills, the wrapper stx
+ * puts around every component and the component's own root, and neither gets
+ * a box. `.order-actions > *` does not reach through a boxless parent, so the
+ * rule that keeps a pill from shrinking is repeated for these.
+ */
+.order-actions > [data-stx-component-wrapper],
+.order-changes { display: contents; }
+.order-changes > * { flex: none; }
+
+/* The drawer's wrapper, lifted out of the row so it is not a gap between pills. */
+.order-changes-sheet-host { position: absolute; }
+
+/*
+ * One scroller for whatever the sheet is showing. A bottom drawer is capped at
+ * most of the screen and does not scroll what overflows it, and a menu or a
+ * payment form is taller than a phone. The 4.5rem is the drawer's own padding.
+ */
+.order-change-sheet {
+  max-height: calc(90dvh - 4.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Four percentages here, where the checkout has four and "other". */
+.order-change-sheet .tip-grid { grid-template-columns: repeat(auto-fit, minmax(4.25rem, 1fr)); }
+
+.order-change-menu { margin-top: 1rem; }
+.order-change-menu > section + section { margin-top: 1.25rem; }
+
+.order-change-item {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  min-height: 3.5rem;
+  padding: .6rem 0;
+}
+
+/* The server's figures: what it adds, and what the order then comes to. */
+.order-change-quote {
+  margin-top: 1.25rem;
+  padding-top: .9rem;
+  border-top: 1px solid var(--line);
+  font-size: .9375rem;
+}
+
+.order-change-quote > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .2rem 0;
+  color: var(--ink-soft);
+}
+
+.order-change-quote > div[data-strong='true'] { color: var(--ink); font-weight: 650; }
