@@ -2,6 +2,11 @@ import type { DashboardConfig } from '@stacksjs/types'
 
 export const dashboardDomain = 'smakelo-ops.stacksjs.com'
 export const dashboardOrigin = `https://${dashboardDomain}`
+export const dashboardLanguages = [
+  { code: 'en', name: 'English' },
+  { code: 'de', name: 'Deutsch' },
+  { code: 'nl', name: 'Nederlands' },
+]
 
 /**
  * **Dashboard Configuration**
@@ -24,6 +29,10 @@ const operatorRoles = ['admin']
 
 export default {
   enabled: true,
+  i18n: {
+    locales: dashboardLanguages.map(language => language.code),
+    defaultLocale: 'en',
+  },
 
   nav: [
     {
