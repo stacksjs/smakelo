@@ -672,8 +672,8 @@ account:
   continue_apple: Weiter mit Apple
   did_not_work: Das hat nicht geklappt.
   agree_prefix: Mit dem Fortfahren stimmst du den
-  agree_middle: und der
-  agree_suffix: " zu."
+  agree_middle: " zu. Lies die"
+  agree_suffix: .
   intro_head: Du brauchst keins. Aus diesem Browser funktioniert schon alles
   intro_tail: Ein Konto ist der Weg, das auf ein anderes Gerät mitzunehmen.
   carries_none: , hier ist allerdings noch nichts gespeichert
@@ -907,3 +907,54 @@ farm_holds:
   farm_location_missing:
     title: Hofstandort muss geprüft werden
     next_step: Das Marktplatzteam kann den Hofstandort prüfen, der für die Lieferentfernung verwendet wird.
+
+legal:
+  back_to_account: Zurück zum Konto
+  effective: Gültig ab
+  date: 28. November 2026
+  contact_title: Kontakt
+  contact_body: Wende dich bei Fragen zur Demo oder zum Datenschutz an das Tipami-Team bei Stacks.js, Inc. Gib nur die Informationen an, die wir für unsere Antwort benötigen.
+  related: Weitere Hinweise
+  stripe_privacy: Datenschutzhinweise von Stripe
+  terms:
+    title: Nutzungsbedingungen
+    summary: Diese Bedingungen gelten für die Nutzung der Tipami-Website und der Kurier-App. Betreiberin ist Stacks.js, Inc.
+    demo:
+      title: Die Demo nutzen
+      body: Tipami zeigt, wie du Restaurants entdeckst, Essen abholst, liefern lässt oder vor Ort bestellst und Gemüseboxen abonnierst. Bestellpartner und Demo-Konten sind fiktiv. Öffentliche Einträge können echte Betriebe beschreiben. Ein Verzeichniseintrag allein bedeutet nicht, dass ein Betrieb an der Demo teilnimmt oder Bestellungen über Tipami annimmt.
+    accounts:
+      title: Konten und Zugriff
+      body: Nutze ein bereitgestelltes Demo-Konto oder ein Konto, zu dessen Nutzung du berechtigt bist. Schütze private Zugangsdaten und Bestelllinks. Halte dich an die Berechtigungen deiner Rolle. Gib dich nicht als anderer Mensch oder Betrieb aus, missbrauche keine Anträge auf Übernahme eines Eintrags, störe den Dienst nicht und greife nicht auf fremde Daten zu.
+    payments:
+      title: Bestellungen, Zahlungen und Auszahlungen
+      body: Demo-Bestellungen, Gemüsebox-Abos, Gebühren, Trinkgelder, Erstattungen und Auszahlungen sind Simulationen. Daraus entstehen keine echten Käufe, Reservierungen, Lieferungen oder Zahlungspflichten. Wenn ein Kartentest verfügbar ist, verwende Testkartendaten von Stripe. Gib keine echte Zahlungskarte ein und erwarte bei einer Testbestellung keine Lieferung.
+    submissions:
+      title: Bewertungen, Einträge und andere Beiträge
+      body: Verwende beim Ausprobieren der Demo Beispieldaten. Reiche nur Inhalte ein, die du teilen darfst. Halte private Informationen aus öffentlichen Bewertungen und Einträgen heraus. Mit dem Einreichen erlaubst du uns, Inhalte für den Betrieb der Demo zu speichern, anzuzeigen und zu moderieren. Wir dürfen unsichere, irreführende oder ohne Erlaubnis eingereichte Inhalte entfernen.
+    changes:
+      title: Verfügbarkeit und Änderungen
+      body: Wir können die Demo ändern, pausieren und Testdaten zurücksetzen. Änderungen an diesen Bedingungen veröffentlichen wir hier mit einem neuen Gültigkeitsdatum. Deine gesetzlichen Rechte bleiben bestehen.
+  privacy:
+    title: Datenschutzerklärung
+    summary: Stacks.js, Inc. betreibt Tipami und ist für die hier beschriebene Verarbeitung personenbezogener Daten verantwortlich. Diese Erklärung gilt für die Website, das Konto und die Kurier-App von Tipami.
+    data:
+      title: Welche Daten wir erfassen
+      body: Wir erfassen deine Eingaben wie Kontonamen, E-Mail-Adressen, Anmeldedaten, Lieferadressen, Bestellhinweise und Einstellungen, Bewertungen, Anträge zur Übernahme von Einträgen und Nachrichten an unser Team. Wir speichern Aktivitäten zu Testbestellungen und Testzahlungen, gemerkte Orte und Gemüsebox-Abos. Unsere Dienste erhalten technische Daten wie IP-Adressen, Anfragezeiten sowie Geräte- oder Browserinformationen. Sitzungscookies und Daten im Browser oder auf dem Gerät helfen dabei, deine Anmeldung, Gastaktivitäten und Einstellungen zu speichern.
+    location:
+      title: Standort von Kurieren
+      body: Wenn ein Kurier die Freigabe startet und die Standortberechtigung erteilt, erhalten wir Gerätestandorte, Zeitstempel und verfügbare Angaben zu Genauigkeit, Geschwindigkeit oder Richtung. Auf unterstützten Versionen kann die Freigabe im Hintergrund fortgesetzt werden, solange sie eingeschaltet ist. Noch nicht gesendete Punkte können bis zum Hochladen auf dem Gerät gespeichert werden. Wir nutzen die Daten, um zugeteilte Lieferungen zu koordinieren und den Fortschritt dem Käufer und berechtigten Mitarbeitern zu zeigen. Kuriere können die Freigabe in der App beenden oder die Berechtigung in den Geräteeinstellungen entziehen.
+    use:
+      title: Wofür wir diese Daten verwenden
+      body: Wir nutzen Daten, um gewünschte Funktionen bereitzustellen, Lieferadressen zu prüfen, Konten zu betreiben und Testbestellungen zu koordinieren. Außerdem sichern wir den Dienst, verhindern Missbrauch, bearbeiten Meldungen und verbessern die Demo. Soweit eine Rechtsgrundlage erforderlich ist, stützen wir uns je nach Fall auf die Erbringung des gewünschten Dienstes, unser berechtigtes Interesse an einem sicheren und zuverlässigen Betrieb, die Einwilligung zur optionalen Standortfreigabe und die Erfüllung rechtlicher Pflichten.
+    sharing:
+      title: Wer die Daten erhält
+      body: Zugewiesene Betriebe, Kuriere und berechtigte Betreiber sehen die für ihre Rolle nötigen Angaben. Wer den privaten Tracking-Link hat, kann die Statusdaten der Bestellung sehen. Öffentliche Bewertungen können den angegebenen Namen und Inhalt zeigen. Hosting- und Infrastrukturdienstleister verarbeiten Daten für den Betrieb. Adressregister können Adressbestandteile zur Überprüfung erhalten. Beim Kartentest erhält Stripe Testzahlungsdaten und Bestellreferenzen. Tipami speichert Testzahlungsreferenz und Status. Wir verkaufen keine personenbezogenen Daten und verwenden sie nicht für zielgerichtete Werbung.
+    retention:
+      title: Wie lange wir Daten speichern
+      body: Wir speichern Demo-Daten, solange sie für das Konto oder eine Funktion, die Bearbeitung von Anliegen, den Schutz des Dienstes oder zur Erfüllung rechtlicher Pflichten nötig sind. Die Dauer richtet sich nach Datenart und Zweck. Abmelden und Löschen von Websitedaten entfernen Zugriff oder Daten auf dem jeweiligen Gerät. Die auf unseren Servern gespeicherten Daten werden dadurch nicht automatisch gelöscht.
+    choices:
+      title: Deine Möglichkeiten und Rechte
+      body: Du kannst gespeicherte Angaben in deinem Konto verwalten und Geräteberechtigungen in den Einstellungen ändern. Je nach geltendem Recht kannst du Auskunft, Berichtigung, Löschung oder eine Kopie deiner Daten verlangen, eine Verarbeitung einschränken oder ihr widersprechen, eine Einwilligung für die Zukunft widerrufen oder dich bei einer Datenschutzaufsichtsbehörde beschweren. Nutze den Kontakt unten. Wir dürfen deine Identität prüfen, bevor wir eine Anfrage bearbeiten.
+    changes:
+      title: Änderungen dieser Erklärung
+      body: Wir veröffentlichen Änderungen hier und aktualisieren das Gültigkeitsdatum. Bei wesentlichen Änderungen im Umgang mit deinen Daten weisen wir auf Tipami darauf hin oder benachrichtigen betroffene Kontoinhaber, soweit dies angemessen ist.

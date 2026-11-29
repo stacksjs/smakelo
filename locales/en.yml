@@ -672,8 +672,8 @@ account:
   continue_google: Continue with Google
   continue_apple: Continue with Apple
   did_not_work: That did not work.
-  agree_prefix: By continuing you agree to the
-  agree_middle: and the
+  agree_prefix: By continuing, you agree to the
+  agree_middle: . Read the
   agree_suffix: .
   intro_head: You do not need one. Everything works from this browser already
   intro_tail: An account is how that follows you to another device.
@@ -909,3 +909,54 @@ farm_holds:
   farm_location_missing:
     title: Farm location needs review
     next_step: Marketplace Operations can check the farm location used to calculate delivery distance.
+
+legal:
+  back_to_account: Back to account
+  effective: Effective
+  date: November 28, 2026
+  contact_title: Contact
+  contact_body: Contact the Tipami team at Stacks.js, Inc. for questions about the demo or to make a privacy request. Include only the information we need to respond.
+  related: Related policies
+  stripe_privacy: Stripe privacy policy
+  terms:
+    title: Terms of service
+    summary: These terms apply when you use the Tipami website or courier app, operated by Stacks.js, Inc.
+    demo:
+      title: Using the demo
+      body: Tipami is a demonstration of restaurant discovery, pickup, delivery, dining in and farm shares. Ordering partners and demo accounts are fictional. Public listings may describe real businesses. A directory listing alone does not mean a business participates in the demo or accepts orders through Tipami.
+    accounts:
+      title: Accounts and access
+      body: Use a provided demo account or an account you are authorized to use. Keep private sign-in details and order links secure. Respect the permissions for each role. Do not impersonate a business or another person, misuse listing claims, interfere with the service, or attempt to access someone else's records.
+    payments:
+      title: Orders, payments and payouts
+      body: Demo orders, farm shares, fees, tips, refunds and payouts are simulations. They do not create a real purchase, reservation, delivery or payment obligation. When card testing is available, use Stripe test card details. Do not enter a real payment card or submit an order expecting food to arrive.
+    submissions:
+      title: Reviews, listings and other submissions
+      body: Use sample data when trying the demo. Submit only content you have permission to share, and keep private information out of public reviews and listings. By submitting content, you allow us to store, display and moderate it to operate the demo. We may remove content that is unsafe, misleading or submitted without permission.
+    changes:
+      title: Availability and changes
+      body: We may change or pause the demo and may reset test records. We post updates to these terms here and change the effective date. Your rights under applicable law still apply.
+  privacy:
+    title: Privacy policy
+    summary: Stacks.js, Inc. operates Tipami and is responsible for the personal information described here. This notice covers the Tipami storefront, account and courier app.
+    data:
+      title: Information we collect
+      body: We collect information you enter, including account names and email addresses, sign-in details, delivery addresses, order notes and preferences, reviews, listing claims and messages to the team. We record demo order and payment activity, saved places and farm shares. Our services receive technical information such as IP addresses, request times and device or browser details. Session cookies and device or browser storage help remember your sign-in, guest activity and settings.
+    location:
+      title: Courier location
+      body: When a courier starts sharing and grants location permission, we receive device location, timestamps and available accuracy, speed or heading. On supported builds, sharing can continue in the background while it is on, and unsent points may be stored on the device for upload. We use this data to coordinate assigned deliveries and show progress to the buyer and authorized staff. Couriers can stop sharing in the app or revoke permission in device settings.
+    use:
+      title: Why we use this information
+      body: We use information to provide the features you request, verify delivery addresses, operate accounts and coordinate test orders. We also use it to secure the service, prevent abuse, resolve reports and improve the demo. Where data protection law requires a legal basis, we rely on providing the requested service, our legitimate interests in safe and reliable operation, consent for optional location sharing, and compliance with legal obligations as applicable.
+    sharing:
+      title: Who receives it
+      body: Assigned merchants, couriers and authorized operators see the details needed for their role. Anyone with the order's private tracking link can see its tracking information, and public reviews can show the name and content you provide. Hosting and infrastructure providers process information to run the service. Address registries may receive address components for verification. Stripe receives test payment details and order references when you use card testing. Tipami keeps the test payment reference and status. We do not use personal information for targeted advertising or sell it.
+    retention:
+      title: How long we keep it
+      body: We keep demo records while needed for the account or feature, to resolve problems and requests, to protect the service, or to meet legal requirements. The period depends on the type of record and its purpose. Signing out or clearing site data removes access or data on that device and does not by itself delete records on our servers.
+    choices:
+      title: Your choices and rights
+      body: You can manage saved details through your account and control device permissions in your settings. Depending on applicable law, you may request access, correction, deletion or a copy of your data, restrict or object to certain uses, withdraw consent for future processing, or complain to your data protection authority. Use the contact below. We may verify your identity before acting on a request.
+    changes:
+      title: Changes to this notice
+      body: We post changes here and update the effective date. If a change materially affects how we handle your information, we will call it out on Tipami or contact affected account holders where appropriate.

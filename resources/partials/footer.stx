@@ -76,6 +76,8 @@ const footerTagline = t('footer.tagline', { regions: regionNames })
           <li><a href="/claims" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.claim_listing') }}</a></li>
           <li><a href="https://github.com/stacksjs/stacks" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.built_on') }}</a></li>
           <li><a href="https://www.openstreetmap.org/copyright" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.map_data') }}</a></li>
+          <li><a href="/terms" class="transition-opacity duration-500 hover:opacity-70">{{ t('legal.terms.title') }}</a></li>
+          <li><a href="/privacy" class="transition-opacity duration-500 hover:opacity-70">{{ t('legal.privacy.title') }}</a></li>
         </ul>
       </div>
     </div>

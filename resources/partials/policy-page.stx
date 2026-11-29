@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+  <head>
+    @include('head')
+  </head>
+  <body>
+    @include('chrome')
+
+    <main class="mx-auto pb-20 pt-10 px-4 sm:pt-14 sm:px-8 max-w-3xl" data-stx-content>
+      <article class="max-w-2xl">
+        <a href="/account" class="inline-flex gap-2 items-center text-[14px] underline underline-offset-4">
+          <i aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-left-02"></i>
+          {{ t('legal.back_to_account') }}
+        </a>
+
+        <h1 class="mt-6 font-semibold text-[clamp(2rem,5vw,3.25rem)] tracking-[-0.035em]">{{ heading }}</h1>
+        <p class="mt-2 text-[14px]" style="color: var(--ink-soft)">
+          {{ t('legal.effective') }} <time datetime="2026-11-28">{{ t('legal.date') }}</time>
+        </p>
+        <p class="mt-6 leading-relaxed text-[17px]">{{ pageDescription }}</p>
+
+        <div class="mt-10 space-y-8">
+          @foreach (sections as section)
+            <section>
+              <h2 class="font-semibold text-[19px]">{{ section.title }}</h2>
+              <p class="mt-2 leading-relaxed text-[16px]" style="color: var(--ink-soft)">{{ section.body }}</p>
+            </section>
+          @endforeach
+
+          <section>
+            <h2 class="font-semibold text-[19px]">{{ t('legal.contact_title') }}</h2>
+            <p class="mt-2 leading-relaxed text-[16px]" style="color: var(--ink-soft)">{{ t('legal.contact_body') }}</p>
+            <a href="mailto:chris@stacksjs.com?subject=Tipami" class="inline-block mt-2 underline underline-offset-4">chris@stacksjs.com</a>
+          </section>
+        </div>
+
+        <nav class="flex flex-wrap gap-x-6 gap-y-3 mt-10 pt-5 text-[14px] border-t" aria-label="{{ t('legal.related') }}" style="border-color: var(--line)">
+          <a href="{{ otherPolicyPath }}" class="underline underline-offset-4">{{ otherPolicyTitle }}</a>
+          @if (canonicalPath === '/privacy')
+            <a href="https://stripe.com/privacy" class="underline underline-offset-4">{{ t('legal.stripe_privacy') }}</a>
+          @endif
+        </nav>
+      </article>
+    </main>
+
+    @include('footer')
+  </body>
+</html>

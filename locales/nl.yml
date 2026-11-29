@@ -672,7 +672,7 @@ account:
   continue_apple: Doorgaan met Apple
   did_not_work: Dat is niet gelukt.
   agree_prefix: Door verder te gaan ga je akkoord met de
-  agree_middle: en het
+  agree_middle: . Lees het
   agree_suffix: .
   intro_head: Je hebt er geen nodig. Vanuit deze browser werkt alles al
   intro_tail: Met een account gaat dat mee naar een ander apparaat.
@@ -907,3 +907,54 @@ farm_holds:
   farm_location_missing:
     title: Locatie van de boerderij vereist controle
     next_step: Het marktplaatsteam kan de boerderijlocatie controleren waarmee de bezorgafstand wordt berekend.
+
+legal:
+  back_to_account: Terug naar je account
+  effective: Ingangsdatum
+  date: 28 november 2026
+  contact_title: Contact
+  contact_body: Neem bij vragen over de demo of een privacyverzoek contact op met het Tipami-team bij Stacks.js, Inc. Vermeld alleen wat we nodig hebben om je te antwoorden.
+  related: Overige voorwaarden en verklaringen
+  stripe_privacy: Privacybeleid van Stripe
+  terms:
+    title: Gebruiksvoorwaarden
+    summary: Deze voorwaarden gelden voor het gebruik van de Tipami-website en koeriersapp, die worden beheerd door Stacks.js, Inc.
+    demo:
+      title: De demo gebruiken
+      body: Tipami laat zien hoe je restaurants ontdekt, maaltijden afhaalt, laat bezorgen of ter plekke bestelt en groentepakketten neemt. Bestelpartners en demoaccounts zijn fictief. Openbare vermeldingen kunnen echte bedrijven beschrijven. Een vermelding betekent op zichzelf niet dat een bedrijf meedoet of bestellingen via Tipami aanneemt.
+    accounts:
+      title: Accounts en toegang
+      body: Gebruik een beschikbaar demoaccount of een account waarvoor je toestemming hebt. Bescherm privé-inloggegevens en bestellinks. Houd je aan de toegangsrechten van je rol. Doe je niet voor als een ander of als een bedrijf, misbruik geen aanvragen voor vermeldingen, verstoor de dienst niet en open geen gegevens van anderen.
+    payments:
+      title: Bestellingen, betalingen en uitbetalingen
+      body: Demobestellingen, groentepakketten, kosten, fooien, terugbetalingen en uitbetalingen zijn simulaties. Er ontstaat geen echte aankoop, reservering, bezorging of betalingsverplichting. Gebruik testkaartgegevens van Stripe wanneer kaarttesten beschikbaar zijn. Vul geen echte betaalkaart in en verwacht geen maaltijd bij een testbestelling.
+    submissions:
+      title: Beoordelingen, vermeldingen en andere bijdragen
+      body: Gebruik voorbeeldgegevens wanneer je de demo probeert. Deel alleen materiaal waarvoor je toestemming hebt en laat privégegevens weg uit openbare beoordelingen en vermeldingen. Door iets in te sturen geef je ons toestemming om het op te slaan, te tonen en te modereren voor de werking van de demo. We mogen onveilige, misleidende of zonder toestemming ingestuurde inhoud verwijderen.
+    changes:
+      title: Beschikbaarheid en wijzigingen
+      body: We kunnen de demo aanpassen of pauzeren en testgegevens wissen. We publiceren wijzigingen in deze voorwaarden hier en passen de ingangsdatum aan. Je rechten volgens toepasselijke wetgeving blijven gelden.
+  privacy:
+    title: Privacybeleid
+    summary: Stacks.js, Inc. beheert Tipami en is verantwoordelijk voor de persoonsgegevens die hier worden beschreven. Dit beleid geldt voor de website, het account en de koeriersapp van Tipami.
+    data:
+      title: Welke informatie we verzamelen
+      body: We verzamelen gegevens die je invoert, zoals accountnamen, e-mailadressen, inloggegevens, bezorgadressen, bestelnotities en voorkeuren, beoordelingen, aanvragen voor vermeldingen en berichten aan ons team. We bewaren activiteiten rond testbestellingen en testbetalingen, opgeslagen plekken en groentepakketten. Onze diensten ontvangen technische informatie zoals IP-adressen, tijdstippen van aanvragen en apparaat- of browsergegevens. Sessiecookies en opslag op je apparaat of in je browser helpen je inlogstatus, gastactiviteit en instellingen te onthouden.
+    location:
+      title: Locatie van koeriers
+      body: Wanneer een koerier het delen start en toestemming voor locatie geeft, ontvangen we apparaatlocaties, tijdstippen en beschikbare informatie over nauwkeurigheid, snelheid of richting. Op ondersteunde versies kan het delen doorgaan op de achtergrond zolang het aanstaat. Punten die nog niet verzonden zijn, kunnen op het apparaat worden bewaard voor upload. We gebruiken deze gegevens om toegewezen bezorgingen te coördineren en de voortgang aan de koper en bevoegde medewerkers te tonen. Koeriers kunnen het delen in de app stoppen of de toestemming intrekken in de apparaatinstellingen.
+    use:
+      title: Waarom we deze informatie gebruiken
+      body: We gebruiken gegevens om gevraagde functies te leveren, bezorgadressen te verifiëren, accounts te beheren en testbestellingen te coördineren. We beveiligen de dienst, voorkomen misbruik, behandelen meldingen en verbeteren de demo. Als de privacywet een grondslag vereist, baseren we de verwerking waar van toepassing op de gevraagde dienstverlening, ons gerechtvaardigd belang bij veilige en betrouwbare werking, toestemming voor het vrijwillig delen van locatie en wettelijke verplichtingen.
+    sharing:
+      title: Wie de informatie ontvangt
+      body: Toegewezen bedrijven, koeriers en bevoegde beheerders zien wat ze voor hun rol nodig hebben. Iedereen met de privélink kan de voortgang van de bestelling volgen. Openbare beoordelingen kunnen de opgegeven naam en inhoud tonen. Hosting- en infrastructuuraanbieders verwerken gegevens voor de werking van de dienst. Adresregisters kunnen adresonderdelen ontvangen ter controle. Bij kaarttesten ontvangt Stripe testbetaalgegevens en bestelreferenties. Tipami bewaart de testbetaalreferentie en status. We verkopen geen persoonsgegevens en gebruiken ze niet voor gerichte advertenties.
+    retention:
+      title: Hoe lang we gegevens bewaren
+      body: We bewaren demogegevens zolang ze nodig zijn voor het account of de functie, voor het oplossen van problemen en verzoeken, voor beveiliging of om te voldoen aan wettelijke verplichtingen. De termijn hangt af van het type gegevens en het doel. Uitloggen of sitegegevens wissen verwijdert toegang of gegevens op dat apparaat. De gegevens op onze servers worden daardoor niet automatisch verwijderd.
+    choices:
+      title: Je keuzes en rechten
+      body: Je kunt opgeslagen gegevens in je account beheren en apparaatmachtigingen wijzigen in de instellingen. Afhankelijk van de wet kun je inzage, correctie, verwijdering of een kopie van je gegevens vragen, bepaalde verwerkingen beperken of er bezwaar tegen maken, toestemming voor toekomstige verwerking intrekken of een klacht indienen bij je privacytoezichthouder. Gebruik de contactgegevens hieronder. We kunnen je identiteit controleren voordat we een verzoek behandelen.
+    changes:
+      title: Wijzigingen in dit beleid
+      body: We plaatsen wijzigingen hier en passen de ingangsdatum aan. Bij een belangrijke wijziging in hoe wij je gegevens verwerken, melden we dat op Tipami of nemen we waar passend contact op met betrokken accounthouders.

@@ -1,0 +1,17 @@
+<script server>
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const locale = currentLocale()
+const heading = t('legal.terms.title')
+const pageTitle = `${heading} - Tipami`
+const pageDescription = t('legal.terms.summary')
+const canonicalPath = '/terms'
+const otherPolicyPath = '/privacy'
+const otherPolicyTitle = t('legal.privacy.title')
+const sections = ['demo', 'accounts', 'payments', 'submissions', 'changes'].map(section => ({
+  title: t(`legal.terms.${section}.title`),
+  body: t(`legal.terms.${section}.body`),
+}))
+</script>
+
+@include('policy-page')

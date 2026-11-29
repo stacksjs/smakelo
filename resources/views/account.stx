@@ -283,8 +283,8 @@ const canonicalPath = '/account'
           </p>
 
           <p class="mt-8 text-[12px] leading-relaxed" style="color: var(--ink-soft)">
-            {{ t('account.agree_prefix') }} <a href="/terms" class="underline underline-offset-4">{{ t('account.terms') }}</a>
-            {{ t('account.agree_middle') }} <a href="/privacy" class="underline underline-offset-4">{{ t('account.privacy') }}</a>{{ t('account.agree_suffix') }}
+            {{ t('account.agree_prefix') }} <a href="/terms" class="underline underline-offset-4">{{ t('account.terms') }}</a>{{ t('account.agree_middle') }}
+            <a href="/privacy" class="underline underline-offset-4">{{ t('account.privacy') }}</a>{{ t('account.agree_suffix') }}
           </p>
 
           {{-- The front door, held open.
