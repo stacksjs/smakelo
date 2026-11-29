@@ -1,5 +1,6 @@
 import { divIcon, Marker, TsMap, vectorTileLayer } from 'ts-maps'
 import { basemap } from '../functions/map'
+import { trackingRoadLine } from './tracking-road-line'
 
 interface MapPosition {
   latitude: number | null
@@ -41,6 +42,7 @@ export function setupTrackingMap(
   business: MapPosition & { name: string },
   destination: MapPosition | null,
   destinationLabel: string,
+  roadEndpoint: string,
   onCourierVisible: (visible: boolean) => void,
 ) {
   const shop = coordinates(business)
@@ -55,6 +57,7 @@ export function setupTrackingMap(
     inertia: !reducedMotion.matches,
   })
   basemap(vectorTileLayer, map, element)
+  const road = trackingRoadLine(map, roadEndpoint)
   new Marker(shop, { title: business.name }).addTo(map).bindPopup(popup(business.name))
   const dropoff = coordinates(destination)
   if (dropoff) {
@@ -88,6 +91,7 @@ export function setupTrackingMap(
   function hide(): void {
     clearTimeout(expiry)
     stopAnimation()
+    road.clear()
     if (marker) {
       marker.remove()
       marker = null
@@ -95,7 +99,7 @@ export function setupTrackingMap(
     }
   }
 
-  function setCourier(courier: CourierSnapshot | null): void {
+  function setCourier(courier: CourierSnapshot | null, roadLeg: number | null): void {
     const point = coordinates(courier)
     const recorded = Date.parse(courier?.lastPingAt ?? '')
     if (!courier || !point || !Number.isFinite(recorded) || !(courier.positionValidForMs > 0)) {
@@ -104,13 +108,16 @@ export function setupTrackingMap(
     }
 
     const previous = fix
-    if (previous && previous.assignment === courier.assignment && recorded <= previous.recorded)
+    if (previous?.assignment !== courier.assignment)
+      hide()
+    if (previous?.assignment === courier.assignment && recorded < previous.recorded)
+      return
+    road.update(roadLeg, point)
+    if (previous?.assignment === courier.assignment && recorded === previous.recorded)
       return
 
     const direction = courier.heading
     const heading = direction !== null && Number.isFinite(direction) && direction >= 0 && direction < 360 ? direction : null
-    if (previous?.assignment !== courier.assignment)
-      hide()
     fix = { assignment: courier.assignment, recorded }
     clearTimeout(expiry)
     expiry = setTimeout(hide, courier.positionValidForMs)

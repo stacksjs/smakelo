@@ -4,6 +4,7 @@ import { placeOrder, previewOrder } from './place'
 import { visualFor } from '../Business/identity'
 import { livePositionMaxAge } from '../Courier/pings'
 import { currentRetry, retryRoundExhausted } from '../Delivery/issues'
+import { coordinates, requestRoadRoute, roadEngine, sameRoadLeg } from '../Delivery/road-routing'
 import { reviewPathFor } from '../Review/link'
 import { customerIdsForBuyer } from '../Visitor/identity'
 
@@ -97,6 +98,28 @@ export async function quoteOrder(body: any, userId: number | null = null) {
  * this is reached with a token anybody could be holding.
  */
 export async function trackOrder(token: string) {
+  return (await readTrackedOrder(token))?.snapshot ?? null
+}
+
+export async function trackRoadRoute(token: string) {
+  const tracked = await readTrackedOrder(token)
+  if (!tracked)
+    return null
+  if (!tracked.leg)
+    return { route: null }
+
+  const route = await requestRoadRoute(tracked.leg)
+  // The token, stop, or assignment can change while the engine is working.
+  const current = await readTrackedOrder(token)
+  if (!current)
+    return null
+  if (!route || !current.leg || !sameRoadLeg(route.source, current.leg))
+    return { route: null }
+
+  return { route: { leg: current.leg.id, coordinates: route.coordinates } }
+}
+
+async function readTrackedOrder(token: string) {
   if (!token)
     return null
 
@@ -117,8 +140,10 @@ export async function trackOrder(token: string) {
     .executeTakeFirst() as Record<string, unknown> | undefined
 
   const stops = await db.unsafe(`
-    SELECT stop.delivery_route_id, stop.type, stop.status, stop.eta_at, stop.arrived_at, stop.notified_nearby_at,
-      delivery.status AS route_status, delivery.started_at AS route_started_at, courier.name AS courier_name, courier.latitude,
+    SELECT stop.id, stop.latitude AS stop_latitude, stop.longitude AS stop_longitude,
+      stop.delivery_route_id, stop.type, stop.status, stop.eta_at, stop.arrived_at, stop.notified_nearby_at,
+      delivery.status AS route_status, delivery.started_at AS route_started_at, delivery.vehicle, markets.slug AS market_slug,
+      courier.name AS courier_name, courier.latitude,
       courier.longitude, courier.heading, courier.last_ping_at, retry.id AS retry_id, release.id AS release_id,
       EXISTS (
         SELECT 1 FROM courier_pings AS ping
@@ -138,6 +163,9 @@ export async function trackOrder(token: string) {
     WHERE stop.order_id = ?
     ORDER BY stop.delivery_route_id DESC, stop.sequence, stop.id
   `, [Number(order.id)]).execute() as Array<{
+    id: number
+    stop_latitude: number | null
+    stop_longitude: number | null
     delivery_route_id: number | null
     type: 'pickup' | 'dropoff'
     status: string
@@ -147,6 +175,8 @@ export async function trackOrder(token: string) {
     route_status: string | null
     route_started_at: string | null
     position_on_route: number
+    market_slug: string | null
+    vehicle: string | null
     courier_name: string | null
     latitude: number | null
     longitude: number | null
@@ -174,7 +204,13 @@ export async function trackOrder(token: string) {
     && recorded >= started && remaining > 0
     && openStop.latitude != null && openStop.longitude != null
 
-  return {
+  const canRoute = canSharePosition && openStop.status === 'en_route' && order.order_type === 'DELIVERY'
+  const engine = canRoute ? roadEngine(openStop.market_slug ?? '', openStop.vehicle ?? '') : null
+  const from = canRoute ? coordinates(openStop.latitude, openStop.longitude) : null
+  const to = canRoute ? coordinates(openStop.stop_latitude, openStop.stop_longitude) : null
+  const leg = engine && from && to && openStop ? { id: openStop.id, from, to, ...engine } : null
+
+  const snapshot = {
     status: String(order.status),
     csaBox: csaBox ? { planName: csaBox.plan_name, packingDate: csaBox.packing_date } : null,
     cancellationPayment: (cancellation && cancellation.payment_state) || null,
@@ -182,6 +218,7 @@ export async function trackOrder(token: string) {
       ? reviewPathFor(String(business?.slug))
       : null,
     orderType: String(order.order_type),
+    roadLeg: leg?.id ?? null,
     deliveryIssue: failedStop?.retry_id
       ? failedStop.retry_exhausted ? 'exhausted' : 'retrying'
       : failedStop?.type ?? null,
@@ -223,6 +260,7 @@ export async function trackOrder(token: string) {
         }
       : null,
   }
+  return { snapshot, leg }
 }
 
 /** Orders placed as a guest on this browser or linked to the signed-in buyer. */

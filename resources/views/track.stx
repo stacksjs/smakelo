@@ -357,8 +357,9 @@ const canonicalPath = '/track'
         }
 
         trackingMap ??= setupTrackingMap(element, data.business, data.destination,
-          say('tracking.your_address', 'Your address'), visible => courierVisible.set(visible))
-        trackingMap?.setCourier(data.courier)
+          say('tracking.your_address', 'Your address'), `/api/orders/track/${encodeURIComponent(code())}/route`,
+          visible => courierVisible.set(visible))
+        trackingMap?.setCourier(data.courier, data.roadLeg ?? null)
       }
 
       function centerCourier() {

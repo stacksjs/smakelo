@@ -93,6 +93,26 @@ County Countywide Address Management System](https://cams-lacounty.hub.arcgis.co
 and [Geobasis NRW Gebäudereferenzen](https://ogc-api.nrw.de/gebref/v1/).
 Partner menus, reviews, orders, and couriers are invented.
 
+### Private road routing
+
+When OSRM is configured, buyer tracking draws the road route to the current
+stop. Configure separate, loopback-only OSRM engines prepared with the car and
+bicycle profiles for each market. Set the following origins as GitHub
+`production` environment variables for deployment, or in `.env` for local QA:
+
+| Market | Car and motor scooter | Bicycle |
+| --- | --- | --- |
+| Los Angeles | `TIPAMI_OSRM_LA_CAR_URL` | `TIPAMI_OSRM_LA_BIKE_URL` |
+| Nordrhein-Westfalen | `TIPAMI_OSRM_NRW_CAR_URL` | `TIPAMI_OSRM_NRW_BIKE_URL` |
+
+Use an origin such as `http://127.0.0.1:15080`. Give each engine region-specific
+OpenStreetMap data and keep access logs disabled on these private listeners.
+Tipami only sends the confirmed GPS fix and active stop coordinates. Courier
+labels such as `Bike 0071` select the profile; an unknown label leaves the line
+unavailable. The tracking page keeps its normal map and order status while a
+routing engine is unavailable. Provisioning and hosted market checks are in
+[issue #65](https://github.com/stacksjs/smakelo/issues/65).
+
 ### Import directory updates
 
 Fetch a regional review file, then preview selected provider IDs against the

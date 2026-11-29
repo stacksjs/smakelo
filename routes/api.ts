@@ -4,7 +4,7 @@ import { toSvg } from 'ts-qr-codes'
 import { businessBySlug, searchBusinesses } from '../app/Actions/Business/search'
 import { mergedListingSlug } from '../app/Actions/Business/listing-redirect'
 import { menuFor } from '../app/Actions/Order/menu'
-import { createOrder, ordersForBuyer, quoteOrder, trackOrder } from '../app/Actions/Order/api'
+import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute } from '../app/Actions/Order/api'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
 import type { DineSplit } from '../app/Actions/Dine/bill'
 import { freezeDineBill, tableBill } from '../app/Actions/Dine/bill'
@@ -181,6 +181,14 @@ route.get('/orders/track/{token}', async (request: any) => {
     return Response.json({ message: 'No order with that tracking code.' }, { status: 404, headers: { 'Cache-Control': 'private, no-store' } })
 
   return Response.json({ data: tracked }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.get('/orders/track/{token}/route', async (request) => {
+  const result = await trackRoadRoute(String(request.getParam('token') ?? ''))
+  const headers = { 'Cache-Control': 'private, no-store' }
+  return result
+    ? Response.json({ data: result.route }, { headers })
+    : Response.json({ message: 'No order with that tracking code.' }, { status: 404, headers })
 })
 
 route.get('/orders/tracking/events', async (request) => {

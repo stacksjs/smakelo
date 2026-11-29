@@ -1006,6 +1006,89 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(trackingPath)).body.data.courier).toMatchObject(masked)
   })
 
+  async function roadDelivery(vehicle: string, market: string) {
+    const order = await deliveryWithCourier()
+    const stopId = Number(order.pickup.split('/').at(-1))
+    const connection = database.connection()
+    connection.query('UPDATE markets SET slug = ? WHERE id = ?').run(market, order.marketId)
+    connection.query('UPDATE delivery_routes SET vehicle = ? WHERE id = ?').run(vehicle, order.routeId)
+    connection.query('UPDATE delivery_stops SET latitude = ?, longitude = ? WHERE id = ?').run(34.019, -118.488, stopId)
+    return { ...order, stopId, roadPath: `${order.trackingPath}/route` }
+  }
+
+  test('revalidates a buyer tracking link after the private bike router replies', async () => {
+    const request = Promise.withResolvers<Request>()
+    const finish = Promise.withResolvers<Response>()
+    let requests = 0
+    const engine = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(incoming) {
+      requests++
+      request.resolve(incoming)
+      return finish.promise
+    } })
+    const environment = 'TIPAMI_OSRM_NRW_BIKE_URL'
+    const before = process.env[environment]
+    process.env[environment] = engine.url.origin
+    try {
+      const { headers, orderId, courierId, pickup, roadPath, stopId, trackingPath } = await roadDelivery('Bike 0071', 'nordrhein-westfalen')
+      expect((await get('/orders/track/invalid/route')).status).toBe(404)
+      expect((await get(roadPath)).body.data).toBeNull()
+      expect(requests).toBe(0)
+      expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+      expect((await post(`/courier/${courierId}/ping`, { latitude: 34.017, longitude: -118.490 }, headers)).status).toBe(200)
+      expect((await get(trackingPath)).body.data.roadLeg).toBe(stopId)
+
+      const tracked = get(`${roadPath}?lat=0&lon=0`)
+      const outbound = await request.promise
+      expect(new URL(outbound.url).pathname).toBe('/route/v1/bike/-118.490000,34.017000;-118.488000,34.019000')
+      expect(outbound.headers.get('authorization')).toBeNull()
+      const duplicate = get(roadPath)
+      database.connection().query('UPDATE orders SET tracking_token = ? WHERE id = ?').run('new-token', orderId)
+      finish.resolve(Response.json({ code: 'Ok', routes: [{ geometry: {
+        type: 'LineString', coordinates: [[-118.49, 34.017], [-118.488, 34.019]],
+      } }] }))
+      expect((await tracked).status).toBe(404)
+      expect((await duplicate).status).toBe(404)
+      expect(requests).toBe(1)
+      expect((await get('/orders/track/new-token/route')).body.data).toEqual({ leg: stopId, coordinates: [[34.017, -118.49], [34.019, -118.488]] })
+      expect((await post(pickup + '/complete', {}, headers)).status).toBe(200)
+      expect((await get('/orders/track/new-token/route')).body.data).toBeNull()
+      expect(requests).toBe(1)
+    }
+    finally {
+      finish.resolve(new Response(null, { status: 503 }))
+      engine.stop(true)
+      if (before === undefined)
+        delete process.env[environment]
+      else
+        process.env[environment] = before
+    }
+  })
+
+  test.skipIf(!process.env.TIPAMI_OSRM_TEST_URL)('returns the actual OSRM road bend through the buyer tracking endpoint', async () => {
+    const environment = 'TIPAMI_OSRM_LA_CAR_URL'
+    const before = process.env[environment]
+    process.env[environment] = process.env.TIPAMI_OSRM_TEST_URL!
+    try {
+      const { headers, courierId, pickup, roadPath, stopId } = await roadDelivery('Car 8820', 'los-angeles')
+      expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+      expect((await post(`/courier/${courierId}/ping`, { latitude: 34.017, longitude: -118.490 }, headers)).status).toBe(200)
+      const response = await route.handleRequest(new Request(`http://localhost${roadPath}`))
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      const { data } = await response.json() as { data: { leg: number, coordinates: number[][] } }
+      expect(data.leg).toBe(stopId)
+      expect(data.coordinates[0]).toEqual([34.017, -118.49])
+      expect(data.coordinates).toContainEqual([34.017, -118.488])
+      expect(data.coordinates.at(-1)).toEqual([34.019, -118.488])
+    }
+    finally {
+      if (before === undefined)
+        delete process.env[environment]
+      else
+        process.env[environment] = before
+    }
+  })
+
   test('acceptance and pickup hold courier earnings until one completed drop-off', async () => {
     const { headers, courierId, courierPath, statementPath, pickup, dropoff, trackingPath } = await deliveryWithCourier()
     const { recordPayout } = await import('../../app/Actions/Money/statements')

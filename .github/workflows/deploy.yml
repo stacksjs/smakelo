@@ -170,6 +170,10 @@ jobs:
           STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
           STRIPE_CSA_WEBHOOK_SECRET: ${{ secrets.STRIPE_CSA_WEBHOOK_SECRET }}
           STRIPE_DINE_WEBHOOK_SECRET: ${{ secrets.STRIPE_DINE_WEBHOOK_SECRET }}
+          TIPAMI_OSRM_LA_CAR_URL: ${{ vars.TIPAMI_OSRM_LA_CAR_URL }}
+          TIPAMI_OSRM_LA_BIKE_URL: ${{ vars.TIPAMI_OSRM_LA_BIKE_URL }}
+          TIPAMI_OSRM_NRW_CAR_URL: ${{ vars.TIPAMI_OSRM_NRW_CAR_URL }}
+          TIPAMI_OSRM_NRW_BIKE_URL: ${{ vars.TIPAMI_OSRM_NRW_BIKE_URL }}
         run: |
           umask 077
           {
@@ -182,6 +186,19 @@ jobs:
             echo "DB_DATABASE=/var/lib/smakelo/smakelo.sqlite"
             echo "DB_DATABASE_PATH=/var/lib/smakelo/smakelo.sqlite"
           } > .env
+
+          loopback_origin='^https?://(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?/?$'
+          for name in TIPAMI_OSRM_LA_CAR_URL TIPAMI_OSRM_LA_BIKE_URL TIPAMI_OSRM_NRW_CAR_URL TIPAMI_OSRM_NRW_BIKE_URL; do
+            endpoint=${!name}
+            if [ -z "$endpoint" ]; then
+              continue
+            fi
+            if [[ ! "$endpoint" =~ $loopback_origin ]]; then
+              echo "::error::$name must be a loopback HTTP or HTTPS origin."
+              exit 1
+            fi
+            printf '%s=%s\n' "$name" "$endpoint" >> .env
+          done
 
           if [ -n "$STRIPE_SECRET_KEY" ] || [ -n "$STRIPE_PUBLISHABLE_KEY" ]; then
             case "$STRIPE_SECRET_KEY:$STRIPE_PUBLISHABLE_KEY" in
