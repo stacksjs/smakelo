@@ -43,6 +43,25 @@ export function ledgerPartyPath(party: { partyType: string | undefined, partyId:
   return `/api/money/${encodeURIComponent(party.partyType ?? '')}/${encodeURIComponent(party.partyId ?? '')}`
 }
 
+export function statementPagePath(party: Parameters<typeof ledgerPartyPath>[0], currency: string, before?: string): string {
+  const params = new URLSearchParams()
+  if (currency)
+    params.set('currency', currency)
+  if (before)
+    params.set('before', before)
+  const query = params.toString()
+  const path = ledgerPartyPath(party)
+  return query ? `${path}?${query}` : path
+}
+
+export async function loadOlderStatement(current: Statement, read: (path: string) => Promise<Statement>): Promise<Statement> {
+  if (!current.nextCursor)
+    return current
+
+  const page = await read(statementPagePath(current.party, current.currency, current.nextCursor))
+  return { ...page, lines: [...current.lines, ...page.lines] }
+}
+
 export function payoutFor(statement: Statement) {
   return {
     path: `${ledgerPartyPath(statement.party)}/payout`,

@@ -52,7 +52,7 @@ import { subscribe } from '../app/Actions/Subscriber/subscribe'
 import { reviewPathFor } from '../app/Actions/Review/link'
 import { respondToReview, reviewsFor, statsFor, submitReview, voteOnReview } from '../app/Actions/Review/write'
 import type { PartyType } from '../app/Actions/Money/statements'
-import { ledgerCurrency, outstandingBalances, recordPayout, statementFor } from '../app/Actions/Money/statements'
+import { ledgerCurrency, outstandingBalances, recordPayout, statementCursor, statementFor } from '../app/Actions/Money/statements'
 
 /**
  * Tipami's JSON API, mounted under `/api` and answered by the API process.
@@ -611,6 +611,7 @@ route.post('/courier/stops/{id}/{action}', async (request: any) => {
  *
  * Every figure is a sum over the ledger, never recomputed from orders: one
  * place decides what a party is owed, and every screen reads it.
+ * For the next page, pass the selected currency and the returned nextCursor as before.
  */
 route.get('/money/balances', async (request: any) => {
   const viewer = await viewerOf(request)
@@ -638,7 +639,12 @@ route.get('/money/{partyType}/{id}', async (request: any) => {
   if (!Number.isSafeInteger(partyId) || partyId < 0 || (requestedCurrency !== undefined && !currency))
     return response.json({ message: t('earnings.payout_error_invalid') }, 422)
 
-  const statement = await statementFor(partyType as PartyType, partyId, currency)
+  const requestedCursor = request?.query?.before
+  const before = statementCursor(requestedCursor)
+  if (requestedCursor !== undefined && (!before || !currency))
+    return response.json({ message: t('earnings.invalid_cursor') }, 422)
+
+  const statement = await statementFor(partyType as PartyType, partyId, currency, before)
 
   if (!statement)
     return response.json({ message: t('earnings.no_statement') }, 404)

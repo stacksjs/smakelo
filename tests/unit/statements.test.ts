@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { outstandingBalances, recordPayout, statementFor } from '../../app/Actions/Money/statements'
-import { balancesByCurrency, ledgerAmount } from '../../resources/functions/ledger'
+import { balancesByCurrency, ledgerAmount, loadOlderStatement } from '../../resources/functions/ledger'
 import { assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 const database = refreshDatabase()
@@ -61,16 +61,36 @@ describe('currency-scoped settlement', () => {
     })
   })
 
-  test('returns the latest fifty lines of the selected currency and totals the full ledger', async () => {
-    for (let index = 0; index < 55; index++) {
-      credit('platform', 0, 'eur', 1, 'service_fee')
+  test('pages through a currency without duplicates after a deposit and totals the full ledger', async () => {
+    for (let index = 1; index <= 105; index++) {
+      credit('platform', 0, index % 2 ? 'EUR' : 'eur', index, 'service_fee')
       credit('platform', 0, 'usd', 9, 'service_fee')
     }
 
-    const statement = await statementFor('platform', 0, 'eur')
-    expect(statement?.balanceCents).toBe(55)
-    expect(statement?.lines).toHaveLength(50)
-    expect(statement?.lines.every(line => line.amountCents === 1)).toBe(true)
+    const first = (await statementFor('platform', 0, 'eur'))!
+    expect(first.outstandingCents).toBe(5565)
+    expect(first.lines).toHaveLength(50)
+    expect(first.nextCursor).not.toBeNull()
+    credit('platform', 0, 'eur', 106, 'service_fee')
+    credit('platform', 0, 'eur', -5, 'payout')
+
+    const second = await loadOlderStatement(first, async (path) => {
+      const params = new URL(path, 'https://tipami.test').searchParams
+      expect(params.get('currency')).toBe('eur')
+      expect(params.get('before')).toBe(first.nextCursor)
+      return (await statementFor('platform', 0, 'eur', Number(params.get('before'))))!
+    })
+    expect(second.lines).toHaveLength(100)
+    expect(second.outstandingCents).toBe(5666)
+    expect(second.paidOutCents).toBe(5)
+    expect(second.byKind).toEqual({ service_fee: 5671, payout: -5 })
+
+    const last = (await statementFor('platform', 0, 'eur', Number(second.nextCursor)))!
+    expect(last.nextCursor).toBeNull()
+    expect(last.balanceCents).toBe(second.balanceCents)
+    expect([...second.lines, ...last.lines].map(line => line.amountCents))
+      .toEqual(Array.from({ length: 105 }, (_, index) => 105 - index))
+    expect((await statementFor('platform', 0, 'usd'))?.outstandingCents).toBe(945)
   })
 
   test('requires a currency for mixed balances and refuses to borrow from a second currency', async () => {

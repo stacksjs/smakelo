@@ -26,9 +26,11 @@ declare global {
   const isDark: typeof autoImports.isDark
   const preferredDark: typeof autoImports.preferredDark
   const say: typeof autoImports.say
+  const loadOlderStatement: typeof autoImports.loadOlderStatement
   const balancesByCurrency: typeof autoImports.balancesByCurrency
   const ledgerAmount: typeof autoImports.ledgerAmount
   const ledgerPartyPath: typeof autoImports.ledgerPartyPath
+  const statementPagePath: typeof autoImports.statementPagePath
   const payoutFor: typeof autoImports.payoutFor
   const isLedgerPayee: typeof autoImports.isLedgerPayee
   const isPayableStatement: typeof autoImports.isPayableStatement

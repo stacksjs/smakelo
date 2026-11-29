@@ -897,6 +897,36 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(statementPath + '?currency=usd', headers)).body.data.outstandingCents).toBe(400)
   })
 
+  test('only a statement viewer can use its cursor, and pages stay scoped to the selected currency', async () => {
+    const token = await signIn(['courier'], 'pager@example.invalid')
+    const user = database.connection().query<{ id: number }, []>("SELECT id FROM users WHERE email = 'pager@example.invalid'").get()!
+    const [courierId, otherCourierId] = database.seed('couriers', [factory.courier({ user_id: user.id }), factory.courier()])
+    database.seed('ledger_entries', Array.from({ length: 53 }, (_, index) => ({
+      uuid: crypto.randomUUID(), party_type: 'courier', party_id: courierId, kind: 'delivery_fee',
+      currency: index === 0 ? 'eur' : 'usd', amount_cents: index + 1,
+    })))
+
+    const statementPath = `/money/courier/${courierId}`
+    const headers = { authorization: `Bearer ${token}` }
+    const first = await get(statementPath + '?currency=USD', headers)
+    expect(first.status).toBe(200)
+    expect(first.body.data.lines).toHaveLength(50)
+    expect(first.body.data.nextCursor).toMatch(/^[1-9]\d*$/)
+
+    const before = first.body.data.nextCursor
+    const next = await get(statementPath + `?currency=usd&before=${before}`, headers)
+    expect(next.status).toBe(200)
+    expect(next.body.data.outstandingCents).toBe(first.body.data.outstandingCents)
+    expect(next.body.data.lines.map((line: { amountCents: number }) => line.amountCents)).toEqual([3, 2])
+    expect(next.body.data.nextCursor).toBeNull()
+    expect((await get(statementPath + '?currency=EUR', headers)).body.data).toMatchObject({ currency: 'eur', lines: [{ amountCents: 1 }], nextCursor: null })
+    for (const invalid of ['', '0', '-1', '1.1', '9007199254740992', 'yesterday'])
+      expect((await get(statementPath + `?currency=usd&before=${invalid}`, headers)).status).toBe(422)
+    expect((await get(statementPath + `?before=${before}`, headers)).status).toBe(422)
+    expect((await get(`/money/courier/${otherCourierId}?currency=usd&before=${before}`, headers)).status).toBe(403)
+    expect((await get(statementPath + `?currency=usd&before=${before}`)).status).toBe(401)
+  })
+
   async function deliveryWithCourier(vehicleType?: CourierVehicleType) {
     const { businessId, marketId } = seedShop({ offers_delivery: 1 })
     const trackingToken = crypto.randomUUID().replace(/-/g, '').slice(0, 24)

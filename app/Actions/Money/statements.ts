@@ -36,6 +36,7 @@ export interface Statement {
   pendingCents: number
   byKind: Record<string, number>
   lines: StatementLine[]
+  nextCursor: string | null
 }
 
 type PayoutFailure = 'invalid' | 'party' | 'select_currency' | 'currency' | 'limit' | 'conflict'
@@ -43,6 +44,16 @@ type PayoutResult = { ok: false, reason: PayoutFailure } | { ok: true, paidCents
 
 export function ledgerCurrency(value: unknown): string | undefined {
   return typeof value === 'string' && /^[a-z]{3}$/i.test(value) ? value.toLowerCase() : undefined
+}
+
+const statementPageSize = 50
+
+export function statementCursor(value: unknown): number | undefined {
+  if (typeof value !== 'string' || !/^[1-9]\d{0,15}$/.test(value))
+    return undefined
+
+  const cursor = Number(value)
+  return Number.isSafeInteger(cursor) ? cursor : undefined
 }
 
 const partyLedger = `
@@ -82,8 +93,8 @@ async function marketCurrencies(partyType: PartyType, partyId: number): Promise<
   return rows.length > 0 ? rows.map(row => row.currency) : ['usd']
 }
 
-export async function statementFor(partyType: PartyType, partyId: number, currency?: string): Promise<Statement | null> {
-  // Keep the selected currency, totals, and latest rows on one ledger snapshot.
+export async function statementFor(partyType: PartyType, partyId: number, currency?: string, before?: number): Promise<Statement | null> {
+  // Keep the selected currency, totals, and page on one ledger snapshot.
   return await db.transaction(async () => {
     const name = await partyName(partyType, partyId)
     if (name === null)
@@ -107,14 +118,18 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
     `, [partyType, partyId, selected]).execute() as Array<{ kind: string, cents: number }>
 
     const rows = await db.unsafe(`
-      WITH settled AS (${partyLedger})
-      SELECT settled.order_id, settled.kind, settled.amount_cents, settled.description, settled.created_at,
-        settled.settlement, related_order.order_type
-      FROM settled
-      LEFT JOIN orders AS related_order ON related_order.id = settled.order_id
-      WHERE lower(settled.currency) = ?
-      ORDER BY settled.id DESC LIMIT 50
-    `, [partyType, partyId, selected]).execute() as Array<{
+      WITH page AS (
+        SELECT * FROM ledger_entries
+        WHERE party_type = ? AND party_id = ? AND lower(currency) = ? ${before === undefined ? '' : 'AND id < ?'}
+        ORDER BY id DESC LIMIT ?
+      )
+      SELECT ledger.id, ledger.order_id, ledger.kind, ledger.amount_cents, ledger.description, ledger.created_at,
+        ${ledgerSettlement} AS settlement, related_order.order_type
+      FROM page AS ledger
+      LEFT JOIN orders AS related_order ON related_order.id = ledger.order_id
+      ORDER BY ledger.id DESC
+    `, [partyType, partyId, selected, ...(before === undefined ? [] : [before]), statementPageSize + 1]).execute() as Array<{
+      id: number
       order_id: number | null
       order_type: string | null
       kind: string
@@ -137,7 +152,7 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
       outstandingCents: balanceCents,
       pendingCents: selectedBalance?.pending ?? 0,
       byKind,
-      lines: rows.map(row => ({
+      lines: rows.slice(0, statementPageSize).map(row => ({
         orderId: row.order_id ?? 0,
         orderType: row.order_type,
         kind: row.kind,
@@ -146,6 +161,7 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
         createdAt: row.created_at,
         settlement: row.settlement,
       })),
+      nextCursor: rows.length > statementPageSize ? String(rows[statementPageSize - 1]!.id) : null,
     }
   })
 }

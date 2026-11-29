@@ -43,6 +43,9 @@ const clientStrings = JSON.stringify({
   'earnings.sales_tax_held': t('earnings.sales_tax_held'),
   'earnings.earned': t('earnings.earned'),
   'earnings.outstanding': t('earnings.outstanding'),
+  'earnings.entries_shown': t('earnings.entries_shown', { count: '{count}' }),
+  'earnings.load_older': t('earnings.load_older'),
+  'earnings.loading_older': t('earnings.loading_older'),
   'earnings.order_ref': t('earnings.order_ref', { id: '{id}' }),
   'earnings.party_tax': t('earnings.party_tax'),
   'earnings.party_unassigned': t('earnings.party_unassigned'),
@@ -139,9 +142,9 @@ const canonicalPath = '/earnings'
             <a
               :for="currency in statement().currencies" x-cloak
               :href="statementLink(statement().party, currency)"
-              :aria-current="currency === requestedCurrency() ? 'true' : undefined"
+              :aria-current="currency === statement().currency ? 'true' : undefined"
               class="px-4 py-2 font-medium text-[14px] rounded-full"
-              :style="currency === requestedCurrency() ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'"
+              :style="currency === statement().currency ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'"
             >{{ currency.toUpperCase() }}</a>
           </nav>
 
@@ -176,12 +179,12 @@ const canonicalPath = '/earnings'
             </button>
           </div>
 
-          <section class="mt-10">
-            <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('earnings.every_row') }}</h2>
+          <section class="mt-10" aria-labelledby="statement-activity">
+            <h2 id="statement-activity" class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('earnings.activity') }}</h2>
 
             <p :if="statement().lines.length === 0" class="mt-4 text-[15px]" style="color: var(--ink-soft)">{{ t('earnings.nothing_yet') }}</p>
 
-            <ul class="mt-4 space-y-2 text-[14px]">
+            <ul class="mt-4 space-y-2 text-[14px]" :aria-busy="loadingOlder() ? 'true' : 'false'">
               <li :for="line in statement().lines" x-cloak class="flex gap-4 justify-between py-2 border-b" style="border-color: var(--line)">
                 <span class="min-w-0">
                   <span class="block truncate">{{ line.description || label(line.kind) }}</span>
@@ -200,6 +203,13 @@ const canonicalPath = '/earnings'
                 </span>
               </li>
             </ul>
+            <div :if="statement().lines.length > 1" class="flex flex-wrap gap-x-4 gap-y-2 items-center mt-4">
+              <button :if="statement().nextCursor" type="button" class="px-4 py-2 min-h-11 font-medium text-[14px] border rounded-full disabled:opacity-60" style="border-color: var(--line)" :disabled="loadingOlder()" @click="loadOlder()">
+                {{ loadingOlder() ? say('earnings.loading_older', 'Loading older entries…') : say('earnings.load_older', 'Load older entries') }}
+              </button>
+              <p role="status" class="text-[13px]" style="color: var(--ink-soft)">{{ entriesShown(statement().lines.length) }}</p>
+            </div>
+            <p :if="olderFailed()" role="alert" class="mt-2 text-[14px]">{{ t('earnings.older_failed') }}</p>
           </section>
         </div>
 
@@ -220,7 +230,7 @@ const canonicalPath = '/earnings'
     </main>
 
     <script client>
-      import { balancesByCurrency, isLedgerPayee, isPayableStatement, ledgerAmount, ledgerPartyPath, payoutFor } from '../functions/ledger'
+      import { balancesByCurrency, isLedgerPayee, isPayableStatement, ledgerAmount, loadOlderStatement, payoutFor, statementPagePath } from '../functions/ledger'
       import { apiGet, may, me, send } from '../functions/session'
 
       /*
@@ -309,6 +319,13 @@ const canonicalPath = '/earnings'
       const payoutError = state('')
       const paying = state(false)
       const notice = state('')
+      const loadingOlder = state(false)
+      const olderFailed = state(false)
+      let statementRequest = 0
+
+      function entriesShown(count) {
+        return say('earnings.entries_shown', 'Showing {count} entries').replace('{count}', count.toLocaleString(say('earnings.number_locale', 'en')))
+      }
 
       const LABELS = {
         order_revenue: say('earnings.food_and_drink', 'Food and drink'),
@@ -359,7 +376,10 @@ const canonicalPath = '/earnings'
       const canPayOut = derived(() => eligibleForPayout() && !choosePayoutCurrency())
 
       async function load() {
+        statementRequest++
         loading.set(true)
+        loadingOlder.set(false)
+        olderFailed.set(false)
         error.set('')
         denied.set(false)
         statement.set(null)
@@ -384,8 +404,8 @@ const canonicalPath = '/earnings'
             return
 
           const [partyType, partyId] = asked.split(':')
-          const path = asked ? ledgerPartyPath({ partyType, partyId }) : '/api/money/balances'
-          const response = await apiGet(currency && asked ? path + '?currency=' + encodeURIComponent(currency) : path)
+          const path = asked ? statementPagePath({ partyType, partyId }, currency) : '/api/money/balances'
+          const response = await apiGet(path)
           denied.set(response.status === 401 || response.status === 403)
           const result = await response.json()
           if (!response.ok) {
@@ -404,6 +424,34 @@ const canonicalPath = '/earnings'
         }
         finally {
           loading.set(false)
+        }
+      }
+
+      async function loadOlder() {
+        const current = statement()
+        if (!current?.nextCursor || loadingOlder())
+          return
+
+        const request = statementRequest
+        loadingOlder.set(true)
+        olderFailed.set(false)
+        try {
+          const extended = await loadOlderStatement(current, async (path) => {
+            const response = await apiGet(path)
+            if (!response.ok)
+              throw new Error('Statement page could not be read')
+            return (await response.json()).data
+          })
+          if (request === statementRequest)
+            statement.set(extended)
+        }
+        catch {
+          if (request === statementRequest)
+            olderFailed.set(true)
+        }
+        finally {
+          if (request === statementRequest)
+            loadingOlder.set(false)
         }
       }
 

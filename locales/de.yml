@@ -915,7 +915,12 @@ earnings:
   balances: Salden
   all_balances: Alle Salden
   where_from: Woher es kam
-  every_row: Jede Zeile
+  activity: Buchungen
+  entries_shown: "{count} Buchungen angezeigt"
+  load_older: Ältere Buchungen laden
+  loading_older: Ältere Buchungen werden geladen…
+  older_failed: Ältere Buchungen konnten nicht geladen werden. Versuche es erneut.
+  invalid_cursor: Öffne eine gültige Seite dieser Abrechnung.
   nothing_yet: Noch nichts.
   no_statement: Für diese Partei gibt es keine Abrechnung.
   food_and_drink: Speisen und Getränke

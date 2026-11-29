@@ -12,7 +12,7 @@ export type { TrackingHandle } from '../../../resources/functions/courier-tracki
 export { confirmShareAddress } from '../../../resources/functions/csa-address'
 export { toggleDark, isDark, preferredDark } from '../../../resources/functions/dark'
 export { say } from '../../../resources/functions/i18n'
-export { balancesByCurrency, ledgerAmount, ledgerPartyPath, payoutFor, isLedgerPayee, isPayableStatement } from '../../../resources/functions/ledger'
+export { loadOlderStatement, balancesByCurrency, ledgerAmount, ledgerPartyPath, statementPagePath, payoutFor, isLedgerPayee, isPayableStatement } from '../../../resources/functions/ledger'
 export { basemap } from '../../../resources/functions/map'
 export { placeMap, placeHandlers } from '../../../resources/functions/place-page'
 export type { PlaceSignals } from '../../../resources/functions/place-page'

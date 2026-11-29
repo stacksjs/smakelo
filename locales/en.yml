@@ -916,7 +916,12 @@ earnings:
   balances: Balances
   all_balances: All balances
   where_from: Where it came from
-  every_row: Every row
+  activity: Ledger activity
+  entries_shown: "Showing {count} entries"
+  load_older: Load older entries
+  loading_older: Loading older entries…
+  older_failed: Could not load older entries. Try again.
+  invalid_cursor: Open a valid page of this statement.
   nothing_yet: Nothing yet.
   no_statement: No statement for that party.
   food_and_drink: Food and drink
