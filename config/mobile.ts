@@ -36,6 +36,7 @@ export default {
     buildNumber: String(build),
     output: process.env.IOS_OUTPUT,
     deploymentTarget: '16.0',
+    deviceFamilies: ['iphone'],
     orientations: ['portrait'],
   },
 
