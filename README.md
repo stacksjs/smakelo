@@ -106,9 +106,19 @@ Directory listings come from regional OpenStreetMap snapshots and a curated
 seed informed by OpenStreetMap and Foursquare Open Source Places. The planned
 Foursquare cross-check is tracked in [issue #18](https://github.com/stacksjs/smakelo/issues/18).
 Map tiles are served by OpenStreetMap. Checkout confirms delivery points against the [Los Angeles
-County Countywide Address Management System](https://cams-lacounty.hub.arcgis.com/)
+County Countywide Address Management System](https://cams-lacounty.hub.arcgis.com/),
+the Ventura County rooftop extract of the [USDOT National Address Database](https://www.transportation.gov/gis/national-address-database),
 and [Geobasis NRW Gebäudereferenzen](https://ogc-api.nrw.de/gebref/v1/).
 Partner menus, reviews, orders, and couriers are invented.
+
+### Ventura County address index
+
+The storefront and farm shares read the same local rooftop index. The [Build
+Ventura address index workflow](.github/workflows/ventura-addresses.yml) builds
+it from the published USDOT release and checks two municipal rooftops and a
+parcel record. To refresh the index, verify the workflow artifact against its
+`SHA256SUMS` and replace `app/Data/ventura-addresses.sqlite3` with the verified
+SQLite file. Its `dataset` table records the source release and row counts.
 
 ### Private road routing
 

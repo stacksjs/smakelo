@@ -2098,6 +2098,65 @@ describe('what a signed-in stranger still may not do', () => {
     }
   })
 
+  test('Ventura rooftop addresses use the same verified location for food orders and farm shares', async () => {
+    const { productId, businessId } = shopWithADish({
+      type: 'farm', offers_delivery: 1, delivery_radius_meters: 8000, latitude: 34.28, longitude: -118.87,
+    })
+    database.connection().exec("UPDATE markets SET slug = 'los-angeles'")
+    const [planId] = database.seed('csa_plans', [factory.csaPlan({
+      business_id: businessId, offers_delivery: 1,
+    })])
+    const buyer = { 'x-visitor': 'venturaorderbuyer1234567' }
+    const originalKey = config.app.key
+    config.app.key ||= 'test-key-for-ventura-address-confirmation'
+    const registry = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      expect(String(input)).toStartWith('https://rpgis.isd.lacounty.gov/')
+      return Response.json({ features: [] })
+    })
+
+    try {
+      const confirm = (line: string, city: string, postalCode: string) =>
+        post('/addresses/confirm', { businessSlug: 'a-shop', line, city, postalCode }, buyer)
+      const near = await confirm('699 Moorpark Ave.', 'moorpark', '93021')
+      const far = await confirm('401 S Ventura St', 'Ojai', '93023')
+      expect(near.status).toBe(200)
+      expect(near.body.data.latitude).toBeCloseTo(34.286323, 4)
+      expect(near.body.data.longitude).toBeCloseTo(-118.882636, 4)
+      expect(far.status).toBe(200)
+      expect(registry).not.toHaveBeenCalled()
+      expect((await confirm('323 Science Drive', 'Moorpark', '93021')).status).toBe(422)
+      expect((await confirm('699 Moorpark Ave', 'Ojai', '93021')).status).toBe(422)
+
+      const base = { businessSlug: 'a-shop', fulfilment: 'delivery', lines: [{ productId, quantity: 1 }] }
+      const quote = await post('/orders/quote', { ...base, deliveryAddressToken: near.body.data.confirmationToken }, buyer)
+      expect(quote.status).toBe(200)
+      const order = await post('/orders', { ...base, deliveryAddressToken: near.body.data.confirmationToken }, buyer)
+      expect(order.status).toBe(201)
+      const subscription = await post('/csa/join', {
+        planId, fulfilment: 'delivery', deliveryAddressToken: near.body.data.confirmationToken,
+      }, buyer)
+      expect(subscription.status).toBe(201)
+      const deliveredTo = {
+        delivery_address: '699 Moorpark Avenue, Moorpark, 93021',
+        delivery_latitude: near.body.data.latitude,
+        delivery_longitude: near.body.data.longitude,
+      }
+      assertDatabaseHas('orders', { id: order.body.data.orderId, ...deliveredTo })
+      assertDatabaseHas('csa_subscriptions', { id: subscription.body.data.subscriptionId, ...deliveredTo })
+      expect((await post('/orders/quote', { ...base, deliveryAddressToken: far.body.data.confirmationToken }, buyer)).body.code)
+        .toBe('address_outside_delivery')
+      expect((await post('/csa/join', {
+        planId, fulfilment: 'delivery', deliveryAddressToken: far.body.data.confirmationToken,
+      }, buyer)).status).toBe(422)
+      assertDatabaseCount('orders', 1)
+      assertDatabaseCount('csa_subscriptions', 1)
+    }
+    finally {
+      registry.mockRestore()
+      config.app.key = originalKey
+    }
+  })
+
   test('delivery addresses follow the buyer and stay private after linking a browser', async () => {
     const guest = { 'x-visitor': 'guestaddressesbrowser1234' }
     const buyer = { authorization: `Bearer ${await signIn()}` }

@@ -1,4 +1,6 @@
+import { Database } from 'bun:sqlite'
 import { fetchWithBudget } from '@stacksjs/http'
+import { projectPath } from '@stacksjs/path'
 
 export interface DeliveryAddress {
   line: string
@@ -16,6 +18,7 @@ interface AddressInput {
 
 const countyAddressPoints = 'https://rpgis.isd.lacounty.gov/arcgis/rest/services/GISNET/GISNET_Public/MapServer/402/query'
 const nrwAddressPoints = 'https://ogc-api.nrw.de/gebref/v1/collections/gebref/items'
+let venturaIndex: Database | undefined
 
 const streetAbbreviations: Record<string, string> = {
   avenue: 'ave',
@@ -53,6 +56,10 @@ async function losAngelesAddress({ line, city, postalCode }: AddressInput): Prom
   const [, number = '', suffix = '', street = ''] = parts
   const houseNumber = number + suffix.toUpperCase()
   const addressStreet = normalizeUsStreet(street)
+  const ventura = venturaAddresses(houseNumber, addressStreet, city, postalCode)
+  if (ventura.length)
+    return uniquePoint(ventura)
+
   const query = new URLSearchParams({
     where: `Number = '${number}' AND ZipCode = '${postalCode}' AND UnitName IS NULL`,
     outFields: 'FullName,NumberSuffix,ZipCode,PostComm1,PostComm2,PostComm3,LegalComm',
@@ -88,6 +95,37 @@ async function losAngelesAddress({ line, city, postalCode }: AddressInput): Prom
     }]
   })
   return uniquePoint(matches)
+}
+
+function venturaAddresses(houseNumber: string, street: string, city: string, postalCode: string): DeliveryAddress[] {
+  venturaIndex ??= new Database(projectPath('app/Data/ventura-addresses.sqlite3'), { readonly: true, strict: true })
+  return venturaIndex.query<{
+    street: string
+    city: string
+    municipality: string
+    longitude: number
+    latitude: number
+  }, [string, string]>(`
+    SELECT street, city, municipality, longitude, latitude
+    FROM address_points
+    WHERE postal_code = ? AND house_number = ?
+  `).all(postalCode, houseNumber).flatMap((address) => {
+    if (normalizeUsStreet(address.street) !== street)
+      return []
+
+    const matchingCity = [address.city, address.municipality]
+      .find(candidate => candidate && comparison(candidate) === comparison(city))
+    if (!matchingCity)
+      return []
+
+    return [{
+      line: `${houseNumber} ${address.street}`,
+      city: matchingCity,
+      postalCode,
+      latitude: address.latitude,
+      longitude: address.longitude,
+    }]
+  })
 }
 
 async function nrwAddress({ line, city }: AddressInput): Promise<DeliveryAddress | null> {
