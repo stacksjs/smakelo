@@ -1,4 +1,6 @@
 import type { ServerConfig } from '@stacksjs/types'
+import { env } from '@stacksjs/env'
+import { dashboardOrigin } from './dashboard'
 
 /**
  * **Server Configuration**
@@ -72,7 +74,9 @@ export default {
    *
    * `buddy dev` prints the effective rules at boot.
    */
-  redirects: {},
+  redirects: env.APP_ENV === 'production'
+    ? { '/dashboard/marketplace': `${dashboardOrigin}/marketplace` }
+    : {},
 
   /**
    * **Security headers**

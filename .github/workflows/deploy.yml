@@ -260,3 +260,26 @@ jobs:
 
           echo "::error::$SITE_URL never began serving a new build after the deploy reported success - it is still on ${BEFORE:-an unknown build}. The release may be uploaded but not activated, or the gateway may still be routing to the previous one."
           exit 1
+
+      - name: Verify the hosted dashboard
+        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        env:
+          DASHBOARD_URL: https://smakelo-ops.stacksjs.com
+        run: |
+          for attempt in $(seq 1 20); do
+            gate=$(curl -s --max-time 10 -o /dev/null -w '%{http_code} %{redirect_url}' "$DASHBOARD_URL/marketplace" || true)
+            theme=$(curl -s --max-time 10 -o /dev/null -w '%{http_code} %{content_type}' "$DASHBOARD_URL/__deps/dashboard-theme.css" || true)
+            icons=$(curl -s --max-time 10 -o /dev/null -w '%{http_code} %{content_type}' "$DASHBOARD_URL/__deps/dashboard-icons.css" || true)
+            api=$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' "$DASHBOARD_URL/api/admin/farm-box-holds" || true)
+
+            if [[ "$gate" == "302 $DASHBOARD_URL/login?"* && "$theme" == "200 text/css"* && "$icons" == "200 text/css"* && "$api" == "401" ]]; then
+              echo "::notice::Hosted dashboard sign-in, styles, and API authentication are live."
+              exit 0
+            fi
+
+            echo "attempt $attempt: dashboard gate ${gate:-unreachable}, theme ${theme:-unreachable}, icons ${icons:-unreachable}, API ${api:-unreachable}"
+            sleep 10
+          done
+
+          echo "::error::The hosted dashboard did not come online with its sign-in gate, style assets and authenticated API."
+          exit 1

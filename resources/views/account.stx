@@ -56,6 +56,7 @@ const clientStrings = JSON.stringify({
   'account.surface_codes': t('account.surface_codes'),
   'account.surface_courier': t('account.surface_courier'),
   'account.surface_earnings': t('account.surface_earnings'),
+  'account.surface_dashboard': t('account.surface_dashboard'),
   'account.surface_admin': t('account.surface_admin'),
   'account.surface_claims': t('account.surface_claims'),
   'account.role_admin': t('account.role_admin'),
@@ -391,7 +392,8 @@ const canonicalPath = '/account'
         codes: 'i-hugeicons-qr-code',
         courier: 'i-hugeicons-delivery-truck-01',
         earnings: 'i-hugeicons-coins-01',
-        admin: 'i-hugeicons-dashboard-square-01',
+        dashboard: 'i-hugeicons-dashboard-square-01',
+        admin: 'i-hugeicons-settings-02',
         claims: 'i-hugeicons-legal-document-01',
       }
 

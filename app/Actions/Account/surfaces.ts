@@ -1,8 +1,10 @@
 import type { Permission } from '../../Permissions'
 import type { OperatedBusiness, Viewer } from './access'
 import { db } from '@stacksjs/database'
+import { env } from '@stacksjs/env'
+import { dashboardOrigin } from '../../../config/dashboard'
 import { permissions } from '../../Permissions'
-import { businessesFor, can, courierFor } from './access'
+import { businessesFor, can, courierFor, isAdmin } from './access'
 
 /**
  * What a signed-in person can actually open.
@@ -92,6 +94,9 @@ export async function meState(viewer: Viewer | null): Promise<MeState | null> {
 
   if (granted.has('earnings.read.all'))
     surfaces.push({ key: 'earnings', href: '/earnings' })
+
+  if (isAdmin(viewer) && env.APP_ENV === 'production')
+    surfaces.push({ key: 'dashboard', href: `${dashboardOrigin}/marketplace` })
 
   if (granted.has('guards.read'))
     surfaces.push({ key: 'admin', href: '/admin' })

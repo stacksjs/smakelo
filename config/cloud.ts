@@ -1,9 +1,23 @@
 import type { CloudConfig } from '@stacksjs/types'
 import type { CloudConfig as TsCloudConfig } from '@stacksjs/ts-cloud'
 import { env } from '@stacksjs/env'
+import { dashboardDomain, dashboardOrigin } from './dashboard'
 
 const APP_SLUG = 'smakelo'
 const APP_DOMAIN = env.APP_DOMAIN || 'smakelo.stacksjs.com'
+const dashboardApiPort = 3228
+const dashboardEnv = {
+  HOST: '127.0.0.1',
+  APP_ENV: 'production',
+  NODE_ENV: 'production',
+  APP_NAME: 'Smakelo',
+  APP_URL: dashboardOrigin,
+  APP_KEY: env.APP_KEY || '',
+  DB_CONNECTION: 'sqlite',
+  DB_DATABASE: '/var/lib/smakelo/smakelo.sqlite',
+  DB_DATABASE_PATH: '/var/lib/smakelo/smakelo.sqlite',
+  STACKS_DEFAULT_ROUTES: 'auth,dashboard',
+}
 
 /**
  * Cloud configuration.
@@ -54,7 +68,7 @@ export const tsCloud: TsCloudConfig = {
   infrastructure: {
     /**
      * DNS lives on Cloudflare, which is authoritative for the whole
-     * `stacksjs.com` zone — this app owns four names on it, not the zone.
+     * `stacksjs.com` zone — this app owns only the hostnames declared below.
      *
      * `domain` is the zone apex rather than this app's host: it is what tells
      * ts-cloud where `smakelo.stacksjs.com` lives, instead of leaving it to
@@ -117,7 +131,7 @@ export const tsCloud: TsCloudConfig = {
          */
         cdn: {
           provider: 'cloudflare',
-          frontedHosts: ['smakelo.stacksjs.com'],
+          frontedHosts: ['smakelo.stacksjs.com', dashboardDomain],
           cloudflare: {
             /**
              * These are ZONE-WIDE, and this app is a tenant on a zone with
@@ -287,6 +301,29 @@ export const tsCloud: TsCloudConfig = {
         DB_DATABASE: '/var/lib/smakelo/smakelo.sqlite',
         DB_DATABASE_PATH: '/var/lib/smakelo/smakelo.sqlite',
       },
+    },
+
+    dashboard: {
+      root: '.',
+      path: '/',
+      domain: dashboardDomain,
+      start: 'bun node_modules/@stacksjs/actions/dist/serve/dashboard.js',
+      port: 3220,
+      preStart: ['bun install --frozen-lockfile'],
+      env: {
+        ...dashboardEnv,
+        API_URL: `http://127.0.0.1:${dashboardApiPort}`,
+      },
+    },
+
+    // The dashboard bundle belongs to the operator host. Its API shares
+    // Smakelo's live database and the framework checks the admin role.
+    'dashboard-api': {
+      root: '.',
+      start: 'bun node_modules/@stacksjs/actions/dist/serve/api.js',
+      port: dashboardApiPort,
+      preStart: ['bun install --frozen-lockfile'],
+      env: dashboardEnv,
     },
   },
 }

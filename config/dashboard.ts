@@ -1,5 +1,8 @@
 import type { DashboardConfig } from '@stacksjs/types'
 
+export const dashboardDomain = 'smakelo-ops.stacksjs.com'
+export const dashboardOrigin = `https://${dashboardDomain}`
+
 /**
  * **Dashboard Configuration**
  *

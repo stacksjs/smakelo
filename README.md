@@ -44,7 +44,11 @@ Requires Bun >= 1.3.0 and SQLite >= 3.47.2.
 
 Choose an invented account on the Account page to try the kitchen or courier
 flows. Use `./buddy dev --dashboard` for the Stacks dashboard and its Marketplace
-section. For delivery offer expiry, run the queue worker in a second terminal.
+section. An administrator can open the hosted [Marketplace dashboard](https://smakelo-ops.stacksjs.com/marketplace).
+For local dashboard access, use `./buddy user:add <email> --role admin` to create an administrator.
+The published demo operator can use Marketplace screens on the storefront.
+
+For delivery offer expiry, run the queue worker in a second terminal.
 
 ```sh
 QUEUE_DRIVER=database ./buddy queue:work --queue delivery-offers

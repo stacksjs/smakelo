@@ -3,6 +3,19 @@ import { expect, test } from 'bun:test'
 import { withDisposableDatabase } from '@stacksjs/testing'
 import { tsCloud } from '../../config/cloud'
 
+test('the hosted dashboard keeps framework admin routes on its private API service', () => {
+  const { main, api, dashboard, 'dashboard-api': dashboardApi } = tsCloud.sites!
+  expect(main?.env?.STACKS_DEFAULT_ROUTES).toBe('auth')
+  expect(api?.env?.STACKS_DEFAULT_ROUTES).toBe('auth')
+  expect(dashboard?.start?.endsWith('/serve/dashboard.js')).toBe(true)
+  expect(dashboard?.env?.API_URL).toBe(`http://127.0.0.1:${dashboardApi?.port}`)
+  expect(dashboardApi?.domain).toBeUndefined()
+  expect(dashboardApi?.env?.APP_URL).toBe(`https://${dashboard?.domain}`)
+  expect(dashboardApi?.env?.STACKS_DEFAULT_ROUTES).toBe('auth,dashboard')
+  expect(dashboardApi?.env?.DB_DATABASE_PATH).toBe(main?.env?.DB_DATABASE_PATH)
+  expect(dashboardApi?.env?.HOST).toBe('127.0.0.1')
+})
+
 test('production startup initializes empty data and preserves marketplace records on the next release', async () => {
   const dataSteps = tsCloud.sites?.main?.preStart?.filter(step => /\b(?:migrate(?::fresh)?|seed:demo)\b/.test(step)) ?? []
 
