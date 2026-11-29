@@ -1,5 +1,6 @@
 import type { BusinessResult } from '../../app/Actions/Business/search'
 import { formatDistance } from '../../app/Actions/Business/geo'
+import { waitLabel } from '../../app/Actions/Business/hours'
 import { deliveryFee } from '../../app/Actions/Order/pricing'
 
 type Translate = (key: string, fallback: string) => string
@@ -10,7 +11,7 @@ function openingHours(business: BusinessResult, translate: Translate): string {
 
   if (business.openState === 'closed') {
     if (typeof business.opensInMinutes === 'number' && business.opensInMinutes < 180)
-      return translate('discover.opens_in', 'Opens in {minutes} min').replace('{minutes}', String(business.opensInMinutes))
+      return translate('discover.opens_in', 'Opens in {duration}').replace('{duration}', waitLabel(business.opensInMinutes))
 
     return translate('business.closed', 'Closed')
   }

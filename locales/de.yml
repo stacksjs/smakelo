@@ -42,6 +42,15 @@ types:
   bar: Kneipen
   grocery: Läden
   home_kitchen: Hausküchen
+# One place, as opposed to the category tiles above: the badge on a place page.
+type:
+  restaurant: Restaurant
+  cafe: Café
+  farm: Hof
+  bakery: Bäckerei
+  bar: Kneipe
+  grocery: Laden
+  home_kitchen: Hausküche
 region:
   label: Wo
   los-angeles: Los Angeles
@@ -127,7 +136,7 @@ discover:
   when_label: Wann
   when_today: "Jetzt geöffnet"
   when_later: "Jederzeit"
-  opens_in: "Öffnet in {minutes} Min."
+  opens_in: "Öffnet in {duration}"
   closing_in: "Schließt in {minutes} Min."
   clear_search: Suche leeren
   show_map: Karte anzeigen
@@ -159,7 +168,7 @@ place:
   not_found_body: Dieser Ort ist nicht gelistet.
   open_now: Jetzt geöffnet
   closed_now: Gerade geschlossen
-  closed_opens_in: "Geschlossen, öffnet in {minutes} Min."
+  closed_opens_in: "Geschlossen, öffnet in {duration}"
   open_closing_in: "Geöffnet, schließt in {minutes} Min."
   hours_range: "{open} bis {close}"
   fulfilment_delivery: "Lieferung, etwa {minutes} Min. Zubereitung"

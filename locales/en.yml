@@ -43,6 +43,15 @@ types:
   bar: Bars
   grocery: Grocers
   home_kitchen: Home kitchens
+# One place, as opposed to the category tiles above: the badge on a place page.
+type:
+  restaurant: Restaurant
+  cafe: Café
+  farm: Farm
+  bakery: Bakery
+  bar: Bar
+  grocery: Grocer
+  home_kitchen: Home kitchen
 region:
   label: Where
   los-angeles: Los Angeles
@@ -128,7 +137,7 @@ discover:
   when_label: When
   when_today: "Open now"
   when_later: "Any time"
-  opens_in: "Opens in {minutes} min"
+  opens_in: "Opens in {duration}"
   closing_in: "Closing in {minutes} min"
   clear_search: Clear the search
   show_map: Show the map
@@ -160,7 +169,7 @@ place:
   not_found_body: That place is not listed.
   open_now: Open now
   closed_now: Closed right now
-  closed_opens_in: "Closed, opens in {minutes} min"
+  closed_opens_in: "Closed, opens in {duration}"
   open_closing_in: "Open, closing in {minutes} min"
   hours_range: "{open} to {close}"
   fulfilment_delivery: "Delivery, about {minutes} min to prepare"

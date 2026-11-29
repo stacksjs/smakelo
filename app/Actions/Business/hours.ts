@@ -125,3 +125,22 @@ export function formatMinuteOfDay(minutes: number): string {
 
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
 }
+
+/**
+ * A wait in minutes, written the way somebody would say it.
+ *
+ * "Opens in 193 min" is arithmetic left for the reader. Under an hour stays in
+ * minutes; past it, hours first. `h` and `min` are the unit symbols in every
+ * language this site is served in, so this needs no translation.
+ */
+export function waitLabel(minutes: number): string {
+  const whole = Math.max(0, Math.round(minutes))
+
+  if (whole < 60)
+    return `${whole} min`
+
+  const hours = Math.floor(whole / 60)
+  const rest = whole % 60
+
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`
+}

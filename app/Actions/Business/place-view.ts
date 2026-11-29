@@ -1,6 +1,6 @@
 import { translateFor } from '../Locale/translate'
 import { businessPhone, businessWebsite } from './contact'
-import { formatMinuteOfDay } from './hours'
+import { formatMinuteOfDay, waitLabel } from './hours'
 import { visualFor } from './identity'
 import { hidesAddress, publicAddress, publicCoordinates, publicLocation } from './privacy'
 
@@ -154,7 +154,7 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
     ...withIconClass(visualFor({ name: business.name, slug: business.slug, type: business.type, cuisine: business.cuisine })),
     ratingPercent: Math.round((Number(business.rating_average ?? 0) / 5) * 100),
     type: String(business.type ?? ''),
-    typeLabel: typeLabel(business.type),
+    typeLabel: typeLabel(business.type, locale),
     description: String(business.description ?? ''),
     cuisine: String(business.cuisine ?? ''),
     phone: String(business.phone ?? ''),
@@ -249,19 +249,19 @@ function say(key: string, locale: string, values?: Record<string, string | numbe
 /**
  * The type, as the badge above the name shows it.
  *
- * The badge prints the column value and lets CSS upper-case it, which reads as
- * a label for every type spelled as one word and as `HOME_KITCHEN` for the one
- * that is not. So the underscores are opened out and nothing else changes.
- *
- * Deliberately not the `types.*` translations: those are written for the
- * category tiles and are plural - "Restaurants", "Farms" - and using them here
- * would relabel the badge on all 452 existing pages as a side effect of adding
- * one type. The badge has always shown the untranslated value; making it
- * translated is a change worth making on its own, with singular strings, and
- * not smuggled in behind this.
+ * The singular `type.*` strings, not the plural `types.*` the category tiles
+ * use. A type with no string falls back to its own name, capitalised.
  */
-function typeLabel(type: unknown): string {
-  return String(type ?? '').replace(/_/g, ' ')
+function typeLabel(type: unknown, locale: string): string {
+  const key = String(type ?? '')
+  const translated = say(`type.${key}`, locale)
+
+  if (translated !== `type.${key}`)
+    return translated
+
+  const plain = key.replace(/_/g, ' ')
+
+  return `${plain.charAt(0).toUpperCase()}${plain.slice(1)}`
 }
 
 function statusLabel(status: any, locale: string): string {
@@ -270,7 +270,7 @@ function statusLabel(status: any, locale: string): string {
 
   if (status.state === 'closed') {
     return typeof status.opensInMinutes === 'number' && status.opensInMinutes < 240
-      ? say('place.closed_opens_in', locale, { minutes: status.opensInMinutes })
+      ? say('place.closed_opens_in', locale, { duration: waitLabel(status.opensInMinutes) })
       : say('place.closed_now', locale)
   }
 

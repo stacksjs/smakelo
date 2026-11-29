@@ -1018,7 +1018,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
     'discover.result': t('discover.result'),
     'discover.results': t('discover.results'),
     'discover.any_price': t('discover.any_price'),
-    'discover.opens_in': t('discover.opens_in', { minutes: '{minutes}' }),
+    'discover.opens_in': t('discover.opens_in', { duration: '{duration}' }),
     'discover.closing_in': t('discover.closing_in', { minutes: '{minutes}' }),
     'discover.average': t('discover.average'),
     'discover.more_filters': t('discover.more_filters'),

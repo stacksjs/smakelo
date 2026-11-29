@@ -310,24 +310,39 @@ describe('every surface publishes the same thing', () => {
 })
 
 describe('the badge above the name', () => {
-  test('opens out the underscore', async () => {
-    // CSS upper-cases the badge, so the raw column value read as HOME_KITCHEN.
+  test('names one place, in the reader\'s language', async () => {
     const { placeViewModel } = await import('../../app/Actions/Business/place-view')
-    const vm = placeViewModel({ business: row(), hours: [], status: { state: 'unknown' }, currency: 'usd', menu: [], reviews: [] })
+    const found = { business: row(), hours: [], status: { state: 'unknown' }, currency: 'usd', menu: [], reviews: [] }
 
-    expect(vm.typeLabel).toBe('home kitchen')
+    expect(placeViewModel(found).typeLabel).toBe('Home kitchen')
+    expect(placeViewModel(found, 'de').typeLabel).toBe('Hausküche')
   })
 
-  test('leaves every existing type exactly as it was', async () => {
-    // The `types.*` strings are plural, written for the category tiles.
-    // Reaching for them here would have relabelled the badge on all 452
-    // existing pages as a side effect of adding one type.
+  test('is singular for every type, not the plural the category tiles use', async () => {
     const { placeViewModel } = await import('../../app/Actions/Business/place-view')
+    const singular: Record<string, string> = { restaurant: 'Restaurant', cafe: 'Café', bakery: 'Bakery', farm: 'Farm', bar: 'Bar', grocery: 'Grocer' }
 
-    for (const type of ['restaurant', 'cafe', 'bakery', 'farm', 'bar', 'grocery']) {
+    for (const [type, label] of Object.entries(singular)) {
       const vm = placeViewModel({ business: row({ type }), hours: [], status: { state: 'unknown' }, currency: 'usd', menu: [], reviews: [] })
 
-      expect(vm.typeLabel).toBe(type)
+      expect(vm.typeLabel).toBe(label)
     }
+  })
+
+  test('falls back to the type itself, capitalised, when it has no string', async () => {
+    const { placeViewModel } = await import('../../app/Actions/Business/place-view')
+    const vm = placeViewModel({ business: row({ type: 'food_truck' }), hours: [], status: { state: 'unknown' }, currency: 'usd', menu: [], reviews: [] })
+
+    expect(vm.typeLabel).toBe('Food truck')
+  })
+})
+
+describe('a wait, said the way a person would', () => {
+  test('stays in minutes under an hour and leads with hours past it', async () => {
+    const { waitLabel } = await import('../../app/Actions/Business/hours')
+
+    expect(waitLabel(45)).toBe('45 min')
+    expect(waitLabel(60)).toBe('1 h')
+    expect(waitLabel(193)).toBe('3 h 13 min')
   })
 })

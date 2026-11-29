@@ -42,6 +42,15 @@ types:
   bar: Cafés
   grocery: Winkels
   home_kitchen: Thuiskeukens
+# One place, as opposed to the category tiles above: the badge on a place page.
+type:
+  restaurant: Restaurant
+  cafe: Koffiezaak
+  farm: Boerderij
+  bakery: Bakker
+  bar: Café
+  grocery: Winkel
+  home_kitchen: Thuiskeuken
 region:
   label: Waar
   los-angeles: Los Angeles
@@ -127,7 +136,7 @@ discover:
   when_label: Wanneer
   when_today: "Nu open"
   when_later: "Op elk moment"
-  opens_in: "Opent over {minutes} min."
+  opens_in: "Opent over {duration}"
   closing_in: "Sluit over {minutes} min."
   clear_search: Zoekopdracht wissen
   show_map: Kaart tonen
@@ -159,7 +168,7 @@ place:
   not_found_body: Die zaak staat niet in de lijst.
   open_now: Nu open
   closed_now: Nu gesloten
-  closed_opens_in: "Gesloten, opent over {minutes} min."
+  closed_opens_in: "Gesloten, opent over {duration}"
   open_closing_in: "Open, sluit over {minutes} min."
   hours_range: "{open} tot {close}"
   fulfilment_delivery: "Bezorging, ongeveer {minutes} min. bereiden"
