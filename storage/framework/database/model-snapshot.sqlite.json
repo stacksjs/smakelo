@@ -4299,6 +4299,18 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "business_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "businesses",
+              "column": "id"
+            }
           }
         ],
         "indexes": [
@@ -9247,6 +9259,15 @@
             "hasDefault": true,
             "defaultValue": "",
             "maxLength": 300
+          },
+          {
+            "name": "store_tip_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
@@ -19796,7 +19817,7 @@
       }
     ]
   },
-  "hash": "43c548a6b0228d050d612a9db09b2ce12aee1522b8459b11dea234f73ddd5d2a",
+  "hash": "7e8bf6645cd5419969089a9097f11496da0178942cff5a2c0f9bbe4d87b37eb4",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T19:36:35.661Z"
+  "updatedAt": "2026-11-29T20:29:30.354Z"
 }

@@ -30,12 +30,30 @@ export interface PricingInput {
   tipCents?: number
   /** 'priority' sends a courier with this order alone. Only read for delivery. */
   deliverySpeed?: 'standard' | 'priority'
+  /** A tip for the kitchen. Never taxed, and the business keeps all of it. */
+  storeTipCents?: number
+  /** The business's own promo code, already checked: see `promoDiscount`. */
+  discount?: Discount | null
   /** Cents. An order under this cannot be delivered. */
   minimumOrderCents?: number
 }
 
+/** What a promo code takes off the food. `value` is a percentage, or cents for a fixed amount. */
+export interface Discount {
+  type: 'percentage' | 'fixed_amount'
+  value: number
+  /** The most a percentage may take off, in cents. */
+  maxCents?: number | null
+}
+
 export interface Pricing {
+  /** The lines added up, before any promo code. */
   subtotalCents: number
+  /** What the promo code took off the subtotal. The business gave it, so the business carries it. */
+  discountCents: number
+  /** What the same order would have come to without the promo code, to show beside what it does. */
+  undiscountedTotalCents: number
+  storeTipCents: number
   taxCents: number
   /** Carried through so the ledger knows whether tax sat inside the menu price. */
   taxMode: 'inclusive' | 'exclusive'
@@ -86,8 +104,18 @@ export function priceOrder(input: PricingInput): Pricing {
 
   // Rounded down, like every other percentage here. Rounding a fee up is the
   // platform taking a cent it did not earn, thirty thousand times.
-  const serviceFeeCents = Math.floor((subtotalCents * input.platformFeePercent) / 100)
+  /*
+   * A promo code is the restaurant selling its food for less, so everything
+   * that follows is worked out on what the food was actually sold for: the
+   * platform's fee, the tax, and the restaurant's own share. Nobody is charged
+   * a fee on money that was never paid.
+   */
+  const discountCents = promoDiscount(subtotalCents, input.discount)
+  const foodCents = subtotalCents - discountCents
+
+  const serviceFeeCents = Math.floor((foodCents * input.platformFeePercent) / 100)
   const tipCents = Math.max(0, Math.round(input.tipCents ?? 0))
+  const storeTipCents = Math.max(0, Math.round(input.storeTipCents ?? 0))
 
   /*
    * Tax is charged on the food and the fees a customer pays to receive it, not
@@ -98,18 +126,19 @@ export function priceOrder(input: PricingInput): Pricing {
    * total is the subtotal. Adding it again would silently charge a German
    * customer 19% twice.
    */
-  const taxableCents = subtotalCents + deliveryFeeCents + serviceFeeCents
+  const taxableCents = foodCents + deliveryFeeCents + serviceFeeCents
 
   const taxCents = input.taxMode === 'inclusive'
     ? Math.round(taxableCents - taxableCents / (1 + input.taxRatePercent / 100))
     : Math.round((taxableCents * input.taxRatePercent) / 100)
 
-  const totalCents = input.taxMode === 'inclusive'
-    ? taxableCents + tipCents
-    : taxableCents + taxCents + tipCents
+  const totalCents = (input.taxMode === 'inclusive' ? taxableCents : taxableCents + taxCents) + tipCents + storeTipCents
 
   return {
     subtotalCents,
+    discountCents,
+    undiscountedTotalCents: discountCents > 0 ? priceOrder({ ...input, discount: null }).totalCents : totalCents,
+    storeTipCents,
     taxCents,
     taxMode: input.taxMode,
     deliveryFeeCents,
@@ -132,7 +161,8 @@ export function priceOrder(input: PricingInput): Pricing {
        *
        * Tax collected is not the merchant's revenue and is not in this figure.
        */
-      businessCents: subtotalCents,
+      // What the food sold for, and the kitchen's own tip on top.
+      businessCents: foodCents + storeTipCents,
       // The courier gets the delivery fee and every cent of the tip. A platform
       // that takes a percentage of a tip is taking from the wrong person.
       courierCents: deliveryFeeCents + tipCents,
@@ -141,6 +171,24 @@ export function priceOrder(input: PricingInput): Pricing {
     belowMinimum: input.fulfilment === 'delivery'
       && subtotalCents < (input.minimumOrderCents ?? 0),
   }
+}
+
+/**
+ * What a promo code takes off, never more than there is to take.
+ *
+ * Percentages round down, like every other percentage here, and a code can
+ * make the food free but cannot make it pay the customer.
+ */
+export function promoDiscount(subtotalCents: number, discount?: Discount | null): number {
+  if (!discount || !(discount.value > 0) || subtotalCents <= 0)
+    return 0
+
+  const raw = discount.type === 'percentage'
+    ? Math.floor((subtotalCents * Math.min(100, discount.value)) / 100)
+    : Math.round(discount.value)
+  const capped = discount.type === 'percentage' && discount.maxCents && discount.maxCents > 0 ? Math.min(raw, discount.maxCents) : raw
+
+  return Math.max(0, Math.min(subtotalCents, capped))
 }
 
 /** One line, including everything chosen on it. */

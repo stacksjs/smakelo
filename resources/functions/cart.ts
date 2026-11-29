@@ -82,7 +82,7 @@ export interface CartSignals {
 export type CheckoutStep = 'cart' | 'addons' | 'checkout' | 'tip' | 'review'
 
 /** A sheet that slides over the checkout to edit one thing. Empty when none is open. */
-export type CheckoutSheet = '' | 'note' | 'gift' | 'instructions' | 'schedule' | 'tip'
+export type CheckoutSheet = '' | 'note' | 'gift' | 'instructions' | 'schedule' | 'tip' | 'promo'
 
 /** The flow signal's starting value, declared by the page and by the tests alike. */
 export function newFlow() {
@@ -109,6 +109,9 @@ export function newFlow() {
 export const REVIEW_SECONDS = 5
 
 const TIP_PERCENTS = [10, 15, 20, 25]
+
+/** The tip for the kitchen that one tap adds. A fixed, small amount: it is a thank-you, not a second bill. */
+export const STORE_TIP_CENTS = 200
 
 export function cartHandlers(page: CartSignals) {
   const { slug } = page
@@ -963,6 +966,8 @@ export function cartHandlers(page: CartSignals) {
       tipCents: page.checkout().fulfilment === 'delivery' ? page.checkout().tipCents : 0,
       notes: page.checkout().note,
       giftMessage: page.checkout().gift ?? '',
+      storeTipCents: page.checkout().storeTip && !tableOrder ? STORE_TIP_CENTS : 0,
+      promoCode: page.checkout().promo ?? '',
       lines: lines(),
       ...(tableOrder ? { tableCode, tabId } : {}),
       ...deliveryFields(),
@@ -982,6 +987,13 @@ export function cartHandlers(page: CartSignals) {
         address: payload.code === 'address_unconfirmed' ? null : page.checkout().address,
         addressError: payload.message || fallback,
       })
+      return
+    }
+    if (payload.code === 'promo_invalid') {
+      // The code comes off and the reason stays, so the total shown is one
+      // the server would charge and the buyer knows why it went back up.
+      page.checkout.set({ ...page.checkout(), promo: '', promoError: payload.message || fallback })
+      void refreshQuote()
       return
     }
     if (payload.code === 'menu_item_time_unavailable')
@@ -1071,6 +1083,9 @@ export function cartHandlers(page: CartSignals) {
       tipPercent: 0,
       speed: 'standard',
       gift: '',
+      promo: '',
+      promoError: '',
+      storeTip: false,
       note: '',
       orderDay: draft.orderTimes?.state === 'closed' ? draft.orderTimes.days[0]?.date ?? '' : '',
       scheduledFor: '',
@@ -1300,7 +1315,7 @@ export function cartHandlers(page: CartSignals) {
     const draft = page.checkout()
     const times: OrderTimes | null = draft.orderTimes
     const day = times?.days.find(day => day.date === draft.orderDay) ?? times?.days[0]
-    const text = { note: draft.note, gift: draft.gift, instructions: draft.instructions, tip: draft.tipCents ? (draft.tipCents / 100).toFixed(2) : '' } as Record<string, string | undefined>
+    const text = { note: draft.note, gift: draft.gift, instructions: draft.instructions, promo: draft.promo, tip: draft.tipCents ? (draft.tipCents / 100).toFixed(2) : '' } as Record<string, string | undefined>
 
     setFlow({
       sheet,
@@ -1343,6 +1358,12 @@ export function cartHandlers(page: CartSignals) {
         dropoffOption: flow.draftOption === 'hand' ? 'hand' : 'door',
         phone: String(flow.draftPhone).trim().slice(0, 32),
       })
+    }
+    if (flow.sheet === 'promo') {
+      // Checked by the server with the next quote: a code is only as good as
+      // the restaurant says it is, today, on this basket.
+      page.checkout.set({ ...page.checkout(), promo: String(flow.draft).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 40), promoError: '' })
+      void refreshQuote()
     }
     if (flow.sheet === 'tip') {
       const cents = centsFrom(flow.draft)
@@ -1535,6 +1556,23 @@ export function cartHandlers(page: CartSignals) {
       setTip(tipFor(percent), percent)
   }
 
+  function removePromo(): void {
+    page.checkout.set({ ...page.checkout(), promo: '', promoError: '' })
+    void refreshQuote()
+  }
+
+  /** A small tip for the kitchen, on or off. */
+  function toggleStoreTip(): void {
+    if (page.checkout().placing)
+      return
+    setCheckout('storeTip', !page.checkout().storeTip)
+    void refreshQuote()
+  }
+
+  function storeTipLabel(): string {
+    return say('checkout.store_tip', 'Give {amount} to the kitchen').replace('{amount}', price(STORE_TIP_CENTS))
+  }
+
   /** Whether the tip is an amount somebody typed and not one of the percentages. */
   function customTip(): boolean {
     const draft = page.checkout()
@@ -1691,6 +1729,9 @@ export function cartHandlers(page: CartSignals) {
     tipPresets,
     setTipPercent,
     customTip,
+    removePromo,
+    toggleStoreTip,
+    storeTipLabel,
     itemsLabel,
     dropoffLabel,
     baseDeliveryCents,

@@ -1,5 +1,6 @@
 const descriptions = {
   food_and_drink: { kind: 'order_revenue', text: 'Food and drink' },
+  kitchen_tip: { kind: 'order_revenue', text: 'Tip for the kitchen' },
   service_fee: { kind: 'service_fee', text: 'Service fee' },
   delivery: { kind: 'delivery_fee', text: 'Delivery' },
   tip: { kind: 'tip', text: 'Tip' },

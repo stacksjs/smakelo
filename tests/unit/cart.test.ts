@@ -1086,6 +1086,41 @@ describe('walking the checkout', () => {
     expect(page.checkout()).toMatchObject({ orderDay: '', scheduledFor: '', speed: 'standard' })
   })
 
+  test('a promo code is the server\'s to judge: applied with the quote, and taken off with the reason when it is refused', async () => {
+    const { page, cart, sent } = shop()
+    let refuse = false
+    const quoting = globalThis.fetch
+    ;(globalThis as any).fetch = async (url: string, request?: RequestInit) => {
+      const body = request?.body ? JSON.parse(String(request.body)) : null
+      if (url === '/api/orders/quote' && refuse && body.promoCode) {
+        sent.push({ url, body })
+        return Response.json({ code: 'promo_invalid', message: 'That code does not work at this restaurant.' }, { status: 422 })
+      }
+      return quoting(url, request)
+    }
+
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    await settle()
+    cart.openSheet('promo')
+    cart.setDraft('draft', ' nonna 10! ')
+    cart.saveSheet()
+    await settle()
+
+    expect(page.checkout().promo).toBe('NONNA10')
+    expect(sent.at(-1)!.body).toMatchObject({ promoCode: 'NONNA10' })
+
+    refuse = true
+    cart.toggleStoreTip()
+    await settle()
+
+    expect(page.checkout()).toMatchObject({ promo: '', promoError: 'That code does not work at this restaurant.', storeTip: true })
+    // Quoted again without the code, so the total on screen is one that would be charged.
+    expect(sent.at(-1)!.body).toMatchObject({ promoCode: '', storeTipCents: 200 })
+    expect(page.quote()).not.toBe(null)
+    expect(cart.storeTipLabel()).toBe('Give $2.00 to the kitchen')
+  })
+
   test('says how many things are in it', () => {
     const { cart } = shop()
 

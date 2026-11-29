@@ -39,6 +39,8 @@ export function placementFingerprint(input: PlaceOrderInput): string {
     ...(input.contactPhone ? { contactPhone: input.contactPhone } : {}),
     ...(input.deliverySpeed === 'priority' ? { deliverySpeed: 'priority' } : {}),
     ...(input.giftMessage ? { giftMessage: input.giftMessage } : {}),
+    ...(input.storeTipCents ? { storeTipCents: input.storeTipCents } : {}),
+    ...(input.promoCode ? { promoCode: input.promoCode } : {}),
   })).digest('hex')
 }
 

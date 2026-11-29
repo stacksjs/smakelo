@@ -43,6 +43,12 @@ const clientStrings = JSON.stringify({
   'manage.hours_save': t('manage.hours_save'),
   'manage.hours_saving': t('manage.hours_saving'),
   'manage.hours_conflict': t('manage.hours_conflict'),
+  'promos.summary_percent': t('promos.summary_percent', { value: '{value}' }),
+  'promos.summary_amount': t('promos.summary_amount', { amount: '{amount}' }),
+  'promos.summary_minimum': t('promos.summary_minimum', { amount: '{amount}' }),
+  'promos.summary_used': t('promos.summary_used', { used: '{used}' }),
+  'promos.summary_used_of': t('promos.summary_used_of', { used: '{used}', limit: '{limit}' }),
+  'promos.failed': t('promos.failed'),
   'manage.hours_invalid': t('manage.hours_invalid'),
   'manage.hours_overlap': t('manage.hours_overlap'),
   'manage.hours_failed': t('manage.hours_failed'),
@@ -351,6 +357,53 @@ const canonicalPath = '/manage'
             <p :if="modeError()" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ modeError() }}</p>
           </section>
 
+          {{-- The restaurant's own offers. What a code takes off comes out
+            of the restaurant's revenue, so the restaurant writes it. --}}
+          <section id="promo-codes" class="mt-12 scroll-mt-24" aria-labelledby="promo-codes-title">
+            <h2 id="promo-codes-title" class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('promos.title') }}</h2>
+            <p class="mt-2 max-w-[60ch] text-[14px]" style="color: var(--ink-soft)">{{ t('promos.body') }}</p>
+
+            <ul :if="promos().length" class="mt-4 space-y-2">
+              <li :for="promo in promos()" x-cloak class="flex flex-wrap gap-x-4 gap-y-1 justify-between items-center px-4 py-3 rounded-2xl" style="border: 1px solid var(--line)">
+                <span class="min-w-0">
+                  <span class="font-semibold tracking-[0.06em]">{{ promo.code }}</span>
+                  <span class="block text-[13px]" style="color: var(--ink-soft)">{{ promoSummary(promo) }}</span>
+                </span>
+                <button type="button" :aria-pressed="promo.active" @click="togglePromo(promo)" class="pill">
+                  <span :if="promo.active">{{ t('promos.on') }}</span>
+                  <span :if="!promo.active">{{ t('promos.off') }}</span>
+                </button>
+              </li>
+            </ul>
+
+            <form class="grid gap-3 mt-5 max-w-xl sm:grid-cols-2" @submit.prevent="addPromo()">
+              <label class="block text-[13px]" for="promo-new-code">{{ t('promos.code') }}
+                <input id="promo-new-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" :value="promoDraft().code" @input="setPromoDraft('code', $event.target.value)" class="checkout-input mt-1 uppercase">
+              </label>
+              <label class="block text-[13px]" for="promo-new-type">{{ t('promos.kind') }}
+                <select id="promo-new-type" :value="promoDraft().type" @change="setPromoDraft('type', $event.target.value)" class="checkout-input mt-1">
+                  <option value="percentage">{{ t('promos.percent_off') }}</option>
+                  <option value="fixed_amount">{{ t('promos.amount_off') }}</option>
+                </select>
+              </label>
+              <label class="block text-[13px]" for="promo-new-value">
+                <span :if="promoDraft().type === 'percentage'">{{ t('promos.percent') }}</span>
+                <span :if="promoDraft().type !== 'percentage'">{{ t('promos.amount') }}</span>
+                <input id="promo-new-value" inputmode="decimal" maxlength="7" :value="promoDraft().value" @input="setPromoDraft('value', $event.target.value)" class="checkout-input mt-1">
+              </label>
+              <label class="block text-[13px]" for="promo-new-minimum">{{ t('promos.minimum') }}
+                <input id="promo-new-minimum" inputmode="decimal" maxlength="7" placeholder="0.00" :value="promoDraft().minimum" @input="setPromoDraft('minimum', $event.target.value)" class="checkout-input mt-1">
+              </label>
+              <label class="block text-[13px]" for="promo-new-limit">{{ t('promos.limit') }}
+                <input id="promo-new-limit" inputmode="numeric" maxlength="6" placeholder="{{ t('promos.no_limit') }}" :value="promoDraft().limit" @input="setPromoDraft('limit', $event.target.value)" class="checkout-input mt-1">
+              </label>
+              <div class="flex items-end">
+                <button type="submit" :disabled="promoDraft().saving" class="storefront-cta w-full">{{ t('promos.add') }}</button>
+              </div>
+            </form>
+            <p :if="promoDraft().error" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ promoDraft().error }}</p>
+          </section>
+
           @include('merchant-tabs')
 
           <section :if="view().business.offersDineIn || view().counts.tables" id="dine-payments" class="mt-10 scroll-mt-24" aria-labelledby="dine-payments-title">
@@ -491,6 +544,8 @@ const canonicalPath = '/manage'
       const itemError = state('')
       const erroredItem = state(0)
       const modeError = state('')
+      const promos = state([])
+      const promoDraft = state({ code: '', type: 'percentage', value: '', minimum: '', limit: '', error: '', saving: false })
       const diningTabs = state([])
       const tabsLoading = state(true)
       const tabsUnavailable = state(false)
@@ -689,6 +744,7 @@ const canonicalPath = '/manage'
         loading.set(false)
 
         if (response.ok) {
+          void loadPromos()
           // Asked only by an account that holds the permission. A restaurant
           // does not, and asking anyway was a refused request on every load.
           if (may(account, 'shares.manage'))
@@ -1000,6 +1056,72 @@ const canonicalPath = '/manage'
         catch {
           hourState(day, { saving: false, error: say('manage.hours_failed', 'Hours could not be saved. Try again.') })
         }
+      }
+
+      /*
+       * Promo codes.
+       *
+       * Money fields are typed as money and sent as cents; a percentage is sent
+       * as it is typed. The server decides what is a valid code.
+       */
+      async function loadPromos() {
+        const response = await apiGet(`/api/manage/${encodeURIComponent(slug())}/promos`).catch(() => null)
+        if (response?.ok)
+          promos.set((await response.json()).data)
+      }
+
+      function setPromoDraft(field, value) {
+        promoDraft.set({ ...promoDraft(), [field]: value, error: '' })
+      }
+
+      function centsOf(text) {
+        const amount = Number(String(text).trim().replace(',', '.'))
+        return Number.isFinite(amount) ? Math.round(amount * 100) : Number.NaN
+      }
+
+      function promoSummary(promo) {
+        const currency = view()?.business?.currency
+        const off = promo.type === 'percentage'
+          ? say('promos.summary_percent', '{value}% off').replace('{value}', promo.value)
+          : say('promos.summary_amount', '{amount} off').replace('{amount}', money(promo.value, currency))
+        const minimum = promo.minimumCents ? ' · ' + say('promos.summary_minimum', 'from {amount}').replace('{amount}', money(promo.minimumCents, currency)) : ''
+        const used = ' · ' + (promo.usageLimit
+          ? say('promos.summary_used_of', 'used {used} of {limit}').replace('{used}', promo.used).replace('{limit}', promo.usageLimit)
+          : say('promos.summary_used', 'used {used}').replace('{used}', promo.used))
+        return off + minimum + used
+      }
+
+      async function addPromo() {
+        const draft = promoDraft()
+        if (draft.saving)
+          return
+
+        const percentage = draft.type === 'percentage'
+        promoDraft.set({ ...draft, saving: true, error: '' })
+        const response = await send(`/api/manage/${encodeURIComponent(slug())}/promos`, {
+          code: draft.code,
+          type: draft.type,
+          value: percentage ? Math.round(Number(String(draft.value).replace(',', '.'))) : centsOf(draft.value),
+          minimumCents: draft.minimum ? centsOf(draft.minimum) : 0,
+          usageLimit: draft.limit ? Math.round(Number(draft.limit)) : 0,
+        }).catch(() => null)
+        const body = response ? await response.json().catch(() => ({})) : {}
+
+        if (!response?.ok) {
+          promoDraft.set({ ...promoDraft(), saving: false, error: body.message || say('promos.failed', 'That code could not be saved. Try again.') })
+          return
+        }
+
+        promos.set([body.data, ...promos()])
+        promoDraft.set({ code: '', type: draft.type, value: '', minimum: '', limit: '', error: '', saving: false })
+      }
+
+      async function togglePromo(promo) {
+        const response = await send(`/api/manage/${encodeURIComponent(slug())}/promos/${promo.id}`, { active: !promo.active }).catch(() => null)
+        if (!response?.ok)
+          return
+        const { data } = await response.json()
+        promos.set(promos().map(entry => entry.id === data.id ? data : entry))
       }
 
       async function setMode(key, on) {

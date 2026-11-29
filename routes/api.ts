@@ -19,6 +19,7 @@ import { addManagedTable, changeManagedTable, managedTables } from '../app/Actio
 import { closeEmptyMerchantTab, merchantTabs } from '../app/Actions/Dine/merchant-tabs'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { updateHours } from '../app/Actions/Merchant/hours'
+import { addManagedPromo, managedPromos, setManagedPromoActive } from '../app/Actions/Merchant/promos'
 import { manageView, updateFulfilment, updateItem } from '../app/Actions/Merchant/manage'
 import { archiveMenuItem, menuItemEditor, saveMenuItem } from '../app/Actions/Merchant/menu-item'
 import { readMenuOptions, saveMenuOptions } from '../app/Actions/Merchant/menu-options'
@@ -1086,6 +1087,42 @@ route.get('/manage/{slug}/tables', async (request) => {
   return data
     ? Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
     : response.json({ code: 'missing', message: t('table_management.missing') }, 404)
+})
+
+/**
+ * A restaurant's promo codes: `GET` lists them, `POST` writes a new one, and
+ * `POST .../{id}` switches one on or off.
+ */
+route.get('/manage/{slug}/promos', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const data = await managedPromos(slug)
+  return data
+    ? Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
+    : response.json({ message: t('promos.missing_business') }, 404)
+})
+
+route.post('/manage/{slug}/promos', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const result = await addManagedPromo(slug, await request.all())
+  return result.ok ? response.json({ data: result.data }, 201) : response.json({ message: result.reason }, result.status)
+})
+
+route.post('/manage/{slug}/promos/{id}', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const result = await setManagedPromoActive(slug, Number(request.getParam('id')), (await request.all())?.active)
+  return result.ok ? response.json({ data: result.data }) : response.json({ message: result.reason }, result.status)
 })
 
 const merchantConnectHeaders = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }

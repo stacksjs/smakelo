@@ -16,6 +16,7 @@ declare global {
   const newFlow: typeof autoImports.newFlow
   const cartHandlers: typeof autoImports.cartHandlers
   const REVIEW_SECONDS: typeof autoImports.REVIEW_SECONDS
+  const STORE_TIP_CENTS: typeof autoImports.STORE_TIP_CENTS
   const codeSheet: typeof autoImports.codeSheet
   const increment: typeof autoImports.increment
   const decrement: typeof autoImports.decrement

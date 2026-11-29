@@ -301,6 +301,20 @@ export default defineModel({
       factory: () => 0,
     },
 
+    /**
+     * A tip for the kitchen, in cents. The business keeps all of it.
+     *
+     * Apart from `tipAmount`, which is the courier's: two tips to two people,
+     * and a single figure could not be paid out to either.
+     */
+    storeTipCents: {
+      order: 29,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0) },
+      factory: () => 0,
+    },
+
     /** A line for whoever receives it when the order is a gift. Empty otherwise. */
     giftMessage: {
       order: 28,

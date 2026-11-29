@@ -1,6 +1,6 @@
 import type { PricedLine } from '../../app/Actions/Order/pricing'
 import { describe, expect, test } from 'bun:test'
-import { deliveryFee, formatCents, lineTotalCents, priceOrder, PRIORITY_FEE_CENTS, splitEvenly } from '../../app/Actions/Order/pricing'
+import { deliveryFee, formatCents, lineTotalCents, priceOrder, PRIORITY_FEE_CENTS, promoDiscount, splitEvenly } from '../../app/Actions/Order/pricing'
 
 function line(unitPriceCents: number, quantity = 1, modifiers: PricedLine['modifiers'] = []): PricedLine {
   return { productId: 1, name: 'Test', unitPriceCents, quantity, modifiers }
@@ -264,6 +264,61 @@ describe('the parts of a delivery fee', () => {
 
       expect(pricing.priorityFeeCents).toBe(0)
       expect(pricing.deliveryFeeCents).toBe(0)
+    }
+  })
+})
+
+describe('a promo code and a tip for the kitchen', () => {
+  const owned = (pricing: ReturnType<typeof priceOrder>) => pricing.split.businessCents + pricing.split.courierCents + pricing.split.platformCents + (pricing.taxMode === 'exclusive' ? pricing.taxCents : 0)
+
+  test('a percentage rounds down, an amount is taken as it is, and neither takes more than there is', () => {
+    expect(promoDiscount(2825, { type: 'percentage', value: 10 })).toBe(282)
+    expect(promoDiscount(2825, { type: 'percentage', value: 50, maxCents: 500 })).toBe(500)
+    expect(promoDiscount(2825, { type: 'fixed_amount', value: 400 })).toBe(400)
+    expect(promoDiscount(300, { type: 'fixed_amount', value: 400 })).toBe(300)
+    expect(promoDiscount(2825, { type: 'percentage', value: 250 })).toBe(2825)
+    expect(promoDiscount(2825, null)).toBe(0)
+    expect(promoDiscount(2825, { type: 'percentage', value: 0 })).toBe(0)
+  })
+
+  test('the restaurant carries its own code: the fee and the tax follow what the food sold for', () => {
+    const full = priceOrder({ lines: [line(2000)], fulfilment: 'pickup', ...LA })
+    const pricing = priceOrder({ lines: [line(2000)], fulfilment: 'pickup', discount: { type: 'percentage', value: 10 }, ...LA })
+
+    expect(pricing.subtotalCents).toBe(2000)
+    expect(pricing.discountCents).toBe(200)
+    expect(pricing.serviceFeeCents).toBe(180)
+    // 9.5% of (1800 + 180).
+    expect(pricing.taxCents).toBe(188)
+    expect(pricing.totalCents).toBe(1800 + 180 + 188)
+    expect(pricing.split.businessCents).toBe(1800)
+    expect(pricing.undiscountedTotalCents).toBe(full.totalCents)
+    expect(owned(pricing)).toBe(pricing.totalCents)
+    expect(full.discountCents).toBe(0)
+    expect(full.undiscountedTotalCents).toBe(full.totalCents)
+  })
+
+  test('a tip for the kitchen is the business\'s, untaxed, and apart from the courier\'s', () => {
+    const plain = priceOrder({ lines: [line(2000)], fulfilment: 'delivery', distanceMeters: 1000, tipCents: 300, ...LA })
+    const pricing = priceOrder({ lines: [line(2000)], fulfilment: 'delivery', distanceMeters: 1000, tipCents: 300, storeTipCents: 200, ...LA })
+
+    expect(pricing.storeTipCents).toBe(200)
+    expect(pricing.taxCents).toBe(plain.taxCents)
+    expect(pricing.totalCents).toBe(plain.totalCents + 200)
+    expect(pricing.split.businessCents).toBe(plain.split.businessCents + 200)
+    expect(pricing.split.courierCents).toBe(plain.split.courierCents)
+    expect(owned(pricing)).toBe(pricing.totalCents)
+  })
+
+  test('every cent has an owner with a code, both tips and priority, where tax is inside the price too', () => {
+    for (const market of [LA, BERLIN]) {
+      const pricing = priceOrder({
+        lines: [line(1999, 2)], fulfilment: 'delivery', distanceMeters: 3200, tipCents: 450, storeTipCents: 200,
+        deliverySpeed: 'priority', discount: { type: 'percentage', value: 15 }, ...market,
+      })
+      const merchant = pricing.split.businessCents - (pricing.taxMode === 'inclusive' ? pricing.taxCents : 0)
+
+      expect(merchant + pricing.split.courierCents + pricing.split.platformCents + pricing.taxCents).toBe(pricing.totalCents)
     }
   })
 })

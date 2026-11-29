@@ -761,3 +761,81 @@ describe('the dishes a place sells most', () => {
     expect(after.find(item => item.id === quietId)!.popular).toBe(false)
   })
 })
+
+describe('a promo code', () => {
+  function shopWithCode(coupon: Record<string, unknown> = {}) {
+    const shop = seedShop({ market_id: seedMarket({ default_tax_rate: 9.5 }) })
+    const [couponId] = database.seed('coupons', [{
+      uuid: crypto.randomUUID(), business_id: shop.businessId, code: 'ASHOP10', status: 'Active', is_active: 1,
+      discount_type: 'percentage', discount_value: 10, usage_count: 0, ...coupon,
+    }])
+    return { ...shop, couponId }
+  }
+
+  test('comes off the food, is saved with the order, and is counted once', async () => {
+    const { productId, couponId } = shopWithCode()
+    const quoted = await previewOrder(order({ promoCode: ' ashop10 ' }, [{ productId, quantity: 2 }])) as any
+    const result = await placeOrder(order({ promoCode: 'ashop10' }, [{ productId, quantity: 2 }])) as any
+
+    expect(quoted.pricing).toMatchObject({ subtotalCents: 2000, discountCents: 200, serviceFeeCents: 180 })
+    expect(result.pricing).toEqual(quoted.pricing)
+    assertDatabaseHas('orders', { id: result.orderId, subtotal_cents: 2000, discount_amount: 200, coupon_id: couponId, total_amount: quoted.pricing.totalCents })
+    // A quote looks; only an order counts.
+    assertDatabaseHas('coupons', { id: couponId, usage_count: 1 })
+
+    const rows = database.connection()
+      .query<{ party_type: string, kind: string, amount_cents: number }, [number]>('SELECT party_type, kind, amount_cents FROM ledger_entries WHERE order_id = ?')
+      .all(result.orderId)
+    expect(rows.find(row => row.kind === 'order_revenue')).toMatchObject({ party_type: 'business', amount_cents: 1800 })
+    expect(rows.reduce((sum, row) => sum + row.amount_cents, 0)).toBe(result.pricing.totalCents)
+  })
+
+  test('from another restaurant, switched off, out of date or under its minimum is refused, and nothing is ordered', async () => {
+    const { productId, businessId } = shopWithCode({ min_order_amount: 5000 })
+    const [otherId] = database.seed('businesses', [factory.business({ slug: 'other-shop', name: 'Other Shop', is_partner: 1 })])
+    database.seed('coupons', [
+      { uuid: crypto.randomUUID(), business_id: otherId, code: 'OTHER10', status: 'Active', is_active: 1, discount_type: 'percentage', discount_value: 10 },
+      { uuid: crypto.randomUUID(), business_id: businessId, code: 'OFF10', status: 'Active', is_active: 0, discount_type: 'percentage', discount_value: 10 },
+      { uuid: crypto.randomUUID(), business_id: businessId, code: 'OLD10', status: 'Active', is_active: 1, discount_type: 'percentage', discount_value: 10, end_date: '2020-01-01T00:00:00.000Z' },
+      { uuid: crypto.randomUUID(), business_id: null, code: 'NOBODY10', status: 'Active', is_active: 1, discount_type: 'percentage', discount_value: 10 },
+    ])
+
+    for (const [promoCode, reason] of [['OTHER10', /does not work/], ['OFF10', /does not work/], ['OLD10', /not valid right now/], ['NOBODY10', /does not work/], ['NEVER', /does not work/], ['ASHOP10', /at least 50\.00/]] as const) {
+      const result = await placeOrder(order({ promoCode }, [{ productId, quantity: 1 }])) as any
+
+      expect(result).toMatchObject({ ok: false, code: 'promo_invalid' })
+      expect(result.reason).toMatch(reason)
+    }
+    assertDatabaseCount('orders', 0)
+  })
+
+  test('with one use left is not given to two orders', async () => {
+    const { productId, couponId } = shopWithCode({ usage_limit: 1 })
+
+    const first = await placeOrder(order({ promoCode: 'ASHOP10' }, [{ productId, quantity: 1 }])) as any
+    const second = await placeOrder(order({ promoCode: 'ASHOP10' }, [{ productId, quantity: 1 }])) as any
+
+    expect(first.ok).toBe(true)
+    expect(second).toMatchObject({ ok: false, code: 'promo_invalid' })
+    expect(second.reason).toMatch(/as often as it allows/)
+    assertDatabaseHas('coupons', { id: couponId, usage_count: 1 })
+    assertDatabaseCount('orders', 1)
+  })
+})
+
+describe('a tip for the kitchen', () => {
+  test('is the business\'s own line on the ledger, and survives as its own figure on the order', async () => {
+    const { businessId, productId } = seedShop({ market_id: seedMarket({ default_tax_rate: 9.5 }) })
+    const result = await placeOrder(order({ storeTipCents: 200 }, [{ productId, quantity: 1 }])) as any
+
+    expect(result.pricing.storeTipCents).toBe(200)
+    assertDatabaseHas('orders', { id: result.orderId, store_tip_cents: 200, tip_amount: 0 })
+
+    const rows = database.connection()
+      .query<{ party_type: string, party_id: number, kind: string, amount_cents: number, description_key: string }, [number]>('SELECT party_type, party_id, kind, amount_cents, description_key FROM ledger_entries WHERE order_id = ?')
+      .all(result.orderId)
+    expect(rows.filter(row => row.kind === 'order_revenue').map(row => [row.party_id, row.amount_cents, row.description_key]))
+      .toEqual([[businessId, 1000, 'food_and_drink'], [businessId, 200, 'kitchen_tip']])
+    expect(rows.reduce((sum, row) => sum + row.amount_cents, 0)).toBe(result.pricing.totalCents)
+  })
+})

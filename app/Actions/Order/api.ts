@@ -4,6 +4,7 @@ import { arrivalWindow } from './arrival-window'
 import { scheduledHandoff } from './order-times'
 import { placeOrder, previewOrder } from './place'
 import { normalizePlacementKey } from './placement-attempt'
+import { normalizePromoCode } from './promo'
 import { publishTrackingChange } from './tracking-stream'
 import { marketTimezone } from '../Business/business-hours'
 import { t } from '../Locale/translate'
@@ -73,6 +74,10 @@ function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order
     ...readDeliveryDetails(body),
     deliverySpeed: body?.deliverySpeed === 'priority' ? 'priority' : 'standard',
     giftMessage: typeof body?.giftMessage === 'string' ? body.giftMessage.trim().slice(0, 300) : '',
+    // Clamped like the courier's tip, and far lower: it is a small thank-you
+    // added with one tap, not a second bill.
+    storeTipCents: Math.max(0, Math.min(5_000, Math.round(Number(body?.storeTipCents ?? 0)) || 0)),
+    promoCode: normalizePromoCode(body?.promoCode),
     // Passed by the route from the `x-visitor` header rather than read from the
     // body, so a client cannot claim to be placing an order as somebody else.
     visitorToken: body?.visitorToken,

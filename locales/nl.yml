@@ -1001,6 +1001,7 @@ shares:
   pause_until: Pauzeren tot
 
 earnings:
+  kitchen_tip: "Fooi voor de keuken"
   tip: Fooi
   dine_staff_tip: Fooi voor het bedienend personeel
   dine_share_refund: Terugbetaling van een deel van de rekening
@@ -1178,6 +1179,20 @@ home_kitchen:
   browse: Thuiskeukens bekijken
 
 checkout:
+  promo_add: "Kortingscode toevoegen"
+  promo_body: "Een code van dit restaurant. Hij gaat van het eten af, vóór kosten en belasting."
+  promo_apply: "Toepassen"
+  promo_remove: "Code verwijderen"
+  promo_applied: "Toegepast op deze bestelling"
+  promo_line: "Korting"
+  promo_unknown: "Die code werkt niet bij dit restaurant."
+  promo_expired: "Die code is nu niet geldig."
+  promo_used_up: "Die code is al zo vaak gebruikt als is toegestaan."
+  promo_minimum: "Die code geldt vanaf een bestelling van {amount}."
+  was: "Was"
+  store_tip: "Geef {amount} aan de keuken"
+  store_tip_hint: "Zij krijgt 100% ervan."
+  store_tip_line: "Fooi keuken"
   back: "Terug"
   title: "Afrekenen"
   complete_title: "Maak je bestelling compleet"
@@ -1442,3 +1457,30 @@ legal:
     changes:
       title: Wijzigingen in dit beleid
       body: We plaatsen wijzigingen hier en passen de ingangsdatum aan. Bij een belangrijke wijziging in hoe wij je gegevens verwerken, melden we dat op Tipami of nemen we waar passend contact op met betrokken accounthouders.
+
+promos:
+  title: "Kortingscodes"
+  body: "Een code haalt een percentage of een bedrag van het eten van een bestelling bij jou af. Het gaat van je omzet af en werkt alleen hier."
+  code: "Code"
+  kind: "Haalt af"
+  percent_off: "Een percentage"
+  amount_off: "Een bedrag"
+  percent: "Procent"
+  amount: "Bedrag"
+  minimum: "Minimale bestelling, optioneel"
+  limit: "Aantal keer te gebruiken, optioneel"
+  no_limit: "Onbeperkt"
+  add: "Code toevoegen"
+  on: "Aan"
+  off: "Uit"
+  summary_percent: "{value}% korting"
+  summary_amount: "{amount} korting"
+  summary_minimum: "vanaf {amount}"
+  summary_used: "{used} keer gebruikt"
+  summary_used_of: "{used} van {limit} gebruikt"
+  failed: "Die code kon niet worden opgeslagen. Probeer het opnieuw."
+  missing_business: "Deze zaak bestaat niet."
+  missing: "Deze code bestaat niet."
+  code_too_short: "Een code heeft minstens drie letters of cijfers nodig."
+  value_invalid: "Geef aan hoeveel de code afhaalt: 1 tot 100 procent, of een bedrag."
+  code_taken: "Die code is al in gebruik. Kies een andere."

@@ -1016,6 +1016,20 @@ body :where(a, button, select, input, summary):focus-visible {
 
 .schedule-window > input { width: 1.25rem; height: 1.25rem; accent-color: var(--ink); }
 
+.store-tip {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  padding: 1rem 1.1rem;
+  border-radius: 1rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.store-tip > input { width: 1.4rem; height: 1.4rem; flex: none; accent-color: var(--ink); }
+
 .tip-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

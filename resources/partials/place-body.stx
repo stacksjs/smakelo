@@ -1008,6 +1008,20 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             </ul>
           </section>
 
+          {{-- The restaurant's own code, if the buyer has one. --}}
+          <div class="mt-2 checkout-rows">
+            <button type="button" @click="openSheet('promo')" :disabled="checkout().placing" class="checkout-row">
+              <i class="w-5 h-5 i-hugeicons-coupon-01" style="color: var(--accent)" aria-hidden="true"></i>
+              <span class="flex-1 min-w-0">
+                <span :if="!checkout().promo" class="checkout-row-title">{{ t('checkout.promo_add') }}</span>
+                <span :if="checkout().promo" class="checkout-row-title">{{ checkout().promo }}</span>
+                <span :if="checkout().promo && quote() && quote().discountCents" class="checkout-row-detail">{{ t('checkout.promo_applied') }}</span>
+                <span :if="checkout().promoError" role="alert" class="checkout-row-detail" style="color: var(--accent)">{{ checkout().promoError }}</span>
+              </span>
+              <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+            </button>
+          </div>
+
           <p :if="unavailableItemInCart() && !cartError()" role="status" class="mt-4 text-sm" style="color: var(--accent)">{{ t('menu_availability.review_basket') }}</p>
           <p :if="cartError()" role="alert" class="px-4 py-3 mt-5 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ cartError() }}</p>
 
@@ -1016,6 +1030,10 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             <div class="flex justify-between">
               <dt style="color: var(--ink-soft)">{{ t('order.subtotal') }}</dt>
               <dd class="tabular-nums">{{ price(quote().subtotalCents) }}</dd>
+            </div>
+            <div :if="quote().discountCents" class="flex justify-between" style="color: var(--accent)">
+              <dt>{{ t('checkout.promo_line') }}</dt>
+              <dd class="tabular-nums">-{{ price(quote().discountCents) }}</dd>
             </div>
             <div :if="quote().deliveryFeeCents" class="flex justify-between">
               <dt style="color: var(--ink-soft)">{{ t('order.delivery_fee') }}</dt>
@@ -1041,11 +1059,26 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
               <dt style="color: var(--ink-soft)">{{ t('order.tip') }}</dt>
               <dd class="tabular-nums">{{ price(quote().tipCents) }}</dd>
             </div>
+            <div :if="quote().storeTipCents" class="flex justify-between">
+              <dt style="color: var(--ink-soft)">{{ t('checkout.store_tip_line') }}</dt>
+              <dd class="tabular-nums">{{ price(quote().storeTipCents) }}</dd>
+            </div>
             <div class="flex justify-between pt-3 text-[18px] font-semibold border-t" style="border-color: var(--line)">
               <dt>{{ t('order.total') }}</dt>
-              <dd class="tabular-nums">{{ price(quote().totalCents) }}</dd>
+              <dd class="tabular-nums">
+                <s :if="quote().discountCents" class="mr-2 text-[15px] font-normal" style="color: var(--ink-soft)"><span class="sr-only">{{ t('checkout.was') }} </span>{{ price(quote().undiscountedTotalCents) }}</s>{{ price(quote().totalCents) }}
+              </dd>
             </div>
           </dl>
+
+          {{-- A thank-you for the kitchen, separate from the courier's tip. --}}
+          <label :if="quote() && checkout().fulfilment !== 'dine_in'" class="store-tip">
+            <span class="flex-1 min-w-0">
+              <span class="checkout-row-title">{{ storeTipLabel() }}</span>
+              <span class="checkout-row-detail">{{ t('checkout.store_tip_hint') }}</span>
+            </span>
+            <input type="checkbox" :checked="checkout().storeTip" @change="toggleStoreTip()" :disabled="checkout().placing">
+          </label>
 
           <div class="mt-5 checkout-rows">
             <div class="checkout-row" style="cursor: default">
@@ -1216,6 +1249,14 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
           <p class="mt-4 text-[15px] font-medium text-center tabular-nums" aria-live="polite">{{ scheduleSummary() }}</p>
           <button type="button" @click="saveSheet()" :disabled="!flow().draftSlot" class="storefront-cta mt-3 w-full">{{ t('checkout.schedule') }}</button>
           <button type="button" @click="closeSheet()" class="storefront-secondary mt-2 w-full">{{ t('checkout.cancel') }}</button>
+        </div>
+
+        <div :if="flow().sheet === 'promo'">
+          <label class="checkout-sheet-title" for="promo-code">{{ t('checkout.promo_add') }}</label>
+          <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.promo_body') }}</p>
+          <input id="promo-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" :value="flow().draft" @input="setDraft('draft', $event.target.value)" class="checkout-input mt-3 uppercase tracking-[0.08em]">
+          <button type="button" @click="saveSheet()" class="storefront-cta mt-4 w-full">{{ t('checkout.promo_apply') }}</button>
+          <button :if="checkout().promo" type="button" @click="removePromo(); closeSheet()" class="storefront-secondary mt-2 w-full">{{ t('checkout.promo_remove') }}</button>
         </div>
 
         <div :if="flow().sheet === 'tip'">

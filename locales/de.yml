@@ -1001,6 +1001,7 @@ shares:
   pause_until: Pausieren bis
 
 earnings:
+  kitchen_tip: "Trinkgeld für die Küche"
   tip: Trinkgeld
   dine_staff_tip: Trinkgeld für das Servicepersonal
   dine_share_refund: Rückerstattung eines Rechnungsanteils
@@ -1178,6 +1179,20 @@ home_kitchen:
   browse: Hausküchen durchsuchen
 
 checkout:
+  promo_add: "Gutscheincode hinzufügen"
+  promo_body: "Ein Code dieses Restaurants. Er wird vom Essen abgezogen, vor Gebühren und Steuern."
+  promo_apply: "Anwenden"
+  promo_remove: "Code entfernen"
+  promo_applied: "Auf diese Bestellung angewendet"
+  promo_line: "Gutschein"
+  promo_unknown: "Dieser Code gilt in diesem Restaurant nicht."
+  promo_expired: "Dieser Code ist gerade nicht gültig."
+  promo_used_up: "Dieser Code wurde bereits so oft eingelöst, wie er erlaubt."
+  promo_minimum: "Dieser Code gilt ab einem Bestellwert von {amount}."
+  was: "Vorher"
+  store_tip: "{amount} für die Küche"
+  store_tip_hint: "Sie bekommt 100 % davon."
+  store_tip_line: "Trinkgeld Küche"
   back: "Zurück"
   title: "Kasse"
   complete_title: "Vervollständige deine Bestellung"
@@ -1442,3 +1457,30 @@ legal:
     changes:
       title: Änderungen dieser Erklärung
       body: Wir veröffentlichen Änderungen hier und aktualisieren das Gültigkeitsdatum. Bei wesentlichen Änderungen im Umgang mit deinen Daten weisen wir auf Tipami darauf hin oder benachrichtigen betroffene Kontoinhaber, soweit dies angemessen ist.
+
+promos:
+  title: "Gutscheincodes"
+  body: "Ein Code zieht einen Prozentsatz oder einen Betrag vom Essen einer Bestellung bei dir ab. Er geht von deinem Umsatz ab und gilt nur hier."
+  code: "Code"
+  kind: "Zieht ab"
+  percent_off: "Einen Prozentsatz"
+  amount_off: "Einen Betrag"
+  percent: "Prozent"
+  amount: "Betrag"
+  minimum: "Mindestbestellwert, optional"
+  limit: "Anzahl Einlösungen, optional"
+  no_limit: "Unbegrenzt"
+  add: "Code hinzufügen"
+  on: "An"
+  off: "Aus"
+  summary_percent: "{value} % Rabatt"
+  summary_amount: "{amount} Rabatt"
+  summary_minimum: "ab {amount}"
+  summary_used: "{used} eingelöst"
+  summary_used_of: "{used} von {limit} eingelöst"
+  failed: "Der Code konnte nicht gespeichert werden. Versuch es noch einmal."
+  missing_business: "Dieses Geschäft gibt es nicht."
+  missing: "Diesen Code gibt es nicht."
+  code_too_short: "Ein Code braucht mindestens drei Buchstaben oder Ziffern."
+  value_invalid: "Gib an, wie viel der Code abzieht: 1 bis 100 Prozent oder einen Betrag."
+  code_taken: "Dieser Code wird schon verwendet. Wähle einen anderen."

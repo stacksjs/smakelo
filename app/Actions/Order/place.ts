@@ -13,8 +13,10 @@ import { customerForBuyer, isVisitorToken } from '../Visitor/identity'
 import { menuAvailability } from './menu-availability'
 import { isOrderTimeAvailable, orderSchedule, preparationMinutes } from './order-times'
 import { normalizePlacementKey, placementAttempt, placementFingerprint, savePlacementAttempt } from './placement-attempt'
+import type { Promo } from './promo'
 import { firstEstimateMinutes } from './arrival-window'
-import { priceOrder } from './pricing'
+import { redeemPromo, resolvePromo } from './promo'
+import { lineTotalCents, priceOrder } from './pricing'
 import { newTrackingCode } from './tracking-stream'
 
 /**
@@ -62,6 +64,10 @@ export interface PlaceOrderInput {
   contactPhone?: string
   deliverySpeed?: 'standard' | 'priority'
   giftMessage?: string
+  /** A tip for the kitchen, in cents. */
+  storeTipCents?: number
+  /** The restaurant's promo code, as typed. */
+  promoCode?: string
 }
 
 export interface PlacedOrder {
@@ -78,7 +84,7 @@ export interface PlacedOrder {
 export interface RejectedOrder {
   ok: false
   reason: string
-  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'menu_item_time_unavailable'
+  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'menu_item_time_unavailable' | 'promo_invalid'
 }
 
 interface PreparedOrder {
@@ -91,6 +97,7 @@ interface PreparedOrder {
   deliveryAddress: DeliveryAddress | null
   scheduledFor: string | null
   timeZone: string | null
+  promo: Promo | null
 }
 
 export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<{ ok: true, pricing: ReturnType<typeof priceOrder> } | RejectedOrder> {
@@ -121,7 +128,11 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
     if (!prepared.ok)
       return prepared
 
-    const { business, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone } = prepared
+    const { business, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo } = prepared
+
+    // The last use of a code can be taken between the quote and the order.
+    if (promo && !await redeemPromo(promo.couponId))
+      return { ok: false, reason: t('checkout.promo_used_up'), code: 'promo_invalid' }
 
     const trackingToken = newTrackingCode()
     const uuid = crypto.randomUUID()
@@ -142,7 +153,10 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
       service_fee_cents: pricing.serviceFeeCents,
       tip_amount: pricing.tipCents,
       total_amount: pricing.totalCents,
-      discount_amount: 0,
+      discount_amount: pricing.discountCents,
+      coupon_id: promo?.couponId ?? null,
+      applied_coupon_id: promo ? String(promo.couponId) : null,
+      store_tip_cents: pricing.storeTipCents,
       currency,
       delivery_address: deliveryAddress ? deliveryAddressLine(deliveryAddress) : '',
       delivery_latitude: deliveryAddress?.latitude ?? null,
@@ -277,6 +291,13 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
       }
   }
 
+  // Checked against the food as priced here, never against a subtotal the
+  // request claims: a code with a minimum is a code about the real bill.
+  const subtotalCents = priced.lines.reduce((sum, line) => sum + lineTotalCents(line), 0)
+  const promoAnswer = await resolvePromo(input.promoCode, Number(business.id), subtotalCents, at)
+  if (!promoAnswer.ok)
+    return { ok: false, reason: promoAnswer.reason, code: 'promo_invalid' }
+
   const pricing = priceOrder({
     lines: priced.lines,
     fulfilment: input.fulfilment,
@@ -286,6 +307,9 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
     platformFeePercent: Number(process.env.PLATFORM_FEE_PERCENT ?? 10),
     tipCents: input.tipCents,
     deliverySpeed: input.deliverySpeed,
+    // A dine-in tab tips its staff when the bill is paid, not per round.
+    storeTipCents: input.fulfilment === 'dine_in' ? 0 : input.storeTipCents,
+    discount: promoAnswer.promo?.discount ?? null,
     minimumOrderCents: Number(business.minimum_order_cents ?? 0),
   })
 
@@ -298,7 +322,7 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
     return { ok: false, reason: `Delivery from ${business.name} starts at ${minimum}.` }
   }
 
-  return { ok: true, business, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone }
+  return { ok: true, business, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo: promoAnswer.promo }
 }
 
 
@@ -460,9 +484,19 @@ async function writeLedger(
   currency: string,
 ): Promise<void> {
   const rows: Array<{ partyType: string, partyId: number, kind: string, amountCents: number, descriptionKey: LedgerDescriptionKey }> = [
-    { partyType: 'business', partyId: businessId, kind: 'order_revenue', amountCents: pricing.split.businessCents, descriptionKey: 'food_and_drink' },
+    // The food as sold: a promo code is the restaurant's own, so it comes off here.
+    { partyType: 'business', partyId: businessId, kind: 'order_revenue', amountCents: pricing.split.businessCents - pricing.storeTipCents, descriptionKey: 'food_and_drink' },
     { partyType: 'platform', partyId: 0, kind: 'service_fee', amountCents: pricing.split.platformCents, descriptionKey: 'service_fee' },
   ]
+
+  /*
+   * The kitchen's tip is revenue to the business like the food is, so it is the
+   * same kind of row and everything that pays out or reverses a business's
+   * revenue already handles it. Its own description keeps it readable on a
+   * statement as what it was.
+   */
+  if (pricing.storeTipCents > 0)
+    rows.push({ partyType: 'business', partyId: businessId, kind: 'order_revenue', amountCents: pricing.storeTipCents, descriptionKey: 'kitchen_tip' })
 
   if (pricing.deliveryFeeCents > 0)
     rows.push({ partyType: 'courier', partyId: 0, kind: 'delivery_fee', amountCents: pricing.deliveryFeeCents, descriptionKey: 'delivery' })

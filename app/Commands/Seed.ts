@@ -82,6 +82,7 @@ async function seedDemo(): Promise<void> {
   const marketIds = await seedMarkets()
   const businessIds = await seedBusinesses(marketIds)
   const menuItems = await seedMenus(businessIds)
+  await seedPromoCodes(businessIds)
   const reviewCount = await seedReviews(businessIds)
   const tableCount = await seedTables(businessIds)
   const courierCount = await seedCouriers(marketIds)
@@ -730,6 +731,37 @@ async function seedMenus(businessIds: Record<string, number>): Promise<number> {
  * a stranger's mouth on a public page, so the data file has none and this loop
  * would skip them anyway.
  */
+/**
+ * One promo code per place that takes orders, so the checkout's promo row has
+ * something real to accept in a demo: ten percent off, named after the place.
+ *
+ * Codes are unique across the marketplace, so the name carries the slug. A
+ * place whose code already exists keeps it, counts and all.
+ */
+async function seedPromoCodes(businessIds: Record<string, number>): Promise<void> {
+  const partners = await db.selectFrom('businesses').where('is_partner', '=', 1).where('id', 'in', Object.values(businessIds))
+    .select(['id', 'slug']).execute() as Array<{ id: number, slug: string }>
+
+  for (const partner of partners) {
+    const code = `${partner.slug.split('-')[0]!.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)}10`
+    const taken = await db.selectFrom('coupons').where('code', '=', code).select(['id']).executeTakeFirst()
+    if (taken)
+      continue
+
+    await db.insertInto('coupons').values({
+      uuid: crypto.randomUUID(),
+      business_id: Number(partner.id),
+      code,
+      description: 'Ten percent off, for the demo.',
+      status: 'Active',
+      is_active: 1,
+      discount_type: 'percentage',
+      discount_value: 10,
+      usage_count: 0,
+    } as never).executeTakeFirst()
+  }
+}
+
 async function seedReviews(businessIds: Record<string, number>): Promise<number> {
   let count = 0
 
