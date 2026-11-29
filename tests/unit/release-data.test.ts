@@ -3,6 +3,18 @@ import { expect, test } from 'bun:test'
 import { withDisposableDatabase } from '@stacksjs/testing'
 import { tsCloud } from '../../config/cloud'
 
+test('Pantry, Docker and GitHub Actions use the same Bun release', async () => {
+  const [pin, config, dockerfile] = await Promise.all([
+    Bun.file('.bun-version').text(),
+    Bun.file('deps.yml').text(),
+    Bun.file('cloud/Dockerfile').text(),
+  ])
+  const pantry = Bun.YAML.parse(config) as { dependencies: { bun: string } }
+
+  expect(pantry.dependencies.bun).toBe(pin.trim())
+  expect(dockerfile.match(/^ARG BUN_VERSION=(\S+)$/m)?.[1]).toBe(pin.trim())
+})
+
 test('the hosted dashboard keeps framework admin routes on its private API service', () => {
   const { main, api, dashboard, 'dashboard-api': dashboardApi } = tsCloud.sites!
   expect(main?.env?.STACKS_DEFAULT_ROUTES).toBe('auth')
@@ -51,6 +63,16 @@ test('production startup initializes empty data and preserves marketplace record
     expect(before.tables.length).toBeGreaterThan(0)
 
     using database = new Database(path)
+    const courierVehicle = database.query<{ vehicle_type: string | null }, [string]>(
+      'SELECT vehicle_type FROM couriers WHERE name = ?',
+    )
+    expect(courierVehicle.get('Rosa Delgado')).toEqual({ vehicle_type: 'motor_vehicle' })
+    expect(courierVehicle.get('Mara Stein')).toEqual({ vehicle_type: 'bicycle' })
+    database.query("UPDATE couriers SET vehicle_type = NULL WHERE name = 'Rosa Delgado'").run()
+    database.query("UPDATE couriers SET vehicle_type = 'motor_vehicle' WHERE name = 'Mara Stein'").run()
+    database.query(
+      'INSERT INTO couriers (uuid, name, status, vehicle_number, license, phone) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(crypto.randomUUID(), 'Legacy courier', 'offline', 'Bike 0000', 'R01', '+15550001234')
     const listing = database.query<{ id: number }, []>('SELECT id FROM businesses WHERE is_partner = 0 LIMIT 1').get()
     if (!listing)
       throw new Error('Expected a seeded business listing.')
@@ -81,6 +103,9 @@ test('production startup initializes empty data and preserves marketplace record
     await startRelease()
 
     expect(readMarketplace(path)).toEqual(curated)
+    expect(courierVehicle.get('Rosa Delgado')).toEqual({ vehicle_type: 'motor_vehicle' })
+    expect(courierVehicle.get('Mara Stein')).toEqual({ vehicle_type: 'motor_vehicle' })
+    expect(courierVehicle.get('Legacy courier')).toEqual({ vehicle_type: null })
     expect(assignedRoles.all(demoOperator.id)).toEqual([{ name: 'demo-operator' }])
     const migratedOperator = database.query<{ email: string, password: string }, [number]>('SELECT email, password FROM users WHERE id = ?').get(demoOperator.id)
     expect(migratedOperator?.email).toBe('ops@tipami.test')
@@ -93,6 +118,7 @@ function readMarketplace(path: string) {
 
   return {
     orders: database.query('SELECT id, tracking_token, status, total_amount FROM orders ORDER BY id').all(),
+    routes: database.query('SELECT id, courier_id, vehicle, vehicle_type, status FROM delivery_routes ORDER BY id').all(),
     tables: database.query('SELECT id, qr_token FROM tables ORDER BY id').all(),
     claims: database.query('SELECT id, uuid, business_id, status FROM claims ORDER BY id').all(),
     hidden: database.query('SELECT id, deleted_at FROM businesses WHERE deleted_at IS NOT NULL ORDER BY id').all(),
