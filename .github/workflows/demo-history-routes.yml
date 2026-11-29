@@ -1,0 +1,67 @@
+name: Build demo history routes
+
+on:
+  workflow_dispatch:
+    inputs:
+      graph_run:
+        description: Successful Build road graphs run ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  routes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [car, bike]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Generate Los Angeles routes through private OSRM
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GRAPH_RUN: ${{ inputs.graph_run }}
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          [[ "$GRAPH_RUN" =~ ^[0-9]+$ ]]
+          gh run view "$GRAPH_RUN" --json conclusion,workflowName | jq -e '
+            .conclusion == "success" and .workflowName == "Build road graphs"
+          '
+          root="$RUNNER_TEMP/demo-road-graph"
+          mkdir -p "$root/runtime" "$RUNNER_TEMP/demo-history"
+          gh run download "$GRAPH_RUN" --name "road-graph-los-angeles-$PROFILE" --dir "$root"
+          (cd "$root" && sha256sum --check --strict ./*.tar.zst.sha256)
+          tar --use-compress-program=zstd -xf "$root"/*.tar.zst -C "$root/runtime"
+
+          image=$(cat cloud/road-routing/osrm-image)
+          snapshot=$(jq -er --arg profile "$PROFILE" --arg image "$image" '
+            select(.market == "los-angeles" and .profile == $profile and .image == $image and .algorithm == "mld")
+            | .snapshot | select(test("^[0-9]{6}$"))
+          ' "$root/runtime/manifest.json")
+          source scripts/road-graph-runtime.sh
+          container=$(start_road_graph "$image" "$root/runtime")
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          origin="http://$(docker port "$container" 5000/tcp)"
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 \
+            "$origin/route/v1/$PROFILE/-118.4900,34.0170;-118.4880,34.0190?overview=false" >/dev/null
+
+          bun scripts/build-demo-history-routes.ts "$PROFILE" "$origin" "$snapshot" "$RUNNER_TEMP/demo-history/$PROFILE.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-history-routes-${{ matrix.profile }}
+          path: ${{ runner.temp }}/demo-history
+          if-no-files-found: error

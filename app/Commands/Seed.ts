@@ -13,6 +13,7 @@ import { GUARD, PERMISSION_DESCRIPTIONS, PERMISSIONS, permissions, ROLE_DESCRIPT
 import { DEMO_OPERATOR_EMAIL, DEMO_PASSWORD } from '../Actions/Account/surfaces'
 import { resolveRegion } from '../Actions/Business/regions'
 import { ALL_BUSINESSES } from '../../database/data/businesses'
+import { demoBuyers, demoHistoryBusinesses } from '../../database/data/demo-history'
 import { MENUS } from '../../database/data/menus'
 import { REVIEWS } from '../../database/data/reviews'
 
@@ -959,16 +960,6 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number }> {
   if (existing)
     return { orders: 0, dispatched: 0 }
 
-  // Individual CAMS address points, stored with the same precision as checkout.
-  // Keeping the fixtures here lets a clean deployment seed without a network call.
-  const demoBuyers = [
-    { name: 'Dana Whitlock', line: '1453 7th St', city: 'Santa Monica', postalCode: '90401', latitude: 34.01778203492206, longitude: -118.49081307978128 },
-    { name: 'Marcus Bell', line: '1453 10th St', city: 'Santa Monica', postalCode: '90401', latitude: 34.02014397570555, longitude: -118.48793410852272 },
-    { name: 'Yuki Tanaka', line: '2301 Wilshire Blvd', city: 'Santa Monica', postalCode: '90403', latitude: 34.03370322648248, longitude: -118.48081789174981 },
-    { name: 'Aisha Rahman', line: '11640 San Vicente Blvd', city: 'Los Angeles', postalCode: '90049', latitude: 34.0536945376053, longitude: -118.46308106813417 },
-    { name: 'Peter Lindqvist', line: '1453 6th St', city: 'Santa Monica', postalCode: '90401', latitude: 34.01707322667408, longitude: -118.49171080548594 },
-  ]
-
   const customers = []
   for (const buyer of demoBuyers) {
     const visitorToken = crypto.randomUUID().replace(/-/g, '')
@@ -988,8 +979,6 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number }> {
     customers.push({ name: buyer.name, visitorToken, addressId: Number(address.id) })
   }
 
-  const slugs = ['marisol-cocina', 'little-bird-ramen', 'the-salted-anchor', 'fog-and-filter', 'nonna-pia', 'golden-hour-diner', 'ember-coffee-roasters', 'saffron-and-sumac']
-
   /*
    * A tiny LCG rather than Math.random, so two people running the seeder see
    * the same demo and a screenshot keeps matching the database.
@@ -1004,7 +993,7 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number }> {
   let dispatched = 0
 
   for (let index = 0; index < 24; index++) {
-    const slug = slugs[index % slugs.length] as string
+    const slug = demoHistoryBusinesses[index % demoHistoryBusinesses.length]!
     const business = await db.selectFrom('businesses').where('slug', '=', slug).select(['id']).executeTakeFirst() as { id: number } | undefined
 
     if (!business)
