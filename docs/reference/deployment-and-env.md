@@ -1,0 +1,84 @@
+# Deployment and Environment
+
+Tipami deploys automatically from `main` after CI passes (`.github/workflows/ci.yml` -> `.github/workflows/deploy.yml`) onto a shared Hetzner server managed by Stacks (`config/cloud.ts`).
+
+## Production Topology
+
+`config/cloud.ts` declares four processes attached to the `stacks` Hetzner host behind the `rpx` reverse proxy with on-demand TLS:
+
+| Site / Process | Public host | Bind / Port | Role |
+| --- | --- | --- | --- |
+| `main` | `tipami.org` (`www.tipami.org` and legacy `smakelo.stacksjs.com` redirect here) | `127.0.0.1:3210` | Per-request STX views server, scheduler (`RollCsaBoxes`), and database queue workers (`delivery-offers`, `delivery-refunds`, `dine-refunds`) |
+| `api` | Loopback only (proxied via `/api` from `main`) | `127.0.0.1:3218` | Tipami JSON API with `STACKS_DEFAULT_ROUTES=auth,social` |
+| `dashboard` | `smakelo-ops.stacksjs.com` | `127.0.0.1:3220` | Hosted Stacks Admin Dashboard with the Marketplace operations module |
+| `dashboard-api` | Loopback only | `127.0.0.1:3228` | Dashboard API with `STACKS_DEFAULT_ROUTES=auth,dashboard` sharing Tipami's live SQLite database |
+
+### Persistent SQLite Database
+
+All four processes share `/var/lib/smakelo/smakelo.sqlite`, stored outside the release directory so deployments never discard live orders, claims, favorites, or table QR codes.
+
+On release startup (`preStart`), `main` runs:
+
+1. `bun install --frozen-lockfile`
+2. `buddy migrate --no-generate`
+3. `buddy seed:demo --if-empty` (seeds only an uninitialized database; existing databases are preserved intact)
+
+## Post-Deploy Verification
+
+`.github/workflows/deploy.yml` verifies the live deployment before reporting success:
+
+- Polls `https://tipami.org/` until `<meta name="stx-build">` changes to the new release build ID.
+- Confirms `resources/assets/styles/ts-maps.css` matches `/assets/styles/ts-maps.css` byte for byte.
+- Verifies configured Google and Apple social sign-in providers and redirect URLs.
+- When Stripe sandbox secrets are present, verifies `/api/payment/notice`, `/api/payment/order-webhook`, `/api/csa/cardoon-farm/plans`, `/api/csa/billing/webhook`, and `/api/dine/billing/webhook` enforce signed webhooks.
+- Verifies `https://smakelo-ops.stacksjs.com/marketplace` redirects unauthenticated requests to `/login`, serves dashboard CSS assets, and returns `401` on unauthenticated admin API requests.
+
+## Environment Variables and Secrets
+
+### Core Application and Database
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `APP_NAME` | Yes | Application display name (`Tipami`) |
+| `APP_ENV` | Yes | `local`, `development`, `staging`, `production`, or `test` |
+| `APP_KEY` | Yes | Signs session tokens and delivery-address confirmation tokens. Never rotate unintentionally in production. |
+| `APP_DOMAIN` | Production | Public domain (defaults to `tipami.org`) |
+| `APP_URL` | Yes | Public origin (`https://tipami.org`) used in QR codes, OAuth callbacks, and Craft mobile builds |
+| `DB_CONNECTION` | Yes | `sqlite` |
+| `DB_DATABASE`, `DB_DATABASE_PATH` | Production | Path to persistent SQLite file (`/var/lib/smakelo/smakelo.sqlite`) |
+| `QUEUE_DRIVER` | Production | `database` |
+
+### Stripe Sandbox and Connect
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `STRIPE_SECRET_KEY` | Optional | Stripe test secret key (`sk_test_...`). Live keys are rejected. |
+| `STRIPE_PUBLISHABLE_KEY` | Optional | Stripe test publishable key (`pk_test_...`) from the same sandbox |
+| `TIPAMI_STRIPE_CONNECT_ENABLED` | Optional | `true` to enable merchant Stripe Connect onboarding and destination charges |
+| `STRIPE_ORDER_WEBHOOK_SECRET` | Optional | Signing secret (`whsec_...`) for `POST /api/payment/order-webhook` (`payment_intent.succeeded`, `payment_intent.canceled`, `charge.updated`) |
+| `STRIPE_CSA_WEBHOOK_SECRET` | Optional | Signing secret (`whsec_...`) for `POST /api/csa/billing/webhook` |
+| `STRIPE_DINE_WEBHOOK_SECRET` | Optional | Signing secret (`whsec_...`) for `POST /api/dine/billing/webhook` |
+
+### Private Loopback OSRM Routing
+
+All four variables must be loopback HTTP/HTTPS origins (`http://127.0.0.1:<port>` or `http://[::1]:<port>`):
+
+| Variable | Market and Profile |
+| --- | --- |
+| `TIPAMI_OSRM_LA_CAR_URL` | Los Angeles car and motor scooter routing |
+| `TIPAMI_OSRM_LA_BIKE_URL` | Los Angeles bicycle routing |
+| `TIPAMI_OSRM_NRW_CAR_URL` | Nordrhein-Westfalen car and motor scooter routing |
+| `TIPAMI_OSRM_NRW_BIKE_URL` | Nordrhein-Westfalen bicycle routing |
+
+### Optional Social Sign-In and Mobile Builds
+
+| Variable | Purpose |
+| --- | --- |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Enables Google OAuth sign-in |
+| `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Enables Sign in with Apple (`.p8` key contents) |
+| `ANDROID_GOOGLE_SERVICES_FILE` | Path to Firebase `google-services.json` to enable Android push notifications |
+| `IOS_OUTPUT`, `ANDROID_OUTPUT` | Custom output directories for `./buddy build:ios` and `./buddy build:android` |
+
+### GitHub Production Environment Infrastructure Secrets
+
+Automated deploys require `DEPLOY_SSH_KEY`, `DOTENV_PRIVATE_KEY_PRODUCTION`, `APP_KEY`, `HCLOUD_TOKEN`, `PORKBUN_API_KEY`, and `PORKBUN_SECRET_KEY` (plus `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` for legacy domain DNS).

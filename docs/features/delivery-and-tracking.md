@@ -1,0 +1,73 @@
+# Delivery and Live Tracking
+
+When a partner kitchen marks a platform delivery order ready, Tipami dispatches it to nearby couriers through timed offers, records GPS pings as the courier moves, draws road-following routes via private OSRM engines, and streams live updates to the customer.
+
+## Dispatch and Courier Offers
+
+Platform delivery dispatch is orchestrated by `app/Actions/Delivery/dispatch.ts`:
+
+1. When a merchant advances a `DELIVERY` order (where `self_delivery = 0`) to `SHIPPED`, `offerReadyDeliveries()` selects the nearest active courier assigned to that market who has no pending offer and has not already declined or timed out on that order (or retry round).
+2. Tipami inserts a pending row in `delivery_offers` expiring in **60 seconds** and schedules an `ExpireDeliveryOffer` job on the `delivery-offers` queue.
+3. The courier sees the pickup business name, pickup address, and countdown in their [Courier Console](/apps/merchant-and-courier-portals#courier-console) and responds via `POST /api/delivery-offers/{id}/respond`:
+   - **Accept:** Creates a `delivery_routes` row (recording the courier's `vehicle_type`) with two sequential `delivery_stops` (sequence `1` = `pickup`, sequence `2` = `dropoff`), transitions the courier to `on_delivery`, and attributes provisional `delivery_fee` and `tip` ledger entries to that courier.
+   - **Decline or expire:** Marks the offer `declined` or `expired` and immediately offers the delivery to the next nearest eligible courier.
+4. Taking a courier off shift or removing their market coverage inside a transaction automatically withdraws any pending offer and re-dispatches the order.
+
+Merchants that handle their own drivers set `self_delivery = 1` in Manage; those orders skip platform courier dispatch.
+
+## Stop Progression and GPS Pings
+
+Couriers advance their active stop in strict sequence through `POST /api/courier/stops/{id}/{action}` (`start`, `complete`, or `fail`):
+
+- **Start (`start`):** Moves the stop from `pending` to active and starts the route on pickup so GPS pings begin updating ETAs.
+- **Complete (`complete`):** Requires the stop to have been started first; a dropoff cannot be completed until its matching pickup stop is completed. Completing a CSA box dropoff also records the box handoff via `recordCsaBoxHandoff()`. Once dropoff completes, Tipami marks the order `DELIVERED`, unlocks the courier's ledger entries as `available`, and checks for the next waiting delivery.
+- **Fail (`fail`):** Requires a human-readable reason (up to 240 characters). Failing a pickup skips its paired pending dropoff. Failed stops surface immediately in Operations under **Delivery issues**.
+
+### Live and Offline GPS Streaming
+
+The courier console and native Craft mobile app stream device coordinates to two endpoints:
+
+- `POST /api/courier/{id}/ping` records a single live GPS fix (`latitude`, `longitude`, optional `accuracy`, `speed`, `heading`, `recordedAt`).
+- `POST /api/courier/{id}/pings` uploads an offline batch (up to `courierPingBatchLimit` fixes collected while the phone had no cellular signal). Earlier fixes preserve their original `recordedAt` timestamps while the newest fix advances route ETA calculations.
+
+## Live Buyer Tracking
+
+Every order receives a random 24-character hex `tracking_token`. Anyone with the tracking URL (`/track?code=<token>`) can watch progress without signing in, and tokens cannot be guessed by incrementing order IDs.
+
+- **Snapshot:** `GET /api/orders/track/{token}` returns order status, fulfilment mode, courier progress, ETA, and review link (always served with `Cache-Control: private, no-store`).
+- **Real-time push:** `GET /api/orders/tracking/events` (with header `x-tracking-code`) opens a Server-Sent Events stream backed by `@stacksjs/realtime` on channel `private-order.{orderId}.tracking` with an 8-second heartbeat. Whenever the kitchen, courier, or operations updates the order or stop, `publishTrackingChange()` notifies connected clients to refresh the snapshot.
+- **Road route overlay:** `GET /api/orders/track/{token}/route` returns a GeoJSON-derived `[latitude, longitude]` road polyline from the courier's latest confirmed GPS fix to the active stop.
+
+## Private Loopback OSRM Road Routing
+
+Tipami never sends customer or courier coordinates to a public third-party routing API. Instead, `app/Actions/Delivery/road-routing.ts` queries private, loopback-only (`127.0.0.1` or `[::1]`) OSRM engines prepared per market and vehicle profile:
+
+| Market | Car and motor scooter (`motor_vehicle`) | Bicycle (`bicycle`) |
+| --- | --- | --- |
+| Los Angeles | `TIPAMI_OSRM_LA_CAR_URL` | `TIPAMI_OSRM_LA_BIKE_URL` |
+| Nordrhein-Westfalen | `TIPAMI_OSRM_NRW_CAR_URL` | `TIPAMI_OSRM_NRW_BIKE_URL` |
+
+Key routing behaviors:
+
+- Couriers select `bicycle` or `motor_vehicle` when accepting an invitation and can change it anytime in the courier console (`POST /api/courier/{id}/vehicle`).
+- Dispatch snapshots `vehicle_type` onto `delivery_routes` so tracking always queries the profile used for that assignment.
+- Routes are cached for 30 seconds and refreshed only when the courier moves at least 60 meters (`roadRefreshMeters = 60`), with a 1.8-second request timeout and a 128 KB response cap.
+- If an engine is not configured or temporarily unavailable, tracking degrades gracefully: buyers still see the map, pins, status, and ETA.
+
+### Building OSRM Graph Artifacts
+
+Build fresh graphs off the production host using the **Build road graphs** GitHub workflow (`.github/workflows/road-graphs.yml`) with a published Geofabrik archive date (`YYMMDD`):
+
+```bash
+gh workflow run road-graphs.yml -f snapshot=261128
+```
+
+Each job verifies the Geofabrik checksum, extracts/partitions/customizes the MLD graph in Docker with `--network none`, validates sample routes over loopback, and publishes a 7-day archive with its `sha256sum` file and runtime manifest.
+
+## Delivery Issues, Release, Retry, and Cancellation
+
+When a delivery stalls or fails, operators resolve it from Operations (`/admin`) or the Marketplace Dashboard:
+
+- **Release an unstarted assignment (`POST /api/admin/delivery-assignments/{id}/release`):** Frees a courier who has not started pickup, records a `delivery_assignment_releases` audit row with a reason, and re-offers the order.
+- **Retry an interrupted delivery (`POST /api/admin/delivery-issues/{stop}/retry`):** Creates a `delivery_retries` round after operator confirmation and dispatches a replacement pickup.
+- **Cancel an undeliverable order (`POST /api/admin/delivery-issues/{stop}/cancel`):** Cancels the order, marks provisional courier earnings `unearned`, and enqueues `ReconcileDeliveryCancellation` on the `delivery-refunds` queue to cancel or refund Stripe payments. Operators can re-trigger payment reconciliation via `POST /api/admin/delivery-issues/{stop}/retry-refund`.

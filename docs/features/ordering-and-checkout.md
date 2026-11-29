@@ -1,0 +1,80 @@
+# Ordering and Checkout
+
+Tipami supports delivery, pickup, and scheduled ordering from partner merchants, with every price, fee, tax line, and schedule slot validated on the server.
+
+## Server-Authoritative Pricing
+
+Clients submit only product IDs, quantities, and selected modifier IDs to `POST /api/orders/quote` and `POST /api/orders`. Every unit price and modifier delta is read from the database in `app/Actions/Order/place.ts` and priced through a single shared function (`priceOrder` in `app/Actions/Order/pricing.ts`).
+
+### Fee and Tax Arithmetic
+
+All money values are integer cents:
+
+- **Line total:** `(unitPriceCents + sum(modifier.priceDeltaCents * modifier.quantity)) * quantity`
+- **Delivery fee (delivery orders only):** Flat base of `299` cents (`$2.99`) plus `85` cents per kilometer (`Math.round(km * 85)`), capped at `1200` cents (`$12.00`). Pickup and dine-in orders carry `0` delivery fee.
+- **Service fee:** `Math.floor((subtotalCents * platformFeePercent) / 100)`, always rounded down.
+- **Tax:** Calculated on `subtotalCents + deliveryFeeCents + serviceFeeCents`, never on tips.
+  - **Exclusive markets** (Los Angeles, 9.5%): tax is added on top of the taxable amount.
+  - **Inclusive markets** (Nordrhein-Westfalen, 19%): tax is extracted from the menu price so inclusive prices are never taxed twice.
+- **Minimum order check:** Delivery orders below a business's minimum subtotal are flagged with `belowMinimum: true` and rejected at submission.
+
+### Revenue Split Conservation
+
+Every order immediately records its settlement split in `ledger_entries`:
+
+| Party | Share |
+| --- | --- |
+| Business | 100% of food subtotal (excluding extracted VAT on inclusive Connect allocations) |
+| Courier | 100% of delivery fee plus 100% of customer tip |
+| Platform | Service fee only |
+| Tax | Collected tax amount |
+
+Because pricing and ledger attribution share one implementation, the customer total and the sum of party credits always reconcile to the cent.
+
+## Menu Modifiers and Time-Windowed Availability
+
+Menus (`GET /api/businesses/{slug}/menu`) return categories, items, modifier groups (required/optional, single or multi-select, min/max bounds, price deltas), and live availability.
+
+Merchants can schedule availability windows (`menu_availabilities`) on individual items or entire menu categories in market local time (for example, breakfast items from `07:00` to `11:00`, or weekend specials):
+
+- Passing `?scheduledFor=<ISO-UTC>` to `GET /api/businesses/{slug}/menu` evaluates availability at that chosen handoff time rather than the current clock.
+- Submitting an item outside its active window returns `422` with code `menu_item_time_unavailable`.
+
+## Scheduled Ordering
+
+`GET /api/businesses/{slug}/order-times` returns available 15-minute handoff slots up to 7 days in advance in the business's market timezone (`app/Actions/Order/order-times.ts`):
+
+- The earliest slot accounts for the merchant's configured `prep_time_minutes`.
+- Slots are stepped as real UTC instants and evaluated in the market's IANA timezone, so spring-forward nonexistent clock times are never offered and fall-back repeated hours keep distinct UTC instants.
+- If a market's orders are paused by operations (`markets.orders_paused = 1`), scheduling and checkout reject new orders cleanly with code `market_orders_paused`.
+
+## Rooftop Delivery Address Confirmation
+
+Before a delivery order can be quoted or placed, Tipami confirms the destination address against authoritative regional address registries (`POST /api/addresses/confirm`, rate-limited to 20 requests/minute):
+
+| Market | Authoritative address source |
+| --- | --- |
+| Los Angeles (LA County) | Los Angeles County Countywide Address Management System (CAMS) |
+| Los Angeles (Ventura County) | Local rooftop SQLite index (`app/Data/ventura-addresses.sqlite3`) built from the USDOT National Address Database |
+| Nordrhein-Westfalen | Geobasis NRW Gebäudereferenzen OGC API (`ogc-api.nrw.de/gebref/v1/`) |
+
+A verified lookup returns a normalized address, coordinates, and an HMAC-SHA256 signed `confirmationToken` valid for 30 minutes and bound to the buyer (`userId` or `visitorToken`) and market. Buyers can either pass the token directly at checkout or save it into their address book (`POST /api/addresses`).
+
+## Placement Idempotency and Lost-Response Recovery
+
+Network drops or mobile navigation during checkout can leave a buyer unsure whether their order went through. Tipami solves this with `order_idempotency` (`app/Actions/Order/placement-attempt.ts`):
+
+1. The checkout client generates a `placementKey` and sends it with `POST /api/orders`.
+2. Submitting the same `placementKey` with the same order fingerprint replays the original `200` receipt instead of creating a duplicate order.
+3. Submitting the same `placementKey` with a different basket returns `409 Conflict` (`order_attempt_conflict`).
+4. If the browser lost the response, `GET /api/orders/attempts/{key}` recovers the placed receipt for that buyer without charging or creating a second order.
+
+## Stripe Sandbox and Stripe Connect Payments
+
+Tipami supports two sandbox payment flows (never live keys):
+
+- **Direct sandbox card checkout:** When `STRIPE_SECRET_KEY` (`sk_test_...`) and `STRIPE_PUBLISHABLE_KEY` (`pk_test_...`) are configured, `POST /api/payment/{orderId}/intent` creates a PaymentIntent and `POST /api/payment/confirm` verifies it.
+- **Stripe Connect destination charges:** When `TIPAMI_STRIPE_CONNECT_ENABLED=true` and `STRIPE_ORDER_WEBHOOK_SECRET` are also configured and the partner merchant has linked a Connect account in Manage, new pickup and delivery orders save an `order_connect_payments` allocation row inside the same write transaction as the order.
+  - Stripe receives the merchant destination account and an `application_fee_amount` equal to `platform_cents + courier_cents + tax_cents`.
+  - The webhook at `POST /api/payment/order-webhook` listens for `payment_intent.succeeded`, `payment_intent.canceled`, and `charge.updated`, verifying that the Stripe charge, transfer, and application fee match the saved allocation before marking the merchant's ledger balance `available`.
+  - Cancelling a paid order verifies both the transfer reversal and application fee refund before settling.

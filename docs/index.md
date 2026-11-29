@@ -1,76 +1,46 @@
 ---
 layout: home
-title: Stacks Framework
-description: Build full-stack TypeScript applications, APIs, libraries, and cloud infrastructure with Stacks.
-titleTemplate: Modern TypeScript Fullstack Development.
+title: Tipami Documentation
+description: Local food discovery, reviews, ordering, live courier tracking, dine-in table QR tabs, and farm shares built on Stacks, STX, and Craft.
+titleTemplate: Local Food Marketplace Documentation
 hero:
-  name: Stacks.js
-  text: Build. Ship. Faster.
-  tagline: "Rapid application, cloud & library development framework. For the best full-stack teams."
-  image: /images/logos/logo-white.png
+  name: Tipami
+  text: Discover, order, and watch it arrive.
+  tagline: "Local business discovery and reviews, delivery and pickup ordering with live GPS tracking, table-QR dine-in tabs, farm shares, and neighborhood home kitchens. One Stacks, STX, and Craft codebase for web, iOS, Android, and desktop."
+  image: /images/tipami-app.png
   actions:
     - theme: brand
-      text: Coming Soon
-      link: /docs/guide/get-started
+      text: Get Started
+      link: /getting-started/overview
     - theme: alt
-      text: View on GitHub
-      link: https://github.com/stacksjs/stacks
+      text: Local Setup
+      link: /getting-started/local-setup
+    - theme: alt
+      text: Recorded User Stories
+      link: /stories/
 features:
-  - title: Best-in-Class DX
-    icon: 🦋
-    details: One framework that does it all. Building TypeScript apps & libraries has never been simpler.
-  - title: AI-Native
-    icon: 🧠
-    details: "115 agent skills ship with the framework, documenting every subsystem for Claude Code, Codex, Cursor, Copilot & Gemini."
-  - title: App Development
-    icon: 🖥️
-    details: Performant web and Craft desktop applications with one TypeScript codebase.
-  - title: Library Development
-    icon: 📚
-    details: "Automagically builds & distributes your component & function libraries, via npm."
-  - title: Cloud Development
-    icon: ☁️
-    details: Automatic zero-downtime deployments of production-ready serverless clouds. Self-hosted.
-  - title: Modern Administration
-    icon: 📊
-    details: "A sleek admin dashboard, out-of-the-box. For devs & your clients. Our product is your product."
-  - title: Scalable APIs
-    icon: 📡
-    details: "Building serverless APIs has never been simpler. Focus on your business logic, not your infrastructure."
-  - title: Secure Authentication
-    icon: 🔐
-    details: "Robust API & web authentication, ensuring the security of your user data. User-friendly, zero-config & ready-to-go."
-  - title: Built-in CI / CD
-    icon: 🤖
-    details: "Focus on coding, not publishing. Automates linting, version tagging, changelog generation, test execution, and more."
-  - title: Global CDN
-    icon: 🌐
-    details: "\"Securely deliver content with low latency and high transfer speeds,\" AWS. Your assets, zero-config."
-  - title: Queues & Jobs
-    icon: 📦
-    details: Leverage the power of queues. Defer time-consuming tasks using managed serverless queues.
-  - title: Notifications
-    icon: 📨
-    details: "Send notifications to your users via email, SMS, Slack, Discord, Push and more."
-  - title: Billing & Payments
-    icon: 💳
-    details: "Accept payments from your users using Stripe. One-off payments, subscriptions, and more."
-  - title: Search Engine
-    icon: 🔍
-    details: "Powerful & fast. \"Build an intuitive search experience in a snap,\" Meilisearch."
-  - title: Progressive UI Engine
-    icon: ⚙️
-    details: "An approachable, performant and versatile framework for building web UIs."
-  - title: Atomic CSS Engine
-    icon: 🎨
-    details: "\"Blazingly fast utility-first CSS framework,\" Headwind. Easily create & manage your styles."
-  - title: Streamlined Testing
-    icon: 🧪
-    details: A fast built-in testing framework. Enjoyable support for both unit & feature tests.
-  - title: Commerce
-    icon: 💴
-    details: "Products, orders, customers, coupons, shipping & tax. A full storefront backend, out-of-the-box."
-  - title: Realtime
-    icon: 🏃🏻
-    details: "Build real-time features with WebSockets. Add live updates, chat, notifications & collaborative features with ease."
+  - title: Local Discovery and Reviews
+    icon: 🗺️
+    details: Search restaurants, cafes, bakeries, bars, groceries, farms, and home kitchens on a self-hosted vector map, filter by open-now in market time, save favorites, and read verified reviews.
+  - title: Ordering and Scheduled Checkout
+    icon: 🛒
+    details: Server-priced menus with modifier groups, time-windowed menu availability, 15-minute scheduled slots up to 7 days ahead, rooftop address confirmation, and idempotent checkout recovery.
+  - title: Real Dispatch and Live Tracking
+    icon: 🚲
+    details: 60-second courier offers, bicycle and motor-vehicle profiles, private loopback OSRM road routing, offline GPS ping batching, and live Server-Sent Events tracking by token.
+  - title: Dine-In Table QR and Split Check
+    icon: 📱
+    details: Printable SVG table QR codes auto-open a shared table tab, take round-by-round kitchen orders, freeze the bill, and settle single-payer, even, or by-item splits through Stripe.
+  - title: Farm Shares and Home Kitchens
+    icon: 🥬
+    details: Seasonal CSA subscriptions with pause/resume dates and automated hourly box packing, alongside privacy-first home kitchens whose street addresses stay hidden until an order is placed.
+  - title: Web, Mobile, and Desktop from One Source
+    icon: 💻
+    details: STX templates and Craft automatically package the shared storefront and operator consoles for the web, iOS, Android, and desktop with native location, push, haptics, and secure storage.
+  - title: Merchant and Courier Portals
+    icon: 👨‍🍳
+    details: Team-scoped kitchen order boards, menu and split-hours editors, printable table and review QR sheets, Stripe Connect payouts, and a mobile-first courier console.
+  - title: Marketplace Operations and Guards
+    icon: 🛡️
+    details: Role-based administration with live database safety guards, listing curation and merges, market order pauses, delivery issue resolution, double-entry ledger statements, and a hosted Stacks dashboard.
 ---

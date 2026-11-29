@@ -206,6 +206,17 @@ hidden, merged, partner, and hand-curated listings remain under curation.
 Updates retain the original listing URL and buyer saves. New directory
 entries are discoverable and do not take orders.
 
+## Documentation
+
+Full documentation for Tipami lives in [`docs/`](docs/index.md), covering local setup, marketplace features, web/mobile/desktop Craft apps, merchant and courier portals, operations and safety guards, roles and permissions, the HTTP API, CLI commands, deployment, and automated browser user stories (`docs/stories/`).
+
+```bash
+./buddy dev:docs          # preview the documentation site locally
+./buddy build:docs        # build the static documentation site to dist/docs
+./buddy docs:links:check  # verify internal documentation links
+./buddy docs:stories      # record end-to-end user story videos and screenshots
+```
+
 ## License
 
 MIT

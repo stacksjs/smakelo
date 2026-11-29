@@ -4,19 +4,19 @@
   "version": "0.70.52",
   "private": true,
   "description": "Find the good places near you, order from them, and watch it arrive.",
-  "author": "your-name <your-email>",
+  "author": "Chris Breuer <chris@stacksjs.org>",
   "contributors": [
     "Chris Breuer <chris@stacksjs.org>"
   ],
   "license": "MIT",
   "funding": "https://github.com/sponsors/chrisbbreuer",
-  "homepage": "https://github.com/stacksjs/stacks#readme",
+  "homepage": "https://tipami.org",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/stacksjs/stacks.git"
+    "url": "git+https://github.com/stacksjs/tipami.git"
   },
   "bugs": {
-    "url": "https://github.com/stacksjs/stacks/issues"
+    "url": "https://github.com/stacksjs/tipami/issues"
   },
   "scripts": {
     "build:reset": "rm -rf node_modules && bun install && ./buddy generate:types && ./buddy lint:fix",
@@ -67,12 +67,12 @@
     "test:ui": "./buddy test:ui",
     "test:coverage": "./buddy test:coverage",
     "test:types": "./buddy test:types",
-    "docs:buddy": "./buddy docs:buddy",
-    "docs:buddy:check": "./buddy docs:buddy:check",
-    "docs:artifacts": "./buddy docs:artifacts",
-    "docs:artifacts:check": "./buddy docs:artifacts:check",
+    "docs:dev": "./buddy dev:docs",
+    "docs:build": "./buddy build:docs",
     "docs:links": "./buddy docs:links",
     "docs:links:check": "./buddy docs:links:check",
+    "docs:stories": "./buddy docs:stories",
+    "docs:stories:check": "./buddy docs:stories --check",
     "deps:lockfile:check": "bun .github/scripts/check-lockfile-version.ts",
     "bud": "./buddy",
     "stx": "./buddy",
