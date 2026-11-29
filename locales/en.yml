@@ -559,12 +559,17 @@ marketplace:
   delivery_order: "Order #{id}"
   coverage_title: Courier coverage
   coverage_market: Market
-  coverage_on_shift: Couriers on shift
+  coverage_available: Available
+  coverage_offered: Offer pending
+  coverage_delivering: On a delivery
+  coverage_on_break: On a break
+  coverage_offline: Offline
+  coverage_waiting_pickup: "Pickup not started. Assigned {time}."
+  coverage_no_capacity: All couriers on shift are handling an order or an offer.
   coverage_orders: Orders awaiting dispatch
   coverage_assignments: Courier assignments
   coverage_assign: Assign courier
   coverage_remove: Remove courier
-  coverage_assigned: Assigned
   coverage_unassigned: Unassigned
   coverage_inactive: This market is inactive.
   coverage_no_shift: No couriers on shift in this market.

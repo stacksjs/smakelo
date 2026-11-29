@@ -1004,6 +1004,40 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/admin/courier-coverage', headers)).body.data.couriers[0].marketIds).toEqual([])
   })
 
+  test('coverage separates available couriers, pending offers, and unstarted deliveries', async () => {
+    const { businessId, marketId, courierId, headers, pickup } = await deliveryWithCourier()
+    const [availableUser, offeredUser] = database.seed('users', [
+      { name: 'Available Courier', email: 'available@example.invalid', password: 'x' },
+      { name: 'Offered Courier', email: 'offered@example.invalid', password: 'x' },
+    ])
+    const [availableId, offeredId] = database.seed('couriers', [
+      factory.courier({ user_id: availableUser, name: 'Available Courier' }),
+      factory.courier({ user_id: offeredUser, name: 'Offered Courier' }),
+    ])
+    database.seed('courier_markets', [availableId, offeredId].map(id => ({ courier_id: id, market_id: marketId })))
+    const [readyId] = database.seed('orders', [{
+      uuid: crypto.randomUUID(), business_id: businessId, order_type: 'DELIVERY', status: 'SHIPPED', total_amount: 1800,
+    }])
+    database.seed('delivery_offers', [{
+      uuid: crypto.randomUUID(), courier_id: offeredId, order_id: readyId, status: 'pending',
+      expires_at: Math.floor(Date.now() / 1000) + 60,
+    }])
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const coverage = '/admin/courier-coverage'
+    const { data } = (await get(coverage, admin)).body
+    expect(data.markets).toMatchObject([{ id: marketId, available: 1, offered: 1, assigned: 1, onShift: 3, waiting: 1 }])
+    expect(data.couriers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: availableId, capacity: 'available', assignedAt: null }),
+      expect.objectContaining({ id: offeredId, capacity: 'offered', assignedAt: null }),
+      expect.objectContaining({ id: courierId, capacity: 'on_delivery', assignedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.+Z$/) }),
+    ]))
+
+    expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+    expect((await get(coverage, admin)).body.data.couriers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: courierId, capacity: 'on_delivery', assignedAt: null }),
+    ]))
+  })
+
   test('guests and merchants cannot decide a listing claim', async () => {
     seedShop({ is_partner: 0 })
     const { body } = await post('/businesses/a-shop/claim', {

@@ -558,12 +558,17 @@ marketplace:
   delivery_order: "Bestelling #{id}"
   coverage_title: Koeriersdekking
   coverage_market: Markt
-  coverage_on_shift: Koeriers in dienst
+  coverage_available: Beschikbaar
+  coverage_offered: Aanbod in afwachting
+  coverage_delivering: Bezig met bezorging
+  coverage_on_break: Met pauze
+  coverage_offline: Offline
+  coverage_waiting_pickup: "Ophalen nog niet gestart. Toegewezen {time}."
+  coverage_no_capacity: Alle koeriers in dienst zijn bezig met een bestelling of aanbod.
   coverage_orders: Bestellingen wachten op toewijzing
   coverage_assignments: Koerierstoewijzingen
   coverage_assign: Koerier toewijzen
   coverage_remove: Koerier verwijderen
-  coverage_assigned: Toegewezen
   coverage_unassigned: Niet toegewezen
   coverage_inactive: Deze markt is inactief.
   coverage_no_shift: Er zijn geen koeriers in dienst in deze markt.

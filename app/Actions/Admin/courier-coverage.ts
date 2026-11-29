@@ -4,10 +4,6 @@ import { offerReadyDeliveries, withdrawCourierOffer } from '../Delivery/dispatch
 export async function courierCoverage() {
   const markets = await db.unsafe(`
     SELECT markets.id, markets.name, markets.is_active AS active,
-      (SELECT COUNT(*) FROM courier_markets
-        JOIN couriers ON couriers.id = courier_markets.courier_id
-        WHERE courier_markets.market_id = markets.id AND couriers.user_id IS NOT NULL
-          AND couriers.status IN ('active', 'on_delivery')) AS onShift,
       (SELECT COUNT(*) FROM orders
         JOIN businesses ON businesses.id = orders.business_id
         WHERE businesses.market_id = markets.id AND businesses.self_delivery = 0
@@ -16,24 +12,42 @@ export async function courierCoverage() {
             SELECT 1 FROM delivery_stops WHERE delivery_stops.order_id = orders.id
           )) AS waiting
     FROM markets ORDER BY markets.is_active DESC, markets.name
-  `).execute() as Array<{ id: number, name: string, active: number, onShift: number, waiting: number }>
+  `).execute() as Array<{ id: number, name: string, active: number, waiting: number }>
 
-  const couriers = await db.selectFrom('couriers')
-    .where('user_id', 'is not', null)
-    .orderBy('name')
-    .select(['id', 'name'])
-    .execute() as Array<{ id: number, name: string }>
+  const roster = await db.unsafe(`
+    SELECT couriers.id, couriers.name,
+      CASE WHEN couriers.status = 'active' AND EXISTS (
+          SELECT 1 FROM delivery_offers
+          WHERE delivery_offers.courier_id = couriers.id AND delivery_offers.status = 'pending'
+        ) THEN 'offered'
+        WHEN couriers.status = 'active' THEN 'available'
+        ELSE couriers.status END AS capacity,
+      (SELECT MIN(strftime('%Y-%m-%dT%H:%M:%fZ', delivery_routes.created_at)) FROM delivery_routes
+        WHERE delivery_routes.courier_id = couriers.id AND delivery_routes.status = 'planned'
+          AND delivery_routes.started_at IS NULL) AS assignedAt
+    FROM couriers WHERE couriers.user_id IS NOT NULL ORDER BY couriers.name
+  `).execute() as Array<{
+    id: number
+    name: string
+    capacity: 'available' | 'offered' | 'on_delivery' | 'on_break' | 'offline'
+    assignedAt: string | null
+  }>
   const memberships = await db.selectFrom('courier_markets')
     .select(['courier_id', 'market_id'])
     .execute() as Array<{ courier_id: number, market_id: number }>
 
-  return {
-    markets,
-    couriers: couriers.map(courier => ({
-      ...courier,
-      marketIds: memberships.filter(row => row.courier_id === courier.id).map(row => row.market_id),
-    })),
-  }
+  const couriers = roster.map(courier => ({
+    ...courier,
+    marketIds: memberships.filter(row => row.courier_id === courier.id).map(row => row.market_id),
+  }))
+
+  return { couriers, markets: markets.map((market) => {
+    const serving = couriers.filter(courier => courier.marketIds.includes(market.id))
+    const available = serving.filter(courier => courier.capacity === 'available').length
+    const offered = serving.filter(courier => courier.capacity === 'offered').length
+    const assigned = serving.filter(courier => courier.capacity === 'on_delivery').length
+    return { ...market, available, offered, assigned, onShift: available + offered + assigned }
+  }) }
 }
 
 export async function setCourierMarket(courierId: number, marketId: number, enabled: boolean): Promise<boolean> {

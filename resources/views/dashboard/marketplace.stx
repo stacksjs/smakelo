@@ -27,6 +27,14 @@ export const operationLabels = {
   orderReference: t('marketplace.delivery_order', { id: '{id}' }),
   assignMarket: t('marketplace.coverage_assign'),
   removeMarket: t('marketplace.coverage_remove'),
+  capacity: {
+    available: t('marketplace.coverage_available'),
+    offered: t('marketplace.coverage_offered'),
+    on_delivery: t('marketplace.coverage_delivering'),
+    on_break: t('marketplace.coverage_on_break'),
+    offline: t('marketplace.coverage_offline'),
+  },
+  waitingForPickup: t('marketplace.coverage_waiting_pickup', { time: '{time}' }),
   numberLocale: currentLocale(),
   farmHoldCopy: farmHoldCopy(),
   recordPayout: t('earnings.record_payout'),
@@ -132,8 +140,16 @@ defineClientPayload({ operationLabels })
 
         <dl class="flex flex-wrap gap-x-6 gap-y-2">
           <div>
-            <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_on_shift') }}</dt>
-            <dd class="font-semibold tabular-nums text-gray-900 text-lg dark:text-white">{{ market().onShift }}</dd>
+            <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_available') }}</dt>
+            <dd class="font-semibold tabular-nums text-gray-900 text-lg dark:text-white">{{ market().available }}</dd>
+          </div>
+          <div>
+            <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_offered') }}</dt>
+            <dd class="font-semibold tabular-nums text-gray-900 text-lg dark:text-white">{{ market().offered }}</dd>
+          </div>
+          <div>
+            <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_delivering') }}</dt>
+            <dd class="font-semibold tabular-nums text-gray-900 text-lg dark:text-white">{{ market().assigned }}</dd>
           </div>
           <div>
             <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_orders') }}</dt>
@@ -144,12 +160,14 @@ defineClientPayload({ operationLabels })
 
       <p :if="!market().active" class="mt-4 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.coverage_inactive') }}</p>
       <p :if="market().active && market().onShift === 0" class="mt-4 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.coverage_no_shift') }}</p>
+      <p :if="market().active && market().onShift > 0 && market().available === 0" class="mt-4 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.coverage_no_capacity') }}</p>
       <p :if="coverage().couriers.length === 0" class="mt-4 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_no_couriers') }}</p>
       <ul :if="coverage().couriers.length > 0" class="mt-5 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700" aria-label="{{ t('marketplace.coverage_assignments') }}">
         <li :for="courier in coverage().couriers" class="flex flex-wrap gap-3 items-center justify-between py-3">
           <div class="min-w-0">
             <p class="font-medium text-gray-900 dark:text-white">{{ courier.name }}</p>
-            <p :if="servesMarket(courier)" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_assigned') }}</p>
+            <p :if="servesMarket(courier)" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ labels.capacity[courier.capacity] }}</p>
+            <time :if="servesMarket(courier) && courier.assignedAt" :datetime="courier.assignedAt" :title="issueTime(courier.assignedAt)" class="block mt-1 text-gray-600 text-sm dark:text-gray-400">{{ waitingForPickup(courier.assignedAt) }}</time>
             <p :if="!servesMarket(courier)" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_unassigned') }}</p>
           </div>
           <button :if="market().active || servesMarket(courier)" type="button" :aria-label="coverageAction(courier) + ' ' + courier.name" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700" @click="askCoverage(courier)">{{ coverageAction(courier) }}</button>
@@ -394,11 +412,20 @@ const mutationError = state('')
 
 const pendingClaims = derived(() => claims().filter(claim => claim.status === 'pending'))
 const decided = derived(() => claims().filter(claim => claim.status !== 'pending').slice(0, 8))
+const relativeTime = new Intl.RelativeTimeFormat(labels.numberLocale)
 let requestNumber = 0
 
 function issueTime(value) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : issueDate.format(date)
+}
+
+function waitingForPickup(assignedAt) {
+  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(assignedAt)) / 60_000))
+  const age = minutes >= 1440 ? relativeTime.format(-Math.floor(minutes / 1440), 'day')
+    : minutes >= 60 ? relativeTime.format(-Math.floor(minutes / 60), 'hour')
+      : relativeTime.format(-minutes, 'minute')
+  return labels.waitingForPickup.replace('{time}', age)
 }
 
 function packingDay(day) {

@@ -558,12 +558,17 @@ marketplace:
   delivery_order: "Bestellung #{id}"
   coverage_title: Kurierabdeckung
   coverage_market: Markt
-  coverage_on_shift: Kuriere im Dienst
+  coverage_available: Verfügbar
+  coverage_offered: Angebot ausstehend
+  coverage_delivering: Auf einer Lieferung
+  coverage_on_break: In der Pause
+  coverage_offline: Offline
+  coverage_waiting_pickup: "Abholung steht noch aus. Zugewiesen {time}."
+  coverage_no_capacity: Alle Kuriere im Dienst bearbeiten eine Lieferung oder ein Angebot.
   coverage_orders: Bestellungen warten auf Zuweisung
   coverage_assignments: Kurierzuweisungen
   coverage_assign: Kurier zuweisen
   coverage_remove: Kurier entfernen
-  coverage_assigned: Zugewiesen
   coverage_unassigned: Nicht zugewiesen
   coverage_inactive: Dieser Markt ist inaktiv.
   coverage_no_shift: In diesem Markt sind keine Kuriere im Dienst.
