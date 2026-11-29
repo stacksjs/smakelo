@@ -22,7 +22,7 @@ start_road_graph() {
   local image=$1 graph_dir=$2
   # OSRM requires a limit greater than two. Requests from Tipami use two points.
   # WARNING suppresses OSRM's INFO access logs, which contain coordinates.
-  docker run -d --user "$(id -u):$(id -g)" --log-driver local --log-opt max-size=1m --log-opt max-file=1 \
+  docker run -d --user "$(id -u):$(id -g)" --log-driver local --log-opt max-size=1m --log-opt max-file=2 \
     --publish 127.0.0.1::5000 --volume "$graph_dir:/data:ro" "$image" \
     osrm-routed --algorithm mld --mmap --threads 2 --verbosity WARNING --max-viaroute-size 3 /data/graph.osrm
 }
