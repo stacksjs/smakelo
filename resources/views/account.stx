@@ -184,49 +184,25 @@ const canonicalPath = '/account'
             {{ t('account.intro_tail') }}
           </p>
 
-          {{-- Both buttons, always. Which providers a site offers is a fact
-            about the site, not about which secrets a given deployment
-            happens to hold, and a page that renders a different set of
-            buttons per environment looks broken in exactly the one where
-            something is.
-
-            An unconfigured provider is drawn as unavailable rather than
-            omitted or left live: a live button with no keys behind it hands
-            somebody to an error page that reads as this site's fault. --}}
-          <div class="mt-8 space-y-2">
+          <div :if="providers().length" class="mt-8 space-y-2">
             <a
-              :for="provider in providers().filter(entry => entry.configured)"
+              :for="provider in providers()"
               :href="'/auth/' + provider.name"
               class="flex gap-3 justify-center items-center px-5 py-3.5 w-full text-[15px] font-medium rounded-full transition-all duration-500 hover:-translate-y-px active:scale-[0.99]"
               style="border: 1px solid var(--line)"
             >
-              <i class="w-5 h-5" :class="provider.icon"></i>
+              <i class="w-5 h-5" :class="provider.icon" aria-hidden="true"></i>
               {{ provider.label }}
             </a>
-
-            <button
-              :for="provider in providers().filter(entry => !entry.configured)"
-              type="button"
-              disabled
-              class="flex gap-3 justify-center items-center px-5 py-3.5 w-full text-[15px] font-medium rounded-full cursor-not-allowed"
-              style="border: 1px dashed var(--line); color: var(--ink-soft)"
-            >
-              <i class="w-5 h-5 opacity-60" :class="provider.icon"></i>
-              {{ provider.label }}
-            </button>
           </div>
 
-          <p :if="providers().some(entry => !entry.configured)" class="mt-3 text-[12px] leading-relaxed" style="color: var(--ink-soft)">
-            {{ t('account.providers_note') }}
-          </p>
-
-          <div class="flex gap-4 items-center my-8">
+          <div :if="providers().length" class="flex gap-4 items-center my-8">
             <span class="flex-1 h-px" style="background: var(--line)"></span>
             <span class="text-[12px]" style="color: var(--ink-soft)">{{ t('account.or_with_email') }}</span>
             <span class="flex-1 h-px" style="background: var(--line)"></span>
           </div>
 
-          <div class="mt-6 space-y-3">
+          <form @submit="submit($event)" class="mt-6 space-y-3">
             <label :if="mode() === 'register'" class="block">
               <span class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('account.your_name') }}</span>
               <input
@@ -243,6 +219,7 @@ const canonicalPath = '/account'
               <input
                 type="email"
                 autocomplete="email"
+                required
                 :value="email()"
                 @input="email.set($event.target.value)"
                 maxlength="200"
@@ -256,6 +233,8 @@ const canonicalPath = '/account'
               <input
                 type="password"
                 :autocomplete="mode() === 'register' ? 'new-password' : 'current-password'"
+                enterkeyhint="go"
+                required
                 :value="password()"
                 @input="password.set($event.target.value)"
                 maxlength="200"
@@ -263,17 +242,18 @@ const canonicalPath = '/account'
                 style="background: var(--paper-raised); border: 1px solid var(--line)"
               >
             </label>
-          </div>
 
-          <p :if="error()" class="mt-4 text-[14px]" style="color: var(--accent)">{{ error() }}</p>
+            <p :if="error()" role="alert" class="mt-4 text-[14px]" style="color: var(--accent)">{{ error() }}</p>
 
-          <button
-            @click="submit()"
-            class="flex gap-3 justify-center items-center px-5 py-3.5 mt-6 w-full text-[15px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.99]"
-            style="background: var(--ink); color: var(--paper)"
-          >
-            {{ busy() ? say('account.one_moment', 'One moment…') : (mode() === 'register' ? say('account.make_the_account', 'Make the account') : say('account.sign_in', 'Sign in')) }}
-          </button>
+            <button
+              type="submit"
+              :disabled="busy()"
+              class="flex gap-3 justify-center items-center px-5 py-3.5 mt-6 w-full text-[15px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.99]"
+              style="background: var(--ink); color: var(--paper)"
+            >
+              {{ busy() ? say('account.one_moment', 'One moment…') : (mode() === 'register' ? say('account.make_the_account', 'Make the account') : say('account.sign_in', 'Sign in')) }}
+            </button>
+          </form>
 
           <p class="mt-5 text-[14px] text-center" style="color: var(--ink-soft)">
             {{ mode() === 'register' ? say('account.already_have', 'Already have one?') : say('account.no_account_yet', 'No account yet?') }}
@@ -342,13 +322,7 @@ const canonicalPath = '/account'
       const addressLabel = state('')
       const addressBusy = state(false)
       const addressSaveFailed = state(false)
-      /* Seeded rather than empty, so the two buttons are on the page at first
-         paint instead of appearing a round trip later. The fetch below only
-         corrects which of them can actually be completed. */
-      const providers = state([
-        { name: 'google', label: say('account.continue_google', 'Continue with Google'), icon: 'i-hugeicons-google', configured: false },
-        { name: 'apple', label: say('account.continue_apple', 'Continue with Apple'), icon: 'i-hugeicons-apple', configured: false },
-      ])
+      const providers = state([])
       const carries = state({ saved: 0, orders: 0, reviews: 0, shares: 0 })
 
       /* What this account runs, and the accounts anybody may try. */
@@ -549,7 +523,7 @@ const canonicalPath = '/account'
           return
 
         user.set(data.user)
-        providers.set(data.providers)
+        providers.set(data.providers.filter(provider => provider.configured))
         carries.set(data.carries)
         account.set(loadedAccount)
         if (data.user)
@@ -639,7 +613,11 @@ const canonicalPath = '/account'
         }
       }
 
-      async function submit() {
+      async function submit(event) {
+        event.preventDefault()
+        if (busy())
+          return
+
         busy.set(true)
         error.set('')
 
@@ -648,31 +626,35 @@ const canonicalPath = '/account'
          * are mounted by the auth route bundle, not by this app's `/api`
          * routes. Rate limited server-side at 5 and 3 a minute.
          */
-        const response = await send(mode() === 'register' ? '/register' : '/login', {
-          name: name(),
-          email: email(),
-          password: password(),
-        })
+        try {
+          const response = await send(mode() === 'register' ? '/register' : '/login', {
+            name: name(),
+            email: email(),
+            password: password(),
+          })
+          const payload = await response.json().catch(() => ({}))
 
-        const payload = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            error.set(payload.message || say('account.did_not_work', 'That did not work.'))
+            return
+          }
 
-        busy.set(false)
+          setAuthToken(payload.access_token)
 
-        if (!response.ok) {
-          error.set(payload.message || say('account.did_not_work', 'That did not work.'))
-          return
+          // The cached answer was "signed out"; it is now wrong.
+          forgetMe()
+
+          // Carry this browser's saved places and orders onto the account, so
+          // signing up after ordering as a guest does not look like starting over.
+          await send('/api/account/link')
+          await load()
         }
-
-        setAuthToken(payload.access_token)
-
-        // The cached answer was "signed out"; it is now wrong.
-        forgetMe()
-
-        // Carry this browser's saved places and orders onto the account, so
-        // signing up after ordering as a guest does not look like starting over.
-        await send('/api/account/link')
-
-        load()
+        catch {
+          error.set(say('account.did_not_work', 'That did not work.'))
+        }
+        finally {
+          busy.set(false)
+        }
       }
 
       async function signOut() {
