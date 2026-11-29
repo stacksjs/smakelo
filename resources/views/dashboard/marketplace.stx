@@ -1,6 +1,7 @@
 @extends('../../../storage/framework/defaults/views/dashboard/layouts/default.stx')
 
 <script server>
+import { env } from '@stacksjs/env'
 import { farmHoldCopy } from '../../../app/Actions/Locale/farm-holds'
 import { currentLocale, t } from '../../../app/Actions/Locale/translate'
 
@@ -62,8 +63,16 @@ export const operationLabels = {
   payoutConfirm: t('earnings.payout_confirm', { amount: '{amount}', currency: '{currency}' }),
   taxParty: t('earnings.party_tax'),
   unassignedCourier: t('earnings.party_unassigned'),
+  stripeConnectStates: {
+    new: t('merchant_connect.new'),
+    onboarding: t('merchant_connect.onboarding'),
+    ready: t('merchant_connect.ready'),
+    review: t('merchant_connect.review'),
+    unavailable: t('merchant_connect.unavailable'),
+  },
 }
-defineClientPayload({ operationLabels })
+const showListingConnect = env.TIPAMI_STRIPE_CONNECT_ENABLED === true
+defineClientPayload({ operationLabels, showListingConnect })
 </script>
 
 @section('content')
@@ -452,6 +461,10 @@ defineClientPayload({ operationLabels })
     @close="editingListing.set(null)"
   >
     <p class="font-medium text-gray-900 dark:text-white">{{ editingListing()?.name }}</p>
+    <div :if="listingConnect() && listingConnect() !== 'disabled'" class="mt-3">
+      <p class="font-medium text-gray-900 text-sm dark:text-white">{{ t('merchant_connect.title') }}</p>
+      <p role="status" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ labels.stripeConnectStates[listingConnect()] }}</p>
+    </div>
     <p :if="working() && !listingDraft()" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('common.loading') }}</p>
     <form @submit.prevent="saveListing()" class="mt-4 space-y-4">
       <div :if="listingDraft()" class="grid gap-3 sm:grid-cols-2">
@@ -676,6 +689,7 @@ const search = state('')
 const task = state(null)
 const editingListing = state(null)
 const listingDraft = state(null)
+const listingConnect = state(null)
 const mergingListing = state(null)
 const mergePreview = state(null)
 const mergeTarget = state(null)
@@ -811,7 +825,10 @@ async function editListing(listing) {
 
   mutationError.set('')
   listingDraft.set(null)
+  listingConnect.set(null)
   editingListing.set(listing)
+  if (showListingConnect && listing.isPartner)
+    void loadListingConnect(listing.slug)
   working.set(true)
   try {
     const { data } = await dashboardApi(listingPath(listing))
@@ -823,6 +840,19 @@ async function editListing(listing) {
   finally {
     working.set(false)
   }
+}
+
+async function loadListingConnect(slug) {
+  let status
+  try {
+    const { data } = await dashboardApi(`/api/manage/${encodeURIComponent(slug)}/stripe-connect`)
+    status = data.state
+  }
+  catch {
+    status = 'unavailable'
+  }
+  if (editingListing()?.slug === slug)
+    listingConnect.set(status)
 }
 
 function changeListing(field, value) {

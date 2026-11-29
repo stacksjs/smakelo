@@ -19295,10 +19295,105 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "business_connect_accounts",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "business_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "businesses",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "country",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "enumValues": [
+              "US",
+              "DE"
+            ]
+          },
+          {
+            "name": "stripe_account_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "uuid",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": true,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "business_connect_accounts_business_unique",
+            "columns": [
+              "business_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "business_connect_accounts_stripe_account_unique",
+            "columns": [
+              "stripe_account_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "business_connect_accounts_uuid_unique",
+            "columns": [
+              "uuid"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "14b8959d1fe2a70ca80ea154dd1ff2260610ff5cbfd685d78c101d3f59549b17",
+  "hash": "bd769f181d8f872370c029e796f457b670506a5b87d0a57d7e5ef67fd6cd78ed",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T13:15:14.968Z"
+  "updatedAt": "2026-11-29T14:14:15.407Z"
 }

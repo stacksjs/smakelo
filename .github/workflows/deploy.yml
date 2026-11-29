@@ -176,6 +176,7 @@ jobs:
           STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
           STRIPE_CSA_WEBHOOK_SECRET: ${{ secrets.STRIPE_CSA_WEBHOOK_SECRET }}
           STRIPE_DINE_WEBHOOK_SECRET: ${{ secrets.STRIPE_DINE_WEBHOOK_SECRET }}
+          TIPAMI_STRIPE_CONNECT_ENABLED: ${{ vars.TIPAMI_STRIPE_CONNECT_ENABLED }}
           TIPAMI_OSRM_LA_CAR_URL: ${{ vars.TIPAMI_OSRM_LA_CAR_URL }}
           TIPAMI_OSRM_LA_BIKE_URL: ${{ vars.TIPAMI_OSRM_LA_BIKE_URL }}
           TIPAMI_OSRM_NRW_CAR_URL: ${{ vars.TIPAMI_OSRM_NRW_CAR_URL }}
@@ -219,6 +220,18 @@ jobs:
             printf 'STRIPE_SECRET_KEY=%s\nSTRIPE_PUBLISHABLE_KEY=%s\n' "$STRIPE_SECRET_KEY" "$STRIPE_PUBLISHABLE_KEY" >> .env
             echo 'stripe_sandbox=true' >> "$GITHUB_OUTPUT"
           fi
+
+          case "$TIPAMI_STRIPE_CONNECT_ENABLED" in
+            true)
+              if [ -z "$STRIPE_SECRET_KEY" ] || [ -z "$STRIPE_PUBLISHABLE_KEY" ]; then
+                echo '::error::Merchant Connect onboarding requires the Stripe sandbox key pair.'
+                exit 1
+              fi
+              echo 'TIPAMI_STRIPE_CONNECT_ENABLED=true' >> .env
+              ;;
+            ''|false) ;;
+            *) echo '::error::TIPAMI_STRIPE_CONNECT_ENABLED must be true or false.'; exit 1 ;;
+          esac
 
           if [ -n "$STRIPE_CSA_WEBHOOK_SECRET" ]; then
             if [ -z "$STRIPE_SECRET_KEY" ] || ! printf '%s' "$STRIPE_CSA_WEBHOOK_SECRET" | grep -Eq '^whsec_[A-Za-z0-9]+$'; then

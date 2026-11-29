@@ -658,6 +658,19 @@ menu_options:
   access: Melde dich mit einem Konto an, das dieses Restaurant verwaltet.
   reload: Optionen neu laden
 
+merchant_connect:
+  title: Stripe-Sandbox einrichten
+  new: Es ist kein Stripe-Sandbox-Konto verknüpft.
+  onboarding: Stripe benötigt weitere Angaben, bevor es Testüberweisungen freigibt.
+  ready: Stripe hat dieses Konto für Testüberweisungen freigeschaltet.
+  open: Weiter zu Stripe
+  check_again: Erneut prüfen
+  disabled: Die Einrichtung der Stripe-Sandbox ist nicht verfügbar.
+  missing: Starte die Stripe-Einrichtung für diesen Betrieb.
+  review: Das Marketplace-Team muss diese Stripe-Verbindung prüfen.
+  unavailable: Der Status der Stripe-Verbindung ist vorübergehend nicht verfügbar.
+  provider_setup: Stripe muss die Marketplace-Einrichtung für diese Sandbox noch freischalten.
+
 manage:
   orders_and_boxes: Bestellungen und Kisten
   who_delivers: Wer liefert?

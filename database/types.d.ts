@@ -176,6 +176,16 @@ declare module '@stacksjs/database' {
       archived: number
       team_id: number
     }
+    business_connect_accounts: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      business_id: number
+      country: "US" | "DE"
+      stripe_account_id: string | null
+    }
     business_hours: {
       // columns
       id: number

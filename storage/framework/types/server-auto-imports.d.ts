@@ -60,6 +60,7 @@ declare global {
   const useStorage: typeof import('@stacksjs/browser')['useStorage']
   const Address: typeof import('../../../app/Models/Address')['default']
   const Business: typeof import('../../../app/Models/Business')['default']
+  const BusinessConnectAccount: typeof import('../../../app/Models/BusinessConnectAccount')['default']
   const BusinessHour: typeof import('../../../app/Models/BusinessHour')['default']
   const BusinessPhoto: typeof import('../../../app/Models/BusinessPhoto')['default']
   const BusinessReview: typeof import('../../../app/Models/BusinessReview')['default']

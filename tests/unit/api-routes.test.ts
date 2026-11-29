@@ -4,6 +4,9 @@ import { route } from '@stacksjs/router'
 import { placeViewModel } from '../../app/Actions/Business/place-view'
 import type { CourierVehicleType } from '../../app/Actions/Courier/vehicle-type'
 import { farmDate } from '../../app/Actions/Csa/calendar'
+import { viewerFor } from '../../app/Actions/Account/access'
+import type { MerchantConnectProvider } from '../../app/Actions/Payment/merchant-connect'
+import { merchantConnectAccess, merchantConnectStatus, startMerchantConnect } from '../../app/Actions/Payment/merchant-connect'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 /**
@@ -455,6 +458,134 @@ describe('what a signed-in stranger still may not do', () => {
 
     return String(token?.plainTextToken ?? token?.plainText ?? token?.token ?? token)
   }
+
+  async function connectedShop() {
+    const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
+    const uuid = crypto.randomUUID()
+    const { businessId, marketId } = seedShop({ uuid, team_id: teamId })
+    database.connection().query('UPDATE markets SET slug = ? WHERE id = ?').run('los-angeles', marketId)
+    const owner = { authorization: `Bearer ${await signIn(['merchant'], 'connect-owner@example.invalid')}` }
+    const ownerId = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?')
+      .get('connect-owner@example.invalid')!.id
+    database.seed('team_members', [{ team_id: teamId, user_id: ownerId, role: 'owner', status: 'active' }])
+    const merchant = await merchantConnectAccess(await viewerFor(ownerId), 'a-shop')
+    expect(merchant?.canOnboard).toBe(true)
+    return { owner, merchant: merchant!, businessId, teamId, uuid }
+  }
+
+  test('only the owning team owner may onboard a merchant to Stripe', async () => {
+    const { owner, teamId } = await connectedShop()
+    const outsider = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const manager = { authorization: `Bearer ${await signIn(['merchant'], 'connect-manager@example.invalid')}` }
+    const managerId = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?')
+      .get('connect-manager@example.invalid')!.id
+    database.seed('team_members', [{ team_id: teamId, user_id: managerId, role: 'admin', status: 'active' }])
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const path = '/manage/a-shop/stripe-connect'
+    const onboarding = `${path}/onboarding`
+
+    expect((await get(path)).status).toBe(401)
+    expect((await post(onboarding, {})).status).toBe(401)
+    for (const user of [outsider, manager]) {
+      expect((await get(path, user)).status).toBe(403)
+      expect((await post(onboarding, {}, user)).status).toBe(403)
+    }
+    expect((await get(path, admin)).body.data).toEqual({ state: 'disabled', connected: false, canOnboard: false })
+    expect((await post(onboarding, {}, admin)).status).toBe(403)
+    expect((await get(path, owner)).body.data).toEqual({ state: 'disabled', connected: false, canOnboard: true })
+    expect((await post(onboarding, {}, owner)).body.code).toBe('disabled')
+    assertDatabaseCount('business_connect_accounts', 0)
+  })
+
+  test('retries Stripe onboarding on the same sandbox account and checks provider readiness', async () => {
+    const { merchant, businessId, uuid } = await connectedShop()
+    const originalOrigin = config.app.url
+    config.app.url = 'https://tipami.example.invalid'
+    try {
+      type Account = Awaited<ReturnType<MerchantConnectProvider['retrieve']>>
+      let account: Account | undefined
+      const accountKeys: string[] = []
+      const links: Parameters<MerchantConnectProvider['onboardingLink']>[0][] = []
+      let rejectLink = true
+      let linkUrl = 'https://accounts.stripe.com/r/fixture'
+      const provider: MerchantConnectProvider = {
+        create: async (params, key) => {
+          accountKeys.push(key)
+          expect(params).toMatchObject({
+            dashboard: 'express',
+            identity: { country: 'us' },
+            defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' } },
+            configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
+            metadata: { tipamiBusiness: uuid, tipamiConnect: key },
+          })
+          account = {
+            id: 'acct_tipamifixture1', livemode: false, closed: false, identity: { country: 'US' },
+            metadata: { tipamiBusiness: uuid, tipamiConnect: key },
+          }
+          return account
+        },
+        retrieve: async (id) => {
+          expect(id).toBe(account?.id)
+          return account!
+        },
+        onboardingLink: async (params) => {
+          links.push(params)
+          assertDatabaseHas('business_connect_accounts', { business_id: businessId, stripe_account_id: account!.id })
+          if (rejectLink)
+            throw new Error('Provider did not return a link')
+          return { url: linkUrl, account: account!.id, livemode: false }
+        },
+      }
+      const loadProvider = async () => provider
+      expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'new', connected: false })
+      expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({ reason: 'missing' })
+      assertDatabaseCount('business_connect_accounts', 0)
+      expect(await startMerchantConnect(merchant, false, loadProvider)).toEqual({ reason: 'unavailable' })
+      assertDatabaseCount('business_connect_accounts', 1)
+      expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'onboarding', connected: true })
+
+      rejectLink = false
+      expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({
+        data: { state: 'onboarding', url: 'https://accounts.stripe.com/r/fixture' },
+      })
+      expect(accountKeys).toHaveLength(1)
+      expect(links).toEqual([links[0]!, links[0]!])
+      expect(links[0]).toMatchObject({
+        account: account!.id,
+        use_case: {
+          type: 'account_onboarding',
+          account_onboarding: {
+            return_url: 'https://tipami.example.invalid/manage?business=a-shop&connect=return#stripe-connect',
+            refresh_url: 'https://tipami.example.invalid/manage?business=a-shop&connect=refresh#stripe-connect',
+          },
+        },
+      })
+      linkUrl = 'https://accounts.stripe.com.example.invalid/r/fixture'
+      expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({ reason: 'review' })
+      account = { ...account!, livemode: true }
+      expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'review', connected: false })
+      expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({ reason: 'review' })
+      account = {
+        ...account!, livemode: false,
+        configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { status: 'active', status_details: [] } } } } },
+      }
+      expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'ready', connected: true })
+      expect(await startMerchantConnect(merchant, false, loadProvider)).toEqual({ data: { state: 'ready' } })
+      account = { ...account, closed: true }
+      expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'review', connected: false })
+      expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({ reason: 'review' })
+      account = {
+        ...account, closed: false,
+        configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { status: 'unsupported', status_details: [] } } } } },
+      }
+      expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'review', connected: false })
+      expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({ reason: 'review' })
+      expect(links).toHaveLength(3)
+    }
+    finally {
+      config.app.url = originalOrigin
+    }
+  })
 
   test('only operations sees grouped farm holds without member identifiers or destinations', async () => {
     const { businessId, marketId } = seedShop({ type: 'farm', offers_delivery: 1 })

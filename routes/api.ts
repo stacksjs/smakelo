@@ -41,6 +41,7 @@ import { claims, decideClaim, submitClaim } from '../app/Actions/Claim/claims'
 import { confirmDeliveryAddress } from '../app/Actions/Customer/address-confirmation'
 import { addressesFor, removeAddress, saveAddress } from '../app/Actions/Customer/addresses'
 import { confirmPayment, paymentNotice, preparePayment } from '../app/Actions/Payment/checkout'
+import { merchantConnectAccess, merchantConnectStatus, startMerchantConnect } from '../app/Actions/Payment/merchant-connect'
 import { beginShareCheckout, receiveShareBillingWebhook, shareBillingConfigured, shareCheckoutStatus } from '../app/Actions/Csa/billing'
 import { changeBilledMembership } from '../app/Actions/Csa/billing-state'
 import { marketplacePackingHolds, recordCsaBoxHandoff } from '../app/Actions/Csa/boxes'
@@ -1022,6 +1023,36 @@ route.get('/manage/{slug}/tables', async (request) => {
     ? Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
     : response.json({ code: 'missing', message: t('table_management.missing') }, 404)
 })
+
+const merchantConnectHeaders = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }
+
+route.get('/manage/{slug}/stripe-connect', async (request) => {
+  const viewer = await viewerOf(request)
+  const merchant = await merchantConnectAccess(viewer, String(request.getParam('slug') ?? ''))
+  if (!merchant)
+    return refuse(viewer)
+
+  return Response.json({ data: await merchantConnectStatus(merchant) }, { headers: merchantConnectHeaders })
+})
+
+route.post('/manage/{slug}/stripe-connect/onboarding', async (request) => {
+  const viewer = await viewerOf(request)
+  const merchant = await merchantConnectAccess(viewer, String(request.getParam('slug') ?? ''))
+  if (!merchant?.canOnboard)
+    return refuse(viewer)
+
+  const body = await request.all()
+  const result = await startMerchantConnect(merchant, body?.resume === true)
+  if (result.data)
+    return Response.json(result, { headers: merchantConnectHeaders })
+  if (result.reason === 'forbidden')
+    return refuse(viewer)
+
+  const status = result.reason === 'missing' ? 404 : result.reason === 'unavailable' ? 502 : 409
+  return Response.json({ code: result.reason, message: t(`merchant_connect.${result.reason}`) }, {
+    status, headers: merchantConnectHeaders,
+  })
+}).rateLimit(5, 'minute')
 
 function tableManagementReply(result: { data?: { id: number }, reason?: string }, success: 200 | 201 = 200) {
   if (!result.reason)

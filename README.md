@@ -61,6 +61,12 @@ To exercise card checkout, configure `STRIPE_SECRET_KEY` and
 both secrets on the GitHub `production` environment. The demo can record orders
 without those keys.
 
+For sandbox merchant onboarding, enable `TIPAMI_STRIPE_CONNECT_ENABLED=true` after
+Stripe approves the platform to collect fees and cover losses in that sandbox.
+The hosted demo reads the flag from the GitHub `production` environment
+variables. Partner team owners open Stripe setup from Manage. Operators can
+check readiness in the Marketplace listing editor.
+
 For optional social sign-in, set a complete provider secret group on the same
 GitHub environment. Deploy derives the callbacks from the storefront domain.
 

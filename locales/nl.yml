@@ -658,6 +658,19 @@ menu_options:
   access: Meld je aan met een account dat dit restaurant beheert.
   reload: Opties opnieuw laden
 
+merchant_connect:
+  title: Stripe-sandbox instellen
+  new: Er is geen Stripe-sandboxaccount gekoppeld.
+  onboarding: Stripe heeft meer informatie nodig voordat het testoverboekingen toestaat.
+  ready: Stripe heeft dit account vrijgegeven voor testoverboekingen.
+  open: Doorgaan naar Stripe
+  check_again: Opnieuw controleren
+  disabled: Je kunt de Stripe-sandbox nu niet instellen.
+  missing: Start de Stripe-instelling voor deze zaak.
+  review: Het Marketplace-team moet deze Stripe-koppeling controleren.
+  unavailable: De status van de Stripe-koppeling is tijdelijk niet beschikbaar.
+  provider_setup: Stripe moet de Marketplace-instelling voor deze sandbox nog vrijgeven.
+
 manage:
   orders_and_boxes: Bestellingen en boxen
   who_delivers: Wie bezorgt?

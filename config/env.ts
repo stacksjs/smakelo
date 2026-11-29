@@ -30,6 +30,11 @@ const envSchema = defineEnv({
     default: 'base64:1234567890',
   },
 
+  TIPAMI_STRIPE_CONNECT_ENABLED: {
+    validation: schema.boolean(),
+    default: false,
+  },
+
   PORT: {
     validation: schema.number(),
     default: 3000,

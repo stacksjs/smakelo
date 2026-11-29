@@ -659,6 +659,19 @@ menu_options:
   access: Sign in with access to manage this restaurant.
   reload: Reload options
 
+merchant_connect:
+  title: Stripe sandbox setup
+  new: No Stripe sandbox account is linked.
+  onboarding: Stripe needs more information before it enables test transfers.
+  ready: Stripe has enabled this account to receive test transfers.
+  open: Continue with Stripe
+  check_again: Check again
+  disabled: Stripe sandbox onboarding is unavailable.
+  missing: Start Stripe setup from this business to continue.
+  review: Marketplace operations needs to review this Stripe connection.
+  unavailable: Stripe connection status is temporarily unavailable.
+  provider_setup: Stripe still needs to enable marketplace onboarding for this sandbox.
+
 manage:
   orders_and_boxes: Orders and boxes
   who_delivers: Who delivers?

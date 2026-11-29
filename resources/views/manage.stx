@@ -40,6 +40,11 @@ const clientStrings = JSON.stringify({
   'manage.off_the_menu': t('manage.off_the_menu', { count: '{count}' }),
   'manage.available_on': t('manage.available_on'),
   'manage.available_off': t('manage.available_off'),
+  'merchant_connect.new': t('merchant_connect.new'),
+  'merchant_connect.onboarding': t('merchant_connect.onboarding'),
+  'merchant_connect.ready': t('merchant_connect.ready'),
+  'merchant_connect.review': t('merchant_connect.review'),
+  'merchant_connect.unavailable': t('merchant_connect.unavailable'),
   'season.boxes_next': t('season.boxes_next'),
   'season.members_active': t('season.members_active'),
   'season.members_paused': t('season.members_paused'),
@@ -324,6 +329,20 @@ const canonicalPath = '/manage'
               </article>
             </div>
           </section>
+          <section :if="connect() && connect().state !== 'disabled'" id="stripe-connect" class="mt-10 p-5 rounded-2xl scroll-mt-24"
+            aria-labelledby="stripe-connect-title" style="background: var(--paper-raised); border: 1px solid var(--line)">
+            <h2 id="stripe-connect-title" class="font-semibold text-[20px]">{{ t('merchant_connect.title') }}</h2>
+            <p role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ connectStatus() }}</p>
+            <p :if="connectError()" role="alert" class="mt-2 text-[14px]" style="color: var(--accent)">{{ connectError() }}</p>
+            <div class="flex gap-3 mt-4">
+              <button :if="connect().canOnboard && (connect().state === 'new' || connect().state === 'onboarding')"
+                type="button" :disabled="connectWorking()" @click="openStripe(false)" class="storefront-secondary">
+                {{ t('merchant_connect.open') }}
+              </button>
+              <button :if="connect().state === 'unavailable'" type="button" :disabled="connectWorking()"
+                @click="loadConnect()" class="storefront-secondary">{{ t('merchant_connect.check_again') }}</button>
+            </div>
+          </section>
         </div>
       </div>
     </main>
@@ -372,6 +391,10 @@ const canonicalPath = '/manage'
 
       const view = state(null)
       const loading = state(true)
+      const connect = state(null)
+      const connectError = state('')
+      const connectWorking = state(false)
+      const connectStatus = derived(() => say('merchant_connect.' + connect()?.state, ''))
 
       /* A farm's season, or null for a business that does not sell one. */
       const season = state(null)
@@ -556,10 +579,65 @@ const canonicalPath = '/manage'
 
         if (response.ok) {
           loadSeason(asked)
+          if (mine().some(place => place.slug === asked && place.role === 'owner'))
+            void loadConnect(new URLSearchParams(location.search).get('connect') === 'refresh')
           if (view().business.offersDineIn || view().counts.tables) {
             void loadDiningTabs()
             void loadDinePayments()
           }
+        }
+      }
+
+      function connectPath() {
+        return `/api/manage/${encodeURIComponent(slug())}/stripe-connect`
+      }
+
+      async function loadConnect(resume = false) {
+        if (connectWorking())
+          return
+
+        connectWorking.set(true)
+        connectError.set('')
+        try {
+          const response = await apiGet(connectPath())
+          if (response.ok)
+            connect.set((await response.json()).data)
+        }
+        catch {
+          if (connect())
+            connect.set({ ...connect(), state: 'unavailable' })
+        }
+        finally {
+          connectWorking.set(false)
+        }
+
+        if (resume && connect()?.connected && connect().canOnboard && connect().state === 'onboarding')
+          await openStripe(true)
+      }
+
+      async function openStripe(resume) {
+        if (connectWorking())
+          return
+
+        connectWorking.set(true)
+        connectError.set('')
+        try {
+          const response = await send(connectPath() + '/onboarding', { resume })
+          const payload = await response.json()
+          if (!response.ok) {
+            connectError.set(payload.message || say('merchant_connect.unavailable', 'Stripe connection status is temporarily unavailable.'))
+            return
+          }
+          if (payload.data.url)
+            globalThis.location.assign(payload.data.url)
+          else
+            connect.set({ ...connect(), state: payload.data.state })
+        }
+        catch {
+          connectError.set(say('merchant_connect.unavailable', 'Stripe connection status is temporarily unavailable.'))
+        }
+        finally {
+          connectWorking.set(false)
         }
       }
 
