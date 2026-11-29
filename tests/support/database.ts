@@ -39,12 +39,12 @@ const TESTING_DIR = 'storage/framework/testing'
 const TEMPLATE = join(TESTING_DIR, 'schema.sqlite')
 
 /**
- * The connection every test in this process shares.
+ * The connection shared by tests in this runtime.
  *
  * Set in tests/setup.ts, before anything imports `@stacksjs/database` -
  * config/database.ts reads `DB_DATABASE_PATH` when its module is evaluated, so
- * a path set later would be read by nobody. Per-process, because `bun test`
- * may run files in more than one.
+ * a path set later would be read by nobody. Each isolated runtime gets its
+ * own path even when Bun runs several of them in a single process.
  */
 export function testDatabasePath(): string {
   const path = Bun.env.DB_DATABASE_PATH ?? join(TESTING_DIR, `test-${process.pid}.sqlite`)
@@ -148,12 +148,12 @@ export interface TestDatabase {
 let shared: Database | null = null
 
 /**
- * The one database this process gets, created on first use.
+ * The database for this test runtime, created on first use.
  *
- * Deliberately not one per file. `bun test` runs a whole directory in a single
- * process, and `config/database.ts` reads DB_DATABASE_PATH exactly once - when
- * the first file to import `@stacksjs/database` evaluates it - so every file
- * shares one app connection to one path.
+ * Files that share a runtime use the same database. `config/database.ts`
+ * reads DB_DATABASE_PATH once, when the first file to import
+ * `@stacksjs/database` evaluates it. Under `--isolate`, each file gets a
+ * separate runtime and a fresh path set by the preload.
  *
  * Giving each file a fresh copy of that path is what the first version did,
  * and it looked fine one file at a time: every file passed alone and 31 tests
@@ -219,7 +219,7 @@ async function ensureAuthTables(): Promise<void> {
 /**
  * Clear out databases left by runs that are over.
  *
- * The file is named for its process and is no longer deleted when a file
+ * The file is named for its test runtime and is no longer deleted when a file
  * finishes - deleting it is what broke the app's connection - so without this
  * every `bun test` leaves another three files behind, and they are a megabyte
  * each.

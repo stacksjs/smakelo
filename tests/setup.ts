@@ -23,9 +23,10 @@ if (!Bun.env.STRIPE_SECRET_KEY)
  * and the one `buddy seed:demo` fills. A suite that can quietly edit the
  * machine's real data is a suite nobody can run twice.
  *
- * Per process, so parallel test processes cannot share a file. The schema is
- * created by `useDatabase()` in tests/support/database.ts; a file that never
- * calls it never gets a database, which is why this is only a path.
+ * Buddy uses `bun test --isolate`, which runs this preload for each test file
+ * in the same process. Give each preload a fresh path so a new SQLite
+ * connection cannot overwrite a database still open in an earlier isolate.
+ * `refreshDatabase()` creates the database only when a test needs it.
  *
  * Assigned unconditionally, and this is the whole point of the line. Written
  * as `if (!Bun.env.DB_DATABASE_PATH)` it did nothing at all: `.env` sets
@@ -35,7 +36,7 @@ if (!Bun.env.STRIPE_SECRET_KEY)
  * empty schema and deleted. A test database is not a fallback for when one was
  * not configured; it is a replacement for whatever was.
  */
-Bun.env.DB_DATABASE_PATH = `storage/framework/testing/test-${process.pid}.sqlite`
+Bun.env.DB_DATABASE_PATH = `storage/framework/testing/test-${process.pid}-${crypto.randomUUID()}.sqlite`
 
 // The app suite resets its data between cases. Keep asynchronous telemetry
 // writes outside that database lifecycle so a finished test cannot write into
