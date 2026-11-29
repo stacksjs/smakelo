@@ -33,6 +33,7 @@ const clientStrings = JSON.stringify({
   'courier.vehicle_bicycle': t('courier.vehicle_bicycle'),
   'courier.vehicle_motor': t('courier.vehicle_motor'),
   'courier.vehicle_save_error': t('courier.vehicle_save_error'),
+  'courier_card.model_save_error': t('courier_card.model_save_error'),
   'courier.sharing_position': t('courier.sharing_position'),
   'courier.position_private': t('courier.position_private'),
   'courier.location_start_error': t('courier.location_start_error'),
@@ -189,6 +190,10 @@ const operatorNothing = t('courier.not_a_courier')
           {{ awayLine(view().current.distanceMeters) }}
         </p>
 
+        {{-- The buyer's pictures of the door, a photograph of where it was
+          left, and the thread with the buyer. --}}
+        <CourierHandover :courierId="courierId()" :stop="currentStop()" @changed="refreshConsole()" />
+
         <div class="grid grid-cols-1 gap-2 mt-6 sm:grid-cols-2">
           {{-- Navigation is handed to the map the courier already uses.
             Rebuilding turn-by-turn inside a demo would be worse at the
@@ -295,6 +300,23 @@ const operatorNothing = t('courier.not_a_courier')
         <p :if="vehicleError()" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ vehicleError() }}</p>
         <p :if="vehicleSaved()" role="status" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('courier.vehicle_saved') }}</p>
       </form>
+
+      {{-- What a buyer looking out of a window should look for. --}}
+      <form @submit.prevent="saveVehicleModel()" class="mt-5">
+        <label for="courier-vehicle-model" class="block font-semibold text-[15px]">{{ t('courier_card.model_label') }}</label>
+        <p id="courier-vehicle-model-note" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('courier_card.model_hint') }}</p>
+        <div class="flex flex-wrap gap-3 mt-3">
+          <input id="courier-vehicle-model" maxlength="60" autocomplete="off" aria-describedby="courier-vehicle-model-note"
+            placeholder="{{ t('courier_card.model_placeholder') }}" :value="selectedModel()"
+            @input="chooseModel($event.target.value)" :disabled="modelSaving()"
+            class="flex-1 px-3 min-h-11 min-w-[12rem] text-[16px] border rounded-xl"
+            style="background: var(--paper); border-color: var(--line); color: var(--ink)">
+          <button type="submit" :disabled="modelSaving() || selectedModel().trim() === view().courier.vehicleModel"
+            class="whitespace-nowrap storefront-secondary">{{ t('courier_card.model_save') }}</button>
+        </div>
+        <p :if="modelError()" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ modelError() }}</p>
+        <p :if="modelSaved()" role="status" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('courier_card.model_saved') }}</p>
+      </form>
     </section>
   </div>
 </div>
@@ -359,6 +381,13 @@ const operatorNothing = t('courier.not_a_courier')
       return say('courier.vehicle_motor', 'Motor vehicle')
     return courier?.vehicle ?? ''
   })
+  const modelDraft = state(null)
+  const modelSaving = state(false)
+  const modelSaved = state(false)
+  const modelError = state('')
+  const selectedModel = derived(() => modelDraft() ?? view()?.courier.vehicleModel ?? '')
+  /* The stop in hand, as a signal of its own for the hand-over component. */
+  const currentStop = derived(() => view()?.current ?? null)
   const reportStopId = state(null)
   const reportReason = state('')
   const stopReported = state(false)
@@ -552,6 +581,40 @@ const operatorNothing = t('courier.not_a_courier')
     }
     finally {
       vehicleSaving.set(false)
+    }
+  }
+
+  function chooseModel(model) {
+    modelDraft.set(model)
+    modelSaved.set(false)
+    modelError.set('')
+  }
+
+  async function saveVehicleModel() {
+    if (modelSaving() || modelDraft() === null)
+      return
+
+    modelSaving.set(true)
+    modelError.set('')
+    try {
+      const response = await send(`/api/courier/${courierId()}/vehicle`, { vehicleModel: modelDraft() })
+      if (!response.ok)
+        throw new Error('Vehicle update failed')
+
+      // The server tidies what was typed; show what it kept.
+      const { vehicleModel } = (await response.json()).data
+      refreshVersion++
+      const current = view()
+      if (current)
+        view.set({ ...current, courier: { ...current.courier, vehicleModel } })
+      modelDraft.set(null)
+      modelSaved.set(true)
+    }
+    catch {
+      modelError.set(say('courier_card.model_save_error', 'Could not save that. Try again.'))
+    }
+    finally {
+      modelSaving.set(false)
     }
   }
 

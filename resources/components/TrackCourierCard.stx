@@ -1,0 +1,254 @@
+<script server>
+/*
+ * Who is bringing the order, on the tracking page.
+ *
+ * A name, what they are riding and its plate, so the buyer looking out of a
+ * window knows who they are looking for, and a way to call or write to them.
+ *
+ * The page hands this the snapshot it already reads (`order`) and the tracking
+ * code. Everything private in it is already decided by the server: a stranger
+ * with a forwarded link is given the same courier without a number and with
+ * nothing to press (app/Actions/Order/handoff.ts).
+ */
+import { Drawer } from '@stacksjs/components'
+import { t } from '../../app/Actions/Locale/translate'
+</script>
+
+<template>
+<div :if="visible()" data-courier-card>
+  <section class="order-card mt-5" aria-labelledby="courier-card-name">
+    <div class="courier-card">
+      <div class="courier-card-face" aria-hidden="true">
+        <span class="courier-card-initials">{{ initials() }}</span>
+        <span :if="courier().likedPercent !== null" class="courier-card-liked tabular-nums">{{ courier().likedPercent }}% <i class="w-3.5 h-3.5 i-hugeicons-thumbs-up"></i></span>
+      </div>
+
+      <div class="min-w-0">
+        <p id="courier-card-name" class="text-[17px] font-semibold leading-snug">
+          <span style="color: var(--accent)">{{ courier().name }}</span><span :if="courier().plate"> · <span class="tabular-nums">{{ courier().plate }}</span></span>
+        </p>
+        <p :if="courier().vehicle" class="text-[16px] leading-snug">{{ courier().vehicle }}</p>
+        <p :if="courier().likedPercent !== null" class="sr-only">{{ likedLine() }}</p>
+        <p :if="courier().topRated" class="courier-card-badge"><i class="w-3.5 h-3.5 i-hugeicons-award-01" aria-hidden="true"></i>{{ t('courier_card.top_rated') }}</p>
+      </div>
+    </div>
+
+    <div :if="mine()" class="courier-card-actions">
+      <a :if="courier().phone" :href="telLink()" class="courier-card-call" aria-label="{{ t('courier_card.call') }}">
+        <i class="w-5 h-5 i-hugeicons-call" aria-hidden="true"></i>
+      </a>
+      <button :if="canWrite()" type="button" @click="openThread()" class="courier-card-message">
+        <span>{{ t('courier_card.send_message') }}</span>
+        <span :if="unread() > 0" class="courier-card-unread tabular-nums" :aria-label="unreadLine()">{{ unread() }}</span>
+      </button>
+      <a :href="tipLink()" class="pill courier-card-tip"><i class="w-4 h-4 i-hugeicons-add-circle" aria-hidden="true"></i>{{ t('courier_card.tip') }}</a>
+    </div>
+  </section>
+
+  {{-- The thread. A sheet from the bottom, so the map and the status stay
+    where they were behind it. --}}
+  <Drawer
+    :open="threadOpen()"
+    @close="closeThread()"
+    position="bottom"
+    panelStyle="background: var(--paper-raised); color: var(--ink); border-radius: 1.25rem 1.25rem 0 0"
+    backdropClass="bg-black/40"
+  >
+    <div class="place-drawer-content checkout-sheet" data-order-thread>
+      <p class="checkout-sheet-title">{{ threadTitle() }}</p>
+
+      <p :if="thread().loading && !thread().messages.length" role="status" class="mt-3 text-[14px]" style="color: var(--ink-soft)">{{ t('common.loading') }}…</p>
+      <p :if="!thread().loading && !thread().messages.length" class="mt-3 text-[14px]" style="color: var(--ink-soft)">{{ t('order_messages.empty_thread') }}</p>
+
+      <ol ref="threadList" class="order-thread" aria-live="polite">
+        <li :for="message in thread().messages" x-cloak :data-mine="message.mine">
+          <span class="order-thread-line">{{ message.body }}</span>
+          <span class="order-thread-time tabular-nums">{{ clock(message.at) }}</span>
+        </li>
+      </ol>
+
+      <p :if="!thread().canSend && thread().messages.length" class="mt-3 text-[13px]" style="color: var(--ink-soft)">{{ t('order_messages.closed') }}</p>
+
+      <div :if="thread().canSend">
+        <div class="order-thread-quick">
+          <button :for="reply in quickReplies()" x-cloak type="button" @click="sendLine(reply)" :disabled="thread().sending" class="pill">{{ reply }}</button>
+        </div>
+        <form class="order-thread-form" @submit.prevent="sendDraft()">
+          <label class="sr-only" for="order-thread-draft">{{ t('order_messages.write') }}</label>
+          <input id="order-thread-draft" autocomplete="off" maxlength="500" placeholder="{{ t('order_messages.write') }}" :value="thread().draft" @input="setDraft($event.target.value)" class="checkout-input">
+          <button type="submit" :disabled="thread().sending || !thread().draft.trim()" class="storefront-cta">{{ t('order_messages.send') }}</button>
+        </form>
+      </div>
+      <p :if="thread().error" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ thread().error }}</p>
+    </div>
+  </Drawer>
+</div>
+</template>
+
+<script client>
+import { say } from '../functions/i18n'
+import { apiGet, send } from '../functions/session'
+
+const code = useReactiveProp('code', '')
+const order = useReactiveProp('order', null)
+const emit = defineEmits(['changed'])
+
+const CLOSED = ['DELIVERED', 'CANCELLED', 'REFUNDED']
+
+const courier = derived(() => order()?.handoff?.courier ?? null)
+const visible = derived(() => Boolean(courier()) && !CLOSED.includes(order()?.status))
+const mine = derived(() => Boolean(order()?.handoff?.mine))
+const canWrite = derived(() => Boolean(order()?.handoff?.messaging))
+const unread = derived(() => Number(order()?.handoff?.unread ?? 0))
+
+const thread = state({ open: false, loading: false, messages: [], canSend: false, draft: '', sending: false, error: '' })
+
+/* Handed to the sheet as a signal of its own: a prop given an expression is
+   read once, at hydration, and the sheet would never open. */
+const threadOpen = derived(() => thread().open)
+const threadList = useRef('threadList')
+
+function patchThread(fields) {
+  thread.set({ ...thread(), ...fields })
+}
+
+function initials() {
+  return String(courier()?.name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('')
+}
+
+function firstName() {
+  return String(courier()?.name ?? '').split(/\s+/)[0] ?? ''
+}
+
+function likedLine() {
+  return say('courier_card.liked', '{percent}% of buyers gave a thumbs up').replace('{percent}', courier()?.likedPercent ?? 0)
+}
+
+function unreadLine() {
+  return say('order_messages.unread', '{count} new').replace('{count}', unread())
+}
+
+function threadTitle() {
+  return say('order_messages.title', 'Message {name}').replace('{name}', firstName())
+}
+
+function telLink() {
+  return `tel:${String(courier()?.phone ?? '').replace(/[^+0-9]/g, '')}`
+}
+
+/* The tip sheet belongs to the tracking page, which opens it for `tip=1`. */
+function tipLink() {
+  return `/track?code=${encodeURIComponent(code())}&tip=1`
+}
+
+function clock(instant) {
+  return new Intl.DateTimeFormat(globalThis.document?.documentElement?.lang || 'en', {
+    timeZone: order()?.timeZone, hour: 'numeric', minute: '2-digit',
+  }).format(new Date(instant))
+}
+
+function quickReplies() {
+  return [
+    say('order_messages.quick_gate', 'The gate is open'),
+    say('order_messages.quick_door', 'I\'m at the door'),
+    say('order_messages.quick_call', 'Please call when you arrive'),
+  ]
+}
+
+function path() {
+  return `/api/orders/track/${encodeURIComponent(code())}/messages`
+}
+
+function showThread(data) {
+  patchThread({ messages: data.messages, canSend: data.open, loading: false })
+  // The newest line is the one that matters, and it is at the bottom.
+  void nextTick(() => {
+    if (threadList.current)
+      threadList.current.scrollTop = threadList.current.scrollHeight
+  })
+}
+
+let loadVersion = 0
+
+async function loadThread() {
+  const version = ++loadVersion
+  patchThread({ loading: true, error: '' })
+  try {
+    const response = await apiGet(path(), 'no-store')
+    if (version !== loadVersion)
+      return
+    if (!response.ok)
+      throw new Error('thread')
+    const hadUnread = unread() > 0
+    showThread((await response.json()).data)
+    // Reading them marked them seen: let the page drop its badge.
+    if (hadUnread)
+      emit('changed')
+  }
+  catch {
+    if (version === loadVersion)
+      patchThread({ loading: false, error: say('order_messages.failed', 'Messages could not be loaded. Try again.') })
+  }
+}
+
+function openThread() {
+  if (!canWrite() && !thread().messages.length && !mine())
+    return
+  fetchedFor = unread()
+  patchThread({ open: true })
+  void loadThread()
+}
+
+function closeThread() {
+  patchThread({ open: false, error: '' })
+}
+
+function setDraft(value) {
+  patchThread({ draft: value, error: '' })
+}
+
+async function sendLine(body) {
+  const text = String(body).trim()
+  if (!text || thread().sending)
+    return
+
+  patchThread({ sending: true, error: '' })
+  try {
+    const response = await send(path(), { body: text })
+    const payload = await response.json().catch(() => ({}))
+    if (!response.ok)
+      throw new Error(payload.message || '')
+    loadVersion += 1
+    patchThread({ sending: false, draft: '' })
+    showThread(payload.data)
+  }
+  catch (error) {
+    patchThread({ sending: false, error: error.message || say('order_messages.send_failed', 'That did not send. Try again.') })
+  }
+}
+
+function sendDraft() {
+  void sendLine(thread().draft)
+}
+
+/* A line from the courier reaches the page as a change to the order. With the
+   thread open it is fetched, and so marked seen, straight away. */
+let fetchedFor = 0
+
+effect(() => {
+  const waiting = unread()
+  // Once per new count: the badge only clears when the page reads the order
+  // again, and asking in the meantime would ask in a loop.
+  if (waiting === 0)
+    fetchedFor = 0
+  else if (thread().open && waiting !== fetchedFor) {
+    fetchedFor = waiting
+    void loadThread()
+  }
+})
+
+onMount(() => {
+  if (new URLSearchParams(location.search).get('message') === '1')
+    openThread()
+})
+</script>

@@ -9,6 +9,7 @@ import { findCancellation, recordOrderCancellation } from '../Order/cancel'
 import { recordCsaBoxHandoff } from '../Csa/boxes'
 import { farmDate } from '../Csa/calendar'
 import { t } from '../Locale/translate'
+import { stampDelivered } from '../Order/handoff'
 import { orderConnectPayment } from '../Payment/order-connect'
 
 /**
@@ -310,8 +311,10 @@ export async function advanceOrder(
 
     if (to === 'SHIPPED' && order.order_type === 'DELIVERY')
       await offerReadyDeliveries()
-    if (to === 'DELIVERED')
+    if (to === 'DELIVERED') {
       await recordCsaBoxHandoff(orderId)
+      await stampDelivered(orderId, now)
+    }
 
     return { ok: true, status: to }
   }, sqliteWriteOptions())

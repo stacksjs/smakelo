@@ -60,8 +60,10 @@ export function setupTrackingMap(
   const road = trackingRoadLine(map, roadEndpoint)
   new Marker(shop, { title: business.name }).addTo(map).bindPopup(popup(business.name))
   const dropoff = coordinates(destination)
+  let door: Marker | null = null
+  let doorNote = ''
   if (dropoff) {
-    new Marker(dropoff, { title: destinationLabel }).addTo(map).bindPopup(popup(destinationLabel))
+    door = new Marker(dropoff, { title: destinationLabel }).addTo(map).bindPopup(popup(destinationLabel))
     map.fitBounds([shop, dropoff], { padding: [32, 32], maxZoom: 14, animate: false })
   }
 
@@ -172,6 +174,23 @@ export function setupTrackingMap(
 
   return {
     setCourier,
+    /**
+     * A word that stays over the door: "Arriving now" for the last minute.
+     *
+     * Written on the map because that is where the buyer is looking by then,
+     * and taken off again when it stops being true.
+     */
+    setDestinationNote(note: string | null): void {
+      const text = note ?? ''
+      if (!door || text === doorNote)
+        return
+      doorNote = text
+      door.unbindTooltip()
+      // The stock pin anchors its tooltip to its right shoulder; the offset
+      // brings it back over the middle and clear of the top.
+      if (text)
+        door.bindTooltip(popup(text), { permanent: true, direction: 'top', offset: [-16, -12], className: 'tracking-door-note' })
+    },
     centerCourier() {
       if (marker)
         map.panTo(marker.getLatLng(), { animate: false })

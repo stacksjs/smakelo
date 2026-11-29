@@ -29,5 +29,8 @@ export function orderProgressStrings(): Record<string, string> {
     'tracking.activity_view': t('tracking.activity_view'),
     'tracking.activity_instructions': t('tracking.activity_instructions'),
     'tracking.activity_stale': t('tracking.activity_stale'),
+    'courier_card.almost_here': t('courier_card.almost_here'),
+    'courier_card.on_time': t('courier_card.on_time'),
+    'courier_card.running_late': t('courier_card.running_late'),
   }
 }

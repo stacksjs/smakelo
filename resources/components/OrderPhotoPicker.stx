@@ -1,0 +1,113 @@
+<script server>
+/*
+ * The buyer's photographs on an order: the ones they have added, and a way to
+ * add or take back another.
+ *
+ * Used twice with a different `kind`: `instruction`, to show the courier which
+ * door, and `dish`, once the food has arrived. The page passes the tracking
+ * code and the photographs the snapshot lists; after anything changes the
+ * component says so (`changed`) and the page reads the order again, so there
+ * is one copy of the truth and it is the server's.
+ */
+import { t } from '../../app/Actions/Locale/translate'
+</script>
+
+<template>
+<div class="order-photos" :data-photo-kind="kind()">
+  <ul :if="shown().length" class="order-photos-list">
+    <li :for="photo in shown()" x-cloak>
+      <a :href="photo.src" target="_blank" rel="noopener" aria-label="{{ t('order_photos.open') }}">
+        <img :src="photo.src" alt="" width="96" height="96" decoding="async">
+      </a>
+      <button :if="canEdit()" type="button" @click="drop(photo)" :disabled="busy()" class="order-photos-remove" aria-label="{{ t('order_photos.remove') }}">
+        <i class="w-3.5 h-3.5 i-hugeicons-cancel-01" aria-hidden="true"></i>
+      </button>
+    </li>
+  </ul>
+
+  <label :if="canEdit() && shown().length < 4" class="pill order-photos-add" :aria-disabled="busy()">
+    <input type="file" accept="image/*" multiple class="sr-only" :disabled="busy()" @change="add($event)">
+    <i class="w-4 h-4 i-hugeicons-camera-01" aria-hidden="true"></i>
+    <span :if="!busy()">{{ t('order_photos.add') }}</span>
+    <span :if="busy()">{{ t('order_photos.sending') }}</span>
+  </label>
+
+  <p :if="error()" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ error() }}</p>
+</div>
+</template>
+
+<script client>
+import { say } from '../functions/i18n'
+import { photoSources, removePhoto, uploadPhoto } from '../lib/order-photos'
+
+const code = useReactiveProp('code', '')
+const kind = useReactiveProp('kind', 'instruction')
+const photos = useReactiveProp('photos', [])
+const editable = useReactiveProp('editable', false)
+const emit = defineEmits(['changed'])
+
+const shown = state([])
+const busy = state(false)
+const error = state('')
+
+/* A boolean attribute written without a value arrives as an empty string. */
+function canEdit() {
+  const value = editable()
+  return value === true || value === 'true' || value === ''
+}
+
+let showVersion = 0
+
+/* Private photographs are fetched with the buyer's own tokens and shown from
+   memory, which takes a moment: the list on screen follows the list handed in. */
+effect(() => {
+  const version = ++showVersion
+  const list = Array.isArray(photos()) ? photos() : []
+  void photoSources(list).then((ready) => {
+    if (version === showVersion)
+      shown.set(ready)
+  })
+})
+
+function endpoint() {
+  return `/api/orders/track/${encodeURIComponent(code())}/photos`
+}
+
+async function add(event) {
+  const input = event.target
+  const files = [...(input.files ?? [])].slice(0, Math.max(0, 4 - shown().length))
+  if (!files.length || busy())
+    return
+
+  busy.set(true)
+  error.set('')
+  let added = 0
+  for (const file of files) {
+    const answer = await uploadPhoto(endpoint(), file, kind() === 'dish' ? 'dish' : 'instruction')
+    if (answer.ok)
+      added += 1
+    else
+      error.set(answer.message || say('order_photos.failed', 'That photo could not be added. Try again.'))
+  }
+
+  // The same file can be chosen again after a failure.
+  input.value = ''
+  busy.set(false)
+  if (added)
+    emit('changed')
+}
+
+async function drop(photo) {
+  if (busy())
+    return
+
+  busy.set(true)
+  error.set('')
+  const removed = await removePhoto(`${endpoint()}/${encodeURIComponent(photo.id)}`)
+  busy.set(false)
+  if (removed)
+    emit('changed')
+  else
+    error.set(say('order_photos.remove_failed', 'That photo could not be removed. Try again.'))
+}
+</script>

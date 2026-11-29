@@ -4,6 +4,9 @@ import { distanceInMeters } from '../Business/geo'
 import { offerForCourier, offerReadyDeliveries, withdrawCourierOffer } from '../Delivery/dispatch'
 import { completedDropoff, ledgerSettlement } from '../Money/settlement'
 import { parseStoredPins } from '../Order/pins'
+import { unreadMessages } from '../Order/messages'
+import type { PhotoRef } from '../Order/photos'
+import { guidePhotoFor } from '../Order/photos'
 import type { CourierVehicleType } from './vehicle-type'
 import { isCourierVehicleType } from './vehicle-type'
 
@@ -39,6 +42,13 @@ export interface CourierRun {
   pins: ReturnType<typeof parseStoredPins> | null
   phone: string
   priority: boolean
+  /** The buyer's pictures of the door, and one they kept from an earlier delivery here. */
+  instructionPhotos: PhotoRef[]
+  guidePhoto: string
+  /** The courier's own picture of where they left it, once they have taken one. */
+  proofPhoto: string
+  /** Lines from the buyer the courier has not opened yet. */
+  unreadMessages: number
 }
 
 export interface CourierConsole {
@@ -46,6 +56,8 @@ export interface CourierConsole {
     id: number
     name: string
     vehicle: string
+    /** What they ride or drive, as a buyer would recognise it at the kerb. */
+    vehicleModel: string
     vehicleType: CourierVehicleType | null
     status: string
     latitude: number | null
@@ -85,6 +97,13 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
       : undefined
 
     const hasPosition = courier.latitude != null && stop.latitude != null
+    const dropoff = stop.type === 'dropoff' && stop.order_id != null
+    const photos = dropoff
+      ? await db.selectFrom('order_photos').where('order_id', '=', Number(stop.order_id)).where('kind', 'in', ['instruction', 'dropoff'])
+          .orderBy('id').select(['uuid', 'kind']).execute() as Array<{ uuid: string, kind: 'instruction' | 'dropoff' }>
+      : []
+    const guide = dropoff ? await guidePhotoFor(Number(stop.order_id)) : ''
+    const proof = photos.filter(photo => photo.kind === 'dropoff').at(-1)
 
     runs.push({
       routeId: Number(stop.delivery_route_id),
@@ -111,6 +130,11 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
       pins: stop.type === 'dropoff' ? parseStoredPins(order?.delivery_pins) : null,
       phone: stop.type === 'dropoff' ? String(order?.contact_phone ?? '') : '',
       priority: order?.delivery_speed === 'priority',
+      instructionPhotos: photos.filter(photo => photo.kind === 'instruction')
+        .map(photo => ({ id: photo.uuid, url: `/api/orders/photos/${photo.uuid}`, kind: photo.kind })),
+      guidePhoto: guide ? `/api/orders/photos/${guide}` : '',
+      proofPhoto: proof ? `/api/orders/photos/${proof.uuid}` : '',
+      unreadMessages: dropoff ? await unreadMessages(Number(stop.order_id), 'courier') : 0,
     })
   }
 
@@ -119,6 +143,7 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
       id: courierId,
       name: String(courier.name),
       vehicle: String(courier.vehicle_number ?? ''),
+      vehicleModel: String(courier.vehicle_model ?? ''),
       vehicleType: isCourierVehicleType(courier.vehicle_type) ? courier.vehicle_type : null,
       status: String(courier.status),
       latitude: courier.latitude == null ? null : Number(courier.latitude),
@@ -135,6 +160,27 @@ export async function setCourierVehicleType(courierId: number, userId: number, v
   const updated = await db.updateTable('couriers').set({ vehicle_type: vehicleType })
     .where('id', '=', courierId).where('user_id', '=', userId).returning('id').executeTakeFirst()
   return Boolean(updated)
+}
+
+/**
+ * What a courier rides or drives, in their own words.
+ *
+ * Shown to the buyer who is looking out of a window for them, so it is the
+ * thing a stranger would recognise: "Toyota bZ", "blue cargo bike". Free text,
+ * cut to a line, with anything that is not a letter, digit or ordinary
+ * punctuation dropped.
+ */
+export function cleanVehicleModel(value: unknown): string {
+  return typeof value === 'string'
+    ? value.replace(/[^\p{L}\p{N} .,'()/&+-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60)
+    : ''
+}
+
+export async function setCourierVehicleModel(courierId: number, userId: number, vehicleModel: unknown): Promise<string | null> {
+  const model = cleanVehicleModel(vehicleModel)
+  const updated = await db.updateTable('couriers').set({ vehicle_model: model } as never)
+    .where('id', '=', courierId).where('user_id', '=', userId).returning('id').executeTakeFirst()
+  return updated ? model : null
 }
 
 async function courierEarnings(courierId: number): Promise<CourierConsole['earnings']> {

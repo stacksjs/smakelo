@@ -1,0 +1,207 @@
+<script server>
+/*
+ * The tracking page once the order has arrived.
+ *
+ * The map has nothing left to show, so this takes its place: the courier's
+ * photograph of where they left it, who brought it and how to reach them if
+ * it cannot be found, somewhere to put a picture of the dish, and the way to
+ * rate it.
+ *
+ * Like the courier's card it is handed the snapshot the page already reads.
+ * A stranger holding a forwarded link sees that it was delivered and when,
+ * and none of the rest (app/Actions/Order/handoff.ts).
+ */
+import { t } from '../../app/Actions/Locale/translate'
+</script>
+
+<template>
+<div :if="visible()" class="mt-6" data-delivered>
+  <figure :if="proof()" class="delivered-proof">
+    <div class="delivered-proof-frame">
+      <a :href="proof()" target="_blank" rel="noopener" aria-label="{{ t('delivered.open_photo') }}">
+        <img :src="proof()" alt="{{ t('delivered.photo_alt') }}" decoding="async">
+        <span class="delivered-proof-expand" aria-hidden="true"><i class="w-4 h-4 i-hugeicons-arrow-expand-01"></i></span>
+      </a>
+      <div ref="doorMap" class="delivered-proof-map" aria-hidden="true"></div>
+    </div>
+
+    <label :if="photos().canSaveGuide" class="delivered-guide">
+      <i class="w-5 h-5 i-hugeicons-image-add-02" aria-hidden="true"></i>
+      <span class="flex-1">{{ t('delivered.save_guide') }}</span>
+      <input type="checkbox" :checked="photos().guideSaved" :disabled="savingGuide()" @change="saveGuide($event.target.checked)">
+    </label>
+  </figure>
+  <div :if="proof()">
+    @include('map-attribution')
+  </div>
+  <p :if="guideError()" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ guideError() }}</p>
+
+  <h2 class="mt-6 text-[26px] font-semibold tracking-[-0.03em] leading-tight">{{ t('delivered.enjoy') }}</h2>
+  <p class="mt-2 text-[15px] leading-relaxed" style="color: var(--ink-soft)">{{ thanksLine() }}</p>
+  <p :if="deliveredAt()" class="mt-1 text-[14px] tabular-nums" style="color: var(--ink-soft)">{{ deliveredLine() }}</p>
+
+  <div :if="mine()" class="mt-4 checkout-rows">
+    <div :if="courier()" class="checkout-row" style="cursor: default">
+      <span class="courier-card-face courier-card-face-small" aria-hidden="true"><span class="courier-card-initials">{{ initials() }}</span></span>
+      <span class="flex-1 min-w-0">
+        <span class="checkout-row-title">{{ deliveredByLine() }}</span>
+        <span :if="courier().phone" class="checkout-row-detail">{{ callLine() }}</span>
+      </span>
+      <a :if="courier().phone" :href="telLink()" class="courier-card-call" aria-label="{{ t('courier_card.call') }}">
+        <i class="w-5 h-5 i-hugeicons-call" aria-hidden="true"></i>
+      </a>
+    </div>
+
+    <div class="py-3">
+      <p class="checkout-row-title">{{ t('delivered.dish_photos') }}</p>
+      <p class="checkout-row-detail">{{ t('delivered.dish_photos_hint') }}</p>
+      <div class="mt-3">
+        <OrderPhotoPicker :code="code()" kind="dish" :photos="dishPhotos()" :editable="dishEditable()" @changed="changed()" />
+      </div>
+    </div>
+  </div>
+
+  <div :if="mine()" class="mt-5">
+    <a :if="!rated()" :href="rateLink()" class="storefront-cta w-full">{{ t('delivered.rate') }}</a>
+    <p :if="rated()" role="status" class="flex gap-2 justify-center items-center text-[15px] font-medium">
+      <i class="w-5 h-5 i-hugeicons-tick-02" style="color: var(--accent)" aria-hidden="true"></i>{{ t('delivered.thanks_for_rating') }}
+    </p>
+  </div>
+</div>
+</template>
+
+<script client>
+import { say } from '../functions/i18n'
+import { send } from '../functions/session'
+import { dropoffMap } from '../lib/dropoff-map'
+import { photoSource } from '../lib/order-photos'
+
+const code = useReactiveProp('code', '')
+const order = useReactiveProp('order', null)
+const emit = defineEmits(['changed'])
+
+const NO_PHOTOS = { dropoff: null, instruction: [], dish: [], canSaveGuide: false, guideSaved: false }
+
+const visible = derived(() => order()?.status === 'DELIVERED')
+const mine = derived(() => Boolean(order()?.handoff?.mine))
+const courier = derived(() => order()?.handoff?.courier ?? null)
+const photos = derived(() => order()?.handoff?.photos ?? NO_PHOTOS)
+const rated = derived(() => Boolean(order()?.handoff?.rated))
+const deliveredAt = derived(() => order()?.handoff?.deliveredAt ?? '')
+
+/* Signals of their own, so the picker hears when the list changes. */
+const dishPhotos = derived(() => photos().dish)
+const dishEditable = derived(() => mine() && visible())
+
+/* The courier's photograph, once it has been fetched with the buyer's tokens. */
+const proof = state('')
+const savingGuide = state(false)
+const guideError = state('')
+const doorMap = useRef('doorMap')
+let map = null
+let proofVersion = 0
+
+effect(() => {
+  const version = ++proofVersion
+  const url = visible() ? photos().dropoff?.url : ''
+  if (!url) {
+    proof.set('')
+    return
+  }
+  void photoSource(url).then((source) => {
+    if (version === proofVersion)
+      proof.set(source)
+  })
+})
+
+/* The small map belongs to the photograph: it is drawn when there is one, in
+   the frame that only exists then. */
+effect(() => {
+  if (!proof()) {
+    map?.dispose()
+    map = null
+    return
+  }
+  void nextTick(() => {
+    if (!map && doorMap.current && proof())
+      map = dropoffMap(doorMap.current, order()?.destination ?? null, say('tracking.your_address', 'Your address'))
+  })
+})
+
+onDestroy(() => {
+  proofVersion += 1
+  map?.dispose()
+  map = null
+})
+
+function firstName() {
+  return String(courier()?.name ?? '').split(/\s+/)[0] ?? ''
+}
+
+function initials() {
+  return String(courier()?.name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('')
+}
+
+function place() {
+  return order()?.business?.name ?? ''
+}
+
+function thanksLine() {
+  if (!mine())
+    return say('delivered.thanks_public', 'This order has arrived.')
+  return courier()
+    ? say('delivered.thanks', '{courier} and {place} worked their magic for you. Take a minute to rate, tip, and say thanks.').replace('{courier}', firstName()).replace('{place}', place())
+    : say('delivered.thanks_pickup', '{place} made it for you. Take a minute to rate it and say thanks.').replace('{place}', place())
+}
+
+function deliveredLine() {
+  const at = new Intl.DateTimeFormat(globalThis.document?.documentElement?.lang || 'en', {
+    timeZone: order()?.timeZone, hour: 'numeric', minute: '2-digit',
+  }).format(new Date(deliveredAt()))
+  return (order()?.orderType === 'DELIVERY'
+    ? say('delivered.at', 'Delivered at {time}')
+    : say('delivered.handed_over_at', 'Handed over at {time}')).replace('{time}', at)
+}
+
+function deliveredByLine() {
+  return say('delivered.by', 'Delivered by {courier}').replace('{courier}', firstName())
+}
+
+function callLine() {
+  return say('delivered.call_if_missing', 'Call {courier} if you can\'t find your order').replace('{courier}', firstName())
+}
+
+function telLink() {
+  return `tel:${String(courier()?.phone ?? '').replace(/[^+0-9]/g, '')}`
+}
+
+/* Rating has a page of its own. */
+function rateLink() {
+  return `/rate?code=${encodeURIComponent(code())}`
+}
+
+function changed() {
+  emit('changed')
+}
+
+async function saveGuide(save) {
+  if (savingGuide())
+    return
+
+  savingGuide.set(true)
+  guideError.set('')
+  try {
+    const response = await send(`/api/orders/track/${encodeURIComponent(code())}/guide-photo`, { save })
+    if (!response.ok)
+      throw new Error('guide')
+  }
+  catch {
+    guideError.set(say('delivered.guide_failed', 'That could not be saved. Try again.'))
+  }
+  finally {
+    savingGuide.set(false)
+    // Read the order again either way, so the box shows what is true.
+    emit('changed')
+  }
+}
+</script>

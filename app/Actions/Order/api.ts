@@ -1,6 +1,7 @@
 import type { PlaceOrderInput } from './place'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { arrivalWindow } from './arrival-window'
+import { orderHandoff, publicHandoff } from './handoff'
 import { scheduledHandoff } from './order-times'
 import { placeOrder, previewOrder } from './place'
 import { normalizePlacementKey } from './placement-attempt'
@@ -160,10 +161,15 @@ export async function trackOrder(token: string, buyer?: { visitorToken: unknown,
   // it is only ever handed to the buyer. `reviewPath` stays the public one: it
   // is what the receipt's QR code holds, and a printed code must not hold this.
   const seen = { ...snapshot, ratePath: own && rateable ? ratePathFor(token) : null }
-  if (own || !seen.delivery)
+  if (own)
     return seen
 
-  return { ...seen, delivery: { ...seen.delivery, instructions: '', phone: '', editable: false } }
+  return {
+    ...seen,
+    // Who is bringing it, without their number, the thread or the photographs.
+    handoff: publicHandoff(seen.handoff),
+    delivery: seen.delivery ? { ...seen.delivery, instructions: '', phone: '', editable: false } : null,
+  }
 }
 
 export async function trackRoadRoute(token: string) {
@@ -347,6 +353,8 @@ async function readTrackedOrder(token: string) {
           nearby: openStop?.type === 'dropoff' && Boolean(openStop.notified_nearby_at),
         }
       : null,
+    // The courier's card, the thread and the photographs: see handoff.ts.
+    handoff: await orderHandoff(order),
     courier: openStop?.courier_name
       ? {
           name: openStop.courier_name,

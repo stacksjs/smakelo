@@ -7,6 +7,7 @@
  * delivery service makes for a link somebody opens on a phone without
  * signing in.
  */
+import { deliveryStrings } from '../../app/Actions/Locale/delivery-strings'
 import { orderProgressStrings } from '../../app/Actions/Locale/order-strings'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 import { Drawer } from '@stacksjs/components'
@@ -22,6 +23,8 @@ import { Drawer } from '@stacksjs/components'
  */
 const clientStrings = JSON.stringify({
   ...orderProgressStrings(),
+  ...deliveryStrings(),
+  'tracking.courier_nearby': t('tracking.courier_nearby'),
   'tracking.your_address': t('tracking.your_address'),
   'tracking.could_not_save': t('tracking.could_not_save'),
   'checkout.dropoff_door': t('checkout.dropoff_door'),
@@ -75,16 +78,20 @@ const canonicalPath = '/track'
           <p :if="order().deliveryIssue === 'retrying'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.delivery_retrying') }}</p>
           <p :if="order().deliveryIssue === 'exhausted'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.delivery_retry_exhausted') }}</p>
           <p :if="approach() === 'arrived'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.courier_arrived') }}</p>
-          <p :if="approach() === 'nearby'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.courier_nearby') }}</p>
+          <p :if="approach() === 'nearby'" role="status" class="mt-3 text-[15px] leading-relaxed" style="color: var(--ink-soft)">{{ nearbyLine() }}</p>
 
           {{-- The map is set up once and then only moved. It sits outside any
             binding that could re-render it: tearing down a map every five
             seconds would throw away the tiles it just fetched. --}}
-          <div :if="!cancelled() && !isDineIn()" class="relative mt-8 p-2 rounded-[2rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 24px 48px -24px rgba(20,17,15,0.16)">
+          <div :if="!cancelled() && !isDineIn() && !delivered()" class="relative mt-8 p-2 rounded-[2rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 24px 48px -24px rgba(20,17,15,0.16)">
             <div ref="trackingMap" class="h-[320px] w-full rounded-[calc(2rem-0.5rem)] overflow-hidden" style="background: var(--paper)"></div>
             <button :if="courierVisible()" type="button" class="absolute right-4 top-4 z-[700] tracking-center pill" @click="centerCourier()">{{ t('tracking.center_courier') }}</button>
             @include('map-attribution')
           </div>
+
+          {{-- Who is bringing it, and once it has arrived, where it was left. --}}
+          <TrackCourierCard :code="code()" :order="order()" @changed="refreshTracking()" />
+          <TrackDelivered :code="code()" :order="order()" @changed="refreshTracking()" />
 
           <p :if="order().cancellationPayment === 'none'" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_no_payment') }}</p>
           <p :if="order().cancellationPayment === 'pending'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_pending') }}</p>
@@ -195,6 +202,9 @@ const canonicalPath = '/track'
         <label class="block mt-3 text-[13px]" for="tracked-phone">{{ t('checkout.phone_label') }}
           <input id="tracked-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="32" :value="deliveryDraft().phone" @input="setDeliveryDraft('phone', $event.target.value)" class="checkout-input mt-1">
         </label>
+        <p class="mt-4 text-[13px]">{{ t('order_photos.instruction_title') }}</p>
+        <p class="mb-2 text-[13px]" style="color: var(--ink-soft)">{{ t('order_photos.instruction_hint') }}</p>
+        <OrderPhotoPicker :code="code()" kind="instruction" :photos="instructionPhotos()" :editable="deliveryEditable()" @changed="refreshTracking()" />
         <p :if="deliveryDraft().error" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ deliveryDraft().error }}</p>
         <button type="button" @click="saveDelivery()" :disabled="deliveryDraft().saving" class="storefront-cta mt-4 w-full">{{ t('checkout.done') }}</button>
       </div>
@@ -237,6 +247,12 @@ const canonicalPath = '/track'
       const isPickup = derived(() => order()?.orderType === 'PICKUP')
       const isDineIn = derived(() => order()?.orderType === 'DINE_IN')
       const cancelled = derived(() => ['CANCELLED', 'REFUNDED'].includes(order()?.status))
+      // Once it has arrived the map has nothing left to show: the delivered
+      // card takes its place.
+      const delivered = derived(() => order()?.status === 'DELIVERED')
+      // Signals of their own, so the photo picker in the sheet follows them.
+      const instructionPhotos = derived(() => order()?.handoff?.photos?.instruction ?? [])
+      const deliveryEditable = derived(() => Boolean(order()?.delivery?.editable))
       const approach = derived(() => {
         const current = order()
         if (current?.status !== 'OUT_FOR_DELIVERY' || current.stop?.type !== 'dropoff' || current.deliveryIssue)
@@ -248,11 +264,19 @@ const canonicalPath = '/track'
         return current.stop.nearby ? 'nearby' : null
       })
 
-      const EMPTY = { stages: [], step: 0, headline: '', arrival: '', window: '', minutes: '', finished: false, cancelled: false }
+      const EMPTY = { stages: [], step: 0, headline: '', arrival: '', window: '', minutes: '', finished: false, cancelled: false, arriving: false }
 
       // The headline, the arrival line and the bar, from the same reading of
       // the order the home page's card and the Live Activity use.
       const progress = derived(() => order() ? orderProgress(order(), say) : EMPTY)
+
+      /* The last minute: who to wait for, by name when the page knows it. */
+      function nearbyLine() {
+        const name = String(order()?.handoff?.courier?.name ?? '').split(/\s+/)[0]
+        return name
+          ? say('courier_card.give_moment', 'Give {name} a moment to drop off your order. You\'ll get an alert when it\'s there.').replace('{name}', name)
+          : say('tracking.courier_nearby', 'Get ready for your delivery.')
+      }
 
       function dropoffLabel(option) {
         return option === 'hand' ? say('checkout.dropoff_hand', 'Hand it to me') : say('checkout.dropoff_door', 'Leave at my door')
@@ -410,7 +434,7 @@ const canonicalPath = '/track'
 
       function updateMap(data) {
         const element = mapElement.current
-        if (!element || !data?.business || cancelled()) {
+        if (!element || !data?.business || cancelled() || delivered()) {
           trackingMap?.dispose()
           trackingMap = null
           return
@@ -420,6 +444,7 @@ const canonicalPath = '/track'
           say('tracking.your_address', 'Your address'), `/api/orders/track/${encodeURIComponent(code())}/route`,
           visible => courierVisible.set(visible))
         trackingMap?.setCourier(data.courier, data.roadLeg ?? null)
+        trackingMap?.setDestinationNote(progress().arriving ? say('tracking.arriving_now', 'Arriving now') : null)
       }
 
       function centerCourier() {

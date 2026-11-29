@@ -12,6 +12,9 @@ import { registerActivityToken } from '../app/Actions/Order/activity-push'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute, updateTrackedDelivery } from '../app/Actions/Order/api'
 import { putGroupLines, readGroupOrder, removeGroupLine, renameGroupMember, setGroupStatus, startGroupOrder } from '../app/Actions/Order/group'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
+import { stampDelivered } from '../app/Actions/Order/handoff'
+import { buyerThread, courierThread, sendBuyerMessage, sendCourierMessage } from '../app/Actions/Order/messages'
+import { addBuyerPhoto, addDropoffPhoto, readOrderPhoto, removeBuyerPhoto, setGuidePhoto } from '../app/Actions/Order/photos'
 import type { DineSplit } from '../app/Actions/Dine/bill'
 import { freezeDineBill, tableBill } from '../app/Actions/Dine/bill'
 import { beginDinePayment, dineBillingConfigured, dinePaymentStatus, receiveDinePaymentWebhook } from '../app/Actions/Dine/billing'
@@ -25,7 +28,7 @@ import { addManagedPromo, managedPromos, setManagedPromoActive } from '../app/Ac
 import { manageView, updateFulfilment, updateItem } from '../app/Actions/Merchant/manage'
 import { archiveMenuItem, menuItemEditor, saveMenuItem } from '../app/Actions/Merchant/menu-item'
 import { readMenuOptions, saveMenuOptions } from '../app/Actions/Merchant/menu-options'
-import { allCouriers, consoleFor, openCourierStops, setCourierVehicleType, setShift } from '../app/Actions/Courier/console'
+import { allCouriers, consoleFor, openCourierStops, setCourierVehicleModel, setCourierVehicleType, setShift } from '../app/Actions/Courier/console'
 import { acceptCourierInvitation, courierInvitationLink, courierInvitations, createCourierInvitation, previewCourierInvitation, revokeCourierInvitation } from '../app/Actions/Courier/invitations'
 import { isCourierVehicleType } from '../app/Actions/Courier/vehicle-type'
 import { courierPingBatchLimit, recordBatch, recordPing } from '../app/Actions/Courier/pings'
@@ -342,6 +345,98 @@ route.post('/orders/track/{token}/rating', async (request: any) => {
     : Response.json({ message: result.reason }, { status: result.status, headers })
 })
 
+/**
+ * The buyer and the courier, writing to each other while it is on its way.
+ *
+ * `GET` and `POST /api/orders/track/{token}/messages`. The buyer's side: the
+ * tracking code says which order, the browser or account that placed it says
+ * who. Reading the thread marks the courier's lines as seen.
+ */
+route.get('/orders/track/{token}/messages', async (request: any) => {
+  const result = await buyerThread(String(request.getParam('token') ?? ''), buyerOf(request, await signedInUserId(request)))
+
+  return result.ok
+    ? Response.json({ data: result.data }, { headers: privateOrderHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privateOrderHeaders })
+})
+
+route.post('/orders/track/{token}/messages', async (request: any) => {
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await sendBuyerMessage(String(request.getParam('token') ?? ''), buyerOf(request, await signedInUserId(request)), body?.body)
+
+  return result.ok
+    ? Response.json({ data: result.data }, { status: 201, headers: privateOrderHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privateOrderHeaders })
+})
+
+/**
+ * Photographs on an order.
+ *
+ * `POST /api/orders/track/{token}/photos` takes one file in the field `photo`
+ * and a `kind`: `instruction` (the buyer shows the courier the door) or `dish`
+ * (the buyer's picture of the food, once it has arrived). `DELETE
+ * .../photos/{uuid}` takes one of the buyer's own back. See photos.ts for who
+ * may add what, and when.
+ */
+route.post('/orders/track/{token}/photos', async (request: any) => {
+  const upload = await uploadedPhoto(request)
+  const result = await addBuyerPhoto(String(request.getParam('token') ?? ''), buyerOf(request, await signedInUserId(request)), upload.kind, upload.bytes)
+
+  return result.ok
+    ? Response.json({ data: result.data }, { status: 201, headers: privateOrderHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privateOrderHeaders })
+})
+
+route.delete('/orders/track/{token}/photos/{uuid}', async (request: any) => {
+  const result = await removeBuyerPhoto(
+    String(request.getParam('token') ?? ''),
+    buyerOf(request, await signedInUserId(request)),
+    String(request.getParam('uuid') ?? ''),
+  )
+
+  return result.ok
+    ? Response.json({ data: result.data }, { headers: privateOrderHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privateOrderHeaders })
+})
+
+/** `POST /api/orders/track/{token}/guide-photo` - keep the courier's photograph to show the next courier the spot. */
+route.post('/orders/track/{token}/guide-photo', async (request: any) => {
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await setGuidePhoto(String(request.getParam('token') ?? ''), buyerOf(request, await signedInUserId(request)), body?.save)
+
+  return result.ok
+    ? Response.json({ data: result.data }, { headers: privateOrderHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privateOrderHeaders })
+})
+
+/**
+ * A photograph's bytes.
+ *
+ * `GET /api/orders/photos/{uuid}`. Private to the people the photograph is
+ * for, and answered the same way for "not yours" and "no such photograph". A
+ * dish under a published review is the one kind anybody may fetch and keep.
+ */
+route.get('/orders/photos/{uuid}', async (request: any) => {
+  const viewer = await viewerOf(request)
+  const courier = await courierFor(viewer)
+  const photo = await readOrderPhoto(String(request.getParam('uuid') ?? ''), {
+    ...buyerOf(request, viewer?.id ?? null),
+    courierId: courier?.id ?? null,
+  })
+
+  if (!photo.ok)
+    return Response.json({ message: 'No such photograph.' }, { status: 404, headers: privateOrderHeaders })
+
+  return new Response(photo.bytes as unknown as BodyInit, {
+    headers: {
+      'Content-Type': photo.mime,
+      'Content-Length': String(photo.bytes.length),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': photo.public ? 'public, max-age=86400' : 'private, no-store',
+    },
+  })
+})
+
 route.get('/orders/track/{token}/route', async (request) => {
   const result = await trackRoadRoute(String(request.getParam('token') ?? ''))
   const headers = { 'Cache-Control': 'private, no-store' }
@@ -472,6 +567,31 @@ route.post('/dine/billing/webhook', receiveDinePaymentWebhook).skipCsrf()
  * those are different problems: one is answered by signing in and the other
  * never is.
  */
+/** Who is asking, as the buyer of an order would be recognised: their browser's token and their account. */
+function buyerOf(request: any, userId: number | null): { visitorToken: string, userId: number | null } {
+  return { visitorToken: visitorOf(request), userId }
+}
+
+/**
+ * The one file a photo upload carries, as bytes, with the `kind` beside it.
+ *
+ * Read from the request's own form data. Nothing here looks at the file's name
+ * or declared type: photos.ts decides what it is from the bytes.
+ */
+async function uploadedPhoto(request: any): Promise<{ bytes: Uint8Array | null, kind: string }> {
+  try {
+    const form = typeof request?.formData === 'function' ? await request.formData() : null
+    const file = form?.get('photo')
+    const kind = String(form?.get('kind') ?? '')
+    if (file && typeof file !== 'string' && typeof file.arrayBuffer === 'function')
+      return { bytes: new Uint8Array(await file.arrayBuffer()), kind }
+    return { bytes: null, kind }
+  }
+  catch {
+    return { bytes: null, kind: '' }
+  }
+}
+
 async function viewerOf(request: any): Promise<Viewer | null> {
   return await viewerFor(await signedInUserId(request))
 }
@@ -593,7 +713,11 @@ route.get('/courier/{id}/console', async (request: any) => {
   return Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
-/** `POST /api/courier/{id}/vehicle` */
+/**
+ * `POST /api/courier/{id}/vehicle` - what kind of vehicle it is, which picks
+ * the route a buyer is shown, or `vehicleModel`, the words a buyer will look
+ * for at the kerb.
+ */
 route.post('/courier/{id}/vehicle', async (request) => {
   const id = Number(request.getParam('id'))
   const viewer = await viewerOf(request)
@@ -602,6 +726,13 @@ route.post('/courier/{id}/vehicle', async (request) => {
     return refuse(viewer)
 
   const body = await request.all()
+  if (typeof body?.vehicleModel === 'string' && body.vehicleType === undefined) {
+    const vehicleModel = await setCourierVehicleModel(id, viewer.id, body.vehicleModel)
+    return vehicleModel === null
+      ? response.json({ message: t('courier.no_such_courier') }, 404)
+      : response.json({ data: { vehicleModel } })
+  }
+
   if (!isCourierVehicleType(body?.vehicleType))
     return response.json({ message: t('courier.vehicle_required') }, 422)
 
@@ -609,6 +740,54 @@ route.post('/courier/{id}/vehicle', async (request) => {
     return response.json({ message: t('courier.no_such_courier') }, 404)
 
   return response.json({ data: { vehicleType: body.vehicleType } })
+})
+
+/**
+ * The courier's proof of where they left it.
+ *
+ * `POST /api/courier/{id}/stops/{stopId}/photo`, one file in the field
+ * `photo`, for the drop-off they are serving.
+ */
+route.post('/courier/{id}/stops/{stopId}/photo', async (request: any) => {
+  const id = Number(request.getParam('id'))
+  const viewer = await viewerOf(request)
+
+  if (!await isThisCourier(viewer, id))
+    return refuse(viewer)
+
+  const result = await addDropoffPhoto(id, Number(request.getParam('stopId')), (await uploadedPhoto(request)).bytes)
+
+  return result.ok
+    ? Response.json({ data: result.data }, { status: 201, headers: privateOrderHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privateOrderHeaders })
+})
+
+/** The courier's side of the thread with the buyer of an order they are carrying. */
+route.get('/courier/{id}/orders/{orderId}/messages', async (request: any) => {
+  const id = Number(request.getParam('id'))
+  const viewer = await viewerOf(request)
+
+  if (!await isThisCourier(viewer, id))
+    return refuse(viewer)
+
+  const result = await courierThread(id, Number(request.getParam('orderId')))
+  return result.ok
+    ? Response.json({ data: result.data }, { headers: privateOrderHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privateOrderHeaders })
+})
+
+route.post('/courier/{id}/orders/{orderId}/messages', async (request: any) => {
+  const id = Number(request.getParam('id'))
+  const viewer = await viewerOf(request)
+
+  if (!await isThisCourier(viewer, id))
+    return refuse(viewer)
+
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await sendCourierMessage(id, Number(request.getParam('orderId')), body?.body)
+  return result.ok
+    ? Response.json({ data: result.data }, { status: 201, headers: privateOrderHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privateOrderHeaders })
 })
 
 /** `POST /api/courier/{id}/shift` */
@@ -727,8 +906,10 @@ route.post('/courier/stops/{id}/{action}', async (request: any) => {
       const stop = await tracking.completeStop(stopId, String(body?.notes ?? '') || undefined)
       if (!stop)
         return { reply: response.json({ message: 'No such stop.' }, 404), dispatch: false }
-      if (current.type === 'dropoff' && current.order_id != null)
+      if (current.type === 'dropoff' && current.order_id != null) {
         await recordCsaBoxHandoff(Number(current.order_id))
+        await stampDelivered(Number(current.order_id))
+      }
 
       return { reply: response.json({ data: stop }), orderId: current.order_id, dispatch: current.type === 'dropoff' }
     }

@@ -1,3 +1,4 @@
+import { arrivalWindow } from '../../app/Actions/Order/arrival-window'
 import { timeWindowLabel } from './order-time'
 
 /**
@@ -18,6 +19,10 @@ export interface TrackedOrder {
   deliveryIssue?: string | null
   stop?: { type?: string, status?: string, nearby?: boolean, etaAt?: unknown } | null
   business?: { name: string, slug: string } | null
+  /** What the first promise was made from, to say whether a courier at the corner is on time. */
+  placedAt?: unknown
+  estimatedMinutes?: number
+  scheduledFor?: string | null
 }
 
 export interface OrderStage {
@@ -41,6 +46,8 @@ export interface OrderProgress {
   minutes: string
   finished: boolean
   cancelled: boolean
+  /** The courier is around the corner: the page says "Almost here!" and stops counting minutes. */
+  arriving: boolean
 }
 
 type Say = (key: string, english: string) => string
@@ -73,6 +80,36 @@ function stagesFor(orderType: string, say: Say): OrderStage[] {
   ]
 }
 
+/**
+ * Whether the courier is close enough that minutes have stopped meaning anything.
+ *
+ * On the way, near the door, not yet at it, and with nothing gone wrong.
+ */
+export function isArriving(order: TrackedOrder): boolean {
+  return order.status === 'OUT_FOR_DELIVERY' && order.stop?.type === 'dropoff' && Boolean(order.stop.nearby)
+    && order.stop.status !== 'arrived' && !order.deliveryIssue
+}
+
+/**
+ * Whether an order is later than it was first said to be.
+ *
+ * Measured against the window the buyer was given when they ordered, not the
+ * one on the page now: that one moves to stay ahead of the clock, so nothing
+ * would ever be late by it.
+ */
+function runningLate(order: TrackedOrder, now: number): boolean {
+  const promised = arrivalWindow({
+    orderType: order.orderType,
+    placedAt: order.placedAt,
+    estimatedMinutes: Number(order.estimatedMinutes ?? 0),
+    scheduledFor: order.scheduledFor ?? null,
+    etaAt: null,
+    // The window as it was at the start: read from long before, nothing slides.
+    now: new Date(0),
+  })
+  return promised !== null && now > Date.parse(promised.latest)
+}
+
 /** Whole minutes from now to an instant, never negative. */
 function minutesUntil(instant: string, now: number): number {
   return Math.max(0, Math.round((Date.parse(instant) - now) / 60_000))
@@ -99,8 +136,15 @@ export function orderProgress(order: TrackedOrder, say: Say, now = Date.now(), l
   const window = showArrival ? timeWindowLabel(order.arrival!.earliest, order.arrival!.latest, order.timeZone, locale) : ''
   const verb = order.orderType === 'PICKUP' ? say('tracking.ready_window', 'Ready {window}') : say('tracking.arrives_window', 'Arrives {window}')
 
+  const arriving = !finished && isArriving(order)
+  if (arriving)
+    headline = say('courier_card.almost_here', 'Almost here!')
+
   let minutes = ''
-  if (showArrival) {
+  if (arriving) {
+    minutes = say('tracking.arriving_now', 'Arriving now')
+  }
+  else if (showArrival) {
     const from = minutesUntil(order.arrival!.earliest, now)
     const to = minutesUntil(order.arrival!.latest, now)
     minutes = to < 1
@@ -112,11 +156,14 @@ export function orderProgress(order: TrackedOrder, say: Say, now = Date.now(), l
     stages: stages.map((stage, index) => ({ ...stage, done: reached >= index, current: reached === index && !finished })),
     step: reached + 1,
     headline,
-    arrival: window ? verb.replace('{window}', window) : '',
-    window,
+    arrival: arriving
+      ? `${runningLate(order, now) ? say('courier_card.running_late', 'Running late') : say('courier_card.on_time', 'On-time')} · ${minutes}`
+      : window ? verb.replace('{window}', window) : '',
+    window: arriving ? '' : window,
     minutes,
     finished,
     cancelled,
+    arriving,
   }
 }
 

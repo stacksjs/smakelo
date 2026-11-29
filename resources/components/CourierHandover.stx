@@ -1,0 +1,294 @@
+<script server>
+/*
+ * The last few metres of a delivery, on the courier's screen.
+ *
+ * For the drop-off being served: the pictures the buyer sent of their door,
+ * a photograph of where the order was left, and the thread with the buyer.
+ * The console hands this its courier and the stop in hand, and is told
+ * (`changed`) when something here should make it read its state again.
+ *
+ * It carries its own strings, on a holder like the console's, so the console
+ * does not have to know what is said in here.
+ */
+import { courierHandoverStrings } from '../../app/Actions/Locale/delivery-strings'
+import { t } from '../../app/Actions/Locale/translate'
+
+const clientStrings = JSON.stringify(courierHandoverStrings())
+</script>
+
+<template>
+<div data-courier-handover>
+  <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+  <div :if="serving()" class="mt-4 pt-4 border-t" style="border-color: var(--line)">
+    {{-- Which door. --}}
+    <div :if="doorPhotos().length" class="order-photos">
+      <p class="text-[13px]" style="color: var(--ink-soft)">{{ t('order_photos.from_customer') }}</p>
+      <ul class="order-photos-list mt-2">
+        <li :for="photo in doorPhotos()" x-cloak>
+          <a :href="photo.src" target="_blank" rel="noopener" aria-label="{{ t('order_photos.open') }}">
+            <img :src="photo.src" alt="" width="96" height="96" decoding="async">
+          </a>
+          <span :if="photo.guide" class="order-photos-tag">{{ t('order_photos.guide_tag') }}</span>
+        </li>
+      </ul>
+    </div>
+
+    {{-- Where it was left. Asked for when nobody will be there to take it. --}}
+    <div :if="wantsProof()" class="mt-4">
+      <p class="text-[14px] font-medium">{{ t('order_photos.proof_title') }}</p>
+      <p class="mt-1 text-[13px] leading-relaxed" style="color: var(--ink-soft)">{{ t('order_photos.proof_hint') }}</p>
+      <a :if="proof()" :href="proof()" target="_blank" rel="noopener" class="courier-proof" aria-label="{{ t('order_photos.open') }}">
+        <img :src="proof()" alt="{{ t('delivered.photo_alt') }}" decoding="async">
+      </a>
+      <label class="pill order-photos-add mt-3" :aria-disabled="sending()">
+        <input type="file" accept="image/*" capture="environment" class="sr-only" :disabled="sending()" @change="photograph($event)">
+        <i class="w-4 h-4 i-hugeicons-camera-01" aria-hidden="true"></i>
+        <span>{{ proofLabel() }}</span>
+      </label>
+      <p :if="photoError()" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ photoError() }}</p>
+    </div>
+
+    {{-- The buyer, in writing. --}}
+    <button type="button" @click="toggleThread()" :aria-expanded="thread().open" class="pill mt-4">
+      <i class="w-4 h-4 i-hugeicons-message-01" aria-hidden="true"></i>
+      <span>{{ t('order_messages.customer') }}</span>
+      <span :if="unread() > 0" class="courier-card-unread tabular-nums" :aria-label="unreadLine()">{{ unread() }}</span>
+    </button>
+
+    <div :if="thread().open" class="mt-3" data-order-thread>
+      <p :if="!thread().loading && !thread().messages.length" class="text-[14px]" style="color: var(--ink-soft)">{{ t('order_messages.empty_courier') }}</p>
+
+      <ol ref="threadList" class="order-thread" aria-live="polite">
+        <li :for="message in thread().messages" x-cloak :data-mine="message.mine">
+          <span class="order-thread-line">{{ message.body }}</span>
+          <span class="order-thread-time tabular-nums">{{ clock(message.at) }}</span>
+        </li>
+      </ol>
+
+      <div class="order-thread-quick">
+        <button :for="reply in quickReplies()" x-cloak type="button" @click="sendLine(reply)" :disabled="thread().sending" class="pill">{{ reply }}</button>
+      </div>
+      <form class="order-thread-form" @submit.prevent="sendDraft()">
+        <label class="sr-only" for="courier-thread-draft">{{ t('order_messages.write') }}</label>
+        <input id="courier-thread-draft" autocomplete="off" maxlength="500" placeholder="{{ t('order_messages.write') }}" :value="thread().draft" @input="setDraft($event.target.value)" class="checkout-input">
+        <button type="submit" :disabled="thread().sending || !thread().draft.trim()" class="storefront-cta">{{ t('order_messages.send') }}</button>
+      </form>
+      <p :if="thread().error" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ thread().error }}</p>
+    </div>
+  </div>
+</div>
+</template>
+
+<script client>
+import { say } from '../functions/i18n'
+import { apiGet, send } from '../functions/session'
+import { photoSource, photoSources, uploadPhoto } from '../lib/order-photos'
+
+const courierId = useReactiveProp('courierId', 0)
+const stop = useReactiveProp('stop', null)
+const emit = defineEmits(['changed'])
+
+/* Only a drop-off has a buyer at the other end of it. */
+const serving = derived(() => stop()?.type === 'dropoff')
+const wantsProof = derived(() => serving() && stop().dropoffOption === 'door' && stop().status !== 'pending')
+const unread = derived(() => Number(stop()?.unreadMessages ?? 0))
+
+const doorPhotos = state([])
+const proof = state('')
+const sending = state(false)
+const photoError = state('')
+const thread = state({ open: false, loading: false, messages: [], draft: '', sending: false, error: '' })
+const threadList = useRef('threadList')
+
+function patchThread(fields) {
+  thread.set({ ...thread(), ...fields })
+}
+
+/* What the buyer sent, and the one they kept from an earlier delivery to the
+   same address. Fetched as the courier, so shown from memory (order-photos.ts). */
+let photosVersion = 0
+let photosKey = ''
+
+effect(() => {
+  const current = serving() ? stop() : null
+  const list = [
+    ...(current?.guidePhoto ? [{ id: 'guide', url: current.guidePhoto, kind: 'dropoff', guide: true }] : []),
+    ...(current?.instructionPhotos ?? []),
+  ]
+  // The console reads its state every few seconds; the pictures only change
+  // when the list does.
+  const key = list.map(photo => photo.url).join(' ')
+  if (key === photosKey)
+    return
+  photosKey = key
+  const version = ++photosVersion
+  void photoSources(list).then((ready) => {
+    if (version === photosVersion)
+      doorPhotos.set(ready)
+  })
+})
+
+let proofVersion = 0
+
+effect(() => {
+  const url = serving() ? stop().proofPhoto : ''
+  const version = ++proofVersion
+  if (!url) {
+    proof.set('')
+    return
+  }
+  void photoSource(url).then((source) => {
+    if (version === proofVersion)
+      proof.set(source)
+  })
+})
+
+function proofLabel() {
+  if (sending())
+    return say('order_photos.sending', 'Sending')
+  return proof() ? say('order_photos.proof_retake', 'Take it again') : say('order_photos.proof_take', 'Take a photo')
+}
+
+async function photograph(event) {
+  const input = event.target
+  const file = input.files?.[0]
+  if (!file || sending())
+    return
+
+  sending.set(true)
+  photoError.set('')
+  const answer = await uploadPhoto(`/api/courier/${courierId()}/stops/${stop().stopId}/photo`, file)
+  // The same picture can be chosen again after a failure.
+  input.value = ''
+  sending.set(false)
+  if (answer.ok)
+    emit('changed')
+  else
+    photoError.set(answer.message || say('order_photos.failed', 'That photo could not be added. Try again.'))
+}
+
+function unreadLine() {
+  return say('order_messages.unread', '{count} new').replace('{count}', unread())
+}
+
+function clock(instant) {
+  return new Intl.DateTimeFormat(globalThis.document?.documentElement?.lang || 'en', { hour: 'numeric', minute: '2-digit' }).format(new Date(instant))
+}
+
+function quickReplies() {
+  return [
+    say('order_messages.quick_on_my_way', 'On my way'),
+    say('order_messages.quick_outside', 'I\'m outside'),
+    say('order_messages.quick_left', 'I left it at your door'),
+  ]
+}
+
+function path() {
+  return `/api/courier/${courierId()}/orders/${stop().orderId}/messages`
+}
+
+function showThread(data) {
+  patchThread({ messages: data.messages, loading: false })
+  // The newest line is the one that matters, and it is at the bottom.
+  void nextTick(() => {
+    if (threadList.current)
+      threadList.current.scrollTop = threadList.current.scrollHeight
+  })
+}
+
+let loadVersion = 0
+let fetchedFor = 0
+
+async function loadThread() {
+  const version = ++loadVersion
+  patchThread({ loading: true, error: '' })
+  try {
+    const response = await apiGet(path(), 'no-store')
+    if (version !== loadVersion)
+      return
+    if (!response.ok)
+      throw new Error('thread')
+    const hadUnread = unread() > 0
+    showThread((await response.json()).data)
+    // Reading them marked them seen: let the console drop its count.
+    if (hadUnread)
+      emit('changed')
+  }
+  catch {
+    if (version === loadVersion)
+      patchThread({ loading: false, error: say('order_messages.failed', 'Messages could not be loaded. Try again.') })
+  }
+}
+
+function toggleThread() {
+  if (thread().open) {
+    patchThread({ open: false, error: '' })
+    return
+  }
+  fetchedFor = unread()
+  patchThread({ open: true })
+  void loadThread()
+}
+
+function setDraft(value) {
+  patchThread({ draft: value, error: '' })
+}
+
+async function sendLine(body) {
+  const text = String(body).trim()
+  if (!text || thread().sending)
+    return
+
+  patchThread({ sending: true, error: '' })
+  try {
+    const response = await send(path(), { body: text })
+    const payload = await response.json().catch(() => ({}))
+    if (!response.ok)
+      throw new Error(payload.message || '')
+    loadVersion += 1
+    patchThread({ sending: false, draft: '' })
+    showThread(payload.data)
+  }
+  catch (error) {
+    patchThread({ sending: false, error: error.message || say('order_messages.send_failed', 'That did not send. Try again.') })
+  }
+}
+
+function sendDraft() {
+  void sendLine(thread().draft)
+}
+
+/* A line from the buyer shows up as a count the next time the console reads
+   its state. With the thread open it is fetched, and so marked seen, at once. */
+effect(() => {
+  const waiting = unread()
+  // Once per new count: the count only clears when the console reads again,
+  // and asking in the meantime would ask in a loop.
+  if (waiting === 0)
+    fetchedFor = 0
+  else if (thread().open && waiting !== fetchedFor) {
+    fetchedFor = waiting
+    void loadThread()
+  }
+})
+
+/* A thread belongs to one order: the next stop starts with it closed. */
+let threadOrder = 0
+
+effect(() => {
+  const orderId = Number(stop()?.orderId ?? 0)
+  if (orderId === threadOrder)
+    return
+  threadOrder = orderId
+  loadVersion += 1
+  fetchedFor = 0
+  thread.set({ open: false, loading: false, messages: [], draft: '', sending: false, error: '' })
+})
+
+onDestroy(() => {
+  photosVersion += 1
+  proofVersion += 1
+  loadVersion += 1
+})
+</script>

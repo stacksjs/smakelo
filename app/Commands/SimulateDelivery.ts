@@ -4,6 +4,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { distanceInMeters } from '../Actions/Business/geo'
 import { recordCsaBoxHandoff } from '../Actions/Csa/boxes'
 import { dispatchOrder } from '../Actions/Delivery/dispatch'
+import { stampDelivered } from '../Actions/Order/handoff'
 
 /**
  * Drive a delivery from the kitchen to the door.
@@ -91,8 +92,10 @@ export default defineCommand((cli) => {
 
         await db.transaction(async () => {
           const completed = await shippings.tracking.completeStop(Number(stop.id))
-          if (completed && stop.type === 'dropoff')
+          if (completed && stop.type === 'dropoff') {
             await recordCsaBoxHandoff(orderId)
+            await stampDelivered(orderId)
+          }
         }, sqliteWriteOptions())
         log.success(`${String(stop.type) === 'pickup' ? 'Collected' : 'Delivered'}`)
       }
