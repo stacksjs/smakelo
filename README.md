@@ -107,11 +107,14 @@ bicycle profiles for each market. Set the following origins as GitHub
 
 Use an origin such as `http://127.0.0.1:15080`. Give each engine region-specific
 OpenStreetMap data and keep access logs disabled on these private listeners.
-Tipami only sends the confirmed GPS fix and active stop coordinates. Courier
-labels such as `Bike 0071` select the profile; an unknown label leaves the line
-unavailable. The tracking page keeps its normal map and order status while a
-routing engine is unavailable. Provisioning and hosted market checks are in
-[issue #65](https://github.com/stacksjs/smakelo/issues/65).
+Tipami sends only the confirmed GPS fix and active stop coordinates.
+
+Couriers choose bicycle or motor vehicle during invitation acceptance and can
+edit their choice in the courier console. Dispatch records the type on each
+assignment. Buyer tracking uses the saved type to select a routing profile.
+When an assignment has no saved type or its engine is unavailable, the buyer
+can still see the map and order status. Provisioning and hosted market checks
+are tracked in [issue #65](https://github.com/stacksjs/smakelo/issues/65).
 
 ### Import directory updates
 
