@@ -10,6 +10,8 @@ test('uploads on foregrounding and retries only the unacknowledged recording chu
   const uploads: number[][] = []
   const requestStarted = Promise.withResolvers<void>()
   const allowResponse = Promise.withResolvers<void>()
+  const permissionRequested = Promise.withResolvers<void>()
+  const permissionResult = Promise.withResolvers<'granted' | 'denied'>()
   const fetchRecording = mock(async (url: string, init: RequestInit) => {
     if (url.endsWith('/ping'))
       return Response.json({ data: {} })
@@ -39,12 +41,17 @@ test('uploads on foregrounding and retries only the unacknowledged recording chu
   const resumeRecording = mock(async ({ expectedId }: { expectedId: string }) => ({ id: expectedId, active: true, paused: false }))
   const getRecordingState = mock(async ({ expectedId }: { expectedId: string }) => ({ id: expectedId, active: true, paused: true }))
   const getCurrentPosition = mock(async () => ({ ...recording.at(-1)!, timestamp: timestamp + 0.75 }))
+  const requestPermission = mock(async (_permission: string) => {
+    permissionRequested.resolve()
+    return permissionResult.promise
+  })
   const startRecording = mock(async ({ recordingId }: { recordingId: string }) => ({ id: recordingId, active: true }))
   const nativeEvents = new EventTarget()
   Object.defineProperties(global, {
     window: { configurable: true, value: Object.assign(nativeEvents, { craft: {
       platform: 'android',
       capabilities: { locationRecordingOwnership: true, locationRecordingIntentIdentity: true },
+      permissions: { request: requestPermission },
       lifecycle: {
         onStateChange(callback: typeof changeState) {
           changeState = callback
@@ -79,7 +86,16 @@ test('uploads on foregrounding and retries only the unacknowledged recording chu
     const { restoreTracking, startTracking } = await import('../../resources/functions/courier-tracking')
     expect(await restoreTracking(19)).toBeNull()
     expect(getCurrentPosition).not.toHaveBeenCalled()
-    const handle = await startTracking(19)
+    expect(requestPermission).not.toHaveBeenCalled()
+    const sharing = startTracking(19)
+    await Promise.race([
+      permissionRequested.promise,
+      sharing.then(() => { throw new Error('Sharing started before Android granted permission') }),
+    ])
+    expect(requestPermission).toHaveBeenCalledWith('location')
+    expect(getCurrentPosition).not.toHaveBeenCalled()
+    permissionResult.resolve('granted')
+    const handle = await sharing
     expect(handle.native).toBe(true)
     const expectedId = cursors.get('tipami.track.recording.19')!
     expect(startRecording.mock.calls[0]?.[0].recordingId).toBe(expectedId)
@@ -125,6 +141,9 @@ test('uploads on foregrounding and retries only the unacknowledged recording chu
     expect(stopWatchingState).toHaveBeenCalledTimes(1)
     expect(await restoreTracking(19)).toBeNull()
     expect(startRecording).toHaveBeenCalledTimes(1)
+    requestPermission.mockResolvedValueOnce('denied')
+    await expect(startTracking(19)).rejects.toThrow('Location permission was denied')
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1)
   }
   finally {
     for (const name of ['window', 'fetch', 'document', 'localStorage', 'setInterval', 'clearInterval'] as const) {

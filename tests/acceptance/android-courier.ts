@@ -162,10 +162,9 @@ try {
   await text('Rosa Delgado')
   await press('On my way')
   await text('Picked it up')
-  await press('Share position')
-  await grantLocation()
   await gps(34.0257, -118.4917)
   await press('Share position')
+  await grantLocation()
   await text('Records while the app is in the background and syncs when you return.')
   await waitFor(() => routePingCount.get(route)!.count > 0, 25_000, { label: 'Foreground delivery-route ping' })
 

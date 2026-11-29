@@ -1,4 +1,4 @@
-import { lifecycle, location, onResume } from '@stacksjs/mobile'
+import { getNativeMobileBridge, lifecycle, location, onResume, permissions } from '@stacksjs/mobile'
 import type { Location } from '@stacksjs/mobile'
 import { send } from './session'
 
@@ -36,6 +36,9 @@ export function restoreTracking(courierId: number, minIntervalMs = 5000): Promis
 function openTracking(courierId: number, minIntervalMs: number, restoreOnly: false): Promise<TrackingHandle>
 function openTracking(courierId: number, minIntervalMs: number, restoreOnly: true): Promise<TrackingHandle | null>
 async function openTracking(courierId: number, minIntervalMs: number, restoreOnly: boolean): Promise<TrackingHandle | null> {
+  if (!restoreOnly && getNativeMobileBridge()?.platform === 'android' && await permissions.request('location') !== 'granted')
+    throw new Error('Location permission was denied')
+
   const firstPosition = restoreOnly ? null : await location.getCurrentPosition(positionOptions)
   const url = `/api/courier/${courierId}`
   const cursorKey = `tipami.track.cursor.${courierId}`
