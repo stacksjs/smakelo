@@ -73,7 +73,17 @@ loadAccountName()
  * A tap on the order's Live Activity, or on one of its two buttons, arrives
  * as `tipami://track?code=...`. Only this app's own paths are followed: the
  * mobile package refuses a link to anywhere else before `go` is called.
+ *
+ * A link to the page already showing is left alone. Every page here is a full
+ * load, and a shell that reports the address it was launched with on each of
+ * them would otherwise reload the page it had just loaded, without end.
  */
+function openDeepLink(path) {
+  const here = globalThis.location.pathname + globalThis.location.search
+  if (path !== here)
+    globalThis.location.assign(path)
+}
+
 if (hasNativeMobileHost())
-  onDestroy(followDeepLinks(path => globalThis.location.assign(path), deepLinks))
+  onDestroy(followDeepLinks(openDeepLink, deepLinks))
 </script>
