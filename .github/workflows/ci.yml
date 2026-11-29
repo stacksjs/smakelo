@@ -125,22 +125,23 @@ jobs:
 
       - name: Start private OSRM for route integration tests
         run: |
+          source scripts/road-graph-runtime.sh
           OSRM_IMAGE=$(cat cloud/road-routing/osrm-image)
           dir=$(mktemp -d)
-          cp tests/fixtures/route-turn.osm "$dir/turn.osm"
+          cp tests/fixtures/route-turn.osm "$dir/graph.osm"
           docker pull "$OSRM_IMAGE"
-          docker run --rm -v "$dir:/data" "$OSRM_IMAGE" osrm-extract -p /opt/car.lua /data/turn.osm
-          docker run --rm -v "$dir:/data" "$OSRM_IMAGE" osrm-partition /data/turn.osrm
-          docker run --rm -v "$dir:/data" "$OSRM_IMAGE" osrm-customize /data/turn.osrm
-          docker run -d --name tipami-test-osrm -p 127.0.0.1:15080:5000 -v "$dir:/data:ro" \
-            "$OSRM_IMAGE" osrm-routed --algorithm mld --ip 0.0.0.0 /data/turn.osrm
+          docker run --rm -v "$dir:/data" "$OSRM_IMAGE" osrm-extract -p /opt/car.lua /data/graph.osm
+          docker run --rm -v "$dir:/data" "$OSRM_IMAGE" osrm-partition /data/graph.osrm
+          docker run --rm -v "$dir:/data" "$OSRM_IMAGE" osrm-customize /data/graph.osrm
+          stage_road_graph "$OSRM_IMAGE" "$dir" "$dir/runtime"
+          container=$(start_road_graph "$OSRM_IMAGE" "$dir/runtime" 15080)
           for attempt in $(seq 1 30); do
             if curl -fsS 'http://127.0.0.1:15080/route/v1/car/-118.490,34.017;-118.488,34.019' | jq -e '.code == "Ok"'; then
               exit 0
             fi
             sleep 1
           done
-          docker logs tipami-test-osrm
+          docker logs "$container"
           exit 1
 
       - name: Test Suite

@@ -49,6 +49,7 @@ if [[ ! "$snapshot" =~ ^[0-9]{6}$ ]]; then
 fi
 
 project=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+source "$project/scripts/road-graph-runtime.sh"
 image=$(cat "$project/cloud/road-routing/osrm-image")
 source_name="${source_area##*/}-$snapshot.osm.pbf"
 source_url="https://download.geofabrik.de/$source_area-$snapshot.osm.pbf"
@@ -90,24 +91,15 @@ build=(docker run --rm --network none --user "$(id -u):$(id -g)" -v "$work:/data
 "${build[@]}" osrm-partition --threads 4 /data/graph.osrm
 "${build[@]}" osrm-customize --threads 4 /data/graph.osrm
 
-# Ship the runtime's inputs and keep preprocessing files out of the archive.
-mkdir "$work/bundle"
-"${build[@]}" osrm-routed --list-inputs > "$work/runtime-inputs"
-while read -r requirement suffix; do
-  if [[ ! "$suffix" =~ ^\.osrm\.[a-zA-Z_][a-zA-Z0-9_.]*$ ]]; then
-    echo "Unexpected OSRM runtime input: $suffix" >&2
-    exit 1
-  fi
-  if [[ "$requirement" == required || -f "$work/graph$suffix" ]]; then
-    ln "$work/graph$suffix" "$work/bundle/graph$suffix"
-  fi
-done < "$work/runtime-inputs"
+stage_road_graph "$image" "$work" "$work/bundle"
 
 # Verify the exact files being packaged through a private, memory-mapped server.
-container=$(docker run -d --user "$(id -u):$(id -g)" --log-driver none \
-  -p 127.0.0.1::5000 -v "$work/bundle:/data:ro" "$image" \
-  osrm-routed --algorithm mld --mmap --threads 2 --verbosity WARNING --max-viaroute-size 2 /data/graph.osrm)
-origin="http://$(docker port "$container" 5000/tcp)"
+container=$(start_road_graph "$image" "$work/bundle")
+if ! address=$(docker port "$container" 5000/tcp); then
+  docker logs "$container" >&2
+  exit 1
+fi
+origin="http://$address"
 for check in "${checks[@]}"; do
   place=${check%%|*}
   coordinates=${check#*|}
@@ -122,6 +114,7 @@ for check in "${checks[@]}"; do
     if [[ -s "$work/route.json" ]]; then
       jq -c '{code, message}' "$work/route.json" >&2
     fi
+    docker logs "$container" >&2
     exit 1
   fi
   printf '%s (%s): %s m in %s s\n' "$place" "$profile" "$distance" "$latency"
