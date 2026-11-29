@@ -1,8 +1,14 @@
 import { defineCommand, log } from '@stacksjs/cli'
+import { shippings } from '@stacksjs/commerce'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { makeHash } from '@stacksjs/security'
-import { nextPackingDay } from '../Actions/Csa/membership'
+import historyBike from '../../database/data/demo-history-bike.json'
+import historyCar from '../../database/data/demo-history-car.json'
+import { distanceInMeters } from '../Actions/Business/geo'
+import { recordBatch } from '../Actions/Courier/pings'
 import type { CourierVehicleType } from '../Actions/Courier/vehicle-type'
+import { isCourierVehicleType } from '../Actions/Courier/vehicle-type'
+import { nextPackingDay } from '../Actions/Csa/membership'
 import { dispatchOrder, offerReadyDeliveries } from '../Actions/Delivery/dispatch'
 import { advanceOrder } from '../Actions/Merchant/board'
 import { placeOrder } from '../Actions/Order/place'
@@ -78,12 +84,12 @@ async function seedDemo(): Promise<void> {
   const courierCount = await seedCouriers(marketIds)
   const planCount = await seedCsaPlans(businessIds)
   const memberCount = await seedCsaMembers()
-  const history = await seedOrders()
+  const history = await db.transaction(seedOrders, sqliteWriteOptions())
   const people = await seedAccounts(businessIds)
   const carts = await seedAbandonedCarts()
   const marketing = await seedMarketingSurface()
 
-  log.success(`Seeded ${Object.keys(businessIds).length} businesses, ${menuItems} menu items, ${reviewCount} reviews, ${tableCount} tables, ${courierCount} couriers, ${planCount} CSA shares (${memberCount} members), ${history.orders} orders (${history.dispatched} dispatched), ${people.accounts} accounts across ${people.teams} teams, ${carts.carts} abandoned carts (${carts.recovered} recovered), ${marketing.lists} email list (${marketing.subscribers} subscribers), ${marketing.posts} social posts`)
+  log.success(`Seeded ${Object.keys(businessIds).length} businesses, ${menuItems} menu items, ${reviewCount} reviews, ${tableCount} tables, ${courierCount} couriers, ${planCount} CSA shares (${memberCount} members), ${history.orders} orders (${history.dispatched} ready for courier demos, ${history.completed} completed), ${people.accounts} accounts across ${people.teams} teams, ${carts.carts} abandoned carts (${carts.recovered} recovered), ${marketing.lists} email list (${marketing.subscribers} subscribers), ${marketing.posts} social posts`)
 }
 
 /**
@@ -939,6 +945,12 @@ async function seedCourier(courier: DemoCourier, marketId: number): Promise<bool
   return true
 }
 
+const historicalOrders = 576
+const recentOrders = 24
+const day = 86_400_000
+const minute = 60_000
+const historyByVehicle = { bicycle: historyBike, motor_vehicle: historyCar }
+
 /**
  * Order history, placed rather than fabricated.
  *
@@ -952,13 +964,13 @@ async function seedCourier(courier: DemoCourier, marketId: number): Promise<bool
  * The result is a kitchen with tickets on it, couriers carrying something, and
  * statements with figures in them, on any fresh database.
  */
-async function seedOrders(): Promise<{ orders: number, dispatched: number }> {
+async function seedOrders(): Promise<{ orders: number, dispatched: number, completed: number }> {
   const existing = await db.selectFrom('orders').select(['id']).executeTakeFirst() as { id: number } | undefined
 
   // Idempotent like the rest of the seeder: a deploy re-runs this, and doubling
   // the history every time would make the money screens quietly wrong.
   if (existing)
-    return { orders: 0, dispatched: 0 }
+    return { orders: 0, dispatched: 0, completed: 0 }
 
   const customers = []
   for (const buyer of demoBuyers) {
@@ -989,39 +1001,54 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number }> {
     return seed % bound
   }
 
-  let orders = 0
+  const couriers = []
+  for (const fixture of LA_COURIERS) {
+    const courier = await db.selectFrom('couriers').where('name', '=', fixture.name)
+      .where('license', '=', DEMO_COURIER_LICENSE).where('phone', '=', DEMO_COURIER_PHONE)
+      .where('vehicle_number', '=', fixture.vehicle).where('status', '=', 'active')
+      .select(['id', 'vehicle_type']).executeTakeFirstOrThrow()
+    if (!isCourierVehicleType(courier.vehicle_type))
+      throw new Error(`The demo courier ${fixture.name} needs a known vehicle type.`)
+    couriers.push({ id: Number(courier.id), vehicleType: courier.vehicle_type })
+  }
+
+  const productsByBusiness = new Map<string, number[]>()
+  for (const slug of demoHistoryBusinesses) {
+    const business = await db.selectFrom('businesses').where('slug', '=', slug).select('id').executeTakeFirstOrThrow()
+    const products = await db.selectFrom('products').where('business_id', '=', Number(business.id))
+      .where('is_available', '=', 1).orderBy('id', 'asc').select('id').execute()
+    productsByBusiness.set(slug, products.map(row => Number(row.id)))
+  }
+
   let dispatched = 0
+  let completedDeliveries = 0
+  const count = historicalOrders + recentOrders
+  const today = new Date()
+  today.setUTCHours(19, 0, 0, 0)
 
-  for (let index = 0; index < 24; index++) {
-    const slug = demoHistoryBusinesses[index % demoHistoryBusinesses.length]!
-    const business = await db.selectFrom('businesses').where('slug', '=', slug).select(['id']).executeTakeFirst() as { id: number } | undefined
+  for (let index = 0; index < count; index++) {
+    const historical = index < historicalOrders
+    const activity = historical ? index : index - historicalOrders
+    const slug = demoHistoryBusinesses[activity % demoHistoryBusinesses.length]!
+    const productIds = productsByBusiness.get(slug)!
+    if (!productIds.length)
+      throw new Error(`Missing seed products for ${slug}.`)
 
-    if (!business)
-      continue
+    const fulfilment = activity % 3 === 2 ? 'pickup' : 'delivery'
+    const courier = couriers[completedDeliveries % couriers.length]!
+    const road = historical && fulfilment === 'delivery'
+      ? historyByVehicle[courier.vehicleType].routes.find(route => route.slug === slug)
+      : undefined
+    if (historical && fulfilment === 'delivery' && !road)
+      throw new Error(`Missing ${courier.vehicleType} demo road for ${slug}.`)
 
-    const products = await db.selectFrom('products')
-      .where('business_id', '=', Number(business.id))
-      .orderBy('id', 'asc')
-      .select(['id'])
-      .execute() as Array<{ id: number }>
-
-    if (products.length === 0)
-      continue
-
-    const customer = customers[index % customers.length] as typeof customers[number]
-    const lineCount = 1 + next(3)
+    const customer = customers[road?.buyer ?? activity % customers.length]!
     const lines = []
-
+    const lineCount = 1 + next(3)
     for (let line = 0; line < lineCount; line++) {
-      const product = products[next(products.length)]
-
-      if (product)
-        lines.push({ productId: Number(product.id), quantity: 1 + next(2), modifierIds: await requiredChoices(Number(product.id), next), notes: '' })
+      const productId = productIds[next(productIds.length)]!
+      lines.push({ productId, quantity: 1 + next(2), modifierIds: await requiredChoices(productId, next) })
     }
-
-    // Two thirds delivery, the rest pickup: enough of each that both halves of
-    // the merchant's day are visible on the board.
-    const fulfilment = index % 3 === 2 ? 'pickup' : 'delivery'
 
     const placed = await placeOrder({
       businessSlug: slug,
@@ -1032,38 +1059,100 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number }> {
       deliveryAddressId: fulfilment === 'delivery' ? customer.addressId : undefined,
       tipCents: fulfilment === 'delivery' ? [0, 200, 300, 500][next(4)] : 0,
     })
-
     if (!placed.ok)
+      throw new Error(`Could not place demo order at ${slug}: ${placed.reason}`)
+
+    const orderId = placed.orderId
+    if (!historical && activity >= 21)
       continue
-
-    orders += 1
-
-    /*
-     * Walk most of the history forward so the board is not 24 tickets of
-     * "just arrived". The last few stay early on purpose: a kitchen screen
-     * with nothing waiting teaches a reviewer nothing about the kitchen screen.
-     */
-    const stage = index < 18 ? 'done' : index < 21 ? 'cooking' : 'new'
-
-    if (stage === 'new')
+    await advanceDemoOrder(orderId, 'PROCESSING')
+    if (!historical && activity >= 18)
       continue
+    await advanceDemoOrder(orderId, 'SHIPPED')
 
-    await advanceOrder(placed.orderId, 'PROCESSING')
+    if (historical) {
+      // Sixteen orders a day during Los Angeles service hours, ending yesterday.
+      const placedAt = today.getTime() - Math.ceil((historicalOrders - index) / 16) * day + (index % 16) * 30 * minute
+      const readyAt = placedAt + 15 * minute
+      const completedAt = road
+        ? await completeDemoDelivery(orderId, courier.id, road, readyAt)
+        : readyAt + 5 * minute
 
-    if (stage !== 'done')
-      continue
+      if (road)
+        completedDeliveries++
+      else
+        await advanceDemoOrder(orderId, 'DELIVERED')
 
-    await advanceOrder(placed.orderId, 'SHIPPED')
-
-    if (fulfilment === 'delivery') {
-      const result = await dispatchOrder(placed.orderId)
-
-      if (result.ok)
-        dispatched += 1
+      const createdAt = new Date(placedAt).toISOString()
+      await db.updateTable('orders').set({ created_at: createdAt, updated_at: new Date(completedAt).toISOString() })
+        .where('id', '=', orderId).execute()
+      await db.updateTable('ledger_entries').set({ created_at: createdAt }).where('order_id', '=', orderId).execute()
+      await db.updateTable('order_items').set({ created_at: createdAt }).where('order_id', '=', orderId).execute()
+    }
+    else if (fulfilment === 'delivery' && (await dispatchOrder(orderId)).ok) {
+      dispatched++
     }
   }
 
-  return { orders, dispatched }
+  return { orders: count, dispatched, completed: historicalOrders }
+}
+
+async function advanceDemoOrder(orderId: number, status: string): Promise<void> {
+  const result = await advanceOrder(orderId, status)
+  if (!result.ok)
+    throw new Error(`Order ${orderId} could not move to ${status}: ${result.reason}`)
+}
+
+async function completeDemoDelivery(orderId: number, courierId: number, road: typeof historyCar.routes[number], readyAt: number): Promise<number> {
+  const run = await dispatchOrder(orderId, courierId)
+  if (!run.ok || !run.routeId)
+    throw new Error(`Could not dispatch demo order ${orderId}: ${run.reason}`)
+
+  await shippings.tracking.startRoute(run.routeId)
+  const stops = await db.selectFrom('delivery_stops').where('delivery_route_id', '=', run.routeId)
+    .orderBy('sequence', 'asc').select(['id', 'type']).execute()
+  if (stops.length !== 2 || stops[0]?.type !== 'pickup' || stops[1]?.type !== 'dropoff')
+    throw new Error(`Demo order ${orderId} did not receive a pickup and a drop-off.`)
+
+  for (const stop of stops) {
+    if (!await shippings.tracking.startStop(Number(stop.id)) || !await shippings.tracking.completeStop(Number(stop.id)))
+      throw new Error(`Could not complete a stop for demo order ${orderId}.`)
+  }
+
+  const startedAt = new Date(readyAt).toISOString()
+  const pickupAt = readyAt + 2 * minute
+  const arrivalAt = pickupAt + road.durationSeconds * 1000
+  const completedAt = arrivalAt + minute
+  const finishedAt = new Date(completedAt).toISOString()
+  await db.updateTable('delivery_routes').set({
+    created_at: startedAt, started_at: startedAt, completed_at: finishedAt,
+    delivery_time: Math.ceil((completedAt - readyAt) / minute),
+    total_distance: Math.round(road.distanceMeters / 1609.344),
+    last_active: completedAt,
+  }).where('id', '=', run.routeId).execute()
+  await db.updateTable('delivery_stops').set({ created_at: startedAt, arrived_at: startedAt, completed_at: new Date(pickupAt).toISOString() })
+    .where('id', '=', stops[0].id).execute()
+  await db.updateTable('delivery_stops').set({ created_at: startedAt, arrived_at: new Date(arrivalAt).toISOString(), completed_at: finishedAt })
+    .where('id', '=', stops[1].id).execute()
+
+  let travelled = 0
+  const points = road.points.map(([latitude, longitude]) => ({ latitude: latitude!, longitude: longitude! }))
+  const distances = points.map((point, index) => {
+    if (index)
+      travelled += distanceInMeters(points[index - 1]!, point)
+    return travelled
+  })
+  if (!travelled)
+    throw new Error(`Demo order ${orderId} has a road with no length.`)
+  const pings = points.map((point, index) => ({
+    ...point,
+    accuracy: 10,
+    recordedAt: pickupAt + Math.round((distances[index]! / travelled) * road.durationSeconds * 1000),
+  }))
+  const result = await recordBatch(courierId, pings)
+  if (result.rejected)
+    throw new Error(`The courier history for demo order ${orderId} failed validation.`)
+  return completedAt
 }
 
 /**

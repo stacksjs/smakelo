@@ -168,6 +168,24 @@ checksum. After downloading an artifact, verify it with
 `sha256sum --check *.tar.zst.sha256` from the artifact directory. Use the
 manifest's engine image and MLD algorithm when serving the graph.
 
+### Demo order history
+
+An empty marketplace gets 600 invented orders through the same checkout
+pricing as the storefront. Of those, 576 are completed orders across 36 days,
+including 384 Los Angeles deliveries with courier positions recorded along
+OpenStreetMap car and bicycle routes. The other 24 leave working kitchen and
+courier examples available. Release startup keeps existing marketplace orders
+and never adds this history to an initialized database.
+
+To refresh the route data, run the **Build demo history routes** workflow with
+a successful **Build road graphs** run ID. It verifies each archive, checks the
+engine and profile, and queries OSRM bound to loopback. Replace
+`database/data/demo-history-car.json` and
+`database/data/demo-history-bike.json` together from the resulting artifacts.
+Both stored fixtures record the source snapshot date. The seed itself runs
+with the checked-in data and requires no network connection. The route
+geometry uses [OpenStreetMap data under ODbL](https://www.openstreetmap.org/copyright).
+
 ### Import directory updates
 
 Fetch a regional review file, then preview selected provider IDs against the

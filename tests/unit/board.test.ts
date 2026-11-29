@@ -165,6 +165,27 @@ describe('the day\'s takings', () => {
     expect(board!.today.netCents).toBe(3000)
   })
 
+  test('counts the market day and reads only the latest finished tickets', async () => {
+    const { businessId } = seedShop()
+    const previousDay = '2026-11-29T07:59:00Z'
+    const previous = seedOrder(businessId, { status: 'DELIVERED', created_at: previousDay, total_amount: 5000 })
+    for (let index = 0; index < 22; index++)
+      seedOrder(businessId, { status: 'DELIVERED', created_at: '2026-11-27T16:00:00Z' })
+
+    const today = seedOrder(businessId, { status: 'DELIVERED', created_at: '2026-11-29T08:03:00Z' })
+    const active = seedOrder(businessId, { status: 'PENDING', created_at: '2026-11-29T08:05:00Z' })
+    database.seed('ledger_entries', [
+      { order_id: today, party_type: 'business', party_id: businessId, kind: 'order_revenue', amount_cents: 1000, currency: 'usd' },
+      { order_id: today, party_type: 'business', party_id: businessId, kind: 'tax_withheld', amount_cents: -90, currency: 'usd' },
+    ])
+
+    const board = await boardFor('a-shop', new Date('2026-11-29T08:30:00Z'))
+    expect(board!.today).toEqual({ orders: 2, grossCents: 2200, netCents: 1910 })
+    expect(board!.active.map(order => order.id)).toEqual([active])
+    expect(board!.completed).toHaveLength(20)
+    expect(board!.completed.slice(0, 2).map(order => order.id)).toEqual([today, previous])
+  })
+
   test('leave out what was cancelled', async () => {
     // A cancelled order is money that never arrived.
     const { businessId } = seedShop()

@@ -4,6 +4,7 @@ import { dispatchProgressFor, offerReadyDeliveries } from '../Delivery/dispatch'
 import type { CancellationPaymentState } from '../Order/cancel'
 import { findCancellation, recordOrderCancellation } from '../Order/cancel'
 import { recordCsaBoxHandoff } from '../Csa/boxes'
+import { farmDate } from '../Csa/calendar'
 import { t } from '../Locale/translate'
 import { orderConnectPayment } from '../Payment/order-connect'
 
@@ -56,7 +57,7 @@ function canChangeTab(order: Record<string, unknown>): boolean {
   return order.tab_id == null || (order.tab_status === 'open' && Number(order.tab_paid ?? 0) === 0)
 }
 
-export async function boardFor(slug: string): Promise<MerchantBoard | null> {
+export async function boardFor(slug: string, now = new Date()): Promise<MerchantBoard | null> {
   const business = await db.selectFrom('businesses')
     .where('slug', '=', slug)
     .selectAll()
@@ -67,21 +68,29 @@ export async function boardFor(slug: string): Promise<MerchantBoard | null> {
 
   const market = await db.selectFrom('markets')
     .where('id', '=', Number(business.market_id))
-    .select(['currency'])
-    .executeTakeFirst() as { currency?: string } | undefined
+    .select(['currency', 'timezone'])
+    .executeTakeFirst() as { currency?: string, timezone?: string } | undefined
 
+  const statusParams = ACTIVE_STATUSES.map(() => '?').join(', ')
   const orders = await db.unsafe(`
+    WITH active AS (
+      SELECT id FROM orders WHERE business_id = ? AND status IN (${statusParams})
+    ), history AS (
+      SELECT id FROM orders WHERE business_id = ? AND (status IS NULL OR status NOT IN (${statusParams}))
+      ORDER BY julianday(created_at) DESC, id DESC LIMIT 20
+    ), visible AS (
+      SELECT id FROM active UNION ALL SELECT id FROM history
+    )
     SELECT orders.*, tabs.status AS tab_status, tabs.paid_cents AS tab_paid, cancellation.payment_state AS cancellation_payment,
       destination.id IS NOT NULL AND destination.stripe_transfer_id IS NULL AS awaiting_payment,
       box.plan_name AS csa_plan_name, box.feeds AS csa_feeds, box.packing_date AS csa_packing_date
-    FROM orders
+    FROM visible JOIN orders ON orders.id = visible.id
     LEFT JOIN tabs ON tabs.id = orders.tab_id
     LEFT JOIN delivery_cancellations AS cancellation ON cancellation.order_id = orders.id
     LEFT JOIN csa_boxes AS box ON box.order_id = orders.id
     LEFT JOIN order_connect_payments AS destination ON destination.order_id = orders.id
-    WHERE orders.business_id = ?
-    ORDER BY orders.id
-  `, [Number(business.id)]).execute() as Array<Record<string, unknown>>
+    ORDER BY julianday(orders.created_at), orders.id
+  `, [business.id, ...ACTIVE_STATUSES, business.id, ...ACTIVE_STATUSES]).execute() as Array<Record<string, unknown>>
 
   const dispatch = new Map((await dispatchProgressFor(Number(business.id))).map(row => [row.id, row.progress]))
   const active: BoardOrder[] = []
@@ -100,12 +109,23 @@ export async function boardFor(slug: string): Promise<MerchantBoard | null> {
   // and history reads backwards.
   completed.reverse()
 
-  const billable = orders.filter(order => !REVERSED_STATUSES.includes(String(order.status)))
-  const grossCents = billable
-    .reduce((sum, order) => sum + Number(order.total_amount ?? 0), 0)
-
-  const feeCents = billable
-    .reduce((sum, order) => sum + Number(order.service_fee_cents ?? 0), 0)
+  const localDate = farmDate(now, market?.timezone).date
+  // A local day can be 25 hours at the fall timezone change.
+  const since = new Date(now.getTime() - 26 * 60 * 60 * 1000).toISOString()
+  const recent = await db.unsafe(`
+    SELECT orders.status, orders.total_amount, orders.service_fee_cents,
+      strftime('%Y-%m-%dT%H:%M:%SZ', orders.created_at) AS placed_at,
+      (SELECT SUM(amount_cents) FROM ledger_entries
+        WHERE order_id = orders.id AND party_type = 'business' AND party_id = orders.business_id
+          AND kind IN ('order_revenue', 'tax_withheld')) AS merchant_net
+    FROM orders WHERE business_id = ? AND julianday(created_at) >= julianday(?) AND julianday(created_at) <= julianday(?)
+  `, [business.id, since, now.toISOString()]).execute() as Array<{
+    status: string, total_amount: number | null, service_fee_cents: number | null, placed_at: string, merchant_net: number | null
+  }>
+  const today = recent.filter(order => farmDate(new Date(order.placed_at), market?.timezone).date === localDate)
+  const billable = today.filter(order => !REVERSED_STATUSES.includes(order.status))
+  const grossCents = billable.reduce((sum, order) => sum + (order.total_amount ?? 0), 0)
+  const netCents = billable.reduce((sum, order) => sum + (order.merchant_net ?? (order.total_amount ?? 0) - (order.service_fee_cents ?? 0)), 0)
 
   return {
     business: {
@@ -117,12 +137,8 @@ export async function boardFor(slug: string): Promise<MerchantBoard | null> {
       isFarm: business.type === 'farm',
     },
     active,
-    completed: completed.slice(0, 20),
-    today: {
-      orders: orders.length,
-      grossCents,
-      netCents: grossCents - feeCents,
-    },
+    completed,
+    today: { orders: today.length, grossCents, netCents },
   }
 }
 

@@ -84,10 +84,29 @@ test('production startup initializes empty data and preserves marketplace record
     await startRelease()
 
     const before = readMarketplace(path)
-    expect(before.orders.length).toBeGreaterThan(0)
+    expect(before.orders).toHaveLength(600)
     expect(before.tables.length).toBeGreaterThan(0)
 
     using database = new Database(path)
+    expect(database.query("SELECT count(*) AS deliveries FROM orders WHERE status = 'DELIVERED'").get())
+      .toEqual({ deliveries: 576 })
+    expect(database.query(`
+      SELECT count(*) AS runs, count(DISTINCT vehicle_type) AS profiles FROM delivery_routes WHERE status = 'completed'
+    `).get()).toEqual({ runs: 384, profiles: 2 })
+    expect(database.query(`
+      SELECT count(*) AS runs_with_history
+      FROM (
+        SELECT delivery_routes.id
+        FROM delivery_routes JOIN courier_pings ON courier_pings.delivery_route_id = delivery_routes.id
+          AND courier_pings.courier_id = delivery_routes.courier_id
+          AND courier_pings.recorded_at BETWEEN delivery_routes.started_at AND delivery_routes.completed_at
+        WHERE delivery_routes.status = 'completed'
+        GROUP BY delivery_routes.id
+        HAVING count(*) >= 3 AND count(DISTINCT latitude) >= 2
+      )
+    `).get()).toEqual({ runs_with_history: 384 })
+    const beforePings = database.query('SELECT count(*) AS count FROM courier_pings').get()
+
     const courierVehicle = database.query<{ vehicle_type: string | null }, [string]>(
       'SELECT vehicle_type FROM couriers WHERE name = ?',
     )
@@ -128,6 +147,7 @@ test('production startup initializes empty data and preserves marketplace record
     await startRelease()
 
     expect(readMarketplace(path)).toEqual(curated)
+    expect(database.query('SELECT count(*) AS count FROM courier_pings').get()).toEqual(beforePings)
     expect(courierVehicle.get('Rosa Delgado')).toEqual({ vehicle_type: 'motor_vehicle' })
     expect(courierVehicle.get('Mara Stein')).toEqual({ vehicle_type: 'motor_vehicle' })
     expect(courierVehicle.get('Legacy courier')).toEqual({ vehicle_type: null })

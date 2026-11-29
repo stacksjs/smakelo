@@ -32,7 +32,7 @@ export interface DispatchResult {
 }
 
 /** Assign historical runs for demo seeding and simulation. */
-export async function dispatchOrder(orderId: number): Promise<DispatchResult> {
+export async function dispatchOrder(orderId: number, courierId?: number): Promise<DispatchResult> {
   return await db.transaction(async () => {
     const order = await db.selectFrom('orders').where('id', '=', orderId).selectAll().executeTakeFirst()
     if (!order)
@@ -65,9 +65,9 @@ export async function dispatchOrder(orderId: number): Promise<DispatchResult> {
       FROM couriers
       JOIN courier_markets ON courier_markets.courier_id = couriers.id
       JOIN markets ON markets.id = courier_markets.market_id AND markets.is_active = 1
-      WHERE courier_markets.market_id = ? AND couriers.status = 'active'
+      WHERE courier_markets.market_id = ? AND couriers.status = 'active' AND (? IS NULL OR couriers.id = ?)
       ORDER BY couriers.id
-    `, [business.market_id]).execute() as Array<Record<string, unknown>>
+    `, [business.market_id, courierId ?? null, courierId ?? null]).execute() as Array<Record<string, unknown>>
     const courier = nearestCourier(business, couriers)
     return courier
       ? await createRoute(order, business, courier)
