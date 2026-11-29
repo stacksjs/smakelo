@@ -61,6 +61,17 @@ To exercise card checkout, configure `STRIPE_SECRET_KEY` and
 both secrets on the GitHub `production` environment. The demo can record orders
 without those keys.
 
+For optional social sign-in, set a complete provider secret group on the same
+GitHub environment. Deploy derives the callbacks from the storefront domain.
+
+| Provider | Environment secrets | Registered callback |
+| --- | --- | --- |
+| Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://tipami.org/auth/google/callback` |
+| Apple | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | `https://tipami.org/auth/apple/callback` |
+
+Supply Apple's Sign in with Apple `.p8` key contents as `APPLE_PRIVATE_KEY`.
+The GitHub deployment verifies which providers the account advertises and
+checks each configured provider's redirect before reporting success.
 
 ## Mobile app
 

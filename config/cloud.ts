@@ -145,10 +145,10 @@ export const tsCloud: TsCloudConfig = {
         PORT_API: '3218',
         QUEUE_DRIVER: 'database',
         API_URL: 'http://127.0.0.1:3218',
-        // Only the framework's auth routes (login, register, logout, refresh).
+        // Storefront authentication, including configured social providers.
         // Naming a bundle narrows the surface: without it an app also mounts
         // the dashboard storefront, reviews, AI and voice routes it never uses.
-        STACKS_DEFAULT_ROUTES: 'auth',
+        STACKS_DEFAULT_ROUTES: 'auth,social',
         DB_CONNECTION: 'sqlite',
         /*
          * Both names, on purpose. The app reads DB_DATABASE_PATH for sqlite;
@@ -193,10 +193,10 @@ export const tsCloud: TsCloudConfig = {
         APP_NAME: 'Tipami',
         APP_URL: APP_ORIGIN,
         APP_KEY: env.APP_KEY || '',
-        // Only the framework's auth routes (login, register, logout, refresh).
+        // Storefront authentication, including configured social providers.
         // Naming a bundle narrows the surface: without it an app also mounts
         // the dashboard storefront, reviews, AI and voice routes it never uses.
-        STACKS_DEFAULT_ROUTES: 'auth',
+        STACKS_DEFAULT_ROUTES: 'auth,social',
         DB_CONNECTION: 'sqlite',
         /*
          * Both names, on purpose. The app reads DB_DATABASE_PATH for sqlite;

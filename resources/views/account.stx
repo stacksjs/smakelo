@@ -38,6 +38,7 @@ const clientStrings = JSON.stringify({
   'account.continue_google': t('account.continue_google'),
   'account.continue_apple': t('account.continue_apple'),
   'account.did_not_work': t('account.did_not_work'),
+  'account.social_sign_in_failed': t('account.social_sign_in_failed'),
   'account.carries_none': t('account.carries_none'),
   'account.carries_prefix': t('account.carries_prefix'),
   'account.carry_saved': t('account.carry_saved', { count: '{count}' }),
@@ -217,11 +218,12 @@ const canonicalPath = '/account'
           <div :if="providers().length" class="mt-8 space-y-2">
             <a
               :for="provider in providers()"
-              :href="'/auth/' + provider.name"
+              :href="socialSignInUrl(provider.name)"
+              @click="rememberSocialInvitation(invitationChallenge)"
               class="storefront-secondary w-full"
             >
               <i class="w-5 h-5" :class="provider.icon" aria-hidden="true"></i>
-              {{ provider.label }}
+              {{ say('account.continue_' + provider.name, provider.label) }}
             </a>
           </div>
 
@@ -326,7 +328,10 @@ const canonicalPath = '/account'
     </main>
 
     <script client>
-      import { apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, get, me, send, setAuthToken, visitorToken } from '../functions/session'
+      import {
+        apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, get, me,
+        rememberSocialInvitation, send, setAuthToken, socialSignInUrl, takeSocialSignInReturn, visitorToken,
+      } from '../functions/session'
 
       /*
        * The words this script writes, in the language the server served.
@@ -341,6 +346,7 @@ const canonicalPath = '/account'
       }
 
       const user = state(null)
+      const socialReturn = takeSocialSignInReturn()
       const invitationChallenge = courierInvitationChallenge()
       const invitation = state(null)
       const invitationVehicle = state('')
@@ -717,14 +723,7 @@ const canonicalPath = '/account'
             return
           }
 
-          setAuthToken(payload.access_token)
-
-          // The cached answer was "signed out"; it is now wrong.
-          forgetMe()
-
-          // Carry this browser's saved places and orders onto the account, so
-          // signing up after ordering as a guest does not look like starting over.
-          await send('/api/account/link')
+          await establishAccount(payload.access_token)
           await load()
         }
         catch {
@@ -733,6 +732,34 @@ const canonicalPath = '/account'
         finally {
           busy.set(false)
         }
+      }
+
+      async function establishAccount(token) {
+        setAuthToken(token)
+        forgetMe()
+        await send('/api/account/link')
+      }
+
+      async function initializeAccount() {
+        if (socialReturn) {
+          busy.set(true)
+          try {
+            if (!socialReturn.code)
+              throw new Error('Social sign-in was refused')
+            const response = await send('/auth/handoff', { code: socialReturn.code })
+            const payload = await response.json().catch(() => ({}))
+            if (!response.ok || !payload.access_token)
+              throw new Error('Social sign-in handoff was refused')
+            await establishAccount(payload.access_token)
+          }
+          catch {
+            error.set(say('account.social_sign_in_failed', 'Sign-in could not be completed. Try again or sign in with email.'))
+          }
+          finally {
+            busy.set(false)
+          }
+        }
+        await load()
       }
 
       async function signOut() {
@@ -775,7 +802,7 @@ const canonicalPath = '/account'
         }
       }
 
-      load()
+      initializeAccount()
       if (!invitationChallenge)
         loadDemo()
     </script>

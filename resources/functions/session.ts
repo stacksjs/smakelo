@@ -1,3 +1,5 @@
+import { readSessionHandoffCode, stripSessionHandoff } from '@stacksjs/composables/session-handoff'
+
 /**
  * Who this browser is, and proof it is the one asking.
  *
@@ -105,6 +107,45 @@ export function send(url: string, body?: unknown): Promise<Response> {
 export function courierInvitationChallenge(): string {
   const fragment = globalThis.location?.hash.slice(1) ?? ''
   return new URLSearchParams(fragment).has('courier-invite') ? fragment : ''
+}
+
+const socialInviteKey = 'smakelo.social-invite'
+const socialInviteLifetime = 10 * 60_000
+
+export function socialSignInUrl(provider: string): string {
+  const redirectTo = globalThis.location.pathname
+  return `/auth/${encodeURIComponent(provider)}?redirect_to=${encodeURIComponent(redirectTo)}`
+}
+
+export function rememberSocialInvitation(challenge: string): void {
+  try {
+    if (challenge)
+      sessionStorage.setItem(socialInviteKey, JSON.stringify({ challenge, expiresAt: Date.now() + socialInviteLifetime }))
+    else
+      sessionStorage.removeItem(socialInviteKey)
+  }
+  catch {}
+}
+
+export function takeSocialSignInReturn(): { code: string | null } | null {
+  const url = new URL(globalThis.location.href)
+  const code = readSessionHandoffCode(url.hash)
+  if (!new URLSearchParams(url.hash.slice(1)).has('stx_handoff') && !url.searchParams.has('social_error'))
+    return null
+
+  url.searchParams.delete('social_error')
+  url.hash = stripSessionHandoff(url.hash)
+  try {
+    const saved = sessionStorage.getItem(socialInviteKey)
+    sessionStorage.removeItem(socialInviteKey)
+    const invite = saved ? JSON.parse(saved) : null
+    if (invite?.expiresAt > Date.now() && typeof invite.challenge === 'string' && !url.hash)
+      url.hash = invite.challenge
+  }
+  catch {}
+
+  globalThis.history.replaceState(globalThis.history.state, '', url.href)
+  return { code }
 }
 
 /** Cents to something a person reads, in the market's currency. */

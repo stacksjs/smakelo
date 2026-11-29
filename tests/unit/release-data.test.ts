@@ -1,6 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
+import { generateKeyPairSync } from 'node:crypto'
 import { withDisposableDatabase } from '@stacksjs/testing'
+import { socialEnvironment } from '../../.github/scripts/write-social-env'
 import { tsCloud } from '../../config/cloud'
 
 test('Pantry, Docker and GitHub Actions use the same Bun release', async () => {
@@ -17,8 +19,8 @@ test('Pantry, Docker and GitHub Actions use the same Bun release', async () => {
 
 test('the hosted dashboard keeps framework admin routes on its private API service', () => {
   const { main, api, dashboard, 'dashboard-api': dashboardApi } = tsCloud.sites!
-  expect(main?.env?.STACKS_DEFAULT_ROUTES).toBe('auth')
-  expect(api?.env?.STACKS_DEFAULT_ROUTES).toBe('auth')
+  expect(main?.env?.STACKS_DEFAULT_ROUTES).toBe('auth,social')
+  expect(api?.env?.STACKS_DEFAULT_ROUTES).toBe('auth,social')
   expect(dashboard?.start?.endsWith('/serve/dashboard.js')).toBe(true)
   expect(dashboard?.env?.API_URL).toBe(`http://127.0.0.1:${dashboardApi?.port}`)
   expect(dashboardApi?.domain).toBeUndefined()
@@ -26,6 +28,29 @@ test('the hosted dashboard keeps framework admin routes on its private API servi
   expect(dashboardApi?.env?.STACKS_DEFAULT_ROUTES).toBe('auth,dashboard')
   expect(dashboardApi?.env?.DB_DATABASE_PATH).toBe(main?.env?.DB_DATABASE_PATH)
   expect(dashboardApi?.env?.HOST).toBe('127.0.0.1')
+})
+
+test('deployment accepts only complete OAuth providers and uses the canonical callbacks', () => {
+  const source = { APP_DOMAIN: 'tipami.org', GOOGLE_CLIENT_ID: 'fixture.apps.googleusercontent.com' }
+  expect(socialEnvironment({ APP_DOMAIN: source.APP_DOMAIN })).toEqual([])
+  expect(() => socialEnvironment(source)).toThrow('both Google OAuth secrets')
+  expect(() => socialEnvironment({ ...source, GOOGLE_CLIENT_SECRET: 'bad\nAPP_ENV=local' })).toThrow('both Google OAuth secrets')
+  expect(socialEnvironment({ ...source, GOOGLE_CLIENT_SECRET: 'fixture-secret' })).toContain(
+    'GOOGLE_REDIRECT_URL=https://tipami.org/auth/google/callback',
+  )
+
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).trim()
+  const apple = {
+    APP_DOMAIN: source.APP_DOMAIN,
+    APPLE_CLIENT_ID: 'org.tipami.fixture',
+    APPLE_TEAM_ID: 'FIXTURE001',
+    APPLE_KEY_ID: 'FIXTURE002',
+    APPLE_PRIVATE_KEY: pem,
+  }
+  expect(socialEnvironment(apple)).toContain('APPLE_REDIRECT_URL=https://tipami.org/auth/apple/callback')
+  expect(socialEnvironment(apple)).toContain(`APPLE_PRIVATE_KEY=${pem.replaceAll('\n', '\\n')}`)
+  expect(() => socialEnvironment({ ...apple, APPLE_PRIVATE_KEY: 'invalid' })).toThrow('P-256 .p8')
 })
 
 test('production startup initializes empty data and preserves marketplace records on the next release', async () => {

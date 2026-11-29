@@ -42,6 +42,9 @@ declare global {
   const clearAuthToken: typeof autoImports.clearAuthToken
   const send: typeof autoImports.send
   const courierInvitationChallenge: typeof autoImports.courierInvitationChallenge
+  const socialSignInUrl: typeof autoImports.socialSignInUrl
+  const rememberSocialInvitation: typeof autoImports.rememberSocialInvitation
+  const takeSocialSignInReturn: typeof autoImports.takeSocialSignInReturn
   const money: typeof autoImports.money
   const apiGet: typeof autoImports.apiGet
   const me: typeof autoImports.me
