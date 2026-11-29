@@ -417,7 +417,7 @@ const searchRemotely = everything.length >= listingLimit
 
     <script client>
       import { divIcon, Marker, TsMap, vectorTileLayer } from 'ts-maps'
-      import { basemap, keepSized } from '../functions/map'
+      import { basemap } from '../functions/map'
       import { apiGet, send } from '../functions/session'
       import { say } from '../functions/i18n'
       import { discoveryListing } from '../lib/discovery-listing'
@@ -1029,9 +1029,6 @@ const searchRemotely = everything.length >= listingLimit
               element.style.display = visible.has(slug) ? '' : 'none'
           }
         })
-
-        // Built inside a grid column the browser has not finished sizing.
-        keepSized(map, mapEl)
       }
 
     </script>

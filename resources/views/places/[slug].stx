@@ -88,8 +88,6 @@ const canonicalPath = vm.canonicalPath
       // linter cannot see from here.
       // eslint-disable-next-line unused-imports/no-unused-imports
       import { money } from '../../functions/session'
-      import 'ts-maps/styles.css'
-
       const mapElement = useRef('placeMapElement')
       const saved = state(false)
       const reviews = state([])

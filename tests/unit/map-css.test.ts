@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs'
  */
 describe('the vendored map stylesheet', () => {
   const vendored = readFileSync('resources/assets/styles/ts-maps.css', 'utf8')
-  const installed = readFileSync('node_modules/ts-maps/src/core-map/ts-maps.css', 'utf8')
+  const installed = readFileSync(new URL(import.meta.resolve('ts-maps/styles.css')), 'utf8')
 
   test('matches the installed package', () => {
     // The copy carries a provenance header; everything after it is verbatim.

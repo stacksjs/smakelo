@@ -295,6 +295,26 @@ jobs:
           echo "::error::$SITE_URL never began serving a new build after the deploy reported success - it is still on ${BEFORE:-an unknown build}. The release may be uploaded but not activated, or the gateway may still be routing to the previous one."
           exit 1
 
+      - name: Verify the hosted map stylesheet
+        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        env:
+          SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
+        run: |
+          stylesheet=$(mktemp)
+          trap 'rm -f "$stylesheet"' EXIT
+
+          for attempt in $(seq 1 6); do
+            if curl -fsS --max-time 10 -o "$stylesheet" "${SITE_URL%/}/assets/styles/ts-maps.css" \
+              && cmp -s "$stylesheet" resources/assets/styles/ts-maps.css; then
+              echo '::notice::The hosted map stylesheet matches the release.'
+              exit 0
+            fi
+            sleep 5
+          done
+
+          echo '::error::The hosted map stylesheet is missing or differs from the release.'
+          exit 1
+
       - name: Verify the hosted Stripe sandbox
         if: steps.runtime.outputs.stripe_sandbox == 'true' && (github.event.inputs.environment || 'production') == 'production'
         env:

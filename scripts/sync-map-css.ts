@@ -1,4 +1,4 @@
-const source = new URL('../node_modules/ts-maps/src/core-map/ts-maps.css', import.meta.url)
+const source = new URL(import.meta.resolve('ts-maps/styles.css'))
 const destination = new URL('../resources/assets/styles/ts-maps.css', import.meta.url)
 const stylesheet = await Bun.file(source).text()
 

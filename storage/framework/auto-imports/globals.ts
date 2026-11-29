@@ -33,7 +33,6 @@ declare global {
   const isLedgerPayee: typeof autoImports.isLedgerPayee
   const isPayableStatement: typeof autoImports.isPayableStatement
   const basemap: typeof autoImports.basemap
-  const keepSized: typeof autoImports.keepSized
   const placeMap: typeof autoImports.placeMap
   const placeHandlers: typeof autoImports.placeHandlers
   const csrfToken: typeof autoImports.csrfToken

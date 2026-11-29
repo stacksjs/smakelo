@@ -1,4 +1,4 @@
-import { basemap, keepSized } from './map'
+import { basemap } from './map'
 import { confirmShareAddress } from './csa-address'
 import { apiGet, money, send } from './session'
 
@@ -374,6 +374,4 @@ export async function placeMap(element: HTMLElement | null, point: any): Promise
           iconAnchor: [15, 38],
         }),
   }).addTo(map)
-
-  keepSized(map, element)
 }

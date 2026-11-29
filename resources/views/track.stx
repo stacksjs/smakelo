@@ -154,7 +154,7 @@ const canonicalPath = '/track'
     <script client>
       import { useBroadcastStream } from '@stacksjs/stx/composables/use-broadcast-stream'
       import { Marker, TsMap, vectorTileLayer } from 'ts-maps'
-      import { basemap, keepSized } from '../functions/map'
+      import { basemap } from '../functions/map'
       import { money } from '../functions/session'
 
       /*
@@ -355,8 +355,6 @@ const canonicalPath = '/track'
 
         if (current.destination)
           new Marker([current.destination.latitude, current.destination.longitude]).addTo(map).bindPopup(say('tracking.your_address', 'Your address'))
-
-        keepSized(map, el)
       }
 
       function moveCourier(current) {
