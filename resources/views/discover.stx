@@ -291,7 +291,7 @@ const searchRemotely = everything.length >= listingLimit
           {{-- A pin per result, and a popup that links through. --}}
           <div id="discover-map-panel" class="discover-map" :hidden="!mapView()">
             <div id="discover-map-shell" class="relative p-2 h-full rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -24px rgba(20,17,15,0.14)">
-              <div id="discover-map" class="w-full h-full rounded-[calc(1.5rem-0.5rem)] overflow-hidden" style="background: var(--paper)"></div>
+              <div id="discover-map" ref="discoveryMap" class="w-full h-full rounded-[calc(1.5rem-0.5rem)] overflow-hidden" style="background: var(--paper)"></div>
 
               <button
                 type="button"
@@ -416,11 +416,10 @@ const searchRemotely = everything.length >= listingLimit
     @include('footer')
 
     <script client>
-      import { divIcon, Marker, TsMap, vectorTileLayer } from 'ts-maps'
-      import { basemap } from '../functions/map'
       import { apiGet, send } from '../functions/session'
       import { say } from '../functions/i18n'
       import { discoveryListing } from '../lib/discovery-listing'
+      import { setupDiscoveryMap } from '../lib/discovery-map'
 
       const source = document.getElementById('page-data')
       const placeBase = source?.dataset.placeBase || '/places/'
@@ -845,9 +844,14 @@ const searchRemotely = everything.length >= listingLimit
        * under the section, which is where the licence wants it and where it is
        * not sitting on top of a result.
        */
-      const mapEl = document.getElementById('discover-map')
-      const markers = new Map()
+      const mapRef = useRef('discoveryMap')
       let map = null
+      let disposeMap = null
+
+      onDestroy(() => {
+        disposeMap?.()
+        disposeMap = null
+      })
 
       // Map popups use the same listing data as the grid. Hold names and other
       // listing text in text nodes, since they come from imported data.
@@ -942,50 +946,12 @@ const searchRemotely = everything.length >= listingLimit
       }
 
       function initMap() {
+        const mapEl = mapRef.current
         if (!mapEl || !mapView() || map)
           return
 
-        map = new TsMap(mapEl, {
-          center: [centre.latitude, centre.longitude],
-          zoom: 12,
-          zoomControl: false,
-          attributionControl: false,
-          /* Tiles appear rather than fade. The fade is per-tile and spans
-             several frames, and anything that resets the view while it is
-             running leaves the tile stranded at whatever opacity it had
-             reached - a map that is completely loaded and still looks
-             half-drawn. Nothing is lost: these are flat map tiles, and they
-             are behind the pins either way. */
-          fadeAnimation: false,
-        })
-
-        basemap(vectorTileLayer, map, mapEl)
-
-        /*
-         * Pins are ours rather than the library's teardrop.
-         *
-         * Sixty teardrops over a city is a wall of identical shapes with no
-         * information in any of them. A dot carries two things instead: it is
-         * filled when the place can take an order and hollow when it cannot,
-         * which is the one distinction that changes what you can do when you
-         * arrive.
-         *
-         * Keyed by slug so the effect below can hide the ones the filter has
-         * excluded.
-         */
-        function addMarker(pin) {
-          const marker = new Marker([pin.lat, pin.lng], {
-            icon: divIcon({
-              className: 'pin-wrap',
-              html: `<span class="pin${pin.acceptsOrders ? ' pin-partner' : ''}"></span>`,
-              iconSize: [18, 18],
-              iconAnchor: [9, 9],
-            }),
-          }).addTo(map)
-
-          marker.bindPopup(() => popupFor(pin), { minWidth: 208, maxWidth: 208, offset: [0, -6] })
-          markers.set(pin.slug, marker)
-        }
+        const discoveryMap = setupDiscoveryMap(mapEl, centre, { locale: pageLocale, placeBase, popupFor })
+        map = discoveryMap.map
 
         /* Only published while the switch is on. The read is cheap; the
            consequence is not - writing bounds on every pan with the switch off
@@ -1010,25 +976,15 @@ const searchRemotely = everything.length >= listingLimit
 
         // Switching it on has to take effect where the map already is, rather
         // than waiting for the next pan to notice.
-        effect(() => followMap() ? publishBounds() : bounds.set(null))
+        const stopFollowing = effect(() => followMap() ? publishBounds() : bounds.set(null))
+        const stopListings = effect(() => discoveryMap.setListings(shown()))
 
-        // The map should agree with the list beside it.
-        effect(() => {
-          const listings = shown()
-          const visible = new Set(listings.map(card => card.slug))
-
-          for (const card of listings) {
-            if (!markers.has(card.slug))
-              addMarker(card)
-          }
-
-          for (const [slug, marker] of markers) {
-            const element = marker.getElement?.()
-
-            if (element)
-              element.style.display = visible.has(slug) ? '' : 'none'
-          }
-        })
+        disposeMap = () => {
+          stopFollowing()
+          stopListings()
+          discoveryMap.map.remove()
+          map = null
+        }
       }
 
     </script>

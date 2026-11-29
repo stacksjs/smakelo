@@ -753,7 +753,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
   @media (prefers-reduced-motion: reduce) {
     .reveal { opacity: 1; transform: none; filter: none; transition: none; }
-    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    * { animation-duration: 0.01ms !important; transition-duration: 0s !important; }
   }
 </style>
 
@@ -1026,6 +1026,9 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
     'discover.show_closed': t('discover.show_closed', { count: '{count}' }),
     'discover.popup_order': t('discover.popup_order'),
     'discover.popup_details': t('discover.popup_details'),
+    'discover.map_group_expand': t('discover.map_group_expand', { count: '{count}' }),
+    'discover.map_group_browse': t('discover.map_group_browse', { count: '{count}' }),
+    'discover.map_group_title': t('discover.map_group_title'),
     'business.save_name': t('business.save_name', { name: '{name}' }),
   }) }}"
 ></div>
