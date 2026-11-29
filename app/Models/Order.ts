@@ -38,7 +38,7 @@ export default defineModel({
   },
 
   hasMany: ['OrderItem', 'Payment', 'LicenseKey', 'DeliveryStop'],
-  belongsTo: ['Business', 'Customer', 'Coupon', 'Table', 'Tab'],
+  belongsTo: ['Business', 'Customer', 'Coupon', 'Table', 'Tab', 'GroupOrder'],
 
   attributes: {
     status: {
@@ -313,6 +313,52 @@ export default defineModel({
       default: 0,
       validation: { rule: schema.number().min(0) },
       factory: () => 0,
+    },
+
+    /** When it reached the buyer's hands or door. Null until then. */
+    deliveredAt: {
+      order: 30,
+      fillable: true,
+      validation: { rule: schema.timestamp() },
+      factory: () => null,
+    },
+
+    /**
+     * Where exactly the courier should leave it, when the buyer moved the pin.
+     *
+     * Guidance for the last few metres only. The fee, the range check and the
+     * route were worked out from the verified address in `deliveryLatitude`
+     * and `deliveryLongitude`, and a pin cannot move those.
+     */
+    dropoffPinLatitude: {
+      order: 31,
+      fillable: true,
+      validation: { rule: schema.number() },
+      factory: () => null,
+    },
+
+    dropoffPinLongitude: {
+      order: 32,
+      fillable: true,
+      validation: { rule: schema.number() },
+      factory: () => null,
+    },
+
+    /** How the buyer said they would pay, chosen before the order was placed. */
+    paymentPreference: {
+      order: 33,
+      fillable: true,
+      default: 'card',
+      validation: { rule: schema.enum(['card', 'wallet']) },
+      factory: () => 'card',
+    },
+
+    /** When the buyer rated the order. Null until they do, and they do it once. */
+    ratedAt: {
+      order: 34,
+      fillable: true,
+      validation: { rule: schema.timestamp() },
+      factory: () => null,
     },
 
     /** A line for whoever receives it when the order is a gift. Empty otherwise. */

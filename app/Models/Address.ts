@@ -91,6 +91,18 @@ export default defineModel({
       factory: () => '',
     },
 
+    /**
+     * A courier's photograph of where an earlier order was left, kept by the
+     * buyer to show the next courier the spot. The uuid of an order photo.
+     */
+    guidePhoto: {
+      order: 12,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(64) },
+      factory: () => '',
+    },
+
     isDefault: {
       order: 8,
       fillable: true,

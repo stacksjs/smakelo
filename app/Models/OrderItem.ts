@@ -9,5 +9,12 @@ export default extendModel(FrameworkOrderItem, {
       nullable: true,
       validation: { rule: schema.string().max(100) },
     },
+
+    /** What the buyer thought of this dish: 1 for a thumb up, -1 for a thumb down, null when they did not say. */
+    rating: {
+      type: 'integer',
+      nullable: true,
+      validation: { rule: schema.number().min(-1).max(1) },
+    },
   },
 })

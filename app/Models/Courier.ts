@@ -56,6 +56,15 @@ export default defineModel({
       factory: faker => faker.person.fullName(),
     },
 
+    /** What they ride or drive, as a buyer would recognise it at the kerb: "Toyota bZ", "Blue cargo bike". */
+    vehicleModel: {
+      order: 12,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(60) },
+      factory: () => '',
+    },
+
     phone: {
       order: 2,
       fillable: true,

@@ -73,6 +73,15 @@ export default defineModel({
       factory: () => '',
     },
 
+    /** The words picked from the short list when rating an order, as a JSON array of their keys. */
+    tags: {
+      order: 12,
+      fillable: true,
+      default: '[]',
+      validation: { rule: schema.string().max(500) },
+      factory: () => '[]',
+    },
+
     /** What the reviewer ate, in their words. Shown under the review. */
     dishes: {
       order: 4,
