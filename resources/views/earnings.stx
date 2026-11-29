@@ -107,7 +107,7 @@ const canonicalPath = '/earnings'
             </dl>
 
             <p :if="group.pendingCents > 0" class="mt-4 text-[14px]" style="color: var(--ink-soft)">
-              {{ t('earnings.pending_courier') }} · {{ amount(group.pendingCents, group.currency) }}
+              {{ t('earnings.pending_settlement') }} · {{ amount(group.pendingCents, group.currency) }}
             </p>
 
             <div class="mt-4 space-y-2">
@@ -153,7 +153,7 @@ const canonicalPath = '/earnings'
           </div>
 
           <p :if="statement().pendingCents > 0" class="mt-4 text-[14px]" style="color: var(--ink-soft)">
-            {{ t('earnings.pending_courier') }} · {{ amount(statement().pendingCents, statement().currency) }}
+            {{ t('earnings.pending_settlement') }} · {{ amount(statement().pendingCents, statement().currency) }}
           </p>
 
           <section :if="earned().length > 0" class="mt-10">
@@ -186,8 +186,14 @@ const canonicalPath = '/earnings'
                 <span class="min-w-0">
                   <span class="block truncate">{{ line.description || label(line.kind) }}</span>
                   <span :if="line.orderId" class="block text-[12px]" style="color: var(--ink-soft)">{{ orderRef(line.orderId) }}</span>
-                  <span :if="line.settlement === 'pending'" class="block text-[12px]" style="color: var(--ink-soft)">{{ t('earnings.pending_delivery') }}</span>
-                  <span :if="line.settlement === 'unearned'" class="block text-[12px]" style="color: var(--ink-soft)">{{ t('earnings.unearned_delivery') }}</span>
+                  <span :if="line.settlement === 'pending'" class="block text-[12px]" style="color: var(--ink-soft)">
+                    <span :if="line.orderType === 'DINE_IN'">{{ t('earnings.pending_payment') }}</span>
+                    <span :if="line.orderType !== 'DINE_IN'">{{ t('earnings.pending_delivery') }}</span>
+                  </span>
+                  <span :if="line.settlement === 'unearned'" class="block text-[12px]" style="color: var(--ink-soft)">
+                    <span :if="line.orderType === 'DINE_IN'">{{ t('earnings.unearned_payment') }}</span>
+                    <span :if="line.orderType !== 'DINE_IN'">{{ t('earnings.unearned_delivery') }}</span>
+                  </span>
                 </span>
                 <span class="tabular-nums shrink-0" :style="line.amountCents < 0 ? 'color: var(--ink-soft)' : ''">
                   {{ amount(line.amountCents, statement().currency) }}

@@ -717,7 +717,9 @@ shares:
 
 earnings:
   order_cancellation: "Order cancellation"
-  pending_courier: Pending courier earnings
+  pending_settlement: Pending settlement
+  pending_payment: Awaiting table payment
+  unearned_payment: Cancelled before payment
   pending_delivery: Pending drop-off
   unearned_delivery: Delivery incomplete
   statement_currency: "Statement currency"

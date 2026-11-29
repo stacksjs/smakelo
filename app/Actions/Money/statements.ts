@@ -18,6 +18,7 @@ export interface Balance extends Party {
 
 export interface StatementLine {
   orderId: number
+  orderType: string | null
   kind: string
   amountCents: number
   description: string
@@ -107,12 +108,15 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
 
     const rows = await db.unsafe(`
       WITH settled AS (${partyLedger})
-      SELECT order_id, kind, amount_cents, description, created_at, settlement
+      SELECT settled.order_id, settled.kind, settled.amount_cents, settled.description, settled.created_at,
+        settled.settlement, related_order.order_type
       FROM settled
-      WHERE lower(currency) = ?
-      ORDER BY id DESC LIMIT 50
+      LEFT JOIN orders AS related_order ON related_order.id = settled.order_id
+      WHERE lower(settled.currency) = ?
+      ORDER BY settled.id DESC LIMIT 50
     `, [partyType, partyId, selected]).execute() as Array<{
       order_id: number | null
+      order_type: string | null
       kind: string
       amount_cents: number
       description: string | null
@@ -135,6 +139,7 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
       byKind,
       lines: rows.map(row => ({
         orderId: row.order_id ?? 0,
+        orderType: row.order_type,
         kind: row.kind,
         amountCents: row.amount_cents,
         description: row.description ?? '',

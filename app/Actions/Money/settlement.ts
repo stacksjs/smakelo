@@ -13,9 +13,32 @@ export const completedDropoff = `
   )
 `
 
-/** Project settlement from delivery state. Replaying a stop cannot add a ledger credit. */
+const unsettledDineOrder = `
+  SELECT CASE WHEN dine_order.status IN ('CANCELLED', 'REFUNDED') THEN 'unearned' ELSE 'pending' END
+  FROM orders AS dine_order
+  WHERE dine_order.id = ledger.order_id AND dine_order.order_type = 'DINE_IN'
+    AND NOT EXISTS (
+      SELECT 1 FROM tabs AS tab
+      WHERE tab.id = dine_order.tab_id AND tab.business_id = dine_order.business_id
+        AND tab.status = 'closed' AND tab.total_cents > 0 AND tab.paid_cents = tab.total_cents
+        AND tab.total_cents = (
+          SELECT SUM(share.amount_cents) FROM dine_tab_shares AS share
+          WHERE share.tab_id = tab.id AND share.paid_at IS NOT NULL
+            AND substr(share.stripe_payment_id, 1, 3) = 'pi_' AND share.currency = lower(dine_order.currency)
+        )
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM payments AS payment
+      WHERE payment.order_id = dine_order.id
+        AND payment.payment_provider = 'stripe' AND substr(payment.transaction_id, 1, 3) = 'pi_'
+        AND payment.status IN ('succeeded', 'completed', 'partiallyRefunded')
+        AND payment.amount = dine_order.total_amount AND lower(payment.currency) = lower(dine_order.currency)
+    )
+`
+
+/** Derive availability from verified bill payments and completed courier handoffs. */
 export const ledgerSettlement = `
-  CASE
+  COALESCE((${unsettledDineOrder}), CASE
     WHEN ledger.party_type <> 'courier' OR ledger.kind NOT IN ('delivery_fee', 'tip')
       OR ledger.order_id IS NULL THEN 'available'
     WHEN EXISTS (
@@ -40,5 +63,5 @@ export const ledgerSettlement = `
         )
     ) THEN 'unearned'
     ELSE 'pending'
-  END
+  END)
 `

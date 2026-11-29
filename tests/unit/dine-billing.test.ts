@@ -7,6 +7,7 @@ import { allocateDineRefund } from '../../app/Actions/Dine/refund-allocation'
 import { marketplaceDineRefunds, recheckDineRefund, reconcileDineShareRefund, recordDineRefundEvent, requestDineRefund, restaurantDinePayments } from '../../app/Actions/Dine/refunds'
 import { advanceOrder } from '../../app/Actions/Merchant/board'
 import { sessionForToken } from '../../app/Actions/Dine/tables'
+import { outstandingBalances, recordPayout, statementFor } from '../../app/Actions/Money/statements'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 const database = refreshDatabase()
@@ -332,5 +333,59 @@ describe('dine-in share refunds', () => {
     await reconcileDineShareRefund(refundId, 2, 0, true, checked.load)
     expect(await marketplaceDineRefunds()).toMatchObject([{ state: 'review', reason: 'confirmation' }])
     expect(checked.created()).toBe(0)
+  })
+})
+
+describe('dine-in payout eligibility', () => {
+  test('holds all order credits until the complete split is verified, including in Marketplace balances', async () => {
+    const { code, tabId, orderId, businessId } = await seedTable()
+    originalLedger(orderId, businessId)
+    const statement = () => statementFor('business', businessId!, 'usd')
+    const payout = () => recordPayout('business', businessId!, 100, { currency: 'usd' })
+    expect(await statement()).toMatchObject({
+      outstandingCents: 0, pendingCents: 1701, lines: expect.arrayContaining([expect.objectContaining({ settlement: 'pending' })]),
+    })
+    expect(await payout()).toEqual({ ok: false, reason: 'limit' })
+
+    await freezeDineBill(code, tabId, { mode: 'even', diners: 2 })
+    const first = stripeFixture()
+    await beginDinePayment(code, tabId, 1, buyer, 'en', first.load)
+    await recordDinePayment(first.paid())
+    expect(await statement()).toMatchObject({ outstandingCents: 0, pendingCents: 1701 })
+    expect(await outstandingBalances()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ partyType: 'business', partyId: businessId, currency: 'usd', balanceCents: 0, pendingCents: 1701 }),
+      expect.objectContaining({ partyType: 'platform', currency: 'usd', balanceCents: 0, pendingCents: 50 }),
+      expect.objectContaining({ partyType: 'tax', currency: 'usd', balanceCents: 0, pendingCents: 200 }),
+    ]))
+    expect(await payout()).toEqual({ ok: false, reason: 'limit' })
+
+    const second = stripeFixture()
+    await beginDinePayment(code, tabId, 2, otherBuyer, 'en', second.load)
+    await recordDinePayment(second.paid())
+    expect(await statement()).toMatchObject({ outstandingCents: 1751, pendingCents: 0 })
+    expect(await payout()).toEqual({ ok: true, paidCents: 100, currency: 'usd' })
+    expect(await statement()).toMatchObject({ outstandingCents: 1651, pendingCents: 0 })
+  })
+
+  test('a legacy closed tab must have a verified payment and cancelled unpaid rounds are unearned', async () => {
+    const { tabId, orderId, businessId } = await seedTable()
+    originalLedger(orderId, businessId)
+    database.connection().query("UPDATE tabs SET status = 'closed', total_cents = 2001 WHERE id = ?").run(tabId)
+    const statement = () => statementFor('business', businessId!, 'usd')
+    expect(await statement()).toMatchObject({ outstandingCents: 0, pendingCents: 1701 })
+
+    const [paymentId] = database.seed('payments', [{
+      order_id: orderId, amount: 2000, currency: 'usd', status: 'succeeded',
+      payment_provider: 'stripe', transaction_id: 'pi_legacy_payment', method: 'creditCard',
+    }])
+    expect(await statement()).toMatchObject({ outstandingCents: 0, pendingCents: 1701 })
+    database.connection().query('UPDATE payments SET amount = 2001 WHERE id = ?').run(paymentId!)
+    expect(await statement()).toMatchObject({ outstandingCents: 1701, pendingCents: 0 })
+
+    database.connection().query('DELETE FROM payments WHERE id = ?').run(paymentId!)
+    database.connection().query("UPDATE orders SET status = 'CANCELLED' WHERE id = ?").run(orderId)
+    const cancelled = await statement()
+    expect(cancelled).toMatchObject({ outstandingCents: 0, pendingCents: 0 })
+    expect(cancelled?.lines.map(line => line.settlement)).toEqual(['unearned', 'unearned'])
   })
 })
