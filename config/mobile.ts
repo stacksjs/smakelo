@@ -51,6 +51,14 @@ export default {
     orientations: ['portrait'],
     // Tipami's Apple developer team. Not a secret: it is in every signed build.
     teamId: process.env.APPLE_TEAM_ID || '3JJRNQW6B7',
+    /*
+     * `buddy release:ios` archives, signs and uploads the build from the
+     * machine that runs it, then hands it to the testers below. There is no
+     * Xcode Cloud product behind this app, and the release needs none.
+     */
+    testFlightDelivery: 'upload',
+    testFlightGroups: ['Internal Testing'],
+    testFlightTesters: ['chrisbreuer93@gmail.com', 'max.diepenthal@gmail.com'],
   },
 
   android: {

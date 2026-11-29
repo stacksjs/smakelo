@@ -55,6 +55,33 @@ APP_URL=https://tipami.org ./buddy build:android
 - Output directories can be overridden via `IOS_OUTPUT` and `ANDROID_OUTPUT`.
 - `.github/workflows/mobile-build.yml` compiles the iOS simulator Xcode project (`storage/framework/mobile/ios/Tipami.xcodeproj`, scheme `Tipami`) on `macos-15` and builds the Android debug APK (`app-debug.apk`) on `ubuntu-latest` whenever mobile config, assets, or dependencies change.
 
+## Releasing to TestFlight
+
+One command builds, signs, uploads and hands a build to the testers. There is no Xcode Cloud product behind Tipami and none is needed:
+
+```bash
+bun run release:ios --dry-run   # the tag and tester notes it would use; nothing is built or published
+bun run release:ios             # a new build of the current version
+bun run release:ios --bump minor
+```
+
+`bun run release:ios` is `./buddy release:ios` with `APP_URL=https://tipami.org`, so the shell opens the hosted storefront whatever a local `.env` says. A build that would open a local address is refused before anything is tagged. The command:
+
+1. Takes the next build number, one above what App Store Connect and the `v<version>-build.*` tags have used.
+2. Generates the Craft project, archives it and exports a signed IPA. Signing uses the Apple Distribution certificate in the keychain and an App Store profile per bundle id, which it finds or creates through the App Store Connect API (the app and its `org.tipami.app.liveactivity` widget extension).
+3. Tags `v<version>-build.<n>`, pushes main with the tag, and writes the GitHub release from the commits since the last build.
+4. Uploads the IPA, waits for Apple to process it, sets What to Test, adds the build to the `Internal Testing` group and waits until it is available to testers.
+
+It needs a Mac with Xcode, `./buddy setup:ios` run once, and an App Store Connect API key: `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID` in `.env`, with the key file at `~/.appstoreconnect/private_keys/AuthKey_<key id>.p8`. If an upload fails, `./buddy release:testflight <tag>` resumes it from the kept IPA without a second build.
+
+Testers are the addresses in `ios.testFlightTesters` (`config/mobile.ts`). Every release syncs them, and so does `bun run release:testers` on its own. An internal group only takes App Store Connect team members: a member who cannot see Tipami yet is given access to this one app, and an address that is not on the team is reported, never invited. To bring such a person in, invite them by name:
+
+```bash
+./buddy release:testers --invite pat@example.com --first-name Pat --last-name Lee
+```
+
+That sends Apple's team invitation with the Customer Support role and access to Tipami only. Run `bun run release:testers` again once they accept.
+
 ## Desktop Apps via Craft
 
 Stacks and STX include Craft desktop packaging (`./buddy dev:desktop`, `./buddy build:desktop`, and desktop port `config/ports.ts` -> `PORT_DESKTOP`), allowing the same Tipami storefront, kitchen order board, or operations workspace to run as a native desktop window with zero duplicated frontend code.
