@@ -332,6 +332,7 @@ saved:
   listing_only: Listing only
 
 orders:
+  resume_payment: "Resume payment"
   title: Your orders
   lede: Sign in to see orders from your account on any device. Guest orders are saved in this browser.
   lede_signed_in: Orders from your account, on any device.
@@ -1101,6 +1102,8 @@ home_kitchen:
   browse: Browse home kitchens
 
 checkout:
+  view_orders: "View your orders"
+  payment_retry_message: "Payment could not be verified. Try again."
   when: "When would you like your order?"
   checking_times: "Checking available times…"
   could_not_load_times: "Available times could not be loaded."
@@ -1117,7 +1120,6 @@ checkout:
   scheduled_delivery_hint: "This is when the restaurant can hand your order to a courier. Delivery takes additional travel time."
   updating_total: Updating total…
   placing_order: Placing order…
-  payment_setup_failed: The order was placed. Payment setup failed.
   loading_menu: Loading the menu…
   unavailable: That menu is not available.
   order_placed: Order placed

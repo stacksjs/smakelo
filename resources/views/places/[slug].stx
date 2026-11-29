@@ -46,8 +46,6 @@ const clientStrings = JSON.stringify({
   'checkout.contains': t('checkout.contains', { allergens: '{allergens}' }),
   'checkout.placed_body': t('checkout.placed_body', { name: '{name}' }),
   'checkout.could_not_place': t('checkout.could_not_place'),
-  'checkout.talking_to_stripe': t('checkout.talking_to_stripe'),
-  'checkout.paid_test_mode': t('checkout.paid_test_mode'),
   'checkout.none': t('checkout.none'),
   'checkout.home': t('checkout.home'),
   'order.delivery': t('order.delivery'),
@@ -126,7 +124,6 @@ const canonicalPath = vm.canonicalPath
       const addresses = state([])
       const quote = state(null)
       const placed = state(null)
-      const payment = state({ configured: null, reason: '', status: '' })
       const cartError = state('')
 
       // The add buttons wait for this: the groups they need are not in the
@@ -155,10 +152,10 @@ const canonicalPath = vm.canonicalPath
         openItem, closeItem, chosenIn, toggleChoice, setConfig, setConfigQuantity, configPrice, addConfigured,
         openCart, closeCart, setLineQuantity, setLineNote, removeLine, clearCart, linePrice,
         setCheckout, setFulfilment, setOrderDay, setOrderTime, orderDays, orderSlots, reloadCheckoutTimes,
-        setTip, chooseAddress, saveAddress, placeOrder, payNow,
+        setTip, chooseAddress, saveAddress, placeOrder,
         price, allergenLine, groupRule, optionPrice, placedBody, fulfilmentChoices, tipChoices,
         load: loadCart,
-      } = cartHandlers({ slug: placePoint.slug, menu, cart, cartOpen, config, checkout, addresses, quote, placed, payment, cartError })
+      } = cartHandlers({ slug: placePoint.slug, menu, cart, cartOpen, config, checkout, addresses, quote, placed, cartError })
 
       onMount(() => {
         void placeMap(mapElement.current ?? null, placePoint)

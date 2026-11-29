@@ -8,6 +8,7 @@ import { visualFor } from '../Business/identity'
 import { livePositionMaxAge } from '../Courier/pings'
 import { currentRetry, retryRoundExhausted } from '../Delivery/issues'
 import { coordinates, requestRoadRoute, roadEngine, sameRoadLeg } from '../Delivery/road-routing'
+import { resumableOrderPayments } from '../Payment/checkout'
 import { reviewPathFor } from '../Review/link'
 import { customerIdsForBuyer } from '../Visitor/identity'
 
@@ -290,6 +291,7 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
         .select(['order_id', 'plan_name', 'packing_date']).execute()
     : []
   const boxByOrder = new Map(boxes.map(box => [Number(box.order_id), box]))
+  const resumablePayments = await resumableOrderPayments(rows.filter(row => !boxByOrder.has(Number(row.id))))
 
   for (const row of rows) {
     const csaBox = boxByOrder.get(Number(row.id))
@@ -316,6 +318,7 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
       orderType: String(row.order_type ?? ''),
       totalCents: Number(row.total_amount ?? 0),
       currency: String(row.currency ?? 'usd'),
+      canPay: resumablePayments.has(Number(row.id)),
       trackingToken: String(row.tracking_token ?? ''),
       items: csaBox ? [csaBox.plan_name] : names,
       csaBox: csaBox ? { planName: csaBox.plan_name, packingDate: csaBox.packing_date } : null,

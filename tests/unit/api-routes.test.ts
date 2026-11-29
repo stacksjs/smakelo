@@ -2121,6 +2121,49 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/orders/mine', otherDevice)).body.data).toEqual([])
   })
 
+  test('history offers independent payments only on the buyer’s eligible orders', async () => {
+    const { businessId, productId } = shopWithADish()
+    const visitor = { 'x-visitor': 'repeatorderbuyer123456' }
+    const order = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
+    const stripe = config.payment.stripe!
+    const previous = { secretKey: stripe.secretKey, publishableKey: stripe.publishableKey }
+    Object.assign(stripe, { secretKey: 'sk_test_order_history', publishableKey: 'pk_test_order_history' })
+
+    try {
+      const first = (await post('/orders', order, visitor)).body.data.orderId
+      const second = (await post('/orders', order, visitor)).body.data.orderId
+      database.seed('payments', [{
+        order_id: first, transaction_id: 'pi_first_order', payment_provider: 'stripe', status: 'pending', amount: 1100, method: 'creditCard',
+      }])
+      const buyerHistory = await get('/orders/mine', visitor)
+      expect(buyerHistory.body.data.map(({ id, canPay }: { id: number, canPay: boolean }) => [id, canPay]))
+        .toEqual([[second, true], [first, true]])
+      expect(JSON.stringify(buyerHistory.body)).not.toContain('pi_first_order')
+      expect((await get('/orders/mine', { 'x-visitor': 'repeatorderstranger1234' })).body.data).toEqual([])
+      expect((await post(`/payment/${first}/intent`, {}, { 'x-visitor': 'repeatorderstranger1234' })).status).toBe(404)
+
+      database.connection().query('UPDATE payments SET status = ? WHERE order_id = ?').run('succeeded', first)
+      database.connection().query('UPDATE orders SET status = ? WHERE id = ?').run('CANCELLED', second)
+      expect((await get('/orders/mine', visitor)).body.data.map(({ canPay }: { canPay: boolean }) => canPay)).toEqual([false, false])
+
+      database.connection().query('UPDATE businesses SET offers_dine_in = 1 WHERE id = ?').run(businessId)
+      const code = crypto.randomUUID().replaceAll('-', '')
+      database.seed('tables', [{ uuid: crypto.randomUUID(), business_id: businessId, label: 'Table 3', seats: 3, qr_token: code, is_active: 1 }])
+      const { id: tabId } = (await get(`/table-sessions/${code}`)).body.data.tab
+      const round = { ...order, fulfilment: 'dine_in', tableCode: code, tabId }
+      const firstRound = (await post('/orders', round, visitor)).body.data.orderId
+      const secondRound = (await post('/orders', round, visitor)).body.data.orderId
+      const tab = (await get(`/table-sessions/${code}`)).body.data
+      expect(tab.rounds.map(({ orderId }: { orderId: number }) => orderId)).toEqual([firstRound, secondRound])
+      expect((await get('/orders/mine', visitor)).body.data.slice(0, 2)).toMatchObject([
+        { id: secondRound, canPay: false }, { id: firstRound, canPay: false },
+      ])
+    }
+    finally {
+      Object.assign(stripe, previous)
+    }
+  })
+
   test('payment follows the buyer across sign-in and uses the same private boundary for confirmation', async () => {
     const { productId } = shopWithADish()
     const guest = { 'x-visitor': 'paymentguestbrowser1234' }

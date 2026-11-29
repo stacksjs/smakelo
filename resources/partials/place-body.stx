@@ -655,7 +655,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
       backdropClass="bg-black/40"
     >
       {{-- After it is placed: what happens next, and paying for it. --}}
-      <div :if="placed()" class="place-drawer-content">
+      <div :if="placed()" class="place-drawer-content" data-order-receipt>
         <h2 class="text-[22px] font-semibold tracking-[-0.02em]">{{ t('checkout.order_placed') }}</h2>
         <p class="mt-3 text-[14px] leading-relaxed" style="color: var(--ink-soft)">{{ placedBody(menu().business.name) }}</p>
 
@@ -668,43 +668,15 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
         <p class="mt-6 text-[13px]" style="color: var(--ink-soft)">{{ t('order.total') }}</p>
         <p class="text-[30px] font-semibold tracking-[-0.03em] tabular-nums">{{ price(placed().pricing.totalCents) }}</p>
 
-        <div :if="payment().configured === false && !payment().paid" class="p-5 mt-6 rounded-[1.25rem]" style="background: var(--paper)">
-          <p class="text-[12px] font-medium tracking-[0.16em] uppercase" style="color: var(--ink-soft)">{{ t('checkout.payment') }}</p>
-          <p class="mt-2 text-[14px] leading-relaxed" style="color: var(--ink-soft)">{{ payment().reason }}</p>
+        <div class="mt-5 flex flex-wrap gap-x-5 gap-y-2 items-center">
+          <a :if="placed().tabUrl" :href="placed().tabUrl" class="storefront-cta">{{ t('table.back_to_tab') }}</a>
+          <a :if="!placed().tabUrl" :href="'/track?code=' + placed().trackingToken" class="storefront-cta storefront-cta-small">{{ t('checkout.track_it') }}</a>
+          <a :if="!placed().tabUrl" href="/orders" class="flex min-h-11 items-center text-sm underline underline-offset-4">{{ t('checkout.view_orders') }}</a>
         </div>
 
-        <div :if="payment().configured || payment().paid" class="p-5 mt-6 rounded-[1.25rem]" style="background: var(--paper)">
-          <p class="inline-block px-3 py-1 text-[10px] font-medium tracking-[0.2em] uppercase rounded-full" style="background: var(--accent-soft); color: var(--accent)">
-            {{ t('checkout.stripe_test') }}
-          </p>
-          <div :if="!payment().paid">
-            <p class="mt-3 text-[13px] leading-relaxed" style="color: var(--ink-soft)">{{ t('checkout.stripe_card') }}</p>
-
-            <div id="card-element" class="p-4 mt-4 rounded-[1rem]" style="background: var(--paper-raised); border: 1px solid var(--line)"></div>
-
-            <button @click="payNow()" :disabled="payment().paying" class="storefront-cta mt-4">
-              {{ t('checkout.pay_test_mode') }}
-            </button>
-          </div>
-
-          <p role="status" class="mt-3 text-[13px]" style="color: var(--ink-soft)">{{ payment().status }}</p>
+        <div :if="cartOpen() && !placed().tabUrl">
+          <BuyerOrderPayment :orderId="placed().orderId" />
         </div>
-
-        <a
-          :if="placed().tabUrl"
-          :href="placed().tabUrl"
-          class="storefront-cta mt-6"
-        >{{ t('table.back_to_tab') }}</a>
-        <a
-          :if="!placed().tabUrl"
-          :href="'/track?code=' + placed().trackingToken"
-          class="storefront-cta mt-6 group"
-        >
-          <span>{{ t('checkout.track_it') }}</span>
-          <span class="flex justify-center items-center w-7 h-7 rounded-full transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5" style="background: rgba(255,255,255,0.14)">
-            <i class="w-3.5 h-3.5 i-hugeicons-arrow-right-01"></i>
-          </span>
-        </a>
       </div>
 
       <div :if="!placed()" class="place-drawer-content">
@@ -733,6 +705,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                 <div class="flex gap-1 items-center p-0.5 rounded-full" style="border: 1px solid var(--line)">
                   <button
                     @click="setLineQuantity(line.index, line.quantity - 1)"
+                    :disabled="checkout().placing"
                     class="flex justify-center items-center w-6 h-6 rounded-full transition-all duration-500 active:scale-90"
                     style="color: var(--ink-soft)"
                     aria-label="{{ t('cart.remove_one') }}"
@@ -742,6 +715,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                   <span class="w-5 text-[13px] tabular-nums text-center">{{ line.quantity }}</span>
                   <button
                     @click="setLineQuantity(line.index, line.quantity + 1)"
+                    :disabled="checkout().placing"
                     class="flex justify-center items-center w-6 h-6 rounded-full transition-all duration-500 active:scale-90"
                     style="color: var(--ink-soft)"
                     aria-label="{{ t('cart.add_one') }}"
@@ -750,7 +724,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                   </button>
                 </div>
 
-                <button @click="removeLine(line.index)" class="text-[12px] transition-opacity duration-500 hover:opacity-60" style="color: var(--ink-soft)">
+                <button @click="removeLine(line.index)" :disabled="checkout().placing" class="text-[12px] transition-opacity duration-500 hover:opacity-60" style="color: var(--ink-soft)">
                   {{ t('checkout.remove') }}
                 </button>
               </div>
@@ -766,6 +740,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
               <button
                 :for="mode in fulfilmentChoices()" x-cloak
                 @click="setFulfilment(mode.value)"
+                :disabled="checkout().placing"
                 :aria-pressed="checkout().fulfilment === mode.value"
                 class="px-4 py-2 text-[13px] rounded-full transition-all duration-500"
                 :style="checkout().fulfilment === mode.value ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
@@ -870,6 +845,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
               maxlength="500"
               placeholder="{{ t('cart.order_note_placeholder') }}"
               :value="checkout().note"
+              :disabled="checkout().placing"
               @input="setCheckout('note', $event.target.value)"
               class="px-4 py-3 mt-2 w-full text-[14px] rounded-[1rem] resize-none"
               style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
@@ -882,6 +858,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
               <button
                 :for="option in tipChoices()" x-cloak
                 @click="setTip(option.cents)"
+                :disabled="checkout().placing"
                 :aria-pressed="checkout().tipCents === option.cents"
                 class="px-3.5 py-2 text-[13px] rounded-full transition-all duration-500"
                 :style="checkout().tipCents === option.cents ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
@@ -942,7 +919,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
       Hidden while it is empty: there is nothing to look at, and nothing to
       press. --}}
     <button
-      :if="cartCount() > 0 && !cartOpen() && !placed() && !menu()?.business.ordersPaused"
+      :if="cartCount() > 0 && !cartOpen() && !menu()?.business.ordersPaused"
       @click="openCart()"
       class="place-cart-float storefront-cta fixed right-4 z-40 sm:right-8"
     >

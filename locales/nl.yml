@@ -331,6 +331,7 @@ saved:
   listing_only: Alleen vermeld
 
 orders:
+  resume_payment: "Betaling hervatten"
   title: Je bestellingen
   lede: Log in om je bestellingen op elk apparaat te zien. Gastbestellingen worden in deze browser bewaard.
   lede_signed_in: Bestellingen uit je account, op elk apparaat.
@@ -1100,6 +1101,8 @@ home_kitchen:
   browse: Thuiskeukens bekijken
 
 checkout:
+  view_orders: "Bekijk je bestellingen"
+  payment_retry_message: "De betaling kon niet worden gecontroleerd. Probeer het opnieuw."
   when: "Wanneer wil je je bestelling?"
   checking_times: "Beschikbare tijden worden opgehaald…"
   could_not_load_times: "Beschikbare tijden konden niet worden geladen."
@@ -1116,7 +1119,6 @@ checkout:
   scheduled_delivery_hint: "Op dit tijdstip kan het restaurant je bestelling aan de koerier meegeven. Daarna volgt de bezorgtijd."
   updating_total: Totaal wordt bijgewerkt…
   placing_order: Bestelling wordt geplaatst…
-  payment_setup_failed: De bestelling is geplaatst. Het instellen van de betaling is mislukt.
   loading_menu: Menu wordt geladen…
   unavailable: Dat menu is niet beschikbaar.
   order_placed: Bestelling geplaatst

@@ -107,7 +107,6 @@ function build() {
     addresses: signal<any[]>([]),
     quote: signal<any>(null),
     placed: signal<any>(null),
-    payment: signal<any>({ configured: null, reason: '', status: '' }),
     cartError: signal(''),
   }
 
@@ -635,21 +634,47 @@ describe('a basket kept between visits', () => {
     expect(storage.getItem(CART_KEY)).toBe(null)
   })
 
-  test('is forgotten once the order has gone to the kitchen', async () => {
+  test('clears the submitted lines and opens the next basket independently of the receipt', async () => {
     const { page, cart } = build()
+    const submitted: Array<{ lines: Array<{ productId: number, quantity: number }>, tipCents: number, notes: string }> = []
 
-    ;(globalThis as any).fetch = async (url: string) => {
-      const data = url.endsWith('/order-times') ? null : url === '/api/orders/quote' ? { totalCents: 600 } : { orderId: 7 }
-      return new Response(JSON.stringify({ data }), { status: 200 })
+    ;(globalThis as any).fetch = async (url: string, request?: RequestInit) => {
+      if (url.endsWith('/order-times'))
+        return Response.json({ data: null })
+      if (url === '/api/orders/quote')
+        return Response.json({ data: { totalCents: 600 } })
+
+      submitted.push(JSON.parse(String(request?.body)))
+      return Response.json({ data: { orderId: submitted.length, trackingToken: `receipt-${submitted.length}` } }, { status: 201 })
     }
 
     cart.addOne(PLAIN.id)
+    cart.setTip(200)
+    cart.setCheckout('note', 'Extra napkins')
+    cart.openCart()
     await Bun.sleep(0)
-
-    expect(page.quote()).toEqual({ totalCents: 600 })
     await cart.placeOrder()
 
-    expect(storage.getItem(CART_KEY)).toBe(null)
+    expect(page.placed()).toMatchObject({ orderId: 1, trackingToken: 'receipt-1' })
+    expect(page.cart()).toEqual([])
+    expect(page.quote()).toBe(null)
+    expect(storedCart()).toBe(null)
+    expect(cart.qtyOf(PLAIN.id)).toBe(0)
+
+    cart.closeCart()
+    cart.addOne(TOPPED.id)
+    cart.addConfigured()
+    cart.openCart()
+    await Bun.sleep(0)
+    expect(page.placed()).toBe(null)
+    expect(storedCart().lines.map((line: { productId: number }) => line.productId)).toEqual([TOPPED.id])
+    await cart.placeOrder()
+
+    expect(page.placed()).toMatchObject({ orderId: 2, trackingToken: 'receipt-2' })
+    expect(submitted).toMatchObject([
+      { lines: [{ productId: PLAIN.id, quantity: 1 }], tipCents: 200, notes: 'Extra napkins' },
+      { lines: [{ productId: TOPPED.id, quantity: 1 }], tipCents: 0, notes: '' },
+    ])
   })
 
   test('a browser that refuses storage still takes orders', () => {

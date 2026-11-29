@@ -60,7 +60,6 @@ export interface CartSignals {
   addresses: any
   quote: any
   placed: any
-  payment: any
   cartError: any
 }
 
@@ -200,9 +199,8 @@ export function cartHandlers(page: CartSignals) {
    * a link to the reviews and coming back. Nothing said so - the drawer just
    * opened onto nothing, as if the last ten minutes had not happened.
    *
-   * Only the lines are written. `placed` and `payment` stay in memory on
-   * purpose: an order that has already gone to a kitchen must not come back
-   * on the next visit looking like a basket somebody still has to send.
+   * Only draft lines are stored here. Submitted orders belong to the buyer’s
+   * order history, which also owns payment recovery.
    */
 
   function cartKey(): string {
@@ -235,6 +233,14 @@ export function cartHandlers(page: CartSignals) {
   function setCart(lines: any[]): void {
     page.cart.set(lines)
     remember(lines)
+  }
+
+  function editCart(lines: any[]): void {
+    if (page.checkout().placing)
+      return
+
+    setCart(lines)
+    void refreshQuote()
   }
 
   /** What was written here, if it is still young enough to be true. */
@@ -340,8 +346,7 @@ export function cartHandlers(page: CartSignals) {
       return
     }
 
-    setCart(lines)
-    refreshQuote()
+    editCart(lines)
   }
 
   /* ---------------------------------------------------------------- rows -- */
@@ -372,6 +377,9 @@ export function cartHandlers(page: CartSignals) {
    * to say "the same again" is the slower answer to the more common question.
    */
   function addOne(id: number): void {
+    if (page.checkout().placing)
+      return
+
     const item = itemById(id)
 
     if (!item)
@@ -577,8 +585,7 @@ export function cartHandlers(page: CartSignals) {
       }
     }
 
-    page.cartError.set('')
-    setCart([...page.cart(), {
+    editCart([...page.cart(), {
       productId: item.id,
       name: item.name,
       photo: item.photo,
@@ -589,8 +596,6 @@ export function cartHandlers(page: CartSignals) {
       labels,
       notes: note,
     }])
-
-    refreshQuote()
   }
 
   function setLineQuantity(index: number, quantity: number): void {
@@ -599,34 +604,35 @@ export function cartHandlers(page: CartSignals) {
       return
     }
 
-    setCart(page.cart().map((line: any, position: number) =>
+    editCart(page.cart().map((line: any, position: number) =>
       position === index ? { ...line, quantity: Math.min(50, quantity) } : line))
-
-    refreshQuote()
   }
 
   function setLineNote(index: number, note: string): void {
-    setCart(page.cart().map((line: any, position: number) =>
-      position === index ? { ...line, notes: note.slice(0, 300) } : line))
+    if (!page.checkout().placing) {
+      setCart(page.cart().map((line: any, position: number) =>
+        position === index ? { ...line, notes: note.slice(0, 300) } : line))
+    }
   }
 
   function removeLine(index: number): void {
-    setCart(page.cart().filter((_: any, position: number) => position !== index))
-    refreshQuote()
+    editCart(page.cart().filter((_: any, position: number) => position !== index))
   }
 
   function clearCart(): void {
-    setCart([])
-    void refreshQuote()
+    editCart([])
   }
 
   function openCart(): void {
+    page.placed.set(null)
     page.cartOpen.set(true)
-    void reloadCheckoutTimes()
+    if (!page.checkout().placing)
+      void reloadCheckoutTimes()
   }
 
   function closeCart(): void {
     page.cartOpen.set(false)
+    page.placed.set(null)
   }
 
   /** What one line costs, for the row in the basket. */
@@ -895,12 +901,21 @@ export function cartHandlers(page: CartSignals) {
         return
       }
 
-      forget()
+      quoteVersion += 1
+      setCart([])
+      page.quote.set(null)
+      const draft = page.checkout()
+      page.checkout.set({
+        ...draft,
+        quoting: false,
+        tipCents: 0,
+        note: '',
+        orderDay: draft.orderTimes?.state === 'closed' ? draft.orderTimes.days[0]?.date ?? '' : '',
+        scheduledFor: '',
+        timeError: '',
+      })
       const tabUrl = tableOrder ? `/t/${encodeURIComponent(tableCode)}` : null
       page.placed.set({ ...payload.data, tabUrl, fulfilment: order.fulfilment })
-
-      if (!tabUrl)
-        void startPayment(payload.data.orderId)
     }
     catch {
       page.cartError.set(say('checkout.could_not_place', 'That order could not be placed.'))
@@ -909,109 +924,6 @@ export function cartHandlers(page: CartSignals) {
       patch(page.checkout, 'placing', false)
     }
   }
-
-  async function startPayment(orderId: number): Promise<void> {
-    try {
-      const response = await send(`/api/payment/${orderId}/intent`)
-      const { data } = await response.json()
-
-      if (!response.ok || !data)
-        throw new Error('Payment setup failed')
-
-      page.payment.set({
-        ...data,
-        status: data.paid ? say('checkout.paid_test_mode', 'Paid, in test mode. No money moved.') : '',
-      })
-
-      if (data.configured && data.clientSecret)
-        whenPresent('card-element', () => mountStripe(data))
-    }
-    catch {
-      page.payment.set({ configured: false, reason: say('checkout.payment_setup_failed', 'The order was placed. Payment setup failed.'), status: '' })
-    }
-  }
-
-  /* Stripe mounts a real element, so it waits for the branch that holds it. */
-  function whenPresent(id: string, done: () => void, attempts = 20): void {
-    if (document.getElementById(id)) {
-      done()
-      return
-    }
-
-    if (attempts > 0)
-      setTimeout(() => whenPresent(id, done, attempts - 1), 50)
-  }
-
-  let elements: any = null
-  let stripe: any = null
-
-  /**
-   * Payment.
-   *
-   * Sandbox only. The server refuses live Stripe keys outright, so the worst a
-   * misconfiguration can do here is fail to take a test payment.
-   */
-  async function mountStripe(setup: any): Promise<void> {
-    const globals = globalThis as any
-
-    if (!globals.Stripe) {
-      await new Promise((resolve, reject) => {
-        const script = document.createElement('script')
-        script.src = 'https://js.stripe.com/v3/'
-        script.onload = resolve
-        script.onerror = reject
-        document.head.append(script)
-      }).catch(() => undefined)
-    }
-
-    const mount = document.getElementById('card-element')
-
-    if (!globals.Stripe || !mount)
-      return
-
-    stripe = globals.Stripe(setup.publishableKey)
-    elements = stripe.elements({
-      clientSecret: setup.clientSecret,
-      appearance: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'stripe' },
-    })
-    elements.create('payment').mount(mount)
-  }
-
-  async function payNow(): Promise<void> {
-    if (!stripe || !elements || page.payment().paying || page.payment().paid)
-      return
-
-    setPayment('paying', true)
-    setPayment('status', say('checkout.talking_to_stripe', 'Talking to Stripe…'))
-
-    try {
-      const result = await stripe.confirmPayment({ elements, redirect: 'if_required' })
-
-      if (result.error) {
-        setPayment('status', result.error.message)
-        return
-      }
-
-      // Reconcile the result on the server against the buyer's recorded intent.
-      const confirmed = await send('/api/payment/confirm', { transactionId: result.paymentIntent.id })
-
-      if (confirmed.ok) {
-        setPayment('paid', true)
-        setPayment('status', say('checkout.paid_test_mode', 'Paid, in test mode. No money moved.'))
-      }
-      else {
-        setPayment('status', (await confirmed.json()).message)
-      }
-    }
-    catch {
-      setPayment('status', say('checkout.payment_setup_failed', 'The order was placed. Payment setup failed.'))
-    }
-    finally {
-      setPayment('paying', false)
-    }
-  }
-
-  const setPayment = (field: string, value: unknown) => patch(page.payment, field, value)
 
   /* ------------------------------------------------------------- wording -- */
 
@@ -1112,7 +1024,6 @@ export function cartHandlers(page: CartSignals) {
     chooseAddress,
     saveAddress,
     placeOrder,
-    payNow,
     price,
     allergenLine,
     groupRule,

@@ -1,0 +1,130 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+</script>
+
+<section class="mt-6 p-4 rounded-[1.25rem] sm:p-5" style="background: var(--paper)" :data-payment-order="orderId()">
+  <h3 class="font-semibold text-sm">{{ t('checkout.payment') }}</h3>
+  <p :if="loading() || (payment()?.configured && !payment()?.paid && !ready() && !failed())" role="status" class="mt-3 text-sm" style="color: var(--ink-soft)">{{ t('checkout.setting_up') }}</p>
+  <p :if="payment()?.reason" class="mt-3 text-sm" style="color: var(--ink-soft)">{{ payment()?.reason }}</p>
+  <p :if="payment()?.paid" role="status" class="mt-3 text-sm">{{ t('checkout.paid_test_mode') }}</p>
+
+  <div :show="payment()?.configured && !payment()?.paid && !failed()">
+    <p class="mt-3 text-xs font-medium" style="color: var(--accent)">{{ t('checkout.stripe_test') }}</p>
+    <p class="mt-1 text-sm" style="color: var(--ink-soft)">{{ t('checkout.stripe_card') }}</p>
+    <div ref="paymentElement" data-card-element class="mt-4 p-3 rounded-[1rem]" style="background: var(--paper-raised); border: 1px solid var(--line)"></div>
+    <p :if="message()" role="alert" class="mt-3 text-sm" style="color: var(--accent)">{{ message() }}</p>
+    <button type="button" @click="pay()" :disabled="!ready() || paying()" class="mt-4 storefront-cta">
+      <span :if="paying()">{{ t('checkout.talking_to_stripe') }}</span>
+      <span :if="!paying()">{{ t('checkout.pay_test_mode') }}</span>
+    </button>
+  </div>
+
+  <div :if="failed()" class="mt-3">
+    <p role="alert" class="text-sm" style="color: var(--accent)">{{ t('checkout.payment_retry_message') }}</p>
+    <button type="button" class="mt-2 min-h-11 text-sm underline underline-offset-4" @click="load()">{{ t('common.retry') }}</button>
+  </div>
+</section>
+
+<script client>
+import { loadOrderPayment, mountOrderPayment } from '../lib/order-payment'
+
+const orderId = useReactiveProp('orderId', 0)
+const emit = defineEmits(['paid'])
+const payment = state(null)
+const loading = state(true)
+const ready = state(false)
+const paying = state(false)
+const failed = state(false)
+const message = state('')
+const paymentElement = useRef('paymentElement')
+let form = null
+let mountVersion = 0
+
+function releaseForm() {
+  const previous = form
+  form = null
+  previous?.destroy()
+}
+
+function markPaid() {
+  releaseForm()
+  payment.set({ ...payment(), paid: true, reason: '' })
+  emit('paid')
+}
+
+async function load() {
+  const version = ++mountVersion
+  const isCurrent = () => version === mountVersion
+  releaseForm()
+  loading.set(true)
+  ready.set(false)
+  paying.set(false)
+  failed.set(false)
+  message.set('')
+  payment.set(null)
+  try {
+    const id = orderId()
+    const setup = await loadOrderPayment(id)
+    if (!isCurrent())
+      return
+
+    payment.set(setup)
+    if (setup.paid) {
+      markPaid()
+    }
+    else if (setup.configured) {
+      const target = paymentElement.current
+      if (!target)
+        throw new Error('Payment element is unavailable')
+      const mounted = await mountOrderPayment(id, setup, target, isCurrent, () => ready.set(true), () => failed.set(true))
+      if (!isCurrent())
+        mounted?.destroy()
+      else
+        form = mounted
+    }
+  }
+  catch {
+    if (isCurrent())
+      failed.set(true)
+  }
+  finally {
+    if (isCurrent())
+      loading.set(false)
+  }
+}
+
+async function pay() {
+  if (!form || !ready() || paying() || payment()?.paid)
+    return
+
+  const version = mountVersion
+  paying.set(true)
+  message.set('')
+  try {
+    const result = await form.confirm()
+    if (version !== mountVersion)
+      return
+
+    if (result.paid)
+      markPaid()
+    else if (result.refresh || !result.providerError)
+      failed.set(true)
+    else
+      message.set(result.providerError)
+  }
+  catch {
+    if (version === mountVersion)
+      failed.set(true)
+  }
+  finally {
+    if (version === mountVersion)
+      paying.set(false)
+  }
+}
+
+onMount(() => { void load() })
+onDestroy(() => {
+  mountVersion += 1
+  releaseForm()
+})
+</script>

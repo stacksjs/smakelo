@@ -156,14 +156,14 @@ export function money(cents: number, currency = 'usd'): string {
 }
 
 /** GET, carrying the same tokens `send` does. */
-export function apiGet(url: string): Promise<Response> {
+export function apiGet(url: string, cache?: RequestCache): Promise<Response> {
   const headers: Record<string, string> = { 'x-visitor': visitorToken() }
   const bearer = authToken()
 
   if (bearer)
     headers.Authorization = `Bearer ${bearer}`
 
-  return fetch(url, { headers, credentials: 'same-origin' })
+  return fetch(url, { headers, credentials: 'same-origin', cache })
 }
 
 /**

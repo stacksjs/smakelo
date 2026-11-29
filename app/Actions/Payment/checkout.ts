@@ -127,6 +127,47 @@ function unavailable(reason: string, order: CheckoutOrder): PaymentSetup {
   return { configured: false, publishableKey: '', reason, amountCents: order.total_amount, currency: order.currency }
 }
 
+function paymentBlock(order: { tab_id: unknown, status: unknown, total_amount: unknown, uuid: unknown }): string | undefined {
+  if (order.tab_id != null)
+    return 'Pay for this round through its table bill.'
+  if (order.status === 'CANCELLED' || order.status === 'REFUNDED' || order.status === 'DELIVERED')
+    return 'This order is closed for payment.'
+  if (!order.uuid || typeof order.total_amount !== 'number' || !Number.isSafeInteger(order.total_amount) || order.total_amount < 1)
+    return 'This order has no payable amount.'
+}
+
+/** History offers the payment form only for eligible orders with unsettled Stripe payments. */
+export async function resumableOrderPayments(orders: Array<Record<string, unknown>>): Promise<Set<number>> {
+  const available = new Set<number>()
+  if ('reason' in sandboxKeys())
+    return available
+
+  const ids = orders.filter(order => (order.order_type === 'PICKUP' || order.order_type === 'DELIVERY') && !paymentBlock({
+    tab_id: order.tab_id,
+    status: order.status,
+    total_amount: order.total_amount,
+    uuid: order.uuid,
+  })).map(order => Number(order.id))
+  if (ids.length === 0)
+    return available
+
+  const rows = await db.selectFrom('payments')
+    .where('order_id', 'in', ids)
+    .where('payment_provider', '=', 'stripe')
+    .select(['order_id', 'status', 'transaction_id'])
+    .execute()
+  const seen = new Set<number>()
+  for (const id of ids)
+    available.add(id)
+  for (const row of rows) {
+    const id = Number(row.order_id)
+    if (seen.has(id) || !row.transaction_id || (row.status !== 'pending' && row.status !== 'processing'))
+      available.delete(id)
+    seen.add(id)
+  }
+  return available
+}
+
 /** Reuse the stored Stripe intent when a buyer returns to their checkout. */
 export async function preparePayment(
   orderId: number,
@@ -137,14 +178,9 @@ export async function preparePayment(
   if (!order)
     return null
 
-  if (order.tab_id !== null)
-    return unavailable('Pay for this round through its table bill.', order)
-
-  if (['CANCELLED', 'REFUNDED', 'DELIVERED'].includes(order.status))
-    return unavailable('This order is closed for payment.', order)
-
-  if (!order.uuid || !Number.isSafeInteger(order.total_amount) || order.total_amount < 1)
-    return unavailable('This order has no payable amount.', order)
+  const block = paymentBlock(order)
+  if (block)
+    return unavailable(block, order)
 
   const payments = await db.selectFrom('payments')
     .where('order_id', '=', order.id)

@@ -331,6 +331,7 @@ saved:
   listing_only: Nur gelistet
 
 orders:
+  resume_payment: "Zahlung fortsetzen"
   title: Deine Bestellungen
   lede: Melde dich an, um deine Bestellungen auf jedem Gerät zu sehen. Gastbestellungen werden in diesem Browser gespeichert.
   lede_signed_in: Bestellungen aus deinem Konto, auf jedem Gerät.
@@ -1100,6 +1101,8 @@ home_kitchen:
   browse: Hausküchen durchsuchen
 
 checkout:
+  view_orders: "Deine Bestellungen ansehen"
+  payment_retry_message: "Die Zahlung konnte nicht überprüft werden. Versuche es erneut."
   when: "Wann möchtest du deine Bestellung?"
   checking_times: "Verfügbare Zeiten werden geprüft…"
   could_not_load_times: "Verfügbare Zeiten konnten nicht geladen werden."
@@ -1116,7 +1119,6 @@ checkout:
   scheduled_delivery_hint: "Zu dieser Uhrzeit kann das Restaurant deine Bestellung an den Kurier übergeben. Die Fahrt dauert zusätzlich."
   updating_total: Gesamtbetrag wird aktualisiert…
   placing_order: Bestellung wird aufgegeben…
-  payment_setup_failed: Die Bestellung wurde aufgegeben. Die Zahlung konnte nicht eingerichtet werden.
   loading_menu: Speisekarte wird geladen…
   unavailable: Diese Speisekarte ist nicht verfügbar.
   order_placed: Bestellung aufgegeben

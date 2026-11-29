@@ -1,9 +1,11 @@
 <script server>
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
+import { Drawer } from '@stacksjs/components'
 
 const pageTitle = t('meta.orders_title')
 const pageDescription = t('meta.orders_description')
 const canonicalPath = '/orders'
+const paymentDrawerTitle = t('orders.resume_payment')
 </script>
 
 <!DOCTYPE html>
@@ -46,7 +48,7 @@ const canonicalPath = '/orders'
         </div>
 
         <div class="mt-10 space-y-3">
-          <div :for="order in orders()" x-cloak class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
+          <article :for="order in orders()" x-cloak :data-buyer-order="order.id" class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
             <div class="p-6 rounded-[calc(1.5rem-0.375rem)]">
               <div class="flex flex-wrap gap-4 justify-between items-center">
                 <div class="flex gap-4 items-center min-w-0">
@@ -54,7 +56,10 @@ const canonicalPath = '/orders'
                     <i class="cover-mark w-5 h-5" :class="order.iconClass"></i>
                     <img class="cover-photo" :src="order.photo" :srcset="order.photoSrcset" sizes="64px" alt="" loading="lazy" decoding="async" width="160" height="160">
                   </div>
-                  <a :href="'/places/' + order.businessSlug" class="text-[16px] font-semibold transition-opacity duration-500 hover:opacity-70">{{ order.businessName }}</a>
+                  <div class="min-w-0">
+                    <a :href="'/places/' + order.businessSlug" class="text-[16px] font-semibold transition-opacity duration-500 hover:opacity-70">{{ order.businessName }}</a>
+                    <p class="mt-1 text-xs" style="color: var(--ink-soft)">{{ t('checkout.order') }} #{{ order.id }}</p>
+                  </div>
                 </div>
                 <span :if="!order.csaBox" class="text-[15px] tabular-nums">{{ money(order.totalCents, order.currency) }}</span>
                 <span :if="order.csaBox" class="text-[13px]">{{ t('shares.box') }}</span>
@@ -75,26 +80,58 @@ const canonicalPath = '/orders'
 
                 <span class="text-[12px]" style="color: var(--ink-soft)">{{ readable(order.orderType) }}</span>
 
+                <button :if="order.canPay" type="button" @click="openPayment(order)" class="min-h-11 text-sm font-medium underline underline-offset-4">{{ t('orders.resume_payment') }}</button>
                 <a :if="isLive(order) && order.trackingToken" :href="'/track?code=' + order.trackingToken" class="ml-auto text-[13px] underline underline-offset-4">{{ t('orders.track') }}</a>
                 <a :if="!isLive(order)" :href="'/places/' + order.businessSlug" class="ml-auto text-[13px] underline underline-offset-4">{{ t('orders.write_review') }}</a>
               </div>
             </div>
-          </div>
+          </article>
         </div>
       </div>
+
+      <Drawer title="{{ paymentDrawerTitle }}" :open="paymentOpen()" @close="closePayment()" size="xl" panelStyle="background: var(--paper-raised); color: var(--ink)" backdropClass="bg-black/40">
+        <div :if="selectedOrder()" class="px-2 py-2 sm:px-5" data-order-payment>
+          <h2 class="font-semibold text-[22px]">{{ t('checkout.order') }} #{{ selectedOrder().id }}</h2>
+          <p class="mt-2 text-sm" style="color: var(--ink-soft)">{{ selectedOrder().businessName }} · {{ money(selectedOrder().totalCents, selectedOrder().currency) }}</p>
+          <BuyerOrderPayment :orderId="selectedOrder().id" @paid="paymentSettled()" />
+        </div>
+      </Drawer>
     </main>
 
     <script client>
+      import { takePaymentReturn } from '../lib/order-payment'
       import { scheduledTimeLabel } from '../lib/order-time'
       import { ACCOUNT_CHANGED, apiGet, authToken, money } from '../functions/session'
 
       // Known at once, from storage, so the right sentence is the first one drawn.
       const signedIn = state(Boolean(authToken()))
-      useEventListener(ACCOUNT_CHANGED, () => signedIn.set(Boolean(authToken())))
+      useEventListener(ACCOUNT_CHANGED, () => {
+        signedIn.set(Boolean(authToken()))
+        closePayment()
+        orders.set([])
+        void load()
+      })
 
       const orders = state([])
       const loading = state(true)
       const failed = state(false)
+      const selectedOrder = state(null)
+      const paymentOpen = derived(() => selectedOrder() !== null)
+      let returningOrderId = takePaymentReturn()
+      let loadVersion = 0
+
+      function openPayment(order) {
+        selectedOrder.set(order)
+      }
+
+      function closePayment() {
+        selectedOrder.set(null)
+      }
+
+      function paymentSettled() {
+        const orderId = selectedOrder()?.id
+        orders.set(orders().map(order => order.id === orderId ? { ...order, canPay: false } : order))
+      }
 
       // An order is finished when it has been handed over. Anything else is
       // still worth a tracking link.
@@ -109,11 +146,14 @@ const canonicalPath = '/orders'
       }
 
       async function load() {
+        const version = ++loadVersion
         loading.set(true)
         failed.set(false)
 
         try {
-          const response = await apiGet('/api/orders/mine')
+          const response = await apiGet('/api/orders/mine', 'no-store')
+          if (version !== loadVersion)
+            return
 
           if (!response.ok) {
             failed.set(true)
@@ -121,13 +161,21 @@ const canonicalPath = '/orders'
           }
 
           const { data } = await response.json()
+          if (version !== loadVersion)
+            return
           orders.set(data)
+          const returning = data.find(order => order.id === returningOrderId && order.canPay)
+          returningOrderId = null
+          if (returning)
+            openPayment(returning)
         }
         catch {
-          failed.set(true)
+          if (version === loadVersion)
+            failed.set(true)
         }
         finally {
-          loading.set(false)
+          if (version === loadVersion)
+            loading.set(false)
         }
       }
 
