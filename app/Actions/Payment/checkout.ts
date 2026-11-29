@@ -28,6 +28,7 @@ export interface PaymentSetup {
   configured: boolean
   publishableKey: string
   clientSecret?: string
+  paymentPreference?: 'card' | 'wallet'
   paid?: boolean
   /** Cents, for the sandbox badge to state what would be charged. */
   amountCents?: number
@@ -37,7 +38,7 @@ export interface PaymentSetup {
 
 
 type Buyer = { visitorToken: string, userId: number | null }
-type CheckoutOrder = { id: number, uuid: string, customer_id: number, business_id: number | null, total_amount: number, currency: string, status: string, tab_id: number | null }
+type CheckoutOrder = { id: number, uuid: string, customer_id: number, business_id: number | null, total_amount: number, currency: string, status: string, tab_id: number | null, payment_preference: string | null }
 type CheckoutIntent = Pick<Stripe.PaymentIntent, 'id' | 'livemode' | 'amount' | 'amount_received' | 'currency' | 'metadata' | 'status' | 'client_secret'>
   & Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount' | 'latest_charge'>>
 type CheckedFunds = Awaited<ReturnType<typeof verifyConnectFunds>>
@@ -95,7 +96,7 @@ async function buyerOrder(orderId: number, buyer: Buyer): Promise<CheckoutOrder 
     .executeTakeFirst() as CheckoutOrder | undefined
 }
 
-const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_amount', 'currency', 'status', 'tab_id'] as const
+const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_amount', 'currency', 'status', 'tab_id', 'payment_preference'] as const
 
 function intentMatches(intent: CheckoutIntent, order: CheckoutOrder, plan: OrderConnectPayment | undefined): boolean {
   return intent.livemode === false && intent.metadata.orderId === String(order.id) && intent.metadata.orderUuid === order.uuid
@@ -251,6 +252,7 @@ export async function preparePayment(
     configured: true,
     publishableKey: provider.publishableKey,
     clientSecret: intent.client_secret,
+    paymentPreference: current.payment_preference === 'wallet' ? 'wallet' : 'card',
     amountCents: order.total_amount,
     currency: order.currency,
   }

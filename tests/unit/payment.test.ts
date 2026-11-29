@@ -90,8 +90,8 @@ describe('recording the buyer’s sandbox payment', () => {
     const load = async () => provider
     const starting = await Promise.all([preparePayment(orderId, buyer, load), preparePayment(orderId, buyer, load)])
     expect(starting).toMatchObject([
-      { configured: true, clientSecret: intent.client_secret },
-      { configured: true, clientSecret: intent.client_secret },
+      { configured: true, clientSecret: intent.client_secret, paymentPreference: 'card' },
+      { configured: true, clientSecret: intent.client_secret, paymentPreference: 'card' },
     ])
     expect(database.connection().query('SELECT COUNT(*) AS count FROM payments').get()).toEqual({ count: 1 })
     const previousCreations = created
@@ -109,6 +109,24 @@ describe('recording the buyer’s sandbox payment', () => {
     expect(stale?.clientSecret).toBeUndefined()
     expect(created).toBe(previousCreations)
     assertDatabaseHas('payments', { order_id: orderId, transaction_id: intent.id, amount: 1380, status: 'succeeded' })
+  })
+
+  test('resumes a wallet checkout using the order’s choice and the existing intent', async () => {
+    const { orderId, buyer, intent } = checkout()
+    database.connection().query("UPDATE orders SET payment_preference = 'wallet' WHERE id = ?").run(orderId)
+    let creations = 0
+    const provider: CheckoutProvider = {
+      publishableKey: 'pk_test_checkout',
+      create: async () => { creations++; return intent },
+      retrieve: async () => intent,
+    }
+    const load = async () => provider
+
+    await preparePayment(orderId, buyer, load)
+    expect(await preparePayment(orderId, { ...buyer }, load)).toMatchObject({
+      configured: true, clientSecret: intent.client_secret, paymentPreference: 'wallet',
+    })
+    expect(creations).toBe(1)
   })
 
   test('rejects another order or a different amount, currency or live payment', async () => {

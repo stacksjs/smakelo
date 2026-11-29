@@ -2,7 +2,6 @@ import type { OrderTimes } from '../../app/Actions/Order/order-times'
 import { arrivalWindow, firstEstimateMinutes } from '../../app/Actions/Order/arrival-window'
 import { deliveryFee, PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { clockLabel, dayChip, orderDayLabel, orderSlotLabel, timeWindowLabel } from '../lib/order-time'
-import { rememberPaymentPreference } from '../lib/payment-preference'
 import { apiGet, money, send } from './session'
 
 /**
@@ -1140,7 +1139,6 @@ export function cartHandlers(page: CartSignals) {
     if (!Number.isSafeInteger(data?.orderId) || data.orderId < 1 || typeof data.trackingToken !== 'string' || !data.trackingToken)
       throw new Error('The checkout response did not contain a receipt')
 
-    rememberPaymentPreference(data.orderId, page.checkout().payment === 'wallet' ? 'wallet' : 'card')
     quoteVersion += 1
     const stored = storedBasket()
     if (stored?.placementKey === placementKey)

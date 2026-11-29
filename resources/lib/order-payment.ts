@@ -1,4 +1,3 @@
-import { paymentElementOptions } from './payment-preference'
 import type { PaymentSetup } from '../../app/Actions/Payment/checkout'
 import { send } from '../functions/session'
 
@@ -82,7 +81,11 @@ export async function mountOrderPayment(
     clientSecret: setup.clientSecret,
     appearance: { theme: globalThis.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'stripe' },
   })
-  const element = elements.create('payment', paymentElementOptions(orderId))
+  const element = elements.create('payment', {
+    paymentMethodOrder: setup.paymentPreference === 'wallet'
+      ? ['apple_pay', 'google_pay', 'card']
+      : ['card', 'apple_pay', 'google_pay'],
+  })
   element.on('ready', () => { if (isCurrent()) onReady() })
   element.on('loaderror', () => { if (isCurrent()) onLoadError() })
   try {
