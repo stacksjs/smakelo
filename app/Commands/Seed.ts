@@ -400,20 +400,21 @@ const GERMAN_COURIER = {
   courier: 'Mara Stein',
 } as const satisfies DemoAccount
 
-type DemoCourier = { name: string, vehicle: string, vehicleType: CourierVehicleType, lat: number, lng: number }
+/** `model` is what a buyer at a window would look for; `vehicle` is the number on it. */
+type DemoCourier = { name: string, vehicle: string, model: string, vehicleType: CourierVehicleType, lat: number, lng: number }
 
 const GERMAN_VEHICLE = {
-  name: GERMAN_COURIER.name, vehicle: 'Bike 4201', vehicleType: 'bicycle', lat: 51.2562, lng: 7.1508, market: 'nordrhein-westfalen',
+  name: GERMAN_COURIER.name, vehicle: 'Bike 4201', model: 'Riese & Müller Load', vehicleType: 'bicycle', lat: 51.2562, lng: 7.1508, market: 'nordrhein-westfalen',
 } as const
 const LA_COURIERS: DemoCourier[] = [
-  { name: 'Rosa Delgado', vehicle: 'Vespa 2141', vehicleType: 'motor_vehicle', lat: 34.0195, lng: -118.4912 },
-  { name: 'Tomas Neal', vehicle: 'Bike 0071', vehicleType: 'bicycle', lat: 34.0089, lng: -118.4973 },
-  { name: 'Priya Raman', vehicle: 'Vespa 3382', vehicleType: 'motor_vehicle', lat: 33.9903, lng: -118.4664 },
-  { name: 'Bea Whitfield', vehicle: 'Bike 0114', vehicleType: 'bicycle', lat: 34.0270, lng: -118.4880 },
-  { name: 'Ade Okonjo', vehicle: 'Car 8820', vehicleType: 'motor_vehicle', lat: 34.0161, lng: -118.4956 },
-  { name: 'Sam Ruiz', vehicle: 'Bike 0203', vehicleType: 'bicycle', lat: 33.9928, lng: -118.4741 },
-  { name: 'Nia Fletcher', vehicle: 'Vespa 5566', vehicleType: 'motor_vehicle', lat: 34.0316, lng: -118.4977 },
-  { name: 'Ivan Petrov', vehicle: 'Car 4417', vehicleType: 'motor_vehicle', lat: 34.0104, lng: -118.4917 },
+  { name: 'Rosa Delgado', vehicle: 'Vespa 2141', model: 'Vespa Primavera', vehicleType: 'motor_vehicle', lat: 34.0195, lng: -118.4912 },
+  { name: 'Tomas Neal', vehicle: 'Bike 0071', model: 'Tern GSD', vehicleType: 'bicycle', lat: 34.0089, lng: -118.4973 },
+  { name: 'Priya Raman', vehicle: 'Vespa 3382', model: 'Vespa Sprint', vehicleType: 'motor_vehicle', lat: 33.9903, lng: -118.4664 },
+  { name: 'Bea Whitfield', vehicle: 'Bike 0114', model: 'Surly Big Dummy', vehicleType: 'bicycle', lat: 34.0270, lng: -118.4880 },
+  { name: 'Ade Okonjo', vehicle: 'Car 8820', model: 'Toyota bZ', vehicleType: 'motor_vehicle', lat: 34.0161, lng: -118.4956 },
+  { name: 'Sam Ruiz', vehicle: 'Bike 0203', model: 'Specialized Globe Haul', vehicleType: 'bicycle', lat: 33.9928, lng: -118.4741 },
+  { name: 'Nia Fletcher', vehicle: 'Vespa 5566', model: 'Vespa GTS', vehicleType: 'motor_vehicle', lat: 34.0316, lng: -118.4977 },
+  { name: 'Ivan Petrov', vehicle: 'Car 4417', model: 'Honda Fit', vehicleType: 'motor_vehicle', lat: 34.0104, lng: -118.4917 },
 ]
 const DEMO_COURIERS = [...LA_COURIERS.map(courier => ({ ...courier, market: 'los-angeles' })), GERMAN_VEHICLE]
 const DEMO_COURIER_PHONE = '+15550000000'
@@ -943,6 +944,14 @@ async function reconcileDemoCourierVehicles(): Promise<void> {
       .where('name', '=', courier.name)
       .where('vehicle_number', '=', courier.vehicle)
       .execute()
+
+    // Couriers seeded before buyers were shown what to look for. One a courier
+    // has written themselves is theirs and is left alone.
+    await db.unsafe(`
+      UPDATE couriers SET vehicle_model = ?
+      WHERE (vehicle_model IS NULL OR vehicle_model = '')
+        AND license = ? AND phone = ? AND name = ? AND vehicle_number = ?
+    `, [courier.model, DEMO_COURIER_LICENSE, DEMO_COURIER_PHONE, courier.name, courier.vehicle]).execute()
   }
 }
 
@@ -976,6 +985,10 @@ async function seedCourier(courier: DemoCourier, marketId: number): Promise<bool
     speed: 0,
   }).returning('id').executeTakeFirstOrThrow()
 
+  // Written on its own: the insert's row type is generated from the framework's
+  // courier, which has no such column, and casting the whole row to get one
+  // field past it would stop the other eleven being checked.
+  await db.updateTable('couriers').set({ vehicle_model: courier.model } as never).where('id', '=', Number(saved.id)).execute()
   await db.insertInto('courier_markets').values({ courier_id: Number(saved.id), market_id: marketId }).execute()
   return true
 }
@@ -1130,7 +1143,9 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number, compl
       else
         await advanceDemoOrder(orderId, 'DELIVERED')
 
-      await db.updateTable('orders').set({ updated_at: new Date(completedAt).toISOString() })
+      // It arrived when the fixture says it did, not the minute the seeder ran.
+      const arrivedAt = new Date(completedAt).toISOString()
+      await db.updateTable('orders').set({ updated_at: arrivedAt, delivered_at: arrivedAt } as never)
         .where('id', '=', orderId).execute()
     }
     else if (fulfilment === 'delivery' && (await dispatchOrder(orderId)).ok) {
