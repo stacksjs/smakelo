@@ -8,7 +8,7 @@ import { menuFor } from '../app/Actions/Order/menu'
 import { isOrderTimeAvailable, orderScheduleFor, orderTimesFor } from '../app/Actions/Order/order-times'
 import { normalizePlacementKey, placementAttempt } from '../app/Actions/Order/placement-attempt'
 import type { PlacedOrder } from '../app/Actions/Order/place'
-import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute } from '../app/Actions/Order/api'
+import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute, updateTrackedDelivery } from '../app/Actions/Order/api'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
 import type { DineSplit } from '../app/Actions/Dine/bill'
 import { freezeDineBill, tableBill } from '../app/Actions/Dine/bill'
@@ -216,12 +216,29 @@ route.post('/orders/quote', async (request: any) => {
  */
 route.get('/orders/track/{token}', async (request: any) => {
   const token = String(request?.getParam?.('token') ?? request?.params?.token ?? '')
-  const tracked = await trackOrder(token)
+  const tracked = await trackOrder(token, { visitorToken: visitorOf(request), userId: await signedInUserId(request) })
 
   if (!tracked)
     return Response.json({ message: 'No order with that tracking code.' }, { status: 404, headers: { 'Cache-Control': 'private, no-store' } })
 
   return Response.json({ data: tracked }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+/**
+ * `POST /api/orders/track/{token}/delivery` - the buyer corrects what the
+ * courier was told: which door, how to hand it over, a number to call.
+ */
+route.post('/orders/track/{token}/delivery', async (request: any) => {
+  const result = await updateTrackedDelivery(
+    String(request.getParam('token') ?? ''),
+    { visitorToken: visitorOf(request), userId: await signedInUserId(request) },
+    typeof request?.all === 'function' ? await request.all() : request?.body ?? {},
+  )
+  const headers = { 'Cache-Control': 'private, no-store' }
+
+  return result.ok
+    ? Response.json({ data: result.data }, { headers })
+    : Response.json({ message: result.reason }, { status: result.status, headers })
 })
 
 route.get('/orders/track/{token}/route', async (request) => {

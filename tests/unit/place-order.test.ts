@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { trackOrder, updateTrackedDelivery } from '../../app/Actions/Order/api'
+import { PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { businessBySlug } from '../../app/Actions/Business/search'
 import { menuFor } from '../../app/Actions/Order/menu'
@@ -100,7 +102,7 @@ function confirmedDelivery(businessId: number, latitude = 34.0245, longitude = -
     WHERE businesses.id = ?
   `).get(businessId)!
   const [customerId] = database.seed('customers', [{
-    name: 'Buyer', email: `visitor-${visitorToken}@demo.smakelo.invalid`, avatar: '',
+    name: 'Buyer', email: `visitor-${visitorToken}@demo.tipami.invalid`, avatar: '',
   }])
   const [deliveryAddressId] = database.seed('addresses', [{
     customer_id: customerId, line: '10 Sample Avenue', city: 'Santa Monica', postal_code: '90401',
@@ -623,5 +625,139 @@ describe('orders at a recorded business schedule', () => {
     expect(recorded.hours[0]).toMatchObject({ opensAt: 1080, closesAt: 1560 })
     const request = order({}, [{ productId, quantity: 1 }])
     expect(await previewOrder(request, overnight)).toMatchObject({ ok: true })
+  })
+})
+
+describe('what the buyer tells the courier', () => {
+  function deliveryShop() {
+    return seedShop({ offers_delivery: 1, delivery_radius_meters: 8000, market_id: seedMarket({ default_tax_rate: 9.5 }) })
+  }
+
+  test('is saved with the order, apart from the note to the kitchen', async () => {
+    const { businessId, productId } = deliveryShop()
+    const result = await placeOrder(order({
+      ...confirmedDelivery(businessId),
+      notes: 'No onions',
+      dropoffOption: 'hand',
+      deliveryInstructions: 'Back house, gate code 2450',
+      contactPhone: '+1 310 555 0142',
+      giftMessage: 'Happy birthday, Max',
+    }, [{ productId, quantity: 1 }])) as any
+
+    expect(result.ok).toBe(true)
+    assertDatabaseHas('orders', {
+      id: result.orderId,
+      special_instructions: 'No onions',
+      dropoff_option: 'hand',
+      delivery_instructions: 'Back house, gate code 2450',
+      contact_phone: '+1 310 555 0142',
+      delivery_speed: 'standard',
+      priority_fee_cents: 0,
+      gift_message: 'Happy birthday, Max',
+    })
+  })
+
+  test('means nothing on an order nobody carries', async () => {
+    const { productId } = seedShop()
+    const result = await placeOrder(order({
+      dropoffOption: 'hand', deliveryInstructions: 'Ring twice', contactPhone: '+1 310 555 0142', deliverySpeed: 'priority',
+    }, [{ productId, quantity: 1 }])) as any
+
+    expect(result.ok).toBe(true)
+    expect(result.pricing.priorityFeeCents).toBe(0)
+    assertDatabaseHas('orders', {
+      id: result.orderId, dropoff_option: 'door', delivery_instructions: '', contact_phone: '', delivery_speed: 'standard', priority_fee_cents: 0,
+    })
+  })
+
+  test('priority is quoted, charged and ledgered to the courier', async () => {
+    const { businessId, productId } = deliveryShop()
+    const delivery = confirmedDelivery(businessId)
+    const standard = await previewOrder(order(delivery, [{ productId, quantity: 2 }])) as any
+    const quoted = await previewOrder(order({ ...delivery, deliverySpeed: 'priority' }, [{ productId, quantity: 2 }])) as any
+    const result = await placeOrder(order({ ...delivery, deliverySpeed: 'priority' }, [{ productId, quantity: 2 }])) as any
+
+    expect(quoted.pricing.priorityFeeCents).toBe(PRIORITY_FEE_CENTS)
+    expect(quoted.pricing.deliveryFeeCents).toBe(standard.pricing.deliveryFeeCents + PRIORITY_FEE_CENTS)
+    expect(result.pricing).toEqual(quoted.pricing)
+    assertDatabaseHas('orders', {
+      id: result.orderId, delivery_speed: 'priority', priority_fee_cents: PRIORITY_FEE_CENTS, delivery_fee: quoted.pricing.deliveryFeeCents,
+    })
+
+    const rows = database.connection()
+      .query<{ party_type: string, kind: string, amount_cents: number }, [number]>('SELECT party_type, kind, amount_cents FROM ledger_entries WHERE order_id = ?')
+      .all(result.orderId)
+
+    expect(rows.find(row => row.kind === 'delivery_fee')).toMatchObject({ party_type: 'courier', amount_cents: quoted.pricing.deliveryFeeCents })
+    expect(rows.reduce((sum, row) => sum + row.amount_cents, 0)).toBe(result.pricing.totalCents)
+  })
+
+  test('a forwarded tracking link shows where the order is, not the gate code', async () => {
+    const { businessId, productId } = deliveryShop()
+    const delivery = confirmedDelivery(businessId)
+    const result = await placeOrder(order({
+      ...delivery, deliveryInstructions: 'Gate code 2450', contactPhone: '+1 310 555 0142',
+    }, [{ productId, quantity: 2 }])) as any
+
+    const stranger = await trackOrder(result.trackingToken)
+    const otherBrowser = await trackOrder(result.trackingToken, { visitorToken: 'someotherbrowser1234567', userId: null })
+    const buyer = await trackOrder(result.trackingToken, { visitorToken: delivery.visitorToken, userId: null })
+
+    for (const seen of [stranger, otherBrowser]) {
+      expect(seen!.delivery).toEqual({ dropoffOption: 'door', instructions: '', phone: '', editable: false })
+      expect(seen!.items).toEqual([{ name: 'A Dish', quantity: 2 }])
+    }
+    expect(buyer!.delivery).toEqual({ dropoffOption: 'door', instructions: 'Gate code 2450', phone: '+1 310 555 0142', editable: true })
+    expect(Date.parse(buyer!.arrival!.latest)).toBeGreaterThan(Date.parse(buyer!.arrival!.earliest))
+  })
+
+  test('the buyer can correct it until it is handed over, and nobody else can', async () => {
+    const { businessId, productId } = deliveryShop()
+    const delivery = confirmedDelivery(businessId)
+    const buyer = { visitorToken: delivery.visitorToken, userId: null }
+    const result = await placeOrder(order(delivery, [{ productId, quantity: 1 }])) as any
+    const change = { dropoffOption: 'hand', deliveryInstructions: '  Side door, the bell is broken  ', contactPhone: 'call me' }
+
+    const refused = await updateTrackedDelivery(result.trackingToken, { visitorToken: 'someotherbrowser1234567', userId: null }, change)
+    expect(refused).toMatchObject({ ok: false, status: 409 })
+    assertDatabaseHas('orders', { id: result.orderId, dropoff_option: 'door', delivery_instructions: '' })
+
+    const saved = await updateTrackedDelivery(result.trackingToken, buyer, change) as any
+    expect(saved.ok).toBe(true)
+    // A phone number that could not be one is dropped, not stored as text.
+    expect(saved.data.delivery).toEqual({ dropoffOption: 'hand', instructions: 'Side door, the bell is broken', phone: '', editable: true })
+    assertDatabaseHas('orders', { id: result.orderId, dropoff_option: 'hand', delivery_instructions: 'Side door, the bell is broken', contact_phone: '' })
+
+    database.connection().query("UPDATE orders SET status = 'DELIVERED' WHERE id = ?").run(result.orderId)
+    expect(await updateTrackedDelivery(result.trackingToken, buyer, { deliveryInstructions: 'Too late' })).toMatchObject({ ok: false, status: 409 })
+    assertDatabaseHas('orders', { id: result.orderId, delivery_instructions: 'Side door, the bell is broken' })
+    expect(await updateTrackedDelivery('deadbeefdeadbeefdeadbeef', buyer, change)).toMatchObject({ ok: false, status: 404 })
+  })
+
+  test('a pickup order has nothing for a courier to be told', async () => {
+    const { productId } = seedShop()
+    const result = await placeOrder(order({ visitorToken: 'pickupbuyerbrowser12345' }, [{ productId, quantity: 1 }])) as any
+    const buyer = { visitorToken: 'pickupbuyerbrowser12345', userId: null }
+
+    expect((await trackOrder(result.trackingToken, buyer))!.delivery).toBe(null)
+    expect(await updateTrackedDelivery(result.trackingToken, buyer, { deliveryInstructions: 'x' })).toMatchObject({ ok: false, status: 409 })
+  })
+})
+
+describe('the dishes a place sells most', () => {
+  test('are counted from its own orders, and a new menu has none', async () => {
+    const { businessId, productId } = seedShop()
+    const { category_id: categoryId } = database.connection().query<{ category_id: number }, [number]>('SELECT category_id FROM products WHERE id = ?').get(productId)!
+    const [quietId] = database.seed('products', [factory.product({ name: 'A Quiet Dish', price: 700, business_id: businessId, category_id: categoryId })])
+
+    const before = (await menuFor('a-shop'))!.sections.flatMap(section => section.items)
+    expect(before.some(item => item.popular)).toBe(false)
+
+    await placeOrder(order({}, [{ productId, quantity: 2 }, { productId: quietId, quantity: 1 }]))
+
+    const after = (await menuFor('a-shop'))!.sections.flatMap(section => section.items)
+    expect(after.find(item => item.id === productId)!.popular).toBe(true)
+    // One sale is an order, not a pattern.
+    expect(after.find(item => item.id === quietId)!.popular).toBe(false)
   })
 })

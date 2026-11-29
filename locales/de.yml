@@ -273,6 +273,7 @@ status:
   shipped: Übergeben
 
 tracking:
+  delivery_locked: "Diese Angaben lassen sich für diese Bestellung nicht mehr ändern."
   courier_arrived: "Dein Kurier ist da."
   courier_nearby: "Halte dich für deine Lieferung bereit."
   cancelled_title: "Bestellung storniert"
@@ -506,6 +507,10 @@ offline:
   detail: "Stelle die Verbindung wieder her, um Orte zu entdecken, deine Merkliste zu öffnen oder zu bestellen."
 
 courier:
+  leave_at_door: "Vor die Tür stellen"
+  hand_to_customer: "Persönlich übergeben"
+  priority: "Priorität"
+  call_customer: "Kundin oder Kunden anrufen"
   vehicle_type: Fahrzeugtyp
   vehicle_placeholder: Fahrzeug auswählen
   vehicle_bicycle: Fahrrad
@@ -595,6 +600,9 @@ claims:
   lede: Die Einträge stammen aus offenen Daten, deshalb schreiben die meisten, weil sie herauswollen. Das ist ein vernünftiger Wunsch, und er steht hier an erster Stelle.
 
 kitchen:
+  order_note: "Hinweis zur Bestellung:"
+  gift_message: "Geschenknachricht:"
+  priority: "Prioritätslieferung"
   scheduled_hold: "Diese Bestellung ist für später geplant. Die Uhrzeit steht auf dem Bon."
   scheduled_wait: Nächster Schritt möglich ab
   cancel_title: "Bestellung stornieren"
@@ -1100,6 +1108,17 @@ account:
   role_customer: Gast
 
 cart:
+  add_items: "Mehr hinzufügen"
+  note_row: "Hinweis zur Bestellung"
+  note_hint: "Besteck, Soßen und alles, was das Restaurant wissen sollte."
+  note_sheet_placeholder: "Welches Besteck, welche Servietten und Soßen du möchtest, oder was das Restaurant sonst wissen sollte."
+  gift_row: "Als Geschenk senden"
+  gift_hint: "Persönliche Nachricht hinzufügen"
+  gift_body: "Das Restaurant schreibt sie für die Empfängerin oder den Empfänger auf die Bestellung."
+  gift_placeholder: "Alles Gute zum Geburtstag! Das Mittagessen geht auf mich."
+  go_to_checkout: "Zur Kasse"
+  view_cart: "Warenkorb ansehen"
+  save: "Speichern"
   your_order: Deine Bestellung
   add: Hinzufügen
   add_one: Eins mehr
@@ -1144,6 +1163,54 @@ home_kitchen:
   browse: Hausküchen durchsuchen
 
 checkout:
+  back: "Zurück"
+  title: "Kasse"
+  complete_title: "Vervollständige deine Bestellung"
+  popular: "Beliebt"
+  no_thanks: "Nein danke"
+  continue: "Weiter"
+  next: "Weiter"
+  delivery_time: "Lieferzeit"
+  pickup_time: "Abholzeit"
+  closed_schedule: "Gerade geschlossen. Wähle eine Zeit, um vorzubestellen."
+  order_summary: "Bestellübersicht"
+  dropoff_door: "Vor die Tür stellen"
+  dropoff_hand: "Persönlich übergeben"
+  handoff: "Art der Übergabe"
+  add_instructions: "Lieferhinweise hinzufügen"
+  instructions_title: "Lieferhinweise"
+  instructions_label: "Für die Kurierin oder den Kurier"
+  instructions_placeholder: "Beispiel: Bitte auf der Veranda abstellen und bei Ankunft klopfen"
+  phone_label: "Telefonnummer, falls ein Anruf nötig ist"
+  phone_add: "Telefonnummer hinzufügen"
+  phone_hint: "Nur wer diese Bestellung liefert, sieht sie."
+  done: "Fertig"
+  priority: "Priorität"
+  priority_detail: "Direkt zu dir"
+  standard: "Standard"
+  schedule: "Planen"
+  earliest: "Frühestens: {time}"
+  schedule_delivery: "Lieferung planen"
+  schedule_pickup: "Abholung planen"
+  cancel: "Abbrechen"
+  today: "Heute"
+  tomorrow: "Morgen"
+  items_one: "{count} Artikel"
+  items_other: "{count} Artikel"
+  distance_fee: "Entfernung"
+  pay_row: "Zahlung"
+  pay_row_hint: "Du zahlst im nächsten Schritt mit Karte oder Wallet."
+  needs_address: "Prüfe deine Adresse, um Liefergebühr und Summe zu sehen."
+  tip_title: "Trinkgeld geben"
+  tip_body: "100 % deines Trinkgelds gehen an deine Kurierin oder deinen Kurier. Die Prozente beziehen sich auf deine Artikel."
+  tip_other: "Anderer Betrag"
+  tip_edit: "Ändern"
+  tip_sheet_title: "Anderen Betrag eingeben"
+  tip_order_total: "Bestellsumme:"
+  tip_invalid: "Gib einen Betrag ein, zum Beispiel 5 oder 4,50."
+  review_title: "Bestellung wird aufgegeben…"
+  looks_good: "Sieht gut aus"
+  go_back: "Zurück"
   attempt_heading: "Bestellung prüfen"
   checking_attempt: "Deine Bestellung wird bestätigt…"
   attempt_pending: "Deine Bestellung wurde noch nicht bestätigt. Versuche es erneut, um zu prüfen, ob deine Bestellung eingegangen ist."

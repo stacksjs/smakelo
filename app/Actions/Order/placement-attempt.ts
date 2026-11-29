@@ -32,6 +32,13 @@ export function placementFingerprint(input: PlaceOrderInput): string {
     tableCode: input.tableCode ?? '',
     tabId: input.tabId ?? null,
     notes: input.notes ?? '',
+    // Only when chosen. An attempt begun before these existed has to hash to
+    // what it hashed to then, or its retry reads as a different order.
+    ...(input.dropoffOption === 'hand' ? { dropoffOption: 'hand' } : {}),
+    ...(input.deliveryInstructions ? { deliveryInstructions: input.deliveryInstructions } : {}),
+    ...(input.contactPhone ? { contactPhone: input.contactPhone } : {}),
+    ...(input.deliverySpeed === 'priority' ? { deliverySpeed: 'priority' } : {}),
+    ...(input.giftMessage ? { giftMessage: input.giftMessage } : {}),
   })).digest('hex')
 }
 

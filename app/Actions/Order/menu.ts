@@ -38,6 +38,8 @@ export interface MenuItem {
   prepMinutes: number
   availableAtMenuTime: boolean
   timed: boolean
+  /** Among the dishes this place sells most. Counted from its own orders, never set by hand. */
+  popular: boolean
   allergens: string[]
   /** A glyph for the dish, so a menu of twenty rows can be scanned. */
   iconClass: string
@@ -103,6 +105,30 @@ export async function menuProducts(businessId: number): Promise<Array<Record<str
     .where('archived_at', 'is', null)
     .selectAll()
     .execute()
+}
+
+/** How many dishes may call themselves popular. More than this and the word stops meaning anything. */
+const POPULAR_LIMIT = 6
+
+/**
+ * The dishes this place has sold most, from orders that were not cancelled.
+ *
+ * A place with no orders has no popular dishes. A badge that every dish wears
+ * on a new menu, or that somebody ticked in a form, tells a buyer nothing.
+ */
+async function popularProducts(businessId: number): Promise<Set<number>> {
+  const rows = await db.unsafe(`
+    SELECT order_items.product_id AS id, SUM(order_items.quantity) AS sold
+    FROM order_items
+    JOIN orders ON orders.id = order_items.order_id
+    WHERE orders.business_id = ? AND orders.status NOT IN ('CANCELLED', 'REFUNDED') AND order_items.product_id IS NOT NULL
+    GROUP BY order_items.product_id
+    HAVING SUM(order_items.quantity) >= 2
+    ORDER BY sold DESC, order_items.product_id
+    LIMIT ${POPULAR_LIMIT}
+  `, [businessId]).execute() as Array<{ id: number }>
+
+  return new Set(rows.map(row => Number(row.id)))
 }
 
 export async function menuFor(slug: string, at = new Date()): Promise<Menu | null> {
@@ -193,6 +219,7 @@ export async function menuFor(slug: string, at = new Date()): Promise<Menu | nul
     groupsByProduct.set(productId, list)
   }
 
+  const popular = await popularProducts(businessId)
   const sections = new Map<string, { order: number, items: MenuItem[] }>()
 
   for (const row of rows) {
@@ -208,6 +235,7 @@ export async function menuFor(slug: string, at = new Date()): Promise<Menu | nul
       prepMinutes: Number(row.preparation_time ?? 0),
       availableAtMenuTime: availability.available(Number(row.id), Number(row.category_id)),
       timed: availability.timed(Number(row.id), Number(row.category_id)),
+      popular: popular.has(Number(row.id)),
       allergens: parseAllergens(row.allergens),
       iconClass: `i-hugeicons-${dishIcon(row.name, row.description, businessIcon)}`,
       ...dishPhoto(String(row.name), businessCuisine),

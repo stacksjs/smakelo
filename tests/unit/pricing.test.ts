@@ -1,6 +1,6 @@
 import type { PricedLine } from '../../app/Actions/Order/pricing'
 import { describe, expect, test } from 'bun:test'
-import { deliveryFee, formatCents, lineTotalCents, priceOrder, splitEvenly } from '../../app/Actions/Order/pricing'
+import { deliveryFee, formatCents, lineTotalCents, priceOrder, PRIORITY_FEE_CENTS, splitEvenly } from '../../app/Actions/Order/pricing'
 
 function line(unitPriceCents: number, quantity = 1, modifiers: PricedLine['modifiers'] = []): PricedLine {
   return { productId: 1, name: 'Test', unitPriceCents, quantity, modifiers }
@@ -220,5 +220,50 @@ describe('formatCents', () => {
 
   test('keeps the sign outside the symbol', () => {
     expect(formatCents(-500)).toBe('-$5.00')
+  })
+})
+
+describe('the parts of a delivery fee', () => {
+  test('a short ride is the base and nothing for distance', () => {
+    const pricing = priceOrder({ lines: [line(2000)], fulfilment: 'delivery', distanceMeters: 0, ...LA })
+
+    expect(pricing.deliveryFeeCents).toBe(299)
+    expect(pricing.distanceFeeCents).toBe(0)
+    expect(pricing.priorityFeeCents).toBe(0)
+  })
+
+  test('a long ride says how much of the fee is the distance', () => {
+    const pricing = priceOrder({ lines: [line(2000)], fulfilment: 'delivery', distanceMeters: 4000, ...LA })
+
+    expect(pricing.deliveryFeeCents).toBe(deliveryFee(4000))
+    expect(pricing.distanceFeeCents).toBe(deliveryFee(4000) - 299)
+  })
+
+  test('priority is paid to the courier, inside the delivery fee', () => {
+    const standard = priceOrder({ lines: [line(2000)], fulfilment: 'delivery', distanceMeters: 2000, tipCents: 300, ...LA })
+    const priority = priceOrder({ lines: [line(2000)], fulfilment: 'delivery', distanceMeters: 2000, tipCents: 300, deliverySpeed: 'priority', ...LA })
+
+    expect(priority.priorityFeeCents).toBe(PRIORITY_FEE_CENTS)
+    expect(priority.deliveryFeeCents).toBe(standard.deliveryFeeCents + PRIORITY_FEE_CENTS)
+    expect(priority.distanceFeeCents).toBe(standard.distanceFeeCents)
+    expect(priority.split.courierCents).toBe(standard.split.courierCents + PRIORITY_FEE_CENTS)
+    expect(priority.split.businessCents).toBe(standard.split.businessCents)
+    expect(priority.split.platformCents).toBe(standard.split.platformCents)
+  })
+
+  test('priority on top of a capped ride is still charged, and every cent has an owner', () => {
+    const pricing = priceOrder({ lines: [line(2000)], fulfilment: 'delivery', distanceMeters: 60_000, tipCents: 250, deliverySpeed: 'priority', ...LA })
+
+    expect(pricing.deliveryFeeCents).toBe(1200 + PRIORITY_FEE_CENTS)
+    expect(pricing.split.businessCents + pricing.split.courierCents + pricing.split.platformCents + pricing.taxCents).toBe(pricing.totalCents)
+  })
+
+  test('nobody pays for priority on an order nobody carries', () => {
+    for (const fulfilment of ['pickup', 'dine_in']) {
+      const pricing = priceOrder({ lines: [line(2000)], fulfilment, deliverySpeed: 'priority', ...LA })
+
+      expect(pricing.priorityFeeCents).toBe(0)
+      expect(pricing.deliveryFeeCents).toBe(0)
+    }
   })
 })

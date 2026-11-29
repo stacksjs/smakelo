@@ -13,6 +13,7 @@ import { customerForBuyer, isVisitorToken } from '../Visitor/identity'
 import { menuAvailability } from './menu-availability'
 import { isOrderTimeAvailable, orderSchedule, preparationMinutes } from './order-times'
 import { normalizePlacementKey, placementAttempt, placementFingerprint, savePlacementAttempt } from './placement-attempt'
+import { firstEstimateMinutes } from './arrival-window'
 import { priceOrder } from './pricing'
 import { newTrackingCode } from './tracking-stream'
 
@@ -54,6 +55,13 @@ export interface PlaceOrderInput {
   tableCode?: string
   tabId?: number | null
   notes?: string
+  /** 'door' or 'hand'. Read for delivery only. */
+  dropoffOption?: 'door' | 'hand'
+  /** For the courier: the gate code, which door. */
+  deliveryInstructions?: string
+  contactPhone?: string
+  deliverySpeed?: 'standard' | 'priority'
+  giftMessage?: string
 }
 
 export interface PlacedOrder {
@@ -117,6 +125,7 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
 
     const trackingToken = newTrackingCode()
     const uuid = crypto.randomUUID()
+    const delivered = input.fulfilment === 'delivery'
 
     const customerId = await customerForBuyer(input.visitorToken, input.userId, input.customerName)
     if (key && customerId === null)
@@ -139,6 +148,13 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
       delivery_latitude: deliveryAddress?.latitude ?? null,
       delivery_longitude: deliveryAddress?.longitude ?? null,
       special_instructions: input.notes ?? '',
+      // The courier's half of the order. Blank on anything nobody carries.
+      dropoff_option: delivered && input.dropoffOption === 'hand' ? 'hand' : 'door',
+      delivery_instructions: delivered ? input.deliveryInstructions ?? '' : '',
+      contact_phone: delivered ? input.contactPhone ?? '' : '',
+      delivery_speed: pricing.priorityFeeCents > 0 ? 'priority' : 'standard',
+      priority_fee_cents: pricing.priorityFeeCents,
+      gift_message: input.giftMessage ?? '',
       tracking_token: trackingToken,
       scheduled_for: scheduledFor,
       customer_id: customerId,
@@ -269,6 +285,7 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
     taxMode: String(market?.tax_mode ?? 'exclusive') as 'inclusive' | 'exclusive',
     platformFeePercent: Number(process.env.PLATFORM_FEE_PERCENT ?? 10),
     tipCents: input.tipCents,
+    deliverySpeed: input.deliverySpeed,
     minimumOrderCents: Number(business.minimum_order_cents ?? 0),
   })
 
@@ -491,7 +508,6 @@ async function writeLedger(
 /** Prep time plus a rough ride, so the first estimate is not a lie by omission. */
 function readyInMinutes(business: Record<string, unknown>, pricing: ReturnType<typeof priceOrder>): number {
   const prep = preparationMinutes(business.prep_time_minutes)
-  const ride = pricing.deliveryFeeCents > 0 ? 12 : 0
 
-  return prep + ride
+  return firstEstimateMinutes(prep, pricing.deliveryFeeCents > 0 ? 'delivery' : 'pickup', pricing.priorityFeeCents > 0 ? 'priority' : 'standard')
 }

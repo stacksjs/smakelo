@@ -274,6 +274,7 @@ status:
   shipped: Handed over
 
 tracking:
+  delivery_locked: "These details can no longer be changed for this order."
   courier_arrived: "Your courier is here."
   courier_nearby: "Get ready for your delivery."
   cancelled_title: "Order cancelled"
@@ -507,6 +508,10 @@ offline:
   detail: "Reconnect to browse, see your saved places, or order."
 
 courier:
+  leave_at_door: "Leave it at the door"
+  hand_to_customer: "Hand it to the customer"
+  priority: "Priority"
+  call_customer: "Call the customer"
   vehicle_type: Vehicle type
   vehicle_placeholder: Choose a vehicle
   vehicle_bicycle: Bicycle
@@ -596,6 +601,9 @@ claims:
   lede: The listings come from open data, so most people writing in are asking to come off it. That is a reasonable thing to want, and it is the first option here.
 
 kitchen:
+  order_note: "Order note:"
+  gift_message: "Gift message:"
+  priority: "Priority delivery"
   scheduled_hold: "This order is scheduled for later. Check the time on the ticket."
   scheduled_wait: Next step available at
   cancel_title: "Cancel order"
@@ -1101,6 +1109,17 @@ account:
   role_customer: Customer
 
 cart:
+  add_items: "Add items"
+  note_row: "Add an order note"
+  note_hint: "Utensils, condiments, anything the restaurant should know."
+  note_sheet_placeholder: "Which utensils, napkins and condiments you want, or anything else for the restaurant."
+  gift_row: "Send as a gift"
+  gift_hint: "Add a personal message"
+  gift_body: "The restaurant writes it on the order for whoever receives it."
+  gift_placeholder: "Happy birthday! Lunch is on me."
+  go_to_checkout: "Go to checkout"
+  view_cart: "View cart"
+  save: "Save"
   your_order: Your order
   add: Add
   add_one: One more
@@ -1145,6 +1164,54 @@ home_kitchen:
   browse: Browse home kitchens
 
 checkout:
+  back: "Back"
+  title: "Checkout"
+  complete_title: "Complete your order"
+  popular: "Popular"
+  no_thanks: "No thanks"
+  continue: "Continue"
+  next: "Next"
+  delivery_time: "Delivery time"
+  pickup_time: "Pickup time"
+  closed_schedule: "Closed right now. Choose a time to order ahead."
+  order_summary: "Order summary"
+  dropoff_door: "Leave at my door"
+  dropoff_hand: "Hand it to me"
+  handoff: "How to hand it over"
+  add_instructions: "Add delivery instructions"
+  instructions_title: "Delivery instructions"
+  instructions_label: "For the courier"
+  instructions_placeholder: "Example: Please leave it at the front porch, knock on arrival"
+  phone_label: "Phone number, if the courier needs to call"
+  phone_add: "Add a phone number"
+  phone_hint: "Only the courier for this order sees it."
+  done: "Done"
+  priority: "Priority"
+  priority_detail: "Direct to you"
+  standard: "Standard"
+  schedule: "Schedule"
+  earliest: "Earliest: {time}"
+  schedule_delivery: "Schedule delivery"
+  schedule_pickup: "Schedule pickup"
+  cancel: "Cancel"
+  today: "Today"
+  tomorrow: "Tomorrow"
+  items_one: "{count} item"
+  items_other: "{count} items"
+  distance_fee: "Distance"
+  pay_row: "Payment"
+  pay_row_hint: "You pay on the next screen, by card or wallet."
+  needs_address: "Check your address to see the delivery fee and total."
+  tip_title: "Add a tip"
+  tip_body: "100% of your tip goes to your courier. The percentages are worked out on your items."
+  tip_other: "Other"
+  tip_edit: "Edit"
+  tip_sheet_title: "Enter other amount"
+  tip_order_total: "Order total:"
+  tip_invalid: "Enter an amount, like 5 or 4.50."
+  review_title: "Placing order…"
+  looks_good: "Looks good"
+  go_back: "Go back"
   attempt_heading: "Check your order"
   checking_attempt: "Confirming your order…"
   attempt_pending: "We have not confirmed your order yet. Retry checkout to check whether it went through."

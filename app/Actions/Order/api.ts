@@ -1,8 +1,10 @@
 import type { PlaceOrderInput } from './place'
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { arrivalWindow } from './arrival-window'
 import { scheduledHandoff } from './order-times'
 import { placeOrder, previewOrder } from './place'
 import { normalizePlacementKey } from './placement-attempt'
+import { publishTrackingChange } from './tracking-stream'
 import { marketTimezone } from '../Business/business-hours'
 import { t } from '../Locale/translate'
 import { visualFor } from '../Business/identity'
@@ -68,9 +70,29 @@ function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order
     tableCode: typeof body?.tableCode === 'string' ? body.tableCode.slice(0, 100) : '',
     tabId: Number.isFinite(Number(body?.tabId)) ? Number(body.tabId) : null,
     notes: typeof body?.notes === 'string' ? body.notes.slice(0, 500) : '',
+    ...readDeliveryDetails(body),
+    deliverySpeed: body?.deliverySpeed === 'priority' ? 'priority' : 'standard',
+    giftMessage: typeof body?.giftMessage === 'string' ? body.giftMessage.trim().slice(0, 300) : '',
     // Passed by the route from the `x-visitor` header rather than read from the
     // body, so a client cannot claim to be placing an order as somebody else.
     visitorToken: body?.visitorToken,
+  }
+}
+
+/**
+ * What the buyer tells the courier, cut to what the columns hold.
+ *
+ * A phone number is kept only if it could be one: digits, with the punctuation
+ * people type around them. Anything else is dropped rather than refused, since
+ * a typo in an optional field is no reason to lose an order.
+ */
+export function readDeliveryDetails(body: any): { dropoffOption: 'door' | 'hand', deliveryInstructions: string, contactPhone: string } {
+  const phone = typeof body?.contactPhone === 'string' ? body.contactPhone.trim().slice(0, 32) : ''
+
+  return {
+    dropoffOption: body?.dropoffOption === 'hand' ? 'hand' : 'door',
+    deliveryInstructions: typeof body?.deliveryInstructions === 'string' ? body.deliveryInstructions.trim().slice(0, 500) : '',
+    contactPhone: /^\+?[\d\s().-]{6,31}$/.test(phone) && phone.replace(/\D/g, '').length >= 6 ? phone : '',
   }
 }
 
@@ -106,9 +128,25 @@ export async function quoteOrder(body: any, userId: number | null = null) {
  * Deliberately narrow: a status, an estimate, the business, and the courier's
  * position when there is one. The order rows themselves are not public, and
  * this is reached with a token anybody could be holding.
+ *
+ * The one exception is the buyer. Given the identity of whoever is asking, the
+ * snapshot also carries what they told the courier about the door, because
+ * they wrote it and may want to correct it. A forwarded tracking link shows
+ * where the order is, not the gate code.
  */
-export async function trackOrder(token: string) {
-  return (await readTrackedOrder(token))?.snapshot ?? null
+export async function trackOrder(token: string, buyer?: { visitorToken: unknown, userId: number | null }) {
+  const tracked = await readTrackedOrder(token)
+  if (!tracked)
+    return null
+
+  const { snapshot, customerId } = tracked
+  const own = buyer && customerId !== null
+    ? (await customerIdsForBuyer(buyer.visitorToken, buyer.userId)).includes(customerId)
+    : false
+  if (own || !snapshot.delivery)
+    return snapshot
+
+  return { ...snapshot, delivery: { ...snapshot.delivery, instructions: '', phone: '', editable: false } }
 }
 
 export async function trackRoadRoute(token: string) {
@@ -221,8 +259,39 @@ async function readTrackedOrder(token: string) {
   const to = canRoute ? coordinates(openStop.stop_latitude, openStop.stop_longitude) : null
   const leg = engine && from && to && openStop ? { id: openStop.id, from, to, ...engine } : null
 
+  const delivered = order.order_type === 'DELIVERY'
+  const items = await db.selectFrom('order_items')
+    .leftJoin('products', 'products.id', '=', 'order_items.product_id')
+    .where('order_items.order_id', '=', Number(order.id))
+    .orderBy('order_items.id')
+    .select(['order_items.quantity', 'order_items.product_name', 'products.name as catalog_name'])
+    .execute() as Array<Record<string, unknown>>
+  const scheduledFor = csaBox ? null : scheduledHandoff(order.scheduled_for, order.order_type)
+
   const snapshot = {
     status: String(order.status),
+    // What was ordered, so the page a buyer watches can say what is coming.
+    items: items.map(item => ({ name: String(item.product_name ?? item.catalog_name ?? ''), quantity: Number(item.quantity ?? 1) })),
+    tipCents: Number(order.tip_amount ?? 0),
+    priority: order.delivery_speed === 'priority',
+    delivery: delivered
+      ? {
+          dropoffOption: order.dropoff_option === 'hand' ? 'hand' : 'door',
+          instructions: String(order.delivery_instructions ?? ''),
+          phone: String(order.contact_phone ?? ''),
+          // Until it is in somebody's hands, the buyer can still say which door.
+          editable: isActive && openStop?.status !== 'arrived',
+        }
+      : null,
+    arrival: isActive && !csaBox
+      ? arrivalWindow({
+          orderType: String(order.order_type),
+          placedAt: order.created_at,
+          estimatedMinutes: Number(order.estimated_delivery_time ?? 0),
+          scheduledFor,
+          etaAt: delivered ? openStop?.eta_at : null,
+        })
+      : null,
     csaBox: csaBox ? { planName: csaBox.plan_name, packingDate: csaBox.packing_date } : null,
     cancellationPayment: (cancellation && cancellation.payment_state) || null,
     reviewPath: !csaBox && order.status === 'DELIVERED' && Number(business?.is_partner) === 1
@@ -237,7 +306,7 @@ async function readTrackedOrder(token: string) {
     currency: String(order.currency ?? 'usd'),
     placedAt: order.created_at ?? null,
     estimatedMinutes: Number(order.estimated_delivery_time ?? 0),
-    scheduledFor: csaBox ? null : scheduledHandoff(order.scheduled_for, order.order_type),
+    scheduledFor,
     timeZone: marketTimezone(business?.timezone),
     deliveryAddress: String(order.delivery_address ?? ''),
     destination: order.delivery_latitude != null && order.delivery_longitude != null
@@ -273,7 +342,44 @@ async function readTrackedOrder(token: string) {
         }
       : null,
   }
-  return { snapshot, leg }
+  return { snapshot, leg, customerId: order.customer_id == null ? null : Number(order.customer_id) }
+}
+
+/**
+ * Correct what the courier was told, while it can still matter.
+ *
+ * Only the buyer: the tracking token says which order, and the browser or
+ * account that placed it says who. It changes words and a phone number,
+ * never the address - a moved destination would move the fee and the route,
+ * and those were agreed at checkout.
+ */
+export async function updateTrackedDelivery(token: string, buyer: { visitorToken: unknown, userId: number | null }, body: any): Promise<{ ok: true, data: NonNullable<Awaited<ReturnType<typeof trackOrder>>> } | { ok: false, status: number, reason: string }> {
+  const tracked = token ? await trackOrder(token, buyer) : null
+  if (!tracked)
+    return { ok: false, status: 404, reason: 'No order with that tracking code.' }
+  if (!tracked.delivery?.editable)
+    return { ok: false, status: 409, reason: t('tracking.delivery_locked') }
+
+  const details = readDeliveryDetails(body)
+  const order = await db.selectFrom('orders').where('tracking_token', '=', token).select(['id']).executeTakeFirst() as { id: number }
+
+  await db.transaction(async () => {
+    await db.updateTable('orders').set({
+      dropoff_option: details.dropoffOption,
+      delivery_instructions: details.deliveryInstructions,
+      contact_phone: details.contactPhone,
+    } as never).where('id', '=', Number(order.id)).execute()
+
+    // A courier already assigned reads the stop, so it changes with the order.
+    await db.updateTable('delivery_stops').set({
+      notes: details.deliveryInstructions,
+      recipient_phone: details.contactPhone,
+    } as never).where('order_id', '=', Number(order.id)).where('type', '=', 'dropoff')
+      .where('status', 'in', ['pending', 'en_route']).execute()
+  }, sqliteWriteOptions())
+
+  publishTrackingChange(Number(order.id))
+  return { ok: true, data: (await trackOrder(token, buyer))! }
 }
 
 /** Orders placed as a guest on this browser or linked to the signed-in buyer. */

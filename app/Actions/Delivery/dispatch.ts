@@ -396,6 +396,10 @@ async function createRoute(
     latitude: order.delivery_latitude == null ? null : Number(order.delivery_latitude),
     longitude: order.delivery_longitude == null ? null : Number(order.delivery_longitude),
     recipientName: 'Customer',
+    // What the buyer said about the door travels with the stop, so the courier
+    // reads it where they read the address and not on a second screen.
+    recipientPhone: String(order.contact_phone ?? ''),
+    notes: String(order.delivery_instructions ?? ''),
   })
 
   await db.updateTable('couriers')
@@ -442,6 +446,8 @@ async function createStop(input: {
   latitude: number | null
   longitude: number | null
   recipientName: string
+  recipientPhone?: string
+  notes?: string
 }): Promise<void> {
   await db.insertInto('delivery_stops').values({
     uuid: crypto.randomUUID(),
@@ -454,6 +460,7 @@ async function createStop(input: {
     latitude: input.latitude,
     longitude: input.longitude,
     recipient_name: input.recipientName,
-    recipient_phone: '',
+    recipient_phone: input.recipientPhone ?? '',
+    notes: input.notes ?? '',
   } as never).executeTakeFirst()
 }

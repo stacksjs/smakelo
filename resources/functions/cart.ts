@@ -1,5 +1,7 @@
 import type { OrderTimes } from '../../app/Actions/Order/order-times'
-import { orderDayLabel, orderSlotLabel } from '../lib/order-time'
+import { arrivalWindow, firstEstimateMinutes } from '../../app/Actions/Order/arrival-window'
+import { PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
+import { clockLabel, dayChip, orderDayLabel, orderSlotLabel, timeWindowLabel } from '../lib/order-time'
 import { apiGet, money, send } from './session'
 
 /**
@@ -33,7 +35,7 @@ import { apiGet, money, send } from './session'
  * Keyed by slug, because two restaurants are two baskets: half an order from
  * one appearing under another's name is worse than having lost it.
  */
-const CART_KEY_PREFIX = 'smakelo.cart.'
+const CART_KEY_PREFIX = 'tipami.cart.'
 
 /**
  * How long a basket is worth keeping.
@@ -69,7 +71,44 @@ export interface CartSignals {
   quote: any
   placed: any
   cartError: any
+  /**
+   * Where in the checkout the buyer is: the step, the open sheet and what is
+   * being typed into it, and the seconds left on the review. See `newFlow`.
+   */
+  flow: any
 }
+
+/** The steps of a checkout, in the order they are walked. */
+export type CheckoutStep = 'cart' | 'addons' | 'checkout' | 'tip' | 'review'
+
+/** A sheet that slides over the checkout to edit one thing. Empty when none is open. */
+export type CheckoutSheet = '' | 'note' | 'gift' | 'instructions' | 'schedule' | 'tip'
+
+/** The flow signal's starting value, declared by the page and by the tests alike. */
+export function newFlow() {
+  return {
+    step: 'cart' as CheckoutStep,
+    sheet: '' as CheckoutSheet,
+    /** What a sheet's text field holds until it is saved. */
+    draft: '',
+    draftOption: 'door',
+    draftPhone: '',
+    draftDay: '',
+    draftSlot: '',
+    draftError: '',
+    summaryOpen: false,
+    /** Seconds until a reviewed order sends itself. Zero when no review is running. */
+    countdown: 0,
+    /** The add-ons offered on the way to checkout, fixed when the step opens. */
+    addonIds: [] as number[],
+    addonsSeen: false,
+  }
+}
+
+/** How long a buyer has to say "wait" before a reviewed order is sent. */
+export const REVIEW_SECONDS = 5
+
+const TIP_PERCENTS = [10, 15, 20, 25]
 
 export function cartHandlers(page: CartSignals) {
   const { slug } = page
@@ -699,18 +738,37 @@ export function cartHandlers(page: CartSignals) {
 
   function openCart(): void {
     page.placed.set(null)
+    setFlow({ step: 'cart', sheet: '', countdown: 0 })
     page.cartOpen.set(true)
     if (!page.checkout().placing && !page.checkout().attemptPending)
       void reloadCheckoutTimes()
   }
 
   function closeCart(): void {
+    // A review left running behind a closed drawer would place an order nobody
+    // is looking at.
+    stopCountdown()
+    setFlow({ sheet: '', countdown: 0, step: page.flow().step === 'review' ? 'checkout' : page.flow().step })
     page.cartOpen.set(false)
     page.placed.set(null)
   }
 
   /** What one line costs, for the row in the basket. */
   function linePrice(line: any): string {
+    return price(lineCents(line))
+  }
+
+  /**
+   * The basket's lines added up, for the step before there is a quote.
+   *
+   * A sum of the row prices above it and nothing more: no fee, no tax. The
+   * moment a quote exists the checkout shows the server's figures instead.
+   */
+  function cartSubtotal(): string {
+    return price(page.cart().reduce((sum: number, line: any) => sum + lineCents(line), 0))
+  }
+
+  function lineCents(line: any): number {
     const menuItem = itemById(line.productId)
     let cents = line.unitCents
 
@@ -723,13 +781,14 @@ export function cartHandlers(page: CartSignals) {
       }
     }
 
-    return price(cents * line.quantity)
+    return cents * line.quantity
   }
 
   /* ---------------------------------------------------------- the checkout -- */
 
   function setFulfilment(value: string): void {
-    setCheckout('fulfilment', value)
+    // A tip here is the courier's. Nobody carries a pickup, so it has no owner.
+    page.checkout.set({ ...page.checkout(), fulfilment: value, ...(value === 'delivery' ? {} : { tipCents: 0, tipPercent: 0, speed: 'standard' }) })
     refreshQuote()
   }
 
@@ -800,8 +859,8 @@ export function cartHandlers(page: CartSignals) {
     await refreshQuote(true)
   }
 
-  function setTip(cents: number): void {
-    setCheckout('tipCents', cents)
+  function setTip(cents: number, percent = 0): void {
+    page.checkout.set({ ...page.checkout(), tipCents: Math.max(0, Math.round(cents)), tipPercent: percent })
     refreshQuote()
   }
 
@@ -879,6 +938,11 @@ export function cartHandlers(page: CartSignals) {
     return {
       deliveryAddressId: checkout.address?.id,
       deliveryAddressToken: checkout.address?.confirmationToken,
+      dropoffOption: checkout.dropoffOption === 'hand' ? 'hand' : 'door',
+      deliveryInstructions: checkout.instructions ?? '',
+      contactPhone: checkout.phone ?? '',
+      // A scheduled order is carried at its time; priority is about now.
+      deliverySpeed: checkout.speed === 'priority' && !checkout.scheduledFor ? 'priority' : 'standard',
     }
   }
 
@@ -896,8 +960,9 @@ export function cartHandlers(page: CartSignals) {
       businessSlug: slug,
       fulfilment: page.checkout().fulfilment,
       scheduledFor: page.checkout().scheduledFor || null,
-      tipCents: page.checkout().tipCents,
+      tipCents: page.checkout().fulfilment === 'delivery' ? page.checkout().tipCents : 0,
       notes: page.checkout().note,
+      giftMessage: page.checkout().gift ?? '',
       lines: lines(),
       ...(tableOrder ? { tableCode, tabId } : {}),
       ...deliveryFields(),
@@ -1003,6 +1068,9 @@ export function cartHandlers(page: CartSignals) {
       attemptPending: false,
       quoting: false,
       tipCents: 0,
+      tipPercent: 0,
+      speed: 'standard',
+      gift: '',
       note: '',
       orderDay: draft.orderTimes?.state === 'closed' ? draft.orderTimes.days[0]?.date ?? '' : '',
       scheduledFor: '',
@@ -1011,6 +1079,8 @@ export function cartHandlers(page: CartSignals) {
     const tabUrl = tableOrder ? `/t/${encodeURIComponent(tableCode)}` : null
     if (draft.scheduledFor)
       void refreshMenuTime()
+    stopCountdown()
+    page.flow.set(newFlow())
     page.placed.set({ ...data, tabUrl, fulfilment: data.fulfilment ?? draft.fulfilment })
   }
 
@@ -1067,6 +1137,8 @@ export function cartHandlers(page: CartSignals) {
 
       if (response.status === 422 || (response.status === 409 && payload.code === 'order_attempt_conflict')) {
         clearAttempt()
+        // Back to where the reason can be read and the order put right.
+        setFlow({ step: 'checkout', countdown: 0 })
         page.quote.set(null)
         reportCheckoutError(payload, say('checkout.could_not_place', 'That order could not be placed.'))
       }
@@ -1081,7 +1153,411 @@ export function cartHandlers(page: CartSignals) {
     }
   }
 
+
+  /* -------------------------------------------------- the steps of checkout -- */
+
+  function setFlow(fields: Record<string, unknown>): void {
+    page.flow.set({ ...page.flow(), ...fields })
+  }
+
+  let countdownTimer: ReturnType<typeof setInterval> | null = null
+
+  function stopCountdown(): void {
+    if (countdownTimer !== null)
+      clearInterval(countdownTimer)
+    countdownTimer = null
+  }
+
+  function goToStep(step: CheckoutStep): void {
+    stopCountdown()
+    setFlow({ step, sheet: '', countdown: 0 })
+    if (step === 'tip' && page.checkout().tipPercent)
+      setTip(tipFor(page.checkout().tipPercent), page.checkout().tipPercent)
+  }
+
+  /**
+   * What to offer on the way to checkout.
+   *
+   * The dishes this place sells most come first, since that is a fact about
+   * the place. If it has not sold enough for that to mean anything, the list
+   * is filled from the cheap end of the menu, which is where sides and drinks
+   * live. Nothing already in the basket, and nothing that cannot be ordered at
+   * the time chosen.
+   */
+  function addonSuggestions(): any[] {
+    const chosen = new Set(page.cart().map((line: any) => line.productId))
+    const open = [...itemsById().values()].filter(item => !chosen.has(item.id) && itemCanBeAdded(item.id))
+    const popular = open.filter(item => item.popular)
+    const rest = open.filter(item => !item.popular).sort((a, b) => a.priceCents - b.priceCents)
+
+    return [...popular, ...rest].slice(0, 5)
+  }
+
+  /** The offered add-ons, read fresh so a row shows today's price and how many are in the basket. */
+  function addonItems(): any[] {
+    return (page.flow().addonIds as number[]).map(id => itemById(id)).filter(Boolean)
+  }
+
+  /** Whether anything offered was taken, which changes "No thanks" into "Continue". */
+  function addonsTaken(): boolean {
+    return (page.flow().addonIds as number[]).some(id => qtyOf(id) > 0)
+  }
+
+  function setSummaryOpen(open: boolean): void {
+    setFlow({ summaryOpen: open })
+  }
+
+  /** From the basket towards paying: past the add-ons once, then to the checkout. */
+  function startCheckout(): void {
+    if (page.cart().length === 0 || page.checkout().attemptPending || page.checkout().placing)
+      return
+
+    if (!page.flow().addonsSeen) {
+      const addonIds = addonSuggestions().map(item => item.id)
+      if (addonIds.length > 0) {
+        stopCountdown()
+        setFlow({ step: 'addons', sheet: '', addonIds, addonsSeen: true })
+        return
+      }
+    }
+
+    goToStep('checkout')
+  }
+
+  function carried(): boolean {
+    return page.checkout().fulfilment === 'delivery'
+  }
+
+  function checkoutReady(): boolean {
+    const draft = page.checkout()
+    return Boolean(page.quote()) && !draft.quoting && !draft.placing && !draft.timingLoading
+  }
+
+  /** From the checkout: a tip is asked for when somebody will carry it, otherwise straight to the review. */
+  function continueCheckout(): void {
+    if (!checkoutReady())
+      return
+    if (carried())
+      goToStep('tip')
+    else
+      startReview()
+  }
+
+  function backStep(): void {
+    const step: CheckoutStep = page.flow().step
+    if (step === 'review')
+      cancelReview()
+    else if (step === 'tip')
+      goToStep('checkout')
+    else
+      goToStep('cart')
+  }
+
+  /**
+   * The last look before an order is sent.
+   *
+   * It sends itself when the count runs out, and a press sends it sooner. The
+   * point is the other button: for a few seconds after "Place order" there is
+   * still a way to say "that is the wrong address", which is cheaper for
+   * everybody than a cancelled order.
+   */
+  function startReview(): void {
+    if (!checkoutReady())
+      return
+
+    stopCountdown()
+    setFlow({ step: 'review', sheet: '', countdown: REVIEW_SECONDS })
+    countdownTimer = setInterval(() => {
+      const left = page.flow().countdown - 1
+      if (left <= 0)
+        confirmReview()
+      else
+        setFlow({ countdown: left })
+    }, 1000)
+  }
+
+  function confirmReview(): void {
+    if (page.flow().step !== 'review')
+      return
+    stopCountdown()
+    setFlow({ countdown: 0 })
+    void placeOrder()
+  }
+
+  function cancelReview(): void {
+    stopCountdown()
+    setFlow({ step: carried() ? 'tip' : 'checkout', countdown: 0 })
+  }
+
+  /** The count as a clock: "0:03". */
+  function countdownLabel(): string {
+    return `0:${String(Math.max(0, page.flow().countdown)).padStart(2, '0')}`
+  }
+
+  /* ------------------------------------------------------------ the sheets -- */
+
+  function openSheet(sheet: CheckoutSheet): void {
+    const draft = page.checkout()
+    const times: OrderTimes | null = draft.orderTimes
+    const day = times?.days.find(day => day.date === draft.orderDay) ?? times?.days[0]
+    const text = { note: draft.note, gift: draft.gift, instructions: draft.instructions, tip: draft.tipCents ? (draft.tipCents / 100).toFixed(2) : '' } as Record<string, string | undefined>
+
+    setFlow({
+      sheet,
+      draft: text[sheet] ?? '',
+      draftOption: draft.dropoffOption === 'hand' ? 'hand' : 'door',
+      draftPhone: draft.phone ?? '',
+      draftDay: day?.date ?? '',
+      draftSlot: day?.slots.includes(draft.scheduledFor) ? draft.scheduledFor : day?.slots[0] ?? '',
+      draftError: '',
+    })
+  }
+
+  function closeSheet(): void {
+    setFlow({ sheet: '', draftError: '' })
+  }
+
+  function setDraft(field: string, value: unknown): void {
+    setFlow({ [field]: value, draftError: '' })
+  }
+
+  /** A typed amount as cents, or null when it is not an amount of money. */
+  function centsFrom(text: string): number | null {
+    const amount = String(text).trim().replace(',', '.')
+    if (!/^\d{0,4}(?:\.\d{0,2})?$/.test(amount) || amount === '' || amount === '.')
+      return null
+    return Math.round(Number(amount) * 100)
+  }
+
+  function saveSheet(): void {
+    const flow = page.flow()
+
+    if (flow.sheet === 'note')
+      setCheckout('note', String(flow.draft).trim().slice(0, 500))
+    if (flow.sheet === 'gift')
+      setCheckout('gift', String(flow.draft).trim().slice(0, 300))
+    if (flow.sheet === 'instructions') {
+      page.checkout.set({
+        ...page.checkout(),
+        instructions: String(flow.draft).trim().slice(0, 500),
+        dropoffOption: flow.draftOption === 'hand' ? 'hand' : 'door',
+        phone: String(flow.draftPhone).trim().slice(0, 32),
+      })
+    }
+    if (flow.sheet === 'tip') {
+      const cents = centsFrom(flow.draft)
+      if (cents === null || cents > 50_000) {
+        setFlow({ draftError: say('checkout.tip_invalid', 'Enter an amount, like 5 or 4.50.') })
+        return
+      }
+      setTip(cents)
+    }
+    if (flow.sheet === 'schedule') {
+      if (!flow.draftSlot)
+        return
+      page.checkout.set({ ...page.checkout(), orderDay: flow.draftDay, scheduledFor: flow.draftSlot, speed: 'standard', timeError: '' })
+      remember(page.cart())
+      void updateMenuAndQuote()
+    }
+
+    closeSheet()
+  }
+
+  /* ------------------------------------------------------------- the times -- */
+
+  function translatedDay(relative: 'today' | 'tomorrow' | null, weekday: string): string {
+    if (relative === 'today')
+      return say('checkout.today', 'Today')
+    if (relative === 'tomorrow')
+      return say('checkout.tomorrow', 'Tomorrow')
+    return weekday
+  }
+
+  /** The days that can be chosen, as chips: "Today / Nov 29", "Tue / Dec 1". */
+  function scheduleDays(): Array<{ value: string, title: string, date: string }> {
+    const times: OrderTimes | null = page.checkout().orderTimes
+    return times?.days.map((day) => {
+      const chip = dayChip(day.slots[0]!, times.timeZone)
+      return { value: day.date, title: translatedDay(chip.relative, chip.weekday), date: chip.date }
+    }) ?? []
+  }
+
+  function windowEnd(slot: string): string {
+    return new Date(new Date(slot).valueOf() + 30 * 60_000).toISOString()
+  }
+
+  /** The half-hour windows of the day being looked at, one starting at each open slot. */
+  function scheduleWindows(): Array<{ value: string, label: string }> {
+    const times: OrderTimes | null = page.checkout().orderTimes
+    const day = times?.days.find(day => day.date === page.flow().draftDay)
+    return day?.slots.map(slot => ({ value: slot, label: timeWindowLabel(slot, windowEnd(slot), times!.timeZone) })) ?? []
+  }
+
+  function pickScheduleDay(date: string): void {
+    const times: OrderTimes | null = page.checkout().orderTimes
+    setFlow({ draftDay: date, draftSlot: times?.days.find(day => day.date === date)?.slots[0] ?? '' })
+  }
+
+  function scheduledLabel(slot: string): string {
+    const times: OrderTimes | null = page.checkout().orderTimes
+    if (!times || !slot)
+      return ''
+    const chip = dayChip(slot, times.timeZone)
+    return `${translatedDay(chip.relative, `${chip.weekday} ${chip.date}`)}, ${timeWindowLabel(slot, windowEnd(slot), times.timeZone)}`
+  }
+
+  /** The line above the Schedule button: the window about to be chosen. */
+  function scheduleSummary(): string {
+    return scheduledLabel(page.flow().draftSlot)
+  }
+
+  /** As soon as possible, at the usual pace or with a courier who goes straight there. */
+  function chooseSpeed(speed: 'standard' | 'priority'): void {
+    const draft = page.checkout()
+    if (draft.placing || draft.orderTimes?.state === 'closed')
+      return
+    page.checkout.set({ ...draft, speed: carried() ? speed : 'standard', orderDay: '', scheduledFor: '', timeError: '' })
+    remember(page.cart())
+    void updateMenuAndQuote()
+  }
+
+  /**
+   * When an order placed now would arrive, as the first estimate would have it.
+   *
+   * The same rule the server applies when it writes the order, so the window a
+   * buyer picks and the one their tracking page opens on are the same window.
+   */
+  function soonLabel(speed: 'standard' | 'priority'): string {
+    const business = page.menu()?.business
+    const times: OrderTimes | null = page.checkout().orderTimes
+    if (!business || !times)
+      return ''
+
+    const window = arrivalWindow({
+      orderType: carried() ? 'DELIVERY' : 'PICKUP',
+      placedAt: new Date().toISOString(),
+      estimatedMinutes: firstEstimateMinutes(Number(business.prepTimeMinutes ?? 0) || 20, page.checkout().fulfilment, speed),
+      scheduledFor: null,
+      etaAt: null,
+    })
+    return window ? timeWindowLabel(window.earliest, window.latest, times.timeZone) : ''
+  }
+
+  /**
+   * The ways to say when: now, now and direct, or at a chosen time.
+   *
+   * A closed kitchen offers only the last, and delivery is the only thing a
+   * priority courier can make faster.
+   */
+  function timeCards(): Array<{ kind: 'priority' | 'standard' | 'schedule', title: string, detail: string, extra: string, fee: string, selected: boolean }> {
+    const draft = page.checkout()
+    const times: OrderTimes | null = draft.orderTimes
+    if (!times)
+      return []
+
+    const open = times.state !== 'closed'
+    const scheduled = Boolean(draft.scheduledFor)
+    const cards: ReturnType<typeof timeCards> = []
+
+    if (open && carried()) {
+      cards.push({
+        kind: 'priority',
+        title: soonLabel('priority'),
+        detail: say('checkout.priority', 'Priority'),
+        extra: say('checkout.priority_detail', 'Direct to you'),
+        fee: `+${price(PRIORITY_FEE_CENTS)}`,
+        selected: !scheduled && draft.speed === 'priority',
+      })
+    }
+    if (open) {
+      cards.push({
+        kind: 'standard',
+        title: soonLabel('standard'),
+        detail: say('checkout.standard', 'Standard'),
+        extra: '',
+        fee: '',
+        selected: !scheduled && draft.speed !== 'priority',
+      })
+    }
+    if (times.days.length > 0) {
+      cards.push({
+        kind: 'schedule',
+        title: say('checkout.schedule', 'Schedule'),
+        detail: scheduled
+          ? scheduledLabel(draft.scheduledFor)
+          : say('checkout.earliest', 'Earliest: {time}').replace('{time}', clockLabel(times.days[0]!.slots[0]!, times.timeZone)),
+        extra: '',
+        fee: '',
+        selected: scheduled,
+      })
+    }
+
+    return cards
+  }
+
+  function chooseTime(kind: 'priority' | 'standard' | 'schedule'): void {
+    if (kind === 'schedule')
+      openSheet('schedule')
+    else
+      chooseSpeed(kind)
+  }
+
+  /** The chosen time in a few words, beside the heading. */
+  function timeLabel(): string {
+    const draft = page.checkout()
+    if (draft.scheduledFor)
+      return scheduledLabel(draft.scheduledFor)
+    return soonLabel(draft.speed === 'priority' && carried() ? 'priority' : 'standard')
+  }
+
+  /* --------------------------------------------------------------- the tip -- */
+
+  /** What a percentage comes to. Of the food, since that is what the courier carried. */
+  function tipFor(percent: number): number {
+    return Math.round(((page.quote()?.subtotalCents ?? 0) * percent) / 100)
+  }
+
+  function tipPresets(): Array<{ percent: number, label: string, amount: string, selected: boolean }> {
+    return TIP_PERCENTS.map(percent => ({
+      percent,
+      label: `${percent}%`,
+      amount: price(tipFor(percent)),
+      selected: page.checkout().tipPercent === percent,
+    }))
+  }
+
+  function setTipPercent(percent: number): void {
+    // Pressing the chosen one again takes the tip off, which is how a toggle
+    // reads to a thumb.
+    if (page.checkout().tipPercent === percent)
+      setTip(0)
+    else
+      setTip(tipFor(percent), percent)
+  }
+
+  /** Whether the tip is an amount somebody typed and not one of the percentages. */
+  function customTip(): boolean {
+    const draft = page.checkout()
+    return draft.tipCents > 0 && !draft.tipPercent
+  }
+
   /* ------------------------------------------------------------- wording -- */
+
+  /** "1 item", "4 items". */
+  function itemsLabel(count: number): string {
+    return (count === 1 ? say('checkout.items_one', '{count} item') : say('checkout.items_other', '{count} items'))
+      .replace('{count}', String(count))
+  }
+
+  function dropoffLabel(option: string): string {
+    return option === 'hand' ? say('checkout.dropoff_hand', 'Hand it to me') : say('checkout.dropoff_door', 'Leave at my door')
+  }
+
+  /** The delivery fee without the parts shown on their own lines. */
+  function baseDeliveryCents(): number {
+    const quote = page.quote()
+    return quote ? quote.deliveryFeeCents - (quote.distanceFeeCents ?? 0) - (quote.priorityFeeCents ?? 0) : 0
+  }
 
   /** What a dish contains, named in the language being read. */
   function allergenLine(allergens: string[]): string {
@@ -1127,13 +1603,6 @@ export function cartHandlers(page: CartSignals) {
       !tableOrder && business.offersPickup ? { value: 'pickup', label: say('order.pickup', 'Pickup') } : null,
       tableOrder && business.offersDineIn ? { value: 'dine_in', label: say('order.dine_in', 'Dine in') } : null,
     ].filter(Boolean) as Array<{ value: string, label: string }>
-  }
-
-  function tipChoices(): Array<{ cents: number, label: string }> {
-    return [0, 200, 400, 600].map(cents => ({
-      cents,
-      label: cents === 0 ? say('checkout.none', 'None') : price(cents),
-    }))
   }
 
   async function load(): Promise<void> {
@@ -1196,6 +1665,34 @@ export function cartHandlers(page: CartSignals) {
     optionPrice,
     placedBody,
     fulfilmentChoices,
-    tipChoices,
+    cartSubtotal,
+    startCheckout,
+    continueCheckout,
+    goToStep,
+    backStep,
+    addonItems,
+    addonsTaken,
+    setSummaryOpen,
+    startReview,
+    confirmReview,
+    cancelReview,
+    countdownLabel,
+    openSheet,
+    closeSheet,
+    setDraft,
+    saveSheet,
+    scheduleDays,
+    scheduleWindows,
+    pickScheduleDay,
+    scheduleSummary,
+    timeCards,
+    chooseTime,
+    timeLabel,
+    tipPresets,
+    setTipPercent,
+    customTip,
+    itemsLabel,
+    dropoffLabel,
+    baseDeliveryCents,
   }
 }

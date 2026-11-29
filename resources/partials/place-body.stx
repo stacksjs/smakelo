@@ -682,7 +682,13 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
       </div>
     </StorefrontDrawer>
 
-    {{-- The order itself. --}}
+    {{-- The order itself.
+
+      One drawer, walked in steps: the basket, a look at what goes with it,
+      the checkout, a tip for whoever carries it, and a last look before it is
+      sent. It used to be a single scroll with every question on it at once,
+      which on a phone meant the total and the button to agree to it were five
+      screens below the first thing you could change. --}}
     <StorefrontDrawer
       :open="cartOpen()"
       @close="closeCart()"
@@ -715,140 +721,179 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
         </div>
       </div>
 
-      <div :if="!placed()" class="place-drawer-content">
-        <h2 class="text-[22px] font-semibold tracking-[-0.02em]">{{ t('cart.your_order') }}</h2>
-        <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ vm.name }}</p>
+      <div :if="!placed()" class="place-drawer-content checkout" :data-step="flow().step">
+        {{-- Where you are, and the way back. --}}
+        <div :if="flow().step !== 'cart' && !checkout().attemptPending" class="checkout-bar">
+          <button type="button" @click="backStep()" :disabled="checkout().placing" class="checkout-back" aria-label="{{ t('checkout.back') }}">
+            <i class="w-5 h-5 i-hugeicons-arrow-left-02" aria-hidden="true"></i>
+          </button>
+          <p :if="flow().step === 'checkout'" class="checkout-bar-title">{{ t('checkout.title') }}</p>
+          <p :if="flow().step === 'addons' || flow().step === 'tip' || flow().step === 'review'" class="checkout-bar-title">{{ vm.name }}</p>
+        </div>
 
-        <section :if="checkout().attemptPending" class="mt-6" aria-labelledby="order-recovery-heading" data-checkout-recovery>
-          <h3 id="order-recovery-heading" class="font-semibold text-sm">{{ t('checkout.attempt_heading') }}</h3>
+        <section :if="checkout().attemptPending" class="mt-2" aria-labelledby="order-recovery-heading" data-checkout-recovery>
+          <h2 class="text-[22px] font-semibold tracking-[-0.02em]">{{ vm.name }}</h2>
+          <h3 id="order-recovery-heading" class="mt-5 font-semibold text-sm">{{ t('checkout.attempt_heading') }}</h3>
           <p :if="checkout().placing" role="status" class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('checkout.checking_attempt') }}</p>
           <p :if="!checkout().placing" role="status" class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('checkout.attempt_pending') }}</p>
           <button :if="!checkout().placing" type="button" @click="placeOrder()" class="mt-4 storefront-cta">{{ t('checkout.retry_attempt') }}</button>
         </section>
 
-        <p :if="cartCount() === 0 && !checkout().attemptPending" class="mt-6 text-[14px]" style="color: var(--ink-soft)">{{ t('checkout.nothing_yet') }}</p>
+        {{-- 1. The basket. --}}
+        <div :if="flow().step === 'cart' && !checkout().attemptPending" data-checkout-step="cart">
+          <h2 class="text-[26px] font-semibold tracking-[-0.03em] leading-tight">{{ vm.name }}</h2>
 
-        {{-- What is in it. --}}
-        <ul :if="cartCount() > 0 && !checkout().attemptPending" class="mt-6 space-y-4">
-          <li :for="line in cartLines()" x-cloak class="flex gap-3 items-start">
-            <div class="cover flex flex-none justify-center items-center w-14 h-14 rounded-[0.85rem]" :data-blur="line.photoBlur" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
-              <img class="cover-photo" :src="line.photo" alt="" decoding="async" width="400" height="280">
-            </div>
+          <p :if="cartCount() === 0" class="mt-6 text-[14px]" style="color: var(--ink-soft)">{{ t('checkout.nothing_yet') }}</p>
 
-            <div class="flex-1 min-w-0">
-              <div class="flex gap-3 justify-between items-baseline">
-                <p class="text-[14px] font-medium">{{ line.name }}</p>
-                <p class="text-[14px] tabular-nums shrink-0">{{ linePrice(line) }}</p>
+          <ul :if="cartCount() > 0" class="mt-5 checkout-lines">
+            <li :for="line in cartLines()" x-cloak class="flex gap-3 items-start py-4">
+              <div class="cover flex flex-none justify-center items-center w-16 h-16 rounded-[0.85rem]" :data-blur="line.photoBlur" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
+                <i class="cover-mark w-5 h-5" :class="itemById(line.productId)?.iconClass" aria-hidden="true"></i>
+                <img :if="line.photo" class="cover-photo" :src="line.photo" alt="" decoding="async" width="400" height="280">
               </div>
 
-              <p :if="line.labels.length > 0" class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">{{ line.labels.join(', ') }}</p>
-              <p :if="line.notes" class="mt-0.5 text-[12px] italic" style="color: var(--ink-soft)">{{ line.notes }}</p>
+              <div class="flex-1 min-w-0">
+                <p class="text-[15px] font-medium leading-snug">{{ line.name }}</p>
+                <p :if="line.labels.length > 0" class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">{{ line.labels.join(', ') }}</p>
+                <p :if="line.notes" class="mt-0.5 text-[12px] italic" style="color: var(--ink-soft)">{{ line.notes }}</p>
+                <p class="mt-1 text-[14px] tabular-nums" style="color: var(--ink-soft)">{{ linePrice(line) }}</p>
+              </div>
 
-              <div class="flex gap-3 items-center mt-2">
-                <div class="flex gap-1 items-center p-0.5 rounded-full" style="border: 1px solid var(--line)">
-                  <button
-                    @click="setLineQuantity(line.index, line.quantity - 1)"
-                    :disabled="checkout().placing"
-                    class="flex justify-center items-center w-6 h-6 rounded-full transition-all duration-500 active:scale-90"
-                    style="color: var(--ink-soft)"
-                    aria-label="{{ t('cart.remove_one') }}"
-                  >
-                    <i class="w-3 h-3 i-hugeicons-minus-sign"></i>
-                  </button>
-                  <span class="w-5 text-[13px] tabular-nums text-center">{{ line.quantity }}</span>
-                  <button
-                    @click="setLineQuantity(line.index, line.quantity + 1)"
-                    :disabled="checkout().placing || !itemCanBeAdded(line.productId)"
-                    class="flex justify-center items-center w-6 h-6 rounded-full transition-all duration-500 active:scale-90"
-                    style="color: var(--ink-soft)"
-                    aria-label="{{ t('cart.add_one') }}"
-                  >
-                    <i class="w-3 h-3 i-hugeicons-plus-sign"></i>
-                  </button>
-                </div>
-
-                <button @click="removeLine(line.index)" :disabled="checkout().placing" class="text-[12px] transition-opacity duration-500 hover:opacity-60" style="color: var(--ink-soft)">
-                  {{ t('checkout.remove') }}
+              {{-- One fewer of the last one is the same as taking it off, so
+                the button says that instead of offering a zero. --}}
+              <div class="qty-pill">
+                <button
+                  type="button"
+                  @click="setLineQuantity(line.index, line.quantity - 1)"
+                  :disabled="checkout().placing"
+                  :aria-label="line.quantity === 1 ? '{{ t('checkout.remove') }}' : '{{ t('cart.remove_one') }}'"
+                >
+                  <i :if="line.quantity === 1" class="w-4 h-4 i-hugeicons-delete-02" aria-hidden="true"></i>
+                  <i :if="line.quantity > 1" class="w-4 h-4 i-hugeicons-minus-sign" aria-hidden="true"></i>
+                </button>
+                <span class="tabular-nums" aria-live="polite">{{ line.quantity }}</span>
+                <button
+                  type="button"
+                  @click="setLineQuantity(line.index, line.quantity + 1)"
+                  :disabled="checkout().placing || !itemCanBeAdded(line.productId)"
+                  aria-label="{{ t('cart.add_one') }}"
+                >
+                  <i class="w-4 h-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
                 </button>
               </div>
-            </div>
-          </li>
-        </ul>
+            </li>
+          </ul>
 
-        <div :if="cartCount() > 0 && !checkout().attemptPending">
-          {{-- How they want it. --}}
-          <div class="pt-5 mt-6 border-t" style="border-color: var(--line)">
-            <p class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('cart.how') }}</p>
-            <div class="flex flex-wrap gap-2 mt-3">
-              <button
-                :for="mode in fulfilmentChoices()" x-cloak
-                @click="setFulfilment(mode.value)"
-                :disabled="checkout().placing"
-                :aria-pressed="checkout().fulfilment === mode.value"
-                class="px-4 py-2 text-[13px] rounded-full transition-all duration-500"
-                :style="checkout().fulfilment === mode.value ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-              >{{ mode.label }}</button>
-            </div>
+          <div class="flex justify-end mt-3">
+            <button type="button" @click="closeCart()" class="pill">
+              <i class="w-4 h-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('cart.add_items') }}
+            </button>
           </div>
 
-          <fieldset :if="checkout().fulfilment !== 'dine_in'" class="mt-5 pt-5 min-w-0 border-t" style="border-color: var(--line)" aria-labelledby="order-timing-heading">
-            <p id="order-timing-heading" class="font-semibold text-[14px]">{{ t('checkout.when') }}</p>
-            <p :if="checkout().timingLoading && !checkout().orderTimes" role="status" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.checking_times') }}</p>
-            <div :if="checkout().timingFailed" class="flex flex-wrap gap-x-3 gap-y-1 items-baseline mt-2 text-[13px]">
-              <p role="alert">{{ t('checkout.could_not_load_times') }}</p>
-              <button type="button" @click="reloadCheckoutTimes()" class="min-h-11 underline underline-offset-4">{{ t('common.retry') }}</button>
-            </div>
-            <div :if="checkout().orderTimes && !checkout().timingFailed" class="grid gap-3 mt-2">
-              <p :if="checkout().orderTimes.state === 'closed' && checkout().orderTimes.days.length" class="text-[13px]" style="color: var(--ink-soft)">
-                <span>{{ t('checkout.next_order_time') }}</span>
-                <time class="block mt-0.5 font-medium" :datetime="checkout().orderTimes.days[0].slots[0]">{{ scheduledTimeLabel(checkout().orderTimes.days[0].slots[0], checkout().orderTimes.timeZone) }}</time>
-              </p>
-              <p :if="checkout().orderTimes.state === 'closed' && !checkout().orderTimes.days.length" role="status" class="text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.no_order_times') }}</p>
-              <p :if="checkout().orderTimes.state !== 'closed' && !checkout().orderTimes.days.length" class="text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.as_soon_as_possible') }}</p>
-              <div :if="checkout().orderTimes.days.length" class="grid gap-2">
-                <label for="order-day" class="text-[13px]">{{ t('checkout.order_day') }}</label>
-                <select id="order-day" :value="checkout().orderDay" @change="setOrderDay($event.target.value)" :disabled="checkout().timingLoading || checkout().placing" class="px-3 min-h-11 w-full text-[14px] rounded-xl" style="background: var(--paper); color: var(--ink); border: 1px solid var(--line)">
-                  <option :if="checkout().orderTimes.state !== 'closed'" value="">{{ t('checkout.as_soon_as_possible') }}</option>
-                  <option :for="day in orderDays()" x-cloak :value="day.value" :selected="checkout().orderDay === day.value">{{ day.label }}</option>
-                </select>
+          <div :if="cartCount() > 0" class="mt-5 checkout-rows">
+            <button type="button" @click="openSheet('note')" class="checkout-row">
+              <i class="w-5 h-5 i-hugeicons-note-01" aria-hidden="true"></i>
+              <span class="flex-1 min-w-0">
+                <span class="checkout-row-title">{{ t('cart.note_row') }}</span>
+                <span :if="!checkout().note" class="checkout-row-detail">{{ t('cart.note_hint') }}</span>
+                <span :if="checkout().note" class="checkout-row-detail line-clamp-2" style="color: var(--ink)">{{ checkout().note }}</span>
+              </span>
+              <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+            </button>
+            <button type="button" @click="openSheet('gift')" class="checkout-row">
+              <i class="w-5 h-5 i-hugeicons-gift" aria-hidden="true"></i>
+              <span class="flex-1 min-w-0">
+                <span class="checkout-row-title">{{ t('cart.gift_row') }}</span>
+                <span :if="!checkout().gift" class="checkout-row-detail">{{ t('cart.gift_hint') }}</span>
+                <span :if="checkout().gift" class="checkout-row-detail line-clamp-2" style="color: var(--ink)">{{ checkout().gift }}</span>
+              </span>
+              <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <div :if="cartCount() > 0" class="flex justify-between items-baseline mt-6 text-[18px] font-semibold">
+            <span>{{ t('order.subtotal') }}</span>
+            <span class="tabular-nums">{{ cartSubtotal() }}</span>
+          </div>
+
+          <p :if="unavailableItemInCart()" role="status" class="mt-4 text-sm" style="color: var(--accent)">{{ t('menu_availability.review_basket') }}</p>
+
+          <div :if="cartCount() > 0" class="checkout-foot">
+            <button type="button" @click="startCheckout()" :disabled="menu()?.business.ordersPaused" class="storefront-cta w-full">{{ t('cart.go_to_checkout') }}</button>
+          </div>
+        </div>
+
+        {{-- 2. What goes with it. Offered once, and easy to decline. --}}
+        <div :if="flow().step === 'addons' && !checkout().attemptPending" data-checkout-step="addons">
+          <h2 class="mt-2 text-[26px] font-semibold tracking-[-0.03em] leading-tight">{{ t('checkout.complete_title') }}</h2>
+
+          <ul class="mt-4 checkout-lines">
+            <li :for="item in addonItems()" x-cloak class="flex gap-4 items-start py-4">
+              <div class="flex-1 min-w-0">
+                <p class="text-[15px] font-medium leading-snug">{{ item.name }}</p>
+                <p class="mt-0.5 text-[14px] tabular-nums">{{ price(item.priceCents) }}</p>
+                <p :if="item.description" class="mt-1 text-[13px] leading-relaxed line-clamp-2" style="color: var(--ink-soft)">{{ item.description }}</p>
+                <p :if="item.popular" class="inline-block px-2 py-0.5 mt-2 text-[12px] font-medium rounded-md" style="background: var(--accent-soft); color: var(--accent)">{{ t('checkout.popular') }}</p>
               </div>
-              <div :if="checkout().orderDay" class="grid gap-2">
-                <label for="order-time" class="text-[13px]">{{ t('checkout.order_time') }}</label>
-                <select id="order-time" :value="checkout().scheduledFor" @change="setOrderTime($event.target.value)" :disabled="checkout().timingLoading || checkout().placing" :aria-describedby="checkout().fulfilment === 'delivery' ? 'scheduled-delivery-hint' : undefined" class="px-3 min-h-11 w-full text-[14px] rounded-xl" style="background: var(--paper); color: var(--ink); border: 1px solid var(--line)">
-                  <option value="">{{ t('checkout.choose_order_time') }}</option>
-                  <option :for="slot in orderSlots()" x-cloak :value="slot.value" :selected="checkout().scheduledFor === slot.value">{{ slot.label }}</option>
-                </select>
-                <p id="scheduled-delivery-hint" :if="checkout().fulfilment === 'delivery'" class="text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.scheduled_delivery_hint') }}</p>
+
+              <div class="relative flex-none">
+                <div class="cover flex justify-center items-center w-20 h-20 rounded-[1rem]" :data-blur="item.photoBlur" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
+                  <i class="cover-mark w-6 h-6" :class="item.iconClass" aria-hidden="true"></i>
+                  <img :if="item.photo" class="cover-photo" :src="item.photo" alt="" loading="lazy" decoding="async" width="400" height="280">
+                </div>
+                <button type="button" @click="addOne(item.id)" class="addon-add" :aria-label="'{{ t('cart.add') }} ' + item.name">
+                  <i :if="qtyOf(item.id) === 0" class="w-4 h-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
+                  <span :if="qtyOf(item.id) > 0" class="tabular-nums">{{ qtyOf(item.id) }}</span>
+                </button>
               </div>
-            </div>
-            <p :if="checkout().timeError" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ checkout().timeError }}</p>
-          </fieldset>
+            </li>
+          </ul>
+
+          <div class="checkout-foot">
+            <button type="button" @click="goToStep('checkout')" class="storefront-cta w-full">
+              <span :if="!addonsTaken()">{{ t('checkout.no_thanks') }}</span>
+              <span :if="addonsTaken()">{{ t('checkout.continue') }}</span>
+            </button>
+          </div>
+        </div>
+
+        {{-- 3. How, where, when, and what it comes to. --}}
+        <div :if="flow().step === 'checkout' && !checkout().attemptPending" data-checkout-step="checkout">
+          <div :if="fulfilmentChoices().length > 1" class="segmented" role="group" aria-label="{{ t('cart.how') }}">
+            <button
+              :for="mode in fulfilmentChoices()" x-cloak
+              type="button"
+              @click="setFulfilment(mode.value)"
+              :disabled="checkout().placing"
+              :aria-pressed="checkout().fulfilment === mode.value"
+            >{{ mode.label }}</button>
+          </div>
 
           {{-- Only for delivery. An address field on a pickup order is a
             question with no reason behind it. --}}
-          <fieldset :if="checkout().fulfilment === 'delivery'" class="mt-5 pt-5 border-t" style="border-color: var(--line)" aria-labelledby="delivery-address-heading">
-            <p id="delivery-address-heading" class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('checkout.deliver_to') }}</p>
+          <fieldset :if="checkout().fulfilment === 'delivery'" class="mt-5" aria-labelledby="delivery-address-heading">
+            <p id="delivery-address-heading" class="checkout-heading">{{ t('checkout.deliver_to') }}</p>
 
             <div :if="addresses().length > 0" class="flex flex-wrap gap-2 mt-3">
               <button
                 :for="address in addresses()" x-cloak
+                type="button"
                 @click="chooseAddress(address)"
                 :aria-pressed="checkout().address && checkout().address.id === address.id"
-                class="px-3.5 py-2 text-[13px] rounded-full duration-500 transition-all"
-                :style="checkout().address && checkout().address.id === address.id ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+                class="pill"
               >{{ address.label }} · {{ address.line }}</button>
             </div>
 
             <div class="grid gap-3 mt-3">
               <label class="block text-[13px]" for="delivery-street">{{ t('checkout.street_number') }}
-                <input id="delivery-street" autocomplete="address-line1" maxlength="120" :value="checkout().addressLine" @input="setCheckout('addressLine', $event.target.value)" class="mt-1 px-4 py-3 w-full text-[14px] rounded-[1rem]" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                <input id="delivery-street" autocomplete="address-line1" maxlength="120" :value="checkout().addressLine" @input="setCheckout('addressLine', $event.target.value)" class="checkout-input mt-1">
               </label>
               <div class="flex flex-wrap gap-3">
                 <label class="block flex-1 min-w-[120px] text-[13px]" for="delivery-city">{{ t('checkout.address_city') }}
-                  <input id="delivery-city" autocomplete="address-level2" maxlength="80" :value="checkout().addressCity || ''" @input="setCheckout('addressCity', $event.target.value)" class="mt-1 px-4 py-3 w-full text-[14px] rounded-[1rem]" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                  <input id="delivery-city" autocomplete="address-level2" maxlength="80" :value="checkout().addressCity || ''" @input="setCheckout('addressCity', $event.target.value)" class="checkout-input mt-1">
                 </label>
                 <label :if="menu() && menu().business.market === 'los-angeles'" class="block w-28 text-[13px]" for="delivery-postal">{{ t('checkout.address_postal_code') }}
-                  <input id="delivery-postal" autocomplete="postal-code" inputmode="numeric" maxlength="5" :value="checkout().addressPostalCode || ''" @input="setCheckout('addressPostalCode', $event.target.value)" class="mt-1 px-4 py-3 w-full text-[14px] rounded-[1rem]" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                  <input id="delivery-postal" autocomplete="postal-code" inputmode="numeric" maxlength="5" :value="checkout().addressPostalCode || ''" @input="setCheckout('addressPostalCode', $event.target.value)" class="checkout-input mt-1">
                 </label>
               </div>
             </div>
@@ -869,45 +914,99 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                 maxlength="40"
                 :value="checkout().addressLabel"
                 @input="setCheckout('addressLabel', $event.target.value)"
-                class="flex-1 px-4 py-2.5 min-w-[140px] text-[13px] rounded-full"
-                style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
+                class="checkout-input flex-1 min-w-[140px]"
               >
-              <button type="button" @click="saveAddress(true)" :disabled="checkout().addressBusy" class="px-4 py-2.5 text-[13px] rounded-full disabled:opacity-50 duration-500 transition-all" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('checkout.save_it') }}</button>
+              <button type="button" @click="saveAddress(true)" :disabled="checkout().addressBusy" class="pill">{{ t('checkout.save_it') }}</button>
             </div>
 
             <p :if="checkout().addressError" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ checkout().addressError }}</p>
             <p :if="checkout().addressUnavailable" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ t('checkout.address_lookup_unavailable') }}</p>
+
+            {{-- How it is handed over, and how to find the door. --}}
+            <div class="mt-4 checkout-rows">
+              <button type="button" @click="openSheet('instructions')" class="checkout-row">
+                <i class="w-5 h-5 i-hugeicons-door-01" aria-hidden="true"></i>
+                <span class="flex-1 min-w-0">
+                  <span class="checkout-row-title">{{ dropoffLabel(checkout().dropoffOption) }}</span>
+                  <span :if="!checkout().instructions" class="checkout-row-detail" style="color: var(--accent)">{{ t('checkout.add_instructions') }}</span>
+                  <span :if="checkout().instructions" class="checkout-row-detail line-clamp-2">{{ checkout().instructions }}</span>
+                </span>
+                <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+              </button>
+              <button type="button" @click="openSheet('instructions')" class="checkout-row">
+                <i class="w-5 h-5 i-hugeicons-call" aria-hidden="true"></i>
+                <span class="flex-1 min-w-0">
+                  <span :if="checkout().phone" class="checkout-row-title tabular-nums">{{ checkout().phone }}</span>
+                  <span :if="!checkout().phone" class="checkout-row-title">{{ t('checkout.phone_add') }}</span>
+                  <span :if="!checkout().phone" class="checkout-row-detail">{{ t('checkout.phone_hint') }}</span>
+                </span>
+                <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+              </button>
+            </div>
           </fieldset>
 
-          {{-- A note for the whole order, alongside the per-dish ones. --}}
-          <div class="pt-5 mt-5 border-t" style="border-color: var(--line)">
-            <label class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)" for="order-note">{{ t('cart.order_note') }}</label>
-            <textarea
-              id="order-note"
-              rows="2"
-              maxlength="500"
-              placeholder="{{ t('cart.order_note_placeholder') }}"
-              :value="checkout().note"
-              :disabled="checkout().placing"
-              @input="setCheckout('note', $event.target.value)"
-              class="px-4 py-3 mt-2 w-full text-[14px] rounded-[1rem] resize-none"
-              style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
-            ></textarea>
-          </div>
-
-          <div class="pt-5 mt-5 border-t" style="border-color: var(--line)">
-            <p class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('order.tip') }}</p>
-            <div class="flex flex-wrap gap-2 mt-3">
-              <button
-                :for="option in tipChoices()" x-cloak
-                @click="setTip(option.cents)"
-                :disabled="checkout().placing"
-                :aria-pressed="checkout().tipCents === option.cents"
-                class="px-3.5 py-2 text-[13px] rounded-full transition-all duration-500"
-                :style="checkout().tipCents === option.cents ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-              >{{ option.label }}</button>
+          <fieldset :if="checkout().fulfilment !== 'dine_in'" class="mt-6 min-w-0" aria-labelledby="order-timing-heading">
+            <div class="flex gap-3 justify-between items-baseline">
+              <p id="order-timing-heading" class="flex gap-2 items-center font-semibold text-[15px]">
+                <i class="w-5 h-5 i-hugeicons-clock-01" aria-hidden="true"></i>
+                <span :if="checkout().fulfilment === 'delivery'">{{ t('checkout.delivery_time') }}</span>
+                <span :if="checkout().fulfilment !== 'delivery'">{{ t('checkout.pickup_time') }}</span>
+              </p>
+              <p :if="checkout().orderTimes && !checkout().timingFailed" class="text-[14px] tabular-nums text-right" style="color: var(--ink-soft)">{{ timeLabel() }}</p>
             </div>
-          </div>
+
+            <p :if="checkout().timingLoading && !checkout().orderTimes" role="status" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.checking_times') }}</p>
+            <div :if="checkout().timingFailed" class="flex flex-wrap gap-x-3 gap-y-1 items-baseline mt-2 text-[13px]">
+              <p role="alert">{{ t('checkout.could_not_load_times') }}</p>
+              <button type="button" @click="reloadCheckoutTimes()" class="min-h-11 underline underline-offset-4">{{ t('common.retry') }}</button>
+            </div>
+
+            <div :if="checkout().orderTimes && !checkout().timingFailed">
+              <p :if="checkout().orderTimes.state === 'closed' && checkout().orderTimes.days.length" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.closed_schedule') }}</p>
+              <p :if="checkout().orderTimes.state === 'closed' && !checkout().orderTimes.days.length" role="status" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.no_order_times') }}</p>
+
+              <div class="time-cards">
+                <button
+                  :for="card in timeCards()" x-cloak
+                  type="button"
+                  @click="chooseTime(card.kind)"
+                  :disabled="checkout().timingLoading || checkout().placing"
+                  :aria-pressed="card.selected"
+                  class="time-card"
+                >
+                  <span class="time-card-title tabular-nums">{{ card.title }}<i :if="card.kind === 'priority'" class="ml-1.5 w-4 h-4 i-hugeicons-flash" style="color: var(--accent)" aria-hidden="true"></i></span>
+                  <span class="time-card-detail">{{ card.detail }}</span>
+                  <span :if="card.extra" class="time-card-detail" style="color: var(--accent)">{{ card.extra }}</span>
+                  <span :if="card.fee" class="time-card-detail tabular-nums">{{ card.fee }}</span>
+                </button>
+              </div>
+              <p :if="checkout().scheduledFor && checkout().fulfilment === 'delivery'" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.scheduled_delivery_hint') }}</p>
+            </div>
+            <p :if="checkout().timeError" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ checkout().timeError }}</p>
+          </fieldset>
+
+          {{-- What is in it, folded away: it was just on the screen before. --}}
+          <section class="mt-7" aria-labelledby="order-summary-heading">
+            <h3 id="order-summary-heading" class="text-[20px] font-semibold tracking-[-0.02em]">{{ t('checkout.order_summary') }}</h3>
+            <button type="button" @click="setSummaryOpen(!flow().summaryOpen)" :aria-expanded="flow().summaryOpen" class="checkout-row mt-2">
+              <span class="cover flex flex-none justify-center items-center w-10 h-10 rounded-full" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
+                <i class="cover-mark w-4 h-4 {{ vm.iconClass }}" aria-hidden="true"></i>
+              </span>
+              <span class="flex-1 min-w-0">
+                <span class="checkout-row-title">{{ vm.name }}</span>
+                <span class="checkout-row-detail">{{ itemsLabel(cartCount()) }}</span>
+              </span>
+              <i :if="!flow().summaryOpen" class="w-4 h-4 i-hugeicons-arrow-down-01" aria-hidden="true"></i>
+              <i :if="flow().summaryOpen" class="w-4 h-4 i-hugeicons-arrow-up-01" aria-hidden="true"></i>
+            </button>
+            <ul :if="flow().summaryOpen" class="checkout-lines">
+              <li :for="line in cartLines()" x-cloak class="flex gap-3 items-baseline py-3 text-[14px]">
+                <span class="flex-none px-1.5 min-w-6 text-center tabular-nums rounded" style="background: var(--paper); border: 1px solid var(--line)">{{ line.quantity }}</span>
+                <span class="flex-1 min-w-0">{{ line.name }}<span :if="line.labels.length > 0" class="block text-[12px]" style="color: var(--ink-soft)">{{ line.labels.join(', ') }}</span></span>
+                <span class="tabular-nums">{{ linePrice(line) }}</span>
+              </li>
+            </ul>
+          </section>
 
           <p :if="unavailableItemInCart() && !cartError()" role="status" class="mt-4 text-sm" style="color: var(--accent)">{{ t('menu_availability.review_basket') }}</p>
           <p :if="cartError()" role="alert" class="px-4 py-3 mt-5 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ cartError() }}</p>
@@ -920,7 +1019,15 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             </div>
             <div :if="quote().deliveryFeeCents" class="flex justify-between">
               <dt style="color: var(--ink-soft)">{{ t('order.delivery_fee') }}</dt>
-              <dd class="tabular-nums">{{ price(quote().deliveryFeeCents) }}</dd>
+              <dd class="tabular-nums">{{ price(baseDeliveryCents()) }}</dd>
+            </div>
+            <div :if="quote().distanceFeeCents" class="flex justify-between">
+              <dt style="color: var(--ink-soft)">{{ t('checkout.distance_fee') }}</dt>
+              <dd class="tabular-nums">{{ price(quote().distanceFeeCents) }}</dd>
+            </div>
+            <div :if="quote().priorityFeeCents" class="flex justify-between">
+              <dt style="color: var(--ink-soft)">{{ t('checkout.priority') }}</dt>
+              <dd class="tabular-nums">{{ price(quote().priorityFeeCents) }}</dd>
             </div>
             <div class="flex justify-between">
               <dt style="color: var(--ink-soft)">{{ t('order.service_fee') }}</dt>
@@ -934,24 +1041,191 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
               <dt style="color: var(--ink-soft)">{{ t('order.tip') }}</dt>
               <dd class="tabular-nums">{{ price(quote().tipCents) }}</dd>
             </div>
-            <div class="flex justify-between pt-3 text-[16px] font-semibold border-t" style="border-color: var(--line)">
+            <div class="flex justify-between pt-3 text-[18px] font-semibold border-t" style="border-color: var(--line)">
               <dt>{{ t('order.total') }}</dt>
               <dd class="tabular-nums">{{ price(quote().totalCents) }}</dd>
             </div>
           </dl>
 
-          <p :if="checkout().quoting" role="status" class="mt-4 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.updating_total') }}</p>
-          <button
-            :if="quote()"
-            :disabled="checkout().quoting || checkout().placing || checkout().timingLoading"
-            @click="placeOrder()"
-            class="storefront-cta mt-6 w-full"
-          >
-            <span :if="checkout().placing">{{ t('checkout.placing_order') }}</span>
-            <span :if="!checkout().placing">{{ t('order.place_order') }}</span>
-          </button>
+          <div class="mt-5 checkout-rows">
+            <div class="checkout-row" style="cursor: default">
+              <i class="w-5 h-5 i-hugeicons-credit-card" aria-hidden="true"></i>
+              <span class="flex-1 min-w-0">
+                <span class="checkout-row-title">{{ t('checkout.pay_row') }}</span>
+                <span class="checkout-row-detail">{{ t('checkout.pay_row_hint') }}</span>
+              </span>
+            </div>
+          </div>
 
-          <p :if="quote()" class="mt-3 mb-2 text-[11px] text-center" style="color: var(--ink-soft)">{{ t('checkout.test_mode') }}</p>
+          <p :if="checkout().quoting" role="status" class="mt-4 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.updating_total') }}</p>
+          <p :if="!quote() && !checkout().quoting && checkout().fulfilment === 'delivery' && !checkout().address" class="mt-4 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.needs_address') }}</p>
+
+          <div class="checkout-foot">
+            <button type="button" @click="continueCheckout()" :disabled="!quote() || checkout().quoting || checkout().placing || checkout().timingLoading" class="storefront-cta w-full justify-between">
+              <span>{{ t('checkout.next') }}</span>
+              <span :if="quote()" class="tabular-nums">{{ price(quote().totalCents) }}</span>
+            </button>
+            <p class="mt-2 text-[11px] text-center" style="color: var(--ink-soft)">{{ t('checkout.test_mode') }}</p>
+          </div>
+        </div>
+
+        {{-- 4. A tip, for an order somebody carries. --}}
+        <div :if="flow().step === 'tip' && !checkout().attemptPending" data-checkout-step="tip">
+          <h2 class="mt-2 text-[26px] font-semibold tracking-[-0.03em] leading-tight">{{ t('checkout.tip_title') }}</h2>
+          <p class="mt-3 text-[14px] leading-relaxed" style="color: var(--ink-soft)">{{ t('checkout.tip_body') }}</p>
+
+          <div class="tip-grid" role="group" aria-label="{{ t('order.tip') }}">
+            <button
+              :for="option in tipPresets()" x-cloak
+              type="button"
+              @click="setTipPercent(option.percent)"
+              :disabled="checkout().placing"
+              :aria-pressed="option.selected"
+              class="tip-cell"
+            >
+              <span class="text-[16px] font-semibold tabular-nums">{{ option.label }}</span>
+              <span class="text-[13px] tabular-nums">{{ option.amount }}</span>
+            </button>
+            <button type="button" @click="openSheet('tip')" :disabled="checkout().placing" :aria-pressed="customTip()" class="tip-cell">
+              <span :if="customTip()" class="text-[16px] font-semibold tabular-nums">{{ price(checkout().tipCents) }}</span>
+              <span :if="customTip()" class="text-[13px]">{{ t('checkout.tip_edit') }}</span>
+              <span :if="!customTip()" class="text-[16px] font-semibold">{{ t('checkout.tip_other') }}</span>
+            </button>
+          </div>
+
+          <p :if="cartError()" role="alert" class="px-4 py-3 mt-5 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ cartError() }}</p>
+          <p :if="checkout().quoting" role="status" class="mt-4 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.updating_total') }}</p>
+
+          <div class="checkout-foot">
+            <button type="button" @click="startReview()" :disabled="!quote() || checkout().quoting || checkout().placing" class="storefront-cta w-full justify-between">
+              <span>{{ t('order.place_order') }}</span>
+              <span :if="quote()" class="tabular-nums">{{ price(quote().totalCents) }}</span>
+            </button>
+          </div>
+        </div>
+
+        {{-- 5. A last look. It sends itself, and for a few seconds can still be stopped. --}}
+        <div :if="flow().step === 'review' && !checkout().attemptPending" data-checkout-step="review">
+          <h2 class="mt-2 text-[26px] font-semibold tracking-[-0.03em] leading-tight">{{ t('checkout.review_title') }}</h2>
+
+          <ul class="mt-4 checkout-lines text-[15px]">
+            <li :if="checkout().fulfilment === 'delivery'" class="flex gap-3 items-start py-4">
+              <i class="mt-0.5 w-5 h-5 flex-none i-hugeicons-location-01" aria-hidden="true"></i>
+              <span>
+                <span class="block font-medium">{{ checkout().addressLabel || checkout().addressLine }}</span>
+                <span class="block text-[14px]" style="color: var(--ink-soft)">{{ dropoffLabel(checkout().dropoffOption) }}</span>
+              </span>
+            </li>
+            <li :if="checkout().fulfilment !== 'delivery'" class="flex gap-3 items-start py-4">
+              <i class="mt-0.5 w-5 h-5 flex-none i-hugeicons-store-01" aria-hidden="true"></i>
+              <span>
+                <span class="block font-medium">{{ t('order.pickup') }}</span>
+                <span class="block text-[14px]" style="color: var(--ink-soft)">{{ vm.name }}</span>
+              </span>
+            </li>
+            <li :if="checkout().fulfilment !== 'dine_in'" class="flex gap-3 items-start py-4">
+              <i class="mt-0.5 w-5 h-5 flex-none i-hugeicons-clock-01" aria-hidden="true"></i>
+              <span class="font-medium tabular-nums">{{ timeLabel() }}</span>
+            </li>
+            <li class="flex gap-3 items-start py-4">
+              <i class="mt-0.5 w-5 h-5 flex-none i-hugeicons-shopping-bag-01" aria-hidden="true"></i>
+              <span class="flex-1 min-w-0">
+                <span class="block font-medium">{{ vm.name }}</span>
+                <span :for="line in cartLines()" x-cloak class="flex gap-3 mt-1 text-[14px]" style="color: var(--ink-soft)">
+                  <span class="w-7 tabular-nums">{{ line.quantity }}x</span><span>{{ line.name }}</span>
+                </span>
+              </span>
+            </li>
+            <li class="flex gap-3 justify-between items-baseline py-4">
+              <span class="flex gap-3 items-center"><i class="w-5 h-5 flex-none i-hugeicons-credit-card" aria-hidden="true"></i><span class="font-medium">{{ t('order.total') }}</span></span>
+              <span :if="quote()" class="font-semibold tabular-nums">{{ price(quote().totalCents) }}</span>
+            </li>
+          </ul>
+
+          <p :if="cartError()" role="alert" class="px-4 py-3 mt-5 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ cartError() }}</p>
+
+          <div class="checkout-foot">
+            <button type="button" @click="confirmReview()" :disabled="checkout().placing" class="storefront-cta review-confirm w-full" :style="'--left: ' + flow().countdown">
+              <span :if="checkout().placing">{{ t('checkout.placing_order') }}</span>
+              <span :if="!checkout().placing">{{ t('checkout.looks_good') }} <span class="tabular-nums">({{ countdownLabel() }})</span></span>
+            </button>
+            <button type="button" @click="cancelReview()" :disabled="checkout().placing" class="flex justify-center items-center mt-1 w-full min-h-12 text-[15px] font-medium">{{ t('checkout.go_back') }}</button>
+          </div>
+        </div>
+      </div>
+    </StorefrontDrawer>
+
+    {{-- One thing to edit, over the checkout: a note, the time, the door.
+
+      A sheet from the bottom, so the thumb that opened it is already where
+      its button is, and the checkout behind it keeps its place. --}}
+    <StorefrontDrawer
+      :open="sheetOpen()"
+      @close="closeSheet()"
+      position="bottom"
+      panelStyle="background: var(--paper-raised); color: var(--ink); border-radius: 1.25rem 1.25rem 0 0"
+      backdropClass="bg-black/40"
+    >
+      <div class="place-drawer-content checkout-sheet">
+        <div :if="flow().sheet === 'note'">
+          <label class="checkout-sheet-title" for="order-note">{{ t('cart.note_row') }}</label>
+          <textarea id="order-note" rows="4" maxlength="500" placeholder="{{ t('cart.note_sheet_placeholder') }}" :value="flow().draft" @input="setDraft('draft', $event.target.value)" class="checkout-input mt-3 resize-none"></textarea>
+          <button type="button" @click="saveSheet()" class="storefront-cta mt-4 w-full">{{ t('cart.save') }}</button>
+        </div>
+
+        <div :if="flow().sheet === 'gift'">
+          <label class="checkout-sheet-title" for="gift-message">{{ t('cart.gift_row') }}</label>
+          <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('cart.gift_body') }}</p>
+          <textarea id="gift-message" rows="4" maxlength="300" placeholder="{{ t('cart.gift_placeholder') }}" :value="flow().draft" @input="setDraft('draft', $event.target.value)" class="checkout-input mt-3 resize-none"></textarea>
+          <button type="button" @click="saveSheet()" class="storefront-cta mt-4 w-full">{{ t('cart.save') }}</button>
+        </div>
+
+        <div :if="flow().sheet === 'instructions'">
+          <p class="checkout-sheet-title">{{ t('checkout.instructions_title') }}</p>
+          <div class="segmented mt-4" role="group" aria-label="{{ t('checkout.handoff') }}">
+            <button type="button" @click="setDraft('draftOption', 'door')" :aria-pressed="flow().draftOption === 'door'">{{ t('checkout.dropoff_door') }}</button>
+            <button type="button" @click="setDraft('draftOption', 'hand')" :aria-pressed="flow().draftOption === 'hand'">{{ t('checkout.dropoff_hand') }}</button>
+          </div>
+          <label class="block mt-4 text-[13px]" for="delivery-instructions">{{ t('checkout.instructions_label') }}
+            <textarea id="delivery-instructions" rows="4" maxlength="500" placeholder="{{ t('checkout.instructions_placeholder') }}" :value="flow().draft" @input="setDraft('draft', $event.target.value)" class="checkout-input mt-1 resize-none"></textarea>
+          </label>
+          <label class="block mt-3 text-[13px]" for="contact-phone">{{ t('checkout.phone_label') }}
+            <input id="contact-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="32" :value="flow().draftPhone" @input="setDraft('draftPhone', $event.target.value)" class="checkout-input mt-1">
+          </label>
+          <button type="button" @click="saveSheet()" class="storefront-cta mt-4 w-full">{{ t('checkout.done') }}</button>
+        </div>
+
+        <div :if="flow().sheet === 'schedule'">
+          <p :if="checkout().fulfilment === 'delivery'" class="checkout-sheet-title">{{ t('checkout.schedule_delivery') }}</p>
+          <p :if="checkout().fulfilment !== 'delivery'" class="checkout-sheet-title">{{ t('checkout.schedule_pickup') }}</p>
+
+          <div class="day-chips" role="group" aria-label="{{ t('checkout.order_day') }}">
+            <button :for="day in scheduleDays()" x-cloak type="button" @click="pickScheduleDay(day.value)" :aria-pressed="flow().draftDay === day.value" class="day-chip">
+              <span class="font-medium">{{ day.title }}</span>
+              <span style="color: var(--ink-soft)">{{ day.date }}</span>
+            </button>
+          </div>
+
+          <div class="schedule-windows" role="radiogroup" aria-label="{{ t('checkout.order_time') }}">
+            <label :for="slot in scheduleWindows()" x-cloak class="schedule-window">
+              <input type="radio" name="schedule-window" :value="slot.value" :checked="flow().draftSlot === slot.value" @change="setDraft('draftSlot', slot.value)">
+              <span class="tabular-nums">{{ slot.label }}</span>
+            </label>
+          </div>
+
+          <p class="mt-4 text-[15px] font-medium text-center tabular-nums" aria-live="polite">{{ scheduleSummary() }}</p>
+          <button type="button" @click="saveSheet()" :disabled="!flow().draftSlot" class="storefront-cta mt-3 w-full">{{ t('checkout.schedule') }}</button>
+          <button type="button" @click="closeSheet()" class="storefront-secondary mt-2 w-full">{{ t('checkout.cancel') }}</button>
+        </div>
+
+        <div :if="flow().sheet === 'tip'">
+          <label class="checkout-sheet-title" for="tip-amount">{{ t('checkout.tip_sheet_title') }}</label>
+          <input id="tip-amount" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="0.00" :value="flow().draft" @input="setDraft('draft', $event.target.value)" class="checkout-input mt-4 text-[28px] font-semibold text-center tabular-nums" :aria-invalid="flow().draftError ? 'true' : 'false'" aria-describedby="tip-amount-hint">
+          <p id="tip-amount-hint" class="mt-2 text-[13px] text-center" style="color: var(--ink-soft)">
+            <span :if="flow().draftError" role="alert" style="color: var(--accent)">{{ flow().draftError }}</span>
+            <span :if="!flow().draftError && quote()">{{ t('checkout.tip_order_total') }} <span class="tabular-nums">{{ price(quote().totalCents - quote().tipCents) }}</span></span>
+          </p>
+          <button type="button" @click="saveSheet()" class="storefront-cta mt-4 w-full">{{ t('cart.save') }}</button>
         </div>
       </div>
     </StorefrontDrawer>
@@ -968,9 +1242,9 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
       class="place-cart-float storefront-cta fixed right-4 z-40 sm:right-8"
     >
       <span :if="checkout().attemptPending">{{ t('checkout.attempt_heading') }}</span>
+      <i :if="!checkout().attemptPending" class="w-5 h-5 i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
+      <span :if="!checkout().attemptPending">{{ t('cart.view_cart') }}</span>
       <span :if="!checkout().attemptPending" class="place-cart-count flex justify-center items-center px-2 h-6 min-w-6 text-[12px] font-semibold tabular-nums rounded-full" :text="cartCount()"></span>
-      <span :if="!checkout().attemptPending">{{ t('cart.your_order') }}</span>
-      <span :if="quote() && !checkout().attemptPending" class="tabular-nums">{{ price(quote().totalCents) }}</span>
     </button>
 
     </main>

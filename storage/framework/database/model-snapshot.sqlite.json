@@ -9182,6 +9182,71 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "dropoff_option",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "door",
+            "enumValues": [
+              "door",
+              "hand"
+            ]
+          },
+          {
+            "name": "delivery_instructions",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "",
+            "maxLength": 500
+          },
+          {
+            "name": "contact_phone",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "",
+            "maxLength": 32
+          },
+          {
+            "name": "delivery_speed",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "standard",
+            "enumValues": [
+              "standard",
+              "priority"
+            ]
+          },
+          {
+            "name": "priority_fee_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
+          },
+          {
+            "name": "gift_message",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "",
+            "maxLength": 300
           }
         ],
         "indexes": [
@@ -19731,7 +19796,7 @@
       }
     ]
   },
-  "hash": "bc945bd980cd907983166aa00357eb313df0dabbda0d13947c91b08fa9045060",
+  "hash": "43c548a6b0228d050d612a9db09b2ce12aee1522b8459b11dea234f73ddd5d2a",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T18:21:04.387Z"
+  "updatedAt": "2026-11-29T19:36:35.661Z"
 }

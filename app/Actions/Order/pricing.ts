@@ -28,6 +28,8 @@ export interface PricingInput {
   /** Percent of subtotal the platform keeps. */
   platformFeePercent: number
   tipCents?: number
+  /** 'priority' sends a courier with this order alone. Only read for delivery. */
+  deliverySpeed?: 'standard' | 'priority'
   /** Cents. An order under this cannot be delivered. */
   minimumOrderCents?: number
 }
@@ -37,7 +39,12 @@ export interface Pricing {
   taxCents: number
   /** Carried through so the ledger knows whether tax sat inside the menu price. */
   taxMode: 'inclusive' | 'exclusive'
+  /** Everything the courier is paid for carrying it: the base, the distance and priority together. */
   deliveryFeeCents: number
+  /** The part of the delivery fee that is distance, so a long ride can be shown as what it is. */
+  distanceFeeCents: number
+  /** The part of the delivery fee that bought priority. Zero for a standard delivery. */
+  priorityFeeCents: number
   serviceFeeCents: number
   tipCents: number
   totalCents: number
@@ -55,12 +62,27 @@ const DELIVERY_BASE_CENTS = 299
 const DELIVERY_PER_KM_CENTS = 85
 const DELIVERY_MAX_CENTS = 1200
 
+/**
+ * What a priority delivery adds.
+ *
+ * Flat, because what it buys is flat: a courier who takes this order and no
+ * other, whatever the distance. It is added after the cap, since the cap is a
+ * promise about distance and this is a separate thing the buyer chose.
+ */
+export const PRIORITY_FEE_CENTS = 299
+
 export function priceOrder(input: PricingInput): Pricing {
   const subtotalCents = input.lines.reduce((sum, line) => sum + lineTotalCents(line), 0)
 
-  const deliveryFeeCents = input.fulfilment === 'delivery'
-    ? deliveryFee(input.distanceMeters ?? 0)
-    : 0
+  const delivered = input.fulfilment === 'delivery'
+  const rideCents = delivered ? deliveryFee(input.distanceMeters ?? 0) : 0
+  const priorityFeeCents = delivered && input.deliverySpeed === 'priority' ? PRIORITY_FEE_CENTS : 0
+
+  // One figure for the courier, with its parts beside it. Everything that pays
+  // a courier reads the delivery fee, so priority lives inside it rather than
+  // as a second fee somebody has to remember to add.
+  const deliveryFeeCents = rideCents + priorityFeeCents
+  const distanceFeeCents = Math.max(0, rideCents - DELIVERY_BASE_CENTS)
 
   // Rounded down, like every other percentage here. Rounding a fee up is the
   // platform taking a cent it did not earn, thirty thousand times.
@@ -91,6 +113,8 @@ export function priceOrder(input: PricingInput): Pricing {
     taxCents,
     taxMode: input.taxMode,
     deliveryFeeCents,
+    distanceFeeCents,
+    priorityFeeCents,
     serviceFeeCents,
     tipCents,
     totalCents,

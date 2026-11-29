@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { cartHandlers } from '../../resources/functions/cart'
+import { cartHandlers, newFlow, REVIEW_SECONDS } from '../../resources/functions/cart'
 
 /**
  * Ordering, now that it happens on the restaurant's own page.
@@ -108,6 +108,7 @@ function build() {
     quote: signal<any>(null),
     placed: signal<any>(null),
     cartError: signal(''),
+    flow: signal<any>(newFlow()),
   }
 
   return { page, cart: cartHandlers(page) }
@@ -127,7 +128,7 @@ function fakeStorage() {
 
 let storage: ReturnType<typeof fakeStorage>
 
-const CART_KEY = 'smakelo.cart.nonna-pia'
+const CART_KEY = 'tipami.cart.nonna-pia'
 
 /** A basket as it would have been written, `age` milliseconds ago. */
 function writeStoredCart(lines: any[], age = 0, key = CART_KEY): void {
@@ -501,7 +502,7 @@ describe('a basket kept between visits', () => {
     // Two restaurants are two baskets. Sharing one key would serve half an
     // order from one place under another's name.
     expect(storedCart().lines.length).toBe(1)
-    expect(storage.getItem('smakelo.cart.other-place')).toBe(null)
+    expect(storage.getItem('tipami.cart.other-place')).toBe(null)
   })
 
   test('comes back with its quantities, options and notes', () => {
@@ -648,6 +649,8 @@ describe('a basket kept between visits', () => {
       return Response.json({ data: { orderId: submitted.length, trackingToken: `receipt-${submitted.length}` } }, { status: 201 })
     }
 
+    // Delivered, because a tip is the courier's and a pickup has none.
+    page.checkout.set({ ...page.checkout(), fulfilment: 'delivery', address: { id: 5 } })
     cart.addOne(PLAIN.id)
     cart.setTip(200)
     cart.setCheckout('note', 'Extra napkins')
@@ -821,4 +824,272 @@ test('a cart that goes out of service keeps its basket and requires a new quote 
   expect(requests.at(-1)).toEqual({ url: '/api/orders/quote', scheduledFor: slot })
   expect(page.quote()).toMatchObject({ totalCents: 600 })
   expect(page.checkout().timeError).toBe('')
+})
+
+/*
+ * The checkout, in steps.
+ *
+ * The basket, what goes with it, the checkout, a tip, and a last look. Each
+ * step asks for one thing, and the order is only sent from the last.
+ */
+describe('walking the checkout', () => {
+  const SIDE = { id: 4, name: 'Olives', priceCents: 300, photo: '', photoBlur: '', allergens: [], groups: [], popular: false }
+  const DRINK = { id: 5, name: 'Lemonade', priceCents: 400, photo: '', photoBlur: '', allergens: [], groups: [], popular: true }
+  const TIMES = {
+    state: 'open',
+    timeZone: 'America/Los_Angeles',
+    days: [
+      { date: '2026-11-29', slots: ['2026-11-29T19:30:00.000Z', '2026-11-29T19:45:00.000Z', '2026-11-29T20:00:00.000Z'] },
+      { date: '2026-11-30', slots: ['2026-11-30T19:00:00.000Z'] },
+    ],
+  }
+
+  function shop(quote: Record<string, unknown> = { subtotalCents: 2000, totalCents: 2600, tipCents: 0, deliveryFeeCents: 0 }) {
+    const built = build()
+    const sent: Array<{ url: string, body: any }> = []
+    built.page.menu.set({ business: { ...MENU.business, prepTimeMinutes: 20 }, sections: [{ name: 'Menu', items: [PLAIN, SIZED, TOPPED, SIDE, DRINK] }] })
+    ;(globalThis as any).fetch = async (url: string, request?: RequestInit) => {
+      if (url.endsWith('/order-times'))
+        return Response.json({ data: TIMES })
+      if (url.includes('/menu'))
+        return Response.json({ data: built.page.menu() })
+      const body = request?.body ? JSON.parse(String(request.body)) : null
+      sent.push({ url, body })
+      if (url === '/api/orders/quote')
+        return Response.json({ data: { ...quote, tipCents: body.tipCents } })
+      return Response.json({ data: { orderId: 9, trackingToken: 'receipt-9' } }, { status: 201 })
+    }
+
+    return { ...built, sent }
+  }
+
+  async function settle() {
+    for (let turn = 0; turn < 6; turn++)
+      await Bun.sleep(0)
+  }
+
+  test('offers what goes with the basket once, the best sellers first, and never what is already in it', async () => {
+    const { page, cart } = shop()
+
+    cart.startCheckout()
+    expect(page.flow().step).toBe('cart')
+
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    cart.startCheckout()
+
+    expect(page.flow().step).toBe('addons')
+    expect(cart.addonItems().map((item: any) => item.name)).toEqual(['Lemonade', 'Olives', 'Margherita', 'Cacio e Pepe'])
+    expect(cart.addonsTaken()).toBe(false)
+
+    cart.addOne(DRINK.id)
+    // The list was fixed when the step opened: a row taken stays where the thumb left it.
+    expect(cart.addonItems().map((item: any) => item.name)).toEqual(['Lemonade', 'Olives', 'Margherita', 'Cacio e Pepe'])
+    expect(cart.addonsTaken()).toBe(true)
+
+    cart.goToStep('checkout')
+    cart.backStep()
+    expect(page.flow().step).toBe('cart')
+    cart.startCheckout()
+    expect(page.flow().step).toBe('checkout')
+  })
+
+  test('adds the basket up for the step before there is a quote', () => {
+    const { cart } = shop()
+
+    cart.addOne(PLAIN.id)
+    cart.addOne(PLAIN.id)
+    cart.openItem(SIZED.id)
+    cart.toggleChoice(SIZED.groups[0], 101)
+    cart.addConfigured()
+
+    expect(cart.cartSubtotal()).toBe('$36.00')
+  })
+
+  test('a pickup goes from the checkout to the last look, and sends itself when the count runs out', async () => {
+    const { page, cart, sent } = shop()
+    const timers: Array<() => void> = []
+    const realInterval = globalThis.setInterval
+    const realClear = globalThis.clearInterval
+    ;(globalThis as any).setInterval = (run: () => void) => { timers.push(run); return timers.length }
+    ;(globalThis as any).clearInterval = (id: number) => { timers[id - 1] = () => {} }
+
+    try {
+      cart.addOne(PLAIN.id)
+      cart.openCart()
+      await settle()
+      cart.goToStep('checkout')
+      cart.continueCheckout()
+
+      expect(page.flow()).toMatchObject({ step: 'review', countdown: REVIEW_SECONDS })
+      expect(cart.countdownLabel()).toBe('0:05')
+
+      for (let second = 1; second < REVIEW_SECONDS; second++)
+        timers[0]!()
+      expect(cart.countdownLabel()).toBe('0:01')
+      expect(sent.some(request => request.url === '/api/orders')).toBe(false)
+
+      timers[0]!()
+      await settle()
+
+      expect(sent.filter(request => request.url === '/api/orders').length).toBe(1)
+      expect(page.placed()).toMatchObject({ orderId: 9 })
+      expect(page.flow().step).toBe('cart')
+    }
+    finally {
+      globalThis.setInterval = realInterval
+      globalThis.clearInterval = realClear
+    }
+  })
+
+  test('going back from the last look sends nothing', async () => {
+    const { page, cart, sent } = shop()
+
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    await settle()
+    cart.goToStep('checkout')
+    cart.continueCheckout()
+    cart.cancelReview()
+    await Bun.sleep(1100)
+
+    expect(page.flow()).toMatchObject({ step: 'checkout', countdown: 0 })
+    expect(sent.some(request => request.url === '/api/orders')).toBe(false)
+    expect(page.placed()).toBe(null)
+  })
+
+  test('closing the drawer stops a running count', async () => {
+    const { page, cart, sent } = shop()
+
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    await settle()
+    cart.goToStep('checkout')
+    cart.continueCheckout()
+    cart.closeCart()
+    await Bun.sleep(1100)
+
+    expect(page.flow().countdown).toBe(0)
+    expect(sent.some(request => request.url === '/api/orders')).toBe(false)
+  })
+
+  test('a delivery is asked for a tip, as a share of the food or an amount typed', async () => {
+    const { page, cart, sent } = shop({ subtotalCents: 2825, totalCents: 3892, deliveryFeeCents: 548, distanceFeeCents: 249, priorityFeeCents: 0 })
+
+    page.checkout.set({ ...page.checkout(), fulfilment: 'delivery', address: { id: 5 } })
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    await settle()
+    cart.goToStep('checkout')
+    cart.continueCheckout()
+
+    expect(page.flow().step).toBe('tip')
+    expect(cart.tipPresets().map((option: any) => [option.label, option.amount])).toEqual([['10%', '$2.83'], ['15%', '$4.24'], ['20%', '$5.65'], ['25%', '$7.06']])
+    expect(cart.baseDeliveryCents()).toBe(299)
+
+    cart.setTipPercent(20)
+    await settle()
+    expect(page.checkout()).toMatchObject({ tipCents: 565, tipPercent: 20 })
+    expect(cart.tipPresets()[2].selected).toBe(true)
+    expect(cart.customTip()).toBe(false)
+
+    // Pressing the chosen share again takes it off.
+    cart.setTipPercent(20)
+    expect(page.checkout().tipCents).toBe(0)
+
+    cart.openSheet('tip')
+    cart.setDraft('draft', 'five')
+    cart.saveSheet()
+    expect(page.flow()).toMatchObject({ sheet: 'tip', draftError: 'Enter an amount, like 5 or 4.50.' })
+
+    cart.setDraft('draft', '5')
+    cart.saveSheet()
+    await settle()
+    expect(page.flow().sheet).toBe('')
+    expect(page.checkout()).toMatchObject({ tipCents: 500, tipPercent: 0 })
+    expect(cart.customTip()).toBe(true)
+    expect(sent.at(-1)).toMatchObject({ url: '/api/orders/quote', body: { tipCents: 500 } })
+  })
+
+  test('a tip is the courier\'s, so a pickup carries none', async () => {
+    const { page, cart, sent } = shop()
+
+    page.checkout.set({ ...page.checkout(), fulfilment: 'delivery', address: { id: 5 } })
+    cart.addOne(PLAIN.id)
+    cart.setTip(400)
+    cart.setFulfilment('pickup')
+    await settle()
+
+    expect(page.checkout()).toMatchObject({ tipCents: 0, tipPercent: 0, speed: 'standard' })
+    expect(sent.at(-1)!.body).toMatchObject({ fulfilment: 'pickup', tipCents: 0 })
+    expect(sent.at(-1)!.body.dropoffOption).toBeUndefined()
+  })
+
+  test('what the courier is told travels with the quote and the order', async () => {
+    const { page, cart, sent } = shop()
+
+    page.checkout.set({ ...page.checkout(), fulfilment: 'delivery', address: { id: 5 } })
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    await settle()
+
+    cart.openSheet('instructions')
+    cart.setDraft('draftOption', 'hand')
+    cart.setDraft('draft', '  Back house, gate code 2450  ')
+    cart.setDraft('draftPhone', '+1 310 555 0142')
+    cart.saveSheet()
+    cart.openSheet('note')
+    cart.setDraft('draft', 'Extra napkins')
+    cart.saveSheet()
+    cart.openSheet('gift')
+    cart.setDraft('draft', 'Happy birthday')
+    cart.saveSheet()
+    cart.chooseTime('priority')
+    await settle()
+
+    expect(cart.dropoffLabel(page.checkout().dropoffOption)).toBe('Hand it to me')
+    expect(sent.at(-1)!.body).toMatchObject({
+      fulfilment: 'delivery', notes: 'Extra napkins', giftMessage: 'Happy birthday',
+      dropoffOption: 'hand', deliveryInstructions: 'Back house, gate code 2450', contactPhone: '+1 310 555 0142', deliverySpeed: 'priority',
+    })
+  })
+
+  test('a time is chosen as a day and a half-hour window, and a scheduled order is not a priority one', async () => {
+    const { page, cart, sent } = shop()
+
+    page.checkout.set({ ...page.checkout(), fulfilment: 'delivery', address: { id: 5 }, speed: 'priority' })
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    await settle()
+
+    expect(cart.timeCards().map((card: any) => [card.kind, card.detail, card.selected])).toEqual([
+      ['priority', 'Priority', true], ['standard', 'Standard', false], ['schedule', 'Earliest: 11:30 AM', false],
+    ])
+    expect(cart.timeCards()[0].fee).toBe('+$2.99')
+
+    cart.chooseTime('schedule')
+    expect(page.flow()).toMatchObject({ sheet: 'schedule', draftDay: '2026-11-29', draftSlot: '2026-11-29T19:30:00.000Z' })
+    expect(cart.scheduleDays().length).toBe(2)
+    expect(cart.scheduleWindows().map((slot: any) => slot.label)).toEqual(['11:30 AM-12:00 PM', '11:45 AM-12:15 PM', '12:00-12:30 PM'])
+
+    cart.pickScheduleDay('2026-11-30')
+    expect(cart.scheduleWindows().map((slot: any) => slot.label)).toEqual(['11:00-11:30 AM'])
+    cart.saveSheet()
+    await settle()
+
+    expect(page.checkout()).toMatchObject({ orderDay: '2026-11-30', scheduledFor: '2026-11-30T19:00:00.000Z', speed: 'standard' })
+    expect(cart.timeCards().find((card: any) => card.kind === 'schedule').selected).toBe(true)
+    expect(sent.at(-1)!.body).toMatchObject({ scheduledFor: '2026-11-30T19:00:00.000Z', deliverySpeed: 'standard' })
+
+    cart.chooseTime('standard')
+    await settle()
+    expect(page.checkout()).toMatchObject({ orderDay: '', scheduledFor: '', speed: 'standard' })
+  })
+
+  test('says how many things are in it', () => {
+    const { cart } = shop()
+
+    expect(cart.itemsLabel(1)).toBe('1 item')
+    expect(cart.itemsLabel(4)).toBe('4 items')
+  })
 })

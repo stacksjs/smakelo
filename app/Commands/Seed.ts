@@ -1422,7 +1422,7 @@ async function seedCsaMembers(): Promise<number> {
  * is one person.
  */
 async function reviewerId(name: string): Promise<number | null> {
-  const email = `seed-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}@demo.smakelo.invalid`
+  const email = `seed-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}@demo.tipami.invalid`
 
   const existing = await db.selectFrom('customers')
     .where('email', '=', email)
@@ -1521,7 +1521,7 @@ async function seedAbandonedCarts(): Promise<{ carts: number, recovered: number 
     template: 'abandoned-cart',
     text: 'Everything you picked is still in your basket. Pick up where you left off.',
     from_name: 'Tipami',
-    from_address: 'hello@demo.smakelo.invalid',
+    from_address: 'hello@demo.tipami.invalid',
     segment_definition: JSON.stringify({
       trigger: 'abandoned_cart',
       operator: 'and',
@@ -1707,7 +1707,7 @@ async function seedMarketingSurface(): Promise<{ lists: number, subscribers: num
   await db.insertInto('email_lists').values({
     uuid: listUuid,
     name: 'Tipami Weekly',
-    slug: 'smakelo-weekly',
+    slug: 'tipami-weekly',
     description: 'What opened, what is in season, and who is cooking it.',
     status: 'active',
     is_public: 1,

@@ -32,6 +32,11 @@ export interface CourierRun {
   distanceMeters: number | null
   businessName: string
   etaAt: unknown
+  /** For a drop-off: how to hand it over, what the buyer said about the door, and a number to call. */
+  dropoffOption: 'door' | 'hand'
+  instructions: string
+  phone: string
+  priority: boolean
 }
 
 export interface CourierConsole {
@@ -70,8 +75,8 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
   for (const stop of stops) {
     const order = await db.selectFrom('orders')
       .where('id', '=', Number(stop.order_id))
-      .select(['business_id'])
-      .executeTakeFirst() as { business_id?: number } | undefined
+      .select(['business_id', 'dropoff_option', 'delivery_instructions', 'contact_phone', 'delivery_speed'])
+      .executeTakeFirst() as { business_id?: number, dropoff_option?: string, delivery_instructions?: string, contact_phone?: string, delivery_speed?: string } | undefined
 
     const business = order?.business_id
       ? await db.selectFrom('businesses').where('id', '=', Number(order.business_id)).select(['name']).executeTakeFirst() as { name?: string } | undefined
@@ -97,6 +102,12 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
         : null,
       businessName: String(business?.name ?? ''),
       etaAt: stop.eta_at ?? null,
+      // Read from the order, not the stop: a buyer may still correct the
+      // instructions after the courier has been assigned.
+      dropoffOption: order?.dropoff_option === 'hand' ? 'hand' : 'door',
+      instructions: stop.type === 'dropoff' ? String(order?.delivery_instructions ?? '') : '',
+      phone: stop.type === 'dropoff' ? String(order?.contact_phone ?? '') : '',
+      priority: order?.delivery_speed === 'priority',
     })
   }
 

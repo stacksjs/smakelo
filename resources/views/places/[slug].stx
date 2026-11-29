@@ -47,6 +47,18 @@ const clientStrings = JSON.stringify({
   'checkout.placed_body': t('checkout.placed_body', { name: '{name}' }),
   'checkout.could_not_place': t('checkout.could_not_place'),
   'checkout.none': t('checkout.none'),
+  'checkout.tip_invalid': t('checkout.tip_invalid'),
+  'checkout.today': t('checkout.today'),
+  'checkout.tomorrow': t('checkout.tomorrow'),
+  'checkout.priority': t('checkout.priority'),
+  'checkout.priority_detail': t('checkout.priority_detail'),
+  'checkout.standard': t('checkout.standard'),
+  'checkout.schedule': t('checkout.schedule'),
+  'checkout.earliest': t('checkout.earliest', { time: '{time}' }),
+  'checkout.items_one': t('checkout.items_one', { count: '{count}' }),
+  'checkout.items_other': t('checkout.items_other', { count: '{count}' }),
+  'checkout.dropoff_door': t('checkout.dropoff_door'),
+  'checkout.dropoff_hand': t('checkout.dropoff_hand'),
   'checkout.home': t('checkout.home'),
   'order.delivery': t('order.delivery'),
   'order.pickup': t('order.pickup'),
@@ -80,7 +92,7 @@ const canonicalPath = vm.canonicalPath
     @include('place-body')
 
     <script client>
-      import { cartHandlers } from '../../functions/cart'
+      import { cartHandlers, newFlow } from '../../functions/cart'
       import { placeHandlers, placeMap } from '../../functions/place-page'
       import { scheduledTimeLabel } from '../../lib/order-time'
       // `money` is used by the markup rather than by this script, which the
@@ -120,11 +132,19 @@ const canonicalPath = vm.canonicalPath
       const cart = state([])
       const cartOpen = state(false)
       const config = state(null)
-      const checkout = state({ fulfilment: 'pickup', tipCents: 0, note: '', address: null, addressLine: '', addressLabel: '', addressError: '', orderTimes: null, orderDay: '', scheduledFor: '', timeError: '', timingLoading: false, timingFailed: false, menuTimingLoading: false, menuTimingFailed: false, attemptPending: false })
+      const checkout = state({ fulfilment: 'pickup', tipCents: 0, tipPercent: 0, note: '', gift: '', dropoffOption: 'door', instructions: '', phone: '', speed: 'standard', address: null, addressLine: '', addressLabel: '', addressError: '', orderTimes: null, orderDay: '', scheduledFor: '', timeError: '', timingLoading: false, timingFailed: false, menuTimingLoading: false, menuTimingFailed: false, attemptPending: false })
       const addresses = state([])
       const quote = state(null)
       const placed = state(null)
       const cartError = state('')
+
+      // Where in the checkout the buyer is: the step, the sheet over it, and
+      // the seconds left on the last look.
+      const flow = state(newFlow())
+
+      // Handed to the sheet as a signal of its own, for the same reason as
+      // `itemOpen` below.
+      const sheetOpen = derived(() => flow().sheet !== '')
 
       // The add buttons wait for this: the groups they need are not in the
       // server-rendered row, so a button pressed before it would do nothing.
@@ -153,9 +173,14 @@ const canonicalPath = vm.canonicalPath
         openCart, closeCart, setLineQuantity, setLineNote, removeLine, clearCart, linePrice,
         setCheckout, setFulfilment, setOrderDay, setOrderTime, orderDays, orderSlots, reloadCheckoutTimes,
         setTip, chooseAddress, saveAddress, placeOrder,
-        price, allergenLine, groupRule, optionPrice, placedBody, fulfilmentChoices, tipChoices,
+        price, allergenLine, groupRule, optionPrice, placedBody, fulfilmentChoices,
+        cartSubtotal, startCheckout, continueCheckout, goToStep, backStep, addonItems, addonsTaken, setSummaryOpen,
+        startReview, confirmReview, cancelReview, countdownLabel,
+        openSheet, closeSheet, setDraft, saveSheet,
+        scheduleDays, scheduleWindows, pickScheduleDay, scheduleSummary, timeCards, chooseTime, timeLabel,
+        tipPresets, setTipPercent, customTip, itemsLabel, dropoffLabel, baseDeliveryCents,
         load: loadCart,
-      } = cartHandlers({ slug: placePoint.slug, menu, cart, cartOpen, config, checkout, addresses, quote, placed, cartError })
+      } = cartHandlers({ slug: placePoint.slug, menu, cart, cartOpen, config, checkout, addresses, quote, placed, cartError, flow })
 
       onMount(() => {
         void placeMap(mapElement.current ?? null, placePoint)

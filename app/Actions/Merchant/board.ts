@@ -35,6 +35,10 @@ export interface BoardOrder {
   cancellationPayment: CancellationPaymentState | null
   csaBox: { planName: string, feeds: string, packingDate: string } | null
   items: Array<{ name: string, quantity: number, modifiers: string[], notes: string }>
+  /** The note for the whole order, which the cook needs as much as any line's. */
+  note: string
+  giftMessage: string
+  priority: boolean
 }
 
 export interface MerchantBoard {
@@ -210,6 +214,9 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
       planName: String(order.csa_plan_name), feeds: String(order.csa_feeds ?? ''), packingDate: String(order.csa_packing_date),
     } : null,
     items: lines,
+    note: String(order.special_instructions ?? ''),
+    giftMessage: String(order.gift_message ?? ''),
+    priority: order.delivery_speed === 'priority',
   }
 }
 

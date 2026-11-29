@@ -43,6 +43,10 @@ const clientStrings = JSON.stringify({
   'courier.deliver_order': t('courier.deliver_order'),
   'courier.picked_it_up': t('courier.picked_it_up'),
   'courier.handed_it_over': t('courier.handed_it_over'),
+  'courier.leave_at_door': t('courier.leave_at_door'),
+  'courier.hand_to_customer': t('courier.hand_to_customer'),
+  'courier.priority': t('courier.priority'),
+  'courier.call_customer': t('courier.call_customer'),
   'courier.nothing_assigned': t('courier.nothing_assigned'),
   'courier.you_are_offline': t('courier.you_are_offline'),
   'courier.collect_from': t('courier.collect_from'),
@@ -155,6 +159,16 @@ const operatorNothing = t('courier.not_a_courier')
           {{ view().current.type === 'pickup' ? view().current.businessName : view().current.recipientName }}
         </p>
         <p class="mt-1 text-[15px]" style="color: var(--ink-soft)">{{ view().current.address }}</p>
+        <div :if="view().current.type === 'dropoff'" class="mt-3 space-y-1.5 text-[14px]">
+          <p class="flex flex-wrap gap-x-2 gap-y-1 items-center font-medium">
+            <span :if="view().current.priority" class="px-2 py-0.5 text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--accent)">{{ say('courier.priority', 'Priority') }}</span>
+            <span>{{ view().current.dropoffOption === 'hand' ? say('courier.hand_to_customer', 'Hand it to the customer') : say('courier.leave_at_door', 'Leave it at the door') }}</span>
+          </p>
+          <p :if="view().current.instructions" class="whitespace-pre-line" style="color: var(--ink)">{{ view().current.instructions }}</p>
+          <a :if="view().current.phone" :href="'tel:' + view().current.phone.replace(/[^+0-9]/g, '')" class="inline-flex gap-1.5 items-center min-h-11 underline underline-offset-4">
+            <i class="w-4 h-4 i-hugeicons-call" aria-hidden="true"></i>{{ say('courier.call_customer', 'Call the customer') }}
+          </a>
+        </div>
         <p :if="view().current.distanceMeters !== null" class="mt-2 text-[13px]" style="color: var(--ink-soft)">
           {{ awayLine(view().current.distanceMeters) }}
         </p>

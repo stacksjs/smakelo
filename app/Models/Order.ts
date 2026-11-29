@@ -240,6 +240,75 @@ export default defineModel({
       validation: { rule: schema.timestamp() },
       factory: () => null,
     },
+
+    /**
+     * How the courier hands it over: 'door' leaves it at the door, 'hand'
+     * waits for the buyer. Only read for a delivery.
+     */
+    dropoffOption: {
+      order: 23,
+      fillable: true,
+      default: 'door',
+      validation: { rule: schema.enum(['door', 'hand']) },
+      factory: () => 'door',
+    },
+
+    /**
+     * What the courier needs to find the door: the gate code, the back house,
+     * the buzzer that does not work.
+     *
+     * Kept apart from `specialInstructions`, which is for the kitchen. One box
+     * for both sent "no onions" to the courier and "ring twice" to the cook.
+     */
+    deliveryInstructions: {
+      order: 24,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(500) },
+      factory: () => '',
+    },
+
+    /** The number a courier may call about this order. Not an account field: a buyer can give a different one per order. */
+    contactPhone: {
+      order: 25,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(32) },
+      factory: () => '',
+    },
+
+    /** 'standard', or 'priority' for a courier who carries this order alone and straight there. */
+    deliverySpeed: {
+      order: 26,
+      fillable: true,
+      default: 'standard',
+      validation: { rule: schema.enum(['standard', 'priority']) },
+      factory: () => 'standard',
+    },
+
+    /**
+     * The part of `deliveryFee` that paid for priority, in cents.
+     *
+     * A breakdown, not a second fee: it is already inside the delivery fee,
+     * which is what the courier is owed, so the ledger needs no new kind of row
+     * to stay whole.
+     */
+    priorityFeeCents: {
+      order: 27,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0) },
+      factory: () => 0,
+    },
+
+    /** A line for whoever receives it when the order is a gift. Empty otherwise. */
+    giftMessage: {
+      order: 28,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(300) },
+      factory: () => '',
+    },
   },
 
   dashboard: {

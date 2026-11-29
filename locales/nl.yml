@@ -273,6 +273,7 @@ status:
   shipped: Overgedragen
 
 tracking:
+  delivery_locked: "Deze gegevens kunnen voor deze bestelling niet meer worden gewijzigd."
   courier_arrived: "Je bezorger is er."
   courier_nearby: "Maak je klaar om je bestelling te ontvangen."
   cancelled_title: "Bestelling geannuleerd"
@@ -506,6 +507,10 @@ offline:
   detail: "Maak opnieuw verbinding om plekken te ontdekken, je bewaarde plekken te bekijken of te bestellen."
 
 courier:
+  leave_at_door: "Bij de deur achterlaten"
+  hand_to_customer: "Persoonlijk overhandigen"
+  priority: "Prioriteit"
+  call_customer: "Klant bellen"
   vehicle_type: Type voertuig
   vehicle_placeholder: Kies een voertuig
   vehicle_bicycle: Fiets
@@ -595,6 +600,9 @@ claims:
   lede: De vermeldingen komen uit open data, dus de meesten die schrijven willen eraf. Dat is een redelijke wens, en het is hier de eerste optie.
 
 kitchen:
+  order_note: "Opmerking bij de bestelling:"
+  gift_message: "Cadeaubericht:"
+  priority: "Prioriteitsbezorging"
   scheduled_hold: "Deze bestelling staat voor later gepland. Bekijk het tijdstip op de bon."
   scheduled_wait: Volgende stap mogelijk vanaf
   cancel_title: "Bestelling annuleren"
@@ -1100,6 +1108,17 @@ account:
   role_customer: Gast
 
 cart:
+  add_items: "Meer toevoegen"
+  note_row: "Opmerking bij de bestelling"
+  note_hint: "Bestek, sauzen en alles wat het restaurant moet weten."
+  note_sheet_placeholder: "Welk bestek, welke servetten en sauzen je wilt, of wat het restaurant verder moet weten."
+  gift_row: "Als cadeau versturen"
+  gift_hint: "Voeg een persoonlijk bericht toe"
+  gift_body: "Het restaurant schrijft het op de bestelling voor wie het ontvangt."
+  gift_placeholder: "Gefeliciteerd! De lunch is van mij."
+  go_to_checkout: "Naar afrekenen"
+  view_cart: "Winkelmand bekijken"
+  save: "Opslaan"
   your_order: Je bestelling
   add: Toevoegen
   add_one: Eentje erbij
@@ -1144,6 +1163,54 @@ home_kitchen:
   browse: Thuiskeukens bekijken
 
 checkout:
+  back: "Terug"
+  title: "Afrekenen"
+  complete_title: "Maak je bestelling compleet"
+  popular: "Populair"
+  no_thanks: "Nee, bedankt"
+  continue: "Verder"
+  next: "Volgende"
+  delivery_time: "Bezorgtijd"
+  pickup_time: "Afhaaltijd"
+  closed_schedule: "Nu gesloten. Kies een tijd om vooruit te bestellen."
+  order_summary: "Besteloverzicht"
+  dropoff_door: "Bij de deur achterlaten"
+  dropoff_hand: "Persoonlijk overhandigen"
+  handoff: "Manier van overhandigen"
+  add_instructions: "Bezorginstructies toevoegen"
+  instructions_title: "Bezorginstructies"
+  instructions_label: "Voor de bezorger"
+  instructions_placeholder: "Voorbeeld: Zet het op de veranda en klop bij aankomst"
+  phone_label: "Telefoonnummer, als de bezorger moet bellen"
+  phone_add: "Telefoonnummer toevoegen"
+  phone_hint: "Alleen de bezorger van deze bestelling ziet het."
+  done: "Klaar"
+  priority: "Prioriteit"
+  priority_detail: "Rechtstreeks naar jou"
+  standard: "Standaard"
+  schedule: "Inplannen"
+  earliest: "Vroegst: {time}"
+  schedule_delivery: "Bezorging inplannen"
+  schedule_pickup: "Afhalen inplannen"
+  cancel: "Annuleren"
+  today: "Vandaag"
+  tomorrow: "Morgen"
+  items_one: "{count} artikel"
+  items_other: "{count} artikelen"
+  distance_fee: "Afstand"
+  pay_row: "Betaling"
+  pay_row_hint: "Je betaalt in de volgende stap met kaart of wallet."
+  needs_address: "Controleer je adres om de bezorgkosten en het totaal te zien."
+  tip_title: "Fooi geven"
+  tip_body: "100% van je fooi gaat naar je bezorger. De percentages zijn berekend over je artikelen."
+  tip_other: "Anders"
+  tip_edit: "Wijzigen"
+  tip_sheet_title: "Ander bedrag invoeren"
+  tip_order_total: "Totaal bestelling:"
+  tip_invalid: "Voer een bedrag in, zoals 5 of 4,50."
+  review_title: "Bestelling wordt geplaatst…"
+  looks_good: "Ziet er goed uit"
+  go_back: "Terug"
   attempt_heading: "Controleer je bestelling"
   checking_attempt: "Je bestelling wordt bevestigd…"
   attempt_pending: "Je bestelling is nog niet bevestigd. Probeer het opnieuw om te controleren of je bestelling is doorgekomen."
