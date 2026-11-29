@@ -1,0 +1,47 @@
+<script server>
+/*
+ * A group order, over the menu.
+ *
+ * This partial imports what it uses, like the place page's body does, and
+ * carries the strings the group's own script writes. They are published on a
+ * holder of their own so the page's list of client strings stays the page's.
+ */
+import { t } from '../../app/Actions/Locale/translate'
+
+const groupStrings = JSON.stringify({
+  'group_order.name_needed': t('group_order.name_needed'),
+  'group_order.failed': t('group_order.failed'),
+  'group_order.failed_start': t('group_order.failed_start'),
+  'group_order.share_title': t('group_order.share_title', { name: '{name}' }),
+  'group_order.share_text': t('group_order.share_text', { name: '{name}' }),
+  'group_order.summary': t('group_order.summary', { people: '{people}', lines: '{lines}' }),
+  'group_order.placed': t('group_order.placed'),
+  'group_order.cancelled': t('group_order.cancelled'),
+  'group_order.expired': t('group_order.expired'),
+  'group_order.banner_host': t('group_order.banner_host'),
+  'group_order.banner_locked': t('group_order.banner_locked', { name: '{name}' }),
+  'group_order.banner_guest': t('group_order.banner_guest', { name: '{name}' }),
+})
+</script>
+
+<div hidden data-i18n-strings="{{ groupStrings }}"></div>
+
+{{-- Whose order this page is adding to.
+
+  Over the menu and not in the basket, because it changes what every Add
+  button on the page means: the dish goes on somebody else's order. --}}
+<aside :if="group()" class="group-banner" role="status" data-group-banner>
+  <i class="flex-none w-5 h-5 i-hugeicons-user-group" aria-hidden="true"></i>
+  <div class="flex-1 min-w-0">
+    <p class="text-[14px] font-medium leading-snug">{{ groupBanner() }}</p>
+    <p :if="groupJoined()" class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">
+      {{ t('group_order.adding_as') }}
+      <button type="button" @click="askGroupName()" class="font-medium underline underline-offset-4" style="color: var(--ink)">{{ group().myName }}</button>
+      <span aria-hidden="true"> · </span>{{ groupSummary() }}
+    </p>
+  </div>
+  <button :if="groupJoined()" type="button" @click="openGroupStart()" class="pill flex-none">
+    <i class="w-4 h-4 i-hugeicons-share-08" aria-hidden="true"></i>{{ t('group_order.share') }}
+  </button>
+  <a :if="groupTrackingUrl()" :href="groupTrackingUrl()" class="pill flex-none">{{ t('checkout.track_it') }}</a>
+</aside>

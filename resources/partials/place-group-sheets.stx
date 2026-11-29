@@ -1,0 +1,57 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+import { Drawer as StorefrontDrawer } from '@stacksjs/components'
+</script>
+
+{{-- Starting a group, joining one, and handing out its link.
+
+  One sheet with three faces, from the bottom like the checkout's own, so a
+  name is asked for where the thumb already is. --}}
+<StorefrontDrawer
+  :open="groupSheetOpen()"
+  @close="closeGroupSheet()"
+  position="bottom"
+  panelStyle="background: var(--paper-raised); color: var(--ink); border-radius: 1.25rem 1.25rem 0 0"
+  backdropClass="bg-black/40"
+>
+  <div class="place-drawer-content checkout-sheet" data-group-sheet>
+    <form :if="groupFlow().sheet === 'start'" @submit.prevent="startGroup()">
+      <p class="checkout-sheet-title">{{ t('group_order.start_title') }}</p>
+      <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('group_order.start_body') }}</p>
+      <label class="block mt-4 text-[13px]" for="group-host-name">{{ t('group_order.name_label') }}
+        <input id="group-host-name" autocomplete="given-name" maxlength="40" :value="groupFlow().name" @input="setGroupName($event.target.value)" class="checkout-input mt-1">
+      </label>
+      <p :if="groupFlow().error" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ groupFlow().error }}</p>
+      <button type="submit" :disabled="groupFlow().busy" class="storefront-cta mt-4 w-full">{{ t('group_order.start_cta') }}</button>
+    </form>
+
+    <form :if="groupFlow().sheet === 'join'" @submit.prevent="joinGroup()">
+      <p class="checkout-sheet-title">{{ t('group_order.join_title') }}</p>
+      <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ groupBanner() }} {{ t('group_order.join_body') }}</p>
+      <label class="block mt-4 text-[13px]" for="group-member-name">{{ t('group_order.name_label') }}
+        <input id="group-member-name" autocomplete="given-name" maxlength="40" :value="groupFlow().name" @input="setGroupName($event.target.value)" class="checkout-input mt-1">
+      </label>
+      <p :if="groupFlow().error" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ groupFlow().error }}</p>
+      <button type="submit" class="storefront-cta mt-4 w-full">{{ t('group_order.join_cta') }}</button>
+    </form>
+
+    <div :if="groupFlow().sheet === 'share'">
+      <p class="checkout-sheet-title">{{ t('group_order.share_sheet_title') }}</p>
+      <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('group_order.share_body') }}</p>
+      <label class="block mt-4 text-[13px]" for="group-link">{{ t('group_order.link_label') }}
+        <input id="group-link" readonly :value="groupShareLink()" @focus="$event.target.select()" class="checkout-input mt-1 text-[14px]">
+      </label>
+      <div class="flex flex-wrap gap-2 mt-4">
+        <button type="button" @click="copyGroupLink()" class="storefront-cta flex-1">
+          <i class="w-4 h-4 i-hugeicons-copy-01" aria-hidden="true"></i>
+          <span :if="!groupFlow().copied">{{ t('group_order.copy') }}</span>
+          <span :if="groupFlow().copied" role="status">{{ t('group_order.copied') }}</span>
+        </button>
+        <button :if="canShareGroup()" type="button" @click="shareGroup()" class="storefront-secondary flex-1">
+          <i class="w-4 h-4 i-hugeicons-share-08" aria-hidden="true"></i>{{ t('group_order.share_cta') }}
+        </button>
+      </div>
+      <button type="button" @click="closeGroupSheet()" class="flex justify-center items-center mt-2 w-full min-h-12 text-[15px] font-medium">{{ t('group_order.done') }}</button>
+    </div>
+  </div>
+</StorefrontDrawer>

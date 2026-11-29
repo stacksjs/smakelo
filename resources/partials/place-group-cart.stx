@@ -1,0 +1,62 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+</script>
+
+{{-- Everybody else's part of a group order, under my own lines.
+
+  Read-only for a guest. The person who started the group can take any line
+  out, stop additions, and is the only one offered a checkout. --}}
+<section :if="groupJoined()" class="mt-6" aria-labelledby="group-lines-heading" data-group-lines>
+  <div class="flex gap-3 justify-between items-baseline">
+    <h3 id="group-lines-heading" class="checkout-heading">{{ t('group_order.everyone') }}</h3>
+    <button type="button" @click="openGroupStart()" class="text-[13px] underline underline-offset-4">{{ t('group_order.share') }}</button>
+  </div>
+
+  <p :if="groupOthers().length === 0" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('group_order.nobody_yet') }}</p>
+
+  <div :for="member in groupOthers()" x-cloak class="mt-4">
+    <div class="flex gap-3 justify-between items-baseline">
+      <p class="text-[15px] font-semibold">
+        {{ member.name }}
+        <span :if="member.host" class="ml-1 px-1.5 py-0.5 text-[11px] font-medium rounded" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('group_order.host_label') }}</span>
+      </p>
+      <p class="text-[14px] tabular-nums" style="color: var(--ink-soft)">{{ groupPrice(member.subtotalCents) }}</p>
+    </div>
+    <ul class="mt-1 checkout-lines">
+      <li :for="line in member.lines" x-cloak class="flex gap-3 items-center py-2.5 text-[14px]">
+        <span class="flex-1 min-w-0">
+          {{ groupLineLabel(line) }}
+          <span :if="line.labels.length > 0" class="block text-[12px]" style="color: var(--ink-soft)">{{ line.labels.join(', ') }}</span>
+          <span :if="line.notes" class="block text-[12px] italic" style="color: var(--ink-soft)">{{ line.notes }}</span>
+        </span>
+        <span class="tabular-nums">{{ groupPrice(line.lineCents) }}</span>
+        <button :if="groupHost()" type="button" @click="removeGroupLine(line.id)" class="group-line-remove" :aria-label="'{{ t('group_order.remove_line') }} ' + line.name">
+          <i class="w-4 h-4 i-hugeicons-delete-02" aria-hidden="true"></i>
+        </button>
+      </li>
+    </ul>
+  </div>
+
+  <div :if="groupHost()" class="flex justify-between items-baseline pt-4 mt-4 text-[15px] font-semibold border-t" style="border-color: var(--line)">
+    <span>{{ t('group_order.everyone_subtotal') }}</span>
+    <span class="tabular-nums">{{ groupPrice(group().subtotalCents) }}</span>
+  </div>
+
+  <div :if="groupHost()" class="flex flex-wrap gap-2 mt-4">
+    <button :if="group().status === 'open'" type="button" @click="setGroupLocked(true)" class="pill">
+      <i class="w-4 h-4 i-hugeicons-square-lock-02" aria-hidden="true"></i>{{ t('group_order.lock') }}
+    </button>
+    <button :if="group().status === 'locked'" type="button" @click="setGroupLocked(false)" aria-pressed="true" class="pill">
+      <i class="w-4 h-4 i-hugeicons-square-unlock-02" aria-hidden="true"></i>{{ t('group_order.unlock') }}
+    </button>
+    <button type="button" @click="cancelGroup()" class="pill">{{ t('group_order.cancel') }}</button>
+  </div>
+
+  <p :if="groupFlow().error" role="alert" class="px-4 py-3 mt-4 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ groupFlow().error }}</p>
+
+  {{-- A guest adds and is done. Paying is the host's. --}}
+  <div :if="groupGuest()" class="checkout-foot">
+    <p class="mb-2 text-[13px] text-center" style="color: var(--ink-soft)">{{ t('group_order.guest_hint') }}</p>
+    <button type="button" @click="closeCart()" class="storefront-cta w-full">{{ t('group_order.done') }}</button>
+  </div>
+</section>

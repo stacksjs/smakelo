@@ -43,6 +43,7 @@ export function placementFingerprint(input: PlaceOrderInput): string {
     ...(input.promoCode ? { promoCode: input.promoCode } : {}),
     ...(input.pins ? { pins: input.pins } : {}),
     ...(input.paymentPreference === 'wallet' ? { paymentPreference: 'wallet' } : {}),
+    ...(input.groupCode ? { groupCode: input.groupCode } : {}),
   })).digest('hex')
 }
 

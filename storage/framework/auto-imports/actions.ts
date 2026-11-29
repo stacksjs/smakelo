@@ -72,6 +72,7 @@ export const actions = {
   'Actions/Order/api': '../../../app/Actions/Order/api.ts',
   'Actions/Order/arrival-window': '../../../app/Actions/Order/arrival-window.ts',
   'Actions/Order/cancel': '../../../app/Actions/Order/cancel.ts',
+  'Actions/Order/group': '../../../app/Actions/Order/group.ts',
   'Actions/Order/menu-availability': '../../../app/Actions/Order/menu-availability.ts',
   'Actions/Order/menu': '../../../app/Actions/Order/menu.ts',
   'Actions/Order/order-times': '../../../app/Actions/Order/order-times.ts',

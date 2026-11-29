@@ -10,6 +10,7 @@ import { normalizePlacementKey, placementAttempt } from '../app/Actions/Order/pl
 import type { PlacedOrder } from '../app/Actions/Order/place'
 import { registerActivityToken } from '../app/Actions/Order/activity-push'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute, updateTrackedDelivery } from '../app/Actions/Order/api'
+import { putGroupLines, readGroupOrder, removeGroupLine, renameGroupMember, setGroupStatus, startGroupOrder } from '../app/Actions/Order/group'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
 import type { DineSplit } from '../app/Actions/Dine/bill'
 import { freezeDineBill, tableBill } from '../app/Actions/Dine/bill'
@@ -171,6 +172,56 @@ route.post('/orders', async (request: any) => {
 })
 
 const privateOrderHeaders = { 'Cache-Control': 'private, no-store' }
+
+/**
+ * Group orders: one order that several people fill.
+ *
+ * `POST /api/groups` starts one at a restaurant. Everything else is keyed on
+ * its code, which is what the shared link carries, and on who is asking: a
+ * member changes their own lines, and only the person who started the group
+ * removes anybody else's, stops additions or calls it off. Checking it out is
+ * `POST /api/orders` with `groupCode`, like any other order.
+ */
+function groupViewer(request: any) {
+  return signedInUserId(request).then(userId => ({ visitorToken: visitorOf(request), userId }))
+}
+
+function groupReply(result: Awaited<ReturnType<typeof readGroupOrder>>, created = false): Response {
+  return result.ok
+    ? Response.json({ data: result.data }, { status: created ? 201 : 200, headers: privateOrderHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privateOrderHeaders })
+}
+
+route.post('/groups', async (request: any) => {
+  return groupReply(await startGroupOrder(await groupViewer(request), await request.all()), true)
+}).rateLimit(10, 'minute')
+
+route.get('/groups/{code}', async (request: any) => {
+  const business = new URL(request.url).searchParams.get('business') ?? ''
+  return groupReply(await readGroupOrder(request.getParam('code'), business, await groupViewer(request)))
+})
+
+// No limit by address here: a group order is twenty people behind one office
+// connection. Each member is paced on their own, in `putGroupLines`.
+route.post('/groups/{code}/lines', async (request: any) => {
+  return groupReply(await putGroupLines(request.getParam('code'), await groupViewer(request), await request.all()))
+})
+
+route.post('/groups/{code}/name', async (request: any) => {
+  return groupReply(await renameGroupMember(request.getParam('code'), await groupViewer(request), await request.all()))
+})
+
+route.post('/groups/{code}/lines/{id}/remove', async (request: any) => {
+  return groupReply(await removeGroupLine(request.getParam('code'), Number(request.getParam('id')), await groupViewer(request)))
+})
+
+route.post('/groups/{code}/status', async (request: any) => {
+  const wanted = (await request.all())?.status
+  if (wanted !== 'open' && wanted !== 'locked' && wanted !== 'cancelled')
+    return Response.json({ message: t('group_order.missing') }, { status: 422, headers: privateOrderHeaders })
+
+  return groupReply(await setGroupStatus(request.getParam('code'), await groupViewer(request), wanted))
+})
 
 function orderReceipt({ orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing, replayed }: PlacedOrder): Response {
   return Response.json({ data: { orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing } }, {

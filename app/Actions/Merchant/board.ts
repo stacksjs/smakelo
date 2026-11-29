@@ -1,3 +1,4 @@
+import { groupNamesForOrder } from '../Order/group'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { marketTimezone } from '../Business/business-hours'
 import { MINUTE_MS, preparationMinutes, scheduledHandoff } from '../Order/order-times'
@@ -34,7 +35,8 @@ export interface BoardOrder {
   canCancel: boolean
   cancellationPayment: CancellationPaymentState | null
   csaBox: { planName: string, feeds: string, packingDate: string } | null
-  items: Array<{ name: string, quantity: number, modifiers: string[], notes: string }>
+  /** `person` is who a dish is for on a group order, so the kitchen can bag by name. Empty on an order of one. */
+  items: Array<{ name: string, quantity: number, modifiers: string[], notes: string, person: string }>
   /** The note for the whole order, which the cook needs as much as any line's. */
   note: string
   giftMessage: string
@@ -161,8 +163,10 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
     .execute() as Array<Record<string, unknown>>
 
   const lines = []
+  // A group order's dishes each belong to somebody. See `groupNamesForOrder`.
+  const people = order.group_order_id ? await groupNamesForOrder(order.group_order_id) : []
 
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
     const modifiers = await db.selectFrom('order_item_modifiers')
       .where('order_item_id', '=', Number(item.id))
       .select(['group_name', 'name'])
@@ -174,6 +178,7 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
       // The cook reads "Protein: Carnitas", not a modifier id.
       modifiers: modifiers.map(modifier => `${modifier.group_name}: ${modifier.name}`),
       notes: String(item.special_instructions ?? ''),
+      person: people[index] ?? '',
     })
   }
 

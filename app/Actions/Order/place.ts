@@ -16,6 +16,7 @@ import { normalizePlacementKey, placementAttempt, placementFingerprint, savePlac
 import type { Promo } from './promo'
 import { firstEstimateMinutes } from './arrival-window'
 import { readPins, storedPins } from './pins'
+import { groupOrderLines, markGroupOrdered } from './group'
 import { redeemPromo, resolvePromo } from './promo'
 import { lineTotalCents, priceOrder } from './pricing'
 import { newTrackingCode } from './tracking-stream'
@@ -73,6 +74,11 @@ export interface PlaceOrderInput {
   pins?: unknown
   /** How the buyer means to pay: by card, or with the phone's wallet. */
   paymentPreference?: 'card' | 'wallet'
+  /**
+   * The group order being checked out. When it is given, the order's lines are
+   * the group's own rows and `lines` is not read: see `groupOrderLines`.
+   */
+  groupCode?: string
 }
 
 export interface PlacedOrder {
@@ -89,7 +95,7 @@ export interface PlacedOrder {
 export interface RejectedOrder {
   ok: false
   reason: string
-  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'menu_item_time_unavailable' | 'promo_invalid'
+  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'menu_item_time_unavailable' | 'promo_invalid' | 'group_unavailable'
 }
 
 interface PreparedOrder {
@@ -103,6 +109,10 @@ interface PreparedOrder {
   scheduledFor: string | null
   timeZone: string | null
   promo: Promo | null
+  /** The lines as asked for, which for a group order are the group's and not the request's. */
+  requested: OrderRequestLine[]
+  /** The group this order checks out, or null for an order of one. */
+  groupId: number | null
 }
 
 export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<{ ok: true, pricing: ReturnType<typeof priceOrder> } | RejectedOrder> {
@@ -133,7 +143,7 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
     if (!prepared.ok)
       return prepared
 
-    const { business, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo } = prepared
+    const { business, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo, requested, groupId } = prepared
 
     // The last use of a code can be taken between the quote and the order.
     if (promo && !await redeemPromo(promo.couponId))
@@ -184,13 +194,18 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
       customer_id: customerId,
       table_id: tableId,
       tab_id: tableId === null ? null : input.tabId,
+      group_order_id: groupId,
       estimated_delivery_time: String(readyInMinutes(business, pricing)),
     } as never).executeTakeFirst()
 
     const order = await db.selectFrom('orders').where('uuid', '=', uuid).select(['id']).executeTakeFirst() as { id: number }
     const orderId = Number(order.id)
 
-    await writeLines(orderId, lines, input.lines)
+    await writeLines(orderId, lines, requested)
+    // Placed, so the group is closed: nobody adds a dish to an order the
+    // kitchen already has, and the link now says so.
+    if (groupId !== null)
+      await markGroupOrdered(groupId)
     await writeLedger(orderId, Number(business.id), pricing, currency)
     if (tableId === null)
       await saveOrderConnectPayment(orderId, Number(business.id), currency, pricing)
@@ -229,7 +244,29 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
   if (Number(market?.orders_paused) === 1)
     return { ok: false, reason: t('checkout.market_orders_paused'), code: 'market_orders_paused' }
 
-  if (!input.lines?.length)
+  /*
+   * A group order's lines are the group's.
+   *
+   * The request names the group and nothing else about it. What the others
+   * chose is read from their own rows, so the person checking out cannot add
+   * to, drop or reprice somebody else's lunch by editing what their browser
+   * sends, and only the person who started the group can check it out.
+   */
+  let requested = input.lines ?? []
+  let groupId: number | null = null
+  if (input.groupCode) {
+    if (input.fulfilment === 'dine_in')
+      return { ok: false, reason: t('group_order.not_here'), code: 'group_unavailable' }
+
+    const answer = await groupOrderLines(input.groupCode, Number(business.id), { visitorToken: input.visitorToken, userId: input.userId ?? null }, (now ?? new Date()).valueOf())
+    if (!answer.ok)
+      return { ok: false, reason: answer.reason, code: 'group_unavailable' }
+
+    requested = answer.group.lines
+    groupId = answer.group.groupId
+  }
+
+  if (!requested.length)
     return { ok: false, reason: 'An order needs at least one item.' }
 
   const capability = {
@@ -273,7 +310,7 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
 
   const serviceTime = scheduledFor ? new Date(scheduledFor) : at
   const availability = await menuAvailability(Number(business.id), localTime(serviceTime, marketClock))
-  const priced = await priceLines(Number(business.id), input.lines, availability.available)
+  const priced = await priceLines(Number(business.id), requested, availability.available)
   if ('reason' in priced)
     return { ok: false, ...priced }
 
@@ -332,7 +369,7 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
     return { ok: false, reason: `Delivery from ${business.name} starts at ${minimum}.` }
   }
 
-  return { ok: true, business, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo: promoAnswer.promo }
+  return { ok: true, business, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo: promoAnswer.promo, requested, groupId }
 }
 
 

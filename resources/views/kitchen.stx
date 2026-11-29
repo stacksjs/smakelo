@@ -145,6 +145,7 @@ const canonicalPath = '/kitchen'
                   <ul :if="!order.csaBox" class="mt-3 space-y-2">
                     <li :for="item in order.items" x-cloak class="text-[15px]">
                       <span class="font-medium">{{ item.quantity }} × {{ item.name }}</span>
+                      <span :if="item.person" class="inline-block px-2 py-0.5 ml-1 text-[12px] font-medium rounded-full align-middle" style="border: 1px solid var(--line)">{{ item.person }}</span>
                       <span :if="item.modifiers.length > 0" class="block text-[13px]" style="color: var(--ink-soft)">{{ item.modifiers.join(' · ') }}</span>
                       <span :if="item.notes" class="block text-[13px]" style="color: var(--accent)">{{ item.notes }}</span>
                     </li>

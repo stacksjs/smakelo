@@ -1578,4 +1578,39 @@ html::view-transition-group(stx-content) {
 
 @media (prefers-reduced-motion: reduce) {
   .rate-thumb, .rate-star { transition: none; }
+ * Group orders.
+ *
+ * A line over the menu saying whose order the page is adding to, and the
+ * small control the host has for taking somebody's line out.
+ */
+.group-banner {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  margin: 1rem 0 1.5rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.group-banner > i { color: var(--accent); }
+
+.group-line-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-inline-end: -.5rem;
+  border-radius: 999px;
+  color: var(--ink-soft);
+}
+
+.group-line-remove:hover { color: var(--accent); }
+
+@media (max-width: 520px) {
+  .group-banner { flex-wrap: wrap; }
 }

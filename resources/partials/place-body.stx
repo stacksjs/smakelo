@@ -105,6 +105,8 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
         </div>
       </section>
 
+      @include('place-group-banner')
+
       <div class="grid grid-cols-1 gap-10 pb-24 lg:grid-cols-12 sm:pb-40">
         <div class="lg:col-span-7">
           @if (vm.menu.length > 0)
@@ -117,6 +119,9 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                   This was a link to /order?business=<slug>, which rendered the
                   same menu a second time behind a query string. There is one
                   menu now and it is this one. --}}
+                <button :if="menuReady() && canStartGroup()" type="button" @click="openGroupStart()" class="pill" data-group-start>
+                  <i class="w-4 h-4 i-hugeicons-user-add-01" aria-hidden="true"></i>{{ t('group_order.start') }}
+                </button>
                 <button
                   :if="menuReady() && !menu().business.ordersPaused"
                   @click="openCart()"
@@ -708,7 +713,8 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             :disabled="menu()?.business.ordersPaused || !itemCanBeAdded(config().item.id)"
             class="storefront-cta flex-1 justify-between"
           >
-            <span>{{ t('cart.add_to_order') }}</span>
+            <span :if="!groupJoined()">{{ t('cart.add_to_order') }}</span>
+            <span :if="groupJoined()">{{ t('group_order.add_to_group') }}</span>
             <span class="tabular-nums">{{ configPrice() }}</span>
           </button>
         </div>
@@ -774,7 +780,12 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
         {{-- 1. The basket. --}}
         <div :if="flow().step === 'cart' && !checkout().attemptPending" data-checkout-step="cart">
-          <h2 class="text-[26px] font-semibold tracking-[-0.03em] leading-tight">{{ vm.name }}</h2>
+          <div class="flex gap-3 justify-between items-start">
+            <h2 class="text-[26px] font-semibold tracking-[-0.03em] leading-tight">{{ vm.name }}</h2>
+            <button :if="canStartGroup() || groupJoined()" type="button" @click="openGroupStart()" class="checkout-back" aria-label="{{ t('group_order.start') }}">
+              <i class="w-5 h-5 i-hugeicons-user-add-01" aria-hidden="true"></i>
+            </button>
+          </div>
 
           <p :if="cartCount() === 0" class="mt-6 text-[14px]" style="color: var(--ink-soft)">{{ t('checkout.nothing_yet') }}</p>
 
@@ -823,6 +834,8 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             </button>
           </div>
 
+          @include('place-group-cart')
+
           <div :if="cartCount() > 0" class="mt-5 checkout-rows">
             <button type="button" @click="openSheet('note')" class="checkout-row">
               <i class="w-5 h-5 i-hugeicons-note-01" aria-hidden="true"></i>
@@ -851,7 +864,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
           <p :if="unavailableItemInCart()" role="status" class="mt-4 text-sm" style="color: var(--accent)">{{ t('menu_availability.review_basket') }}</p>
 
-          <div :if="cartCount() > 0" class="checkout-foot">
+          <div :if="cartCount() > 0 && !groupGuest()" class="checkout-foot">
             <button type="button" @click="startCheckout()" :disabled="menu()?.business.ordersPaused" class="storefront-cta w-full">{{ t('cart.go_to_checkout') }}</button>
           </div>
         </div>
@@ -1034,7 +1047,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
               </span>
               <span class="flex-1 min-w-0">
                 <span class="checkout-row-title">{{ vm.name }}</span>
-                <span class="checkout-row-detail">{{ itemsLabel(cartCount()) }}</span>
+                <span class="checkout-row-detail">{{ itemsLabel(cartCount()) }}<span :if="groupHost()"> · {{ t('group_order.for_everyone') }} ({{ groupSummary() }})</span></span>
               </span>
               <i :if="!flow().summaryOpen" class="w-4 h-4 i-hugeicons-arrow-down-01" aria-hidden="true"></i>
               <i :if="flow().summaryOpen" class="w-4 h-4 i-hugeicons-arrow-up-01" aria-hidden="true"></i>
@@ -1338,6 +1351,8 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
         </div>
       </div>
     </StorefrontDrawer>
+
+    @include('place-group-sheets')
 
     {{-- The basket, always within reach.
 

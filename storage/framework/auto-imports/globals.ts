@@ -28,6 +28,10 @@ declare global {
   const toggleDark: typeof autoImports.toggleDark
   const isDark: typeof autoImports.isDark
   const preferredDark: typeof autoImports.preferredDark
+  const newGroupFlow: typeof autoImports.newGroupFlow
+  const othersInGroup: typeof autoImports.othersInGroup
+  const groupHandlers: typeof autoImports.groupHandlers
+  const GROUP_POLL_MS: typeof autoImports.GROUP_POLL_MS
   const say: typeof autoImports.say
   const loadOlderStatement: typeof autoImports.loadOlderStatement
   const balancesByCurrency: typeof autoImports.balancesByCurrency

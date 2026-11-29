@@ -78,3 +78,14 @@ Tipami supports two sandbox payment flows (never live keys):
   - Stripe receives the merchant destination account and an `application_fee_amount` equal to `platform_cents + courier_cents + tax_cents`.
   - The webhook at `POST /api/payment/order-webhook` listens for `payment_intent.succeeded`, `payment_intent.canceled`, and `charge.updated`, verifying that the Stripe charge, transfer, and application fee match the saved allocation before marking the merchant's ledger balance `available`.
   - Cancelling a paid order verifies both the transfer reversal and application fee refund before settling.
+
+## Group Orders
+
+One order that several people fill. Somebody starts it on a restaurant's page (`Group order` beside the basket button, or the person icon in the basket), shares the link `/places/{slug}?group={code}`, and everybody who opens it adds what they want under their own name. The person who started it checks out once for all of it.
+
+- **Whose lines are whose:** a member's basket on that page is their rows in `group_order_lines`, written with `POST /api/groups/{code}/lines` as the whole basket each time. A member changes their own rows only. The host can remove any line, stop additions (`locked`) and call the group off.
+- **The server builds the order:** checking out is the ordinary `POST /api/orders/quote` and `POST /api/orders` with `groupCode`. The order's lines are read from the group's rows by `groupOrderLines` in `app/Actions/Order/group.ts`, never from the lines the request carries, and only for the host, at the restaurant the group was started at. Pricing, availability and option rules are the same code path as any order, so a group costs exactly what the same lines cost one person.
+- **After placement:** the order carries `group_order_id`, the group becomes `ordered` and takes no more changes, and the kitchen board labels each dish with the name of the person it is for. The link then says the order was placed, with the tracking link shown to the host only.
+- **Limits:** 20 people and 60 lines per group, names up to 40 characters, one day to order before the group closes, and each member's changes are paced on their own (a whole office shares one address, so the limit is per member and not per IP). Group orders are not offered for table orders.
+- **Idempotency:** `placementKey` works as for any order. Its fingerprint includes the group code only when one is present, so attempts begun before group orders existed still match.
+

@@ -79,6 +79,29 @@ export interface CartSignals {
   flow: any
 }
 
+/**
+ * Somewhere else the basket is kept, when it is not this browser's alone.
+ *
+ * The seam for a group order (see `group-order.ts`). A basket that is one
+ * person's part of a group is written to the group, where the others can see
+ * it, and the person who started the group checks out everybody's lines by
+ * naming the group. Everything else about the basket stays as it is here.
+ */
+export interface BasketStore {
+  /** Whether the basket is being kept elsewhere right now. */
+  active: () => boolean
+  /** Whether this person adds to somebody else's order, and so never checks out. */
+  guest: () => boolean
+  /** Keep these lines. Called wherever the basket would be written to storage. */
+  save: (lines: any[]) => void
+  /** How many lines the whole order holds, for deciding whether there is anything to price. */
+  size: () => number
+  /** What the checkout request carries in place of this browser's own lines. */
+  request: () => Record<string, unknown>
+  /** The order was placed, or refused for a reason the store should look at. */
+  settled: () => void
+}
+
 /** The steps of a checkout, in the order they are walked. */
 export type CheckoutStep = 'cart' | 'addons' | 'checkout' | 'tip' | 'review'
 
@@ -327,9 +350,38 @@ export function cartHandlers(page: CartSignals) {
     return tableOrder ? `${CART_KEY_PREFIX}${slug}.tab.${tabId}` : CART_KEY_PREFIX + slug
   }
 
+  /* ---- the group-order seam: see `BasketStore` ---- */
+  let basketStore: BasketStore | null = null
+
+  function useBasketStore(store: BasketStore | null): void {
+    basketStore = store
+  }
+
+  /** Lines as a store kept them, read against the menu like a restored basket. */
+  function basketFrom(stored: any[]): any[] {
+    const index = itemsById()
+    return stored.map(line => [index.get(Number(line.productId)), line] as const)
+      .filter(([item]) => Boolean(item))
+      .map(([item, line]) => relineFrom(item, line))
+  }
+
+  /** How many lines there are to price: this basket's, or the whole group's. */
+  function basketSize(): number {
+    return basketStore?.active() ? basketStore.size() : page.cart().length
+  }
+  /* ---- end of the seam's own functions ---- */
+
   function remember(lines: any[]): void {
     if (lines.length > 0)
       placementKey ??= crypto.randomUUID()
+
+    // Group seam: the group keeps the lines. A placement attempt is still
+    // written here as well, since recovering it after a reload reads this copy.
+    if (basketStore?.active()) {
+      basketStore.save(lines)
+      if (!page.checkout().attemptPending)
+        return
+    }
 
     try {
       if (lines.length === 0 && !page.checkout().attemptPending) {
@@ -865,7 +917,8 @@ export function cartHandlers(page: CartSignals) {
   }
 
   async function reloadCheckoutTimes(): Promise<void> {
-    if (!page.cart().length) {
+    // Group seam: the host's own basket may be empty while the order is not.
+    if (basketSize() === 0) {
       await refreshOrderTimes()
       await refreshMenuTime()
       return
@@ -987,6 +1040,8 @@ export function cartHandlers(page: CartSignals) {
       lines: lines(),
       ...(tableOrder ? { tableCode, tabId } : {}),
       ...deliveryFields(),
+      // Group seam: the group is named and the server reads its lines.
+      ...(basketStore?.active() ? basketStore.request() : {}),
     }
   }
 
@@ -1012,6 +1067,8 @@ export function cartHandlers(page: CartSignals) {
       void refreshQuote()
       return
     }
+    if (payload.code === 'group_unavailable')
+      basketStore?.settled()
     if (payload.code === 'menu_item_time_unavailable')
       void refreshMenuTime(true)
     page.cartError.set(payload.message || fallback)
@@ -1024,7 +1081,7 @@ export function cartHandlers(page: CartSignals) {
     const version = ++quoteVersion
     page.cartError.set('')
 
-    if ((reloadTimes || !orderTimesLoaded) && page.cart().length > 0)
+    if ((reloadTimes || !orderTimesLoaded) && basketSize() > 0)
       await refreshOrderTimes()
     if (reloadTimes && version === quoteVersion)
       await refreshMenuTime()
@@ -1034,7 +1091,8 @@ export function cartHandlers(page: CartSignals) {
     const draft = page.checkout()
     const needsTime = !tableOrder && (draft.timingLoading || draft.timingFailed
       || (!draft.scheduledFor && (draft.orderDay || draft.orderTimes?.state === 'closed')))
-    if (page.cart().length === 0 || needsTime || draft.menuTimingLoading || (draft.fulfilment === 'delivery' && !draft.address)) {
+    // Group seam: a guest's lines are priced when the host checks out, not here.
+    if (basketSize() === 0 || basketStore?.guest() || needsTime || draft.menuTimingLoading || (draft.fulfilment === 'delivery' && !draft.address)) {
       page.quote.set(null)
       patch(page.checkout, 'quoting', false)
       return
@@ -1114,6 +1172,8 @@ export function cartHandlers(page: CartSignals) {
     stopCountdown()
     page.flow.set(newFlow())
     page.placed.set({ ...data, tabUrl, fulfilment: data.fulfilment ?? draft.fulfilment })
+    // Group seam: a placed group is closed, and its page should say so.
+    basketStore?.settled()
   }
 
   async function readReceipt(): Promise<boolean> {
@@ -1241,7 +1301,8 @@ export function cartHandlers(page: CartSignals) {
 
   /** From the basket towards paying: past the add-ons once, then to the checkout. */
   function startCheckout(): void {
-    if (page.cart().length === 0 || page.checkout().attemptPending || page.checkout().placing)
+    // Group seam: whoever adds to somebody else's order does not check it out.
+    if (basketSize() === 0 || basketStore?.guest() || page.checkout().attemptPending || page.checkout().placing)
       return
 
     if (!page.flow().addonsSeen) {
@@ -1899,6 +1960,11 @@ export function cartHandlers(page: CartSignals) {
     removePromo,
     toggleStoreTip,
     storeTipLabel,
+    useBasketStore,
+    basketFrom,
+    keepBasket: setCart,
+    forgetBasket: forget,
+    refreshQuote,
     itemsLabel,
     dropoffLabel,
     baseDeliveryCents,

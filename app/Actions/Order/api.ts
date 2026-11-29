@@ -4,6 +4,7 @@ import { arrivalWindow } from './arrival-window'
 import { scheduledHandoff } from './order-times'
 import { placeOrder, previewOrder } from './place'
 import { normalizePlacementKey } from './placement-attempt'
+import { normalizeGroupCode } from './group'
 import { normalizePromoCode } from './promo'
 import { publishTrackingChange } from './tracking-stream'
 import { marketTimezone } from '../Business/business-hours'
@@ -39,8 +40,10 @@ function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order
     return { reason: 'Fulfilment must be delivery, pickup or dine_in.' }
 
   const rawLines = Array.isArray(body?.lines) ? body.lines : []
+  // A group order names its group; its lines are read from the group's rows.
+  const groupCode = normalizeGroupCode(body?.groupCode)
 
-  if (rawLines.length === 0)
+  if (rawLines.length === 0 && !groupCode)
     return { reason: 'An order needs at least one item.' }
 
   const lines = (rawLines as any[]).map((line: any) => ({
@@ -82,6 +85,7 @@ function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order
     // Checked against the verified address when the order is written.
     pins: body?.pins && typeof body.pins === 'object' ? body.pins : undefined,
     paymentPreference: body?.paymentPreference === 'wallet' ? 'wallet' : 'card',
+    ...(groupCode ? { groupCode } : {}),
     // Passed by the route from the `x-visitor` header rather than read from the
     // body, so a client cannot claim to be placing an order as somebody else.
     visitorToken: body?.visitorToken,

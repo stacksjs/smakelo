@@ -106,6 +106,7 @@ const canonicalPath = vm.canonicalPath
 
     <script client>
       import { cartHandlers, newFlow } from '../../functions/cart'
+      import { groupHandlers, newGroupFlow, othersInGroup } from '../../functions/group-order'
       import { placeHandlers, placeMap } from '../../functions/place-page'
       import { setupPinMap } from '../../lib/pin-map'
       import { scheduledTimeLabel } from '../../lib/order-time'
@@ -152,6 +153,14 @@ const canonicalPath = vm.canonicalPath
       const placed = state(null)
       const cartError = state('')
 
+      /*
+       * A group order, when this page is one: the group as the server last
+       * described it, and what its sheet is doing. See functions/group-order.ts.
+       */
+      const group = state(null)
+      const groupFlow = state(newGroupFlow())
+      const groupSheetOpen = derived(() => groupFlow().sheet !== '')
+
       // Where in the checkout the buyer is: the step, the sheet over it, and
       // the seconds left on the last look.
       const flow = state(newFlow())
@@ -175,7 +184,9 @@ const canonicalPath = vm.canonicalPath
        */
       const itemOpen = derived(() => config() !== null)
 
-      const cartCount = derived(() => cart().reduce((total, line) => total + line.quantity, 0))
+      // What will be ordered: this basket, and for whoever started a group
+      // order, what everybody else put in it too.
+      const cartCount = derived(() => cart().reduce((total, line) => total + line.quantity, 0) + othersInGroup(group()))
 
       // `:for` yields the line, not its index, and every control on a basket
       // row needs the index, so it travels with the line.
@@ -194,8 +205,22 @@ const canonicalPath = vm.canonicalPath
         scheduleDays, scheduleWindows, pickScheduleDay, scheduleSummary, timeCards, orderFacts, chooseTime, timeLabel,
         tipPresets, setTipPercent, customTip, removePromo, toggleStoreTip, storeTipLabel, itemsLabel,
         addressPoint, pinPoint, draftPinPoint, openPins, choosePinKind, savePins, pinHelp, paymentChoices, paymentLabel, setPayment, dropoffLabel, baseDeliveryCents,
+        useBasketStore, basketFrom, keepBasket, forgetBasket, refreshQuote,
         load: loadCart,
       } = cartHandlers({ slug: placePoint.slug, menu, cart, cartOpen, config, checkout, addresses, quote, placed, cartError, flow })
+
+      const {
+        groupJoined, groupHost, groupGuest, canStartGroup, openGroupStart, setGroupName, closeGroupSheet,
+        startGroup, joinGroup, askGroupName, groupShareLink, canShareGroup, shareGroup, copyGroupLink,
+        removeGroupLine, setGroupLocked, cancelGroup, groupOthers, groupPrice, groupLineLabel, groupSummary,
+        groupBanner, groupTrackingUrl,
+        load: loadGroup, stop: stopGroup,
+      } = groupHandlers(
+        { slug: placePoint.slug, group, groupFlow, cart, menu, cartOpen },
+        { useBasketStore, basketFrom, keepBasket, forgetBasket, refreshQuote },
+      )
+
+      onDestroy(stopGroup)
 
       /*
        * The two maps at checkout: the picture of where the order is going,
@@ -268,7 +293,8 @@ const canonicalPath = vm.canonicalPath
 
       if (placePoint.slug) {
         load()
-        loadCart()
+        // The group after the basket: joining one moves what the basket holds.
+        loadCart().then(loadGroup)
       }
     </script>
 
