@@ -130,13 +130,20 @@ jobs:
           dir=$(mktemp -d)
           cp tests/fixtures/route-turn.osm "$dir/graph.osm"
           docker pull "$OSRM_IMAGE"
-          docker run --rm -v "$dir:/data" "$OSRM_IMAGE" osrm-extract -p /opt/car.lua /data/graph.osm
-          docker run --rm -v "$dir:/data" "$OSRM_IMAGE" osrm-partition /data/graph.osrm
-          docker run --rm -v "$dir:/data" "$OSRM_IMAGE" osrm-customize /data/graph.osrm
+          build=(docker run --rm --network none --user "$(id -u):$(id -g)" -v "$dir:/data" "$OSRM_IMAGE")
+          "${build[@]}" osrm-extract -p /opt/car.lua /data/graph.osm
+          "${build[@]}" osrm-partition /data/graph.osrm
+          "${build[@]}" osrm-customize /data/graph.osrm
           stage_road_graph "$OSRM_IMAGE" "$dir" "$dir/runtime"
-          container=$(start_road_graph "$OSRM_IMAGE" "$dir/runtime" 15080)
+          container=$(start_road_graph "$OSRM_IMAGE" "$dir/runtime")
+          if ! address=$(docker port "$container" 5000/tcp); then
+            docker logs "$container"
+            exit 1
+          fi
+          origin="http://$address"
           for attempt in $(seq 1 30); do
-            if curl -fsS 'http://127.0.0.1:15080/route/v1/car/-118.490,34.017;-118.488,34.019' | jq -e '.code == "Ok"'; then
+            if curl -fsS "$origin/route/v1/car/-118.490,34.017;-118.488,34.019" | jq -e '.code == "Ok"'; then
+              printf 'TIPAMI_OSRM_TEST_URL=%s\n' "$origin" >> "$GITHUB_ENV"
               exit 0
             fi
             sleep 1
@@ -145,6 +152,4 @@ jobs:
           exit 1
 
       - name: Test Suite
-        env:
-          TIPAMI_OSRM_TEST_URL: http://127.0.0.1:15080
         run: bun run test
