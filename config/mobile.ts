@@ -1,19 +1,19 @@
 import process from 'node:process'
 import type { MobileConfig } from '@stacksjs/types'
-import { env } from '@stacksjs/env'
 import site from './site'
 
-const appUrl = env.APP_URL || 'https://tipami.org'
+const version = '1.0.0'
+const build = 1
 const androidGoogleServices = process.env.ANDROID_GOOGLE_SERVICES_FILE || undefined
-const origin = /^https?:\/\//.test(appUrl) ? appUrl : `https://${appUrl}`
 
 // Start in the storefront and let the shared STX navigation handle the rest.
 const tipamiShell = {
   renderer: 'web' as const,
   appName: site.name,
+  version,
   appIcon: 'public/images/logos/tipami-app.png',
   splash: { logo: 'public/images/logos/tipami.svg' },
-  url: new URL('/', origin).href,
+  url: 'https://tipami.org/',
   fallbackWebAssets: 'public/offline',
   darkMode: true,
   backgroundColor: '#faf9f7',
@@ -33,8 +33,8 @@ export default {
     ...tipamiShell,
     // Keep the existing application identity and WebView data on upgrade.
     bundleId: 'com.smakelo.courier',
-    version: '0.1.0',
-    buildNumber: '1',
+    buildNumber: String(build),
+    output: process.env.IOS_OUTPUT,
     deploymentTarget: '16.0',
     orientations: ['portrait'],
   },
@@ -42,6 +42,8 @@ export default {
   android: {
     ...tipamiShell,
     packageName: 'com.smakelo.courier',
+    versionCode: build,
+    output: process.env.ANDROID_OUTPUT,
     googleServicesFile: androidGoogleServices,
     capabilities: {
       ...tipamiShell.capabilities,

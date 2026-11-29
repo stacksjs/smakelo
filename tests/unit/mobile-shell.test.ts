@@ -6,13 +6,14 @@ import { mobileAppIcon, mobileFallbackPage, renderMobileAppIcon, renderMobileFal
 test('both Craft shells open the customer storefront and use the same offline assets', () => {
   for (const shell of [mobile.ios, mobile.android]) {
     expect(shell.renderer).toBe('web')
-    expect(new URL(shell.url).pathname).toBe('/')
+    expect(shell.url).toBe('https://tipami.org/')
     expect(shell.appName).toBe(site.name)
     expect(shell.fallbackWebAssets).toBe('public/offline')
   }
 
-  expect(mobile.android.url).toBe(mobile.ios.url)
   expect(mobile.android.appIcon).toBe(mobile.ios.appIcon)
+  expect(mobile.android.version).toBe(mobile.ios.version)
+  expect(String(mobile.android.versionCode)).toBe(mobile.ios.buildNumber)
 })
 
 test('the offline fallback contains its stylesheet and each language without external files', async () => {
