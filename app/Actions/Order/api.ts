@@ -2,6 +2,7 @@ import type { PlaceOrderInput } from './place'
 import { db } from '@stacksjs/database'
 import { placeOrder, previewOrder } from './place'
 import { visualFor } from '../Business/identity'
+import { livePositionMaxAge } from '../Courier/pings'
 import { currentRetry, retryRoundExhausted } from '../Delivery/issues'
 import { reviewPathFor } from '../Review/link'
 import { customerIdsForBuyer } from '../Visitor/identity'
@@ -117,8 +118,12 @@ export async function trackOrder(token: string) {
 
   const stops = await db.unsafe(`
     SELECT stop.delivery_route_id, stop.type, stop.status, stop.eta_at, stop.arrived_at, stop.notified_nearby_at,
-      delivery.status AS route_status, courier.name AS courier_name, courier.latitude,
+      delivery.status AS route_status, delivery.started_at AS route_started_at, courier.name AS courier_name, courier.latitude,
       courier.longitude, courier.heading, courier.last_ping_at, retry.id AS retry_id, release.id AS release_id,
+      EXISTS (
+        SELECT 1 FROM courier_pings AS ping
+        WHERE ping.courier_id = courier.id AND ping.recorded_at = courier.last_ping_at AND ping.delivery_route_id = delivery.id
+      ) AS position_on_route,
       (retry.id IS NOT NULL AND ${retryRoundExhausted}) AS retry_exhausted
     FROM delivery_stops AS stop
     JOIN orders ON orders.id = stop.order_id
@@ -140,6 +145,8 @@ export async function trackOrder(token: string) {
     arrived_at: unknown
     notified_nearby_at: unknown
     route_status: string | null
+    route_started_at: string | null
+    position_on_route: number
     courier_name: string | null
     latitude: number | null
     longitude: number | null
@@ -160,6 +167,12 @@ export async function trackOrder(token: string) {
     ? latestStops.find(stop => ['planned', 'active'].includes(String(stop.route_status)) && ['pending', 'en_route', 'arrived'].includes(stop.status))
     : undefined
   const stop = failedStop ?? openStop ?? latestStops.at(-1)
+  const recorded = Date.parse(String(openStop?.last_ping_at ?? ''))
+  const started = Date.parse(openStop?.route_started_at ?? '')
+  const remaining = recorded + livePositionMaxAge - Date.now()
+  const canSharePosition = openStop?.route_status === 'active' && Number(openStop.position_on_route) === 1
+    && recorded >= started && remaining > 0
+    && openStop.latitude != null && openStop.longitude != null
 
   return {
     status: String(order.status),
@@ -201,10 +214,12 @@ export async function trackOrder(token: string) {
     courier: openStop?.courier_name
       ? {
           name: openStop.courier_name,
-          latitude: openStop.latitude == null ? null : Number(openStop.latitude),
-          longitude: openStop.longitude == null ? null : Number(openStop.longitude),
-          heading: openStop.heading == null ? null : Number(openStop.heading),
-          lastPingAt: openStop.last_ping_at ?? null,
+          assignment: openStop.delivery_route_id,
+          latitude: canSharePosition ? Number(openStop.latitude) : null,
+          longitude: canSharePosition ? Number(openStop.longitude) : null,
+          heading: canSharePosition && openStop.heading != null ? Number(openStop.heading) : null,
+          lastPingAt: canSharePosition ? new Date(recorded).toISOString() : null,
+          positionValidForMs: canSharePosition ? Math.min(remaining, livePositionMaxAge) : 0,
         }
       : null,
   }

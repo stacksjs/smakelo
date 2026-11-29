@@ -79,8 +79,9 @@ const canonicalPath = '/track'
           {{-- The map is set up once and then only moved. It sits outside any
             binding that could re-render it: tearing down a map every five
             seconds would throw away the tiles it just fetched. --}}
-          <div :if="!cancelled() && !isDineIn()" class="mt-8 p-2 rounded-[2rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 24px 48px -24px rgba(20,17,15,0.16)">
+          <div :if="!cancelled() && !isDineIn()" class="relative mt-8 p-2 rounded-[2rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 24px 48px -24px rgba(20,17,15,0.16)">
             <div ref="trackingMap" class="h-[320px] w-full rounded-[calc(2rem-0.5rem)] overflow-hidden" style="background: var(--paper)"></div>
+            <button :if="courierVisible()" type="button" class="absolute right-4 top-4 z-[700] tracking-center pill" @click="centerCourier()">{{ t('tracking.center_courier') }}</button>
             @include('map-attribution')
           </div>
 
@@ -153,9 +154,8 @@ const canonicalPath = '/track'
 
     <script client>
       import { useBroadcastStream } from '@stacksjs/stx/composables/use-broadcast-stream'
-      import { Marker, TsMap, vectorTileLayer } from 'ts-maps'
-      import { basemap } from '../functions/map'
       import { money } from '../functions/session'
+      import { setupTrackingMap } from '../lib/tracking-map'
 
       /*
        * The words this script writes, in the language the server served.
@@ -176,9 +176,10 @@ const canonicalPath = '/track'
       const order = state(null)
       const loading = state(true)
       const code = state('')
+      const courierVisible = state(false)
 
-      let map = null
-      let courierMarker = null
+      let trackingMap = null
+      const trackingRequest = new AbortController()
 
       const isPickup = derived(() => order()?.orderType === 'PICKUP')
       const isDineIn = derived(() => order()?.orderType === 'DINE_IN')
@@ -256,7 +257,17 @@ const canonicalPath = '/track'
       let refreshQueued = false
       let refreshTimer
 
+      onDestroy(() => {
+        trackingRequest.abort()
+        clearTimeout(refreshTimer)
+        stream?.close()
+        trackingMap?.dispose()
+        trackingMap = null
+      })
+
       function refreshTracking() {
+        if (trackingRequest.signal.aborted)
+          return
         clearTimeout(refreshTimer)
         if (refreshing) {
           refreshQueued = true
@@ -278,17 +289,23 @@ const canonicalPath = '/track'
         let missing = false
 
         try {
-          const response = await fetch(`/api/orders/track/${encodeURIComponent(code())}`, { cache: 'no-store' })
+          const response = await fetch(`/api/orders/track/${encodeURIComponent(code())}`, { cache: 'no-store', signal: trackingRequest.signal })
           if (response.status === 404) {
             missing = true
+            updateMap(null)
             order.set(null)
             loading.set(false)
           }
           else if (response.ok) {
             const { data } = await response.json()
+            if (trackingRequest.signal.aborted)
+              return
             order.set(data)
             loading.set(false)
-            void nextTick(() => updateMap(data))
+            void nextTick(() => {
+              if (!trackingRequest.signal.aborted && order() === data)
+                updateMap(data)
+            })
           }
         }
         catch {
@@ -296,6 +313,8 @@ const canonicalPath = '/track'
         }
 
         refreshing = false
+        if (trackingRequest.signal.aborted)
+          return
         const data = order()
         if (missing || finished(data)) {
           stream?.close()
@@ -330,58 +349,20 @@ const canonicalPath = '/track'
       }
 
       function updateMap(data) {
-        if (cancelled()) {
-          map?.remove()
-          map = null
-          courierMarker = null
+        const element = mapElement.current
+        if (!element || !data?.business || cancelled()) {
+          trackingMap?.dispose()
+          trackingMap = null
+          return
         }
-        else if (mapElement.current) {
-          setupMap(data, mapElement.current)
-          moveCourier(data)
-        }
+
+        trackingMap ??= setupTrackingMap(element, data.business, data.destination,
+          say('tracking.your_address', 'Your address'), visible => courierVisible.set(visible))
+        trackingMap?.setCourier(data.courier)
       }
 
-      function setupMap(current, el) {
-        if (map || !current.business)
-          return
-
-        map = new TsMap(el, { center: [current.business.latitude, current.business.longitude], zoom: 14 })
-
-        basemap(vectorTileLayer, map, el)
-
-        new Marker([current.business.latitude, current.business.longitude])
-          .addTo(map)
-          .bindPopup(current.business.name)
-
-        if (current.destination)
-          new Marker([current.destination.latitude, current.destination.longitude]).addTo(map).bindPopup(say('tracking.your_address', 'Your address'))
-      }
-
-      function moveCourier(current) {
-        if (!map)
-          return
-
-        if (!current.courier || current.courier.latitude == null || current.courier.longitude == null) {
-          if (courierMarker) {
-            courierMarker.remove()
-            courierMarker = null
-            const destination = current.destination ?? current.business
-            if (destination)
-              map.panTo([destination.latitude, destination.longitude])
-          }
-          return
-        }
-
-        const position = [current.courier.latitude, current.courier.longitude]
-
-        // Move the existing marker rather than adding another. Adding one per
-        // poll leaves a trail of stale couriers across the city.
-        if (courierMarker)
-          courierMarker.setLatLng(position).setPopupContent(current.courier.name)
-        else
-          courierMarker = new Marker(position).addTo(map).bindPopup(current.courier.name)
-
-        map.panTo(position)
+      function centerCourier() {
+        trackingMap?.centerCourier()
       }
 
       const found = new URLSearchParams(location.search).get('code') || ''

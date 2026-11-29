@@ -5,7 +5,7 @@ import { publishTrackingChangeForStop } from '../Order/tracking-stream'
 export const courierPingBatchLimit = 500
 
 // Only a recent fix can move the courier on the live map or change a stop.
-const livePositionMaxAge = 120_000
+export const livePositionMaxAge = 120_000
 
 export interface PingInput {
   latitude: number

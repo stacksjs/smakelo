@@ -980,6 +980,32 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(trackingPath)).body.data.courier).toMatchObject({ latitude: 34.07, longitude: -118.43 })
   })
 
+  test('shares a courier position only when it is fresh and belongs to the active assignment', async () => {
+    const { headers, courierId, pickup, routeId, trackingPath } = await deliveryWithCourier()
+    const position = { latitude: 34.04, longitude: -118.43, heading: 78 }
+    const path = `/courier/${courierId}/ping`
+    const recordedAt = Date.now() + 5000
+    expect((await post(path, { ...position, recordedAt }, headers)).status).toBe(200)
+    const masked = { assignment: routeId, latitude: null, longitude: null, heading: null, lastPingAt: null, positionValidForMs: 0 }
+    expect((await get(trackingPath)).body.data.courier).toMatchObject(masked)
+
+    const connection = database.connection()
+    expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+    expect((await get(trackingPath)).body.data.courier).toMatchObject(masked)
+
+    expect((await post(path, { ...position, recordedAt: recordedAt + 100 }, headers)).status).toBe(200)
+    const { courier } = (await get(trackingPath)).body.data
+    expect(courier).toMatchObject({ ...position, assignment: routeId, lastPingAt: expect.any(String) })
+    expect(courier.positionValidForMs).toBeGreaterThan(0)
+    expect(courier.positionValidForMs).toBeLessThanOrEqual(120_000)
+
+    const exhaustedFix = new Date(Date.now() - 121_000).toISOString()
+    connection.query('UPDATE delivery_routes SET started_at = ? WHERE id = ?').run(exhaustedFix, routeId)
+    connection.query('UPDATE courier_pings SET recorded_at = ? WHERE delivery_route_id = ?').run(exhaustedFix, routeId)
+    connection.query('UPDATE couriers SET last_ping_at = ? WHERE id = ?').run(exhaustedFix, courierId)
+    expect((await get(trackingPath)).body.data.courier).toMatchObject(masked)
+  })
+
   test('acceptance and pickup hold courier earnings until one completed drop-off', async () => {
     const { headers, courierId, courierPath, statementPath, pickup, dropoff, trackingPath } = await deliveryWithCourier()
     const { recordPayout } = await import('../../app/Actions/Money/statements')
