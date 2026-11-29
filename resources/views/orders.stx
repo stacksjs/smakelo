@@ -61,6 +61,11 @@ const canonicalPath = '/orders'
               </div>
 
               <p class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ order.items.join(', ') }}</p>
+              <p :if="order.scheduledFor" class="mt-2 text-[13px]" style="color: var(--ink-soft)">
+                <span :if="order.orderType === 'PICKUP'">{{ t('checkout.scheduled_for') }}</span>
+                <span :if="order.orderType === 'DELIVERY'">{{ t('checkout.courier_handoff') }}</span>
+                <time :datetime="order.scheduledFor">{{ scheduledTimeLabel(order.scheduledFor, order.timeZone) }}</time>
+              </p>
 
               <div class="flex flex-wrap gap-3 items-center mt-5">
                 <span
@@ -80,6 +85,7 @@ const canonicalPath = '/orders'
     </main>
 
     <script client>
+      import { scheduledTimeLabel } from '../lib/order-time'
       import { ACCOUNT_CHANGED, apiGet, authToken, money } from '../functions/session'
 
       // Known at once, from storage, so the right sentence is the first one drawn.

@@ -1,3 +1,5 @@
+import type { OrderTimes } from '../../app/Actions/Order/order-times'
+import { orderDayLabel, orderSlotLabel } from '../lib/order-time'
 import { apiGet, money, send } from './session'
 
 /**
@@ -88,6 +90,8 @@ export function cartHandlers(page: CartSignals) {
 
   let quoteVersion = 0
   let addressVersion = 0
+  let orderTimesLoaded = false
+  let orderTimesRequest: Promise<void> | null = null
 
   function setCheckout(field: string, value: unknown): void {
     if (field === 'addressLine' || field === 'addressCity' || field === 'addressPostalCode') {
@@ -618,7 +622,7 @@ export function cartHandlers(page: CartSignals) {
 
   function openCart(): void {
     page.cartOpen.set(true)
-    refreshQuote()
+    void reloadCheckoutTimes()
   }
 
   function closeCart(): void {
@@ -647,6 +651,64 @@ export function cartHandlers(page: CartSignals) {
   function setFulfilment(value: string): void {
     setCheckout('fulfilment', value)
     refreshQuote()
+  }
+
+  function setOrderDay(day: string): void {
+    page.checkout.set({ ...page.checkout(), orderDay: day, scheduledFor: '', timeError: '' })
+    void refreshQuote()
+  }
+
+  function setOrderTime(slot: string): void {
+    page.checkout.set({ ...page.checkout(), scheduledFor: slot, timeError: '' })
+    void refreshQuote()
+  }
+
+  function orderDays(): Array<{ value: string, label: string }> {
+    const times: OrderTimes | null = page.checkout().orderTimes
+    return times?.days.map(day => ({ value: day.date, label: orderDayLabel(day.slots[0]!, times.timeZone) })) ?? []
+  }
+
+  function orderSlots(): Array<{ value: string, label: string }> {
+    const { orderTimes, orderDay } = page.checkout() as { orderTimes: OrderTimes | null, orderDay: string }
+    const day = orderTimes?.days.find(day => day.date === orderDay)
+    return day?.slots.map(slot => ({ value: slot, label: orderSlotLabel(slot, orderTimes!.timeZone) })) ?? []
+  }
+
+  async function fetchOrderTimes(): Promise<void> {
+    patch(page.checkout, 'timingLoading', true)
+    try {
+      const response = await fetch(`/api/businesses/${encodeURIComponent(slug)}/order-times`)
+      if (!response.ok)
+        throw new Error('Order times failed')
+
+      const { data }: { data: OrderTimes | null } = await response.json()
+      orderTimesLoaded = true
+      const draft = page.checkout()
+      const selectedDay = data?.days.find(day => day.date === draft.orderDay)
+      const orderDay = selectedDay?.date ?? (data?.state === 'closed' ? data.days[0]?.date ?? '' : '')
+      const scheduledFor = selectedDay?.slots.includes(draft.scheduledFor) ? draft.scheduledFor : ''
+      page.checkout.set({ ...draft, orderTimes: data, orderDay, scheduledFor, timingFailed: false })
+      if ((draft.scheduledFor && !scheduledFor) || (data?.state === 'closed' && !scheduledFor))
+        page.quote.set(null)
+    }
+    catch {
+      patch(page.checkout, 'timingFailed', true)
+      page.quote.set(null)
+    }
+    finally {
+      patch(page.checkout, 'timingLoading', false)
+    }
+  }
+
+  async function refreshOrderTimes(): Promise<void> {
+    if (!tableOrder) {
+      orderTimesRequest ??= fetchOrderTimes().finally(() => { orderTimesRequest = null })
+      await orderTimesRequest
+    }
+  }
+
+  async function reloadCheckoutTimes(): Promise<void> {
+    await refreshQuote(true)
   }
 
   function setTip(cents: number): void {
@@ -744,6 +806,7 @@ export function cartHandlers(page: CartSignals) {
     return {
       businessSlug: slug,
       fulfilment: page.checkout().fulfilment,
+      scheduledFor: page.checkout().scheduledFor || null,
       tipCents: page.checkout().tipCents,
       notes: page.checkout().note,
       lines: lines(),
@@ -753,6 +816,12 @@ export function cartHandlers(page: CartSignals) {
   }
 
   function reportCheckoutError(payload: { code?: string, message?: string }, fallback = ''): void {
+    if (payload.code === 'order_closed' || payload.code === 'order_time_unavailable') {
+      patch(page.checkout, 'timeError', payload.message || fallback)
+      if (page.cartOpen())
+        void refreshOrderTimes()
+      return
+    }
     if (payload.code === 'address_unconfirmed' || payload.code === 'address_outside_delivery') {
       page.checkout.set({
         ...page.checkout(),
@@ -764,12 +833,19 @@ export function cartHandlers(page: CartSignals) {
     page.cartError.set(payload.message || fallback)
   }
 
-  async function refreshQuote(): Promise<void> {
+  async function refreshQuote(reloadTimes = false): Promise<void> {
     const version = ++quoteVersion
     page.cartError.set('')
 
+    if ((reloadTimes || !orderTimesLoaded) && page.cart().length > 0)
+      await refreshOrderTimes()
+    if (version !== quoteVersion)
+      return
+
     const draft = page.checkout()
-    if (page.cart().length === 0 || (draft.fulfilment === 'delivery' && !draft.address)) {
+    const needsTime = !tableOrder && (draft.timingLoading || draft.timingFailed
+      || (!draft.scheduledFor && (draft.orderDay || draft.orderTimes?.state === 'closed')))
+    if (page.cart().length === 0 || needsTime || (draft.fulfilment === 'delivery' && !draft.address)) {
       page.quote.set(null)
       patch(page.checkout, 'quoting', false)
       return
@@ -785,6 +861,8 @@ export function cartHandlers(page: CartSignals) {
         page.quote.set(response.ok ? payload.data : null)
         if (!response.ok)
           reportCheckoutError(payload)
+        else
+          patch(page.checkout, 'timeError', '')
       }
     }
     catch {
@@ -800,14 +878,15 @@ export function cartHandlers(page: CartSignals) {
   }
 
   async function placeOrder(): Promise<void> {
-    if (page.checkout().placing || page.checkout().quoting || !page.quote() || page.placed())
+    if (page.checkout().placing || page.checkout().quoting || page.checkout().timingLoading || !page.quote() || page.placed())
       return
 
     patch(page.checkout, 'placing', true)
     page.cartError.set('')
 
     try {
-      const response = await send('/api/orders', checkoutRequest())
+      const order = checkoutRequest()
+      const response = await send('/api/orders', order)
       const payload = await response.json()
 
       if (!response.ok) {
@@ -818,7 +897,7 @@ export function cartHandlers(page: CartSignals) {
 
       forget()
       const tabUrl = tableOrder ? `/t/${encodeURIComponent(tableCode)}` : null
-      page.placed.set({ ...payload.data, tabUrl })
+      page.placed.set({ ...payload.data, tabUrl, fulfilment: order.fulfilment })
 
       if (!tabUrl)
         void startPayment(payload.data.orderId)
@@ -1024,6 +1103,11 @@ export function cartHandlers(page: CartSignals) {
     linePrice,
     setCheckout,
     setFulfilment,
+    setOrderDay,
+    setOrderTime,
+    orderDays,
+    orderSlots,
+    reloadCheckoutTimes,
     setTip,
     chooseAddress,
     saveAddress,

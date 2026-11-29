@@ -592,6 +592,8 @@ claims:
   lede: De vermeldingen komen uit open data, dus de meesten die schrijven willen eraf. Dat is een redelijke wens, en het is hier de eerste optie.
 
 kitchen:
+  scheduled_hold: "Deze bestelling staat voor later gepland. Bekijk het tijdstip op de bon."
+  scheduled_wait: Volgende stap mogelijk vanaf
   cancel_title: "Bestelling annuleren"
   cancel_confirm: "De bestelling verdwijnt uit de wachtrij in de keuken. We controleren of een kaartbetaling moet worden terugbetaald."
   keep_order: "Bestelling behouden"
@@ -1098,6 +1100,20 @@ home_kitchen:
   browse: Thuiskeukens bekijken
 
 checkout:
+  when: "Wanneer wil je je bestelling?"
+  checking_times: "Beschikbare tijden worden opgehaald…"
+  could_not_load_times: "Beschikbare tijden konden niet worden geladen."
+  next_order_time: "Direct bestellen is nu niet mogelijk. Eerstvolgende beschikbare tijd"
+  no_order_times: "Direct bestellen is nu niet mogelijk. Er zijn geen tijden beschikbaar om te reserveren."
+  order_day: "Dag van bestelling"
+  as_soon_as_possible: "Zo snel mogelijk"
+  order_time: "Tijdstip"
+  choose_order_time: "Kies een tijdstip"
+  order_closed: "Dit restaurant neemt nu geen directe bestellingen aan. Kies een beschikbaar tijdstip."
+  order_time_unavailable: "Dit tijdstip is niet beschikbaar. Kies een ander tijdstip."
+  scheduled_for: "Afhalen gepland op"
+  courier_handoff: "Geplande overdracht aan de koerier"
+  scheduled_delivery_hint: "Op dit tijdstip kan het restaurant je bestelling aan de koerier meegeven. Daarna volgt de bezorgtijd."
   updating_total: Totaal wordt bijgewerkt…
   placing_order: Bestelling wordt geplaatst…
   payment_setup_failed: De bestelling is geplaatst. Het instellen van de betaling is mislukt.

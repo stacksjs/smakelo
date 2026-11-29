@@ -1,16 +1,19 @@
 import { defineCommand, log } from '@stacksjs/cli'
 import { shippings } from '@stacksjs/commerce'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { addDays, todayIn, zonedTimeToUtc } from '@stacksjs/datetime'
 import { makeHash } from '@stacksjs/security'
 import historyBike from '../../database/data/demo-history-bike.json'
 import historyCar from '../../database/data/demo-history-car.json'
 import { distanceInMeters } from '../Actions/Business/geo'
+import { openStatus } from '../Actions/Business/hours'
 import { recordBatch } from '../Actions/Courier/pings'
 import type { CourierVehicleType } from '../Actions/Courier/vehicle-type'
 import { isCourierVehicleType } from '../Actions/Courier/vehicle-type'
 import { nextPackingDay } from '../Actions/Csa/membership'
 import { dispatchOrder, offerReadyDeliveries } from '../Actions/Delivery/dispatch'
 import { advanceOrder } from '../Actions/Merchant/board'
+import { orderSchedule } from '../Actions/Order/order-times'
 import { placeOrder } from '../Actions/Order/place'
 import { customerForBuyer } from '../Actions/Visitor/identity'
 import type { Role } from '../Permissions'
@@ -947,7 +950,6 @@ async function seedCourier(courier: DemoCourier, marketId: number): Promise<bool
 
 const historicalOrders = 576
 const recentOrders = 24
-const day = 86_400_000
 const minute = 60_000
 const historyByVehicle = { bicycle: historyBike, motor_vehicle: historyCar }
 
@@ -1013,18 +1015,21 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number, compl
   }
 
   const productsByBusiness = new Map<string, number[]>()
+  const hoursByBusiness = new Map<string, Awaited<ReturnType<typeof orderSchedule>>>()
+  const timeZone = 'America/Los_Angeles'
   for (const slug of demoHistoryBusinesses) {
     const business = await db.selectFrom('businesses').where('slug', '=', slug).select('id').executeTakeFirstOrThrow()
     const products = await db.selectFrom('products').where('business_id', '=', Number(business.id))
       .where('is_available', '=', 1).orderBy('id', 'asc').select('id').execute()
     productsByBusiness.set(slug, products.map(row => Number(row.id)))
+    hoursByBusiness.set(slug, await orderSchedule(Number(business.id), timeZone, null))
   }
 
   let dispatched = 0
   let completedDeliveries = 0
   const count = historicalOrders + recentOrders
-  const today = new Date()
-  today.setUTCHours(19, 0, 0, 0)
+  const started = new Date()
+  const localDay = todayIn(timeZone, started)
 
   for (let index = 0; index < count; index++) {
     const historical = index < historicalOrders
@@ -1050,6 +1055,13 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number, compl
       lines.push({ productId, quantity: 1 + next(2), modifierIds: await requiredChoices(productId, next) })
     }
 
+    let target = started.valueOf() - (recentOrders - activity) * minute
+    if (historical) {
+      const historyDay = addDays(localDay, -Math.ceil((historicalOrders - index) / 16))
+      target = zonedTimeToUtc(`${historyDay}T11:00`, timeZone).valueOf() + (index % 16) * 30 * minute
+    }
+    const placedAt = serviceTime(hoursByBusiness.get(slug)!, target)
+
     const placed = await placeOrder({
       businessSlug: slug,
       lines,
@@ -1058,11 +1070,16 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number, compl
       visitorToken: customer.visitorToken,
       deliveryAddressId: fulfilment === 'delivery' ? customer.addressId : undefined,
       tipCents: fulfilment === 'delivery' ? [0, 200, 300, 500][next(4)] : 0,
-    })
+    }, placedAt)
     if (!placed.ok)
       throw new Error(`Could not place demo order at ${slug}: ${placed.reason}`)
 
     const orderId = placed.orderId
+    const createdAt = placedAt.toISOString()
+    await db.updateTable('orders').set({ created_at: createdAt, updated_at: createdAt }).where('id', '=', orderId).execute()
+    await db.updateTable('ledger_entries').set({ created_at: createdAt }).where('order_id', '=', orderId).execute()
+    await db.updateTable('order_items').set({ created_at: createdAt }).where('order_id', '=', orderId).execute()
+
     if (!historical && activity >= 21)
       continue
     await advanceDemoOrder(orderId, 'PROCESSING')
@@ -1071,9 +1088,7 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number, compl
     await advanceDemoOrder(orderId, 'SHIPPED')
 
     if (historical) {
-      // Sixteen orders a day during Los Angeles service hours, ending yesterday.
-      const placedAt = today.getTime() - Math.ceil((historicalOrders - index) / 16) * day + (index % 16) * 30 * minute
-      const readyAt = placedAt + 15 * minute
+      const readyAt = placedAt.valueOf() + 15 * minute
       const completedAt = road
         ? await completeDemoDelivery(orderId, courier.id, road, readyAt)
         : readyAt + 5 * minute
@@ -1083,11 +1098,8 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number, compl
       else
         await advanceDemoOrder(orderId, 'DELIVERED')
 
-      const createdAt = new Date(placedAt).toISOString()
-      await db.updateTable('orders').set({ created_at: createdAt, updated_at: new Date(completedAt).toISOString() })
+      await db.updateTable('orders').set({ updated_at: new Date(completedAt).toISOString() })
         .where('id', '=', orderId).execute()
-      await db.updateTable('ledger_entries').set({ created_at: createdAt }).where('order_id', '=', orderId).execute()
-      await db.updateTable('order_items').set({ created_at: createdAt }).where('order_id', '=', orderId).execute()
     }
     else if (fulfilment === 'delivery' && (await dispatchOrder(orderId)).ok) {
       dispatched++
@@ -1095,6 +1107,16 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number, compl
   }
 
   return { orders: count, dispatched, completed: historicalOrders }
+}
+
+/** Completed and in-flight fixtures must have been placed during service. */
+function serviceTime(schedule: Awaited<ReturnType<typeof orderSchedule>>, target: number): Date {
+  for (let offset = 0; offset <= 7 * 1440; offset++) {
+    const time = new Date(target - offset * minute)
+    if (openStatus(schedule.hours, schedule.timeZone, time).state !== 'closed')
+      return time
+  }
+  throw new Error('The demo business has no open service in the last seven days.')
 }
 
 async function advanceDemoOrder(orderId: number, status: string): Promise<void> {

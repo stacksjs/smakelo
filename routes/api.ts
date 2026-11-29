@@ -4,6 +4,7 @@ import { toSvg } from 'ts-qr-codes'
 import { businessBySlug, searchBusinesses } from '../app/Actions/Business/search'
 import { mergedListingSlug } from '../app/Actions/Business/listing-redirect'
 import { menuFor } from '../app/Actions/Order/menu'
+import { orderTimesFor } from '../app/Actions/Order/order-times'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute } from '../app/Actions/Order/api'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
 import type { DineSplit } from '../app/Actions/Dine/bill'
@@ -125,6 +126,12 @@ route.get('/businesses/{slug}/menu', async (request: any) => {
   return response.json({ data: menu })
 })
 
+/** Live scheduling options, before the buyer provides a delivery address. */
+route.get('/businesses/{slug}/order-times', async (request: any) => {
+  const times = await orderTimesFor(String(request?.getParam?.('slug') ?? request?.params?.slug ?? ''))
+  return response.json({ data: times }, { headers: { 'Cache-Control': 'no-store' } })
+})
+
 /**
  * Place an order.
  *
@@ -145,6 +152,8 @@ route.post('/orders', async (request: any) => {
     data: {
       orderId: result.orderId,
       trackingToken: result.trackingToken,
+      scheduledFor: result.scheduledFor,
+      timeZone: result.timeZone,
       pricing: result.pricing,
     },
   }, 201)

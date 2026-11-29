@@ -4,10 +4,12 @@ import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { deliveryAddressLine, distanceToDestination, resolveDeliveryAddress } from '../Customer/delivery-destination'
 import { tableTabForCode } from '../Dine/tables'
 import { t } from '../Locale/translate'
+import { openStatus } from '../Business/hours'
 import type { LedgerDescriptionKey } from '../Money/entry-description'
 import { ledgerDescription } from '../Money/entry-description'
 import { saveOrderConnectPayment } from '../Payment/order-connect'
 import { customerForBuyer } from '../Visitor/identity'
+import { isOrderTimeAvailable, orderSchedule, preparationMinutes } from './order-times'
 import { priceOrder } from './pricing'
 import { newTrackingCode } from './tracking-stream'
 
@@ -54,13 +56,15 @@ export interface PlacedOrder {
   ok: true
   orderId: number
   trackingToken: string
+  scheduledFor: string | null
+  timeZone: string | null
   pricing: ReturnType<typeof priceOrder>
 }
 
 export interface RejectedOrder {
   ok: false
   reason: string
-  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused'
+  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable'
 }
 
 interface PreparedOrder {
@@ -71,22 +75,24 @@ interface PreparedOrder {
   currency: string
   tableId: number | null
   deliveryAddress: DeliveryAddress | null
+  scheduledFor: string | null
+  timeZone: string | null
 }
 
-export async function previewOrder(input: PlaceOrderInput): Promise<{ ok: true, pricing: ReturnType<typeof priceOrder> } | RejectedOrder> {
-  const prepared = await prepareOrder(input)
+export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<{ ok: true, pricing: ReturnType<typeof priceOrder> } | RejectedOrder> {
+  const prepared = await prepareOrder(input, now)
 
   return prepared.ok ? { ok: true, pricing: prepared.pricing } : prepared
 }
 
-export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder | RejectedOrder> {
+export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<PlacedOrder | RejectedOrder> {
   return await db.transaction(async () => {
-    const prepared = await prepareOrder(input)
+    const prepared = await prepareOrder(input, now)
 
     if (!prepared.ok)
       return prepared
 
-    const { business, lines, pricing, currency, tableId, deliveryAddress } = prepared
+    const { business, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone } = prepared
 
     const trackingToken = newTrackingCode()
     const uuid = crypto.randomUUID()
@@ -111,7 +117,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder | 
       delivery_longitude: deliveryAddress?.longitude ?? null,
       special_instructions: input.notes ?? '',
       tracking_token: trackingToken,
-      scheduled_for: input.scheduledFor ?? null,
+      scheduled_for: scheduledFor,
       customer_id: customerId,
       table_id: tableId,
       tab_id: tableId === null ? null : input.tabId,
@@ -126,12 +132,12 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder | 
     if (tableId === null)
       await saveOrderConnectPayment(orderId, Number(business.id), currency, pricing)
 
-    return { ok: true, orderId, trackingToken, pricing }
+    return { ok: true, orderId, trackingToken, pricing, scheduledFor, timeZone }
   }, sqliteWriteOptions())
 }
 
 /** One validation and pricing path for the checkout preview and the saved order. */
-async function prepareOrder(input: PlaceOrderInput): Promise<PreparedOrder | RejectedOrder> {
+async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<PreparedOrder | RejectedOrder> {
   const business = await db.selectFrom('businesses')
     .where('slug', '=', input.businessSlug)
     // A listing taken down cannot take an order, the same as it cannot be
@@ -169,8 +175,12 @@ async function prepareOrder(input: PlaceOrderInput): Promise<PreparedOrder | Rej
   if (!capability)
     return { ok: false, reason: `${business.name} does not offer ${input.fulfilment.replace('_', ' ')}.` }
 
+  const scheduledFor = input.scheduledFor ?? null
   let tableId: number | null = null
   if (input.fulfilment === 'dine_in') {
+    if (scheduledFor !== null)
+      return { ok: false, reason: t('checkout.order_time_unavailable'), code: 'order_time_unavailable' }
+
     const table = await tableTabForCode(input.tableCode ?? '', Number(input.tabId))
 
     if (!table || table.businessId !== Number(business.id))
@@ -227,7 +237,22 @@ async function prepareOrder(input: PlaceOrderInput): Promise<PreparedOrder | Rej
     return { ok: false, reason: `Delivery from ${business.name} starts at ${minimum}.` }
   }
 
-  return { ok: true, business, lines: priced.lines, pricing, currency, tableId, deliveryAddress }
+  let timeZone: string | null = null
+  if (input.fulfilment !== 'dine_in') {
+    const schedule = await orderSchedule(Number(business.id), market?.timezone, business.prep_time_minutes)
+    const at = now ?? new Date()
+    timeZone = schedule.timeZone
+
+    if (scheduledFor !== null) {
+      if (!isOrderTimeAvailable(schedule, scheduledFor, at))
+        return { ok: false, reason: t('checkout.order_time_unavailable'), code: 'order_time_unavailable' }
+    }
+    else if (openStatus(schedule.hours, schedule.timeZone, at).state === 'closed') {
+      return { ok: false, reason: t('checkout.order_closed'), code: 'order_closed' }
+    }
+  }
+
+  return { ok: true, business, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone }
 }
 
 
@@ -432,7 +457,7 @@ async function writeLedger(
 
 /** Prep time plus a rough ride, so the first estimate is not a lie by omission. */
 function readyInMinutes(business: Record<string, unknown>, pricing: ReturnType<typeof priceOrder>): number {
-  const prep = Number(business.prep_time_minutes ?? 20)
+  const prep = preparationMinutes(business.prep_time_minutes)
   const ride = pricing.deliveryFeeCents > 0 ? 12 : 0
 
   return prep + ride

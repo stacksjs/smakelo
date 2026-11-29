@@ -1,6 +1,7 @@
 import type { OpeningInterval } from '../../app/Actions/Business/hours'
 import { describe, expect, test } from 'bun:test'
 import { formatMinuteOfDay, localTime, openStatus } from '../../app/Actions/Business/hours'
+import { availableOrderTimes, isOrderTimeAvailable } from '../../app/Actions/Order/order-times'
 
 const LA = 'America/Los_Angeles'
 
@@ -110,5 +111,46 @@ describe('formatMinuteOfDay', () => {
 
   test('wraps a past-midnight close back to a real clock time', () => {
     expect(formatMinuteOfDay(1560)).toBe('02:00')
+  })
+})
+
+
+describe('available order times', () => {
+  test('can book the next weekly opening after the only shift has ended', () => {
+    const schedule = { hours: [hours(0, 660, 690)], timeZone: LA, prepMinutes: 20 }
+    const now = utc('2026-11-29T19:31:00Z')
+
+    expect(openStatus(schedule.hours, LA, now).opensInMinutes).toBe(7 * 1440 - 31)
+    expect(availableOrderTimes(schedule, now)).toEqual({
+      state: 'closed', timeZone: LA,
+      days: [{ date: '2026-12-06', slots: ['2026-12-06T19:00:00.000Z', '2026-12-06T19:15:00.000Z'] }],
+    })
+    expect(isOrderTimeAvailable(schedule, '2026-12-06T19:00:00.000Z', now)).toBe(true)
+    expect(isOrderTimeAvailable(schedule, '2026-12-13T19:00:00.000Z', now)).toBe(false)
+  })
+
+  test('enforces lead time and the half-open boundary of an overnight shift', () => {
+    const schedule = { hours: [hours(4, 1080, 1560)], timeZone: LA, prepMinutes: 20 }
+    const now = utc('2026-03-06T09:00:30Z')
+    const days = availableOrderTimes(schedule, now).days
+
+    expect(days[0]).toEqual({ date: '2026-03-06', slots: ['2026-03-06T09:30:00.000Z', '2026-03-06T09:45:00.000Z'] })
+    for (const unavailable of ['2026-03-06T09:15:00.000Z', '2026-03-06T09:31:00.000Z', '2026-03-06T10:00:00.000Z', '2026-03-06T01:45', 'not a date'])
+      expect(isOrderTimeAvailable(schedule, unavailable, now)).toBe(false)
+  })
+
+  test('offers both Berlin fall-back instants but skips nonexistent spring times', () => {
+    const timeZone = 'Europe/Berlin'
+    const schedule = { hours: [hours(0, 120, 195)], timeZone, prepMinutes: 0 }
+    const fall = utc('2026-10-24T19:00:00Z')
+    const slots = availableOrderTimes(schedule, fall).days[0]!.slots
+
+    expect(slots).toContain('2026-10-25T00:30:00.000Z')
+    expect(slots).toContain('2026-10-25T01:30:00.000Z')
+    expect(slots.every(slot => isOrderTimeAvailable(schedule, slot, fall))).toBe(true)
+    const spring = utc('2026-03-28T19:00:00Z')
+    expect(availableOrderTimes(schedule, spring).days[0]).toEqual({
+      date: '2026-03-29', slots: ['2026-03-29T01:00:00.000Z'],
+    })
   })
 })

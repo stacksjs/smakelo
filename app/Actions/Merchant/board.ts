@@ -1,4 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { marketTimezone } from '../Business/business-hours'
+import { MINUTE_MS, preparationMinutes, scheduledHandoff } from '../Order/order-times'
 import type { DispatchProgress } from '../Delivery/dispatch'
 import { dispatchProgressFor, offerReadyDeliveries } from '../Delivery/dispatch'
 import type { CancellationPaymentState } from '../Order/cancel'
@@ -23,6 +25,8 @@ export interface BoardOrder {
   orderType: string
   placedAt: unknown
   minutesAgo: number
+  scheduledFor: string | null
+  nextActionAt: string | null
   totalCents: number
   tableLabel: string | null
   dispatchProgress: DispatchProgress | null
@@ -34,7 +38,7 @@ export interface BoardOrder {
 }
 
 export interface MerchantBoard {
-  business: { id: number, slug: string, name: string, currency: string, selfDelivery: boolean, isFarm: boolean }
+  business: { id: number, slug: string, name: string, currency: string, timeZone: string, selfDelivery: boolean, isFarm: boolean }
   active: BoardOrder[]
   completed: BoardOrder[]
   today: {
@@ -97,7 +101,7 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
   const completed: BoardOrder[] = []
 
   for (const order of orders) {
-    const shaped = await shapeOrder(order, dispatch.get(Number(order.id)) ?? null)
+    const shaped = await shapeOrder(order, dispatch.get(Number(order.id)) ?? null, now, business.prep_time_minutes)
 
     if (ACTIVE_STATUSES.includes(String(order.status)))
       active.push(shaped)
@@ -108,6 +112,7 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
   // Newest first once an order is done: a finished list is read as history,
   // and history reads backwards.
   completed.reverse()
+  active.sort((a, b) => (a.nextActionAt ?? '').localeCompare(b.nextActionAt ?? ''))
 
   const localDate = farmDate(now, market?.timezone).date
   // A local day can be 25 hours at the fall timezone change.
@@ -133,6 +138,7 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
       slug: String(business.slug),
       name: String(business.name),
       currency: String(market?.currency ?? 'usd'),
+      timeZone: marketTimezone(market?.timezone),
       selfDelivery: Number(business.self_delivery) === 1,
       isFarm: business.type === 'farm',
     },
@@ -142,7 +148,7 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
   }
 }
 
-async function shapeOrder(order: Record<string, unknown>, dispatchProgress: DispatchProgress | null): Promise<BoardOrder> {
+async function shapeOrder(order: Record<string, unknown>, dispatchProgress: DispatchProgress | null, now: Date, prep: unknown): Promise<BoardOrder> {
   const items = await db.selectFrom('order_items')
     .leftJoin('products', 'products.id', '=', 'order_items.product_id')
     .where('order_items.order_id', '=', Number(order.id))
@@ -179,6 +185,9 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
   }
 
   const placedAt = order.created_at
+  const scheduledFor = order.csa_packing_date ? null : scheduledHandoff(order.scheduled_for, order.order_type)
+  const actionAt = kitchenActionAt(scheduledFor, order.status, order.order_type, prep)
+  const nextActionAt = actionAt !== null && actionAt > now.valueOf() ? new Date(actionAt).toISOString() : null
   const minutesAgo = placedAt
     ? Math.max(0, Math.round((Date.now() - new Date(String(placedAt).replace(' ', 'T') + (String(placedAt).endsWith('Z') ? '' : 'Z')).getTime()) / 60000))
     : 0
@@ -189,6 +198,8 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
     orderType: String(order.order_type),
     placedAt: placedAt ?? null,
     minutesAgo,
+    scheduledFor,
+    nextActionAt,
     totalCents: Number(order.total_amount ?? 0),
     tableLabel,
     dispatchProgress,
@@ -202,6 +213,14 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
   }
 }
 
+function kitchenActionAt(scheduledFor: string | null, status: unknown, orderType: unknown, prep: unknown): number | null {
+  if (scheduledFor && status === 'PENDING')
+    return Date.parse(scheduledFor) - preparationMinutes(prep) * MINUTE_MS
+  if (scheduledFor && status === 'PROCESSING' && orderType === 'DELIVERY')
+    return Date.parse(scheduledFor)
+  return null
+}
+
 const KITCHEN_TRANSITIONS: Record<string, string> = {
   PENDING: 'PROCESSING',
   PROCESSING: 'SHIPPED',
@@ -212,15 +231,19 @@ export async function advanceOrder(
   orderId: number,
   to: string,
   userId: number | null = null,
+  now?: Date,
 ): Promise<{ ok: boolean, status?: string, reason?: string, code?: 'tab_closed' }> {
   return await db.transaction(async () => {
     const [order] = await db.unsafe(`
-      SELECT orders.status, orders.order_type, orders.business_id, orders.tab_id,
-        tabs.status AS tab_status, tabs.paid_cents AS tab_paid
+      SELECT orders.status, orders.order_type, orders.business_id, orders.tab_id, orders.scheduled_for,
+        tabs.status AS tab_status, tabs.paid_cents AS tab_paid, businesses.prep_time_minutes,
+        csa_boxes.id AS csa_box_id
       FROM orders
       LEFT JOIN tabs ON tabs.id = orders.tab_id
+      LEFT JOIN businesses ON businesses.id = orders.business_id
+      LEFT JOIN csa_boxes ON csa_boxes.order_id = orders.id
       WHERE orders.id = ?
-    `, [orderId]).execute() as Array<{ status: string, order_type: string, business_id: number, tab_id: number | null, tab_status: string | null, tab_paid: number | null }>
+    `, [orderId]).execute() as Array<{ status: string, order_type: string, business_id: number, tab_id: number | null, tab_status: string | null, tab_paid: number | null, scheduled_for: unknown, prep_time_minutes: number | null, csa_box_id: number | null }>
 
     if (!order)
       return { ok: false, reason: 'No such order.' }
@@ -255,6 +278,11 @@ export async function advanceOrder(
 
     if (!next || next !== to)
       return { ok: false, reason: 'This order cannot move to that status from the kitchen.' }
+
+    const scheduledFor = order.csa_box_id == null ? scheduledHandoff(order.scheduled_for, order.order_type) : null
+    const actionAt = kitchenActionAt(scheduledFor, order.status, order.order_type, order.prep_time_minutes)
+    if (actionAt !== null && actionAt > (now ?? new Date()).valueOf())
+      return { ok: false, reason: t('kitchen.scheduled_hold') }
 
     if (order.status === 'PENDING') {
       const destination = await orderConnectPayment(orderId)

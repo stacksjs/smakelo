@@ -545,7 +545,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             </div>
           </div>
           <div class="mt-5">
-            <div id="place-map" ref="placeMapElement" class="h-[240px] w-full rounded-2xl overflow-hidden" style="background: var(--market-surface)"></div>
+            <div id="place-map" ref="placeMapElement" class="overflow-hidden h-[240px] w-full rounded-2xl isolate" style="background: var(--market-surface)"></div>
             @include('map-attribution')
           </div>
         </aside>
@@ -659,6 +659,12 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
         <h2 class="text-[22px] font-semibold tracking-[-0.02em]">{{ t('checkout.order_placed') }}</h2>
         <p class="mt-3 text-[14px] leading-relaxed" style="color: var(--ink-soft)">{{ placedBody(menu().business.name) }}</p>
 
+        <p :if="placed().scheduledFor" class="mt-3 font-medium text-[14px]">
+          <span :if="placed().fulfilment === 'pickup'">{{ t('checkout.scheduled_for') }}</span>
+          <span :if="placed().fulfilment === 'delivery'">{{ t('checkout.courier_handoff') }}</span>
+          <time :datetime="placed().scheduledFor">{{ scheduledTimeLabel(placed().scheduledFor, placed().timeZone) }}</time>
+        </p>
+
         <p class="mt-6 text-[13px]" style="color: var(--ink-soft)">{{ t('order.total') }}</p>
         <p class="text-[30px] font-semibold tracking-[-0.03em] tabular-nums">{{ price(placed().pricing.totalCents) }}</p>
 
@@ -766,6 +772,39 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
               >{{ mode.label }}</button>
             </div>
           </div>
+
+          <fieldset :if="checkout().fulfilment !== 'dine_in'" class="mt-5 pt-5 min-w-0 border-t" style="border-color: var(--line)" aria-labelledby="order-timing-heading">
+            <p id="order-timing-heading" class="font-semibold text-[14px]">{{ t('checkout.when') }}</p>
+            <p :if="checkout().timingLoading && !checkout().orderTimes" role="status" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.checking_times') }}</p>
+            <div :if="checkout().timingFailed" class="flex flex-wrap gap-x-3 gap-y-1 items-baseline mt-2 text-[13px]">
+              <p role="alert">{{ t('checkout.could_not_load_times') }}</p>
+              <button type="button" @click="reloadCheckoutTimes()" class="min-h-11 underline underline-offset-4">{{ t('common.retry') }}</button>
+            </div>
+            <div :if="checkout().orderTimes && !checkout().timingFailed" class="grid gap-3 mt-2">
+              <p :if="checkout().orderTimes.state === 'closed' && checkout().orderTimes.days.length" class="text-[13px]" style="color: var(--ink-soft)">
+                <span>{{ t('checkout.next_order_time') }}</span>
+                <time class="block mt-0.5 font-medium" :datetime="checkout().orderTimes.days[0].slots[0]">{{ scheduledTimeLabel(checkout().orderTimes.days[0].slots[0], checkout().orderTimes.timeZone) }}</time>
+              </p>
+              <p :if="checkout().orderTimes.state === 'closed' && !checkout().orderTimes.days.length" role="status" class="text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.no_order_times') }}</p>
+              <p :if="checkout().orderTimes.state !== 'closed' && !checkout().orderTimes.days.length" class="text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.as_soon_as_possible') }}</p>
+              <div :if="checkout().orderTimes.days.length" class="grid gap-2">
+                <label for="order-day" class="text-[13px]">{{ t('checkout.order_day') }}</label>
+                <select id="order-day" :value="checkout().orderDay" @change="setOrderDay($event.target.value)" :disabled="checkout().timingLoading || checkout().placing" class="px-3 min-h-11 w-full text-[14px] rounded-xl" style="background: var(--paper); color: var(--ink); border: 1px solid var(--line)">
+                  <option :if="checkout().orderTimes.state !== 'closed'" value="">{{ t('checkout.as_soon_as_possible') }}</option>
+                  <option :for="day in orderDays()" x-cloak :value="day.value" :selected="checkout().orderDay === day.value">{{ day.label }}</option>
+                </select>
+              </div>
+              <div :if="checkout().orderDay" class="grid gap-2">
+                <label for="order-time" class="text-[13px]">{{ t('checkout.order_time') }}</label>
+                <select id="order-time" :value="checkout().scheduledFor" @change="setOrderTime($event.target.value)" :disabled="checkout().timingLoading || checkout().placing" :aria-describedby="checkout().fulfilment === 'delivery' ? 'scheduled-delivery-hint' : undefined" class="px-3 min-h-11 w-full text-[14px] rounded-xl" style="background: var(--paper); color: var(--ink); border: 1px solid var(--line)">
+                  <option value="">{{ t('checkout.choose_order_time') }}</option>
+                  <option :for="slot in orderSlots()" x-cloak :value="slot.value" :selected="checkout().scheduledFor === slot.value">{{ slot.label }}</option>
+                </select>
+                <p id="scheduled-delivery-hint" :if="checkout().fulfilment === 'delivery'" class="text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.scheduled_delivery_hint') }}</p>
+              </div>
+            </div>
+            <p :if="checkout().timeError" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ checkout().timeError }}</p>
+          </fieldset>
 
           {{-- Only for delivery. An address field on a pickup order is a
             question with no reason behind it. --}}
@@ -883,7 +922,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
           <p :if="checkout().quoting" role="status" class="mt-4 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.updating_total') }}</p>
           <button
             :if="quote()"
-            :disabled="checkout().quoting || checkout().placing"
+            :disabled="checkout().quoting || checkout().placing || checkout().timingLoading"
             @click="placeOrder()"
             class="storefront-cta mt-6 w-full"
           >

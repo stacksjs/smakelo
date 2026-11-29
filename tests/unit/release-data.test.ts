@@ -2,6 +2,8 @@ import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { withDisposableDatabase } from '@stacksjs/testing'
+import type { OpeningInterval } from '../../app/Actions/Business/hours'
+import { openStatus } from '../../app/Actions/Business/hours'
 import { socialEnvironment } from '../../.github/scripts/write-social-env'
 import { tsCloud } from '../../config/cloud'
 
@@ -105,6 +107,15 @@ test('production startup initializes empty data and preserves marketplace record
         HAVING count(*) >= 3 AND count(DISTINCT latitude) >= 2
       )
     `).get()).toEqual({ runs_with_history: 384 })
+    const demoOrderTimes = database.query<{ created_at: string, business_id: number, timezone: string }, []>(`
+      SELECT orders.created_at, orders.business_id, markets.timezone FROM orders
+      JOIN businesses ON businesses.id = orders.business_id JOIN markets ON markets.id = businesses.market_id
+    `).all()
+    const hours = database.query<OpeningInterval, [number]>(`
+      SELECT day_of_week AS dayOfWeek, opens_at AS opensAt, closes_at AS closesAt, is_closed AS isClosed
+      FROM business_hours WHERE business_id = ?
+    `)
+    expect(demoOrderTimes.filter(order => openStatus(hours.all(order.business_id), order.timezone, new Date(order.created_at)).state !== 'open')).toEqual([])
     const beforePings = database.query('SELECT count(*) AS count FROM courier_pings').get()
 
     const courierVehicle = database.query<{ vehicle_type: string | null }, [string]>(

@@ -127,10 +127,16 @@ const canonicalPath = '/kitchen'
                         {{ order.tableLabel ? say('kitchen.table', 'Table') + ' ' + order.tableLabel : orderTypeLabel(order.orderType) }}
                       </span>
                     </p>
-                    <p class="text-[12px] tabular-nums" :style="order.minutesAgo >= 20 ? 'color: var(--accent); font-weight: 600' : 'color: var(--ink-soft)'">
+                    <p class="text-[12px] tabular-nums" :style="!order.nextActionAt && order.minutesAgo >= 20 ? 'color: var(--accent); font-weight: 600' : 'color: var(--ink-soft)'">
                       {{ minutesAgo(order.minutesAgo) }}
                     </p>
                   </div>
+
+                  <p :if="order.scheduledFor" class="mt-3 font-medium text-[14px]">
+                    <span :if="order.orderType === 'PICKUP'">{{ t('checkout.scheduled_for') }}</span>
+                    <span :if="order.orderType === 'DELIVERY'">{{ t('checkout.courier_handoff') }}</span>
+                    <time :datetime="order.scheduledFor">{{ scheduledTimeLabel(order.scheduledFor, board().business.timeZone) }}</time>
+                  </p>
 
                   <div :if="order.csaBox" class="mt-3">
                     <p class="font-medium text-[15px]">{{ order.csaBox.planName }}</p>
@@ -152,7 +158,11 @@ const canonicalPath = '/kitchen'
                     >{{ nextStep(order).label }}</button>
 
                     <span :if="order.awaitingPayment" role="status" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.waiting_payment') }}</span>
-                    <span :if="!order.awaitingPayment && !nextStep(order) && !order.dispatchProgress" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.waiting_handover') }}</span>
+                    <span :if="!order.awaitingPayment && order.nextActionAt" class="text-[13px]" style="color: var(--ink-soft)">
+                      <span>{{ t('kitchen.scheduled_wait') }}</span>
+                      <time :datetime="order.nextActionAt">{{ scheduledTimeLabel(order.nextActionAt, board().business.timeZone) }}</time>
+                    </span>
+                    <span :if="!order.awaitingPayment && !order.nextActionAt && !nextStep(order) && !order.dispatchProgress" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.waiting_handover') }}</span>
                     <span :if="order.dispatchProgress === 'waiting'" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.courier_waiting') }}</span>
                     <span :if="order.dispatchProgress === 'offered'" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.courier_offered') }}</span>
                     <span :if="order.dispatchProgress === 'assigned'" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.courier_assigned') }}</span>
@@ -255,6 +265,7 @@ const canonicalPath = '/kitchen'
     </style>
 
     <script client>
+      import { scheduledTimeLabel } from '../lib/order-time'
       import { apiGet, authToken, me, money, send } from '../functions/session'
 
       /*
@@ -304,7 +315,7 @@ const canonicalPath = '/kitchen'
       }
 
       function nextStep(order) {
-        if (order.awaitingPayment)
+        if (order.awaitingPayment || order.nextActionAt)
           return null
 
         if (order.csaBox && order.status === 'PENDING')

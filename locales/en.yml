@@ -593,6 +593,8 @@ claims:
   lede: The listings come from open data, so most people writing in are asking to come off it. That is a reasonable thing to want, and it is the first option here.
 
 kitchen:
+  scheduled_hold: "This order is scheduled for later. Check the time on the ticket."
+  scheduled_wait: Next step available at
   cancel_title: "Cancel order"
   cancel_confirm: "This removes the order from the kitchen queue. Any card payment will be checked for a refund."
   keep_order: "Keep order"
@@ -1099,6 +1101,20 @@ home_kitchen:
   browse: Browse home kitchens
 
 checkout:
+  when: "When would you like your order?"
+  checking_times: "Checking available times…"
+  could_not_load_times: "Available times could not be loaded."
+  next_order_time: "Closed for immediate orders. Next available time"
+  no_order_times: "Closed for immediate orders. No times are available to book right now."
+  order_day: "Order day"
+  as_soon_as_possible: "As soon as possible"
+  order_time: "Order time"
+  choose_order_time: "Choose a time"
+  order_closed: "This restaurant is closed for immediate orders. Choose an available time to continue."
+  order_time_unavailable: "That order time is unavailable. Choose another time."
+  scheduled_for: "Pickup scheduled for"
+  courier_handoff: "Scheduled courier handoff"
+  scheduled_delivery_hint: "This is when the restaurant can hand your order to a courier. Delivery takes additional travel time."
   updating_total: Updating total…
   placing_order: Placing order…
   payment_setup_failed: The order was placed. Payment setup failed.

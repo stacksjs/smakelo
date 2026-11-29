@@ -1,6 +1,9 @@
 import type { PlaceOrderInput } from './place'
 import { db } from '@stacksjs/database'
+import { scheduledHandoff } from './order-times'
 import { placeOrder, previewOrder } from './place'
+import { marketTimezone } from '../Business/business-hours'
+import { t } from '../Locale/translate'
 import { visualFor } from '../Business/identity'
 import { livePositionMaxAge } from '../Courier/pings'
 import { currentRetry, retryRoundExhausted } from '../Delivery/issues'
@@ -18,7 +21,7 @@ import { customerIdsForBuyer } from '../Visitor/identity'
 
 const FULFILMENTS = new Set(['delivery', 'pickup', 'dine_in'])
 
-function readInput(body: any): PlaceOrderInput | { reason: string } {
+function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order_time_unavailable' } {
   const businessSlug = String(body?.businessSlug ?? '').trim()
 
   if (!businessSlug)
@@ -45,6 +48,8 @@ function readInput(body: any): PlaceOrderInput | { reason: string } {
     return { reason: 'One of those items is not a real item.' }
 
   const addressId = Number(body?.deliveryAddressId)
+  if (body?.scheduledFor != null && typeof body.scheduledFor !== 'string')
+    return { reason: t('checkout.order_time_unavailable'), code: 'order_time_unavailable' }
 
   return {
     businessSlug,
@@ -71,7 +76,7 @@ export async function createOrder(body: any, userId: number | null = null) {
   const input = readInput(body)
 
   if ('reason' in input)
-    return { ok: false as const, reason: input.reason }
+    return { ok: false as const, ...input }
 
   return await placeOrder({ ...input, userId })
 }
@@ -85,7 +90,7 @@ export async function quoteOrder(body: any, userId: number | null = null) {
   const input = readInput(body)
 
   if ('reason' in input)
-    return { ok: false as const, reason: input.reason }
+    return { ok: false as const, ...input }
 
   return await previewOrder({ ...input, userId })
 }
@@ -135,8 +140,9 @@ async function readTrackedOrder(token: string) {
     .select(['plan_name', 'packing_date']).executeTakeFirst()
 
   const business = await db.selectFrom('businesses')
-    .where('id', '=', Number(order.business_id))
-    .select(['name', 'slug', 'address', 'city', 'latitude', 'longitude', 'is_partner'])
+    .where('businesses.id', '=', Number(order.business_id))
+    .leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
+    .select(['businesses.name', 'businesses.slug', 'businesses.address', 'businesses.city', 'businesses.latitude', 'businesses.longitude', 'businesses.is_partner', 'markets.timezone'])
     .executeTakeFirst() as Record<string, unknown> | undefined
 
   const stops = await db.unsafe(`
@@ -226,6 +232,8 @@ async function readTrackedOrder(token: string) {
     currency: String(order.currency ?? 'usd'),
     placedAt: order.created_at ?? null,
     estimatedMinutes: Number(order.estimated_delivery_time ?? 0),
+    scheduledFor: csaBox ? null : scheduledHandoff(order.scheduled_for, order.order_type),
+    timeZone: marketTimezone(business?.timezone),
     deliveryAddress: String(order.delivery_address ?? ''),
     destination: order.delivery_latitude != null && order.delivery_longitude != null
       ? { latitude: Number(order.delivery_latitude), longitude: Number(order.delivery_longitude) }
@@ -286,8 +294,9 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
   for (const row of rows) {
     const csaBox = boxByOrder.get(Number(row.id))
     const business = await db.selectFrom('businesses')
-      .where('id', '=', Number(row.business_id))
-      .select(['name', 'slug', 'type', 'cuisine'])
+      .where('businesses.id', '=', Number(row.business_id))
+      .leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
+      .select(['businesses.name', 'businesses.slug', 'businesses.type', 'businesses.cuisine', 'markets.timezone'])
       .executeTakeFirst() as Record<string, unknown> | undefined
 
     const items = await db.selectFrom('order_items')
@@ -311,6 +320,8 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
       items: csaBox ? [csaBox.plan_name] : names,
       csaBox: csaBox ? { planName: csaBox.plan_name, packingDate: csaBox.packing_date } : null,
       placedAt: row.created_at ?? null,
+      scheduledFor: csaBox ? null : scheduledHandoff(row.scheduled_for, row.order_type),
+      timeZone: marketTimezone(business?.timezone),
       ...(() => {
         const visual = visualFor({
           name: business?.name,

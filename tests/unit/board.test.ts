@@ -74,6 +74,25 @@ describe('the board', () => {
     expect(board!.active.map(order => order.id)).toEqual([first, second, third])
   })
 
+  test('sorts scheduled tickets behind work that can start, and holds delivery until handoff', async () => {
+    const { businessId } = seedShop({ prep_time_minutes: 20 })
+    const scheduledFor = '2026-12-02T18:00:00.000Z'
+    const later = seedOrder(businessId, { order_type: 'DELIVERY', scheduled_for: scheduledFor })
+    const now = seedOrder(businessId)
+    const early = new Date('2026-12-02T17:39:59.999Z')
+    const prep = new Date('2026-12-02T17:40:00.000Z')
+
+    expect((await boardFor('a-shop', early))!.active).toMatchObject([
+      { id: now, nextActionAt: null },
+      { id: later, scheduledFor, nextActionAt: prep.toISOString() },
+    ])
+    expect(await advanceOrder(later, 'PROCESSING', null, early)).toMatchObject({ ok: false })
+    expect(await advanceOrder(later, 'PROCESSING', null, prep)).toMatchObject({ ok: true })
+    expect((await boardFor('a-shop', prep))!.active[1]).toMatchObject({ id: later, nextActionAt: scheduledFor })
+    expect(await advanceOrder(later, 'SHIPPED', null, prep)).toMatchObject({ ok: false })
+    expect(await advanceOrder(later, 'SHIPPED', null, new Date(scheduledFor))).toMatchObject({ ok: true })
+  })
+
   test('reads the finished ones backwards', async () => {
     // Once an order is done the list is history, and history reads newest
     // first.

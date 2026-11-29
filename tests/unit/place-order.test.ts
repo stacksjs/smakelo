@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { placeOrder } from '../../app/Actions/Order/place'
+import { placeOrder, previewOrder } from '../../app/Actions/Order/place'
+import { businessBySlug } from '../../app/Actions/Business/search'
+import { orderSchedule } from '../../app/Actions/Order/order-times'
+import { updateHours } from '../../app/Actions/Merchant/manage'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 /**
@@ -497,5 +500,40 @@ describe('the ledger', () => {
     const result = await placeOrder(order({}, [{ productId, quantity: 1 }])) as any
 
     assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'business', currency: 'eur' })
+  })
+})
+
+
+describe('orders at a recorded business schedule', () => {
+  test('rechecks the time when a quoted delivery crosses the closing boundary', async () => {
+    const { businessId, productId } = seedShop({ offers_delivery: 1, delivery_radius_meters: 3000 })
+    // A legacy merchant edit stored both sides as wall-clock minutes.
+    database.seed('business_hours', [{ uuid: crypto.randomUUID(), business_id: businessId, day_of_week: 4, opens_at: 1080, closes_at: 120, is_closed: 0 }])
+    const input = order(confirmedDelivery(businessId), [{ productId, quantity: 1 }])
+
+    expect(await previewOrder(input, new Date('2026-03-06T09:59:59Z'))).toMatchObject({ ok: true })
+    expect(await placeOrder(input, new Date('2026-03-06T10:00:00Z'))).toMatchObject({ ok: false, code: 'order_closed' })
+    assertDatabaseCount('orders', 0)
+
+    const scheduledFor = '2026-03-13T01:30:00.000Z'
+    const scheduled = { ...input, scheduledFor }
+    const at = new Date('2026-03-06T10:00:00Z')
+    const quote = await previewOrder(scheduled, at)
+    const placed = await placeOrder(scheduled, at)
+    expect(placed).toMatchObject({ ok: true, pricing: quote.ok && quote.pricing, scheduledFor })
+    assertDatabaseHas('orders', { scheduled_for: scheduledFor, order_type: 'DELIVERY' })
+  })
+
+  test('reads new overnight edits identically for the listing and checkout', async () => {
+    const { businessId, productId } = seedShop()
+    expect(await updateHours('a-shop', 4, 1080, 120, false)).toMatchObject({ ok: true })
+    const overnight = new Date('2026-03-06T09:00:00Z')
+    const recorded = await orderSchedule(businessId, 'America/Los_Angeles', 20)
+    const listing = await businessBySlug('a-shop', overnight)
+    expect(listing?.hours).toEqual(recorded.hours)
+    expect(listing?.status.state).toBe('open')
+    expect(recorded.hours[0]).toMatchObject({ opensAt: 1080, closesAt: 1560 })
+    const request = order({}, [{ productId, quantity: 1 }])
+    expect(await previewOrder(request, overnight)).toMatchObject({ ok: true })
   })
 })

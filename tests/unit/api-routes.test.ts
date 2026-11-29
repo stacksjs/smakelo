@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
+import { localTime } from '../../app/Actions/Business/hours'
 import { placeViewModel } from '../../app/Actions/Business/place-view'
 import type { CourierVehicleType } from '../../app/Actions/Courier/vehicle-type'
 import { farmDate } from '../../app/Actions/Csa/calendar'
@@ -190,6 +191,42 @@ describe('placing an order over HTTP', () => {
     expect(orders!.n).toBe(0)
   })
 
+  test('offers a market-local future pickup while closed, with the same time on the receipt', async () => {
+    const { businessId, productId } = shopWithADish()
+    const timeZone = 'Europe/Berlin'
+    const { dayOfWeek } = localTime(new Date(), timeZone)
+    database.connection().query('UPDATE markets SET timezone = ?, currency = ? WHERE id = (SELECT market_id FROM businesses WHERE id = ?)').run(timeZone, 'eur', businessId)
+    database.seed('business_hours', [
+      { uuid: crypto.randomUUID(), business_id: businessId, day_of_week: dayOfWeek, opens_at: 0, closes_at: 0, is_closed: 1 },
+      { uuid: crypto.randomUUID(), business_id: businessId, day_of_week: (dayOfWeek + 2) % 7, opens_at: 660, closes_at: 720, is_closed: 0 },
+    ])
+    const headers = { 'x-visitor': 'buyerorderschedule00123' }
+    const order = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
+    const listing = await get('/businesses/a-shop')
+    const schedule = await get('/businesses/a-shop/order-times')
+    expect(listing.body.data.status.state).toBe('closed')
+    expect(schedule.body.data).toMatchObject({ state: 'closed', timeZone })
+    const scheduledFor = String(schedule.body.data.days[0].slots[0])
+    expect(localTime(new Date(scheduledFor), timeZone).minuteOfDay).toBe(660)
+
+    for (const path of ['/orders/quote', '/orders']) {
+      expect(await post(path, order, headers)).toMatchObject({ status: 422, body: { code: 'order_closed' } })
+      for (const staleTime of [false, '2025-01-01T12:00:00.000Z', '2026-02-31T12:00:00.000Z']) {
+        expect(await post(path, { ...order, scheduledFor: staleTime }, headers))
+          .toMatchObject({ status: 422, body: { code: 'order_time_unavailable' } })
+      }
+    }
+    assertDatabaseCount('orders', 0)
+
+    const quote = await post('/orders/quote', { ...order, scheduledFor }, headers)
+    const placed = await post('/orders', { ...order, scheduledFor }, headers)
+    expect(quote.status).toBe(200)
+    expect(placed).toMatchObject({ status: 201, body: { data: { scheduledFor, timeZone, pricing: quote.body.data } } })
+    expect((await get(`/orders/track/${placed.body.data.trackingToken}`)).body.data).toMatchObject({ scheduledFor, timeZone })
+    expect((await get('/orders/mine', headers)).body.data[0]).toMatchObject({ scheduledFor, timeZone })
+    assertDatabaseHas('orders', { id: placed.body.data.orderId, scheduled_for: scheduledFor })
+  })
+
   test('quote and placement price the same bounded quantity', async () => {
     const { productId } = shopWithADish()
     const order = {
@@ -260,6 +297,7 @@ describe('placing an order over HTTP', () => {
 
   test('a scanned table only takes rounds from its own code', async () => {
     const { businessId, productId } = shopWithADish({ offers_dine_in: 1 })
+    database.seed('business_hours', [{ uuid: crypto.randomUUID(), business_id: businessId, day_of_week: 0, opens_at: 0, closes_at: 0, is_closed: 1 }])
     const code = crypto.randomUUID().replaceAll('-', '')
     const otherCode = crypto.randomUUID().replaceAll('-', '')
     const [tableId] = database.seed('tables', [
@@ -279,6 +317,8 @@ describe('placing an order over HTTP', () => {
 
     expect((await post('/orders/quote', { ...order, tableCode: otherCode })).status).toBe(422)
     expect((await post('/orders/quote', { ...order, tableCode: code })).status).toBe(200)
+    expect(await post('/orders', { ...order, tableCode: code, scheduledFor: '2026-12-01T18:00:00.000Z' }))
+      .toMatchObject({ status: 422, body: { code: 'order_time_unavailable' } })
     const placed = await post('/orders', { ...order, tableCode: code })
     expect(placed.status).toBe(201)
 

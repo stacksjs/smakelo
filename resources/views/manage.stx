@@ -832,7 +832,7 @@ const canonicalPath = '/manage'
         const response = await send(`/api/manage/${slug()}/hours`, {
           dayOfWeek: hour.dayOfWeek,
           opensAt: toMinutes(opens()[hour.dayOfWeek] ?? clock(hour.opensAt)),
-          closesAt: toMinutes(closes()[hour.dayOfWeek] ?? clock(hour.closesAt)),
+          closesAt: closes()[hour.dayOfWeek] === undefined ? hour.closesAt : toMinutes(closes()[hour.dayOfWeek]),
           isClosed: false,
         })
 
@@ -852,7 +852,7 @@ const canonicalPath = '/manage'
         const response = await send(`/api/manage/${slug()}/hours`, {
           dayOfWeek: hour.dayOfWeek,
           opensAt: toMinutes(opens()[hour.dayOfWeek] ?? clock(hour.opensAt)),
-          closesAt: toMinutes(closes()[hour.dayOfWeek] ?? clock(hour.closesAt)),
+          closesAt: closes()[hour.dayOfWeek] === undefined ? hour.closesAt : toMinutes(closes()[hour.dayOfWeek]),
           isClosed: closed,
         })
 

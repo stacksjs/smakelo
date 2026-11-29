@@ -84,6 +84,7 @@ const canonicalPath = vm.canonicalPath
     <script client>
       import { cartHandlers } from '../../functions/cart'
       import { placeHandlers, placeMap } from '../../functions/place-page'
+      import { scheduledTimeLabel } from '../../lib/order-time'
       // `money` is used by the markup rather than by this script, which the
       // linter cannot see from here.
       // eslint-disable-next-line unused-imports/no-unused-imports
@@ -121,7 +122,7 @@ const canonicalPath = vm.canonicalPath
       const cart = state([])
       const cartOpen = state(false)
       const config = state(null)
-      const checkout = state({ fulfilment: 'pickup', tipCents: 0, note: '', address: null, addressLine: '', addressLabel: '', addressError: '' })
+      const checkout = state({ fulfilment: 'pickup', tipCents: 0, note: '', address: null, addressLine: '', addressLabel: '', addressError: '', orderTimes: null, orderDay: '', scheduledFor: '', timeError: '', timingLoading: false, timingFailed: false })
       const addresses = state([])
       const quote = state(null)
       const placed = state(null)
@@ -153,7 +154,8 @@ const canonicalPath = vm.canonicalPath
         loadMenu, itemById, qtyOf, addOne, removeOne,
         openItem, closeItem, chosenIn, toggleChoice, setConfig, setConfigQuantity, configPrice, addConfigured,
         openCart, closeCart, setLineQuantity, setLineNote, removeLine, clearCart, linePrice,
-        setCheckout, setFulfilment, setTip, chooseAddress, saveAddress, placeOrder, payNow,
+        setCheckout, setFulfilment, setOrderDay, setOrderTime, orderDays, orderSlots, reloadCheckoutTimes,
+        setTip, chooseAddress, saveAddress, placeOrder, payNow,
         price, allergenLine, groupRule, optionPrice, placedBody, fulfilmentChoices, tipChoices,
         load: loadCart,
       } = cartHandlers({ slug: placePoint.slug, menu, cart, cartOpen, config, checkout, addresses, quote, placed, payment, cartError })

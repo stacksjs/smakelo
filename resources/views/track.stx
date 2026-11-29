@@ -102,7 +102,14 @@ const canonicalPath = '/track'
           </ol>
 
           <dl class="pt-6 mt-8 space-y-2 text-[14px] border-t" style="border-color: var(--line)">
-            <div :if="!order().csaBox && !cancelled() && !order().deliveryIssue && approach() !== 'arrived' && order().status !== 'DELIVERED' && (!isPickup() || order().status !== 'SHIPPED')" class="flex justify-between">
+            <div :if="order().scheduledFor" class="flex gap-4 justify-between">
+              <dt style="color: var(--ink-soft)">
+                <span :if="isPickup()">{{ t('checkout.scheduled_for') }}</span>
+                <span :if="!isPickup()">{{ t('checkout.courier_handoff') }}</span>
+              </dt>
+              <dd class="text-right"><time :datetime="order().scheduledFor">{{ scheduledTimeLabel(order().scheduledFor, order().timeZone) }}</time></dd>
+            </div>
+            <div :if="!order().csaBox && (!order().scheduledFor || order().stop?.etaAt) && !cancelled() && !order().deliveryIssue && approach() !== 'arrived' && order().status !== 'DELIVERED' && (!isPickup() || order().status !== 'SHIPPED')" class="flex justify-between">
               <dt style="color: var(--ink-soft)">
                 <span :if="isPickup() || isDineIn()">{{ t('tracking.estimated_wait') }}</span>
                 <span :if="!isPickup() && !isDineIn()">{{ t('tracking.arriving') }}</span>
@@ -153,6 +160,7 @@ const canonicalPath = '/track'
     </main>
 
     <script client>
+      import { scheduledTimeLabel } from '../lib/order-time'
       import { useBroadcastStream } from '@stacksjs/stx/composables/use-broadcast-stream'
       import { money } from '../functions/session'
       import { setupTrackingMap } from '../lib/tracking-map'

@@ -31,7 +31,13 @@ export interface OpenStatus {
   opensInMinutes?: number
 }
 
-const MINUTES_PER_DAY = 1440
+export const MINUTES_PER_DAY = 1440
+const localClocks = new Map<string, Intl.DateTimeFormat>()
+
+/** Older merchant edits stored an overnight close as a same-day clock value. */
+export function overnightClose(opensAt: number, closesAt: number): number {
+  return closesAt < opensAt ? closesAt + MINUTES_PER_DAY : closesAt
+}
 
 /**
  * Local weekday and minute-of-day for a moment in a given IANA timezone.
@@ -40,24 +46,30 @@ const MINUTES_PER_DAY = 1440
  * the platform's tz database. Hand-rolled offsets are wrong twice a year, and
  * wrong in the direction that says a restaurant is closed while it is open.
  */
-export function localTime(at: Date, timezone: string): { dayOfWeek: number, minuteOfDay: number } {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(at)
+export function localTime(at: Date, timezone: string): { date: string, dayOfWeek: number, minuteOfDay: number } {
+  let clock = localClocks.get(timezone)
+  if (!clock) {
+    clock = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+    localClocks.set(timezone, clock)
+  }
 
-  const lookup = (type: string): string => parts.find(p => p.type === type)?.value ?? ''
+  const parts = clock.formatToParts(at)
+  const lookup = (type: string): string => parts.find(part => part.type === type)?.value ?? ''
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-  const dayOfWeek = days.indexOf(lookup('weekday'))
-
-  // `hour12: false` yields 24 rather than 0 for midnight in some runtimes.
-  const hour = Number(lookup('hour')) % 24
-  const minute = Number(lookup('minute'))
-
-  return { dayOfWeek, minuteOfDay: hour * 60 + minute }
+  return {
+    date: `${lookup('year')}-${lookup('month')}-${lookup('day')}`,
+    dayOfWeek: days.indexOf(lookup('weekday')),
+    minuteOfDay: Number(lookup('hour')) * 60 + Number(lookup('minute')),
+  }
 }
 
 /**
@@ -68,27 +80,37 @@ export function localTime(at: Date, timezone: string): { dayOfWeek: number, minu
  * contains Friday 01:00 once Friday's 60 becomes 1500.
  */
 export function openStatus(intervals: OpeningInterval[], timezone: string, at: Date = new Date()): OpenStatus {
-  const usable = intervals.filter(i => !i.isClosed && i.closesAt > i.opensAt)
   if (intervals.length === 0)
     return { state: 'unknown' }
 
-  const { dayOfWeek, minuteOfDay } = localTime(at, timezone)
+  const clock = localTime(at, timezone)
+  const remaining = openMinutesRemaining(intervals, clock)
+  if (remaining > 0)
+    return { state: 'open', closesInMinutes: remaining }
+
+  const next = minutesUntilNextOpening(intervals, clock.dayOfWeek, clock.minuteOfDay)
+  return next == null ? { state: 'closed' } : { state: 'closed', opensInMinutes: next }
+}
+
+export function openMinutesRemaining(intervals: OpeningInterval[], { dayOfWeek, minuteOfDay }: { dayOfWeek: number, minuteOfDay: number }): number {
   const yesterday = (dayOfWeek + 6) % 7
 
-  for (const interval of usable) {
+  for (const interval of intervals) {
+    if (interval.isClosed)
+      continue
+
     if (interval.dayOfWeek === dayOfWeek && minuteOfDay >= interval.opensAt && minuteOfDay < interval.closesAt)
-      return { state: 'open', closesInMinutes: interval.closesAt - minuteOfDay }
+      return interval.closesAt - minuteOfDay
 
     // Still inside an interval that began yesterday and runs past midnight.
     if (interval.dayOfWeek === yesterday && interval.closesAt > MINUTES_PER_DAY) {
       const shifted = minuteOfDay + MINUTES_PER_DAY
       if (shifted >= interval.opensAt && shifted < interval.closesAt)
-        return { state: 'open', closesInMinutes: interval.closesAt - shifted }
+        return interval.closesAt - shifted
     }
   }
 
-  const next = minutesUntilNextOpening(usable, dayOfWeek, minuteOfDay)
-  return next == null ? { state: 'closed' } : { state: 'closed', opensInMinutes: next }
+  return 0
 }
 
 /**
@@ -101,11 +123,11 @@ export function openStatus(intervals: OpeningInterval[], timezone: string, at: D
 function minutesUntilNextOpening(intervals: OpeningInterval[], dayOfWeek: number, minuteOfDay: number): number | null {
   let best: number | null = null
 
-  for (let offset = 0; offset < 7; offset++) {
+  for (let offset = 0; offset <= 7; offset++) {
     const day = (dayOfWeek + offset) % 7
 
     for (const interval of intervals) {
-      if (interval.dayOfWeek !== day)
+      if (interval.dayOfWeek !== day || interval.isClosed || interval.opensAt >= interval.closesAt)
         continue
 
       const until = offset * MINUTES_PER_DAY + interval.opensAt - minuteOfDay

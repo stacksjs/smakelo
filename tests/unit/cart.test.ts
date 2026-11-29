@@ -639,7 +639,7 @@ describe('a basket kept between visits', () => {
     const { page, cart } = build()
 
     ;(globalThis as any).fetch = async (url: string) => {
-      const data = url === '/api/orders/quote' ? { totalCents: 600 } : { orderId: 7 }
+      const data = url.endsWith('/order-times') ? null : url === '/api/orders/quote' ? { totalCents: 600 } : { orderId: 7 }
       return new Response(JSON.stringify({ data }), { status: 200 })
     }
 
@@ -666,4 +666,46 @@ describe('a basket kept between visits', () => {
 
     expect(page.cart().length).toBe(1)
   })
+})
+
+
+test('a cart that goes out of service keeps its basket and requires a new quote for the chosen time', async () => {
+  const { page, cart } = build()
+  const slot = '2026-12-02T18:00:00.000Z'
+  const date = '2026-12-02'
+  let closed = false
+  const requests: Array<{ url: string, scheduledFor: string | null }> = []
+  ;(globalThis as any).fetch = async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/order-times')) {
+      return Response.json({ data: { state: closed ? 'closed' : 'open', timeZone: 'America/Los_Angeles', days: [{ date, slots: [slot] }] } })
+    }
+    const { scheduledFor } = JSON.parse(String(init?.body))
+    requests.push({ url, scheduledFor })
+    if (url === '/api/orders') {
+      closed = true
+      return Response.json({ code: 'order_closed', message: 'Closed for immediate orders.' }, { status: 422 })
+    }
+    return Response.json({ data: { totalCents: 600 } })
+  }
+
+  cart.addOne(PLAIN.id)
+  cart.openCart()
+  await Bun.sleep(0)
+  expect(page.quote()).toMatchObject({ totalCents: 600 })
+
+  await cart.placeOrder()
+  await Bun.sleep(0)
+  expect(page.quote()).toBe(null)
+  expect(page.cart()).toHaveLength(1)
+  expect(page.checkout()).toMatchObject({ orderDay: date, scheduledFor: '', timeError: 'Closed for immediate orders.' })
+  expect(requests).toEqual([
+    { url: '/api/orders/quote', scheduledFor: null },
+    { url: '/api/orders', scheduledFor: null },
+  ])
+
+  cart.setOrderTime(slot)
+  await Bun.sleep(0)
+  expect(requests.at(-1)).toEqual({ url: '/api/orders/quote', scheduledFor: slot })
+  expect(page.quote()).toMatchObject({ totalCents: 600 })
+  expect(page.checkout().timeError).toBe('')
 })

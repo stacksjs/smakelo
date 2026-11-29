@@ -1,3 +1,4 @@
+import { overnightClose } from '../Business/hours'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { t } from '../Locale/translate'
 import { optionPricesFit } from './menu-options'
@@ -229,12 +230,10 @@ export async function updateHours(
   const closes = Math.round(Number(closesAt))
 
   if (!isClosed) {
-    for (const minute of [opens, closes]) {
-      if (!Number.isFinite(minute) || minute < 0 || minute > 1440)
-        return { ok: false, reason: 'Times run from 00:00 to 24:00.' }
-    }
+    if (!Number.isFinite(opens) || !Number.isFinite(closes) || opens < 0 || opens >= 1440 || closes < 0 || closes > opens + 1440)
+      return { ok: false, reason: 'Enter opening and closing times within a 24-hour shift.' }
 
-    if (opens === closes)
+    if (opens === overnightClose(opens, closes))
       return { ok: false, reason: 'Opening and closing at the same minute is the same as being closed.' }
   }
 
@@ -248,7 +247,7 @@ export async function updateHours(
     business_id: Number(business.id),
     day_of_week: day,
     opens_at: isClosed ? 0 : opens,
-    closes_at: isClosed ? 0 : closes,
+    closes_at: isClosed ? 0 : overnightClose(opens, closes),
     is_closed: isClosed ? 1 : 0,
   }
 

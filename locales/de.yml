@@ -592,6 +592,8 @@ claims:
   lede: Die Einträge stammen aus offenen Daten, deshalb schreiben die meisten, weil sie herauswollen. Das ist ein vernünftiger Wunsch, und er steht hier an erster Stelle.
 
 kitchen:
+  scheduled_hold: "Diese Bestellung ist für später geplant. Die Uhrzeit steht auf dem Bon."
+  scheduled_wait: Nächster Schritt möglich ab
   cancel_title: "Bestellung stornieren"
   cancel_confirm: "Die Zubereitung der Bestellung wird beendet. Wir prüfen, ob eine Kartenzahlung erstattet werden muss."
   keep_order: "Bestellung behalten"
@@ -1098,6 +1100,20 @@ home_kitchen:
   browse: Hausküchen durchsuchen
 
 checkout:
+  when: "Wann möchtest du deine Bestellung?"
+  checking_times: "Verfügbare Zeiten werden geprüft…"
+  could_not_load_times: "Verfügbare Zeiten konnten nicht geladen werden."
+  next_order_time: "Sofortbestellungen sind gerade nicht möglich. Nächster verfügbarer Termin"
+  no_order_times: "Sofortbestellungen sind gerade nicht möglich. Es sind keine Termine buchbar."
+  order_day: "Tag der Bestellung"
+  as_soon_as_possible: "So bald wie möglich"
+  order_time: "Uhrzeit"
+  choose_order_time: "Uhrzeit auswählen"
+  order_closed: "Dieses Restaurant nimmt gerade keine Sofortbestellungen an. Wähle einen verfügbaren Termin."
+  order_time_unavailable: "Dieser Termin ist nicht verfügbar. Wähle einen anderen Termin."
+  scheduled_for: "Abholung geplant für"
+  courier_handoff: "Geplante Übergabe an den Kurier"
+  scheduled_delivery_hint: "Zu dieser Uhrzeit kann das Restaurant deine Bestellung an den Kurier übergeben. Die Fahrt dauert zusätzlich."
   updating_total: Gesamtbetrag wird aktualisiert…
   placing_order: Bestellung wird aufgegeben…
   payment_setup_failed: Die Bestellung wurde aufgegeben. Die Zahlung konnte nicht eingerichtet werden.

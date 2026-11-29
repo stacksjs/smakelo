@@ -5,6 +5,7 @@ import { boundingBox, distanceInMeters } from './geo'
 import { publicAddress, publicCoordinates } from './privacy'
 import { visualFor } from './identity'
 import { dishPhotoFor } from './imagery'
+import { loadHours, marketTimezone } from './business-hours'
 import { openStatus } from './hours'
 
 /**
@@ -169,7 +170,7 @@ export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise
         continue
     }
 
-    const status = openStatus(hoursByBusiness.get(Number(row.id)) ?? [], market?.timezone ?? FALLBACK_TIMEZONE, now)
+    const status = openStatus(hoursByBusiness.get(Number(row.id)) ?? [], market?.timezone ?? marketTimezone(), now)
 
     // `unknown` survives an open-now filter on purpose. A listing whose hours
     // nobody recorded is not a closed business, and dropping it would quietly
@@ -243,35 +244,6 @@ function sortResults(results: BusinessResult[], sort: 'distance' | 'rating' | 'n
   results.sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity) || a.name.localeCompare(b.name))
 }
 
-/** One query for every business's hours, rather than one per business. */
-async function loadHours(businessIds: number[]): Promise<Map<number, OpeningInterval[]>> {
-  const byBusiness = new Map<number, OpeningInterval[]>()
-
-  if (businessIds.length === 0)
-    return byBusiness
-
-  const rows = await db.selectFrom('business_hours')
-    .where('business_id', 'in', businessIds)
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
-
-  for (const row of rows) {
-    const businessId = Number(row.business_id)
-    const list = byBusiness.get(businessId) ?? []
-
-    list.push({
-      dayOfWeek: Number(row.day_of_week),
-      opensAt: Number(row.opens_at),
-      closesAt: Number(row.closes_at),
-      isClosed: Number(row.is_closed) === 1,
-    })
-
-    byBusiness.set(businessId, list)
-  }
-
-  return byBusiness
-}
-
 /**
  * Every market's timezone, by id. "Open now" is answered in one of these.
  *
@@ -293,22 +265,21 @@ async function markets(): Promise<Map<number, MarketContext>> {
     .execute()
 
   return new Map(rows.map(row => [Number(row.id), {
-    timezone: row.timezone || FALLBACK_TIMEZONE,
+    timezone: marketTimezone(row.timezone),
     currency: row.currency || FALLBACK_CURRENCY,
     ordersPaused: Number(row.orders_paused) === 1,
   }]))
 }
 
-const FALLBACK_TIMEZONE = 'America/Los_Angeles'
 const FALLBACK_CURRENCY = 'usd'
 
 /** The clock and the money one business keeps. One row, asked for once. */
 async function marketFor(marketId: unknown): Promise<MarketContext> {
-  return (await markets()).get(Number(marketId)) ?? { timezone: FALLBACK_TIMEZONE, currency: FALLBACK_CURRENCY, ordersPaused: false }
+  return (await markets()).get(Number(marketId)) ?? { timezone: marketTimezone(), currency: FALLBACK_CURRENCY, ordersPaused: false }
 }
 
 /** One business with everything its page needs. */
-export async function businessBySlug(slug: string): Promise<{
+export async function businessBySlug(slug: string, now = new Date()): Promise<{
   business: Record<string, unknown>
   /** Its market's currency, so a German menu is priced in euros. */
   currency: string
@@ -330,7 +301,7 @@ export async function businessBySlug(slug: string): Promise<{
   const businessId = Number(business.id)
   const hours = (await loadHours([businessId])).get(businessId) ?? []
   const market = await marketFor(business.market_id)
-  const status = openStatus(hours, market.timezone)
+  const status = openStatus(hours, market.timezone, now)
 
   const products = await menuProducts(businessId)
 
