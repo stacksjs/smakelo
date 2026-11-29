@@ -182,7 +182,7 @@ export interface MeState {
   user: { id: number, name: string, email: string }
   roles: string[]
   permissions: string[]
-  businesses: Array<{ id: number, slug: string, name: string, type: string, city: string, role: string }>
+  businesses: Array<{ id: number, slug: string, name: string, type: string, city: string, offersDineIn: boolean, role: string }>
   courier: { id: number, name: string } | null
   surfaces: Array<{ key: string, href: string, businessSlug?: string }>
 }
@@ -210,9 +210,21 @@ export function me(): Promise<MeState | null> {
   return pending
 }
 
-/** Forget the cached account, after signing in or out. */
+/** Announced on `window` whenever the signed-in account may have changed. */
+export const ACCOUNT_CHANGED = 'tipami:account-changed'
+
+/**
+ * Forget the cached account, after signing in or out.
+ *
+ * And say so. The header shows the signed-in person's name and stays on
+ * screen while the router swaps the page beneath it, so it asked who was
+ * signed in exactly once: after signing in it went on offering "Sign in", and
+ * after signing out it went on greeting somebody who had left, until the next
+ * full page load. Anything that shows who is signed in listens for this.
+ */
 export function forgetMe(): void {
   pending = null
+  globalThis.dispatchEvent?.(new Event(ACCOUNT_CHANGED))
 }
 
 /** Whether a permission is among the ones this account holds. */

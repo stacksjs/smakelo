@@ -343,8 +343,27 @@ const canonicalPath = '/kitchen'
       }
 
       /* How long an order has been waiting. */
+      /*
+       * How long an order has waited, written the way somebody would say it.
+       *
+       * Minutes are the right unit for a kitchen and the wrong one for a
+       * ticket nobody closed: one left open over a weekend read "4320 min".
+       * Under an hour stays in minutes; past it hours lead, and past two days,
+       * days. `h` and `d` are the unit symbols in every language served here.
+       */
       function minutesAgo(minutes) {
-        return say('kitchen.minutes_ago', '{minutes} min').replace('{minutes}', minutes)
+        const whole = Math.max(0, Math.round(Number(minutes) || 0))
+
+        if (whole >= 2880)
+          return Math.floor(whole / 1440) + ' d'
+
+        if (whole >= 60) {
+          const rest = whole % 60
+
+          return Math.floor(whole / 60) + ' h' + (rest ? ' ' + say('kitchen.minutes_ago', '{minutes} min').replace('{minutes}', rest) : '')
+        }
+
+        return say('kitchen.minutes_ago', '{minutes} min').replace('{minutes}', whole)
       }
 
       function orderTypeLabel(value) {

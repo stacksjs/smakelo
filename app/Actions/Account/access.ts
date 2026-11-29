@@ -134,6 +134,8 @@ export interface OperatedBusiness {
   type: string
   /** Where it is, so a chooser can tell two of somebody's places apart. */
   city: string
+  /** Whether people order at a table here, which is what table codes are for. */
+  offersDineIn: boolean
   /** What this user is within the team that owns it. */
   role: string
 }
@@ -155,8 +157,8 @@ export async function businessesFor(viewer: Viewer | null): Promise<OperatedBusi
   const rows = await db.selectFrom('businesses')
     .where('deleted_at', 'is', null)
     .where('team_id', 'in', [...byTeam.keys()])
-    .select(['id', 'slug', 'name', 'type', 'city', 'team_id'])
-    .execute() as Array<{ id: number, slug: string, name: string, type: string, city: string, team_id: number }>
+    .select(['id', 'slug', 'name', 'type', 'city', 'team_id', 'offers_dine_in'])
+    .execute() as Array<{ id: number, slug: string, name: string, type: string, city: string, team_id: number, offers_dine_in: number | boolean }>
 
   return rows
     .map(row => ({
@@ -165,6 +167,7 @@ export async function businessesFor(viewer: Viewer | null): Promise<OperatedBusi
       name: String(row.name),
       type: String(row.type),
       city: String(row.city ?? ''),
+      offersDineIn: Boolean(Number(row.offers_dine_in)),
       role: byTeam.get(Number(row.team_id)) ?? 'member',
     }))
     .sort((a, b) => a.name.localeCompare(b.name))

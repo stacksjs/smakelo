@@ -112,11 +112,11 @@ const canonicalPath = '/manage'
                 <span :if="season()">{{ t('manage.orders_and_boxes') }}</span>
                 {{ view().counts.openOrders > 0 ? ' (' + view().counts.openOrders + ')' : '' }}
               </a>
-              <a :if="view().business.offersDineIn" :href="'/codes/' + view().business.slug" class="px-4 py-2 rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('manage.table_codes') }}</a>
+              <a :if="view().business.offersDineIn" :href="'/codes/' + view().business.slug" class="storefront-cta-small storefront-secondary">{{ t('manage.table_codes') }}</a>
               <a :href="'/review-code?business=' + encodeURIComponent(view().business.slug)" class="storefront-cta-small storefront-secondary">{{ t('review_code.title') }}</a>
               <a :if="view().business.offersDineIn || view().counts.tables" href="#dine-tabs" class="storefront-cta-small storefront-secondary">{{ t('merchant_tabs.title') }}</a>
               <a :if="view().business.offersDineIn || view().counts.tables" href="#dine-payments" class="storefront-cta-small storefront-secondary">{{ t('dine_refunds.title') }}</a>
-              <a :href="'/earnings?party=business:' + view().business.id" class="px-4 py-2 rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('earnings.title') }}</a>
+              <a :href="'/earnings?party=business:' + view().business.id" class="storefront-cta-small storefront-secondary">{{ t('earnings.title') }}</a>
             </div>
           </div>
 
@@ -361,7 +361,7 @@ const canonicalPath = '/manage'
     <script client>
       import { say } from '../functions/i18n'
       import { ledgerAmount } from '../functions/ledger'
-      import { apiGet, authToken, me, money, send } from '../functions/session'
+      import { apiGet, authToken, may, me, money, send } from '../functions/session'
 
       const slug = state('')
 
@@ -597,7 +597,10 @@ const canonicalPath = '/manage'
         loading.set(false)
 
         if (response.ok) {
-          loadSeason(asked)
+          // Asked only by an account that holds the permission. A restaurant
+          // does not, and asking anyway was a refused request on every load.
+          if (may(account, 'shares.manage'))
+            loadSeason(asked)
           if (mine().some(place => place.slug === asked && place.role === 'owner'))
             void loadConnect(new URLSearchParams(location.search).get('connect') === 'refresh')
           if (view().business.offersDineIn || view().counts.tables) {
@@ -785,9 +788,8 @@ const canonicalPath = '/manage'
       /*
        * The season, for a business that has one.
        *
-       * A 403 here is the ordinary answer for a restaurant - the permission
-       * belongs to farms - so it leaves the section absent rather than raising
-       * anything.
+       * Only a farm holds the permission, and only a farm's account asks. A
+       * refusal that arrives anyway leaves the section absent.
        */
       async function loadSeason(asked) {
         const response = await apiGet(`/api/manage/${encodeURIComponent(asked)}/shares`)

@@ -37,8 +37,13 @@ const canonicalPath = '/saved'
       <div class="pt-12 pb-24 sm:pb-40">
         <h1 class="storefront-heading">{{ t('saved.title') }}</h1>
 
-        <p class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
+        {{-- The invitation to sign in is for a guest. Somebody who already
+          has is told what signing in got them instead. --}}
+        <p :if="!signedIn()" class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
           {{ t('saved.lede') }}
+        </p>
+        <p :if="signedIn()" x-cloak class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
+          {{ t('saved.lede_signed_in') }}
         </p>
 
         {{-- What this page's own script writes, already translated. --}}
@@ -102,7 +107,11 @@ const canonicalPath = '/saved'
     </main>
 
     <script client>
-      import { apiGet, send } from '../functions/session'
+      import { ACCOUNT_CHANGED, apiGet, authToken, send } from '../functions/session'
+
+      // Known at once, from storage, so the right sentence is the first one drawn.
+      const signedIn = state(Boolean(authToken()))
+      useEventListener(ACCOUNT_CHANGED, () => signedIn.set(Boolean(authToken())))
 
       /*
        * A string this script writes, in the language the server served.

@@ -76,7 +76,10 @@ export async function meState(viewer: Viewer | null): Promise<MeState | null> {
     if (granted.has('business.manage'))
       surfaces.push({ key: 'manage', href: `/manage?business=${business.slug}`, businessSlug: business.slug })
 
-    if (granted.has('business.codes'))
+    // Only where there are tables. The codes page answers 404 for a place
+    // that does not serve at one, so offering it to a farm was a link on the
+    // account page that went nowhere.
+    if (granted.has('business.codes') && business.offersDineIn)
       surfaces.push({ key: 'codes', href: `/codes/${business.slug}`, businessSlug: business.slug })
 
     // A business's own statement, unless this person reads every party's - in

@@ -51,6 +51,15 @@ const clientStrings = JSON.stringify({
   'admin.something_wrong': t('admin.something_wrong'),
   'admin.put_back': t('admin.put_back'),
   'admin.take_down': t('admin.take_down'),
+  'type.restaurant': t('type.restaurant'),
+  'type.cafe': t('type.cafe'),
+  'type.farm': t('type.farm'),
+  'type.bakery': t('type.bakery'),
+  'type.bar': t('type.bar'),
+  'type.grocery': t('type.grocery'),
+  'type.home_kitchen': t('type.home_kitchen'),
+  'marketplace.partner': t('marketplace.partner'),
+  'marketplace.claimed': t('marketplace.claimed'),
 })
 
 /* The empty state's own sentence; see partials/operator-empty.stx. */
@@ -136,7 +145,7 @@ const canonicalPath = '/admin'
               <div class="flex-1 min-w-[200px]" :style="row.hidden ? 'opacity: 0.5' : ''">
                 <a :href="'/places/' + row.slug" class="text-[15px] font-medium transition-opacity duration-500 hover:opacity-70">{{ row.name }}</a>
                 <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">
-                  {{ row.city }} · {{ row.type }}{{ row.isPartner ? ' · partner' : '' }}{{ row.isClaimed ? ' · claimed' : '' }}
+                  {{ rowLine(row) }}
                 </p>
               </div>
 
@@ -164,6 +173,24 @@ const canonicalPath = '/admin'
        * own name. The page's holder is in the markup above; the shared bundle
        * is in partials/head.stx.
        */
+      /*
+       * A listing's second line, in the reader's language.
+       *
+       * It used to print the stored column: `home_kitchen`, lower-case and
+       * untranslated, followed by the English words partner and claimed.
+       */
+      function rowLine(row) {
+        const parts = [row.city, say('type.' + row.type, String(row.type ?? '').replace(/_/g, ' '))]
+
+        if (row.isPartner)
+          parts.push(say('marketplace.partner', 'Partner'))
+
+        if (row.isClaimed)
+          parts.push(say('marketplace.claimed', 'Claimed'))
+
+        return parts.filter(Boolean).join(' · ')
+      }
+
       function say(key, english) {
         return window.Tipami && window.Tipami.t ? window.Tipami.t(key, english) : english
       }

@@ -19,8 +19,13 @@ const canonicalPath = '/orders'
       <div class="pt-12 pb-24 sm:pb-40">
         <h1 class="storefront-heading">{{ t('orders.title') }}</h1>
 
-        <p class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
+        {{-- The invitation to sign in is for a guest. Somebody who already
+          has is told what signing in got them instead. --}}
+        <p :if="!signedIn()" class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
           {{ t('orders.lede') }}
+        </p>
+        <p :if="signedIn()" x-cloak class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
+          {{ t('orders.lede_signed_in') }}
         </p>
 
         <div :if="loading()" x-no-cloak class="mt-10 space-y-3" role="status" aria-label="{{ t('common.loading') }}">
@@ -75,7 +80,11 @@ const canonicalPath = '/orders'
     </main>
 
     <script client>
-      import { apiGet, money } from '../functions/session'
+      import { ACCOUNT_CHANGED, apiGet, authToken, money } from '../functions/session'
+
+      // Known at once, from storage, so the right sentence is the first one drawn.
+      const signedIn = state(Boolean(authToken()))
+      useEventListener(ACCOUNT_CHANGED, () => signedIn.set(Boolean(authToken())))
 
       const orders = state([])
       const loading = state(true)

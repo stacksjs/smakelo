@@ -37,7 +37,7 @@ import { t } from '../../app/Actions/Locale/translate'
 
 <script client>
 import { say } from '../functions/i18n'
-import { me } from '../functions/session'
+import { ACCOUNT_CHANGED, me } from '../functions/session'
 
 const accountName = state('')
 const route = useRoute()
@@ -59,9 +59,10 @@ async function loadAccountName() {
   const account = await me()
   const name = account?.user?.name || account?.user?.email
 
-  if (name)
-    accountName.set(name.trim().split(/\s+/)[0])
+  // Set either way: an answer of nobody is how signing out reaches the header.
+  accountName.set(name ? name.trim().split(/\s+/)[0] : '')
 }
 
+useEventListener(ACCOUNT_CHANGED, loadAccountName)
 loadAccountName()
 </script>
