@@ -109,6 +109,7 @@ const canonicalPath = '/manage'
               </a>
               <a :if="view().business.offersDineIn" :href="'/codes/' + view().business.slug" class="px-4 py-2 rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('manage.table_codes') }}</a>
               <a :href="'/review-code?business=' + encodeURIComponent(view().business.slug)" class="storefront-cta-small storefront-secondary">{{ t('review_code.title') }}</a>
+              <a :if="view().business.offersDineIn || view().counts.tables" href="#dine-tabs" class="storefront-cta-small storefront-secondary">{{ t('merchant_tabs.title') }}</a>
               <a :if="view().business.offersDineIn || view().counts.tables" href="#dine-payments" class="storefront-cta-small storefront-secondary">{{ t('dine_refunds.title') }}</a>
               <a :href="'/earnings?party=business:' + view().business.id" class="px-4 py-2 rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('earnings.title') }}</a>
             </div>
@@ -282,6 +283,8 @@ const canonicalPath = '/manage'
             <p :if="modeError()" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ modeError() }}</p>
           </section>
 
+          @include('merchant-tabs')
+
           <section :if="view().business.offersDineIn || view().counts.tables" id="dine-payments" class="mt-10 scroll-mt-24" aria-labelledby="dine-payments-title">
             <h2 id="dine-payments-title" class="font-semibold text-[20px]">{{ t('dine_refunds.title') }}</h2>
             <form @submit.prevent="loadDinePayments()" class="flex flex-wrap gap-2 items-end mt-4">
@@ -386,6 +389,12 @@ const canonicalPath = '/manage'
       const hourError = state('')
       const erroredDay = state(-1)
       const modeError = state('')
+      const diningTabs = state([])
+      const tabsLoading = state(true)
+      const tabsUnavailable = state(false)
+      const closingTab = state(0)
+      const closingTabBusy = state(false)
+      const closingTabFailed = state(false)
       const dineBillNumber = state('')
       const dinePayments = state([])
       const dineLoading = state(false)
@@ -547,9 +556,66 @@ const canonicalPath = '/manage'
 
         if (response.ok) {
           loadSeason(asked)
-          if (view().business.offersDineIn || view().counts.tables)
-            loadDinePayments()
+          if (view().business.offersDineIn || view().counts.tables) {
+            void loadDiningTabs()
+            void loadDinePayments()
+          }
         }
+      }
+
+      function diningTabsPath() {
+        return `/api/manage/${encodeURIComponent(slug())}/dine-tabs`
+      }
+
+      async function loadDiningTabs() {
+        tabsLoading.set(true)
+        tabsUnavailable.set(false)
+        try {
+          const response = await apiGet(diningTabsPath())
+          if (!response.ok)
+            throw new Error('Could not load dining tabs')
+          diningTabs.set((await response.json()).data)
+        }
+        catch {
+          tabsUnavailable.set(true)
+        }
+        finally {
+          tabsLoading.set(false)
+        }
+      }
+
+      function selectClosingTab(id) {
+        closingTabFailed.set(false)
+        closingTab.set(id)
+      }
+
+      async function closeDiningTab(id) {
+        if (closingTabBusy() || closingTab() !== id)
+          return
+
+        closingTabBusy.set(true)
+        closingTabFailed.set(false)
+        try {
+          const response = await send(diningTabsPath() + '/' + id + '/close', {})
+          if (!response.ok) {
+            closingTabFailed.set(true)
+            return
+          }
+
+          selectClosingTab(0)
+          await loadDiningTabs()
+        }
+        catch {
+          closingTabFailed.set(true)
+        }
+        finally {
+          closingTabBusy.set(false)
+        }
+      }
+
+      function showDiningPayments(id) {
+        dineBillNumber.set(String(id))
+        void loadDinePayments()
       }
 
       function dinePaymentsPath() {

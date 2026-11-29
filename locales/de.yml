@@ -410,6 +410,22 @@ table:
   error_payment_pending: Stripe bestätigt diese Zahlung noch.
   error_provider_unavailable: Der Zahlungsdienst ist nicht erreichbar. Versuche es erneut.
 
+merchant_tabs:
+  title: "Tischrechnungen"
+  refresh: "Tischrechnungen aktualisieren"
+  empty: "Es gibt keine offenen oder kürzlich geschlossenen Tischrechnungen."
+  unavailable: "Tischrechnungen konnten nicht geladen werden."
+  open: "Bestellungen möglich"
+  awaiting_payment: "Zahlung ausstehend"
+  closed: "Geschlossen"
+  rounds: "Bestellrunden"
+  paid: "Bezahlt"
+  remaining: "Offen"
+  payments: "Zahlungen ansehen"
+  close: "Leere Tischrechnung schließen"
+  close_confirm: "Diese leere Tischrechnung schließen? Beim nächsten Scan wird eine neue geöffnet."
+  close_unavailable: "Diese Tischrechnung enthält Vorgänge oder wurde schon geschlossen. Aktualisiere die Übersicht und versuche es erneut."
+
 dine_refunds:
   title: Zahlungen im Restaurant
   bill: Rechnung

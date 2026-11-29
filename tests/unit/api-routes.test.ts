@@ -1625,6 +1625,61 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(`/table-sessions/${newCode}`)).status).toBe(200)
   })
 
+  test('the merchant sees collected shares and live tab balances and can close only a truly empty scan', async () => {
+    const [team] = database.seed('teams', [{ name: 'Shop Team', uuid: crypto.randomUUID() }])
+    const { businessId, marketId } = seedShop({ team_id: team, offers_dine_in: 1 })
+    database.connection().query("UPDATE markets SET currency = 'eur' WHERE id = ?").run(marketId)
+    const ownerEmail = 'dine-tabs-owner@example.invalid'
+    const owner = { authorization: `Bearer ${await signIn(['merchant'], ownerEmail)}` }
+    const other = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const user = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get(ownerEmail)!
+    database.seed('team_members', [{ team_id: team, user_id: user.id, role: 'owner' }])
+    const emptyCode = crypto.randomUUID()
+    const [emptyTableId, orderTableId, payTableId, closedTableId] = database.seed('tables', [
+      { business_id: businessId, label: 'Window', qr_token: emptyCode, seats: 2 },
+      { business_id: businessId, label: 'Garden', qr_token: crypto.randomUUID(), seats: 4 },
+      { business_id: businessId, label: 'Patio', qr_token: crypto.randomUUID(), seats: 4 },
+      { business_id: businessId, label: 'Bar', qr_token: crypto.randomUUID(), seats: 2 },
+    ])
+    const [empty, ordering, paying, closed] = database.seed('tabs', [
+      { uuid: crypto.randomUUID(), business_id: businessId, table_id: emptyTableId, status: 'open', total_cents: 0, paid_cents: 0 },
+      { uuid: crypto.randomUUID(), business_id: businessId, table_id: orderTableId, status: 'open', total_cents: 0, paid_cents: 0 },
+      { uuid: crypto.randomUUID(), business_id: businessId, table_id: payTableId, status: 'awaiting_payment', total_cents: 1901, paid_cents: 951 },
+      { uuid: crypto.randomUUID(), business_id: businessId, table_id: closedTableId, status: 'closed', total_cents: 2000, paid_cents: 2000 },
+    ])
+    database.seed('orders', [
+      { uuid: crypto.randomUUID(), business_id: businessId, table_id: orderTableId, tab_id: ordering, order_type: 'DINE_IN', status: 'DELIVERED', total_amount: 1490, currency: 'eur' },
+      { uuid: crypto.randomUUID(), business_id: businessId, table_id: orderTableId, tab_id: ordering, order_type: 'DINE_IN', status: 'CANCELLED', total_amount: 300, currency: 'usd' },
+      { uuid: crypto.randomUUID(), business_id: businessId, table_id: payTableId, tab_id: paying, order_type: 'DINE_IN', status: 'DELIVERED', total_amount: 1901, currency: 'eur' },
+    ])
+    database.seed('dine_tab_shares', [
+      { uuid: crypto.randomUUID(), tab_id: paying, currency: 'eur', amount_cents: 951, share_number: 1, paid_at: 1700000000 },
+      { uuid: crypto.randomUUID(), tab_id: paying, currency: 'eur', amount_cents: 950, share_number: 2 },
+      { uuid: crypto.randomUUID(), tab_id: closed, currency: 'eur', amount_cents: 2000, share_number: 1, paid_at: 1700000000, stripe_checkout_id: 'cs_test_closed_tab', stripe_payment_id: 'pi_test_closed_tab' },
+    ])
+    const path = '/manage/a-shop/dine-tabs'
+    expect((await get(path)).status).toBe(401)
+    expect((await get(path, other)).status).toBe(403)
+    expect((await post(`${path}/${empty}/close`, {}, other)).status).toBe(403)
+    const { data } = (await get(path, owner)).body
+    expect(data).toMatchObject([
+      { id: paying, tableName: 'Patio', status: 'awaiting_payment', rounds: 1, totalCents: 1901, paidCents: 951, remainingCents: 950, currency: 'eur', canCloseEmpty: false, hasPayments: false },
+      { id: ordering, tableName: 'Garden', status: 'open', rounds: 1, totalCents: 1490, remainingCents: 1490, currency: 'eur', canCloseEmpty: false },
+      { id: empty, tableName: 'Window', status: 'open', rounds: 0, remainingCents: 0, currency: 'eur', canCloseEmpty: true },
+      { id: closed, tableName: 'Bar', status: 'closed', paidCents: 2000, remainingCents: 0, currency: 'eur', canCloseEmpty: false, hasPayments: true },
+    ])
+    expect(JSON.stringify(data)).not.toContain(emptyCode)
+    for (const id of [ordering, paying, closed])
+      expect((await post(`${path}/${id}/close`, {}, owner)).status).toBe(409)
+    expect((await post(`${path}/${empty}/close`, {}, owner)).status).toBe(200)
+    assertDatabaseHas('tabs', { id: empty, table_id: emptyTableId, status: 'abandoned' })
+    expect((await post(`${path}/${empty}/close`, {}, owner)).status).toBe(409)
+    const next = await get(`/table-sessions/${emptyCode}`)
+    expect(next.body.data.tab.id).not.toBe(empty)
+    expect(next.body.data.tab.status).toBe('open')
+    expect((await get(path, owner)).body.data.map((tab: { id: number }) => tab.id)).not.toContain(empty)
+  })
+
   test('buyer history includes signed-in and linked guest orders across devices', async () => {
     const { productId } = shopWithADish()
     const order = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }

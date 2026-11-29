@@ -411,6 +411,22 @@ table:
   error_payment_pending: Stripe is still confirming this payment.
   error_provider_unavailable: The payment service is unavailable. Try again.
 
+merchant_tabs:
+  title: "Dining tabs"
+  refresh: "Refresh tabs"
+  empty: "There are no active or recently closed tabs."
+  unavailable: "Tabs could not be loaded."
+  open: "Taking orders"
+  awaiting_payment: "Awaiting payment"
+  closed: "Closed"
+  rounds: "Rounds"
+  paid: "Paid"
+  remaining: "Due"
+  payments: "View payments"
+  close: "Close empty tab"
+  close_confirm: "Close this empty tab? The next scan will open a new one."
+  close_unavailable: "This tab has activity or has already closed. Refresh the tabs and try again."
+
 dine_refunds:
   title: Dine-in payments
   bill: Bill

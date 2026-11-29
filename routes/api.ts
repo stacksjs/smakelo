@@ -12,6 +12,7 @@ import { beginDinePayment, dineBillingConfigured, dinePaymentStatus, receiveDine
 import { marketplaceDineRefunds, recheckDineRefund, requestDineRefund, restaurantDinePayments } from '../app/Actions/Dine/refunds'
 import { sessionForToken, tableCodesFor } from '../app/Actions/Dine/tables'
 import { addManagedTable, changeManagedTable, managedTables } from '../app/Actions/Dine/manage-tables'
+import { closeEmptyMerchantTab, merchantTabs } from '../app/Actions/Dine/merchant-tabs'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
 import { readMenuOptions, saveMenuOptions } from '../app/Actions/Merchant/menu-options'
@@ -1051,6 +1052,26 @@ route.get('/manage/{slug}/shares', async (request: any) => {
     return response.json({ message: 'No such business.' }, 404)
 
   return Response.json({ data: season }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.get('/manage/{slug}/dine-tabs', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  return Response.json({ data: await merchantTabs(slug) }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/manage/{slug}/dine-tabs/{id}/close', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  return await closeEmptyMerchantTab(slug, Number(request.getParam('id')))
+    ? response.json({ data: { closed: true } })
+    : response.json({ message: t('merchant_tabs.close_unavailable') }, 409)
 })
 
 route.get('/manage/{slug}/dine-payments', async (request) => {

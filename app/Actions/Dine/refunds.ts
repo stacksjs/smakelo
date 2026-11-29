@@ -62,6 +62,15 @@ function settledShares() {
     .where('dine_tab_shares.stripe_payment_id', 'is not', null)
 }
 
+export async function restaurantSettledTabIds(slug: string, tabIds: number[]): Promise<Set<number>> {
+  if (!tabIds.length)
+    return new Set()
+
+  const rows = await settledShares().where('businesses.slug', '=', slug)
+    .where('tabs.id', 'in', tabIds).select('tabs.id as tabId').execute()
+  return new Set(rows.map(row => Number(row.tabId)))
+}
+
 export async function restaurantDinePayments(slug: string, tabId?: number) {
   let query = settledShares().where('businesses.slug', '=', slug)
     .leftJoin('dine_share_refunds', 'dine_share_refunds.dine_tab_share_id', '=', 'dine_tab_shares.id')

@@ -410,6 +410,22 @@ table:
   error_payment_pending: Stripe bevestigt deze betaling nog.
   error_provider_unavailable: De betaaldienst is niet bereikbaar. Probeer het opnieuw.
 
+merchant_tabs:
+  title: "Tafelrekeningen"
+  refresh: "Tafelrekeningen vernieuwen"
+  empty: "Er zijn geen actieve of onlangs gesloten tafelrekeningen."
+  unavailable: "Tafelrekeningen konden niet worden geladen."
+  open: "Bestellen mogelijk"
+  awaiting_payment: "Wacht op betaling"
+  closed: "Gesloten"
+  rounds: "Rondes"
+  paid: "Betaald"
+  remaining: "Te betalen"
+  payments: "Betalingen bekijken"
+  close: "Lege tafelrekening sluiten"
+  close_confirm: "Deze lege tafelrekening sluiten? Bij de volgende scan wordt een nieuwe geopend."
+  close_unavailable: "Deze tafelrekening bevat activiteit of is al gesloten. Vernieuw de lijst en probeer het opnieuw."
+
 dine_refunds:
   title: Betalingen in het restaurant
   bill: Rekening
