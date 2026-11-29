@@ -153,16 +153,15 @@ jobs:
       # The one deploy that actually reached this point died on a missing
       # Hetzner token first, which is the only reason it did not happen.
       #
-      # Written before the deploy rather than passed as environment variables,
-      # because it is the file that travels to the server.
+      # Pass the generated runtime file explicitly. Buddy otherwise reads
+      # .env.production, which does not contain secrets set in this workflow.
+      # Infrastructure credentials belong to the runner's Deploy step only.
       - name: Write the production env
+        id: runtime
         if: steps.check.outputs.configured == 'true'
         env:
           APP_DOMAIN: ${{ vars.APP_DOMAIN || 'tipami.org' }}
           APP_KEY: ${{ secrets.APP_KEY }}
-          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
         run: |
@@ -176,9 +175,6 @@ jobs:
             echo "DB_CONNECTION=sqlite"
             echo "DB_DATABASE=/var/lib/smakelo/smakelo.sqlite"
             echo "DB_DATABASE_PATH=/var/lib/smakelo/smakelo.sqlite"
-            echo "HCLOUD_TOKEN=$HCLOUD_TOKEN"
-            echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN"
-            echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
           } > .env
 
           if [ -n "$STRIPE_SECRET_KEY" ] || [ -n "$STRIPE_PUBLISHABLE_KEY" ]; then
@@ -190,6 +186,7 @@ jobs:
                 ;;
             esac
             printf 'STRIPE_SECRET_KEY=%s\nSTRIPE_PUBLISHABLE_KEY=%s\n' "$STRIPE_SECRET_KEY" "$STRIPE_PUBLISHABLE_KEY" >> .env
+            echo 'stripe_sandbox=true' >> "$GITHUB_OUTPUT"
           fi
 
           # Belt and braces: if APP_KEY were ever empty the line above would
@@ -212,7 +209,12 @@ jobs:
 
       - name: Deploy
         if: steps.check.outputs.configured == 'true'
-        run: ./buddy deploy --${{ github.event.inputs.environment == 'staging' && 'staging' || github.event.inputs.environment == 'development' && 'dev' || 'prod' }} --yes
+        run: |
+          case "${{ github.event.inputs.environment || 'production' }}" in
+            production) ./buddy deploy --prod --env-file .env --yes ;;
+            staging) ./buddy deploy --staging --yes ;;
+            development) ./buddy deploy --dev --yes ;;
+          esac
         env:
           APP_DOMAIN: ${{ vars.APP_DOMAIN || 'tipami.org' }}
           # Decrypts .env.production. Without it the encrypted values silently
@@ -227,6 +229,7 @@ jobs:
           PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
           PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # macOS resource forks in a tarball built on a developer machine make
           # the extraction on the server noisy and occasionally fatal.
           COPYFILE_DISABLE: '1'
@@ -266,6 +269,21 @@ jobs:
           done
 
           echo "::error::$SITE_URL never began serving a new build after the deploy reported success - it is still on ${BEFORE:-an unknown build}. The release may be uploaded but not activated, or the gateway may still be routing to the previous one."
+          exit 1
+
+      - name: Verify the hosted Stripe sandbox
+        if: steps.runtime.outputs.stripe_sandbox == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        env:
+          SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
+        run: |
+          for attempt in $(seq 1 6); do
+            if curl -fsS --max-time 10 "${SITE_URL%/}/api/payment/notice" | jq -e '.data.sandbox == true' >/dev/null; then
+              echo "::notice::Stripe sandbox checkout is available."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The hosted checkout did not receive its Stripe sandbox configuration."
           exit 1
 
       - name: Verify the hosted dashboard
