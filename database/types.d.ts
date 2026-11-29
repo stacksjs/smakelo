@@ -33,6 +33,7 @@ declare module '@stacksjs/database' {
       latitude: number
       longitude: number
       notes: string
+      guide_photo: string
       is_default: number
       verified_market: string
       customer_id: number
@@ -221,6 +222,7 @@ declare module '@stacksjs/database' {
       rating: number
       title: string
       body: string
+      tags: string
       dishes: string
       owner_response: string
       owner_responded_at: string
@@ -556,6 +558,7 @@ declare module '@stacksjs/database' {
       start_date: string
       end_date: string
       product_id: number
+      business_id: number
     }
     courier_invitations: {
       // columns
@@ -593,6 +596,17 @@ declare module '@stacksjs/database' {
       courier_id: number
       delivery_route_id: number
     }
+    courier_ratings: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      thumbs: "up" | "down"
+      tags: string
+      order_id: number
+      courier_id: number
+    }
     couriers: {
       // columns
       id: number
@@ -600,6 +614,7 @@ declare module '@stacksjs/database' {
       created_at: string
       updated_at: string | null
       name: string
+      vehicle_model: string
       phone: string
       vehicle_number: string
       vehicle_type: "bicycle" | "motor_vehicle" | null
@@ -1094,6 +1109,32 @@ declare module '@stacksjs/database' {
       template_id: string
       customer_id: number
     }
+    group_order_lines: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      member_name: string
+      member_key: string
+      quantity: number
+      modifier_ids: string
+      notes: string
+      group_order_id: number
+      product_id: number
+    }
+    group_orders: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      code: string
+      host_name: string
+      status: "open" | "locked" | "ordered" | "cancelled"
+      business_id: number
+      customer_id: number
+    }
     jobs: {
       // columns
       id: number
@@ -1419,6 +1460,29 @@ declare module '@stacksjs/database' {
       audiences: string
       workspace_id: string
     }
+    order_activity_tokens: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      token: string
+      locale: string
+      order_id: number
+    }
+    order_adjustments: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      kind: "tip" | "priority" | "items" | "address"
+      amount_cents: number
+      payload: string
+      status: "pending" | "paid" | "applied" | "void"
+      payment_reference: string
+      order_id: number
+    }
     order_connect_payments: {
       // columns
       id: number
@@ -1472,8 +1536,35 @@ declare module '@stacksjs/database' {
       price: number
       special_instructions: string
       product_name: string | null
+      rating: number | null
       order_id: number
       product_id: number
+    }
+    order_messages: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      sender: "buyer" | "courier"
+      body: string
+      read_at: string
+      order_id: number
+    }
+    order_photos: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      kind: "dropoff" | "instruction" | "dish"
+      uploader: "buyer" | "courier"
+      path: string
+      mime: string
+      bytes: number
+      width: number
+      height: number
+      order_id: number
     }
     orders: {
       // columns
@@ -1499,11 +1590,25 @@ declare module '@stacksjs/database' {
       service_fee_cents: number
       subtotal_cents: number
       scheduled_for: string
+      dropoff_option: "door" | "hand"
+      delivery_instructions: string
+      contact_phone: string
+      delivery_speed: "standard" | "priority"
+      priority_fee_cents: number
+      store_tip_cents: number
+      delivered_at: string
+      dropoff_pin_latitude: number
+      dropoff_pin_longitude: number
+      delivery_pins: string
+      payment_preference: "card" | "wallet"
+      rated_at: string
+      gift_message: string
       business_id: number
       customer_id: number
       coupon_id: number
       table_id: number
       tab_id: number
+      group_order_id: number
     }
     page_revisions: {
       // columns
@@ -2025,7 +2130,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       disk: string
       path: string
-      kind: "optimize" | "transcode" | "tag" | "preview"
+      kind: "scan" | "optimize" | "transcode" | "tag" | "preview"
       state: "queued" | "running" | "done" | "failed" | "skipped"
       attempts: number
       error: string

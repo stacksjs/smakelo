@@ -133,4 +133,4 @@ export type { SearchResultItem, SearchResults, SearchUnavailable, GlobalSearchRe
 export { pushToast, dismissToast, clearAllToasts, useToasts } from '@stacksjs/defaults/functions/toasts.ts'
 export type { ToastType, Toast, PushToastOptions } from '@stacksjs/defaults/functions/toasts.ts'
 export { useDirectUpload } from '@stacksjs/defaults/functions/uploads.ts'
-export type { PresignResponse, DirectUploadResult, UseDirectUploadOptions, UseDirectUploadHandle } from '@stacksjs/defaults/functions/uploads.ts'
+export type { PresignResponse, ConfirmResponse, DirectUploadResult, UseDirectUploadOptions, UseDirectUploadHandle } from '@stacksjs/defaults/functions/uploads.ts'
