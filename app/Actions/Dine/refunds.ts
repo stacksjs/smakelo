@@ -2,6 +2,7 @@ import type { Stripe } from '@stacksjs/payments'
 import type { RefundAllocation } from './refund-allocation'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
+import { ledgerDescription } from '../Money/entry-description'
 import { dineBillingConfigured, verifiedDineRefundPayment } from './billing'
 import { allocateDineRefund } from './refund-allocation'
 
@@ -172,7 +173,7 @@ async function writeRefundLedger(request: RefundRequest, allocation: RefundAlloc
     kind: 'refund' as const,
     amount_cents: failed ? row.cents : -row.cents,
     currency: request.currency,
-    description: failed ? 'Dine-in refund failed' : 'Dine-in share refund',
+    ...ledgerDescription(failed ? 'dine_refund_failed' : 'dine_share_refund'),
     external_reference: `dine-share-refund:${request.id}:${failed ? 'failed:' : ''}order:${row.orderId}:party:${row.partyType}`,
   }))).execute()
 }

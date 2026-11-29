@@ -449,10 +449,10 @@ describe('the ledger', () => {
       tipCents: 300,
     }, [{ productId, quantity: 1 }])) as any
 
-    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'business', kind: 'order_revenue', amount_cents: 1000 })
-    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'platform', kind: 'service_fee' })
+    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'business', kind: 'order_revenue', amount_cents: 1000, description_key: 'food_and_drink' })
+    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'platform', kind: 'service_fee', description_key: 'service_fee' })
     // The courier is not known yet, so their rows wait under party id 0.
-    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'courier', kind: 'tip', party_id: 0, amount_cents: 300 })
+    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'courier', kind: 'tip', party_id: 0, amount_cents: 300, description_key: 'tip' })
   })
 
   test('holds the tax rather than giving it to anybody', async () => {
@@ -468,7 +468,7 @@ describe('the ledger', () => {
     const result = await placeOrder(order({ tipCents: 500 }, [{ productId, quantity: 1 }])) as any
 
     expect(result.pricing.taxCents).toBe(110)
-    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'tax', kind: 'tax_collected', amount_cents: 110 })
+    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'tax', kind: 'tax_collected', amount_cents: 110, description_key: 'party_tax' })
   })
 
   test('carves the tax out of the merchant on an inclusive market', async () => {
@@ -481,7 +481,7 @@ describe('the ledger', () => {
 
     const result = await placeOrder(order({}, [{ productId, quantity: 1 }])) as any
 
-    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'business', kind: 'tax_withheld' })
+    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'business', kind: 'tax_withheld', description_key: 'tax_inside' })
 
     const withheld = database
       .connection()

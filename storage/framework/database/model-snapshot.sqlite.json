@@ -6985,6 +6985,15 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "description_key",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 64
           }
         ],
         "indexes": [
@@ -19598,7 +19607,7 @@
       }
     ]
   },
-  "hash": "f6b10a7e07195ab315ade2d3096bcafa897cebf09910df53f3f7b9dfe9a06ac8",
+  "hash": "34abaab2f7f494b3981cbffe2b63781a00c70b91ff12e05b521cf790d1b39932",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T15:02:44.726Z"
+  "updatedAt": "2026-11-29T16:01:36.087Z"
 }

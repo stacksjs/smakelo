@@ -2,6 +2,7 @@ import type { Stripe } from '@stacksjs/payments'
 import process from 'node:process'
 import { config } from '@stacksjs/config'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { ledgerDescription } from '../Money/entry-description'
 import { sandboxKeys } from '../Payment/checkout'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
 import { dineBill } from './bill'
@@ -222,7 +223,7 @@ export async function recordDinePayment(session: Checkout) {
       await db.updateTable('ledger_entries').set({
         party_type: 'business',
         party_id: Number(orders[0]!.business_id),
-        description: 'Dine-in staff tip',
+        ...ledgerDescription('dine_staff_tip'),
       }).where('order_id', 'in', orders.map(order => order.id))
         .where('party_type', '=', 'courier').where('party_id', '=', 0).where('kind', '=', 'tip').execute()
     }

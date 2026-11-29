@@ -116,6 +116,13 @@ export default defineModel({
       factory: () => '',
     },
 
+    /** Stable rendering key for descriptions written by the application. */
+    descriptionKey: {
+      type: 'string',
+      nullable: true,
+      validation: { rule: schema.string().max(64) },
+    },
+
     /** The Stripe object this corresponds to, when there is one. */
     externalReference: {
       order: 7,

@@ -12,6 +12,7 @@
  * `?party=business:3` still addresses one statement directly, which is what
  * the merchant screen's earnings link uses; the server checks it is yours.
  */
+import { ledgerActivityCopy } from '../../app/Actions/Locale/ledger'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
 /*
@@ -23,20 +24,16 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
  * literal `{{ JSON.stringify(` in the attribute, which is a page whose script
  * silently falls back to English. The shared strings are in partials/head.stx.
  */
+const ledgerCopy = ledgerActivityCopy()
 const clientStrings = JSON.stringify({
+  ...Object.fromEntries(Object.entries(ledgerCopy.descriptions).map(([key, copy]) => [`ledger.entry.${key}`, copy])),
+  ...Object.fromEntries(Object.entries(ledgerCopy.kinds).map(([kind, copy]) => [`ledger.kind.${kind}`, copy])),
   'earnings.number_locale': currentLocale(),
   'earnings.record_payout': t('earnings.record_payout'),
   'earnings.payout_confirm': t('earnings.payout_confirm', { amount: '{amount}', currency: '{currency}' }),
   'earnings.payout_recorded': t('earnings.payout_recorded'),
   'common.error': t('common.error'),
   'common.cancel': t('common.cancel'),
-  'earnings.food_and_drink': t('earnings.food_and_drink'),
-  'earnings.delivery': t('earnings.delivery'),
-  'earnings.tips': t('earnings.tips'),
-  'earnings.sales_tax': t('earnings.sales_tax'),
-  'earnings.tax_inside': t('earnings.tax_inside'),
-  'earnings.service_fee': t('earnings.service_fee'),
-  'earnings.order_cancellation': t('earnings.order_cancellation'),
   'earnings.paid_out': t('earnings.paid_out'),
   'earnings.owed_to': t('earnings.owed_to'),
   'earnings.kept_by_platform': t('earnings.kept_by_platform'),
@@ -187,7 +184,7 @@ const canonicalPath = '/earnings'
             <ul class="mt-4 space-y-2 text-[14px]" :aria-busy="loadingOlder() ? 'true' : 'false'">
               <li :for="line in statement().lines" x-cloak class="flex gap-4 justify-between py-2 border-b" style="border-color: var(--line)">
                 <span class="min-w-0">
-                  <span class="block truncate">{{ line.description || label(line.kind) }}</span>
+                  <span class="block break-words">{{ activityLabel(line) }}</span>
                   <span :if="line.orderId" class="block text-[12px]" style="color: var(--ink-soft)">{{ orderRef(line.orderId) }}</span>
                   <span :if="line.settlement === 'pending'" class="block text-[12px]" style="color: var(--ink-soft)">
                     <span :if="line.orderType === 'DINE_IN'">{{ t('earnings.pending_payment') }}</span>
@@ -327,19 +324,13 @@ const canonicalPath = '/earnings'
         return say('earnings.entries_shown', 'Showing {count} entries').replace('{count}', count.toLocaleString(say('earnings.number_locale', 'en')))
       }
 
-      const LABELS = {
-        order_revenue: say('earnings.food_and_drink', 'Food and drink'),
-        delivery_fee: say('earnings.delivery', 'Delivery'),
-        tip: say('earnings.tips', 'Tips'),
-        tax_collected: say('earnings.sales_tax', 'Sales tax'),
-        tax_withheld: say('earnings.tax_inside', 'Tax inside the menu price'),
-        service_fee: say('earnings.service_fee', 'Service fee'),
-        refund: say('earnings.order_cancellation', 'Order cancellation'),
-        payout: say('earnings.paid_out', 'Paid out'),
+      function label(kind) {
+        return say(`ledger.kind.${kind}`, String(kind).replace(/_/g, ' '))
       }
 
-      function label(kind) {
-        return LABELS[kind] || String(kind).replace(/_/g, ' ')
+      function activityLabel(line) {
+        const description = line.description || label(line.kind)
+        return line.descriptionKey ? say(`ledger.entry.${line.descriptionKey}`, description) : description
       }
 
       // Everything except payouts, which are money leaving rather than earned.

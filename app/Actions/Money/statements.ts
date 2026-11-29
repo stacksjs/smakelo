@@ -1,4 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import type { LedgerDescriptionKey } from './entry-description'
+import { ledgerDescription, statementDescriptionKey } from './entry-description'
 import type { SettlementStatus } from './settlement'
 import { ledgerSettlement } from './settlement'
 
@@ -22,6 +24,7 @@ export interface StatementLine {
   kind: string
   amountCents: number
   description: string
+  descriptionKey: LedgerDescriptionKey | null
   createdAt: unknown
   settlement: SettlementStatus
 }
@@ -123,7 +126,7 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
         WHERE party_type = ? AND party_id = ? AND lower(currency) = ? ${before === undefined ? '' : 'AND id < ?'}
         ORDER BY id DESC LIMIT ?
       )
-      SELECT ledger.id, ledger.order_id, ledger.kind, ledger.amount_cents, ledger.description, ledger.created_at,
+      SELECT ledger.id, ledger.order_id, ledger.kind, ledger.amount_cents, ledger.description, ledger.description_key, ledger.created_at,
         ${ledgerSettlement} AS settlement, related_order.order_type
       FROM page AS ledger
       LEFT JOIN orders AS related_order ON related_order.id = ledger.order_id
@@ -135,6 +138,7 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
       kind: string
       amount_cents: number
       description: string | null
+      description_key: string | null
       created_at: unknown
       settlement: SettlementStatus
     }>
@@ -158,6 +162,7 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
         kind: row.kind,
         amountCents: row.amount_cents,
         description: row.description ?? '',
+        descriptionKey: statementDescriptionKey(row),
         createdAt: row.created_at,
         settlement: row.settlement,
       })),
@@ -225,7 +230,7 @@ export async function recordPayout(
       kind: 'payout',
       amount_cents: -amountCents,
       currency: balance.currency,
-      description: 'Payout',
+      ...ledgerDescription('demo_payout'),
       external_reference: '',
     }).execute()
 

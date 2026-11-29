@@ -61,6 +61,34 @@ describe('currency-scoped settlement', () => {
     })
   })
 
+  test('returns display keys for earlier and new system entries while preserving recorded descriptions', async () => {
+    const [businessId] = database.seed('businesses', [factory.business()])
+    const [orderId] = database.seed('orders', [{ uuid: crypto.randomUUID(), business_id: businessId, status: 'DELIVERED', order_type: 'PICKUP', total_amount: 900 }])
+    const entries = [
+      { kind: 'order_revenue', amount_cents: 900, description: 'Food and drink' },
+      { kind: 'refund', amount_cents: -100, description: 'Dine-in share refund' },
+      { kind: 'payout', amount_cents: -200, description: 'Stripe transfer to merchant balance', description_key: 'stripe_merchant_transfer' },
+      { kind: 'payout', amount_cents: 200, description: 'Stripe transfer reversal', description_key: 'stripe_transfer_reversal' },
+      { kind: 'adjustment', amount_cents: 50, description: 'Food and drink' },
+      { kind: 'adjustment', amount_cents: 25, description: 'Reimbursement for bottled water' },
+    ]
+    database.seed('ledger_entries', entries.map(entry => ({
+      uuid: crypto.randomUUID(), order_id: orderId, party_type: 'business', party_id: businessId, currency: 'usd', ...entry,
+    })))
+
+    const statement = await statementFor('business', businessId!, 'usd')
+    expect(statement?.outstandingCents).toBe(875)
+    expect(statement?.lines.map(({ description, descriptionKey, settlement }) => ({ description, descriptionKey, settlement }))).toEqual([
+      { description: 'Reimbursement for bottled water', descriptionKey: null, settlement: 'available' },
+      { description: 'Food and drink', descriptionKey: null, settlement: 'available' },
+      { description: 'Stripe transfer reversal', descriptionKey: 'stripe_transfer_reversal', settlement: 'available' },
+      { description: 'Stripe transfer to merchant balance', descriptionKey: 'stripe_merchant_transfer', settlement: 'available' },
+      { description: 'Dine-in share refund', descriptionKey: 'dine_share_refund', settlement: 'available' },
+      { description: 'Food and drink', descriptionKey: 'food_and_drink', settlement: 'available' },
+    ])
+    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'order_revenue', description: 'Food and drink', description_key: null })
+  })
+
   test('pages through a currency without duplicates after a deposit and totals the full ledger', async () => {
     for (let index = 1; index <= 105; index++) {
       credit('platform', 0, index % 2 ? 'EUR' : 'eur', index, 'service_fee')
@@ -106,7 +134,7 @@ describe('currency-scoped settlement', () => {
 
     expect((await statementFor('courier', courier!, 'usd'))?.outstandingCents).toBe(400)
     expect(await statementFor('courier', courier!, 'eur')).toMatchObject({ outstandingCents: 300, paidOutCents: 250 })
-    assertDatabaseHas('ledger_entries', { party_id: courier, kind: 'payout', currency: 'eur', amount_cents: -250 })
+    assertDatabaseHas('ledger_entries', { party_id: courier, kind: 'payout', currency: 'eur', amount_cents: -250, description_key: 'demo_payout' })
   })
 
   test('preserves an old single-stop delivery and an old payout while holding an in-flight order', async () => {

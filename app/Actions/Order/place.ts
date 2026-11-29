@@ -4,6 +4,8 @@ import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { deliveryAddressLine, distanceToDestination, resolveDeliveryAddress } from '../Customer/delivery-destination'
 import { tableTabForCode } from '../Dine/tables'
 import { t } from '../Locale/translate'
+import type { LedgerDescriptionKey } from '../Money/entry-description'
+import { ledgerDescription } from '../Money/entry-description'
 import { saveOrderConnectPayment } from '../Payment/order-connect'
 import { customerForBuyer } from '../Visitor/identity'
 import { priceOrder } from './pricing'
@@ -381,16 +383,16 @@ async function writeLedger(
   pricing: ReturnType<typeof priceOrder>,
   currency: string,
 ): Promise<void> {
-  const rows: Array<{ partyType: string, partyId: number, kind: string, amountCents: number, description: string }> = [
-    { partyType: 'business', partyId: businessId, kind: 'order_revenue', amountCents: pricing.split.businessCents, description: 'Food and drink' },
-    { partyType: 'platform', partyId: 0, kind: 'service_fee', amountCents: pricing.split.platformCents, description: 'Service fee' },
+  const rows: Array<{ partyType: string, partyId: number, kind: string, amountCents: number, descriptionKey: LedgerDescriptionKey }> = [
+    { partyType: 'business', partyId: businessId, kind: 'order_revenue', amountCents: pricing.split.businessCents, descriptionKey: 'food_and_drink' },
+    { partyType: 'platform', partyId: 0, kind: 'service_fee', amountCents: pricing.split.platformCents, descriptionKey: 'service_fee' },
   ]
 
   if (pricing.deliveryFeeCents > 0)
-    rows.push({ partyType: 'courier', partyId: 0, kind: 'delivery_fee', amountCents: pricing.deliveryFeeCents, description: 'Delivery' })
+    rows.push({ partyType: 'courier', partyId: 0, kind: 'delivery_fee', amountCents: pricing.deliveryFeeCents, descriptionKey: 'delivery' })
 
   if (pricing.tipCents > 0)
-    rows.push({ partyType: 'courier', partyId: 0, kind: 'tip', amountCents: pricing.tipCents, description: 'Tip' })
+    rows.push({ partyType: 'courier', partyId: 0, kind: 'tip', amountCents: pricing.tipCents, descriptionKey: 'tip' })
 
   /*
    * Tax is collected from the customer and belongs to nobody here: California
@@ -403,10 +405,10 @@ async function writeLedger(
    * carved out of the merchant's share rather than added on top.
    */
   if (pricing.taxCents > 0) {
-    rows.push({ partyType: 'tax', partyId: 0, kind: 'tax_collected', amountCents: pricing.taxCents, description: 'Sales tax held for remittance' })
+    rows.push({ partyType: 'tax', partyId: 0, kind: 'tax_collected', amountCents: pricing.taxCents, descriptionKey: 'party_tax' })
 
     if (pricing.taxMode === 'inclusive')
-      rows.push({ partyType: 'business', partyId: businessId, kind: 'tax_withheld', amountCents: -pricing.taxCents, description: 'Tax inside the menu price' })
+      rows.push({ partyType: 'business', partyId: businessId, kind: 'tax_withheld', amountCents: -pricing.taxCents, descriptionKey: 'tax_inside' })
   }
 
   for (const row of rows) {
@@ -421,7 +423,7 @@ async function writeLedger(
       kind: row.kind,
       amount_cents: row.amountCents,
       currency,
-      description: row.description,
+      ...ledgerDescription(row.descriptionKey),
       external_reference: '',
     } as never).executeTakeFirst()
   }

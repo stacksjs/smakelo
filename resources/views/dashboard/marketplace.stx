@@ -3,6 +3,7 @@
 <script server>
 import { env } from '@stacksjs/env'
 import { farmHoldCopy } from '../../../app/Actions/Locale/farm-holds'
+import { ledgerActivityCopy } from '../../../app/Actions/Locale/ledger'
 import { currentLocale, t } from '../../../app/Actions/Locale/translate'
 
 export const operationLabels = {
@@ -64,6 +65,7 @@ export const operationLabels = {
   entriesShown: t('earnings.entries_shown', { count: '{count}' }),
   loadOlder: t('earnings.load_older'),
   loadingOlder: t('earnings.loading_older'),
+  ledgerActivity: ledgerActivityCopy(),
   taxParty: t('earnings.party_tax'),
   unassignedCourier: t('earnings.party_unassigned'),
   stripeConnectStates: {
@@ -409,7 +411,7 @@ defineClientPayload({ operationLabels, showListingConnect })
       <ul :if="ledgerStatement().lines.length" :aria-busy="loadingOlder() ? 'true' : 'false'" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
         <li :for="line in ledgerStatement().lines" x-cloak class="flex gap-4 justify-between py-3 text-sm">
           <span class="min-w-0 break-words">
-            <span class="block">{{ line.description || line.kind }}</span>
+            <span class="block">{{ labels.ledgerActivity.descriptions[line.descriptionKey] || line.description || labels.ledgerActivity.kinds[line.kind] || line.kind }}</span>
             <span :if="line.orderId" class="block text-gray-600 dark:text-gray-400">{{ labels.orderReference.replace('{id}', String(line.orderId)) }}</span>
             <span :if="line.settlement === 'pending'" class="block text-gray-600 dark:text-gray-400">
               <span :if="line.orderType === 'DINE_IN'">{{ t('earnings.pending_payment') }}</span>

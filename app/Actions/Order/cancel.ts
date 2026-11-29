@@ -1,5 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
+import { ledgerDescription } from '../Money/entry-description'
 import { publishTrackingChange } from './tracking-stream'
 
 export type CancellationPaymentState = 'none' | 'pending' | 'refunded' | 'review'
@@ -76,7 +77,7 @@ export async function recordOrderCancellation(orderId: number, userId: number | 
       kind: 'refund',
       amount_cents: -row.amount_cents,
       currency: row.currency,
-      description: 'Order cancellation',
+      ...ledgerDescription('order_cancellation'),
       external_reference: `delivery-cancellation:${id}:entry:${row.id}`,
     }))).execute()
   }

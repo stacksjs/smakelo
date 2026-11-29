@@ -3,6 +3,7 @@ import type { Pricing } from '../Order/pricing'
 import process from 'node:process'
 import { db } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
+import { ledgerDescription } from '../Money/entry-description'
 import { sandboxKeys } from './sandbox'
 
 export type OrderConnectPayment = NonNullable<Awaited<ReturnType<typeof orderConnectPayment>>>
@@ -157,7 +158,7 @@ export async function recordConnectFunds(plan: OrderConnectPayment, funds: Match
       kind: 'payout',
       amount_cents: -plan.merchant_cents,
       currency: plan.currency,
-      description: 'Stripe transfer to merchant balance',
+      ...ledgerDescription('stripe_merchant_transfer'),
       external_reference: funds.transferId,
     }).execute()
     await db.updateTable('order_connect_payments').set({
@@ -174,7 +175,7 @@ export async function recordConnectFunds(plan: OrderConnectPayment, funds: Match
       kind: 'payout',
       amount_cents: plan.merchant_cents,
       currency: plan.currency,
-      description: 'Stripe transfer reversal',
+      ...ledgerDescription('stripe_transfer_reversal'),
       external_reference: funds.transferId,
     }).execute()
     await db.updateTable('order_connect_payments').set({ reversed_at: Math.floor(Date.now() / 1000) })

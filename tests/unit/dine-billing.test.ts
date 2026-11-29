@@ -190,7 +190,7 @@ describe('dine-in bill settlement', () => {
     await recordDinePayment(second.paid())
     await recordDinePayment(second.paid())
     assertDatabaseHas('tabs', { id: tabId, paid_cents: 2001, status: 'closed' })
-    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'tip', party_type: 'business', party_id: businessId, amount_cents: 200 })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'tip', party_type: 'business', party_id: businessId, amount_cents: 200, description_key: 'dine_staff_tip' })
     assertDatabaseCount('ledger_entries', 1)
     expect(await dinePaymentStatus('cs_test_tab1', buyer)).toMatchObject({ status: 'paid', reviewPath: '/places/bills-test-kitchen#reviews' })
   })
@@ -261,6 +261,7 @@ describe('dine-in share refunds', () => {
     expect(await dinePaymentStatus('cs_test_tab2', otherBuyer)).toMatchObject({ status: 'paid', refund: null })
     assertDatabaseHas('tabs', { id: tabId, status: 'closed', paid_cents: 2001 })
     assertDatabaseHas('orders', { id: orderId, status: 'DELIVERED' })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'refund', amount_cents: -876, description_key: 'dine_share_refund' })
     expect(database.connection().query(
       "SELECT party_type, amount_cents FROM ledger_entries WHERE kind = 'refund' ORDER BY party_type",
     ).all()).toEqual([
@@ -279,6 +280,7 @@ describe('dine-in share refunds', () => {
     expect(await recheckDineRefund(refundId)).toBe(false)
     expect(await dinePaymentStatus(payment!.id, buyer)).toMatchObject({ refund: { status: 'failed' } })
     expect(await dinePaymentStatus('cs_test_tab2', otherBuyer)).toMatchObject({ status: 'paid', refund: null })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'refund', amount_cents: 876, description_key: 'dine_refund_failed' })
     expect(database.connection().query(
       "SELECT COUNT(*) AS entries, SUM(amount_cents) AS cents FROM ledger_entries WHERE kind = 'refund'",
     ).get()).toEqual({ entries: 6, cents: 0 })
