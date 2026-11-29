@@ -3,6 +3,7 @@ import type { CourierOffer } from '../Delivery/dispatch'
 import { distanceInMeters } from '../Business/geo'
 import { offerForCourier, offerReadyDeliveries, withdrawCourierOffer } from '../Delivery/dispatch'
 import { completedDropoff, ledgerSettlement } from '../Money/settlement'
+import { parseStoredPins } from '../Order/pins'
 import type { CourierVehicleType } from './vehicle-type'
 import { isCourierVehicleType } from './vehicle-type'
 
@@ -35,6 +36,7 @@ export interface CourierRun {
   /** For a drop-off: how to hand it over, what the buyer said about the door, and a number to call. */
   dropoffOption: 'door' | 'hand'
   instructions: string
+  pins: ReturnType<typeof parseStoredPins> | null
   phone: string
   priority: boolean
 }
@@ -75,8 +77,8 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
   for (const stop of stops) {
     const order = await db.selectFrom('orders')
       .where('id', '=', Number(stop.order_id))
-      .select(['business_id', 'dropoff_option', 'delivery_instructions', 'contact_phone', 'delivery_speed'])
-      .executeTakeFirst() as { business_id?: number, dropoff_option?: string, delivery_instructions?: string, contact_phone?: string, delivery_speed?: string } | undefined
+      .select(['business_id', 'dropoff_option', 'delivery_instructions', 'contact_phone', 'delivery_speed', 'delivery_pins'])
+      .executeTakeFirst() as { business_id?: number, dropoff_option?: string, delivery_instructions?: string, contact_phone?: string, delivery_speed?: string, delivery_pins?: string } | undefined
 
     const business = order?.business_id
       ? await db.selectFrom('businesses').where('id', '=', Number(order.business_id)).select(['name']).executeTakeFirst() as { name?: string } | undefined
@@ -106,6 +108,7 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
       // instructions after the courier has been assigned.
       dropoffOption: order?.dropoff_option === 'hand' ? 'hand' : 'door',
       instructions: stop.type === 'dropoff' ? String(order?.delivery_instructions ?? '') : '',
+      pins: stop.type === 'dropoff' ? parseStoredPins(order?.delivery_pins) : null,
       phone: stop.type === 'dropoff' ? String(order?.contact_phone ?? '') : '',
       priority: order?.delivery_speed === 'priority',
     })

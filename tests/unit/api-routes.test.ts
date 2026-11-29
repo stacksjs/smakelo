@@ -1575,6 +1575,26 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(statementPath, headers)).body.data).toMatchObject({ outstandingCents: 0, pendingCents: 0, paidOutCents: 450 })
   })
 
+  test('shows entrance and parking pins only on the assigned courier’s drop-off', async () => {
+    const { headers, orderId, courierPath, pickup, trackingPath } = await deliveryWithCourier()
+    const entrance = { latitude: 34.02012, longitude: -118.49043 }
+    const parking = { latitude: 34.0203, longitude: -118.49056 }
+    database.connection().query('UPDATE orders SET delivery_pins = ? WHERE id = ?').run(JSON.stringify({
+      entrance: [entrance.latitude, entrance.longitude],
+      parking: [parking.latitude, parking.longitude],
+    }), orderId)
+
+    const beforePickup = await get(courierPath, headers)
+    expect((await get(courierPath, { authorization: `Bearer ${await signIn(['courier'])}` })).status).toBe(403)
+    expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+    expect((await post(pickup + '/complete', {}, headers)).status).toBe(200)
+
+    const afterPickup = await get(courierPath, headers)
+    expect(afterPickup.body.data.current).toMatchObject({ type: 'dropoff', pins: { entrance, parking } })
+    expect(beforePickup.body.data.current).toMatchObject({ type: 'pickup', pins: null })
+    expect(JSON.stringify((await get(trackingPath)).body)).not.toContain(String(parking.latitude))
+  })
+
   test('a failed pickup closes its paired drop-off and never makes the earnings payable', async () => {
     const { headers, orderId, courierPath, statementPath, pickup, dropoff, trackingPath } = await deliveryWithCourier()
     expect((await get(trackingPath)).body.data.courier).toMatchObject({ name: 'A Courier' })

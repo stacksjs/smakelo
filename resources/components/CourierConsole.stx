@@ -168,6 +168,22 @@ const operatorNothing = t('courier.not_a_courier')
           <a :if="view().current.phone" :href="'tel:' + view().current.phone.replace(/[^+0-9]/g, '')" class="inline-flex gap-1.5 items-center min-h-11 underline underline-offset-4">
             <i class="w-4 h-4 i-hugeicons-call" aria-hidden="true"></i>{{ say('courier.call_customer', 'Call the customer') }}
           </a>
+          <div :if="view().current.pins?.entrance || view().current.pins?.parking" class="flex flex-wrap gap-x-5">
+            <a
+              :if="view().current.pins.entrance"
+              :href="directionsUrl(view().current.pins.entrance)"
+              target="_blank"
+              rel="noreferrer"
+              class="inline-flex gap-1.5 items-center min-h-11 underline underline-offset-4"
+            ><i class="w-4 h-4 i-hugeicons-door-01" aria-hidden="true"></i>{{ t('courier.entrance_directions') }}</a>
+            <a
+              :if="view().current.pins.parking"
+              :href="directionsUrl(view().current.pins.parking)"
+              target="_blank"
+              rel="noreferrer"
+              class="inline-flex gap-1.5 items-center min-h-11 underline underline-offset-4"
+            ><i class="w-4 h-4 i-hugeicons-location-01" aria-hidden="true"></i>{{ t('courier.parking_directions') }}</a>
+          </div>
         </div>
         <p :if="view().current.distanceMeters !== null" class="mt-2 text-[13px]" style="color: var(--ink-soft)">
           {{ awayLine(view().current.distanceMeters) }}
@@ -178,8 +194,8 @@ const operatorNothing = t('courier.not_a_courier')
             Rebuilding turn-by-turn inside a demo would be worse at the
             one job it has. --}}
           <a
-            :if="view().current.latitude !== null"
-            :href="'https://www.google.com/maps/dir/?api=1&destination=' + view().current.latitude + ',' + view().current.longitude"
+            :if="view().current.latitude !== null && view().current.longitude !== null"
+            :href="directionsUrl(view().current)"
             target="_blank"
             rel="noopener"
             class="flex justify-center items-center px-5 py-3 text-[14px] font-medium rounded-full transition-all duration-500"
@@ -292,6 +308,13 @@ const operatorNothing = t('courier.not_a_courier')
 
   function awayLine(metres) {
     return say('courier.away', '{distance} away').replace('{distance}', km(metres))
+  }
+
+  function directionsUrl(point: { latitude: number, longitude: number }): string {
+    const url = new URL('https://www.google.com/maps/dir/')
+    url.searchParams.set('api', '1')
+    url.searchParams.set('destination', `${point.latitude},${point.longitude}`)
+    return url.href
   }
 
   const courierId = state(0)
