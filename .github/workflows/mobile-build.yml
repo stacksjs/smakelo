@@ -1,0 +1,86 @@
+name: Mobile builds
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/mobile-build.yml
+      - .bun-version
+      - buddy
+      - bun.lock
+      - package.json
+      - config/deps.ts
+      - config/mobile.ts
+      - config/site.ts
+      - public/images/logos/**
+      - public/offline/**
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/mobile-build.yml
+      - .bun-version
+      - buddy
+      - bun.lock
+      - package.json
+      - config/deps.ts
+      - config/mobile.ts
+      - config/site.ts
+      - public/images/logos/**
+      - public/offline/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  APP_URL: https://tipami.org
+
+jobs:
+  ios:
+    name: Build the iOS simulator app
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+      - run: bun install --frozen-lockfile
+      - run: ./buddy setup:ios
+      - run: ./buddy build:ios
+      - name: Compile the Tipami Xcode project
+        run: >-
+          xcodebuild build -project storage/framework/mobile/ios/Tipami.xcodeproj
+          -scheme Tipami -destination 'generic/platform=iOS Simulator'
+          -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-ios"
+          CODE_SIGNING_ALLOWED=NO
+
+  android:
+    name: Build the Android debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: bun install --frozen-lockfile
+      - run: ./buddy build:android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tipami-android-debug
+          path: storage/framework/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
