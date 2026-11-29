@@ -1,0 +1,256 @@
+<script server>
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const pageTitle = t('menu_options.title')
+const pageDescription = t('menu_options.empty')
+const canonicalPath = '/menu-options'
+const editorLocale = currentLocale()
+defineClientPayload({ editorLocale })
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+  </head>
+  <body>
+    @include('chrome')
+    <main class="mx-auto pb-20 pt-8 px-4 sm:pt-12 sm:px-8 max-w-3xl w-full" data-stx-content>
+      <a :href="backPath" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('menu_options.back') }}</a>
+      <header class="mt-3">
+        <p :if="item()" class="text-sm menu-options-muted">{{ item().name }} · {{ basePrice() }}</p>
+        <h1 class="mt-1 font-semibold text-3xl tracking-tight">{{ t('menu_options.title') }}</h1>
+      </header>
+      <p :if="loading()" role="status" class="mt-6 text-sm menu-options-muted">{{ t('common.loading') }}</p>
+      <p :if="!loading() && failure() === 'access'" role="alert" class="mt-6">{{ t('menu_options.access') }}</p>
+      <p :if="!loading() && !item() && failure() === 'missing'" role="alert" class="mt-6">{{ t('menu_options.missing') }}</p>
+      <div :if="!loading() && !item() && failure() === 'network'" class="mt-6">
+        <p role="alert">{{ t('menu_options.network') }}</p>
+        <button type="button" @click="load()" class="mt-3 storefront-cta-small storefront-secondary">{{ t('menu_options.reload') }}</button>
+      </div>
+
+      <form :if="item()" @submit.prevent="save()" class="mt-6">
+        <p :if="!groups().length" class="text-sm menu-options-muted">{{ t('menu_options.empty') }}</p>
+        <article :for="(group, groupIndex) in groups()" :key="group.key" class="mb-4 p-4 sm:p-6 rounded-2xl menu-options-panel">
+          <div class="flex flex-wrap gap-2 items-center justify-between">
+            <h2 class="font-semibold text-base">{{ group.name || t('menu_options.new_group') }}</h2>
+            <button type="button" @click="removeGroup(groupIndex)" :disabled="saving()" class="min-h-11 text-sm underline underline-offset-4">{{ t('menu_options.remove_group') }}</button>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2 mt-3">
+            <label class="grid gap-1 text-sm">
+              {{ t('menu_options.group_name') }}
+              <input :value="group.name" @input="editGroup(groupIndex, 'name', $event.target.value)" type="text" required maxlength="120" :disabled="saving()">
+            </label>
+            <label class="grid gap-1 text-sm">
+              {{ t('menu_options.description') }}
+              <input :value="group.description" @input="editGroup(groupIndex, 'description', $event.target.value)" type="text" maxlength="300" :disabled="saving()">
+            </label>
+            <label class="grid gap-1 text-sm">
+              {{ t('menu_options.minimum') }}
+              <input :value="group.min" @input="editGroup(groupIndex, 'min', $event.target.value)" type="number" required min="0" max="50" :disabled="saving()">
+            </label>
+            <label class="grid gap-1 text-sm">
+              {{ t('menu_options.maximum') }}
+              <input :value="group.max" @input="editGroup(groupIndex, 'max', $event.target.value)" type="number" required min="1" max="50" :disabled="saving()">
+            </label>
+          </div>
+
+          <h3 class="mt-6 font-semibold text-sm">{{ t('menu_options.choices_title') }}</h3>
+          <fieldset :for="(option, optionIndex) in group.options" :key="option.key" class="mt-3 pb-3 px-3 min-w-0 rounded-xl menu-options-choice">
+            <legend class="px-1 font-medium text-sm">{{ option.name || t('menu_options.new_choice') }}</legend>
+            <div class="grid gap-3 items-end sm:grid-cols-[1fr_10rem]">
+              <label class="grid gap-1 text-sm">
+                {{ t('menu_options.choice_name') }}
+                <input :value="option.name" @input="editOption(groupIndex, optionIndex, 'name', $event.target.value)" type="text" required maxlength="120" :disabled="saving()">
+              </label>
+              <label class="grid gap-1 text-sm">
+                <span>{{ t('menu_options.price_change') }} ({{ currency().toUpperCase() }})</span>
+                <input :value="option.price" @input="editOption(groupIndex, optionIndex, 'price', $event.target.value)" type="number" step="0.01" min="-1000" max="1000" required :disabled="saving()">
+              </label>
+            </div>
+            <div class="flex flex-wrap gap-x-5 items-center mt-2 text-sm">
+              <label class="flex gap-2 items-center min-h-11">
+                <input type="checkbox" :checked="option.available" @change="editAvailability(groupIndex, optionIndex, $event.target.checked)" :disabled="saving()">
+                {{ t('menu_options.available') }}
+              </label>
+              <label class="flex gap-2 items-center min-h-11">
+                <input type="checkbox" :checked="option.selected" @change="editOption(groupIndex, optionIndex, 'selected', $event.target.checked)" :disabled="saving() || !option.available">
+                {{ t('menu_options.selected') }}
+              </label>
+              <button type="button" @click="removeOption(groupIndex, optionIndex)" :disabled="saving()" class="min-h-11 underline underline-offset-4">{{ t('menu_options.remove_choice') }}</button>
+            </div>
+          </fieldset>
+          <button type="button" @click="addOption(groupIndex)" :disabled="saving() || group.options.length >= 50" class="mt-4 storefront-cta-small storefront-secondary">{{ t('menu_options.add_choice') }}</button>
+        </article>
+
+        <div class="flex flex-wrap gap-3 items-center mt-5">
+          <button type="button" @click="addGroup()" :disabled="saving() || groups().length >= 40" class="storefront-secondary">{{ t('menu_options.add_group') }}</button>
+          <button type="submit" :disabled="loading() || saving() || failure() === 'conflict'" class="storefront-cta">{{ t('common.save') }}</button>
+        </div>
+        <p :if="saving()" role="status" class="mt-4 text-sm menu-options-muted">{{ t('menu_options.saving') }}</p>
+        <p :if="saved()" role="status" class="mt-4 text-sm">{{ t('menu_options.saved') }}</p>
+        <div :if="failure()" role="alert" class="mt-4 text-sm">
+          <p :if="failure() === 'invalid'">{{ t('menu_options.invalid') }}</p>
+          <p :if="failure() === 'choices'">{{ t('menu_options.unavailable_choices') }}</p>
+          <p :if="failure() === 'defaults'">{{ t('menu_options.invalid_defaults') }}</p>
+          <p :if="failure() === 'price'">{{ t('menu_options.invalid_price') }}</p>
+          <p :if="failure() === 'network'">{{ t('menu_options.network') }}</p>
+          <p :if="failure() === 'access'">{{ t('menu_options.access') }}</p>
+          <p :if="failure() === 'missing'">{{ t('menu_options.missing') }}</p>
+          <p :if="failure() === 'conflict'">{{ t('menu_options.conflict') }}</p>
+        </div>
+        <button :if="failure() === 'conflict'" type="button" @click="load()" class="mt-3 storefront-cta-small storefront-secondary">{{ t('menu_options.reload') }}</button>
+      </form>
+    </main>
+    @include('footer')
+  </body>
+</html>
+
+<script client>
+import { ledgerAmount } from '../functions/ledger'
+import { apiGet, send } from '../functions/session'
+
+const query = new URLSearchParams(location.search)
+const business = query.get('business') ?? ''
+const itemId = Number(query.get('item'))
+const backPath = business ? '/manage?business=' + encodeURIComponent(business) : '/manage'
+const endpoint = '/api/manage/' + encodeURIComponent(business) + '/items/' + itemId + '/options'
+const item = state(null)
+const groups = state([])
+const currency = state('usd')
+const revision = state('')
+const loading = state(true)
+const saving = state(false)
+const saved = state(false)
+const failure = state('')
+const basePrice = derived(() => item() ? ledgerAmount(item().price, currency(), editorLocale) : '')
+
+function accept(data) {
+  item.set(data.item)
+  currency.set(data.currency)
+  revision.set(data.revision)
+  groups.set(data.groups.map(group => ({
+    ...group, key: 'group-' + group.id,
+    options: group.options.map(option => ({ ...option, key: 'option-' + option.id, price: (option.delta / 100).toFixed(2) })),
+  })))
+}
+
+async function load() {
+  loading.set(true)
+  failure.set('')
+  try {
+    if (!business || !Number.isSafeInteger(itemId) || itemId < 1) {
+      failure.set('missing')
+      return
+    }
+    const result = await apiGet(endpoint)
+    if (!result.ok) {
+      failure.set(result.status === 401 || result.status === 403 ? 'access' : result.status === 404 ? 'missing' : 'network')
+      return
+    }
+    accept((await result.json()).data)
+    saved.set(false)
+  }
+  catch {
+    failure.set('network')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+function newOption() {
+  return { key: crypto.randomUUID(), name: '', price: '0.00', available: true, selected: false }
+}
+
+function changeGroups(value) {
+  groups.set(value)
+  saved.set(false)
+  if (failure() !== 'conflict')
+    failure.set('')
+}
+
+function addGroup() {
+  changeGroups([...groups(), { key: crypto.randomUUID(), name: '', description: '', min: '0', max: '1', options: [newOption()] }])
+}
+
+function removeGroup(index) {
+  changeGroups(groups().filter((_, position) => position !== index))
+}
+
+function editGroup(index, field, value) {
+  changeGroups(groups().map((group, position) => position === index ? { ...group, [field]: value } : group))
+}
+
+function addOption(index) {
+  editGroup(index, 'options', [...groups()[index].options, newOption()])
+}
+
+function removeOption(group, option) {
+  editGroup(group, 'options', groups()[group].options.filter((_, position) => position !== option))
+}
+
+function editChoice(group, option, change) {
+  editGroup(group, 'options', groups()[group].options.map((row, position) => position === option ? { ...row, ...change } : row))
+}
+
+function editOption(group, option, field, value) {
+  editChoice(group, option, { [field]: value })
+}
+
+function editAvailability(group, option, available) {
+  editChoice(group, option, available ? { available } : { available, selected: false })
+}
+
+async function save() {
+  if (saving() || loading() || failure() === 'conflict')
+    return
+  saving.set(true)
+  saved.set(false)
+  failure.set('')
+  try {
+    const payload = groups().map(group => ({
+      id: group.id, name: group.name, description: group.description, min: Number(group.min), max: Number(group.max),
+      options: group.options.map(option => ({
+        id: option.id, name: option.name, delta: Math.round(Number(option.price) * 100), available: option.available, selected: option.selected,
+      })),
+    }))
+    const result = await send(endpoint, { revision: revision(), groups: payload })
+    if (result.status === 401 || result.status === 403) {
+      failure.set('access')
+      return
+    }
+    const body = await result.json()
+    if (!result.ok) {
+      failure.set(body.reason ?? 'network')
+      return
+    }
+    accept(body.data)
+    saved.set(true)
+  }
+  catch {
+    failure.set('network')
+  }
+  finally {
+    saving.set(false)
+  }
+}
+
+load()
+</script>
+
+<style>
+.menu-options-muted { color: var(--ink-soft); }
+.menu-options-panel { background: var(--paper-raised); border: 1px solid var(--line); }
+.menu-options-choice { border: 1px solid var(--line); }
+.menu-options-panel input:not([type="checkbox"]) {
+  min-width: 0;
+  min-height: 2.75rem;
+  width: 100%;
+  border: 1px solid var(--control-rim);
+  border-radius: .75rem;
+  padding: .5rem .75rem;
+  background: var(--paper);
+}
+.menu-options-panel input[type="checkbox"] { accent-color: var(--accent); }
+</style>

@@ -565,6 +565,37 @@ kitchen:
   reply: Reply
   minutes_ago: "{minutes} min"
 
+menu_options:
+  title: Menu options
+  back: Back to menu
+  empty: Add choices such as a size, side, or topping.
+  new_group: New option group
+  group_name: Group name
+  description: Instructions (optional)
+  minimum: Minimum choices
+  maximum: Maximum choices
+  choices_title: Choices
+  new_choice: New choice
+  choice_name: Choice name
+  price_change: Price adjustment
+  available: Available
+  selected: Selected by default
+  add_group: Add group
+  remove_group: Remove group
+  add_choice: Add choice
+  remove_choice: Remove choice
+  saving: Saving options…
+  saved: Menu options saved.
+  invalid: Give each group and choice a unique name. Add at least one choice per group and check the selection limits.
+  unavailable_choices: Make enough choices available to meet the minimum.
+  invalid_defaults: Defaults must be available and fit within the maximum.
+  invalid_price: Every allowed combination must cost at least 0.01.
+  conflict: The menu changed while you were editing. Reload to get the latest options.
+  network: The menu options could not be loaded or saved. Try again.
+  missing: This item could not be found.
+  access: Sign in with access to manage this restaurant.
+  reload: Reload options
+
 manage:
   orders_and_boxes: Orders and boxes
   who_delivers: Who delivers?

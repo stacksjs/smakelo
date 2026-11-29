@@ -22,6 +22,7 @@ export default defineModel({
   traits: {
     useUuid: true,
     useTimestamps: true,
+    useSoftDeletes: true,
 
     useSearch: {
       displayable: ['id', 'name', 'minSelections', 'maxSelections', 'position'],

@@ -144,6 +144,10 @@ const canonicalPath = '/manage'
                     {{ savedId() === item.id ? say('common.saved', 'Saved') : say('common.save', 'Save') }}
                   </button>
 
+                  <a :href="'/menu-options?business=' + encodeURIComponent(view().business.slug) + '&item=' + item.id" class="storefront-cta-small storefront-secondary">
+                    {{ t('menu_options.title') }}
+                  </a>
+
                   <button
                     @click="toggle(item)"
                     class="px-4 py-2 text-[13px] font-medium rounded-full transition-all duration-500"

@@ -520,6 +520,72 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await post('/admin/courier-coverage/1/1', { enabled: true }, { authorization: `Bearer ${token}` })).status).toBe(403)
   })
 
+  test('merchant options reach the menu and checkout while archived choices retain their order history', async () => {
+    const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
+    const { productId } = shopWithADish({ team_id: teamId }, { price: 1000 })
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const { id: userId } = database.connection().query<{ id: number }, []>('SELECT id FROM users').get()!
+    database.seed('team_members', [{ team_id: teamId, user_id: userId, role: 'owner' }])
+    const other = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const path = `/manage/a-shop/items/${productId}/options`
+
+    expect((await get(path)).status).toBe(401)
+    expect((await get(path, other)).status).toBe(403)
+    expect((await post(path, {}, other)).status).toBe(403)
+    expect((await get('/manage/a-shop/items/99999/options', merchant)).status).toBe(404)
+    const { data: original } = (await get(path, merchant)).body
+    expect(original.groups).toEqual([])
+    const draft = {
+      name: 'Extra toppings', description: '', min: 0, max: 1, options: [
+        { name: 'Olives', delta: 150, available: true, selected: false },
+        { name: 'Peppers', delta: 75, available: true, selected: false },
+      ],
+    }
+    expect((await post(path, {
+      revision: original.revision, groups: [{ ...draft, options: [{ ...draft.options[0], delta: -1000 }] }],
+    }, merchant)).body.reason).toBe('price')
+    const save = await post(path, { revision: original.revision, groups: [draft] }, merchant)
+    expect(save.status).toBe(200)
+    const { data: created } = save.body
+    const [group] = created.groups
+    const [olives, peppers] = group.options
+    expect((await post(path, { revision: original.revision, groups: [] }, merchant)).status).toBe(409)
+
+    const menu = (await get('/businesses/a-shop/menu')).body.data
+    expect(menu.sections.flatMap((section: any) => section.items)[0].groups).toMatchObject([
+      { id: group.id, options: [
+        { id: olives.id, name: 'Olives', priceDeltaCents: 150 },
+        { id: peppers.id, name: 'Peppers', priceDeltaCents: 75 },
+      ] },
+    ])
+    const order = (modifierIds: number[]) => ({ businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1, modifierIds }] })
+    expect((await post('/orders/quote', order([olives.id, peppers.id]))).status).toBe(422)
+    expect((await post('/orders/quote', order([olives.id, olives.id]))).status).toBe(422)
+    expect((await post('/orders', order([olives.id]))).status).toBe(201)
+    assertDatabaseHas('order_item_modifiers', { modifier_id: olives.id, name: 'Olives', price_delta_cents: 150 })
+
+    const newName = { ...group, options: [{ ...peppers, name: 'Sweet peppers', selected: true }] }
+    const updates = await Promise.all([
+      post(path, { revision: created.revision, groups: [newName] }, merchant),
+      post(path, { revision: created.revision, groups: [newName] }, merchant),
+    ])
+    expect(updates.map(result => result.status).sort()).toEqual([200, 409])
+    expect((await post('/orders/quote', order([olives.id]))).status).toBe(422)
+    assertDatabaseHas('order_item_modifiers', { modifier_id: olives.id, name: 'Olives', price_delta_cents: 150 })
+    const result = updates.find(update => update.status === 200)!.body.data
+    expect(result.groups[0].options).toEqual([{ ...peppers, name: 'Sweet peppers', selected: true }])
+    expect((await post(path, { revision: result.revision, groups: [] }, merchant)).status).toBe(200)
+    const { data: cleared } = (await get(path, merchant)).body
+    expect(cleared.groups).toEqual([])
+    expect((await post('/orders/quote', order([peppers.id]))).status).toBe(422)
+
+    expect((await post(path, {
+      revision: cleared.revision, groups: [{ ...draft, options: [{ ...draft.options[0], delta: -900 }] }],
+    }, merchant)).status).toBe(200)
+    expect((await post(`/manage/a-shop/items/${productId}`, { priceCents: 900 }, merchant)).status).toBe(422)
+    expect((await post(`/manage/a-shop/items/${productId}`, { priceCents: 901 }, merchant)).status).toBe(200)
+  })
+
   test('only a restaurant manager can request its share refund and operations can see its review', async () => {
     const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
     const { businessId } = seedShop({ team_id: teamId, offers_dine_in: 1 })

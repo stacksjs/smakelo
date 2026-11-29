@@ -8553,6 +8553,14 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "deleted_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -8664,6 +8672,14 @@
             "type": "string",
             "isPrimaryKey": false,
             "isUnique": true,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "deleted_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
             "isNullable": true,
             "hasDefault": false
           }
@@ -19054,7 +19070,7 @@
       }
     ]
   },
-  "hash": "4aaa0d354815ae94444f91cfd951067952b70e1eb3c825de87ffa5c4c8a82180",
+  "hash": "0306b1594a2ff72b1c2dbaf2c5e62de43c47ea8c3584c7a54e62218d4fcff568",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T09:02:02.823Z"
+  "updatedAt": "2026-11-29T09:16:11.160Z"
 }

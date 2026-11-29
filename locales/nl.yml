@@ -564,6 +564,37 @@ kitchen:
   reply: Antwoorden
   minutes_ago: "{minutes} min."
 
+menu_options:
+  title: Menuopties
+  back: Terug naar het menu
+  empty: Voeg keuzes toe zoals formaat, bijgerecht of topping.
+  new_group: Nieuwe keuzegroep
+  group_name: Groepsnaam
+  description: Instructies (optioneel)
+  minimum: Minimumaantal keuzes
+  maximum: Maximumaantal keuzes
+  choices_title: Keuzes
+  new_choice: Nieuwe keuze
+  choice_name: Naam van de keuze
+  price_change: Prijsaanpassing
+  available: Beschikbaar
+  selected: Standaard geselecteerd
+  add_group: Groep toevoegen
+  remove_group: Groep verwijderen
+  add_choice: Keuze toevoegen
+  remove_choice: Keuze verwijderen
+  saving: Opties opslaan…
+  saved: Menuopties opgeslagen.
+  invalid: Gebruik unieke namen. Voeg minstens één keuze per groep toe en controleer de keuzelimieten.
+  unavailable_choices: Maak voldoende keuzes beschikbaar voor het minimum.
+  invalid_defaults: Standaardkeuzes moeten beschikbaar zijn en binnen het maximum passen.
+  invalid_price: Elke toegestane combinatie moet minstens 0,01 kosten.
+  conflict: Het menu is tijdens het bewerken gewijzigd. Laad de nieuwste opties opnieuw.
+  network: De menuopties konden niet worden geladen of opgeslagen. Probeer het opnieuw.
+  missing: Dit artikel is niet gevonden.
+  access: Meld je aan met een account dat dit restaurant beheert.
+  reload: Opties opnieuw laden
+
 manage:
   orders_and_boxes: Bestellingen en boxen
   who_delivers: Wie bezorgt?

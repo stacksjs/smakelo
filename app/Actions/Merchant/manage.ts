@@ -1,5 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { t } from '../Locale/translate'
+import { optionPricesFit } from './menu-options'
 
 /**
  * What a business can change about itself.
@@ -9,11 +10,7 @@ import { t } from '../Locale/translate'
  * portal usually offers can wait until after the rush; these cannot, and a
  * portal that makes them slow gets replaced by a phone call to the platform.
  *
- * There are no merchant accounts in this demo, so ownership is asserted by
- * arriving with the business's slug rather than proven. That is stated rather
- * than dressed up: a real deployment resolves the business from the signed-in
- * team, and every function here already takes the business as its first
- * argument, so nothing else changes.
+ * Merchant routes check the signed-in user's team before calling these actions.
  */
 
 export interface ManageItem {
@@ -168,6 +165,7 @@ export async function updateItem(
     return { ok: false, reason: 'That item belongs to a different business.' }
 
   const update: Record<string, unknown> = {}
+  let nextPrice: number | undefined
 
   if (changes.priceCents !== undefined) {
     const price = Math.round(Number(changes.priceCents))
@@ -178,6 +176,7 @@ export async function updateItem(
       return { ok: false, reason: 'A price between 0.01 and 1000 please.' }
 
     update.price = price
+    nextPrice = price
   }
 
   if (changes.description !== undefined)
@@ -189,12 +188,18 @@ export async function updateItem(
   if (Object.keys(update).length === 0)
     return { ok: false, reason: 'Nothing to change.' }
 
-  await db.updateTable('products')
-    .set(update as never)
-    .where('id', '=', Number(itemId))
-    .execute()
+  return await db.transaction(async () => {
+    if (nextPrice !== undefined && !await optionPricesFit(Number(itemId), nextPrice))
+      return { ok: false, reason: t('menu_options.invalid_price') }
 
-  return { ok: true }
+    await db.updateTable('products')
+      .set(update as never)
+      .where('id', '=', Number(itemId))
+      .where('business_id', '=', Number(business.id))
+      .execute()
+
+    return { ok: true }
+  }, sqliteWriteOptions())
 }
 
 /**

@@ -137,6 +137,8 @@ export async function menuFor(slug: string): Promise<Menu | null> {
   // item. A menu is a page; it should not be a hundred round trips.
   const groups = await db.selectFrom('modifier_groups')
     .where('product_id', 'in', rows.map(row => Number(row.id)))
+    .where('deleted_at', 'is', null)
+    .orderBy('position').orderBy('id')
     .selectAll()
     .execute() as Array<Record<string, unknown>>
 
@@ -144,6 +146,8 @@ export async function menuFor(slug: string): Promise<Menu | null> {
     ? await db.selectFrom('modifiers')
         .where('modifier_group_id', 'in', groups.map(group => Number(group.id)))
         .where('is_available', '=', 1)
+        .where('deleted_at', 'is', null)
+        .orderBy('position').orderBy('id')
         .selectAll()
         .execute() as Array<Record<string, unknown>>
     : []

@@ -258,55 +258,63 @@ async function priceLines(
     if (Number(product.is_available) !== 1)
       return { reason: `${product.name} is not available right now.` }
 
+    const groups = await db.selectFrom('modifier_groups').where('product_id', '=', Number(product.id))
+      .where('deleted_at', 'is', null).selectAll().execute()
+    const byGroupId = new Map(groups.map(group => [group.id, group]))
+    const quantityByOption = new Map<number, number>()
+    for (const rawId of line.modifierIds ?? []) {
+      const id = Number(rawId)
+      if (!Number.isSafeInteger(id) || id < 1)
+        return { reason: 'One of those options is not available.' }
+      quantityByOption.set(id, (quantityByOption.get(id) ?? 0) + 1)
+    }
+
+    const options = quantityByOption.size
+      ? await db.selectFrom('modifiers').where('id', 'in', [...quantityByOption.keys()])
+          .where('deleted_at', 'is', null).where('is_available', '=', 1).selectAll().execute()
+      : []
+    const byOptionId = new Map(options.map(option => [option.id, option]))
+    const quantitiesByGroup = new Map<number, number>()
     const modifiers: PricedLine['modifiers'] = []
-
-    for (const modifierId of line.modifierIds ?? []) {
-      const modifier = await db.selectFrom('modifiers')
-        .where('id', '=', Number(modifierId))
-        .selectAll()
-        .executeTakeFirst() as Record<string, unknown> | undefined
-
-      if (!modifier || Number(modifier.is_available) !== 1)
+    for (const [id, count] of quantityByOption) {
+      const modifier = byOptionId.get(id)
+      if (!modifier)
         return { reason: 'One of those options is not available.' }
 
-      const group = await db.selectFrom('modifier_groups')
-        .where('id', '=', Number(modifier.modifier_group_id))
-        .selectAll()
-        .executeTakeFirst() as Record<string, unknown> | undefined
-
-      // The option has to belong to a group on the item being ordered.
-      if (!group || Number(group.product_id) !== Number(product.id))
+      const group = byGroupId.get(modifier.modifier_group_id)
+      if (!group)
         return { reason: 'One of those options does not belong to that item.' }
+      if (count > 1 && Number(group.allows_quantity) !== 1)
+        return { reason: `Choose each option only once for "${group.name}".` }
 
+      quantitiesByGroup.set(group.id, (quantitiesByGroup.get(group.id) ?? 0) + count)
       modifiers.push({
-        modifierId: Number(modifier.id),
-        groupName: String(group.name),
-        name: String(modifier.name),
-        priceDeltaCents: Number(modifier.price_delta_cents ?? 0),
-        quantity: 1,
+        modifierId: modifier.id,
+        groupName: group.name,
+        name: modifier.name,
+        priceDeltaCents: modifier.price_delta_cents,
+        quantity: count,
       })
     }
 
-    const requiredGroups = await db.selectFrom('modifier_groups')
-      .where('product_id', '=', Number(product.id))
-      .where('min_selections', '>', 0)
-      .selectAll()
-      .execute() as Array<Record<string, unknown>>
+    for (const group of groups) {
+      const chosen = quantitiesByGroup.get(group.id) ?? 0
 
-    for (const group of requiredGroups) {
-      const chosen = modifiers.filter(modifier => modifier.groupName === String(group.name)).length
-
-      if (chosen < Number(group.min_selections))
+      if (chosen < group.min_selections)
         return { reason: `${product.name} needs a choice for "${group.name}".` }
 
-      if (chosen > Number(group.max_selections))
+      if (chosen > group.max_selections)
         return { reason: `Too many choices for "${group.name}".` }
     }
+
+    const unitPriceCents = Number(product.price ?? 0)
+    if (unitPriceCents + modifiers.reduce((sum, option) => sum + option.priceDeltaCents * option.quantity, 0) < 1)
+      return { reason: 'These options no longer have a valid price. Choose again from the current menu.' }
 
     lines.push({
       productId: Number(product.id),
       name: String(product.name),
-      unitPriceCents: Number(product.price ?? 0),
+      unitPriceCents,
       quantity,
       modifiers,
     })

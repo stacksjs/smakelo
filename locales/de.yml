@@ -564,6 +564,37 @@ kitchen:
   reply: Antworten
   minutes_ago: "{minutes} Min."
 
+menu_options:
+  title: Speiseoptionen
+  back: Zurück zur Speisekarte
+  empty: Füge Auswahlmöglichkeiten wie Größe, Beilage oder Extras hinzu.
+  new_group: Neue Auswahlgruppe
+  group_name: Gruppenname
+  description: Hinweise (optional)
+  minimum: Mindestauswahl
+  maximum: Höchstauswahl
+  choices_title: Auswahlmöglichkeiten
+  new_choice: Neue Option
+  choice_name: Name der Option
+  price_change: Preisänderung
+  available: Verfügbar
+  selected: Vorausgewählt
+  add_group: Gruppe hinzufügen
+  remove_group: Gruppe entfernen
+  add_choice: Option hinzufügen
+  remove_choice: Option entfernen
+  saving: Optionen werden gespeichert…
+  saved: Speiseoptionen gespeichert.
+  invalid: Verwende eindeutige Namen. Füge jeder Gruppe mindestens eine Option hinzu und prüfe die Auswahlgrenzen.
+  unavailable_choices: Stelle genügend Optionen für die Mindestauswahl bereit.
+  invalid_defaults: Vorausgewählte Optionen müssen verfügbar sein und in die Höchstauswahl passen.
+  invalid_price: Jede zulässige Kombination muss mindestens 0,01 kosten.
+  conflict: Die Speisekarte hat sich während der Bearbeitung geändert. Lade die aktuellen Optionen neu.
+  network: Die Speiseoptionen konnten nicht geladen oder gespeichert werden. Versuche es erneut.
+  missing: Dieser Artikel wurde nicht gefunden.
+  access: Melde dich mit einem Konto an, das dieses Restaurant verwaltet.
+  reload: Optionen neu laden
+
 manage:
   orders_and_boxes: Bestellungen und Kisten
   who_delivers: Wer liefert?

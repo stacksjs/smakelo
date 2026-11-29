@@ -12,6 +12,7 @@ import { marketplaceDineRefunds, recheckDineRefund, requestDineRefund, restauran
 import { sessionForToken, tableCodesFor } from '../app/Actions/Dine/tables'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
+import { readMenuOptions, saveMenuOptions } from '../app/Actions/Merchant/menu-options'
 import { allCouriers, consoleFor, openCourierStops, setShift } from '../app/Actions/Courier/console'
 import { courierPingBatchLimit, recordBatch, recordPing } from '../app/Actions/Courier/pings'
 import { dispatchReadyDeliveries, respondToDeliveryOffer } from '../app/Actions/Delivery/dispatch'
@@ -1025,6 +1026,31 @@ route.get('/manage/{slug}', async (request: any) => {
     return response.json({ message: 'No management view for that business.' }, 404)
 
   return response.json({ data: view })
+})
+
+route.get('/manage/{slug}/items/{id}/options', async (request) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const data = await readMenuOptions(slug, Number(request?.getParam?.('id')))
+  return data
+    ? Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
+    : response.json({ reason: 'missing' }, 404)
+})
+
+route.post('/manage/{slug}/items/{id}/options', async (request) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const body = await request.all()
+  const result = await saveMenuOptions(slug, Number(request?.getParam?.('id')), body?.revision, body?.groups)
+  if ('reason' in result)
+    return response.json({ reason: result.reason }, result.reason === 'missing' ? 404 : result.reason === 'conflict' ? 409 : 422)
+  return response.json(result)
 })
 
 route.post('/manage/{slug}/items/{id}', async (request: any) => {

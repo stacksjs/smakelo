@@ -1303,6 +1303,7 @@ declare module '@stacksjs/database' {
       uuid: string
       created_at: string
       updated_at: string | null
+      deleted_at: string | null
       name: string
       description: string
       min_selections: number
@@ -1317,6 +1318,7 @@ declare module '@stacksjs/database' {
       uuid: string
       created_at: string
       updated_at: string | null
+      deleted_at: string | null
       name: string
       price_delta_cents: number
       is_default: number
