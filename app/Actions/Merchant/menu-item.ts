@@ -41,7 +41,7 @@ async function itemFor(businessId: number, id: number) {
     .select(['id', 'name', 'description', 'price', 'preparation_time', 'category_id', 'is_available', 'archived_at']).executeTakeFirst()
 }
 
-async function sectionsFor(businessId: number) {
+export async function menuSectionsFor(businessId: number) {
   return await db.unsafe(`
     SELECT id, name, display_order FROM categories
     WHERE (is_active IS NULL OR is_active = 1)
@@ -63,7 +63,7 @@ export async function menuItemEditor(slug: string, itemId?: number) {
     return null
 
   const market = await db.selectFrom('markets').where('id', '=', Number(business.market_id)).select('currency').executeTakeFirst()
-  const sections = await sectionsFor(businessId)
+  const sections = await menuSectionsFor(businessId)
   return {
     business: { name: business.name, currency: market?.currency ?? 'usd' },
     sections: sections.map(({ id, name }) => ({ id, name })),
@@ -79,7 +79,7 @@ async function sectionForDraft(businessId: number, input: MenuItemInput): Promis
   if (!input.newSection && input.categoryId === null)
     return null
 
-  const sections = await sectionsFor(businessId)
+  const sections = await menuSectionsFor(businessId)
   if (!input.newSection)
     return sections.find(section => section.id === input.categoryId)?.id
 

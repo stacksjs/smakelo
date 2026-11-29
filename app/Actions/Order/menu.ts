@@ -1,6 +1,9 @@
 import { db } from '@stacksjs/database'
+import { marketTimezone } from '../Business/business-hours'
+import { localTime } from '../Business/hours'
 import { dishIcon, visualFor } from '../Business/identity'
 import { dishPhotoFor } from '../Business/imagery'
+import { menuAvailability } from './menu-availability'
 
 /**
  * A business's menu, shaped for the ordering screen.
@@ -33,6 +36,8 @@ export interface MenuItem {
   description: string
   priceCents: number
   prepMinutes: number
+  availableAtMenuTime: boolean
+  timed: boolean
   allergens: string[]
   /** A glyph for the dish, so a menu of twenty rows can be scanned. */
   iconClass: string
@@ -100,9 +105,10 @@ export async function menuProducts(businessId: number): Promise<Array<Record<str
     .execute()
 }
 
-export async function menuFor(slug: string): Promise<Menu | null> {
+export async function menuFor(slug: string, at = new Date()): Promise<Menu | null> {
   const business = await db.selectFrom('businesses')
     .where('slug', '=', slug)
+    .where('deleted_at', 'is', null)
     .selectAll()
     .executeTakeFirst() as Record<string, unknown> | undefined
 
@@ -111,7 +117,7 @@ export async function menuFor(slug: string): Promise<Menu | null> {
 
   const market = await db.selectFrom('markets')
     .where('id', '=', Number(business.market_id))
-    .select(['currency', 'slug', 'orders_paused'])
+    .select(['currency', 'slug', 'orders_paused', 'timezone'])
     .executeTakeFirst()
 
   const businessId = Number(business.id)
@@ -135,6 +141,7 @@ export async function menuFor(slug: string): Promise<Menu | null> {
   const businessCuisine = String(business.cuisine ?? '')
 
   const rows = await menuProducts(businessId)
+  const availability = await menuAvailability(businessId, localTime(at, marketTimezone(market?.timezone)))
 
   const categories = await db.selectFrom('categories').selectAll().execute() as Array<Record<string, unknown>>
   const categoryById = new Map(categories.map(category => [Number(category.id), category]))
@@ -199,6 +206,8 @@ export async function menuFor(slug: string): Promise<Menu | null> {
       description: String(row.description ?? ''),
       priceCents: Number(row.price ?? 0),
       prepMinutes: Number(row.preparation_time ?? 0),
+      availableAtMenuTime: availability.available(Number(row.id), Number(row.category_id)),
+      timed: availability.timed(Number(row.id), Number(row.category_id)),
       allergens: parseAllergens(row.allergens),
       iconClass: `i-hugeicons-${dishIcon(row.name, row.description, businessIcon)}`,
       ...dishPhoto(String(row.name), businessCuisine),

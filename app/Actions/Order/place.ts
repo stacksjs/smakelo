@@ -4,11 +4,13 @@ import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { deliveryAddressLine, distanceToDestination, resolveDeliveryAddress } from '../Customer/delivery-destination'
 import { tableTabForCode } from '../Dine/tables'
 import { t } from '../Locale/translate'
-import { openStatus } from '../Business/hours'
+import { marketTimezone } from '../Business/business-hours'
+import { localTime, openStatus } from '../Business/hours'
 import type { LedgerDescriptionKey } from '../Money/entry-description'
 import { ledgerDescription } from '../Money/entry-description'
 import { saveOrderConnectPayment } from '../Payment/order-connect'
 import { customerForBuyer, isVisitorToken } from '../Visitor/identity'
+import { menuAvailability } from './menu-availability'
 import { isOrderTimeAvailable, orderSchedule, preparationMinutes } from './order-times'
 import { normalizePlacementKey, placementAttempt, placementFingerprint, savePlacementAttempt } from './placement-attempt'
 import { priceOrder } from './pricing'
@@ -68,7 +70,7 @@ export interface PlacedOrder {
 export interface RejectedOrder {
   ok: false
   reason: string
-  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict'
+  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'menu_item_time_unavailable'
 }
 
 interface PreparedOrder {
@@ -213,9 +215,27 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
     tableId = table.tableId
   }
 
-  const priced = await priceLines(Number(business.id), input.lines)
+  const at = now ?? new Date()
+  const marketClock = marketTimezone(market?.timezone)
+  let timeZone: string | null = null
+  if (input.fulfilment !== 'dine_in') {
+    const schedule = await orderSchedule(Number(business.id), marketClock, business.prep_time_minutes)
+    timeZone = schedule.timeZone
+
+    if (scheduledFor !== null) {
+      if (!isOrderTimeAvailable(schedule, scheduledFor, at))
+        return { ok: false, reason: t('checkout.order_time_unavailable'), code: 'order_time_unavailable' }
+    }
+    else if (openStatus(schedule.hours, schedule.timeZone, at).state === 'closed') {
+      return { ok: false, reason: t('checkout.order_closed'), code: 'order_closed' }
+    }
+  }
+
+  const serviceTime = scheduledFor ? new Date(scheduledFor) : at
+  const availability = await menuAvailability(Number(business.id), localTime(serviceTime, marketClock))
+  const priced = await priceLines(Number(business.id), input.lines, availability.available)
   if ('reason' in priced)
-    return { ok: false, reason: priced.reason }
+    return { ok: false, ...priced }
 
   let deliveryAddress: DeliveryAddress | null = null
   let distanceMeters = 0
@@ -261,21 +281,6 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
     return { ok: false, reason: `Delivery from ${business.name} starts at ${minimum}.` }
   }
 
-  let timeZone: string | null = null
-  if (input.fulfilment !== 'dine_in') {
-    const schedule = await orderSchedule(Number(business.id), market?.timezone, business.prep_time_minutes)
-    const at = now ?? new Date()
-    timeZone = schedule.timeZone
-
-    if (scheduledFor !== null) {
-      if (!isOrderTimeAvailable(schedule, scheduledFor, at))
-        return { ok: false, reason: t('checkout.order_time_unavailable'), code: 'order_time_unavailable' }
-    }
-    else if (openStatus(schedule.hours, schedule.timeZone, at).state === 'closed') {
-      return { ok: false, reason: t('checkout.order_closed'), code: 'order_closed' }
-    }
-  }
-
   return { ok: true, business, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone }
 }
 
@@ -290,7 +295,8 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
 async function priceLines(
   businessId: number,
   requested: OrderRequestLine[],
-): Promise<{ lines: PricedLine[] } | { reason: string }> {
+  available: (id: number, categoryId: number) => boolean,
+): Promise<{ lines: PricedLine[] } | Pick<RejectedOrder, 'reason' | 'code'>> {
   const lines: PricedLine[] = []
 
   for (const line of requested) {
@@ -311,6 +317,9 @@ async function priceLines(
 
     if (product.archived_at != null || Number(product.is_available) !== 1)
       return { reason: `${product.name} is not available right now.` }
+
+    if (!available(Number(product.id), Number(product.category_id)))
+      return { reason: t('menu_availability.checkout_issue', { name: String(product.name) }), code: 'menu_item_time_unavailable' }
 
     const groups = await db.selectFrom('modifier_groups').where('product_id', '=', Number(product.id))
       .where('deleted_at', 'is', null).selectAll().execute()

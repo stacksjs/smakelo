@@ -710,6 +710,32 @@ menu_options:
   access: Melde dich mit einem Konto an, das dieses Restaurant verwaltet.
   reload: Optionen neu laden
 
+menu_availability:
+  title: "Menüzeiten"
+  hint: "Wähle eine Rubrik oder ein Gericht und lege die Bestellzeiten fest. Es gilt die Ortszeit des Betriebs."
+  choose: "Rubrik oder Gericht"
+  section_group: "Rubriken"
+  item_group: "Gerichte"
+  no_targets: "Füge ein Gericht oder eine Rubrik hinzu, um Zeiten festzulegen."
+  unrestricted: "Während der regulären Bestellzeiten verfügbar."
+  add: "Zeitfenster hinzufügen"
+  remove: "Fenster entfernen"
+  day: "Tag"
+  window: "Zeitfenster {number}"
+  saving: "Wird gespeichert"
+  save: "Menüzeiten speichern"
+  invalid: "Gib für jedes Fenster einen Tag sowie unterschiedliche Start- und Endzeiten an."
+  conflict: "Diese Zeiten wurden inzwischen geändert. Lade die gespeicherten Zeiten, um sie erneut zu bearbeiten."
+  failed: "Die Menüzeiten konnten nicht gespeichert werden. Versuche es erneut."
+  load_saved: "Gespeicherte Zeiten laden"
+  unavailable: "Zu dieser Zeit nicht verfügbar"
+  visit_now: "Jetzt bestellen"
+  pick_time: "Bestellzeit wählen"
+  future_hint: "Die Verfügbarkeit ändert sich mit der gewählten Bestellzeit."
+  menu_failed: "Die Verfügbarkeit konnte nicht geprüft werden. Versuche es erneut."
+  review_basket: "Einige Gerichte in deinem Warenkorb sind zu dieser Zeit nicht verfügbar. Entferne sie oder wähle eine andere Zeit."
+  checkout_issue: "{name} ist zu dieser Zeit nicht verfügbar. Entferne das Gericht oder wähle eine andere Zeit."
+
 merchant_connect:
   title: Stripe-Sandbox einrichten
   new: Es ist kein Stripe-Sandbox-Konto verknüpft.

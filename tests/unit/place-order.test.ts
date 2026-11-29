@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { businessBySlug } from '../../app/Actions/Business/search'
+import { menuFor } from '../../app/Actions/Order/menu'
 import { orderSchedule } from '../../app/Actions/Order/order-times'
 import { updateHours } from '../../app/Actions/Merchant/hours'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
@@ -522,6 +523,62 @@ describe('orders at a recorded business schedule', () => {
     const placed = await placeOrder(scheduled, at)
     expect(placed).toMatchObject({ ok: true, pricing: quote.ok && quote.pricing, scheduledFor })
     assertDatabaseHas('orders', { scheduled_for: scheduledFor, order_type: 'DELIVERY' })
+  })
+
+  test('a Los Angeles dish has the same opening and closing boundaries on the menu, quote and order', async () => {
+    const { businessId, productId } = seedShop({ offers_delivery: 1, delivery_radius_meters: 3000 })
+    database.seed('menu_availabilities', [{
+      business_id: businessId, product_id: productId, windows: JSON.stringify([{ dayOfWeek: 4, opensAt: 660, closesAt: 720 }]),
+    }])
+    database.seed('business_hours', [{
+      uuid: crypto.randomUUID(), business_id: businessId, day_of_week: 4, opens_at: 480, closes_at: 1320, is_closed: 0,
+    }])
+    const input = order({}, [{ productId, quantity: 1 }])
+    const times = [
+      ['2026-03-05T18:59:00Z', false],
+      ['2026-03-05T19:00:00Z', true],
+      ['2026-03-05T20:00:00Z', false],
+    ] as const
+
+    for (const [time, available] of times) {
+      const now = new Date(time)
+      expect((await menuFor('a-shop', now))?.sections[0]?.items[0]?.availableAtMenuTime).toBe(available)
+      expect((await businessBySlug('a-shop', now))?.menu[0]?.items[0]?.availableAtMenuTime).toBe(available)
+      expect((await previewOrder(input, now)).ok).toBe(available)
+      expect((await placeOrder(input, now)).ok).toBe(available)
+    }
+
+    const delivery = { ...input, ...confirmedDelivery(businessId), scheduledFor: '2026-03-05T19:30:00.000Z' }
+    const before = new Date('2026-03-05T18:00:00Z')
+    expect(await placeOrder(delivery, before)).toMatchObject({ ok: true, scheduledFor: delivery.scheduledFor })
+    expect(await placeOrder({ ...delivery, scheduledFor: '2026-03-05T20:00:00.000Z' }, before))
+      .toMatchObject({ ok: false, code: 'menu_item_time_unavailable' })
+  })
+
+  test('an overnight Berlin menu accepts both real occurrences of a repeated local time', async () => {
+    const { businessId, productId } = seedShop({ market_id: seedMarket({ timezone: 'Europe/Berlin', currency: 'eur' }) })
+    const { category_id } = database.connection().query<{ category_id: number }, [number]>('SELECT category_id FROM products WHERE id = ?').get(productId)!
+    database.seed('business_hours', [{
+      uuid: crypto.randomUUID(), business_id: businessId, day_of_week: 6, opens_at: 1320, closes_at: 1620, is_closed: 0,
+    }])
+    database.seed('menu_availabilities', [
+      { business_id: businessId, category_id, windows: JSON.stringify([{ dayOfWeek: 6, opensAt: 1320, closesAt: 1590 }]) },
+      { business_id: businessId, product_id: productId, windows: JSON.stringify([{ dayOfWeek: 0, opensAt: 120, closesAt: 165 }]) },
+    ])
+    const now = new Date('2026-10-24T18:00:00Z')
+    const input = order({}, [{ productId, quantity: 1 }])
+    for (const scheduledFor of ['2026-10-25T00:15:00.000Z', '2026-10-25T01:15:00.000Z']) {
+      expect((await menuFor('a-shop', new Date(scheduledFor)))?.sections[0]?.items[0]?.availableAtMenuTime).toBe(true)
+      expect(await placeOrder({ ...input, scheduledFor }, now)).toMatchObject({ ok: true, scheduledFor, timeZone: 'Europe/Berlin' })
+    }
+    const after = '2026-10-25T01:30:00.000Z'
+    expect((await menuFor('a-shop', new Date(after)))?.sections[0]?.items[0]?.availableAtMenuTime).toBe(false)
+    expect(await placeOrder({ ...input, scheduledFor: after }, now)).toMatchObject({ ok: false, code: 'menu_item_time_unavailable' })
+
+    const spring = '2026-03-29T01:15:00.000Z'
+    expect((await menuFor('a-shop', new Date(spring)))?.sections[0]?.items[0]?.availableAtMenuTime).toBe(false)
+    expect(await placeOrder({ ...input, scheduledFor: spring }, new Date('2026-03-28T18:00:00Z')))
+      .toMatchObject({ ok: false, code: 'order_time_unavailable' })
   })
 
   test('the published lunch and dinner shifts govern immediate and advance buyer orders', async () => {

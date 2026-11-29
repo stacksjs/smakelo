@@ -1310,6 +1310,16 @@ declare module '@stacksjs/database' {
       is_active: number
       orders_paused: number
     }
+    menu_availabilities: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      business_id: number
+      product_id: number
+      category_id: number
+      windows: string
+    }
     menu_items: {
       // columns
       id: number

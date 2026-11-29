@@ -19650,10 +19650,88 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "menu_availabilities",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "business_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "businesses",
+              "column": "id",
+              "onDelete": "cascade"
+            }
+          },
+          {
+            "name": "product_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "products",
+              "column": "id",
+              "onDelete": "cascade"
+            }
+          },
+          {
+            "name": "category_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "categories",
+              "column": "id",
+              "onDelete": "cascade"
+            }
+          },
+          {
+            "name": "windows",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "menu_availabilities_product_unique",
+            "columns": [
+              "business_id",
+              "product_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "menu_availabilities_category_unique",
+            "columns": [
+              "business_id",
+              "category_id"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "99c9764b16453939f60ee2f4c96dcdaa1ccf01d4c92015ba1374765e08ef908d",
+  "hash": "bc945bd980cd907983166aa00357eb313df0dabbda0d13947c91b08fa9045060",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T17:45:12.884Z"
+  "updatedAt": "2026-11-29T18:21:04.387Z"
 }

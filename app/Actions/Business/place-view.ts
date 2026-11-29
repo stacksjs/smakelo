@@ -119,6 +119,8 @@ export interface PlaceViewModel {
       price: string
       /** In cents, for the basket - the string above is for reading. */
       priceCents: number
+      timed: boolean
+      availableAtMenuTime: boolean
       photo: string
       photoSrcset: string
       photoBlur: string
@@ -187,6 +189,8 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
         description: String(item.description ?? ''),
         price: money(item.price, currency),
         priceCents: Number(item.price ?? 0),
+        timed: item.timed === true,
+        availableAtMenuTime: item.availableAtMenuTime !== false,
         photo: String(item.photo ?? ''),
         photoSrcset: String(item.photoSrcset ?? ''),
         photoBlur: String(item.photoBlur ?? ''),

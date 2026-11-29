@@ -84,7 +84,7 @@ export function availableOrderTimes(schedule: OrderSchedule, now: Date): OrderTi
   return { state, timeZone, days }
 }
 
-export async function orderTimesFor(slug: string): Promise<OrderTimes | null> {
+export async function orderScheduleFor(slug: string): Promise<OrderSchedule | null> {
   const business = await db.selectFrom('businesses')
     .leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
     .where('businesses.slug', '=', slug)
@@ -96,8 +96,12 @@ export async function orderTimesFor(slug: string): Promise<OrderTimes | null> {
   if (!business || Number(business.orders_paused) === 1 || (!Number(business.offers_pickup) && !Number(business.offers_delivery)))
     return null
 
-  const schedule = await orderSchedule(Number(business.id), business.timezone, business.prep_time_minutes)
-  return availableOrderTimes(schedule, new Date())
+  return await orderSchedule(Number(business.id), business.timezone, business.prep_time_minutes)
+}
+
+export async function orderTimesFor(slug: string): Promise<OrderTimes | null> {
+  const schedule = await orderScheduleFor(slug)
+  return schedule ? availableOrderTimes(schedule, new Date()) : null
 }
 
 /** Stored times are only used for kitchen handoffs for ordinary orders. */

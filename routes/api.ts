@@ -3,8 +3,9 @@ import { response, route } from '@stacksjs/router'
 import { toSvg } from 'ts-qr-codes'
 import { businessBySlug, searchBusinesses } from '../app/Actions/Business/search'
 import { mergedListingSlug } from '../app/Actions/Business/listing-redirect'
+import { menuAvailabilityEditor, saveMenuAvailability } from '../app/Actions/Merchant/menu-availability'
 import { menuFor } from '../app/Actions/Order/menu'
-import { orderTimesFor } from '../app/Actions/Order/order-times'
+import { isOrderTimeAvailable, orderScheduleFor, orderTimesFor } from '../app/Actions/Order/order-times'
 import { normalizePlacementKey, placementAttempt } from '../app/Actions/Order/placement-attempt'
 import type { PlacedOrder } from '../app/Actions/Order/place'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute } from '../app/Actions/Order/api'
@@ -121,12 +122,21 @@ route.get('/businesses/{slug}', async (request: any) => {
  */
 route.get('/businesses/{slug}/menu', async (request: any) => {
   const slug = String(request?.getParam?.('slug') ?? request?.params?.slug ?? '')
-  const menu = await menuFor(slug)
+  const value = new URL(request.url).searchParams.get('scheduledFor')
+  const now = new Date()
+  const headers = { 'Cache-Control': 'no-store' }
+  if (value !== null) {
+    const schedule = await orderScheduleFor(slug)
+    if (!schedule || !isOrderTimeAvailable(schedule, value, now))
+      return Response.json({ code: 'order_time_unavailable', message: t('checkout.order_time_unavailable') }, { status: 422, headers })
+  }
+
+  const menu = await menuFor(slug, value === null ? now : new Date(value))
 
   if (!menu)
     return response.json({ message: `No business with slug "${slug}".` }, 404)
 
-  return response.json({ data: menu })
+  return Response.json({ data: menu }, { headers })
 })
 
 /** Live scheduling options, before the buyer provides a delivery address. */
@@ -1209,6 +1219,32 @@ route.get('/manage/{slug}', async (request: any) => {
     return response.json({ message: 'No management view for that business.' }, 404)
 
   return Response.json({ data: view }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.get('/manage/{slug}/menu-availability', async (request) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const data = await menuAvailabilityEditor(slug)
+  return Response.json({ data }, { status: data ? 200 : 404, headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/manage/{slug}/menu-availability', async (request) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const result = await saveMenuAvailability(slug, await request.all() ?? {})
+  const headers = { 'Cache-Control': 'private, no-store' }
+  if ('reason' in result) {
+    const status = { missing: 404, conflict: 409, invalid: 422 }[result.reason]
+    return Response.json(result, { status, headers })
+  }
+
+  return Response.json({ data: result.target }, { headers })
 })
 
 route.get('/manage/{slug}/item-editor', async (request) => {

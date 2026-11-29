@@ -120,7 +120,7 @@ const canonicalPath = vm.canonicalPath
       const cart = state([])
       const cartOpen = state(false)
       const config = state(null)
-      const checkout = state({ fulfilment: 'pickup', tipCents: 0, note: '', address: null, addressLine: '', addressLabel: '', addressError: '', orderTimes: null, orderDay: '', scheduledFor: '', timeError: '', timingLoading: false, timingFailed: false, attemptPending: false })
+      const checkout = state({ fulfilment: 'pickup', tipCents: 0, note: '', address: null, addressLine: '', addressLabel: '', addressError: '', orderTimes: null, orderDay: '', scheduledFor: '', timeError: '', timingLoading: false, timingFailed: false, menuTimingLoading: false, menuTimingFailed: false, attemptPending: false })
       const addresses = state([])
       const quote = state(null)
       const placed = state(null)
@@ -148,7 +148,7 @@ const canonicalPath = vm.canonicalPath
       const cartLines = derived(() => cart().map((line, index) => ({ ...line, index })))
 
       const {
-        loadMenu, itemById, qtyOf, addOne, removeOne,
+        loadMenu, itemById, itemCanBeAdded, menuCanSchedule, unavailableItemInCart, qtyOf, addOne, removeOne,
         openItem, closeItem, chosenIn, toggleChoice, setConfig, setConfigQuantity, configPrice, addConfigured,
         openCart, closeCart, setLineQuantity, setLineNote, removeLine, clearCart, linePrice,
         setCheckout, setFulfilment, setOrderDay, setOrderTime, orderDays, orderSlots, reloadCheckoutTimes,

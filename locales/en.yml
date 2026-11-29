@@ -711,6 +711,32 @@ menu_options:
   access: Sign in with access to manage this restaurant.
   reload: Reload options
 
+menu_availability:
+  title: "Menu hours"
+  hint: "Choose a section or dish and set when customers can order it. Times follow the restaurant’s market."
+  choose: "Section or dish"
+  section_group: "Sections"
+  item_group: "Dishes"
+  no_targets: "Add a dish or section to set its hours."
+  unrestricted: "Available during regular ordering hours."
+  add: "Add time window"
+  remove: "Remove window"
+  day: "Day"
+  window: "Window {number}"
+  saving: "Saving"
+  save: "Save menu hours"
+  invalid: "Enter a day and different opening and closing times for every window."
+  conflict: "These hours changed since you opened this page. Load the saved hours before editing again."
+  failed: "Menu hours could not be saved. Try again."
+  load_saved: "Load saved hours"
+  unavailable: "Unavailable for this time"
+  visit_now: "Order now"
+  pick_time: "Choose an order time"
+  future_hint: "Menu availability updates when you select a time."
+  menu_failed: "Menu availability could not be checked. Try again."
+  review_basket: "Some items in your basket are unavailable for this time. Remove them or choose another time."
+  checkout_issue: "{name} is unavailable for this time. Remove it or choose another time."
+
 merchant_connect:
   title: Stripe sandbox setup
   new: No Stripe sandbox account is linked.

@@ -710,6 +710,32 @@ menu_options:
   access: Meld je aan met een account dat dit restaurant beheert.
   reload: Opties opnieuw laden
 
+menu_availability:
+  title: "Menutijden"
+  hint: "Kies een rubriek of gerecht en stel de besteltijden in. De lokale tijd van het restaurant geldt."
+  choose: "Rubriek of gerecht"
+  section_group: "Rubrieken"
+  item_group: "Gerechten"
+  no_targets: "Voeg een gerecht of rubriek toe om tijden in te stellen."
+  unrestricted: "Beschikbaar tijdens de reguliere besteltijden."
+  add: "Tijdvenster toevoegen"
+  remove: "Venster verwijderen"
+  day: "Dag"
+  window: "Tijdvenster {number}"
+  saving: "Bezig met opslaan"
+  save: "Menutijden opslaan"
+  invalid: "Kies voor elk venster een dag en verschillende begin- en eindtijden."
+  conflict: "Deze tijden zijn inmiddels gewijzigd. Laad de opgeslagen tijden om ze opnieuw te bewerken."
+  failed: "De menutijden konden niet worden opgeslagen. Probeer het opnieuw."
+  load_saved: "Opgeslagen tijden laden"
+  unavailable: "Niet beschikbaar op dit tijdstip"
+  visit_now: "Nu bestellen"
+  pick_time: "Kies een besteltijd"
+  future_hint: "De beschikbaarheid verandert zodra je een tijdstip kiest."
+  menu_failed: "De beschikbaarheid kon niet worden gecontroleerd. Probeer het opnieuw."
+  review_basket: "Sommige gerechten in je winkelmand zijn op dit tijdstip niet beschikbaar. Verwijder ze of kies een ander tijdstip."
+  checkout_issue: "{name} is op dit tijdstip niet beschikbaar. Verwijder het gerecht of kies een ander tijdstip."
+
 merchant_connect:
   title: Stripe-sandbox instellen
   new: Er is geen Stripe-sandboxaccount gekoppeld.

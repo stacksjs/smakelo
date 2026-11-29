@@ -51,6 +51,7 @@ interface StoredBasket {
   lines: any[]
   placementKey?: string
   attemptPending?: boolean
+  scheduledFor?: string
 }
 
 export interface CartSignals {
@@ -95,6 +96,7 @@ export function cartHandlers(page: CartSignals) {
   }
 
   let quoteVersion = 0
+  let menuTimeVersion = 0
   let addressVersion = 0
   let orderTimesLoaded = false
   let orderTimesRequest: Promise<void> | null = null
@@ -178,6 +180,62 @@ export function cartHandlers(page: CartSignals) {
     setCheckout('fulfilment', tableOrder ? 'dine_in' : fulfilment)
   }
 
+  function hasTimedItems(): boolean {
+    return page.menu()?.sections.some((section: any) => section.items.some((item: any) => item.timed)) ?? false
+  }
+
+  function menuCanSchedule(): boolean {
+    const business = page.menu()?.business
+    return Boolean(!tableOrder && business && !business.ordersPaused
+      && (business.offersPickup || business.offersDelivery) && hasTimedItems())
+  }
+
+  function itemCanBeAdded(id: number): boolean {
+    const item = itemById(id)
+    const draft = page.checkout()
+    return Boolean(item && item.availableAtMenuTime !== false
+      && (!item.timed || (!draft.menuTimingLoading && !draft.menuTimingFailed)))
+  }
+
+  function unavailableItemInCart(): boolean {
+    return page.cart().some((line: any) => itemById(line.productId)?.availableAtMenuTime === false)
+  }
+
+  async function refreshMenuTime(force = false): Promise<void> {
+    if (!force && !hasTimedItems())
+      return
+
+    const version = ++menuTimeVersion
+    const scheduledFor = page.checkout().scheduledFor
+    const query = scheduledFor ? '?' + new URLSearchParams({ scheduledFor }) : ''
+    patch(page.checkout, 'menuTimingLoading', true)
+    try {
+      const response = await fetch(`/api/businesses/${encodeURIComponent(slug)}/menu${query}`)
+      if (!response.ok)
+        throw new Error('Menu availability failed')
+
+      const { data } = await response.json()
+      if (version === menuTimeVersion) {
+        page.menu.set(data)
+        patch(page.checkout, 'menuTimingFailed', false)
+      }
+    }
+    catch {
+      if (version === menuTimeVersion)
+        patch(page.checkout, 'menuTimingFailed', true)
+    }
+    finally {
+      if (version === menuTimeVersion)
+        patch(page.checkout, 'menuTimingLoading', false)
+    }
+  }
+
+  async function updateMenuAndQuote(): Promise<void> {
+    page.quote.set(null)
+    await refreshMenuTime()
+    void refreshQuote()
+  }
+
   async function loadAddresses(): Promise<void> {
     const response = await apiGet('/api/addresses').catch(() => null)
 
@@ -229,6 +287,7 @@ export function cartHandlers(page: CartSignals) {
 
       localStorage.setItem(cartKey(), JSON.stringify({
         savedAt: Date.now(), lines, placementKey, attemptPending: Boolean(page.checkout().attemptPending),
+        ...(page.checkout().scheduledFor ? { scheduledFor: page.checkout().scheduledFor } : {}),
       }))
     }
     catch {
@@ -351,6 +410,9 @@ export function cartHandlers(page: CartSignals) {
       return
     }
 
+    if (!tableOrder && typeof stored.scheduledFor === 'string' && stored.scheduledFor) {
+      patch(page.checkout, 'scheduledFor', stored.scheduledFor)
+    }
     editCart(lines)
   }
 
@@ -391,7 +453,7 @@ export function cartHandlers(page: CartSignals) {
 
     const item = itemById(id)
 
-    if (!item)
+    if (!itemCanBeAdded(id))
       return
 
     const existing = lastLineFor(id)
@@ -556,7 +618,7 @@ export function cartHandlers(page: CartSignals) {
   function addConfigured(): void {
     const config = page.config()
 
-    if (!config)
+    if (!config || !itemCanBeAdded(config.item.id))
       return
 
     for (const group of config.item.groups ?? []) {
@@ -608,6 +670,9 @@ export function cartHandlers(page: CartSignals) {
   }
 
   function setLineQuantity(index: number, quantity: number): void {
+    const line = page.cart()[index]
+    if (!line || (quantity > line.quantity && !itemCanBeAdded(line.productId)))
+      return
     if (quantity < 1) {
       removeLine(index)
       return
@@ -670,12 +735,14 @@ export function cartHandlers(page: CartSignals) {
 
   function setOrderDay(day: string): void {
     page.checkout.set({ ...page.checkout(), orderDay: day, scheduledFor: '', timeError: '' })
-    void refreshQuote()
+    remember(page.cart())
+    void updateMenuAndQuote()
   }
 
   function setOrderTime(slot: string): void {
     page.checkout.set({ ...page.checkout(), scheduledFor: slot, timeError: '' })
-    void refreshQuote()
+    remember(page.cart())
+    void updateMenuAndQuote()
   }
 
   function orderDays(): Array<{ value: string, label: string }> {
@@ -699,12 +766,14 @@ export function cartHandlers(page: CartSignals) {
       const { data }: { data: OrderTimes | null } = await response.json()
       orderTimesLoaded = true
       const draft = page.checkout()
-      const selectedDay = data?.days.find(day => day.date === draft.orderDay)
+      const selectedDay = data?.days.find(day => day.date === draft.orderDay || day.slots.includes(draft.scheduledFor))
       const orderDay = selectedDay?.date ?? (data?.state === 'closed' ? data.days[0]?.date ?? '' : '')
       const scheduledFor = selectedDay?.slots.includes(draft.scheduledFor) ? draft.scheduledFor : ''
       page.checkout.set({ ...draft, orderTimes: data, orderDay, scheduledFor, timingFailed: false })
       if ((draft.scheduledFor && !scheduledFor) || (data?.state === 'closed' && !scheduledFor))
         page.quote.set(null)
+      if (draft.scheduledFor !== scheduledFor)
+        await refreshMenuTime()
     }
     catch {
       patch(page.checkout, 'timingFailed', true)
@@ -723,6 +792,11 @@ export function cartHandlers(page: CartSignals) {
   }
 
   async function reloadCheckoutTimes(): Promise<void> {
+    if (!page.cart().length) {
+      await refreshOrderTimes()
+      await refreshMenuTime()
+      return
+    }
     await refreshQuote(true)
   }
 
@@ -845,6 +919,8 @@ export function cartHandlers(page: CartSignals) {
       })
       return
     }
+    if (payload.code === 'menu_item_time_unavailable')
+      void refreshMenuTime(true)
     page.cartError.set(payload.message || fallback)
   }
 
@@ -857,13 +933,15 @@ export function cartHandlers(page: CartSignals) {
 
     if ((reloadTimes || !orderTimesLoaded) && page.cart().length > 0)
       await refreshOrderTimes()
+    if (reloadTimes && version === quoteVersion)
+      await refreshMenuTime()
     if (version !== quoteVersion)
       return
 
     const draft = page.checkout()
     const needsTime = !tableOrder && (draft.timingLoading || draft.timingFailed
       || (!draft.scheduledFor && (draft.orderDay || draft.orderTimes?.state === 'closed')))
-    if (page.cart().length === 0 || needsTime || (draft.fulfilment === 'delivery' && !draft.address)) {
+    if (page.cart().length === 0 || needsTime || draft.menuTimingLoading || (draft.fulfilment === 'delivery' && !draft.address)) {
       page.quote.set(null)
       patch(page.checkout, 'quoting', false)
       return
@@ -931,6 +1009,8 @@ export function cartHandlers(page: CartSignals) {
       timeError: '',
     })
     const tabUrl = tableOrder ? `/t/${encodeURIComponent(tableCode)}` : null
+    if (draft.scheduledFor)
+      void refreshMenuTime()
     page.placed.set({ ...data, tabUrl, fulfilment: data.fulfilment ?? draft.fulfilment })
   }
 
@@ -1066,6 +1146,11 @@ export function cartHandlers(page: CartSignals) {
       await placeOrder()
     if (!tableOrder)
       void loadAddresses()
+    if (menuCanSchedule() && !page.checkout().attemptPending) {
+      await refreshOrderTimes()
+      if (page.checkout().scheduledFor)
+        await refreshMenuTime()
+    }
   }
 
   return {
@@ -1073,6 +1158,9 @@ export function cartHandlers(page: CartSignals) {
     loadMenu,
     restoreCart,
     itemById,
+    itemCanBeAdded,
+    menuCanSchedule,
+    unavailableItemInCart,
     qtyOf,
     addOne,
     removeOne,

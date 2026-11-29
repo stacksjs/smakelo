@@ -52,6 +52,7 @@ defineClientPayload({ editorLocale, itemCopy })
         <div :if="view().item" class="flex flex-wrap gap-2 items-center justify-between mb-5">
           <p class="font-medium text-sm">{{ statusLabel() }}</p>
           <a :if="!view().item.archived" :href="optionsPath()" class="storefront-cta-small storefront-secondary">{{ t('menu_options.title') }}</a>
+          <a :if="!view().item.archived" :href="hoursPath()" class="storefront-cta-small storefront-secondary">{{ t('menu_availability.title') }}</a>
         </div>
 
         <div :if="view().item?.archived" class="p-5 border rounded-2xl menu-item-panel">
@@ -150,6 +151,10 @@ const restoreItem = useRef('restoreItem')
 function statusLabel() {
   const item = view()?.item
   return item?.archived ? itemCopy.archivedLabel : item?.isAvailable ? itemCopy.onMenu : itemCopy.offMenu
+}
+
+function hoursPath() {
+  return localePrefix + '/menu-availability?business=' + encoded + '&scope=item&target=' + itemId()
 }
 
 function optionsPath() {

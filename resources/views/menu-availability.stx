@@ -1,0 +1,251 @@
+<script server>
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const menuHoursLocale = currentLocale()
+const pageTitle = t('menu_availability.title') + ' - Tipami'
+const menuHoursCopy = {
+  failed: t('menu_availability.failed'),
+  invalid: t('menu_availability.invalid'),
+  conflict: t('menu_availability.conflict'),
+  period: t('menu_availability.window', { number: '{number}' }),
+  access: t('operator.sign_in_first'),
+  forbidden: t('operator.not_yours'),
+}
+defineClientPayload({ menuHoursLocale, menuHoursCopy })
+</script>
+
+<!doctype html>
+<html lang="{{ menuHoursLocale }}">
+  <head>
+    @include('head')
+  </head>
+  <body>
+    @include('chrome')
+    <main class="mx-auto pb-20 pt-8 px-4 sm:pt-12 sm:px-8 max-w-2xl w-full" data-stx-content>
+      <a :href="backPath" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('menu_item.back') }}</a>
+      <header class="mt-3">
+        <p :if="view()" class="text-sm" style="color: var(--ink-soft)">{{ view().business.name }}</p>
+        <h1 class="mt-1 font-semibold text-3xl tracking-tight">{{ t('menu_availability.title') }}</h1>
+        <p class="mt-3 text-sm" style="color: var(--ink-soft)">{{ t('menu_availability.hint') }}</p>
+      </header>
+
+      <p :if="loading()" role="status" class="mt-6 text-sm">{{ t('common.loading') }}</p>
+      <p :if="loadError()" role="alert" class="mt-6 text-sm" style="color: var(--accent)">{{ loadError() }}</p>
+      <p :if="view() && !view().targets.length" class="mt-6 text-sm">{{ t('menu_availability.no_targets') }}</p>
+
+      <div :if="active()" class="mt-6">
+        <div class="grid gap-2 max-w-sm text-sm">
+          <label for="menu-availability-target">{{ t('menu_availability.choose') }}</label>
+          <select id="menu-availability-target" :value="selected()" @change="selected.set($event.target.value)" class="px-3 min-h-11 w-full rounded-xl" style="background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink)">
+            <optgroup :if="sections().length" label="{{ t('menu_availability.section_group') }}">
+              <option :for="section in sections()" :key="section.id" :value="targetKey(section)" :selected="selected() === targetKey(section)">{{ section.name }}</option>
+            </optgroup>
+            <optgroup :if="items().length" label="{{ t('menu_availability.item_group') }}">
+              <option :for="item in items()" :key="item.id" :value="targetKey(item)" :selected="selected() === targetKey(item)">{{ item.name }}</option>
+            </optgroup>
+          </select>
+        </div>
+
+        <form @submit.prevent="save()" class="mt-5">
+          <fieldset :disabled="active().working" class="m-0 p-0 min-w-0 border-0">
+            <p :if="!active().windows.length" class="mb-3 text-sm" style="color: var(--ink-soft)">{{ t('menu_availability.unrestricted') }}</p>
+            <fieldset :for="(period, index) in active().windows" :key="period.key" x-cloak
+              class="mb-3 p-3 sm:p-4 min-w-0 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)"
+              :aria-label="windowName(index)">
+              <div class="grid gap-1 max-w-56 text-sm">
+                <label :for="'menu-window-day-' + period.key">{{ t('menu_availability.day') }}</label>
+                <select :id="'menu-window-day-' + period.key" :value="period.dayOfWeek" @change="editWindow(period.key, 'dayOfWeek', Number($event.target.value))"
+                  class="px-3 min-h-11 rounded-xl" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                  <option :for="day in weekdays" :key="day" :value="day" :selected="day === period.dayOfWeek">{{ dayName(day) }}</option>
+                </select>
+              </div>
+
+              <div :if="!allDay(period)" class="grid gap-2 grid-cols-2 mt-3 max-w-sm">
+                <label class="grid gap-1 min-w-0 text-sm">
+                  {{ t('manage.hours_opens') }}
+                  <input type="time" required :value="clock(period.opensAt)" @input="editWindow(period.key, 'opensAt', minutes($event.target.value))"
+                    class="block px-2 sm:px-3 min-h-11 min-w-0 w-full text-sm rounded-xl" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                </label>
+                <label class="grid gap-1 min-w-0 text-sm">
+                  {{ t('manage.hours_closes') }}
+                  <input type="time" required :value="clock(period.closesAt)" @input="editWindow(period.key, 'closesAt', minutes($event.target.value))"
+                    class="block px-2 sm:px-3 min-h-11 min-w-0 w-full text-sm rounded-xl" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                </label>
+              </div>
+              <p :if="overnight(period)" class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('manage.hours_next_day') }}</p>
+              <div class="flex flex-wrap gap-4 items-center mt-1">
+                <label class="inline-flex gap-2 items-center min-h-11 text-sm cursor-pointer">
+                  <input type="checkbox" :checked="allDay(period)" @change="setAllDay(period.key, $event.target.checked)"
+                    class="size-4" style="accent-color: var(--ink)">
+                  {{ t('manage.hours_all_day') }}
+                </label>
+                <button type="button" @click="remove(period.key)" class="min-h-11 text-sm underline underline-offset-4">{{ t('menu_availability.remove') }}</button>
+              </div>
+            </fieldset>
+
+            <div class="flex flex-wrap gap-3 items-center">
+              <button type="button" @click="add()" class="storefront-cta-small storefront-secondary">{{ t('menu_availability.add') }}</button>
+              <button type="submit" :disabled="!active().dirty || Boolean(active().conflict)" class="storefront-cta storefront-cta-small">
+                <span :if="active().working">{{ t('menu_availability.saving') }}</span>
+                <span :if="!active().working">{{ t('menu_availability.save') }}</span>
+              </button>
+              <span :if="active().saved" class="text-sm" role="status">{{ t('common.saved') }}</span>
+              <button :if="active().conflict" type="button" @click="applySaved(active().conflict, false)"
+                class="storefront-cta-small storefront-secondary">{{ t('menu_availability.load_saved') }}</button>
+            </div>
+            <p :if="active().error" class="mt-3 text-sm" role="alert" style="color: var(--accent)">{{ active().error }}</p>
+          </fieldset>
+        </form>
+      </div>
+    </main>
+    @include('footer')
+
+    <script client>
+      import { apiGet, send } from '../functions/session'
+
+      const params = new URLSearchParams(location.search)
+      const slug = params.get('business') || ''
+      const backPath = (menuHoursLocale === 'en' ? '' : '/' + menuHoursLocale) + '/manage?business=' + encodeURIComponent(slug)
+      const weekdays = [1, 2, 3, 4, 5, 6, 0]
+      const letters = new Intl.DateTimeFormat(menuHoursLocale, { weekday: 'long', timeZone: 'UTC' })
+      const selected = state('')
+      const view = state(null)
+      const loading = state(true)
+      const loadError = state('')
+      const drafts = state({})
+      const sections = derived(() => (view()?.targets ?? []).filter(target => target.scope === 'section'))
+      const items = derived(() => (view()?.targets ?? []).filter(target => target.scope === 'item'))
+      const active = derived(() => {
+        const target = view()?.targets.find(row => targetKey(row) === selected())
+        return target ? {
+          ...target,
+          windows: target.windows.map((period, key) => ({ ...period, key })),
+          ...drafts()[selected()],
+        } : null
+      })
+      let nextKey = 0
+
+      function dayName(day) {
+        return letters.format(new Date(Date.UTC(2024, 0, 7 + day)))
+      }
+
+      function targetKey(target) {
+        return target.scope + ':' + target.id
+      }
+
+      function windowName(index) {
+        return menuHoursCopy.period.replace('{number}', index + 1)
+      }
+
+      function clock(value) {
+        if (value === null)
+          return ''
+        return String(Math.floor(value / 60) % 24).padStart(2, '0') + ':' + String(value % 60).padStart(2, '0')
+      }
+
+      function minutes(value) {
+        if (!value)
+          return null
+        const [hours, minutes] = value.split(':').map(Number)
+        return hours * 60 + minutes
+      }
+
+      function allDay(period) {
+        return period.opensAt === 0 && period.closesAt === 1440
+      }
+
+      function overnight(period) {
+        return !allDay(period) && period.opensAt !== null && period.closesAt !== null
+          && (period.closesAt < period.opensAt || period.closesAt >= 1440)
+      }
+
+      function update(key, changes) {
+        drafts.set({ ...drafts(), [key]: { ...drafts()[key], ...changes } })
+      }
+
+      function edit(windows) {
+        update(selected(), { windows, dirty: true, saved: false, error: '' })
+      }
+
+      function add() {
+        const previous = active().windows.at(-1)
+        nextKey++
+        edit([...active().windows, { key: 'new-' + nextKey, dayOfWeek: previous?.dayOfWeek ?? 1, opensAt: null, closesAt: null }])
+      }
+
+      function remove(key) {
+        edit(active().windows.filter(period => period.key !== key))
+      }
+
+      function editWindow(key, field, value) {
+        edit(active().windows.map(period => period.key === key ? { ...period, [field]: value } : period))
+      }
+
+      function setAllDay(key, checked) {
+        edit(active().windows.map(period => period.key === key
+          ? { ...period, opensAt: checked ? 0 : null, closesAt: checked ? 1440 : null }
+          : period))
+      }
+
+      function path() {
+        return '/api/manage/' + encodeURIComponent(slug) + '/menu-availability'
+      }
+
+      async function load() {
+        try {
+          const response = await apiGet(path())
+          if (!response.ok) {
+            loadError.set(response.status === 401 ? menuHoursCopy.access : response.status === 403 ? menuHoursCopy.forbidden : menuHoursCopy.failed)
+            return
+          }
+          const { data } = await response.json()
+          view.set(data)
+          const requested = params.get('scope') + ':' + params.get('target')
+          const target = data.targets.find(row => targetKey(row) === requested) ?? data.targets[0]
+          if (target)
+            selected.set(targetKey(target))
+        }
+        catch {
+          loadError.set(menuHoursCopy.failed)
+        }
+        finally {
+          loading.set(false)
+        }
+      }
+
+      function applySaved(target, saved) {
+        const key = targetKey(target)
+        view.set({ ...view(), targets: view().targets.map(row => targetKey(row) === key ? target : row) })
+        drafts.set({ ...drafts(), [key]: { saved } })
+      }
+
+      async function save() {
+        const target = active()
+        if (!target?.dirty || target.working || target.conflict)
+          return
+        const key = targetKey(target)
+        update(key, { working: true, error: '' })
+        try {
+          const response = await send(path(), {
+            scope: target.scope,
+            id: target.id,
+            revision: target.revision,
+            windows: target.windows.map(({ dayOfWeek, opensAt, closesAt }) => ({ dayOfWeek, opensAt, closesAt })),
+          })
+          const result = await response.json()
+          if (response.ok) {
+            applySaved(result.data, true)
+            return
+          }
+          update(key, { working: false, conflict: response.status === 409 ? result.target : null,
+            error: menuHoursCopy[result.reason] || menuHoursCopy.failed })
+        }
+        catch {
+          update(key, { working: false, error: menuHoursCopy.failed })
+        }
+      }
+
+      load()
+    </script>
+  </body>
+</html>

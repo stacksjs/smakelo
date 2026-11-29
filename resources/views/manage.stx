@@ -136,7 +136,10 @@ const canonicalPath = '/manage'
             <div class="flex flex-wrap gap-4 justify-between items-baseline">
               <h2 id="manage-menu" class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('business.menu') }}</h2>
               <p :if="view().counts.unavailable > 0" class="text-[13px]" style="color: var(--accent)">{{ offMenu(view().counts.unavailable) }}</p>
-              <a :href="menuItemPath()" class="storefront-cta-small storefront-secondary">{{ t('menu_item.add') }}</a>
+              <div class="flex flex-wrap gap-2">
+                <a :href="menuHoursPath()" class="storefront-cta-small storefront-secondary">{{ t('menu_availability.title') }}</a>
+                <a :href="menuItemPath()" class="storefront-cta-small storefront-secondary">{{ t('menu_item.add') }}</a>
+              </div>
             </div>
 
             <p :if="!activeItems().length" class="mt-4 text-sm" style="color: var(--ink-soft)">{{ t('menu_item.empty') }}</p>
@@ -452,6 +455,11 @@ const canonicalPath = '/manage'
       const view = state(null)
       const activeItems = derived(() => (view()?.items ?? []).filter(item => !item.archived))
       const archivedItems = derived(() => (view()?.items ?? []).filter(item => item.archived))
+
+      function menuHoursPath() {
+        const prefix = manageLocale === 'en' ? '' : '/' + manageLocale
+        return prefix + '/menu-availability?business=' + encodeURIComponent(view().business.slug)
+      }
 
       function menuItemPath(id) {
         const path = '/menu-item?business=' + encodeURIComponent(view()?.business.slug ?? '')

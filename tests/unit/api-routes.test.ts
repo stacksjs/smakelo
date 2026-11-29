@@ -765,6 +765,68 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/businesses?q=Bluebird')).body.data.map((row: { slug: string }) => row.slug)).toEqual(['a-shop'])
   })
 
+  test('a merchant publishes timed section and dish menus without changing a shared section for another restaurant', async () => {
+    const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
+    const [sectionId] = database.seed('categories', [{ name: 'Breakfast', slug: 'breakfast', display_order: 1, is_active: 1 }])
+    const { businessId, productId } = shopWithADish({ team_id: teamId }, { category_id: sectionId })
+    const [otherBusiness] = database.seed('businesses', [factory.business({ slug: 'other-menu-shop', is_partner: 1 })])
+    const [otherProduct] = database.seed('products', [factory.product({ business_id: otherBusiness, category_id: sectionId })])
+    const owner = { authorization: `Bearer ${await signIn(['merchant'], 'menu-hours-owner@example.invalid')}` }
+    const ownerId = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get('menu-hours-owner@example.invalid')!.id
+    database.seed('team_members', [{ team_id: teamId, user_id: ownerId, role: 'owner' }])
+    const outsider = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const editor = '/manage/a-shop/menu-availability'
+    const menu = '/businesses/a-shop/menu'
+    const buyer = { 'x-visitor': 'timedmenubuyer123456789' }
+    const order = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
+    const nextDay = new Date(Date.now() + 86_400_000)
+    nextDay.setUTCHours(11, 0, 0, 0)
+    const weekday = nextDay.getUTCDay()
+    database.connection().query("UPDATE markets SET timezone = 'UTC' WHERE id = (SELECT market_id FROM businesses WHERE id = ?)").run(businessId)
+    database.seed('business_hours', [0, 1, 2, 3, 4, 5, 6].map(day_of_week => ({
+      uuid: crypto.randomUUID(), business_id: businessId, day_of_week, opens_at: 0, closes_at: 1440, is_closed: 0,
+    })))
+
+    expect((await get(editor, outsider)).status).toBe(403)
+    const { data } = (await get(editor, owner)).body
+    const section = data.targets.find((target: { scope: string }) => target.scope === 'section')
+    const item = data.targets.find((target: { scope: string }) => target.scope === 'item')
+    const sectionWindow = { dayOfWeek: weekday, opensAt: 600, closesAt: 720 }
+    const itemWindow = { dayOfWeek: weekday, opensAt: 660, closesAt: 750 }
+
+    expect(await post(editor, { ...section, windows: [sectionWindow] }, outsider)).toMatchObject({ status: 403 })
+    expect(await post(editor, { ...item, id: otherProduct, windows: [itemWindow] }, owner)).toMatchObject({ status: 404 })
+    expect(await post(editor, { ...section, windows: [{ ...sectionWindow, closesAt: 600 }] }, owner))
+      .toMatchObject({ status: 422, body: { reason: 'invalid' } })
+    expect(await post(editor, { ...section, windows: [sectionWindow] }, owner)).toMatchObject({ status: 200 })
+    const saved = await post(editor, { ...item, windows: [itemWindow] }, owner)
+    expect(saved).toMatchObject({ status: 200, body: { data: { windows: [itemWindow] } } })
+    expect(await post(editor, { ...item, windows: [itemWindow] }, owner)).toEqual(saved)
+    expect(await post(editor, { ...item, windows: [] }, owner)).toMatchObject({ status: 409, body: { target: { windows: [itemWindow] } } })
+
+    expect((await get(menu)).body.data.sections[0].items[0]).toMatchObject({ timed: true, availableAtMenuTime: false })
+    expect((await get('/businesses/a-shop')).body.data.menu[0].items[0]).toMatchObject({ timed: true, availableAtMenuTime: false })
+    expect((await get('/businesses/other-menu-shop/menu')).body.data.sections[0].items[0]).toMatchObject({ timed: false, availableAtMenuTime: true })
+    expect(await get(menu + '?scheduledFor=bad')).toMatchObject({ status: 422 })
+    expect(await post('/orders/quote', order, buyer)).toMatchObject({ status: 422, body: { code: 'menu_item_time_unavailable' } })
+    expect(await post('/orders', order, buyer)).toMatchObject({ status: 422, body: { code: 'menu_item_time_unavailable' } })
+
+    const scheduledFor = nextDay.toISOString()
+    expect((await get(menu + '?scheduledFor=' + encodeURIComponent(scheduledFor))).body.data.sections[0].items[0])
+      .toMatchObject({ timed: true, availableAtMenuTime: true })
+    expect(await post('/orders/quote', { ...order, scheduledFor }, buyer)).toMatchObject({ status: 200 })
+    expect(await post('/orders', { ...order, scheduledFor }, buyer)).toMatchObject({ status: 201, body: { data: { scheduledFor } } })
+    const beyondSection = new Date(nextDay.valueOf() + 3_600_000).toISOString()
+    expect((await get(menu + '?scheduledFor=' + encodeURIComponent(beyondSection))).body.data.sections[0].items[0])
+      .toMatchObject({ timed: true, availableAtMenuTime: false })
+    expect(await post('/orders', { ...order, scheduledFor: beyondSection }, buyer))
+      .toMatchObject({ status: 422, body: { code: 'menu_item_time_unavailable' } })
+    assertDatabaseCount('orders', 1)
+
+    expect(await post(editor, { ...saved.body.data, windows: [] }, owner)).toMatchObject({ status: 200 })
+    assertDatabaseCount('menu_availabilities', 1)
+  })
+
   test('a merchant edits split hours atomically and stale or overlapping edits leave the schedule intact', async () => {
     const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
     const { businessId } = seedShop({ team_id: teamId })

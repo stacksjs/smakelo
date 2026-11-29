@@ -130,13 +130,44 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                 </button>
               </div>
 
+              <section :if="menuCanSchedule()" class="mt-5 p-4 rounded-2xl"
+                style="background: var(--paper-raised); border: 1px solid var(--line)" aria-labelledby="menu-order-time-heading">
+                <h3 id="menu-order-time-heading" class="font-semibold text-sm">{{ t('menu_availability.pick_time') }}</h3>
+                <p class="mt-1 text-sm" style="color: var(--ink-soft)">{{ t('menu_availability.future_hint') }}</p>
+                <div :if="checkout().orderTimes && checkout().orderTimes.days.length" class="grid gap-3 sm:grid-cols-2 mt-3">
+                  <div class="grid gap-1 min-w-0 text-sm">
+                    <label for="menu-order-day">{{ t('checkout.order_day') }}</label>
+                    <select id="menu-order-day" :value="checkout().orderDay" @change="setOrderDay($event.target.value)"
+                      :disabled="checkout().placing || checkout().attemptPending"
+                      class="px-3 min-h-11 min-w-0 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                      <option :if="checkout().orderTimes.state !== 'closed'" value="">{{ t('menu_availability.visit_now') }}</option>
+                      <option :for="day in orderDays()" :key="day.value" x-cloak :value="day.value" :selected="checkout().orderDay === day.value">{{ day.label }}</option>
+                    </select>
+                  </div>
+                  <div :if="checkout().orderDay" class="grid gap-1 min-w-0 text-sm">
+                    <label for="menu-order-time">{{ t('checkout.order_time') }}</label>
+                    <select id="menu-order-time" :value="checkout().scheduledFor" @change="setOrderTime($event.target.value)"
+                      :disabled="checkout().placing || checkout().attemptPending"
+                      class="px-3 min-h-11 min-w-0 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                      <option value="">{{ t('checkout.choose_order_time') }}</option>
+                      <option :for="slot in orderSlots()" :key="slot.value" x-cloak :value="slot.value" :selected="checkout().scheduledFor === slot.value">{{ slot.label }}</option>
+                    </select>
+                  </div>
+                </div>
+                <p :if="checkout().timingLoading || checkout().menuTimingLoading" role="status" class="mt-2 text-sm">{{ t('common.loading') }}</p>
+                <p :if="checkout().orderTimes && checkout().orderTimes.state === 'closed' && !checkout().orderTimes.days.length" class="mt-2 text-sm">{{ t('checkout.no_order_times') }}</p>
+                <p :if="checkout().menuTimingFailed || checkout().timingFailed" role="alert" class="mt-2 text-sm" style="color: var(--accent)">{{ t('menu_availability.menu_failed') }}</p>
+                <button :if="checkout().menuTimingFailed || checkout().timingFailed" type="button" @click="reloadCheckoutTimes()"
+                  class="mt-2 storefront-cta-small storefront-secondary">{{ t('common.retry') }}</button>
+              </section>
+
               @foreach (vm.menu as section)
                 <div class="mt-8">
                   <h3 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ section.section }}</h3>
 
                   <div class="mt-4 space-y-3">
                     @foreach (section.items as item)
-                      <div class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
+                      <div data-menu-timed="{{ item.timed }}" data-menu-available="{{ item.availableAtMenuTime }}" class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
                         <div class="flex gap-4 items-start p-4 rounded-[calc(1.5rem-0.375rem)] sm:gap-5 sm:p-5">
                           {{-- A picture of the kind of dish. Stock, and chosen
                             from the dish's own name, so it is honest about
@@ -164,6 +195,8 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                             </button>
                             <p class="mt-1.5 text-[14px] leading-relaxed line-clamp-2" style="color: var(--ink-soft)">{{ item.description }}</p>
                             <p class="mt-2 text-[15px] font-medium tabular-nums">{{ item.price }}</p>
+                            <p :if="menuReady() && itemById({{ item.id }})?.timed && itemById({{ item.id }})?.availableAtMenuTime === false && !checkout().menuTimingLoading"
+                              class="mt-1 text-xs" style="color: var(--ink-soft)">{{ t('menu_availability.unavailable') }}</p>
                           </div>
 
                           {{-- Add, or change how many.
@@ -182,7 +215,8 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                             <button
                               :if="qtyOf({{ item.id }}) === 0"
                               @click="addOne({{ item.id }})"
-                              class="flex gap-1.5 items-center px-4 h-9 text-[13px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.95]"
+                              :disabled="!itemCanBeAdded({{ item.id }})"
+                              class="flex gap-1.5 items-center px-4 h-9 text-[13px] font-medium rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.95] disabled:opacity-50"
                               style="border: 1px solid var(--line); color: var(--ink)"
                               aria-label="{{ t('cart.add') }} {{ item.name }}"
                             >
@@ -208,6 +242,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
                               <button
                                 @click="addOne({{ item.id }})"
+                              :disabled="!itemCanBeAdded({{ item.id }})"
                                 class="flex justify-center items-center w-7 h-7 rounded-full transition-all duration-500 active:scale-90"
                                 style="background: var(--accent); color: #fff"
                                 aria-label="{{ t('cart.add_one') }} {{ item.name }}"
@@ -571,6 +606,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
         </div>
 
         <h2 class="mt-5 text-[22px] font-semibold tracking-[-0.02em]">{{ config().item.name }}</h2>
+        <p :if="itemById(config().item.id)?.availableAtMenuTime === false" class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('menu_availability.unavailable') }}</p>
         <p class="mt-2 text-[14px] leading-relaxed" style="color: var(--ink-soft)">{{ config().item.description }}</p>
         <p :if="config().item.allergens.length > 0" class="mt-2 text-[12px]" style="color: var(--ink-soft)">{{ allergenLine(config().item.allergens) }}</p>
 
@@ -636,7 +672,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
           <button
             @click="addConfigured()"
-            :disabled="menu()?.business.ordersPaused"
+            :disabled="menu()?.business.ordersPaused || !itemCanBeAdded(config().item.id)"
             class="storefront-cta flex-1 justify-between"
           >
             <span>{{ t('cart.add_to_order') }}</span>
@@ -722,7 +758,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                   <span class="w-5 text-[13px] tabular-nums text-center">{{ line.quantity }}</span>
                   <button
                     @click="setLineQuantity(line.index, line.quantity + 1)"
-                    :disabled="checkout().placing"
+                    :disabled="checkout().placing || !itemCanBeAdded(line.productId)"
                     class="flex justify-center items-center w-6 h-6 rounded-full transition-all duration-500 active:scale-90"
                     style="color: var(--ink-soft)"
                     aria-label="{{ t('cart.add_one') }}"
@@ -873,6 +909,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             </div>
           </div>
 
+          <p :if="unavailableItemInCart() && !cartError()" role="status" class="mt-4 text-sm" style="color: var(--accent)">{{ t('menu_availability.review_basket') }}</p>
           <p :if="cartError()" role="alert" class="px-4 py-3 mt-5 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ cartError() }}</p>
 
           {{-- Every number here came from the server. --}}

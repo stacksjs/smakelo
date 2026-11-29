@@ -1,12 +1,13 @@
 import type { OpeningInterval, OpenState } from './hours'
 import { db } from '@stacksjs/database'
 import { menuProducts } from '../Order/menu'
+import { menuAvailability } from '../Order/menu-availability'
 import { boundingBox, distanceInMeters } from './geo'
 import { publicAddress, publicCoordinates } from './privacy'
 import { visualFor } from './identity'
 import { dishPhotoFor } from './imagery'
 import { loadHours, marketTimezone } from './business-hours'
-import { openStatus } from './hours'
+import { localTime, openStatus } from './hours'
 
 /**
  * Business discovery: the query behind the browse page, the map and the API.
@@ -304,6 +305,7 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
   const status = openStatus(hours, market.timezone, now)
 
   const products = await menuProducts(businessId)
+  const availability = await menuAvailability(businessId, localTime(now, market.timezone))
 
   const categories = await db.selectFrom('categories').selectAll().execute() as Array<Record<string, unknown>>
   const categoryById = new Map(categories.map(c => [Number(c.id), c]))
@@ -324,6 +326,8 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
 
     section.items.push({
       ...product,
+      availableAtMenuTime: availability.available(Number(product.id), Number(product.category_id)),
+      timed: availability.timed(Number(product.id), Number(product.category_id)),
       photo: dish.photo,
       photoSrcset: dish.photoSrcset,
       photoBlur: dish.photoBlur,
