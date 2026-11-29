@@ -16,9 +16,6 @@ const itemCopy = {
   section: t('menu_item.invalid_section'),
   draftSaved: t('menu_item.draft_saved'),
   saved: t('common.saved'),
-  cancel: t('common.cancel'),
-  archive: t('menu_item.archive'),
-  archiveConfirm: t('menu_item.archive_confirm'),
   onMenu: t('menu_item.on_menu'),
   offMenu: t('menu_item.off_menu'),
   archivedLabel: t('menu_item.archived'),
@@ -60,7 +57,7 @@ defineClientPayload({ editorLocale, itemCopy })
         <div :if="view().item?.archived" class="p-5 border rounded-2xl menu-item-panel">
           <h2 class="break-words font-semibold text-lg">{{ view().item.name }}</h2>
           <p class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('menu_item.restore_first') }}</p>
-          <button type="button" @click="setArchived(false)" :disabled="working()" class="mt-4 storefront-cta-small storefront-secondary">{{ t('menu_item.restore') }}</button>
+          <button ref="restoreItem" type="button" @click="setArchived(false)" :disabled="working()" class="mt-4 storefront-cta-small storefront-secondary">{{ t('menu_item.restore') }}</button>
         </div>
 
         <form :if="!view().item?.archived" @submit.prevent="save()" class="p-5 sm:p-6 border rounded-2xl menu-item-panel">
@@ -103,24 +100,20 @@ defineClientPayload({ editorLocale, itemCopy })
 
         <div :if="view().item && !view().item.archived" class="flex flex-wrap gap-3 items-center mt-5">
           <button type="button" @click="changeAvailability()" :disabled="working() || dirty()" class="storefront-cta-small storefront-secondary">{{ view().item.isAvailable ? labels.hide : labels.publish }}</button>
-          <button type="button" @click="confirmingArchive.set(true)" :disabled="working() || dirty()" class="storefront-cta-small storefront-secondary">{{ t('menu_item.archive') }}</button>
+          <button :if="!confirmingArchive()" ref="archiveItemTrigger" type="button" @click="askArchive()" :disabled="working() || dirty()" class="storefront-cta-small storefront-secondary">{{ t('menu_item.archive') }}</button>
           <p :if="dirty()" class="w-full text-sm" style="color: var(--ink-soft)">{{ t('menu_item.save_first') }}</p>
         </div>
+        <section :if="confirmingArchive()" aria-labelledby="archive-item-title" class="mt-4 p-4 border rounded-2xl menu-item-panel">
+          <h2 id="archive-item-title" ref="archiveItemTitle" tabindex="-1" class="font-semibold">{{ t('menu_item.archive') }}</h2>
+          <p class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('menu_item.archive_confirm') }}</p>
+          <div class="flex flex-wrap gap-2 mt-4">
+            <button type="button" @click="setArchived(true)" :disabled="working() || dirty()" class="storefront-cta storefront-cta-small">{{ t('menu_item.archive') }}</button>
+            <button type="button" @click="dismissArchive()" :disabled="working()" class="storefront-cta-small storefront-secondary">{{ t('common.cancel') }}</button>
+          </div>
+        </section>
         <p :if="notice()" role="status" class="mt-4 text-sm">{{ notice() }}</p>
         <p :if="actionError()" role="alert" class="mt-4 text-sm">{{ labels[actionError()] }}</p>
       </div>
-
-      <ConfirmDialog
-        :isOpen="confirmingArchive()"
-        :title="labels.archive"
-        :description="labels.archiveConfirm"
-        :confirmLabel="labels.archive"
-        :cancelLabel="labels.cancel"
-        :busy="working()"
-        :error="actionError() ? labels[actionError()] : ''"
-        @close="confirmingArchive.set(false)"
-        @confirm="setArchived(true)"
-      />
     </main>
     @include('footer')
   </body>
@@ -150,6 +143,9 @@ const loadError = state('')
 const actionError = state('')
 const notice = state('')
 const confirmingArchive = state(false)
+const archiveItemTrigger = useRef('archiveItemTrigger')
+const archiveItemTitle = useRef('archiveItemTitle')
+const restoreItem = useRef('restoreItem')
 
 function statusLabel() {
   const item = view()?.item
@@ -249,14 +245,30 @@ async function changeAvailability() {
   })
 }
 
+function askArchive() {
+  actionError.set('')
+  confirmingArchive.set(true)
+  void nextTick(() => archiveItemTitle.current?.focus())
+}
+
+function dismissArchive() {
+  confirmingArchive.set(false)
+  actionError.set('')
+  void nextTick(() => archiveItemTrigger.current?.focus())
+}
+
 async function setArchived(archived) {
   if (!view()?.item || dirty())
     return
+  let saved = false
   await change(endpoint + '/' + itemId() + '/archive', { archived }, async () => {
     confirmingArchive.set(false)
     await load()
     notice.set(statusLabel())
+    saved = true
   })
+  if (saved)
+    void nextTick(() => (archived ? restoreItem.current : archiveItemTrigger.current)?.focus())
 }
 
 load()
