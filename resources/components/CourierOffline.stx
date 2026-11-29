@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="{{ locale }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="color-scheme" content="light dark">
+    <title>{{ heading }} | {{ brand }}</title>
+    <link rel="stylesheet" href="offline.css">
+  </head>
+  <body>
+    <main>
+      <p class="brand">{{ brand }}</p>
+      <h1>{{ heading }}</h1>
+      <p>{{ detail }}</p>
+      <nav aria-label="{{ languageLabel }}">
+        @foreach (languages as language)
+          @if (language.code === locale)
+            <span lang="{{ language.code }}" aria-current="page">{{ language.label }}</span>
+          @else
+            <a href="{{ language.file }}" lang="{{ language.code }}" hreflang="{{ language.code }}">{{ language.label }}</a>
+          @endif
+        @endforeach
+      </nav>
+    </main>
+  </body>
+</html>

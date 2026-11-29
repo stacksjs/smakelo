@@ -1,0 +1,539 @@
+<script server>
+/*
+ * The courier's screen.
+ *
+ * Used one-handed, outdoors, on the phone that is also the navigation, so it
+ * shows only what is true right now: on shift or not, what is being carried,
+ * where the next stop is, and what the day has paid. Big targets, few words.
+ *
+ * Who you are comes from the session: a courier account is linked to its
+ * courier row through `couriers.user_id`, and the console will only answer
+ * for the courier you actually are. There used to be a picker here listing
+ * every courier on the platform, which was a reasonable thing for a demo with
+ * no accounts and an unreasonable one now that it has them.
+ */
+import { t } from '../../app/Actions/Locale/translate'
+
+/*
+ * The strings this page's own script writes, already translated.
+ *
+ * Built here and carried to the markup on a data attribute, the same way the
+ * rest of this app hands the client a payload. Written inline in the markup
+ * instead, stx sometimes reads it as a client expression and leaves the
+ * literal `{{ JSON.stringify(` in the attribute, which is a page whose script
+ * silently falls back to English. The shared strings are in partials/head.stx.
+ */
+const clientStrings = JSON.stringify({
+  'courier.cannot_pick_up': t('courier.cannot_pick_up'),
+  'courier.cannot_drop_off': t('courier.cannot_drop_off'),
+  'courier.stop_retry': t('courier.stop_retry'),
+  'courier.offer_title': t('courier.offer_title'),
+  'courier.shift_end': t('courier.shift_end'),
+  'courier.shift_start': t('courier.shift_start'),
+  'courier.sharing_position': t('courier.sharing_position'),
+  'courier.position_private': t('courier.position_private'),
+  'courier.location_start_error': t('courier.location_start_error'),
+  'courier.location_stop_error': t('courier.location_stop_error'),
+  'courier.stop_sharing': t('courier.stop_sharing'),
+  'courier.share_position': t('courier.share_position'),
+  'courier.collect_order': t('courier.collect_order'),
+  'courier.deliver_order': t('courier.deliver_order'),
+  'courier.picked_it_up': t('courier.picked_it_up'),
+  'courier.handed_it_over': t('courier.handed_it_over'),
+  'courier.nothing_assigned': t('courier.nothing_assigned'),
+  'courier.you_are_offline': t('courier.you_are_offline'),
+  'courier.collect_from': t('courier.collect_from'),
+  'courier.deliver_to': t('courier.deliver_to'),
+  'courier.estimate_only': t('courier.estimate_only'),
+  'courier.reporting_pocket': t('courier.reporting_pocket'),
+  'courier.reporting_screen': t('courier.reporting_screen'),
+  'courier.deliveries': t('courier.deliveries'),
+  'courier.fees': t('courier.fees'),
+  'courier.tips': t('courier.tips'),
+  'courier.away': t('courier.away', { distance: '{distance}' }),
+})
+
+/* The empty state's own sentence; see partials/operator-empty.stx. */
+const operatorNothing = t('courier.not_a_courier')
+</script>
+
+<template>
+<div class="pt-10 pb-24">
+  {{-- What this page's own script writes, already translated. --}}
+  <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+  <p :if="loading()" class="text-[15px]" style="color: var(--ink-soft)">{{ t('common.loading') }}…</p>
+
+  @include('operator-empty')
+
+  <p :if="!loading() && courierId() && !denied() && !view()" class="text-[15px]">{{ t('courier.no_such_courier') }}</p>
+
+  {{-- On shift. --}}
+  <div :if="view()">
+    <div class="flex flex-wrap gap-4 justify-between items-center">
+      <div>
+        <h1 class="text-[clamp(1.7rem,4vw,2.25rem)] font-semibold tracking-[-0.03em]">{{ view().courier.name }}</h1>
+        <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ view().courier.vehicle }}</p>
+      </div>
+
+      <button
+        @click="toggleShift()"
+        :disabled="responding() || shifting()"
+        class="px-5 py-2.5 text-[14px] font-medium rounded-full transition-all duration-500 active:scale-[0.98]"
+        :style="online() ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+      >{{ online() ? say('courier.shift_end', 'Go offline') : say('courier.shift_start', 'Go online') }}</button>
+    </div>
+
+    <p :if="error()" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ error() }}</p>
+
+    <p :if="stopReported()" role="status" class="mt-3 text-[14px]" style="color: var(--ink-soft)">{{ t('courier.stop_reported') }}</p>
+
+    <p :if="offerError() === 'expired'" role="status" class="mt-3 text-[14px]" style="color: var(--ink-soft)">{{ t('courier.offer_expired') }}</p>
+    <p :if="offerError() === 'retry'" role="alert" class="mt-3 text-[14px]" style="color: var(--accent)">{{ t('courier.offer_retry') }}</p>
+
+    <p role="status" class="sr-only">{{ activeOffer() ? say('courier.offer_title', 'New delivery offer') : '' }}</p>
+
+    <section :if="activeOffer()" aria-labelledby="delivery-offer-title" class="mt-6 p-6 rounded-[1.75rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+      <h2 id="delivery-offer-title" class="font-semibold text-[21px] tracking-[-0.02em]">{{ t('courier.offer_title') }}</h2>
+
+      <div class="flex flex-wrap gap-5 justify-between mt-4">
+        <div class="min-w-0">
+          <p class="text-[14px]" style="color: var(--ink-soft)">{{ t('courier.offer_pickup') }}</p>
+          <p class="mt-1 font-semibold text-[18px]">{{ activeOffer().businessName }}</p>
+          <p class="mt-1 text-[15px]" style="color: var(--ink-soft)">{{ activeOffer().pickupAddress }}</p>
+        </div>
+
+        <div>
+          <p class="text-[14px]" style="color: var(--ink-soft)">{{ t('courier.offer_time_left') }}</p>
+          <p role="timer" class="mt-1 font-semibold tabular-nums text-[21px]">{{ offerTimer() }}</p>
+        </div>
+      </div>
+
+      <div class="grid gap-3 grid-cols-2 mt-6">
+        <button type="button" @click="answerOffer(false)" :disabled="responding() || shifting()" class="px-4 py-3 min-h-12 font-medium text-[15px] rounded-full disabled:opacity-60" style="border: 1px solid var(--line)">{{ t('courier.offer_decline') }}</button>
+        <button type="button" @click="answerOffer(true)" :disabled="responding() || shifting()" class="px-4 py-3 min-h-12 font-medium text-[15px] rounded-full disabled:opacity-60" style="background: var(--ink); color: var(--paper)">{{ t('courier.offer_accept') }}</button>
+      </div>
+    </section>
+
+    {{-- Position sharing is its own switch, separate from being on shift.
+      A courier can be on shift while walking to their bike, and a phone
+      reporting a position nobody asked it for is a phone somebody
+      eventually turns off. --}}
+    <div class="flex flex-wrap gap-3 items-center p-4 mt-6 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+      <div class="flex-1 min-w-[200px]">
+        <p class="text-[14px] font-medium">{{ sharing() ? say('courier.sharing_position', 'Sharing your position') : say('courier.position_private', 'Position not shared') }}</p>
+        <p class="mt-1 text-[12px] leading-relaxed" style="color: var(--ink-soft)">{{ trackingNote() }}</p>
+      </div>
+
+      <button
+        type="button"
+        @click="toggleTracking()"
+        :disabled="trackingPending()"
+        class="px-5 min-h-11 py-2.5 text-[14px] font-medium rounded-full transition-all duration-500 disabled:opacity-60 active:scale-[0.98]"
+        :style="sharing() ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+      >{{ sharing() ? say('courier.stop_sharing', 'Stop sharing') : say('courier.share_position', 'Share position') }}</button>
+    </div>
+
+    <p :if="trackingError()" role="status" class="mt-3 text-[14px]" style="color: var(--accent)">{{ trackingError() }}</p>
+
+    <a :href="'/earnings?party=courier:' + courierId()" class="grid grid-cols-3 gap-3 mt-8 transition-transform duration-500 hover:-translate-y-0.5">
+      <div :for="tile in earningTiles()" class="p-5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+        <p :for="value in tile.values" class="font-semibold tabular-nums text-[18px] sm:text-[22px] tracking-[-0.02em]">{{ value }}</p>
+        <p class="mt-1 text-[12px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
+      </div>
+    </a>
+
+    {{-- The job in hand. --}}
+    <div :if="view().current" class="p-1.5 mt-8 rounded-[1.75rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -22px rgba(20,17,15,0.14)">
+      <div class="p-6 rounded-[calc(1.75rem-0.375rem)]">
+        <p class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--accent)">
+          {{ view().current.type === 'pickup' ? say('courier.collect_order', 'Collect the order') : say('courier.deliver_order', 'Deliver the order') }}
+        </p>
+        <p class="mt-2 text-[20px] font-semibold tracking-[-0.02em]">
+          {{ view().current.type === 'pickup' ? view().current.businessName : view().current.recipientName }}
+        </p>
+        <p class="mt-1 text-[15px]" style="color: var(--ink-soft)">{{ view().current.address }}</p>
+        <p :if="view().current.distanceMeters !== null" class="mt-2 text-[13px]" style="color: var(--ink-soft)">
+          {{ awayLine(view().current.distanceMeters) }}
+        </p>
+
+        <div class="grid grid-cols-1 gap-2 mt-6 sm:grid-cols-2">
+          {{-- Navigation is handed to the map the courier already uses.
+            Rebuilding turn-by-turn inside a demo would be worse at the
+            one job it has. --}}
+          <a
+            :if="view().current.latitude !== null"
+            :href="'https://www.google.com/maps/dir/?api=1&destination=' + view().current.latitude + ',' + view().current.longitude"
+            target="_blank"
+            rel="noopener"
+            class="flex justify-center items-center px-5 py-3 text-[14px] font-medium rounded-full transition-all duration-500"
+            style="border: 1px solid var(--line)"
+          >{{ t('courier.navigate') }}</a>
+
+          <button
+            :if="view().current.status === 'pending'"
+            @click="advance(view().current.stopId, 'start')"
+            :disabled="updatingStop() || reportingStop()"
+            class="flex justify-center items-center px-5 py-3 text-[14px] font-medium rounded-full transition-all duration-500 active:scale-[0.98] disabled:opacity-50"
+            style="background: var(--ink); color: var(--paper)"
+          >{{ t('courier.on_my_way') }}</button>
+
+          <button
+            :if="view().current.status !== 'pending'"
+            @click="advance(view().current.stopId, 'complete')"
+            :disabled="updatingStop() || reportingStop()"
+            class="flex justify-center items-center px-5 py-3 text-[14px] font-medium rounded-full transition-all duration-500 active:scale-[0.98] disabled:opacity-50"
+            style="background: var(--ink); color: var(--paper)"
+          >{{ view().current.type === 'pickup' ? say('courier.picked_it_up', 'Picked it up') : say('courier.handed_it_over', 'Handed it over') }}</button>
+        </div>
+
+        <button
+          :if="!reportingStop()"
+          ref="reportButton"
+          type="button"
+          @click="openStopReport()"
+          :disabled="updatingStop()"
+          class="mt-3 px-3 min-h-10 text-[14px] underline underline-offset-4 rounded-md"
+        >{{ view().current.type === 'pickup' ? say('courier.cannot_pick_up', 'Can’t pick up') : say('courier.cannot_drop_off', 'Can’t complete drop-off') }}</button>
+
+        <form
+          :if="reportingStop()"
+          @submit="submitStopReport($event)"
+          class="mt-4 pt-4 border-t"
+          style="border-color: var(--line)"
+        >
+          <label for="stop-reason" class="block font-medium text-[14px]">{{ t('courier.stop_reason') }}</label>
+          <textarea
+            ref="reasonField"
+            id="stop-reason"
+            :value="reportReason()"
+            @input="reportReason.set($event.target.value)"
+            :disabled="updatingStop()"
+            required maxlength="240" rows="2"
+            class="mt-2 px-3 py-2 w-full text-[15px] border rounded-lg"
+            style="background: var(--paper); border-color: var(--line); color: var(--ink)"
+          ></textarea>
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button
+              type="submit"
+              :disabled="updatingStop() || !reportReason().trim()"
+              class="px-4 min-h-10 font-medium text-[14px] rounded-full disabled:opacity-50"
+              style="background: var(--ink); color: var(--paper)"
+            >{{ t('courier.report_stop') }}</button>
+            <button
+              type="button"
+              @click="closeStopReport()"
+              :disabled="updatingStop()"
+              class="px-4 min-h-10 font-medium text-[14px] border rounded-full"
+              style="border-color: var(--line)"
+            >{{ t('common.cancel') }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div :if="!view().current && !activeOffer()" class="p-8 mt-8 text-center rounded-[1.75rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+      <p class="text-[15px]" style="color: var(--ink-soft)">
+        {{ online() ? say('courier.nothing_assigned', 'Nothing assigned. Waiting for a job.') : say('courier.you_are_offline', 'You are offline.') }}
+      </p>
+    </div>
+
+    <section :if="view().remaining.length > 0" class="mt-8">
+      <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('courier.then') }}</h2>
+      <ul class="mt-3 space-y-2 text-[14px]">
+        <li :for="stop in view().remaining" class="flex gap-4 justify-between">
+          <span>{{ stop.type === 'pickup' ? say('courier.collect_from', 'Collect from') : say('courier.deliver_to', 'Deliver to') }} {{ stop.address }}</span>
+          <span :if="stop.distanceMeters !== null" class="tabular-nums shrink-0" style="color: var(--ink-soft)">{{ km(stop.distanceMeters) }}</span>
+        </li>
+      </ul>
+    </section>
+  </div>
+</div>
+</template>
+
+<script client>
+  import { useInterval } from '@stacksjs/stx/browser-composables'
+  import { say } from '../functions/i18n'
+  import { startTracking } from '../functions/courier-tracking'
+  import { apiGet, me, money, send } from '../functions/session'
+
+  function awayLine(metres) {
+    return say('courier.away', '{distance} away').replace('{distance}', km(metres))
+  }
+
+  const courierId = state(0)
+  const view = state(null)
+
+  /* Who is signed in; see functions/session.ts. */
+  const signedIn = state(false)
+  const denied = state(false)
+
+  /* What this page resolved; see partials/operator-empty.stx. */
+  const allowed = derived(() => Boolean(view()))
+
+  /* The courier screen has no business in its URL, but operator-empty is
+     shared with the screens that do. */
+  const slug = derived(() => String(courierId() || ''))
+
+  /* The courier screen is about a person, so there is never a business to
+     switch between - but partials/operator-empty is shared with the ones
+     that do have several. */
+  const mine = state([])
+
+  function operatorLink() {
+    return '/courier'
+  }
+  const loading = state(true)
+  const error = state('')
+
+  const now = state(Math.floor(Date.now() / 1000))
+  const responding = state(false)
+  const shifting = state(false)
+  const updatingStop = state(false)
+  const reportStopId = state(null)
+  const reportReason = state('')
+  const stopReported = state(false)
+  const reportButton = useRef('reportButton')
+  const reasonField = useRef('reasonField')
+  const reportingStop = derived(() => reportStopId() !== null && reportStopId() === view()?.current?.stopId)
+  const offerError = state('')
+  const activeOffer = derived(() => {
+    const offer = view()?.offer
+    return offer && offer.expiresAt > now() ? offer : null
+  })
+  const offerTimer = derived(() => {
+    const remaining = Math.max(0, (activeOffer()?.expiresAt ?? now()) - now())
+    return `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`
+  })
+
+  const online = derived(() => Boolean(view()) && view().courier.status !== 'offline')
+
+  const sharing = state(false)
+  const nativeTracking = state(false)
+  const trackingPending = state(false)
+  const trackingError = state('')
+
+  const trackingNote = derived(() => {
+    if (!sharing())
+      return say('courier.estimate_only', 'The customer sees an estimate, not a courier, until you turn this on.')
+
+    return nativeTracking()
+      ? say('courier.reporting_pocket', 'Records while the app is in the background and syncs when you return.')
+      : say('courier.reporting_screen', 'Reporting while this screen is open.')
+  })
+
+  let tracker = null
+  let consoleClosed = false
+
+  /*
+   * The position stream is not tied to being on shift.
+   *
+   * A courier can be on shift while walking to their bike, and a phone that
+   * reports a position nobody asked it for is a phone somebody turns off.
+   */
+  async function toggleTracking() {
+    if (trackingPending())
+      return
+
+    trackingPending.set(true)
+    trackingError.set('')
+    try {
+      if (tracker) {
+        await tracker.stop()
+        tracker = null
+        sharing.set(false)
+      }
+      else {
+        const started = await startTracking(courierId())
+        if (consoleClosed) {
+          await started.stop()
+          return
+        }
+
+        tracker = started
+        nativeTracking.set(tracker.native)
+        sharing.set(true)
+      }
+    }
+    catch {
+      trackingError.set(tracker
+        ? say('courier.location_stop_error', 'Could not stop location sharing. Try again.')
+        : say('courier.location_start_error', 'Could not share your location. Check location permissions and try again.'))
+    }
+    finally {
+      trackingPending.set(false)
+    }
+  }
+
+  const earningTiles = derived(() => {
+    const current = view()
+
+    if (!current)
+      return []
+
+    if (current.earnings.amounts.length === 0)
+      return [{ label: say('courier.deliveries', 'Completed deliveries'), values: [String(current.earnings.deliveries)] }]
+
+    return [
+      { label: say('courier.deliveries', 'Completed deliveries'), values: [String(current.earnings.deliveries)] },
+      { label: say('courier.fees', 'Fees'), values: current.earnings.amounts.map(row => money(row.feeCents, row.currency)) },
+      { label: say('courier.tips', 'Tips'), values: current.earnings.amounts.map(row => money(row.tipCents, row.currency)) },
+    ]
+  })
+
+  function km(meters) {
+    return `${(meters / 1000).toFixed(1)} km`
+  }
+
+  async function load() {
+    const account = await me()
+
+    signedIn.set(Boolean(account))
+
+    /*
+     * The session decides who this is. The parameter is still read so an
+     * existing link keeps working, but it cannot make you somebody else:
+     * the console answers 403 for any courier but your own.
+     */
+    const asked = Number(new URLSearchParams(location.search).get('courier') || 0)
+      || Number(account && account.courier ? account.courier.id : 0)
+
+    courierId.set(asked)
+
+    if (!asked) {
+      loading.set(false)
+      return
+    }
+
+    try {
+      await refreshConsole()
+    }
+    finally {
+      loading.set(false)
+    }
+  }
+
+  let refreshVersion = 0
+
+  async function refreshConsole() {
+    const version = ++refreshVersion
+    try {
+      const response = await apiGet(`/api/courier/${courierId()}/console`)
+      const data = response.ok ? (await response.json()).data : null
+      if (version !== refreshVersion)
+        return
+
+      denied.set(response.status === 401 || response.status === 403)
+      if (data || response.status === 404 || denied())
+        view.set(data)
+    }
+    catch {}
+  }
+
+  async function toggleShift() {
+    shifting.set(true)
+    try {
+      const response = await send(`/api/courier/${courierId()}/shift`, { online: !online() })
+
+      if (!response.ok) {
+        error.set((await response.json()).message)
+        return
+      }
+
+      error.set('')
+      offerError.set('')
+      await refreshConsole()
+    }
+    finally {
+      shifting.set(false)
+    }
+  }
+
+  async function answerOffer(accept) {
+    const offer = activeOffer()
+    if (!offer || responding())
+      return
+
+    responding.set(true)
+    offerError.set('')
+    try {
+      const response = await send(`/api/delivery-offers/${offer.id}/respond`, { accept })
+      if (!response.ok)
+        offerError.set(response.status === 404 || response.status === 409 ? 'expired' : 'retry')
+      await refreshConsole()
+    }
+    catch {
+      offerError.set('retry')
+    }
+    finally {
+      responding.set(false)
+    }
+  }
+
+  function openStopReport() {
+    reportStopId.set(view().current.stopId)
+    reportReason.set('')
+    stopReported.set(false)
+    void nextTick(() => reasonField.current?.focus())
+  }
+
+  function closeStopReport() {
+    reportStopId.set(null)
+    reportReason.set('')
+    void nextTick(() => reportButton.current?.focus())
+  }
+
+  async function submitStopReport(event) {
+    event.preventDefault()
+    const reason = reportReason().trim()
+    if (reportingStop() && reason)
+      await advance(reportStopId(), 'fail', { reason })
+  }
+
+  async function advance(stopId, action, body) {
+    if (updatingStop())
+      return
+
+    updatingStop.set(true)
+    error.set('')
+    stopReported.set(false)
+    try {
+      const response = await send(`/api/courier/stops/${stopId}/${action}`, body)
+      if (!response.ok) {
+        const data = await response.json()
+        error.set(data.message || say('courier.stop_retry', 'Could not update this stop. Try again.'))
+        await refreshConsole()
+        return
+      }
+
+      if (action === 'fail') {
+        reportStopId.set(null)
+        reportReason.set('')
+        stopReported.set(true)
+      }
+
+      await refreshConsole()
+    }
+    catch {
+      error.set(say('courier.stop_retry', 'Could not update this stop. Try again.'))
+    }
+    finally {
+      updatingStop.set(false)
+    }
+  }
+
+  const poll = useInterval((tick) => {
+    now.set(Math.floor(Date.now() / 1000))
+    if (tick % 4 === 0 && courierId() && !denied() && !responding() && !shifting() && !updatingStop())
+      void refreshConsole()
+  }, 1000)
+
+  onDestroy(() => {
+    refreshVersion += 1
+    poll.pause()
+    consoleClosed = true
+    void tracker?.stop().catch(() => undefined)
+  })
+
+  void load()
+</script>

@@ -376,6 +376,9 @@ partner:
   claim_note: "Staat jouw zaak op Tipami? Open de vermelding en kies “Dit is mijn zaak” om een correctie of verwijdering aan te vragen."
 
 courier:
+  offline_brand: "Tipami Bezorger"
+  offline_heading: "Je bent offline"
+  offline_detail: "Maak opnieuw verbinding om het bezorgscherm te openen."
   cannot_pick_up: Kan niet ophalen
   cannot_drop_off: Kan niet afleveren
   stop_reason: Reden voor het operationele team
@@ -410,8 +413,10 @@ courier:
   collect_from: Ophalen bij
   deliver_to: Bezorgen aan
   estimate_only: Tot je dit aanzet ziet de klant een schatting in plaats van een koerier.
-  reporting_pocket: Wordt doorgegeven, ook met de telefoon in je zak.
-  reporting_screen: Wordt doorgegeven zolang dit scherm open is. De app gaat door in je zak, een browser niet.
+  reporting_pocket: "Je locatie wordt op de achtergrond bijgehouden en gesynchroniseerd zodra je terugkeert naar de app."
+  location_start_error: "Je locatie kon niet worden gedeeld. Controleer de locatietoegang en probeer het opnieuw."
+  location_stop_error: "Het delen van je locatie kon niet worden gestopt. Probeer het opnieuw."
+  reporting_screen: "Je locatie wordt gedeeld zolang dit scherm open is."
   deliveries: Voltooide bezorgingen
   fees: Vergoedingen
   tips: Fooien

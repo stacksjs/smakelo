@@ -376,6 +376,9 @@ partner:
   claim_note: "Dein Betrieb steht auf Tipami? Öffne den Eintrag und wähle „Das ist mein Betrieb“, um eine Korrektur oder Entfernung anzufragen."
 
 courier:
+  offline_brand: "Tipami Kurier"
+  offline_heading: "Du bist offline"
+  offline_detail: "Stelle die Verbindung wieder her, um die Kurieransicht zu öffnen."
   cannot_pick_up: Abholung nicht möglich
   cannot_drop_off: Zustellung nicht möglich
   stop_reason: Grund für das Einsatzteam
@@ -410,8 +413,10 @@ courier:
   collect_from: Abholen bei
   deliver_to: Liefern an
   estimate_only: Bis du das einschaltest, sieht die Kundschaft eine Schätzung statt eines Kuriers.
-  reporting_pocket: Wird gesendet, auch mit dem Handy in der Tasche.
-  reporting_screen: Wird gesendet, solange dieser Bildschirm offen ist. Die App macht in der Tasche weiter, ein Browser nicht.
+  reporting_pocket: "Dein Standort wird im Hintergrund aufgezeichnet und beim Öffnen der App synchronisiert."
+  location_start_error: "Dein Standort konnte nicht geteilt werden. Prüfe die Standortberechtigung und versuche es erneut."
+  location_stop_error: "Die Standortfreigabe konnte nicht beendet werden. Versuche es erneut."
+  reporting_screen: "Dein Standort wird geteilt, solange dieser Bildschirm geöffnet ist."
   deliveries: Abgeschlossene Lieferungen
   fees: Gebühren
   tips: Trinkgeld

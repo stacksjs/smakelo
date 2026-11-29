@@ -8,7 +8,10 @@ test('uploads an offline recording in acknowledged chunks and retries only the r
     timestamp: timestamp + index,
   })).reverse()
   const uploads: number[][] = []
-  const fetchRecording = mock(async (_url: string, init: RequestInit) => {
+  const fetchRecording = mock(async (url: string, init: RequestInit) => {
+    if (url.endsWith('/ping'))
+      return Response.json({ data: {} })
+
     const body = JSON.parse(String(init.body)) as { positions: Array<{ recordedAt: number }> }
     const times = body.positions.map(position => position.recordedAt)
     uploads.push(times)
@@ -17,23 +20,38 @@ test('uploads an offline recording in acknowledged chunks and retries only the r
     return Response.json({ data: { accepted: times.length, rejected: 0 } })
   })
 
-  const global = globalThis as typeof globalThis & { craft?: unknown }
+  const global = globalThis
   const previous = Object.getOwnPropertyDescriptors(global)
   const cursors = new Map<string, string>()
   let drain: () => Promise<void> = async () => { throw new Error('Recording drain was not scheduled.') }
-  const readRecording = mock(async () => recording)
+  const readRecording = mock(async (_options: { expectedId: string, since?: number }) => recording)
+  const stopRecording = mock(async (_options: { expectedId: string }) => ({}))
+  const acknowledgeRecording = mock(async (_options: { expectedId: string }) => true)
+  const clearWatch = mock(() => {})
+  const startRecording = mock(async ({ recordingId }: { recordingId: string }) => ({ id: recordingId, active: true }))
   Object.defineProperties(global, {
-    craft: { configurable: true, value: { geolocation: {
-      watchPosition: () => 1,
-      startRecording: async () => {},
-      stopRecording: async () => {},
-      readRecording,
+    window: { configurable: true, value: { craft: {
+      platform: 'ios',
+      capabilities: { locationRecordingOwnership: true, locationRecordingIntentIdentity: true },
+      location: {
+        getCurrentPosition: async () => recording.at(-1),
+        watchPosition: () => 1,
+        clearWatch,
+        startRecording,
+        stopRecording,
+        pauseRecording: async () => ({}),
+        resumeRecording: async () => ({}),
+        getRecordingState: async () => ({}),
+        readRecording,
+        acknowledgeRecording,
+      },
     } } },
     document: { configurable: true, value: { cookie: '' } },
     fetch: { configurable: true, value: fetchRecording },
     localStorage: { configurable: true, value: {
       getItem: (key: string) => cursors.get(key) ?? null,
       setItem: (key: string, value: string) => cursors.set(key, value),
+      removeItem: (key: string) => cursors.delete(key),
     } },
     setInterval: { configurable: true, value: (callback: () => Promise<void>) => { drain = callback; return 1 } },
     clearInterval: { configurable: true, value: () => {} },
@@ -41,8 +59,10 @@ test('uploads an offline recording in acknowledged chunks and retries only the r
 
   try {
     const { startTracking } = await import('../../resources/functions/courier-tracking')
-    const handle = startTracking(19)
+    const handle = await startTracking(19)
     expect(handle.native).toBe(true)
+    const expectedId = cursors.get('smakelo.track.recording.19')!
+    expect(startRecording.mock.calls[0]?.[0].recordingId).toBe(expectedId)
 
     await drain()
     expect(uploads.map(chunk => chunk.length)).toEqual([500, 201])
@@ -55,12 +75,15 @@ test('uploads an offline recording in acknowledged chunks and retries only the r
 
     await drain()
     expect(uploads).toHaveLength(3)
-    handle.stop()
-    await drain()
-    expect(readRecording).toHaveBeenCalledTimes(3)
+    await handle.stop()
+    expect(readRecording.mock.calls.at(-1)?.[0]).toEqual({ expectedId, since: timestamp + 700 })
+    expect(stopRecording).toHaveBeenCalledWith({ expectedId })
+    expect(acknowledgeRecording).toHaveBeenCalledWith({ expectedId })
+    expect(cursors.has('smakelo.track.recording.19')).toBe(false)
+    expect(clearWatch).toHaveBeenCalledTimes(1)
   }
   finally {
-    for (const name of ['craft', 'fetch', 'document', 'localStorage', 'setInterval', 'clearInterval'] as const) {
+    for (const name of ['window', 'fetch', 'document', 'localStorage', 'setInterval', 'clearInterval'] as const) {
       const descriptor = previous[name]
       if (descriptor)
         Object.defineProperty(global, name, descriptor)

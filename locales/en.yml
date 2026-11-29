@@ -377,6 +377,9 @@ partner:
   claim_note: "Run a place listed on Tipami? Open the listing and choose “This is my business” to request a correction or removal."
 
 courier:
+  offline_brand: "Tipami Courier"
+  offline_heading: "You’re offline"
+  offline_detail: "Reconnect to open the courier console."
   cannot_pick_up: Can’t pick up
   cannot_drop_off: Can’t complete drop-off
   stop_reason: Reason for the operations team
@@ -411,8 +414,10 @@ courier:
   collect_from: Collect from
   deliver_to: Deliver to
   estimate_only: The customer sees an estimate, not a courier, until you turn this on.
-  reporting_pocket: Reporting, and it keeps reporting with the phone in your pocket.
-  reporting_screen: Reporting while this screen is open. The app keeps going in your pocket; a browser does not.
+  reporting_pocket: "Records while the app is in the background and syncs when you return."
+  location_start_error: "Could not share your location. Check location permissions and try again."
+  location_stop_error: "Could not stop location sharing. Try again."
+  reporting_screen: "Reporting while this screen is open."
   deliveries: Completed deliveries
   fees: Fees
   tips: Tips

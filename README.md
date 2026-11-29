@@ -61,6 +61,22 @@ To exercise card checkout, configure `STRIPE_SECRET_KEY` and
 both secrets on the GitHub `production` environment. The demo can record orders
 without those keys.
 
+
+## Courier app
+
+The iOS and Android Craft shells load `/courier`, the same STX route used in
+browsers. Edit the screen in `resources/components/CourierConsole.stx`.
+Craft adds device capabilities to the shared tracking code in
+`resources/functions/courier-tracking.ts`.
+
+Run `bun run build:courier-assets` after editing the offline STX template,
+locale strings, or Tipami SVG. The generated offline pages and app icon are
+bundled by `./buddy build:ios` and `./buddy build:android`. The tests verify
+that the generated assets match their sources. Set `APP_URL` when building
+against a local or staging server. For Android push, set
+`ANDROID_GOOGLE_SERVICES_FILE` to the Firebase config file for the app.
+
+
 ## Built on
 
 [Stacks](https://github.com/stacksjs/stacks), with
