@@ -12,8 +12,16 @@ on:
       - config/deps.ts
       - config/mobile.ts
       - config/site.ts
+      - app/Actions/Courier/**
+      - app/Actions/Delivery/**
+      - database/migrations/**
       - public/images/logos/**
       - public/offline/**
+      - resources/components/CourierConsole.stx
+      - resources/functions/courier-tracking.ts
+      - resources/functions/session.ts
+      - routes/api.ts
+      - tests/acceptance/android-courier.ts
   pull_request:
     branches: [main]
     paths:
@@ -25,8 +33,16 @@ on:
       - config/deps.ts
       - config/mobile.ts
       - config/site.ts
+      - app/Actions/Courier/**
+      - app/Actions/Delivery/**
+      - database/migrations/**
       - public/images/logos/**
       - public/offline/**
+      - resources/components/CourierConsole.stx
+      - resources/functions/courier-tracking.ts
+      - resources/functions/session.ts
+      - routes/api.ts
+      - tests/acceptance/android-courier.ts
   workflow_dispatch:
 
 permissions:
@@ -60,9 +76,9 @@ jobs:
           CODE_SIGNING_ALLOWED=NO
 
   android:
-    name: Build the Android debug APK
+    name: Build Android and verify the courier journey
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
@@ -83,4 +99,54 @@ jobs:
           name: tipami-android-debug
           path: storage/framework/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
+      - name: Build the isolated Android test app
+        env:
+          APP_URL: http://localhost:47227
+          ANDROID_OUTPUT: ${{ runner.temp }}/tipami-android-test
+        run: ./buddy build:android
+      - name: Run the Android courier journey
+        env:
+          APP_URL: http://localhost:47227
+          APP_ENV: development
+          PORT: '47227'
+          PORT_API: '47228'
+          DB_CONNECTION: sqlite
+          DB_DATABASE_PATH: ${{ runner.temp }}/tipami-android-test.sqlite
+        run: |
+          set -euo pipefail
+          logs="$RUNNER_TEMP/tipami-android-acceptance"
+          mkdir -p "$logs"
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          cp .env.example .env
+          ./buddy key:generate
+          ./buddy migrate > "$logs/migrate.log" 2>&1
+          ./buddy seed:demo > "$logs/seed.log" 2>&1
+          ./buddy dev api --no-schedule > "$logs/api.log" 2>&1 &
+          api_pid=$!
+          ./buddy serve --port "$PORT" > "$logs/web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in $(seq 1 45); do
+            if curl -fsS --max-time 3 "$APP_URL/account" -o /dev/null &&
+               [ "$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "$APP_URL/api/courier/1/console")" = '401' ]; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then
+            tail -n 30 "$logs/api.log" "$logs/web.log"
+            exit 1
+          fi
+          bun tests/acceptance/android-courier.ts \
+            "$RUNNER_TEMP/tipami-android-test/app/build/outputs/apk/debug/app-debug.apk" \
+            "$DB_DATABASE_PATH" "$logs"
+      - name: Upload Android acceptance logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tipami-android-acceptance
+          path: ${{ runner.temp }}/tipami-android-acceptance
           retention-days: 7
