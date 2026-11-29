@@ -1511,7 +1511,7 @@ describe('the open endpoints stay open', () => {
     const { status, body } = await get('/demo-accounts')
 
     expect(status).toBe(200)
-    expect(body.data.password).toBe('smakelo-demo')
+    expect(body.data.password).toBe('tipami-demo')
     expect(Array.isArray(body.data.accounts)).toBe(true)
   })
 })
