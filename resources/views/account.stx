@@ -59,6 +59,7 @@ const clientStrings = JSON.stringify({
   'account.surface_admin': t('account.surface_admin'),
   'account.surface_claims': t('account.surface_claims'),
   'account.role_admin': t('account.role_admin'),
+  'account.role_demo-operator': t('account.role_admin'),
   'account.role_merchant': t('account.role_merchant'),
   'account.role_farmer': t('account.role_farmer'),
   'account.role_courier': t('account.role_courier'),
@@ -500,7 +501,7 @@ const canonicalPath = '/account'
        * Delgado".
        */
       function runsLine(entry) {
-        if (entry.role === 'admin')
+        if (entry.isAdmin)
           return say('account.demo_runs_operations', 'Guards, listings, claims, every ledger.')
 
         if (entry.role === 'courier')

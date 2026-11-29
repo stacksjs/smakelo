@@ -2,7 +2,7 @@ import type { Permission } from '../../Permissions'
 import type { OperatedBusiness, Viewer } from './access'
 import { db } from '@stacksjs/database'
 import { permissions } from '../../Permissions'
-import { businessesFor, courierFor, isAdmin } from './access'
+import { businessesFor, can, courierFor } from './access'
 
 /**
  * What a signed-in person can actually open.
@@ -57,7 +57,7 @@ export async function meState(viewer: Viewer | null): Promise<MeState | null> {
     for (const permission of permissions.forRole(role))
       granted.add(permission)
 
-const surfaces: Surface[] = []
+  const surfaces: Surface[] = []
 
   /*
    * Grouped by business rather than by screen.
@@ -119,6 +119,7 @@ const surfaces: Surface[] = []
  * the seeder and nowhere else.
  */
 export const DEMO_PASSWORD = 'smakelo-demo'
+export const DEMO_OPERATOR_EMAIL = 'ops@smakelo.test'
 
 export interface DemoAccount {
   email: string
@@ -165,12 +166,12 @@ export async function demoAccounts(): Promise<DemoAccount[]> {
       name: String(user.name),
       role: viewer.roles[0] ?? 'customer',
       runs: [...businesses.map(business => business.name), ...(courier ? [courier.name] : [])],
-      isAdmin: isAdmin(viewer),
+      isAdmin: can(viewer, 'guards.read'),
     })
   }
 
   // Operations first, then the people who run something, then everyone else.
-  const order = ['admin', 'merchant', 'farmer', 'courier', 'customer']
+  const order = ['demo-operator', 'merchant', 'farmer', 'courier', 'customer']
 
   return accounts.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.name.localeCompare(b.name))
 }

@@ -47,6 +47,18 @@ test('production startup initializes empty data and preserves marketplace record
     database.query('INSERT INTO claims (uuid, business_id, status, claimant_name, claimant_email, message) VALUES (?, ?, ?, ?, ?, ?)')
       .run(crypto.randomUUID(), listing.id, 'pending', 'Demo claimant', 'claimant@example.invalid', 'Please correct the opening hours.')
 
+    const demoOperator = database.query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get('ops@smakelo.test')
+    if (!demoOperator)
+      throw new Error('Expected the seeded demo operator.')
+
+    const assignedRoles = database.query<{ name: string }, [number]>(`
+      SELECT roles.name FROM roles JOIN user_roles ON roles.id = user_roles.role_id
+      WHERE user_roles.user_id = ? ORDER BY roles.name
+    `)
+    expect(assignedRoles.all(demoOperator.id)).toEqual([{ name: 'demo-operator' }])
+    const roleId = database.query<{ id: number }, [string]>('SELECT id FROM roles WHERE name = ?').get('admin')!.id
+    database.query('UPDATE user_roles SET role_id = ? WHERE user_id = ?').run(roleId, demoOperator.id)
+
     const curated = readMarketplace(path)
     expect(curated.claims).toHaveLength(1)
     expect(curated.hidden).toHaveLength(1)
@@ -54,6 +66,7 @@ test('production startup initializes empty data and preserves marketplace record
     await startRelease()
 
     expect(readMarketplace(path)).toEqual(curated)
+    expect(assignedRoles.all(demoOperator.id)).toEqual([{ name: 'demo-operator' }])
   })
 }, 120_000)
 

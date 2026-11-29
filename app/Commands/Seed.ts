@@ -8,7 +8,7 @@ import { customerForBuyer } from '../Actions/Visitor/identity'
 import type { Role } from '../Permissions'
 import { createBqbRbacStore, createPermission, createRole, findPermission, findRole, givePermissionToRole, register, setRbacStore, syncRoles } from '@stacksjs/auth'
 import { GUARD, PERMISSION_DESCRIPTIONS, PERMISSIONS, permissions, ROLE_DESCRIPTIONS, ROLES } from '../Permissions'
-import { DEMO_PASSWORD } from '../Actions/Account/surfaces'
+import { DEMO_OPERATOR_EMAIL, DEMO_PASSWORD } from '../Actions/Account/surfaces'
 import { resolveRegion } from '../Actions/Business/regions'
 import { ALL_BUSINESSES } from '../../database/data/businesses'
 import { MENUS } from '../../database/data/menus'
@@ -40,6 +40,7 @@ export default defineCommand((cli) => {
           const listing = await db.selectFrom('businesses').select(['id']).executeTakeFirst()
 
           if (listing) {
+            await reconcileDemoOperator()
             await seedNewDemoCourier()
             log.info('Marketplace already initialized. Keeping existing orders and listings.')
             return
@@ -379,9 +380,9 @@ const GERMAN_VEHICLE = { name: GERMAN_COURIER.name, vehicle: 'Bike 4201', lat: 5
 
 const ACCOUNTS: DemoAccount[] = [
   {
-    email: 'ops@smakelo.test',
+    email: DEMO_OPERATOR_EMAIL,
     name: 'Nadia Osei',
-    role: 'admin',
+    role: 'demo-operator',
   },
   {
     email: 'nonna@smakelo.test',
@@ -812,6 +813,24 @@ async function seedAccountUser(account: DemoAccount): Promise<{ id: number, crea
   }
 
   return { id: Number(user.id), created: !existing }
+}
+
+async function reconcileDemoOperator(): Promise<void> {
+  const user = await db.selectFrom('users').where('email', '=', DEMO_OPERATOR_EMAIL).select('id').executeTakeFirst()
+  if (!user)
+    return
+
+  const assignments = await db.selectFrom('user_roles as ur')
+    .innerJoin('roles as r', 'r.id', '=', 'ur.role_id')
+    .where('ur.user_id', '=', Number(user.id))
+    .where('r.guard_name', '=', GUARD)
+    .select('r.name')
+    .execute()
+  if (assignments.length === 1 && assignments[0]?.name === 'demo-operator')
+    return
+
+  await seedRoles()
+  await syncRoles(Number(user.id), ['demo-operator'], GUARD)
 }
 
 /** Populate the added demo persona on an existing deployment once. */

@@ -24,7 +24,7 @@ import { defineRolePermissions } from '@stacksjs/auth'
  * the framework's RBAC tables.
  */
 
-export type Role = 'admin' | 'merchant' | 'farmer' | 'courier' | 'customer'
+export type Role = 'admin' | 'demo-operator' | 'merchant' | 'farmer' | 'courier' | 'customer'
 
 export type Permission =
   /* The operations surface. */
@@ -65,29 +65,27 @@ const RUNS_A_BUSINESS = [
   'earnings.read.own',
 ] as const
 
+const RUNS_MARKETPLACE = [
+  'guards.read',
+  'listings.curate',
+  'claims.read',
+  'claims.decide',
+  'couriers.manage',
+  'deliveries.read.issues',
+  'deliveries.retry',
+  'deliveries.cancel',
+  'payments.review',
+  'shares.review_holds',
+  'earnings.read.all',
+  'earnings.read.own',
+  'payouts.record',
+] as const
+
 export const permissions = defineRolePermissions<Role, Permission>({
-  /*
-   * The operations team. Reads every guard, curates any listing, decides
-   * claims, sees every party's ledger and records payouts. Deliberately not
-   * given `business.manage`: an operator who needs to edit a menu joins that
-   * business's team, which leaves a membership row saying so.
-   */
-  admin: [
-    'guards.read',
-    'listings.curate',
-    'claims.read',
-    'claims.decide',
-    'couriers.manage',
-    'deliveries.read.issues',
-    'deliveries.retry',
-    'deliveries.cancel',
-    'payments.review',
-    'shares.review_holds',
-    'earnings.read.all',
-    'earnings.read.own',
-    'payouts.record',
-    ...EVERYONE,
-  ],
+  admin: [...RUNS_MARKETPLACE, ...EVERYONE],
+  // The published demo identity exercises the marketplace without holding the
+  // framework's admin role, which can administer the application itself.
+  'demo-operator': [...RUNS_MARKETPLACE, ...EVERYONE],
 
   merchant: [...RUNS_A_BUSINESS, ...EVERYONE],
 
@@ -103,11 +101,12 @@ export const permissions = defineRolePermissions<Role, Permission>({
 })
 
 /** Every role, in the order a list of accounts reads best. */
-export const ROLES: Role[] = ['admin', 'merchant', 'farmer', 'courier', 'customer']
+export const ROLES: Role[] = ['admin', 'demo-operator', 'merchant', 'farmer', 'courier', 'customer']
 
 /** What each role is, for the seeder and for anything that lists them. */
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  admin: 'Operations. Guard checks, listing curation, claims, every ledger, payouts.',
+  admin: 'Platform administration and marketplace operations.',
+  'demo-operator': 'Operates the Smakelo marketplace demonstration.',
   merchant: 'Runs a restaurant, cafe, bakery, bar or shop: menu, hours, orders board, table codes, own earnings.',
   farmer: 'Runs a farm: everything a merchant has, plus CSA plans and the shares people take.',
   courier: 'Carries orders: shifts, position, the stop in hand, own earnings.',
