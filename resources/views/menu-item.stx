@@ -1,0 +1,279 @@
+<script server>
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const pageTitle = t('menu_item.edit')
+const pageDescription = t('menu_item.editor_description')
+const canonicalPath = '/menu-item'
+const editorLocale = currentLocale()
+const itemCopy = {
+  access: t('menu_item.access'),
+  archived: t('menu_item.restore_first'),
+  conflict: t('menu_item.conflict'),
+  invalid: t('menu_item.invalid'),
+  invalid_price: t('menu_options.invalid_price'),
+  missing: t('menu_item.missing'),
+  network: t('menu_item.network'),
+  section: t('menu_item.invalid_section'),
+  draftSaved: t('menu_item.draft_saved'),
+  saved: t('common.saved'),
+  cancel: t('common.cancel'),
+  archive: t('menu_item.archive'),
+  archiveConfirm: t('menu_item.archive_confirm'),
+  onMenu: t('menu_item.on_menu'),
+  offMenu: t('menu_item.off_menu'),
+  archivedLabel: t('menu_item.archived'),
+  publish: t('menu_item.publish'),
+  hide: t('menu_item.hide'),
+  add: t('menu_item.add'),
+  edit: t('menu_item.edit'),
+  saveDraft: t('menu_item.save_draft'),
+  saveChanges: t('menu_item.save_changes'),
+}
+defineClientPayload({ editorLocale, itemCopy })
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+  </head>
+  <body>
+    @include('chrome')
+    <main class="mx-auto pb-20 pt-8 px-4 sm:pt-12 sm:px-8 max-w-2xl w-full" data-stx-content>
+      <a :href="backPath" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('menu_item.back') }}</a>
+
+      <header class="mt-3">
+        <p :if="view()" class="text-sm" style="color: var(--ink-soft)">{{ view().business.name }}</p>
+        <h1 class="mt-1 font-semibold text-3xl tracking-tight">{{ editing() ? labels.edit : labels.add }}</h1>
+      </header>
+
+      <p :if="loading()" role="status" class="mt-6 text-sm">{{ t('common.loading') }}</p>
+      <p :if="loadError()" role="alert" class="mt-6 text-sm">{{ labels[loadError()] }}</p>
+      <button :if="loadError() === 'network'" type="button" @click="load()" class="mt-3 storefront-cta-small storefront-secondary">{{ t('menu_options.reload') }}</button>
+
+      <div :if="view()" class="mt-6">
+        <div :if="view().item" class="flex flex-wrap gap-2 items-center justify-between mb-5">
+          <p class="font-medium text-sm">{{ statusLabel() }}</p>
+          <a :if="!view().item.archived" :href="optionsPath()" class="storefront-cta-small storefront-secondary">{{ t('menu_options.title') }}</a>
+        </div>
+
+        <div :if="view().item?.archived" class="p-5 border rounded-2xl menu-item-panel">
+          <h2 class="break-words font-semibold text-lg">{{ view().item.name }}</h2>
+          <p class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('menu_item.restore_first') }}</p>
+          <button type="button" @click="setArchived(false)" :disabled="working()" class="mt-4 storefront-cta-small storefront-secondary">{{ t('menu_item.restore') }}</button>
+        </div>
+
+        <form :if="!view().item?.archived" @submit.prevent="save()" class="p-5 sm:p-6 border rounded-2xl menu-item-panel">
+          <fieldset :disabled="working()" class="grid gap-4 min-w-0">
+            <label>
+              {{ t('menu_item.name') }}
+              <input :value="draft().name" @input="edit('name', $event.target.value)" type="text" maxlength="100" required>
+            </label>
+            <label>
+              {{ t('menu_item.description') }}
+              <textarea :value="draft().description" @input="edit('description', $event.target.value)" maxlength="500" rows="3"></textarea>
+            </label>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label>
+                <span>{{ t('menu_item.price') }} ({{ view().business.currency.toUpperCase() }})</span>
+                <input :value="draft().price" @input="edit('price', $event.target.value)" type="number" inputmode="decimal" min="0.01" max="1000" step="0.01" required>
+              </label>
+              <label>
+                {{ t('menu_item.prep') }}
+                <input :value="draft().prepMinutes" @input="edit('prepMinutes', $event.target.value)" type="number" inputmode="numeric" min="1" max="240" step="1" required>
+              </label>
+            </div>
+            <label>
+              <span id="menu-item-section-label">{{ t('menu_item.section') }}</span>
+              <select aria-labelledby="menu-item-section-label" :value="draft().section" @change="edit('section', $event.target.value)">
+                <option value="">{{ t('menu_item.general_section') }}</option>
+                <option :for="section in view().sections" x-cloak :value="section.id">{{ section.name }}</option>
+                <option value="new">{{ t('menu_item.new_section') }}</option>
+              </select>
+            </label>
+            <label :if="draft().section === 'new'">
+              {{ t('menu_item.section_name') }}
+              <input :value="draft().newSection" @input="edit('newSection', $event.target.value)" type="text" maxlength="50" required>
+            </label>
+          </fieldset>
+          <button type="submit" :disabled="working() || (editing() && !dirty())" class="mt-5 storefront-cta">
+            {{ editing() ? labels.saveChanges : labels.saveDraft }}
+          </button>
+        </form>
+
+        <div :if="view().item && !view().item.archived" class="flex flex-wrap gap-3 items-center mt-5">
+          <button type="button" @click="changeAvailability()" :disabled="working() || dirty()" class="storefront-cta-small storefront-secondary">{{ view().item.isAvailable ? labels.hide : labels.publish }}</button>
+          <button type="button" @click="confirmingArchive.set(true)" :disabled="working() || dirty()" class="storefront-cta-small storefront-secondary">{{ t('menu_item.archive') }}</button>
+          <p :if="dirty()" class="w-full text-sm" style="color: var(--ink-soft)">{{ t('menu_item.save_first') }}</p>
+        </div>
+        <p :if="notice()" role="status" class="mt-4 text-sm">{{ notice() }}</p>
+        <p :if="actionError()" role="alert" class="mt-4 text-sm">{{ labels[actionError()] }}</p>
+      </div>
+
+      <ConfirmDialog
+        :isOpen="confirmingArchive()"
+        :title="labels.archive"
+        :description="labels.archiveConfirm"
+        :confirmLabel="labels.archive"
+        :cancelLabel="labels.cancel"
+        :busy="working()"
+        :error="actionError() ? labels[actionError()] : ''"
+        @close="confirmingArchive.set(false)"
+        @confirm="setArchived(true)"
+      />
+    </main>
+    @include('footer')
+  </body>
+</html>
+
+<script client>
+import { apiGet, send } from '../functions/session'
+
+const labels = itemCopy
+const query = new URLSearchParams(location.search)
+const business = query.get('business') ?? ''
+const encoded = encodeURIComponent(business)
+const localePrefix = editorLocale === 'en' ? '' : '/' + editorLocale
+const backPath = localePrefix + '/manage?business=' + encoded
+const requestId = crypto.randomUUID()
+const itemId = state(query.get('item'))
+const editing = derived(() => itemId() !== null)
+const endpoint = '/api/manage/' + encoded + '/items'
+const blankDraft = { name: '', description: '', price: '', prepMinutes: '', section: '', newSection: '' }
+const draft = state(blankDraft)
+const original = state(blankDraft)
+const dirty = derived(() => JSON.stringify(draft()) !== JSON.stringify(original()))
+const view = state(null)
+const loading = state(true)
+const working = state(false)
+const loadError = state('')
+const actionError = state('')
+const notice = state('')
+const confirmingArchive = state(false)
+
+function statusLabel() {
+  const item = view()?.item
+  return item?.archived ? itemCopy.archivedLabel : item?.isAvailable ? itemCopy.onMenu : itemCopy.offMenu
+}
+
+function optionsPath() {
+  return localePrefix + '/menu-options?business=' + encoded + '&item=' + itemId()
+}
+
+function edit(field, value) {
+  draft.set({ ...draft(), [field]: value })
+  notice.set('')
+}
+
+async function load() {
+  loading.set(true)
+  loadError.set('')
+  try {
+    if (!business) {
+      loadError.set('missing')
+      return
+    }
+    const path = '/api/manage/' + encoded + '/item-editor'
+    const reply = await apiGet(editing() ? path + '?item=' + encodeURIComponent(itemId()) : path)
+    if (!reply.ok) {
+      loadError.set(reply.status === 401 || reply.status === 403 ? 'access' : reply.status === 404 ? 'missing' : 'network')
+      return
+    }
+    const { data } = await reply.json()
+    view.set(data)
+    const item = data.item
+    const initial = item ? {
+      name: item.name, description: item.description, price: (item.priceCents / 100).toFixed(2),
+      prepMinutes: String(item.prepMinutes || ''), section: String(item.categoryId ?? ''), newSection: '',
+    } : blankDraft
+    original.set(initial)
+    draft.set(initial)
+  }
+  catch {
+    loadError.set('network')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function change(path, body, complete) {
+  if (working())
+    return
+  working.set(true)
+  actionError.set('')
+  notice.set('')
+  try {
+    const reply = await send(path, body)
+    const result = await reply.json()
+    if (!reply.ok) {
+      const reason = reply.status === 401 || reply.status === 403 ? 'access' : result.reason
+      actionError.set(Object.hasOwn(itemCopy, reason) ? reason : 'network')
+      return
+    }
+    await complete(result.data)
+  }
+  catch {
+    actionError.set('network')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function save() {
+  const item = draft()
+  const newItem = !editing()
+  const path = newItem ? endpoint : endpoint + '/' + itemId() + '/details'
+  await change(path, {
+    name: item.name, description: item.description, priceCents: Math.round(Number(item.price) * 100),
+    prepMinutes: Number(item.prepMinutes), categoryId: item.section && item.section !== 'new' ? Number(item.section) : null,
+    newSection: item.section === 'new' ? item.newSection : '', requestId,
+  }, async (data) => {
+    if (newItem) {
+      itemId.set(String(data.id))
+      history.replaceState(history.state, '', localePrefix + '/menu-item?business=' + encoded + '&item=' + data.id)
+    }
+    await load()
+    notice.set(newItem ? itemCopy.draftSaved : itemCopy.saved)
+  })
+}
+
+async function changeAvailability() {
+  const item = view()?.item
+  if (!item || dirty())
+    return
+  await change(endpoint + '/' + item.id, { isAvailable: !item.isAvailable }, async () => {
+    await load()
+    notice.set(statusLabel())
+  })
+}
+
+async function setArchived(archived) {
+  if (!view()?.item || dirty())
+    return
+  await change(endpoint + '/' + itemId() + '/archive', { archived }, async () => {
+    confirmingArchive.set(false)
+    await load()
+    notice.set(statusLabel())
+  })
+}
+
+load()
+</script>
+
+<style>
+.menu-item-panel { background: var(--paper-raised); border-color: var(--line); }
+.menu-item-panel label { display: grid; gap: .375rem; min-width: 0; font-size: .875rem; font-weight: 500; }
+.menu-item-panel :is(input, textarea, select) {
+  min-width: 0;
+  min-height: 2.75rem;
+  width: 100%;
+  border: 1px solid var(--control-rim);
+  border-radius: .75rem;
+  padding: .5rem .75rem;
+  background: var(--paper);
+  font-weight: 400;
+}
+.menu-item-panel textarea { resize: vertical; }
+</style>

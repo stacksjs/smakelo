@@ -15,6 +15,7 @@ import { addManagedTable, changeManagedTable, managedTables } from '../app/Actio
 import { closeEmptyMerchantTab, merchantTabs } from '../app/Actions/Dine/merchant-tabs'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
+import { archiveMenuItem, menuItemEditor, saveMenuItem } from '../app/Actions/Merchant/menu-item'
 import { readMenuOptions, saveMenuOptions } from '../app/Actions/Merchant/menu-options'
 import { allCouriers, consoleFor, openCourierStops, setCourierVehicleType, setShift } from '../app/Actions/Courier/console'
 import { acceptCourierInvitation, courierInvitationLink, courierInvitations, createCourierInvitation, previewCourierInvitation, revokeCourierInvitation } from '../app/Actions/Courier/invitations'
@@ -1181,6 +1182,67 @@ route.get('/manage/{slug}', async (request: any) => {
     return response.json({ message: 'No management view for that business.' }, 404)
 
   return response.json({ data: view })
+})
+
+route.get('/manage/{slug}/item-editor', async (request) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const id = request.query?.item === undefined ? undefined : Number(request.query.item)
+  if (id !== undefined && (!Number.isSafeInteger(id) || id < 1))
+    return response.json({ reason: 'missing' }, 404)
+
+  const data = await menuItemEditor(slug, id)
+  return data
+    ? Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
+    : response.json({ reason: 'missing' }, 404)
+})
+
+function menuItemMutation(result: Awaited<ReturnType<typeof saveMenuItem>>, successStatus: 200 | 201 = 200) {
+  if ('id' in result)
+    return response.json({ data: result }, successStatus)
+
+  const status = result.reason === 'missing' ? 404 : ['archived', 'conflict'].includes(result.reason) ? 409 : 422
+  return response.json(result, status)
+}
+
+route.post('/manage/{slug}/items', async (request) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const body = await request.all()
+  return menuItemMutation(await saveMenuItem(slug, body, { requestId: body?.requestId }), 201)
+})
+
+route.post('/manage/{slug}/items/{id}/details', async (request) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const id = Number(request?.getParam?.('id'))
+  if (!Number.isSafeInteger(id) || id < 1)
+    return response.json({ reason: 'missing' }, 404)
+
+  return menuItemMutation(await saveMenuItem(slug, await request.all(), { id }))
+})
+
+route.post('/manage/{slug}/items/{id}/archive', async (request) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const id = Number(request?.getParam?.('id'))
+  if (!Number.isSafeInteger(id) || id < 1)
+    return response.json({ reason: 'missing' }, 404)
+
+  const body = await request.all()
+  return menuItemMutation(await archiveMenuItem(slug, id, body?.archived))
 })
 
 route.get('/manage/{slug}/items/{id}/options', async (request) => {

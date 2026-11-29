@@ -260,7 +260,7 @@ async function priceLines(
     if (Number(product.business_id) !== businessId)
       return { reason: 'One of those items belongs to a different business.' }
 
-    if (Number(product.is_available) !== 1)
+    if (product.archived_at != null || Number(product.is_available) !== 1)
       return { reason: `${product.name} is not available right now.` }
 
     const groups = await db.selectFrom('modifier_groups').where('product_id', '=', Number(product.id))
@@ -345,6 +345,7 @@ async function writeLines(orderId: number, priced: PricedLine[], requested: Orde
     await db.insertInto('order_items').values({
       order_id: orderId,
       product_id: line.productId,
+      product_name: line.name,
       quantity: line.quantity,
       price: line.unitPriceCents + modifierTotal,
       special_instructions: requested[index]?.notes ?? '',

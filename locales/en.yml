@@ -638,6 +638,41 @@ review_code:
   access: "Sign in with access to manage this place."
   missing: "This place does not have a review QR code."
 
+menu_item:
+  add: Add menu item
+  edit: Edit item
+  editor_description: Edit a dish and choose when it appears on your menu.
+  empty: Add your first menu item.
+  back: Back to menu and hours
+  name: Item name
+  description: Description
+  price: Price
+  prep: Preparation time in minutes
+  section: Menu section
+  general_section: General menu
+  new_section: Add a section
+  section_name: Section name
+  save_draft: Save draft
+  save_changes: Save changes
+  draft_saved: Draft saved. Add any options before putting it on the menu.
+  save_first: Save your changes before changing availability.
+  on_menu: On the menu
+  off_menu: Off the menu
+  archived: Archived
+  archived_items: Archived items
+  publish: Put on menu
+  hide: Take off menu
+  archive: Archive item
+  archive_confirm: This takes the item off your menu. You can restore it from Archived items.
+  restore: Restore as unavailable
+  restore_first: Restore this item before you edit it or put it back on the menu.
+  access: Sign in with access to manage this place.
+  missing: This menu item or business is unavailable.
+  invalid: Check the item name, price and preparation time.
+  invalid_section: Choose a section from this menu or add a new one.
+  conflict: This draft could not be saved. Reload to start a new draft.
+  network: Could not open or save the menu item. Try again.
+
 menu_options:
   title: Menu options
   back: Back to menu

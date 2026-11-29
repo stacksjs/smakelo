@@ -144,25 +144,22 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
 
 async function shapeOrder(order: Record<string, unknown>, dispatchProgress: DispatchProgress | null): Promise<BoardOrder> {
   const items = await db.selectFrom('order_items')
-    .where('order_id', '=', Number(order.id))
-    .selectAll()
+    .leftJoin('products', 'products.id', '=', 'order_items.product_id')
+    .where('order_items.order_id', '=', Number(order.id))
+    .orderBy('order_items.id')
+    .select(['order_items.id', 'order_items.quantity', 'order_items.special_instructions', 'order_items.product_name', 'products.name as catalog_name'])
     .execute() as Array<Record<string, unknown>>
 
   const lines = []
 
   for (const item of items) {
-    const product = await db.selectFrom('products')
-      .where('id', '=', Number(item.product_id))
-      .select(['name'])
-      .executeTakeFirst() as { name?: string } | undefined
-
     const modifiers = await db.selectFrom('order_item_modifiers')
       .where('order_item_id', '=', Number(item.id))
       .select(['group_name', 'name'])
       .execute() as Array<{ group_name: string, name: string }>
 
     lines.push({
-      name: String(product?.name ?? 'Item'),
+      name: String(item.product_name ?? item.catalog_name ?? 'Item'),
       quantity: Number(item.quantity ?? 1),
       // The cook reads "Protein: Carnitas", not a modifier id.
       modifiers: modifiers.map(modifier => `${modifier.group_name}: ${modifier.name}`),

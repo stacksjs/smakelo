@@ -3526,6 +3526,18 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "business_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "businesses",
+              "column": "id"
+            }
           }
         ],
         "indexes": [
@@ -9325,6 +9337,15 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "product_name",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 100
           }
         ],
         "indexes": []
@@ -10803,6 +10824,14 @@
             "type": "string",
             "isPrimaryKey": false,
             "isUnique": true,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "archived_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
             "isNullable": true,
             "hasDefault": false
           }
@@ -19607,7 +19636,7 @@
       }
     ]
   },
-  "hash": "34abaab2f7f494b3981cbffe2b63781a00c70b91ff12e05b521cf790d1b39932",
+  "hash": "40e5a33ec20b7e5b45b56ee436fe4a331b75848bc78fc2d2fc085d8eb060f45b",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T16:01:36.087Z"
+  "updatedAt": "2026-11-29T16:16:53.371Z"
 }

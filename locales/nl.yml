@@ -637,6 +637,41 @@ review_code:
   access: "Log in met een account waarmee je deze zaak kunt beheren."
   missing: "Deze zaak heeft geen QR-code voor reviews."
 
+menu_item:
+  add: Menu-item toevoegen
+  edit: Item bewerken
+  editor_description: Bewerk een item en bepaal wanneer het op je menu staat.
+  empty: Voeg je eerste menu-item toe.
+  back: Terug naar menu en openingstijden
+  name: Naam van het item
+  description: Beschrijving
+  price: Prijs
+  prep: Bereidingstijd in minuten
+  section: Menurubriek
+  general_section: Algemeen menu
+  new_section: Rubriek toevoegen
+  section_name: Naam van de rubriek
+  save_draft: Concept opslaan
+  save_changes: Wijzigingen opslaan
+  draft_saved: Concept opgeslagen. Voeg zo nodig opties toe voordat je het item op het menu zet.
+  save_first: Sla je wijzigingen op voordat je de beschikbaarheid wijzigt.
+  on_menu: Op het menu
+  off_menu: Van het menu
+  archived: Gearchiveerd
+  archived_items: Gearchiveerde items
+  publish: Op het menu zetten
+  hide: Van het menu halen
+  archive: Item archiveren
+  archive_confirm: Dit item verdwijnt van je menu. Je kunt het terugzetten bij Gearchiveerde items.
+  restore: Terugzetten als niet beschikbaar
+  restore_first: Zet dit item terug voordat je het bewerkt of weer op het menu zet.
+  access: Meld je aan met een account dat deze zaak mag beheren.
+  missing: Dit menu-item of deze zaak is niet beschikbaar.
+  invalid: Controleer de naam, prijs en bereidingstijd.
+  invalid_section: Kies een rubriek op dit menu of voeg een nieuwe toe.
+  conflict: Het concept kon niet worden opgeslagen. Herlaad de pagina voor een nieuw concept.
+  network: Het menu-item kon niet worden geopend of opgeslagen. Probeer het opnieuw.
+
 menu_options:
   title: Menuopties
   back: Terug naar het menu

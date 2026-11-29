@@ -1,5 +1,6 @@
 import type { OpeningInterval, OpenState } from './hours'
 import { db } from '@stacksjs/database'
+import { menuProducts } from '../Order/menu'
 import { boundingBox, distanceInMeters } from './geo'
 import { publicAddress, publicCoordinates } from './privacy'
 import { visualFor } from './identity'
@@ -331,10 +332,7 @@ export async function businessBySlug(slug: string): Promise<{
   const market = await marketFor(business.market_id)
   const status = openStatus(hours, market.timezone)
 
-  const products = await db.selectFrom('products')
-    .where('business_id', '=', businessId)
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
+  const products = await menuProducts(businessId)
 
   const categories = await db.selectFrom('categories').selectAll().execute() as Array<Record<string, unknown>>
   const categoryById = new Map(categories.map(c => [Number(c.id), c]))

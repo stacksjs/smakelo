@@ -106,6 +106,8 @@ export default defineModel({
       factory: () => true,
     },
 
+    archivedAt: { type: 'string', nullable: true },
+
     inventoryCount: {
       order: 6,
       fillable: true,

@@ -707,6 +707,71 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/businesses/a-shop/reviews')).body.data.canReview).toBe(true)
   })
 
+  test('a merchant can publish, edit and archive a new dish without rewriting earlier orders', async () => {
+    const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
+    const { businessId } = seedShop({ team_id: teamId })
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const { id: userId } = database.connection().query<{ id: number }, []>('SELECT id FROM users').get()!
+    database.seed('team_members', [{ team_id: teamId, user_id: userId, role: 'owner' }])
+    const stranger = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const [otherBusiness] = database.seed('businesses', [factory.business({ slug: 'other-shop', is_partner: 1 })])
+    const [foreignSection] = database.seed('categories', [{ name: 'Other shop section', slug: 'other-section', display_order: 1, business_id: otherBusiness }])
+    const editor = '/manage/a-shop/item-editor'
+    const items = '/manage/a-shop/items'
+    const requestId = crypto.randomUUID()
+    const draft = { name: 'Charred red pepper', description: 'Slow-roasted peppers', priceCents: 850, prepMinutes: 12, categoryId: null, newSection: 'Small plates', requestId }
+    expect((await get(editor)).status).toBe(401)
+    expect((await post(items, draft, stranger)).status).toBe(403)
+    expect((await post(items, { ...draft, newSection: '', categoryId: foreignSection }, merchant)).body.reason).toBe('section')
+    expect((await post(items, { ...draft, priceCents: 0.1 }, merchant)).status).toBe(422)
+
+    const attempts = await Promise.all([post(items, draft, merchant), post(items, draft, merchant)])
+    expect(attempts.map(reply => reply.status)).toEqual([201, 201])
+    const { id } = attempts[0]!.body.data
+    expect(attempts[1]!.body.data).toEqual({ id })
+    assertDatabaseCount('products', 1)
+    const { data: saved } = (await get(`${editor}?item=${id}`, merchant)).body
+    const section = saved.sections[0]
+    expect(saved.item).toMatchObject({ id, name: draft.name, isAvailable: false, archived: false, categoryId: section.id })
+    assertDatabaseHas('categories', { id: section.id, business_id: businessId, name: 'Small plates' })
+
+    const buyer = { 'x-visitor': 'testmenuitemguest2026' }
+    const order = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId: id, quantity: 1 }] }
+    const menu = async () => (await get('/businesses/a-shop/menu')).body.data
+    const placeMenu = async () => (await get('/businesses/a-shop')).body.data.menu
+    expect((await menu()).sections).toEqual([])
+    expect(await placeMenu()).toEqual([])
+    expect((await post('/orders/quote', order, buyer)).status).toBe(422)
+    expect((await post(`${items}/${id}`, { isAvailable: true }, merchant)).status).toBe(200)
+    expect((await menu()).sections).toMatchObject([{ name: 'Small plates', items: [{ id, name: draft.name, priceCents: 850, prepMinutes: 12 }] }])
+    expect(await placeMenu()).toMatchObject([{ section: 'Small plates', items: [{ id, name: draft.name }] }])
+    expect((await post('/orders/quote', order, buyer)).status).toBe(200)
+    const placed = await post('/orders', order, buyer)
+    expect(placed.status).toBe(201)
+    const orderId = placed.body.data.orderId
+    assertDatabaseHas('order_items', { order_id: orderId, product_name: draft.name, price: 850 })
+    const legacy = await post('/orders', order, buyer)
+    expect(legacy.status).toBe(201)
+    database.connection().query('UPDATE order_items SET product_name = NULL WHERE order_id = ?').run(legacy.body.data.orderId)
+
+    expect((await post(`${items}/${id}/details`, { ...draft, name: 'Roasted peppers', priceCents: 925, newSection: '', categoryId: section.id }, merchant)).status).toBe(200)
+    expect((await menu()).sections[0].items[0]).toMatchObject({ id, name: 'Roasted peppers', priceCents: 925 })
+    const archive = `${items}/${id}/archive`
+    expect((await post(archive, { archived: true }, stranger)).status).toBe(403)
+    expect((await post(archive, { archived: true }, merchant)).status).toBe(200)
+    expect((await post(`${items}/${id}`, { isAvailable: true }, merchant)).status).toBe(422)
+    expect((await post(`${items}/${id}/details`, draft, merchant)).status).toBe(409)
+    expect((await get(`${items}/${id}/options`, merchant)).status).toBe(404)
+    expect((await menu()).sections).toEqual([])
+    expect(await placeMenu()).toEqual([])
+    expect((await post('/orders', order, buyer)).status).toBe(422)
+    assertDatabaseHas('order_items', { order_id: legacy.body.data.orderId, product_name: draft.name, price: 850 })
+    expect((await get('/orders/mine', buyer)).body.data.map((entry: { items: string[] }) => entry.items)).toEqual([[`1 × ${draft.name}`], [`1 × ${draft.name}`]])
+    expect((await post(archive, { archived: false }, merchant)).status).toBe(200)
+    expect((await get(`${editor}?item=${id}`, merchant)).body.data.item).toMatchObject({ archived: false, isAvailable: false })
+    expect((await post('/orders/quote', order, buyer)).status).toBe(422)
+  })
+
   test('merchant options reach the menu and checkout while archived choices retain their order history', async () => {
     const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
     const { productId } = shopWithADish({ team_id: teamId }, { price: 1000 })

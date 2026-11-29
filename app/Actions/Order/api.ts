@@ -291,20 +291,13 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
       .executeTakeFirst() as Record<string, unknown> | undefined
 
     const items = await db.selectFrom('order_items')
-      .where('order_id', '=', Number(row.id))
-      .selectAll()
+      .leftJoin('products', 'products.id', '=', 'order_items.product_id')
+      .where('order_items.order_id', '=', Number(row.id))
+      .orderBy('order_items.id')
+      .select(['order_items.quantity', 'order_items.product_name', 'products.name as catalog_name'])
       .execute() as Array<Record<string, unknown>>
 
-    const names = []
-
-    for (const item of items) {
-      const product = await db.selectFrom('products')
-        .where('id', '=', Number(item.product_id))
-        .select(['name'])
-        .executeTakeFirst() as { name?: string } | undefined
-
-      names.push(`${Number(item.quantity)} × ${String(product?.name ?? 'Item')}`)
-    }
+    const names = items.map(item => `${Number(item.quantity)} × ${String(item.product_name ?? item.catalog_name ?? 'Item')}`)
 
     out.push({
       id: Number(row.id),

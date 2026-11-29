@@ -57,6 +57,7 @@ export const actions = {
   'Actions/Locale/translate': '../../../app/Actions/Locale/translate.ts',
   'Actions/Merchant/board': '../../../app/Actions/Merchant/board.ts',
   'Actions/Merchant/manage': '../../../app/Actions/Merchant/manage.ts',
+  'Actions/Merchant/menu-item': '../../../app/Actions/Merchant/menu-item.ts',
   'Actions/Merchant/menu-options': '../../../app/Actions/Merchant/menu-options.ts',
   'Actions/Money/entry-description': '../../../app/Actions/Money/entry-description.ts',
   'Actions/Money/settlement': '../../../app/Actions/Money/settlement.ts',

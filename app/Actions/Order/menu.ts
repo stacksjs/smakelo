@@ -90,6 +90,16 @@ export interface Menu {
   sections: Array<{ name: string, items: MenuItem[] }>
 }
 
+/** The same catalog visibility applies to the place page and the ordering API. */
+export async function menuProducts(businessId: number): Promise<Array<Record<string, unknown>>> {
+  return await db.selectFrom('products')
+    .where('business_id', '=', businessId)
+    .where('is_available', '=', 1)
+    .where('archived_at', 'is', null)
+    .selectAll()
+    .execute()
+}
+
 export async function menuFor(slug: string): Promise<Menu | null> {
   const business = await db.selectFrom('businesses')
     .where('slug', '=', slug)
@@ -124,11 +134,7 @@ export async function menuFor(slug: string): Promise<Menu | null> {
   // library recognises - "Margherita" is a pizza only if you already know.
   const businessCuisine = String(business.cuisine ?? '')
 
-  const rows = await db.selectFrom('products')
-    .where('business_id', '=', businessId)
-    .where('is_available', '=', 1)
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
+  const rows = await menuProducts(businessId)
 
   const categories = await db.selectFrom('categories').selectAll().execute() as Array<Record<string, unknown>>
   const categoryById = new Map(categories.map(category => [Number(category.id), category]))

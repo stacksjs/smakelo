@@ -449,6 +449,7 @@ declare module '@stacksjs/database' {
       is_active: number
       parent_category_id: number
       display_order: number
+      business_id: number
     }
     categorizable_models: {
       // columns
@@ -1126,6 +1127,7 @@ declare module '@stacksjs/database' {
       amount_cents: number
       currency: string
       description: string
+      description_key: string | null
       external_reference: string
       order_id: number
     }
@@ -1457,6 +1459,7 @@ declare module '@stacksjs/database' {
       quantity: number
       price: number
       special_instructions: string
+      product_name: string | null
       order_id: number
       product_id: number
     }
@@ -1731,6 +1734,7 @@ declare module '@stacksjs/database' {
       price: number
       image_url: string
       is_available: number
+      archived_at: string | null
       inventory_count: number
       preparation_time: number
       allergens: string

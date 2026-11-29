@@ -66,6 +66,7 @@ async function itemForMenuOptions(slug: string, id: number) {
   return await db.selectFrom('products')
     .innerJoin('businesses', 'businesses.id', '=', 'products.business_id')
     .where('businesses.slug', '=', slug).where('businesses.is_partner', '=', 1).where('products.id', '=', id)
+    .where('products.archived_at', 'is', null)
     .select(['products.id as id', 'products.name as name', 'products.price as price', 'businesses.market_id as marketId'])
     .executeTakeFirst() as { id: number, name: string, price: number, marketId: number | null } | undefined
 }

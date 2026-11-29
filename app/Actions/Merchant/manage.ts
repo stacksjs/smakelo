@@ -19,6 +19,7 @@ export interface ManageItem {
   description: string
   priceCents: number
   isAvailable: boolean
+  archived: boolean
   section: string
 }
 
@@ -63,27 +64,21 @@ export async function manageView(businessSlug: string): Promise<ManageView | nul
    * put back at six, and a merchant looking for it will look where it was.
    */
   const products = await db.selectFrom('products')
-    .where('business_id', '=', Number(business.id))
-    .orderBy('id', 'asc')
-    .selectAll()
+    .leftJoin('categories', 'categories.id', '=', 'products.category_id')
+    .where('products.business_id', '=', Number(business.id))
+    .orderBy('products.id', 'asc')
+    .select(['products.id', 'products.name', 'products.description', 'products.price', 'products.is_available', 'products.archived_at', 'categories.name as section'])
     .execute() as Array<Record<string, unknown>>
 
-  const items: ManageItem[] = []
-
-  for (const product of products) {
-    const category = product.category_id
-      ? await db.selectFrom('categories').where('id', '=', Number(product.category_id)).select(['name']).executeTakeFirst() as { name?: string } | undefined
-      : undefined
-
-    items.push({
-      id: Number(product.id),
-      name: String(product.name),
-      description: String(product.description ?? ''),
-      priceCents: Number(product.price ?? 0),
-      isAvailable: Number(product.is_available) === 1,
-      section: String(category?.name ?? ''),
-    })
-  }
+  const items: ManageItem[] = products.map(product => ({
+    id: Number(product.id),
+    name: String(product.name),
+    description: String(product.description ?? ''),
+    priceCents: Number(product.price ?? 0),
+    isAvailable: Number(product.is_available) === 1,
+    archived: product.archived_at != null,
+    section: String(product.section ?? ''),
+  }))
 
   const hourRows = await db.selectFrom('business_hours')
     .where('business_id', '=', Number(business.id))
@@ -130,7 +125,7 @@ export async function manageView(businessSlug: string): Promise<ManageView | nul
     hours,
     counts: {
       tables: tables.length,
-      unavailable: items.filter(item => !item.isAvailable).length,
+      unavailable: items.filter(item => !item.archived && !item.isAvailable).length,
       openOrders: openOrders.length,
     },
   }
@@ -192,13 +187,14 @@ export async function updateItem(
     if (nextPrice !== undefined && !await optionPricesFit(Number(itemId), nextPrice))
       return { ok: false, reason: t('menu_options.invalid_price') }
 
-    await db.updateTable('products')
+    const updated = await db.updateTable('products')
       .set(update as never)
       .where('id', '=', Number(itemId))
       .where('business_id', '=', Number(business.id))
-      .execute()
+      .where('archived_at', 'is', null)
+      .returning('id').executeTakeFirst()
 
-    return { ok: true }
+    return updated ? { ok: true } : { ok: false, reason: t('menu_item.restore_first') }
   }, sqliteWriteOptions())
 }
 

@@ -637,6 +637,41 @@ review_code:
   access: "Melde dich mit einem Konto an, das diesen Betrieb verwalten darf."
   missing: "Für diesen Betrieb gibt es keinen QR-Code für Bewertungen."
 
+menu_item:
+  add: Artikel hinzufügen
+  edit: Artikel bearbeiten
+  editor_description: Bearbeite einen Artikel und lege fest, wann er auf deiner Speisekarte steht.
+  empty: Füge deinen ersten Artikel hinzu.
+  back: Zurück zu Speisekarte und Öffnungszeiten
+  name: Artikelname
+  description: Beschreibung
+  price: Preis
+  prep: Zubereitungszeit in Minuten
+  section: Bereich der Speisekarte
+  general_section: Allgemeine Speisekarte
+  new_section: Bereich hinzufügen
+  section_name: Name des Bereichs
+  save_draft: Entwurf speichern
+  save_changes: Änderungen speichern
+  draft_saved: Entwurf gespeichert. Füge bei Bedarf Optionen hinzu, bevor du den Artikel auf die Speisekarte setzt.
+  save_first: Speichere deine Änderungen, bevor du die Verfügbarkeit änderst.
+  on_menu: Auf der Speisekarte
+  off_menu: Von der Speisekarte genommen
+  archived: Archiviert
+  archived_items: Archivierte Artikel
+  publish: Auf die Speisekarte setzen
+  hide: Von der Speisekarte nehmen
+  archive: Artikel archivieren
+  archive_confirm: Der Artikel wird von deiner Speisekarte genommen. Du kannst ihn unter „Archivierte Artikel“ wiederherstellen.
+  restore: Als nicht verfügbar wiederherstellen
+  restore_first: Stelle den Artikel wieder her, bevor du ihn bearbeitest oder zurück auf die Speisekarte setzt.
+  access: Melde dich mit einem Konto an, das diesen Betrieb verwalten darf.
+  missing: Dieser Artikel oder Betrieb ist nicht verfügbar.
+  invalid: Prüfe Artikelname, Preis und Zubereitungszeit.
+  invalid_section: Wähle einen Bereich dieser Speisekarte oder füge einen neuen hinzu.
+  conflict: Der Entwurf konnte nicht gespeichert werden. Lade die Seite für einen neuen Entwurf erneut.
+  network: Der Artikel konnte nicht geöffnet oder gespeichert werden. Versuche es erneut.
+
 menu_options:
   title: Speiseoptionen
   back: Zurück zur Speisekarte
