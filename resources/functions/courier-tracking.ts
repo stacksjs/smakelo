@@ -1,4 +1,4 @@
-import { location, onResume } from '@stacksjs/mobile'
+import { lifecycle, location, onResume } from '@stacksjs/mobile'
 import type { Location } from '@stacksjs/mobile'
 import { send } from './session'
 
@@ -130,7 +130,19 @@ async function openTracking(courierId: number, minIntervalMs: number, restoreOnl
   if (restoreOnly && currentRecording)
     void drainRecording(currentRecording)
   const timer = currentRecording ? setInterval(() => drainRecording(currentRecording), 30_000) : null
-  const stopListening = currentRecording ? onResume(() => { void drainRecording(currentRecording) }) : null
+
+  async function syncOnForeground() {
+    // An earlier upload may have read the recording before the latest fix.
+    await drainInFlight
+    if (currentRecording && !stopped)
+      await drainRecording(currentRecording)
+  }
+
+  const stopListeningForResume = currentRecording ? onResume(() => { void syncOnForeground() }) : null
+  const stopListeningForState = currentRecording ? lifecycle.onStateChange((state) => {
+    if (state === 'active')
+      void syncOnForeground()
+  }) : null
 
   return {
     native: Boolean(currentRecording),
@@ -139,7 +151,8 @@ async function openTracking(courierId: number, minIntervalMs: number, restoreOnl
         stopped = true
         if (timer !== null)
           clearInterval(timer)
-        stopListening?.()
+        stopListeningForResume?.()
+        stopListeningForState?.()
         location.clearWatch(watchId)
       }
 
