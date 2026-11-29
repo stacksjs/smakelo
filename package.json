@@ -75,13 +75,13 @@
     "deps:lockfile:check": "bun .github/scripts/check-lockfile-version.ts",
     "bud": "./buddy",
     "stx": "./buddy",
-    "sync:map-css": "printf '%s\\n' \"$(sed -n '1,/^$/p' resources/assets/styles/ts-maps.css)\" > /tmp/hdr.css && cat /tmp/hdr.css node_modules/ts-maps/src/core-map/ts-maps.css > resources/assets/styles/ts-maps.css && rm /tmp/hdr.css"
+    "sync:map-css": "bun scripts/sync-map-css.ts"
   },
   "dependencies": {
-    "@stacksjs/components": "^0.2.961",
+    "@stacksjs/components": "^0.2.962",
     "@stacksjs/mobile": "0.75.719",
-    "@stacksjs/stx": "^0.2.961",
-    "bun-plugin-stx": "^0.2.961",
+    "@stacksjs/stx": "^0.2.962",
+    "bun-plugin-stx": "^0.2.962",
     "stacks": "^0.75.719",
     "ts-images": "^0.2.22",
     "ts-maps": "^0.3.6",
