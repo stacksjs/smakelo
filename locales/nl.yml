@@ -72,8 +72,7 @@ home:
   open_lead: Nu
   open_rest: open
   see_all: "Alle {count} bekijken"
-  orders_lead: Neemt
-  orders_rest: bestellingen
+  orders_heading: "Probeer een demobestelling"
   browse_everything: Alles bekijken
   farms_lead: Rechtstreeks
   farms_rest: van de boerderij
@@ -83,8 +82,8 @@ home:
   how_rest: het werkt
   how_find_title: "Vind een plek voor vanavond"
   how_find_body: "Bekijk wat er in de buurt open is en filter de kaart op keuken, prijs of beoordeling."
-  how_reviews_title: "Deel een goede vondst"
-  how_reviews_body: "Kopieer de link naar de groepschat of bewaar de plek voor je volgende bezoek."
+  how_share_title: "Deel een goede vondst"
+  how_share_body: "Kopieer de link naar de groepschat of bewaar de plek voor je volgende bezoek."
   how_order_title: "Probeer het menu"
   how_order_body: "Probeer afhalen, bezorgen of bestellen aan tafel bij {count} demokeukens in deze streek."
   subscribe_title: Hoor het wanneer een zaak bij jou in de buurt gaat bezorgen.
@@ -98,7 +97,7 @@ home:
   subscribe_failed: Dat is niet verstuurd. Probeer het zo nog eens.
   search_hint: "Probeer pizza of koffie"
   hero_alt: "Taco’s met verse toppings en limoen"
-  see_ordering: "Bekijk plekken waar je kunt bestellen"
+  see_ordering: "Bekijk de demokeukens"
   see_open: "Bekijk alle {count} open plekken"
 
 discover:
@@ -352,28 +351,29 @@ table:
 
 partner:
   payouts: Uitbetalingen
-  built: Klaar
+  staff_access: "Toegang voor medewerkers"
+  try_order: "Probeer een demobestelling"
   see_it: "Voorbeeld"
   menu_title: Menu
-  menu_body: Secties, gerechten en optiegroepen die precies de vragen stellen die een bestelling echt beantwoord wil hebben. Vandaag al aanwezig in het datamodel en aan de klantkant.
+  menu_body: "Bekijk hoe gasten gerechten vinden, opties kiezen en extra’s toevoegen."
   hours_title: Menu en openingstijden
-  hours_body: Haal een gerecht weg als het op is en het is niet meer te bestellen, niet alleen verborgen. Pas de tijden van vandaag aan zonder de hele week te bewerken.
-  board_title: Bestelbord
-  board_body: Binnenkomende bestellingen op volgorde van binnenkomst, oudste eerst, met de opties uitgeschreven voor de keuken en een melding als er een staat te wachten.
-  tables_title: Tafels en codes
-  tables_body: Een code per tafel die het menu opent, een rekening opent en rondes aanneemt tot iemand om de rekening vraagt. Printbaar.
-  couriers_title: Koeriers
-  couriers_body: Koeriers van het platform, of je eigen mensen. Live locatie, aankomst en de overdracht.
+  hours_body: "Markeer gerechten als uitverkocht of pas de openingstijden voor vandaag aan."
+  board_title: "Bestellingen voor de keuken"
+  board_body: "Zie nieuwe bestellingen op volgorde, met speciale wensen en wachttijden in één overzicht."
+  tables_title: "QR-codes voor tafels"
+  tables_body: "Print een QR-code per tafel. Gasten openen het menu en zetten een volgende ronde op hun rekening."
+  couriers_title: "Bestelling volgen"
+  couriers_body: "Plaats een demobestelling en volg de bezorger van ophalen tot afleveren."
   reviews_title: Reviews
-  reviews_body: "Beoordelingen, als verdeling in plaats van één gemiddelde, en één reactie per review. Alleen de verzonnen partners kunnen worden beoordeeld: de echte zaken die hier staan hebben nergens mee ingestemd, dus niemand publiceert meningen onder hun naam."
+  reviews_body: "Bekijk hoe beoordelingen en reacties eruitzien bij een demokeuken."
   ops_title: Bedrijfsvoering
-  ops_body: "Of deze site zijn eigen beloften nog nakomt, getoetst aan de database in plaats van aan de code die ze zou moeten afdwingen: sandbox-betalingen, geen reviews bij echte zaken, geen bestellingen bij ze, geen contactgegevens opgeslagen, noindex, robots.txt. Plus een vermelding weghalen, wat hem uit zoeken, de kaart, zijn pagina en het bestellen verwijdert."
-  claims_title: Claims
-  claims_body: Als je een van de vermelde zaken runt en hier liever niet staat, zegt het formulier dat als eerste. Er gaat geen e-mail naar de zaak, en een claim wordt door een mens gelezen.
-  payouts_body: "Elke bestelling legt vast wie wat toekomt: het eten aan jou, de bezorgkosten en de hele fooi aan de koerier, de servicekosten aan het platform. De afrekening telt die regels op, en uitbetalen schrijft een eigen regel in plaats van een getal op nul te zetten."
+  ops_body: "Controleer de beveiliging van de demo en beheer welke vermeldingen zichtbaar zijn."
+  claims_title: "Verzoeken over vermeldingen"
+  claims_body: "Bekijk verzoeken van ondernemers om een vermelding te corrigeren of te verwijderen."
+  payouts_body: "Bekijk hoe het bedrag van een demobestelling wordt verdeeld tussen de zaak, bezorger en het platform."
   headline: "Maak het je gasten makkelijk om je te vinden."
   intro: "Bekijk hoe gasten je zaak zien en ontdek de functies voor menu’s, tafelbestellingen, afhalen en bezorgen."
-  claim_note: "Als je een van de hier vermelde zaken runt en dat liever niet hebt, is dat een redelijke wens. De vermelding komt uit OpenStreetMap en Foursquare Open Source Places; open hem, kies \"Dit is mijn zaak\" en zeg het - hij is dezelfde dag weg."
+  claim_note: "Staat jouw zaak op Tipami? Open de vermelding en kies “Dit is mijn zaak” om een correctie of verwijdering aan te vragen."
 
 courier:
   cannot_pick_up: Kan niet ophalen

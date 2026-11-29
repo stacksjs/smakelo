@@ -6,8 +6,10 @@ import { dashboardDomain, dashboardOrigin } from './dashboard'
 // The slug and database path identify the deployed tenant and its existing data.
 const APP_SLUG = 'smakelo'
 const LEGACY_DOMAIN = 'smakelo.stacksjs.com'
-const APP_DOMAIN = env.APP_DOMAIN || 'tipami.org'
+const TIPAMI_DOMAIN = 'tipami.org'
+const APP_DOMAIN = env.APP_DOMAIN || TIPAMI_DOMAIN
 const APP_ORIGIN = `https://${APP_DOMAIN}`
+const frontendPort = 3210
 const dashboardApiPort = 3228
 const dashboardEnv = {
   HOST: '127.0.0.1',
@@ -106,7 +108,7 @@ export const tsCloud: TsCloudConfig = {
       path: '/',
       domain: APP_DOMAIN,
       start: 'bun node_modules/@stacksjs/buddy/dist/serve-entry.js',
-      port: 3210,
+      port: frontendPort,
       scheduler: true,
       queues: [{ queue: 'delivery-offers' }, { queue: 'delivery-refunds' }],
       preStart: [
@@ -169,7 +171,11 @@ export const tsCloud: TsCloudConfig = {
       domain: `www.${APP_DOMAIN}`,
       redirect: APP_ORIGIN,
     },
-    ...(APP_DOMAIN === LEGACY_DOMAIN ? {} : {
+    ...(APP_DOMAIN === LEGACY_DOMAIN ? {
+      // Let Buddy provision the new host and its certificate before the cutover.
+      tipamiMain: { domain: TIPAMI_DOMAIN, proxyTo: `127.0.0.1:${frontendPort}` },
+      tipamiWww: { domain: `www.${TIPAMI_DOMAIN}`, redirect: `https://${TIPAMI_DOMAIN}` },
+    } : {
       legacyMain: { domain: LEGACY_DOMAIN, redirect: APP_ORIGIN },
       legacyWww: { domain: `www.${LEGACY_DOMAIN}`, redirect: APP_ORIGIN },
     }),

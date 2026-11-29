@@ -72,8 +72,7 @@ home:
   open_lead: Jetzt
   open_rest: geöffnet
   see_all: "Alle {count} ansehen"
-  orders_lead: Nimmt
-  orders_rest: Bestellungen
+  orders_heading: "Eine Testbestellung ausprobieren"
   browse_everything: Alles durchsehen
   farms_lead: Direkt
   farms_rest: vom Hof
@@ -83,8 +82,8 @@ home:
   how_rest: funktioniert es
   how_find_title: "Finde einen Ort für heute Abend"
   how_find_body: "Sieh, was in der Nähe geöffnet ist, und filtere nach Küche, Preis oder Bewertung."
-  how_reviews_title: "Teile deinen Fund"
-  how_reviews_body: "Kopiere den Link in den Gruppenchat oder merke dir den Ort für deinen nächsten Besuch."
+  how_share_title: "Teile deinen Fund"
+  how_share_body: "Kopiere den Link in den Gruppenchat oder merke dir den Ort für deinen nächsten Besuch."
   how_order_title: "Probiere die Speisekarte aus"
   how_order_body: "Teste Abholung, Lieferung oder Tischbestellung bei {count} Demo-Küchen in dieser Region."
   subscribe_title: Erfahre, wenn ein Ort in deiner Nähe zu liefern anfängt.
@@ -98,7 +97,7 @@ home:
   subscribe_failed: Das ging nicht raus. Versuch es gleich noch einmal.
   search_hint: "Zum Beispiel Pizza oder Kaffee"
   hero_alt: "Tacos mit frischem Belag und Limette"
-  see_ordering: "Lokale mit Bestellmöglichkeit"
+  see_ordering: "Demo-Lokale entdecken"
   see_open: "Alle {count} geöffneten Orte"
 
 discover:
@@ -352,28 +351,29 @@ table:
 
 partner:
   payouts: Auszahlungen
-  built: Fertig
+  staff_access: "Zugang für Mitarbeitende"
+  try_order: "Testbestellung ausprobieren"
   see_it: "Vorschau"
   menu_title: Speisekarte
-  menu_body: Abschnitte, Gerichte und Optionsgruppen, die genau die Fragen stellen, die eine Bestellung wirklich beantwortet braucht. Im Datenmodell und auf der Kundenseite bereits vorhanden.
+  menu_body: "Sieh, wie Gäste Gerichte finden, Optionen wählen und Extras hinzufügen."
   hours_title: Speisekarte und Öffnungszeiten
-  hours_body: Nimm ein Gericht heraus, wenn es aus ist, und es ist nicht mehr bestellbar - nicht nur ausgeblendet. Ändere die heutigen Zeiten, ohne die Woche anzufassen.
-  board_title: Bestellboard
-  board_body: Eingehende Bestellungen in der Reihenfolge ihres Eintreffens, älteste zuerst, mit ausgeschriebenen Optionen für die Küche und einem Hinweis, wenn eine schon wartet.
-  tables_title: Tische und Codes
-  tables_body: Ein Code pro Tisch, der die Speisekarte öffnet, eine Rechnung eröffnet und Runden aufnimmt, bis jemand die Rechnung verlangt. Druckbar.
-  couriers_title: Kuriere
-  couriers_body: Kuriere der Plattform oder dein eigenes Personal. Live-Standort, Ankunft und Übergabe.
+  hours_body: "Markiere Gerichte als ausverkauft oder passe die heutigen Öffnungszeiten an."
+  board_title: "Bestellungen für die Küche"
+  board_body: "Sieh neue Bestellungen in der richtigen Reihenfolge, mit Sonderwünschen und Wartezeiten auf einen Blick."
+  tables_title: "QR-Codes für Tische"
+  tables_body: "Drucke für jeden Tisch einen QR-Code. Gäste können die Karte öffnen und weitere Runden auf ihre Rechnung setzen."
+  couriers_title: "Bestellung verfolgen"
+  couriers_body: "Gib eine Testbestellung zur Lieferung auf und verfolge sie von der Abholung bis zur Übergabe."
   reviews_title: Bewertungen
-  reviews_body: "Bewertungen, als Verteilung statt als ein Durchschnitt, und eine Antwort pro Bewertung. Bewertet werden können nur die erfundenen Partner: die hier gelisteten echten Orte haben nichts zugestimmt, also veröffentlicht niemand Meinungen unter ihrem Namen."
+  reviews_body: "Sieh, wie Bewertungen und Antworten in einem Demo-Eintrag angezeigt werden."
   ops_title: Betrieb
-  ops_body: "Ob diese Seite ihre eigenen Zusagen noch einhält, geprüft an der Datenbank statt an dem Code, der sie durchsetzen soll: Sandbox-Zahlungen, keine Bewertungen bei echten Betrieben, keine Bestellungen bei ihnen, keine gespeicherten Kontaktdaten, noindex, robots.txt. Dazu das Ausblenden eines Eintrags, das ihn aus Suche, Karte, seiner Seite und dem Bestellen entfernt."
-  claims_title: Ansprüche
-  claims_body: Wenn du einen der gelisteten Orte führst und lieber nicht hier stehen möchtest, sagt das Formular das als Erstes. An den Betrieb geht keine E-Mail, und ein Anspruch wird von einem Menschen gelesen.
-  payouts_body: "Jede Bestellung hält fest, wem was zusteht: das Essen dir, die Liefergebühr und das gesamte Trinkgeld dem Kurier, die Servicegebühr der Plattform. Die Abrechnung summiert diese Zeilen, und eine Auszahlung schreibt eine eigene Zeile, statt eine Zahl zurückzusetzen."
+  ops_body: "Prüfe die Schutzmaßnahmen der Demo und verwalte, welche Einträge sichtbar sind."
+  claims_title: "Anfragen zu Einträgen"
+  claims_body: "Prüfe Anfragen von Betrieben, die ihren Eintrag korrigieren oder entfernen lassen möchten."
+  payouts_body: "Sieh, wie die Beträge einer Testbestellung auf Betrieb, Kurier und Plattform verteilt werden."
   headline: "Mach es Gästen leicht, dich zu finden."
   intro: "Sieh, wie Gäste deinen Betrieb sehen, und entdecke Werkzeuge für Speisekarten, Tischbestellungen, Abholung und Lieferung."
-  claim_note: "Wenn du einen der hier gelisteten Orte führst und das lieber nicht möchtest, ist das ein vernünftiger Wunsch. Der Eintrag stammt aus OpenStreetMap und Foursquare Open Source Places; öffne ihn, wähle \"Das ist mein Betrieb\" und sag Bescheid - er verschwindet noch am selben Tag."
+  claim_note: "Dein Betrieb steht auf Tipami? Öffne den Eintrag und wähle „Das ist mein Betrieb“, um eine Korrektur oder Entfernung anzufragen."
 
 courier:
   cannot_pick_up: Abholung nicht möglich

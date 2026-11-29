@@ -2,11 +2,8 @@
 /*
  * The merchant side.
  *
- * Each row links into the screen it describes, as one of the invented partners
- * would see it, and says plainly where something is not finished. The listing
- * pages link here from "Claim this business", so this is also what a real
- * business owner would land on - which is why there is no sign-up form
- * collecting their details for a demo that will never call them back.
+ * Public previews use the demo listings. Staff tools still require the
+ * appropriate access, and owners can request corrections from their listing.
  */
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
@@ -26,12 +23,14 @@ const surfaces = [
     icon: 'i-hugeicons-clock-01',
     detail: t('partner.hours_body'),
     href: '/manage?business=nonna-pia',
+    action: t('partner.staff_access'),
   },
   {
     name: t('partner.board_title'),
     icon: 'i-hugeicons-chef-hat',
     detail: t('partner.board_body'),
     href: '/kitchen?business=marisol-cocina',
+    action: t('partner.staff_access'),
   },
   {
     name: t('partner.tables_title'),
@@ -43,7 +42,8 @@ const surfaces = [
     name: t('partner.couriers_title'),
     icon: 'i-hugeicons-delivery-truck-01',
     detail: t('partner.couriers_body'),
-    href: '/track',
+    href: '/places/marisol-cocina',
+    action: t('partner.try_order'),
   },
   {
     name: t('partner.reviews_title'),
@@ -56,18 +56,21 @@ const surfaces = [
     icon: 'i-hugeicons-checkmark-circle-02',
     detail: t('partner.ops_body'),
     href: '/admin',
+    action: t('partner.staff_access'),
   },
   {
     name: t('partner.claims_title'),
     icon: 'i-hugeicons-mail-01',
     detail: t('partner.claims_body'),
     href: '/claims',
+    action: t('partner.staff_access'),
   },
   {
     name: t('partner.payouts'),
     icon: 'i-hugeicons-money-bag-02',
     detail: t('partner.payouts_body'),
     href: '/earnings',
+    action: t('partner.staff_access'),
   },
 ]
 </script>
@@ -96,7 +99,7 @@ const surfaces = [
                 <div class="min-w-0">
                   <h2>{{ surface.name }}</h2>
                   <p>{{ surface.detail }}</p>
-                  <span class="partner-preview">{{ t('partner.see_it') }} <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
+                  <span class="partner-preview">{{ surface.action || t('partner.see_it') }} <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
                 </div>
               </a>
             </li>

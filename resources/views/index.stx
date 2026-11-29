@@ -236,7 +236,7 @@ function typeIcon(type) {
       @if (partnerCards.length > 0)
         <section class="home-section" aria-labelledby="home-ordering">
           <div class="home-section-heading">
-            <h2 id="home-ordering" class="storefront-heading">{{ t('home.orders_lead') }} {{ t('home.orders_rest') }}</h2>
+            <h2 id="home-ordering" class="storefront-heading">{{ t('home.orders_heading') }}</h2>
             <a href="{{ orderHref }}" class="storefront-link">{{ t('home.see_ordering') }} <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
           </div>
           <div class="home-listings">
@@ -357,9 +357,9 @@ function typeIcon(type) {
             <span class="inline-flex justify-center items-center w-10 h-10 rounded-[14px]" style="background: var(--mint); color: var(--mint-ink)">
               <i class="w-5 h-5 i-hugeicons-link-01" aria-hidden="true"></i>
             </span>
-            <h3 class="mt-4 text-[16px] font-semibold">{{ t('home.how_reviews_title') }}</h3>
+            <h3 class="mt-4 text-[16px] font-semibold">{{ t('home.how_share_title') }}</h3>
             <p class="mt-2 text-[14px] leading-relaxed" style="color: var(--ink-soft)">
-              {{ t('home.how_reviews_body') }}
+              {{ t('home.how_share_body') }}
             </p>
           </div>
 
