@@ -5,7 +5,7 @@ import { response } from '@stacksjs/router'
  * /robots.txt - keep this site out of search results entirely.
  *
  * Overrides the framework default, which allows crawling in production. That
- * default is right for a real product and wrong for this one: Smakelo lists
+ * default is right for a real product and wrong for this one: Tipami lists
  * real Los Angeles businesses alongside invented reviews, menus and prices, and
  * a search engine that indexes those pages would put fiction about a real
  * restaurant in front of people looking for the real thing.

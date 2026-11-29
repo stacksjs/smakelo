@@ -7,7 +7,7 @@ import { REGIONS, regionBySlug } from '../Actions/Business/regions'
 /**
  * Import real businesses from OpenStreetMap, one region at a time.
  *
- * The listing half of Smakelo is real places or it is nothing: a directory of
+ * The listing half of Tipami is real places or it is nothing: a directory of
  * invented restaurants demonstrates a directory of invented restaurants. OSM
  * is the right source because it is open (ODbL, attributed on every page) and
  * because its data is contributed by people who go to these places.
@@ -75,7 +75,7 @@ export default defineCommand((cli) => {
           'Content-Type': 'application/x-www-form-urlencoded',
           // Overpass answers 406 to a request with no User-Agent. Saying who
           // is asking is also just good manners toward a volunteer-run service.
-          'User-Agent': 'Smakelo/0.1 (demonstration app; https://smakelo.stacksjs.com)',
+          'User-Agent': 'Tipami/0.1 (demonstration app; https://tipami.org)',
         },
         body: `data=${encodeURIComponent(queryFor(region))}`,
       })

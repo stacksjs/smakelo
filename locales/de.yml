@@ -62,13 +62,13 @@ business:
   rating_from: "{average} aus {count}"
 
 home:
-  title: "Entdecke dein neues Lieblingslokal."
-  lede: "Finde Restaurants, Cafés und Höfe in deiner Nähe. Lies Bewertungen, stöbere durch Speisekarten und bestelle vor Ort."
+  title: "Ich kenne da ein Lokal."
+  lede: "Entdecke Restaurants, Cafés und Bäckereien in deiner Nähe. Teile deinen Fund oder probiere eine Demo-Bestellung aus."
   stat_listed: Orte gelistet
   stat_open: gerade geöffnet
   stat_orders: nehmen Bestellungen
-  browse_lead: Nach
-  browse_rest: Art stöbern
+  browse_lead: "Nach Kategorie"
+  browse_rest: "stöbern"
   open_lead: Jetzt
   open_rest: geöffnet
   see_all: "Alle {count} ansehen"
@@ -81,12 +81,12 @@ home:
   farms_cta: Höfe ansehen
   how_lead: So
   how_rest: funktioniert es
-  how_find_title: Etwas finden
-  how_find_body: Filtere nach Küche, Preis, Bewertung und was gerade offen ist, auf einer Karte der ganzen Gegend.
-  how_reviews_title: Bewertungen lesen
-  how_reviews_body: Was Leute über das Essen gesagt haben, mit ihren Fotos und den Gerichten, die sie genannt haben.
-  how_order_title: Bei denen bestellen, die liefern
-  how_order_body: "{count} davon nehmen Bestellungen an - Lieferung, Abholung oder Tisch. Über den Rest kann man hier lesen."
+  how_find_title: "Finde einen Ort für heute Abend"
+  how_find_body: "Sieh, was in der Nähe geöffnet ist, und filtere nach Küche, Preis oder Bewertung."
+  how_reviews_title: "Teile deinen Fund"
+  how_reviews_body: "Kopiere den Link in den Gruppenchat oder merke dir den Ort für deinen nächsten Besuch."
+  how_order_title: "Probiere die Speisekarte aus"
+  how_order_body: "Teste Abholung, Lieferung oder Tischbestellung bei {count} Demo-Küchen in dieser Region."
   subscribe_title: Erfahre, wenn ein Ort in deiner Nähe zu liefern anfängt.
   subscribe_body: "{count} dieser Orte nehmen heute Bestellungen an. Wenn einer der anderen dazukommt, erfährst du es so."
   subscribe_label: E-Mail-Adresse
@@ -149,6 +149,9 @@ discover:
   load_more: "Weitere Orte anzeigen"
 
 place:
+  link_copy_manually: "Kopiere diesen Link, um den Ort zu teilen."
+  link_copied: "Link zum Ort kopiert."
+  share_link: "Link kopieren"
   not_found: Nicht gefunden
   not_found_body: Dieser Ort ist nicht gelistet.
   open_now: Jetzt geöffnet
@@ -182,55 +185,55 @@ place:
   every_day: "jeden {day}"
   share_lede: Du kaufst einen Anteil an der Saison, keine Gemüseliste. In der Kiste ist, was in dieser Woche reif geworden ist - in einem guten Jahr mehr als erwartet, in einem schlechten dreierlei Kürbis.
   reviewed_once: Du hast diesen Ort schon bewertet. Eine pro Person.
-  not_partner_body: "{name} ist gelistet, damit man den Ort findet - mit Adresse, Öffnungszeiten und Viertel. Der Betrieb ist noch nicht bei Smakelo, hier gibt es also nichts zu bestellen."
+  not_partner_body: "{name} ist gelistet, damit man den Ort findet - mit Adresse, Öffnungszeiten und Viertel. Der Betrieb ist noch nicht bei Tipami, hier gibt es also nichts zu bestellen."
   claim_body: "{name} ist aus OpenStreetMap und Foursquare Open Source Places gelistet. Sag uns, wer du bist und was du möchtest: den Eintrag korrigiert, übergeben oder entfernt. Wir lesen jede dieser Nachrichten und geben deine Daten nicht weiter."
   claim_send: Absenden
   claim_sent: Abgeschickt. Jemand aus dem Team liest das und antwortet an die Adresse, die du angegeben hast - meist innerhalb von zwei Werktagen.
   collect_from_farm: Am Hof abholen
   join_share: Anteil nehmen
   rating_summary: "{average} im Schnitt aus {count}"
-  reviews_closed: "{name} ist noch nicht bei Smakelo, deshalb sind Bewertungen hier geschlossen. Wenn du den Betrieb führst, beanspruche den Eintrag oben - dann öffnen sie noch am selben Tag."
+  reviews_closed: "{name} ist noch nicht bei Tipami, deshalb sind Bewertungen hier geschlossen. Wenn du den Betrieb führst, beanspruche den Eintrag oben - dann öffnen sie noch am selben Tag."
   review_prompt: Sag, wie es wirklich war. Bewertungen bleiben stehen, und der Betrieb kann direkt darunter antworten.
   review_post: Abschicken
 
 meta:
-  home_title: Smakelo - finde die guten Orte in deiner Nähe
-  home_description: "Restaurants, Cafés, Bäckereien und Höfe rund um {region}. Lies die Bewertungen und bestelle dann Lieferung, Abholung oder eine wöchentliche Gemüsekiste."
-  discover_title: Entdecken - Smakelo
+  home_title: "Tipami - Ich kenne da ein Lokal"
+  home_description: "Entdecke Restaurants, Cafés, Bäckereien und Höfe rund um {region}. Sieh dir Speisekarten und Öffnungszeiten an, merke Orte und teile deine Funde."
+  discover_title: Entdecken - Tipami
   discover_description: "Durchsuche jedes Restaurant, Café, jede Bäckerei und jeden Hof, den wir rund um {region} listen - nach Küche, Preis, Bewertung und was gerade offen ist."
-  saved_title: Gemerkt - Smakelo
+  saved_title: Gemerkt - Tipami
   saved_description: Orte, die du dir gemerkt hast.
-  orders_title: Deine Bestellungen - Smakelo
+  orders_title: Deine Bestellungen - Tipami
   orders_description: Sieh frühere Bestellungen und verfolge laufende Bestellungen.
-  claims_title: Ansprüche - Smakelo
+  claims_title: Ansprüche - Tipami
   claims_description: Menschen, die nach ihrem eigenen Eintrag fragen.
-  partner_title: Für Betriebe - Smakelo
-  partner_description: Was ein Betrieb von Smakelo bekommt und was noch gebaut wird.
-  kitchen_title: Bestellungen - Smakelo
+  partner_title: Für Betriebe - Tipami
+  partner_description: "Entdecke Speisekarten, Tischbestellungen und die Küchenansicht in der Tipami-Demo für Betriebe."
+  kitchen_title: Bestellungen - Tipami
   kitchen_description: Das Küchenboard.
-  manage_title: Verwalten - Smakelo
+  manage_title: Verwalten - Tipami
   manage_description: Deine Speisekarte, deine Öffnungszeiten.
-  courier_title: Kurier - Smakelo
+  courier_title: Kurier - Tipami
   courier_description: Lieferungen, eine nach der anderen.
-  earnings_title: Einnahmen - Smakelo
+  earnings_title: Einnahmen - Tipami
   earnings_description: Was jede Bestellung eingebracht hat, und wem.
-  admin_title: Betrieb - Smakelo
+  admin_title: Betrieb - Tipami
   admin_description: Prüfungen und Pflege der Einträge.
-  shares_title: Anteile - Smakelo
+  shares_title: Anteile - Tipami
   shares_description: Deine Hofanteile.
-  tab_title: Dein Tisch - Smakelo
+  tab_title: Dein Tisch - Tipami
   tab_description: Vom Tisch aus bestellen.
-  account_title: Konto - Smakelo
+  account_title: Konto - Tipami
   account_description: Melde dich an, damit deine gemerkten Orte auf allen Geräten bleiben.
-  checkout_title: Bestellen - Smakelo
-  checkout_description: Bei einem Smakelo-Partner bestellen.
-  track_title: Verfolgen - Smakelo
+  checkout_title: Bestellen - Tipami
+  checkout_description: Bei einem Tipami-Partner bestellen.
+  track_title: Verfolgen - Tipami
   track_description: Wo deine Bestellung ist.
-  codes_title: Tischcodes - Smakelo
+  codes_title: Tischcodes - Tipami
   codes_description: Druckbare Codes für jeden Tisch.
 
-  home_kitchens_title: Hausküchen - Smakelo
-  home_kitchens_description: Eine Person, eine kurze Karte und die Tage, an denen wirklich gekocht wird. Wie Hausküchen bei Smakelo funktionieren - für Kochende und für Bestellende.
+  home_kitchens_title: Hausküchen - Tipami
+  home_kitchens_description: Eine Person, eine kurze Karte und die Tage, an denen wirklich gekocht wird. Wie Hausküchen bei Tipami funktionieren - für Kochende und für Bestellende.
 order:
   add_to_cart: Hinzufügen
   subtotal: Zwischensumme
@@ -295,7 +298,7 @@ review:
   rating: Deine Bewertung
   helpful: Hilfreich
   owner_response: Antwort des Betriebs
-  verified: über Smakelo bestellt
+  verified: über Tipami bestellt
   untitled: Ohne Titel
   helpful_yours: Du fandest das hilfreich
   helpful_count: "{count} fanden das hilfreich"
@@ -350,7 +353,7 @@ table:
 partner:
   payouts: Auszahlungen
   built: Fertig
-  see_it: Ansehen
+  see_it: "Vorschau"
   menu_title: Speisekarte
   menu_body: Abschnitte, Gerichte und Optionsgruppen, die genau die Fragen stellen, die eine Bestellung wirklich beantwortet braucht. Im Datenmodell und auf der Kundenseite bereits vorhanden.
   hours_title: Speisekarte und Öffnungszeiten
@@ -368,8 +371,8 @@ partner:
   claims_title: Ansprüche
   claims_body: Wenn du einen der gelisteten Orte führst und lieber nicht hier stehen möchtest, sagt das Formular das als Erstes. An den Betrieb geht keine E-Mail, und ein Anspruch wird von einem Menschen gelesen.
   payouts_body: "Jede Bestellung hält fest, wem was zusteht: das Essen dir, die Liefergebühr und das gesamte Trinkgeld dem Kurier, die Servicegebühr der Plattform. Die Abrechnung summiert diese Zeilen, und eine Auszahlung schreibt eine eigene Zeile, statt eine Zahl zurückzusetzen."
-  headline: Die Betriebsseite, ehrlich gesagt.
-  intro: Keine Einrichtungsgebühr, kein monatlicher Mindestumsatz, und du behältst deine eigenen Preise. Speisekarte, Öffnungszeiten, Bestellungen, Tische und Auszahlungen liegen an einer Stelle, und du kannst dir unten jeden Bildschirm ansehen, bevor du dich entscheidest.
+  headline: "Mach es Gästen leicht, dich zu finden."
+  intro: "Sieh, wie Gäste deinen Betrieb sehen, und entdecke Werkzeuge für Speisekarten, Tischbestellungen, Abholung und Lieferung."
   claim_note: "Wenn du einen der hier gelisteten Orte führst und das lieber nicht möchtest, ist das ein vernünftiger Wunsch. Der Eintrag stammt aus OpenStreetMap und Foursquare Open Source Places; öffne ihn, wähle \"Das ist mein Betrieb\" und sag Bescheid - er verschwindet noch am selben Tag."
 
 courier:

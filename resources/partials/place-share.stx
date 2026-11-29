@@ -1,0 +1,37 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+</script>
+
+<div class="place-share">
+  <button type="button" class="pill" @click="copyPlaceLink()">
+    <i class="w-4 h-4 i-hugeicons-link-01" aria-hidden="true"></i>
+    {{ t('place.share_link') }}
+  </button>
+  <p class="place-share-status" role="status" :text="copyStatus()"></p>
+  <input
+    :if="linkToCopy()"
+    :value="linkToCopy()"
+    readonly
+    class="place-share-url"
+    aria-label="{{ t('place.share_link') }}"
+    @focus="$event.target.select()"
+  >
+</div>
+
+<script client>
+import { say } from '../functions/i18n'
+
+const clipboard = useClipboard()
+const copyStatus = state('')
+const linkToCopy = state('')
+
+async function copyPlaceLink() {
+  const url = new URL(location.pathname, location.origin).href
+  const copied = await clipboard.copy(url).catch(() => false)
+
+  linkToCopy.set(copied ? '' : url)
+  copyStatus.set(copied
+    ? say('place.link_copied', 'Place link copied.')
+    : say('place.link_copy_manually', 'Copy this link to share the place.'))
+}
+</script>

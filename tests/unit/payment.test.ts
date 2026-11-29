@@ -9,7 +9,7 @@ import { assertDatabaseHas, refreshDatabase } from '../support/database'
 const database = refreshDatabase()
 
 /*
- * Smakelo must never take a real payment.
+ * Tipami must never take a real payment.
  *
  * The businesses that can be ordered from are invented, so a live key would
  * mean charging a real card on behalf of a restaurant that does not exist.

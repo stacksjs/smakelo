@@ -6,7 +6,7 @@ import { schema } from '@stacksjs/validation'
  *
  * The framework ships a `Review` that belongs to a Product, which is the right
  * model for a shop and the wrong one here: people review the restaurant, not
- * the burrito, and most of the businesses on Smakelo have no products at all
+ * the burrito, and most of the businesses on Tipami have no products at all
  * because nobody has signed them up. So reviews attach to the business.
  *
  * `orderId` is what separates a review from an opinion. When it is set, the

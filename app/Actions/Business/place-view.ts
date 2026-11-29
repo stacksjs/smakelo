@@ -139,7 +139,7 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
 
   return {
     found: Boolean(found),
-    pageTitle: found ? `${name} - Smakelo` : `${say('place.not_found', locale)} - Smakelo`,
+    pageTitle: found ? `${name} - Tipami` : `${say('place.not_found', locale)} - Tipami`,
     pageDescription: found
       ? String(business.description || `${name} in ${business.city}`)
       : say('place.not_found_body', locale),

@@ -10,7 +10,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database'
  * as to take it over.
  *
  * Nothing here sends mail. The claimant's address is stored so an operator can
- * reply by hand, and the demo guard is absolute: Smakelo never writes to a
+ * reply by hand, and the demo guard is absolute: Tipami never writes to a
  * business's own contact details, which it did not ask to hand over.
  */
 

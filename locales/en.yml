@@ -63,13 +63,13 @@ business:
   rating_from: "{average} from {count}"
 
 home:
-  title: "Find your next local favorite."
-  lede: "Find restaurants, coffee shops and farms nearby. Read reviews, browse menus and order from local kitchens."
+  title: "I know a place."
+  lede: "Find a restaurant, café or bakery nearby. Share a good find or try ordering from a demo kitchen."
   stat_listed: places listed
   stat_open: open right now
   stat_orders: take orders
-  browse_lead: Browse
-  browse_rest: by kind
+  browse_lead: "Browse"
+  browse_rest: "by category"
   open_lead: Open
   open_rest: right now
   see_all: "See all {count}"
@@ -82,12 +82,12 @@ home:
   farms_cta: See the farms
   how_lead: How
   how_rest: it works
-  how_find_title: Find somewhere
-  how_find_body: Filter by cuisine, price, rating and what is open, on a map of the whole area.
-  how_reviews_title: Read the reviews
-  how_reviews_body: What people said about the food, with the photos they took and the dishes they named.
-  how_order_title: Order from the ones that deliver
-  how_order_body: "{count} of them take orders for delivery, pickup or a table. The rest are here to be read about."
+  how_find_title: "Find a place for tonight"
+  how_find_body: "See what’s open nearby, then narrow the map by cuisine, price or rating."
+  how_reviews_title: "Send someone a good find"
+  how_reviews_body: "Copy a place link to the group chat, or save it for a night when you feel like going out."
+  how_order_title: "Try the menu"
+  how_order_body: "Explore pickup, delivery or table ordering at {count} demo kitchens in this area."
   subscribe_title: Hear when somewhere near you starts delivering.
   subscribe_body: "{count} of these places take orders today. When one of the others does, this is how you find out."
   subscribe_label: Email address
@@ -150,6 +150,9 @@ discover:
   load_more: "Show more places"
 
 place:
+  link_copy_manually: "Copy this link to share the place."
+  link_copied: "Place link copied."
+  share_link: "Copy link"
   not_found: Not found
   not_found_body: That place is not listed.
   open_now: Open now
@@ -183,55 +186,55 @@ place:
   every_day: "{day}s"
   share_lede: You are buying a share of the season, not a list of vegetables. What is in the box is whatever came ready that week, which in a good year is more than you expected and in a bad one is three kinds of squash.
   reviewed_once: You have reviewed this place. One each.
-  not_partner_body: "{name} is listed so people can find it, with its address, hours and neighbourhood. It has not joined Smakelo yet, so there is nothing to order from here."
+  not_partner_body: "{name} is listed so people can find it, with its address, hours and neighbourhood. It has not joined Tipami yet, so there is nothing to order from here."
   claim_body: "{name} is listed from OpenStreetMap and Foursquare Open Source Places. Tell us who you are and what you want: the listing corrected, handed to you, or taken down. We read every one of these, and we never pass your details on."
   claim_send: Send it
   claim_sent: Sent. Somebody on the listings team will read it and reply to the address you gave, usually within two working days.
   collect_from_farm: Collect from the farm
   join_share: Take the share
   rating_summary: "{average} average from {count}"
-  reviews_closed: "{name} has not joined Smakelo yet, so reviews here are closed. If you run it, claim the listing above and they open the same day."
+  reviews_closed: "{name} has not joined Tipami yet, so reviews here are closed. If you run it, claim the listing above and they open the same day."
   review_prompt: Say what it was actually like. Reviews stay up, and the owner can reply to yours underneath it.
   review_post: Post it
 
 meta:
-  home_title: Smakelo - find the good places near you
-  home_description: "Find restaurants, coffee shops, bakeries and farms around {region}. Read the reviews, then order delivery, pickup or a weekly farm box."
-  discover_title: Discover - Smakelo
+  home_title: "Tipami - I know a place"
+  home_description: "Find restaurants, cafés, bakeries and farms around {region}. Check menus and hours, save your favorites, and share a good find."
+  discover_title: Discover - Tipami
   discover_description: "Search every restaurant, coffee shop, bakery and farm we list around {region} - by cuisine, price, rating, and what is open now."
-  saved_title: Saved - Smakelo
+  saved_title: Saved - Tipami
   saved_description: Places you kept.
-  orders_title: Your orders - Smakelo
+  orders_title: Your orders - Tipami
   orders_description: See past orders and track orders in progress.
-  claims_title: Claims - Smakelo
+  claims_title: Claims - Tipami
   claims_description: People asking about their own listing.
-  partner_title: For businesses - Smakelo
-  partner_description: What a business gets from Smakelo, and what is still being built.
-  kitchen_title: Orders - Smakelo
+  partner_title: For businesses - Tipami
+  partner_description: "Explore menus, table ordering and the kitchen dashboard in the Tipami business demo."
+  kitchen_title: Orders - Tipami
   kitchen_description: The kitchen board.
-  manage_title: Manage - Smakelo
+  manage_title: Manage - Tipami
   manage_description: Your menu, your hours.
-  courier_title: Courier - Smakelo
+  courier_title: Courier - Tipami
   courier_description: Deliveries, one at a time.
-  earnings_title: Earnings - Smakelo
+  earnings_title: Earnings - Tipami
   earnings_description: What each order paid, and to whom.
-  admin_title: Operations - Smakelo
+  admin_title: Operations - Tipami
   admin_description: Guard checks and listing curation.
-  shares_title: Shares - Smakelo
+  shares_title: Shares - Tipami
   shares_description: Your farm shares.
-  tab_title: Your table - Smakelo
+  tab_title: Your table - Tipami
   tab_description: Order from your table.
-  account_title: Account - Smakelo
+  account_title: Account - Tipami
   account_description: Sign in to keep your saved places across devices.
-  checkout_title: Order - Smakelo
-  checkout_description: Order from a Smakelo partner.
-  track_title: Tracking - Smakelo
+  checkout_title: Order - Tipami
+  checkout_description: Order from a Tipami partner.
+  track_title: Tracking - Tipami
   track_description: Where your order is.
-  codes_title: Table codes - Smakelo
+  codes_title: Table codes - Tipami
   codes_description: Printable codes for every table.
 
-  home_kitchens_title: Home kitchens - Smakelo
-  home_kitchens_description: One person, a short menu and the days they actually cook. How home kitchens work on Smakelo, for the people cooking and the people ordering.
+  home_kitchens_title: Home kitchens - Tipami
+  home_kitchens_description: One person, a short menu and the days they actually cook. How home kitchens work on Tipami, for the people cooking and the people ordering.
 order:
   add_to_cart: Add
   subtotal: Subtotal
@@ -296,7 +299,7 @@ review:
   rating: Your rating
   helpful: Helpful
   owner_response: Response from the owner
-  verified: ordered through Smakelo
+  verified: ordered through Tipami
   untitled: Untitled
   helpful_yours: You found this helpful
   helpful_count: "{count} found this helpful"
@@ -351,7 +354,7 @@ table:
 partner:
   payouts: Payouts
   built: Built
-  see_it: See it
+  see_it: "Preview"
   menu_title: Menu
   menu_body: Sections, items, and modifier groups that ask the questions an order actually needs answered. Available in the data model and on the customer side today.
   hours_title: Menu and hours
@@ -369,8 +372,8 @@ partner:
   claims_title: Claims
   claims_body: If you run one of the listed places and would rather not be here, the form says so first. Nothing is emailed to the business, and a claim is read by a person.
   payouts_body: "Every order records who is owed what: the food to you, the delivery fee and the whole tip to the courier, the service fee to the platform. The statement sums those rows, and paying out writes a row of its own rather than clearing a number."
-  headline: The merchant side, honestly.
-  intro: No setup fee, no monthly minimum, and you keep your own prices. Menu, hours, orders, tables and payouts all live in one place, and you can look through every screen of it below before you decide.
+  headline: "Let people find their way to your table."
+  intro: "See how a place looks to guests, then explore the tools for menus, table orders, pickup and delivery."
   claim_note: "If you run one of the places listed here and would rather it were not, that is a reasonable thing to want. The listing comes from OpenStreetMap and Foursquare Open Source Places; open it, choose \"This is my business\", and say so - it comes down the same day."
 
 courier:

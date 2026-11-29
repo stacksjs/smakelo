@@ -234,7 +234,7 @@ export async function outstandingBalances(): Promise<Balance[]> {
 
 function specialPartyName(partyType: PartyType, partyId: number): string | undefined {
   if (partyType === 'platform')
-    return 'Smakelo'
+    return 'Tipami'
 
   if (partyType === 'tax')
     return 'Sales tax held for remittance'

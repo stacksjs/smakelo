@@ -142,7 +142,7 @@ async function prepareOrder(input: PlaceOrderInput): Promise<PreparedOrder | Rej
   // data has agreed to nothing, and this is the last place that can be
   // enforced rather than assumed by a hidden button.
   if (Number(business.is_partner) !== 1)
-    return { ok: false, reason: 'This business does not take orders through Smakelo.' }
+    return { ok: false, reason: 'This business does not take orders through Tipami.' }
 
   if (!input.lines?.length)
     return { ok: false, reason: 'An order needs at least one item.' }

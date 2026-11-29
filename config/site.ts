@@ -26,7 +26,7 @@ import type { SiteI18nOptions } from '@stacksjs/stx'
  * i18n is all this file is for.
  */
 export default {
-  name: 'Smakelo',
+  name: 'Tipami',
 
   i18n: {
     // English is the default, so it keeps the bare paths. The other two are

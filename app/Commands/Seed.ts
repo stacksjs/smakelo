@@ -1374,7 +1374,7 @@ async function seedAbandonedCarts(): Promise<{ carts: number, recovered: number 
     subject: 'Your basket is still here',
     template: 'abandoned-cart',
     text: 'Everything you picked is still in your basket. Pick up where you left off.',
-    from_name: 'Smakelo',
+    from_name: 'Tipami',
     from_address: 'hello@demo.smakelo.invalid',
     segment_definition: JSON.stringify({
       trigger: 'abandoned_cart',
@@ -1560,7 +1560,7 @@ async function seedMarketingSurface(): Promise<{ lists: number, subscribers: num
 
   await db.insertInto('email_lists').values({
     uuid: listUuid,
-    name: 'Smakelo Weekly',
+    name: 'Tipami Weekly',
     slug: 'smakelo-weekly',
     description: 'What opened, what is in season, and who is cooking it.',
     status: 'active',

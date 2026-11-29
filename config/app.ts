@@ -9,10 +9,10 @@ import { env } from '@stacksjs/env'
  * you have any questions, feel free to reach out via Discord or GitHub Discussions.
  */
 export default {
-  name: env.APP_NAME ?? 'Smakelo',
+  name: env.APP_NAME ?? 'Tipami',
   description: 'Find the good places near you, order from them, and watch it arrive.',
   env: env.APP_ENV ?? 'local',
-  url: env.APP_URL ?? 'smakelo.localhost',
+  url: env.APP_URL ?? 'tipami.localhost',
   redirectUrls: [],
   debug: env.DEBUG ?? false,
   key: env.APP_KEY,

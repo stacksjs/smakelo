@@ -15,7 +15,7 @@
  *
  *   - A **listing** is one of these real businesses. It can be found, mapped
  *     and read about. It cannot take an order, because nobody who works there
- *     has agreed to sell anything through Smakelo.
+ *     has agreed to sell anything through Tipami.
  *   - A **partner** is fictional. Partners are where menus, orders, couriers,
  *     tables and payouts live, so that half of the app can be exercised without
  *     putting words in a real restaurant's mouth.

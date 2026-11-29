@@ -43,7 +43,7 @@ export async function submitReview(input: ReviewInput): Promise<ReviewResult> {
   if (Number(business.is_partner) !== 1) {
     return {
       ok: false,
-      reason: `${business.name} is a real place listed from open data. Smakelo will not publish invented reviews about it.`,
+      reason: `${business.name} is a real place listed from open data. Tipami will not publish invented reviews about it.`,
     }
   }
 

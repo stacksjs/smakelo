@@ -38,7 +38,7 @@ import type { PartyType } from '../app/Actions/Money/statements'
 import { ledgerCurrency, outstandingBalances, recordPayout, statementFor } from '../app/Actions/Money/statements'
 
 /**
- * Smakelo's JSON API, mounted under `/api` and answered by the API process.
+ * Tipami's JSON API, mounted under `/api` and answered by the API process.
  *
  * These call the same functions the server-rendered pages do, so a client and
  * a page cannot drift apart on what counts as open, near, or orderable.

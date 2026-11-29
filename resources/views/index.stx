@@ -355,7 +355,7 @@ function typeIcon(type) {
 
           <div class="home-how-step">
             <span class="inline-flex justify-center items-center w-10 h-10 rounded-[14px]" style="background: var(--mint); color: var(--mint-ink)">
-              <i class="w-5 h-5 i-hugeicons-star"></i>
+              <i class="w-5 h-5 i-hugeicons-link-01" aria-hidden="true"></i>
             </span>
             <h3 class="mt-4 text-[16px] font-semibold">{{ t('home.how_reviews_title') }}</h3>
             <p class="mt-2 text-[14px] leading-relaxed" style="color: var(--ink-soft)">

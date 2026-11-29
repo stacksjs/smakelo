@@ -1,7 +1,7 @@
 /**
  * The places this site covers.
  *
- * Smakelo started as one city and hardcoded it: Santa Monica's coordinates sat
+ * Tipami started as one city and hardcoded it: Santa Monica's coordinates sat
  * in the home page, in the discover page and in the importer, three copies of
  * the same pair of numbers. Adding a second place made that untenable, so the
  * cities live here and everything else asks.

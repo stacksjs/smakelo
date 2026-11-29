@@ -2,7 +2,7 @@ import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation'
 
 /**
- * A city Smakelo operates in.
+ * A city Tipami operates in.
  *
  * Everything money- and language-shaped hangs off the market rather than off a
  * global setting, because the differences between them are not cosmetic: a

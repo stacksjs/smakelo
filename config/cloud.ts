@@ -3,14 +3,17 @@ import type { CloudConfig as TsCloudConfig } from '@stacksjs/ts-cloud'
 import { env } from '@stacksjs/env'
 import { dashboardDomain, dashboardOrigin } from './dashboard'
 
+// The slug and database path identify the deployed tenant and its existing data.
 const APP_SLUG = 'smakelo'
-const APP_DOMAIN = env.APP_DOMAIN || 'smakelo.stacksjs.com'
+const LEGACY_DOMAIN = 'smakelo.stacksjs.com'
+const APP_DOMAIN = env.APP_DOMAIN || 'tipami.org'
+const APP_ORIGIN = `https://${APP_DOMAIN}`
 const dashboardApiPort = 3228
 const dashboardEnv = {
   HOST: '127.0.0.1',
   APP_ENV: 'production',
   NODE_ENV: 'production',
-  APP_NAME: 'Smakelo',
+  APP_NAME: 'Tipami',
   APP_URL: dashboardOrigin,
   APP_KEY: env.APP_KEY || '',
   DB_CONNECTION: 'sqlite',
@@ -66,24 +69,9 @@ export const tsCloud: TsCloudConfig = {
   },
 
   infrastructure: {
-    /**
-     * DNS lives on Cloudflare, which is authoritative for the whole
-     * `stacksjs.com` zone — this app owns only the hostnames declared below.
-     *
-     * `domain` is the zone apex rather than this app's host: it is what tells
-     * ts-cloud where `smakelo.stacksjs.com` lives, instead of leaving it to
-     * guess from the last two labels (which is right here and wrong the moment a
-     * name has a multi-label suffix).
-     *
-     * `records` stays empty on purpose. Reconciliation is upsert-only, so a
-     * record declared here is one this app will publish on EVERY deploy — and the
-     * zone's mail, DKIM and certificate-validation records belong to the zone
-     * owner, not to a tenant. Declaring them here would mean four apps racing to
-     * own the same SPF policy.
-     */
     dns: {
-      provider: 'cloudflare',
-      domain: 'stacksjs.com',
+      provider: APP_DOMAIN === LEGACY_DOMAIN ? 'cloudflare' : 'porkbun',
+      domain: APP_DOMAIN === LEGACY_DOMAIN ? 'stacksjs.com' : APP_DOMAIN,
     },
 
     compute: {
@@ -100,94 +88,6 @@ export const tsCloud: TsCloudConfig = {
         // Emits this tenant's own cert units rather than sitting on the box's
         // fallback certificate.
         onDemandTls: true,
-
-        /**
-         * Serve the frontends from Cloudflare's edge.
-         *
-         * `frontedHosts` is listed rather than defaulted, and the name missing
-         * from it is the point. Cloudflare terminates TLS at the edge,
-         * so a proxied host needs an edge certificate covering its name — and
-         * Universal SSL (the free plan's certificate) issues exactly the apex
-         * plus ONE wildcard level: `stacksjs.com` and `*.stacksjs.com`.
-         *
-         * `smakelo.stacksjs.com` sits one label under the apex, so the
-         * wildcard covers it. `www.smakelo.stacksjs.com` sits two levels down,
-         * which no wildcard in that certificate matches; it would need
-         * `*.smakelo.stacksjs.com` from Advanced Certificate Manager.
-         *
-         * Proxying them regardless does not degrade gracefully — Cloudflare
-         * answers the handshake with no certificate for the name and the host
-         * stops serving HTTPS entirely, while port 80 still redirects and the
-         * origin stays healthy, so nothing that does not speak TLS notices.
-         * ts-cloud now refuses to proxy an uncovered host, but naming the set
-         * here keeps the redirects DNS-only by intent rather than by rescue.
-         *
-         * No `secret`: rpx enforces a single origin-guard header/value for the
-         * entire gateway, so a co-tenant on this box cannot bring its own. If
-         * this app declared one and `stacks` declared another, ts-cloud leaves
-         * THIS app's hosts unguarded rather than guarding them with a value the
-         * gateway would reject — which would reject every request instead. The
-         * origin guard therefore belongs to whoever owns the box.
-         */
-        cdn: {
-          provider: 'cloudflare',
-          frontedHosts: ['smakelo.stacksjs.com', dashboardDomain],
-          cloudflare: {
-            /**
-             * These are ZONE-WIDE, and this app is a tenant on a zone with
-             * roughly twenty other sites — so the set here is deliberately the
-             * subset that is safe for all of them. Every host on the zone is
-             * already HTTPS-only behind a real Let's Encrypt certificate, so
-             * `strict` and `alwaysUseHttps` change nothing for anyone else.
-             *
-             * HSTS is NOT set. `includeSubdomains` on the apex would commit
-             * every name under `stacksjs.com` to HTTPS-only in every visitor's
-             * browser for a year, including names this app has never heard of
-             * and any that are added later without a certificate ready. That is
-             * a zone owner's decision to make once, not a side effect of
-             * deploying a tenant.
-             */
-            settings: {
-              ssl: 'strict',
-              alwaysUseHttps: true,
-              minTlsVersion: '1.2',
-              brotli: true,
-              http3: true,
-              // Cloudflare turns this on for new zones and it rewrites the HTML
-              // the origin sent: `mailto:` links become spans a script decodes.
-              // This site's primary call to action is emailing the club, and
-              // through the edge those links had silently become
-              // JavaScript-dependent. Delivery is the CDN's job; editing the
-              // document is not.
-              emailObfuscation: false,
-            },
-            cache: {
-              // Build output is fingerprinted, so the bytes at a URL never
-              // change and a long edge TTL is free.
-              assetEdgeTtl: 2592000,
-              /*
-               * HTML is not cached at the edge at all.
-               *
-               * Two things break when it is, and both were live here. A cached
-               * response cannot carry a per-visitor `Set-Cookie`, so the CSRF
-               * token never reached the browser and every order POST came back
-               * 403 while the page itself looked perfect. And the discover page
-               * states how many places are open right now, which an hour-old
-               * copy answers wrongly for an hour.
-               *
-               * The pages are cheap to render and the origin is one box away.
-               * Fingerprinted assets keep their thirty days above; those are
-               * the bytes worth caching.
-               */
-              documentEdgeTtl: 0,
-            },
-            // Purge the edge for these hosts at the end of every deploy, so a
-            // release is visible immediately rather than after the document TTL
-            // lapses. This is the default; it is spelled out because it is the
-            // thing most likely to be turned off by accident.
-            purgeOnDeploy: true,
-          },
-        },
       },
     },
   },
@@ -239,8 +139,8 @@ export const tsCloud: TsCloudConfig = {
         HOST: '127.0.0.1',
         APP_ENV: 'production',
         NODE_ENV: 'production',
-        APP_NAME: 'Smakelo',
-        APP_URL: APP_DOMAIN,
+        APP_NAME: 'Tipami',
+        APP_URL: APP_ORIGIN,
         APP_KEY: env.APP_KEY || '',
         PORT_API: '3218',
         QUEUE_DRIVER: 'database',
@@ -266,9 +166,13 @@ export const tsCloud: TsCloudConfig = {
     // People type it. A redirect rather than a second copy, so one host stays
     // canonical.
     wwwMain: {
-      domain: 'www.smakelo.stacksjs.com',
-      redirect: 'https://smakelo.stacksjs.com',
+      domain: `www.${APP_DOMAIN}`,
+      redirect: APP_ORIGIN,
     },
+    ...(APP_DOMAIN === LEGACY_DOMAIN ? {} : {
+      legacyMain: { domain: LEGACY_DOMAIN, redirect: APP_ORIGIN },
+      legacyWww: { domain: `www.${LEGACY_DOMAIN}`, redirect: APP_ORIGIN },
+    }),
 
     // API (bun-router). Deliberately no `domain`/`path`: the rpx gateway skips
     // domain-less sites, so this stays loopback-only and is reached only
@@ -282,8 +186,8 @@ export const tsCloud: TsCloudConfig = {
         HOST: '127.0.0.1',
         APP_ENV: 'production',
         NODE_ENV: 'production',
-        APP_NAME: 'Smakelo',
-        APP_URL: APP_DOMAIN,
+        APP_NAME: 'Tipami',
+        APP_URL: APP_ORIGIN,
         APP_KEY: env.APP_KEY || '',
         // Only the framework's auth routes (login, register, logout, refresh).
         // Naming a bundle narrows the surface: without it an app also mounts
@@ -317,7 +221,7 @@ export const tsCloud: TsCloudConfig = {
     },
 
     // The dashboard bundle belongs to the operator host. Its API shares
-    // Smakelo's live database and the framework checks the admin role.
+    // Tipami's live database and the framework checks the admin role.
     'dashboard-api': {
       root: '.',
       start: 'bun node_modules/@stacksjs/actions/dist/serve/api.js',

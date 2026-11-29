@@ -7,7 +7,7 @@ import { customerIdsForBuyer } from '../Visitor/identity'
 /**
  * Taking the money.
  *
- * Sandbox only, always. Smakelo will never process a real payment: the
+ * Sandbox only, always. Tipami will never process a real payment: the
  * businesses that can be ordered from are invented, so a live key here would
  * charge a real card on behalf of a restaurant that does not exist. The guard
  * below refuses a live secret key outright rather than trusting configuration
@@ -15,7 +15,7 @@ import { customerIdsForBuyer } from '../Visitor/identity'
  *
  * The intent is created through `@stacksjs/payments`, which wraps the Stripe
  * SDK with the framework's lazy client and idempotency helpers, so this file
- * says what Smakelo wants and nothing about how Stripe is reached.
+ * says what Tipami wants and nothing about how Stripe is reached.
  */
 
 export interface PaymentSetup {
@@ -44,7 +44,7 @@ export function assessKeys(secret: string, publishable: string): { secret: strin
     return { reason: 'No payment provider is configured.' }
 
   if (secret.startsWith('sk_live_') || publishable.startsWith('pk_live_'))
-    return { reason: 'Smakelo refuses live Stripe keys. This is a demonstration and must never take a real payment.' }
+    return { reason: 'Tipami refuses live Stripe keys. This is a demonstration and must never take a real payment.' }
 
   if (!secret.startsWith('sk_test_') || !publishable.startsWith('pk_test_'))
     return { reason: 'Those do not look like Stripe test keys.' }

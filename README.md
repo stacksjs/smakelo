@@ -1,8 +1,8 @@
-# Smakelo
+# Tipami
 
-Find the good places near you, order from them, and watch it arrive.
+Discover places near you, share a good find, and try ordering from demo kitchens.
 
-Smakelo is a local food marketplace: business discovery and reviews, ordering
+Tipami is a local food marketplace: business discovery and reviews, ordering
 with real courier delivery and live tracking, and table-QR ordering for dine-in.
 Restaurants, coffee shops, and farms.
 
@@ -28,6 +28,8 @@ round by round, and splits the check.
 
 **Sell.** Merchants manage their menu, hours, orders and tables from the partner
 portal, and are paid out through Stripe Connect.
+
+The public storefront is [tipami.org](https://tipami.org).
 
 ## Running it
 

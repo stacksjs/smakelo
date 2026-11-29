@@ -106,7 +106,7 @@ export const ROLES: Role[] = ['admin', 'demo-operator', 'merchant', 'farmer', 'c
 /** What each role is, for the seeder and for anything that lists them. */
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   admin: 'Platform administration and marketplace operations.',
-  'demo-operator': 'Operates the Smakelo marketplace demonstration.',
+  'demo-operator': 'Operates the Tipami marketplace demonstration.',
   merchant: 'Runs a restaurant, cafe, bakery, bar or shop: menu, hours, orders board, table codes, own earnings.',
   farmer: 'Runs a farm: everything a merchant has, plus CSA plans and the shares people take.',
   courier: 'Carries orders: shifts, position, the stop in hand, own earnings.',

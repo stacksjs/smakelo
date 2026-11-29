@@ -188,7 +188,7 @@ export default defineModel({
      * Whether this business has signed up and can take orders.
      *
      * False for every imported listing, and that is the honest state: the
-     * business has not agreed to sell through Smakelo, so the app must not
+     * business has not agreed to sell through Tipami, so the app must not
      * offer to sell on its behalf.
      */
     isPartner: {

@@ -11,7 +11,7 @@
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 </script>
 
-{{-- Shared <head> for every Smakelo page.
+{{-- Shared <head> for every Tipami page.
 
   Partials inherit the including page's scope, so a page sets pageTitle,
   pageDescription and canonicalPath in its own <script server> and this reads
@@ -20,7 +20,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="{{ pageDescription }}">
 <title>{{ pageTitle }}</title>
-<link rel="icon" href="/images/logos/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/images/logos/tipami.svg" type="image/svg+xml">
 
 {{-- Nothing here may be indexed. The listings name real Los Angeles businesses
   and sit beside invented reviews, menus and prices; a search result putting
@@ -1041,6 +1041,8 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
     'home.subscribe_failed': t('home.subscribe_failed'),
     'search.all_types': t('search.all_types'),
     'place.open_now': t('place.open_now'),
+    'place.link_copied': t('place.link_copied'),
+    'place.link_copy_manually': t('place.link_copy_manually'),
     'discover.result': t('discover.result'),
     'discover.results': t('discover.results'),
     'discover.any_price': t('discover.any_price'),

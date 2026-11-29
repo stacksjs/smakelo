@@ -4,7 +4,7 @@ import { env } from '@stacksjs/env'
 /**
  * The courier app.
  *
- * Smakelo's native build exists for one screen: the courier console. Everything
+ * Tipami's native build exists for one screen: the courier console. Everything
  * else about this site is fine in a browser, but a courier is outdoors, on a
  * phone that is also their navigation, and the one thing a web page cannot do
  * is keep a position stream alive while the screen is off.
@@ -25,13 +25,13 @@ import { env } from '@stacksjs/env'
  */
 export default {
   ios: {
-    appName: 'Smakelo Courier',
+    appName: 'Tipami Courier',
     bundleId: 'com.smakelo.courier',
     version: '0.1.0',
     buildNumber: '1',
     deploymentTarget: '16.0',
 
-    url: `${env.APP_URL ?? 'https://smakelo.stacksjs.com'}/courier`,
+    url: `${env.APP_URL ?? 'https://tipami.org'}/courier`,
     fallbackWebAssets: 'public/offline',
 
     darkMode: true,
@@ -51,10 +51,10 @@ export default {
   },
 
   android: {
-    appName: 'Smakelo Courier',
+    appName: 'Tipami Courier',
     packageName: 'com.smakelo.courier',
 
-    url: `${env.APP_URL ?? 'https://smakelo.stacksjs.com'}/courier`,
+    url: `${env.APP_URL ?? 'https://tipami.org'}/courier`,
     fallbackWebAssets: 'public/offline',
 
     capabilities: {

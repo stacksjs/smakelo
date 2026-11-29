@@ -86,6 +86,7 @@ import { t } from '../../app/Actions/Locale/translate'
               <i class="w-4 h-4 i-hugeicons-favourite" aria-hidden="true"></i>
               {{ saved() ? say('business.saved', 'Saved') : say('business.save', 'Save') }}
             </button>
+            @include('place-share')
           </div>
         </div>
         <div class="cover flex justify-center items-center" data-blur="{{ vm.photoBlur }}" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
@@ -398,7 +399,7 @@ import { t } from '../../app/Actions/Locale/translate'
                       </div>
 
                       <p class="mt-1 text-[12px]" style="color: var(--ink-soft)">
-                        {{ review.authorName }}{{ review.verified ? ' · ' + say('review.verified', 'ordered through Smakelo') : '' }}
+                        {{ review.authorName }}{{ review.verified ? ' · ' + say('review.verified', 'ordered through Tipami') : '' }}
                       </p>
                     </div>
                   </div>

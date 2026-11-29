@@ -62,13 +62,13 @@ business:
   rating_from: "{average} uit {count}"
 
 home:
-  title: "Ontdek je nieuwe favoriete adres."
-  lede: "Vind restaurants, koffiezaken en boerderijen in de buurt. Lees reviews, bekijk menu’s en bestel bij lokale keukens."
+  title: "Ik weet wel een plek."
+  lede: "Ontdek restaurants, cafés en bakkers in de buurt. Deel een vondst of probeer een bestelling bij een demokeuken."
   stat_listed: zaken vermeld
   stat_open: nu open
   stat_orders: nemen bestellingen
-  browse_lead: Bladeren
-  browse_rest: per soort
+  browse_lead: "Ontdek"
+  browse_rest: "per categorie"
   open_lead: Nu
   open_rest: open
   see_all: "Alle {count} bekijken"
@@ -81,12 +81,12 @@ home:
   farms_cta: Boerderijen bekijken
   how_lead: Hoe
   how_rest: het werkt
-  how_find_title: Iets vinden
-  how_find_body: Filter op keuken, prijs, beoordeling en wat er open is, op een kaart van de hele omgeving.
-  how_reviews_title: Lees de reviews
-  how_reviews_body: "Wat mensen over het eten zeiden, met hun foto's en de gerechten die ze noemden."
-  how_order_title: Bestel bij de zaken die bezorgen
-  how_order_body: "{count} daarvan nemen bestellingen aan - bezorgen, afhalen of een tafel. Over de rest kun je hier lezen."
+  how_find_title: "Vind een plek voor vanavond"
+  how_find_body: "Bekijk wat er in de buurt open is en filter de kaart op keuken, prijs of beoordeling."
+  how_reviews_title: "Deel een goede vondst"
+  how_reviews_body: "Kopieer de link naar de groepschat of bewaar de plek voor je volgende bezoek."
+  how_order_title: "Probeer het menu"
+  how_order_body: "Probeer afhalen, bezorgen of bestellen aan tafel bij {count} demokeukens in deze streek."
   subscribe_title: Hoor het wanneer een zaak bij jou in de buurt gaat bezorgen.
   subscribe_body: "{count} van deze zaken nemen vandaag bestellingen aan. Gaat er nog een van start, dan hoor je het zo."
   subscribe_label: E-mailadres
@@ -149,6 +149,9 @@ discover:
   load_more: "Toon meer plekken"
 
 place:
+  link_copy_manually: "Kopieer deze link om de plek te delen."
+  link_copied: "Link naar de plek gekopieerd."
+  share_link: "Link kopiëren"
   not_found: Niet gevonden
   not_found_body: Die zaak staat niet in de lijst.
   open_now: Nu open
@@ -182,55 +185,55 @@ place:
   every_day: "elke {day}"
   share_lede: Je koopt een aandeel in het seizoen, geen groentelijst. In het pakket zit wat die week rijp werd - in een goed jaar meer dan je dacht, in een slecht jaar drie soorten pompoen.
   reviewed_once: Je hebt deze zaak al beoordeeld. Eén per persoon.
-  not_partner_body: "{name} staat vermeld zodat mensen de zaak kunnen vinden, met adres, openingstijden en buurt. De zaak doet nog niet mee aan Smakelo, dus hier valt niets te bestellen."
+  not_partner_body: "{name} staat vermeld zodat mensen de zaak kunnen vinden, met adres, openingstijden en buurt. De zaak doet nog niet mee aan Tipami, dus hier valt niets te bestellen."
   claim_body: "{name} staat vermeld op basis van OpenStreetMap en Foursquare Open Source Places. Vertel ons wie je bent en wat je wilt: de vermelding gecorrigeerd, aan jou overgedragen, of weggehaald. We lezen ze allemaal en geven je gegevens nooit door."
   claim_send: Versturen
   claim_sent: Verstuurd. Iemand van het team leest het en antwoordt op het adres dat je gaf, meestal binnen twee werkdagen.
   collect_from_farm: Afhalen bij de boerderij
   join_share: Aandeel nemen
   rating_summary: "{average} gemiddeld uit {count}"
-  reviews_closed: "{name} doet nog niet mee aan Smakelo, dus reviews zijn hier gesloten. Run je de zaak, claim dan hierboven de vermelding en ze gaan dezelfde dag open."
+  reviews_closed: "{name} doet nog niet mee aan Tipami, dus reviews zijn hier gesloten. Run je de zaak, claim dan hierboven de vermelding en ze gaan dezelfde dag open."
   review_prompt: Zeg hoe het echt was. Reviews blijven staan, en de zaak kan er direct onder reageren.
   review_post: Plaatsen
 
 meta:
-  home_title: Smakelo - vind de goede plekken bij jou in de buurt
-  home_description: "Restaurants, koffiezaken, bakkers en boerderijen rond {region}. Lees de reviews en bestel dan bezorging, afhalen of een wekelijks groentepakket."
-  discover_title: Ontdekken - Smakelo
+  home_title: "Tipami - Ik weet wel een plek"
+  home_description: "Ontdek restaurants, cafés, bakkers en boerderijen rond {region}. Bekijk menu’s en openingstijden, bewaar favorieten en deel je vondsten."
+  discover_title: Ontdekken - Tipami
   discover_description: "Doorzoek elk restaurant, elke koffiezaak, bakker en boerderij die we rond {region} vermelden - op keuken, prijs, beoordeling en wat er nu open is."
-  saved_title: Bewaard - Smakelo
+  saved_title: Bewaard - Tipami
   saved_description: Plekken die je hebt bewaard.
-  orders_title: Je bestellingen - Smakelo
+  orders_title: Je bestellingen - Tipami
   orders_description: Bekijk eerdere bestellingen en volg je lopende bestellingen.
-  claims_title: Claims - Smakelo
+  claims_title: Claims - Tipami
   claims_description: Mensen die naar hun eigen vermelding vragen.
-  partner_title: Voor zaken - Smakelo
-  partner_description: Wat een zaak aan Smakelo heeft, en wat er nog gebouwd wordt.
-  kitchen_title: Bestellingen - Smakelo
+  partner_title: Voor zaken - Tipami
+  partner_description: "Bekijk menu’s, tafelbestellingen en het keukenscherm in de Tipami-demo voor ondernemers."
+  kitchen_title: Bestellingen - Tipami
   kitchen_description: Het keukenbord.
-  manage_title: Beheren - Smakelo
+  manage_title: Beheren - Tipami
   manage_description: Je menu, je openingstijden.
-  courier_title: Koerier - Smakelo
+  courier_title: Koerier - Tipami
   courier_description: Bezorgingen, een voor een.
-  earnings_title: Inkomsten - Smakelo
+  earnings_title: Inkomsten - Tipami
   earnings_description: Wat elke bestelling opleverde, en aan wie.
-  admin_title: Bedrijfsvoering - Smakelo
+  admin_title: Bedrijfsvoering - Tipami
   admin_description: Controles en het beheer van vermeldingen.
-  shares_title: Aandelen - Smakelo
+  shares_title: Aandelen - Tipami
   shares_description: Je boerderijaandelen.
-  tab_title: Je tafel - Smakelo
+  tab_title: Je tafel - Tipami
   tab_description: Bestel vanaf je tafel.
-  account_title: Account - Smakelo
+  account_title: Account - Tipami
   account_description: Log in zodat je bewaarde plekken op al je apparaten blijven.
-  checkout_title: Bestellen - Smakelo
-  checkout_description: Bestel bij een Smakelo-partner.
-  track_title: Volgen - Smakelo
+  checkout_title: Bestellen - Tipami
+  checkout_description: Bestel bij een Tipami-partner.
+  track_title: Volgen - Tipami
   track_description: Waar je bestelling is.
-  codes_title: Tafelcodes - Smakelo
+  codes_title: Tafelcodes - Tipami
   codes_description: Printbare codes voor elke tafel.
 
-  home_kitchens_title: Thuiskeukens - Smakelo
-  home_kitchens_description: Eén persoon, een korte kaart en de dagen dat er echt gekookt wordt. Hoe thuiskeukens op Smakelo werken, voor wie kookt en voor wie bestelt.
+  home_kitchens_title: Thuiskeukens - Tipami
+  home_kitchens_description: Eén persoon, een korte kaart en de dagen dat er echt gekookt wordt. Hoe thuiskeukens op Tipami werken, voor wie kookt en voor wie bestelt.
 order:
   add_to_cart: Toevoegen
   subtotal: Subtotaal
@@ -295,7 +298,7 @@ review:
   rating: Jouw beoordeling
   helpful: Nuttig
   owner_response: Reactie van de zaak
-  verified: besteld via Smakelo
+  verified: besteld via Tipami
   untitled: Zonder titel
   helpful_yours: Jij vond dit nuttig
   helpful_count: "{count} vonden dit nuttig"
@@ -350,7 +353,7 @@ table:
 partner:
   payouts: Uitbetalingen
   built: Klaar
-  see_it: Bekijken
+  see_it: "Voorbeeld"
   menu_title: Menu
   menu_body: Secties, gerechten en optiegroepen die precies de vragen stellen die een bestelling echt beantwoord wil hebben. Vandaag al aanwezig in het datamodel en aan de klantkant.
   hours_title: Menu en openingstijden
@@ -368,8 +371,8 @@ partner:
   claims_title: Claims
   claims_body: Als je een van de vermelde zaken runt en hier liever niet staat, zegt het formulier dat als eerste. Er gaat geen e-mail naar de zaak, en een claim wordt door een mens gelezen.
   payouts_body: "Elke bestelling legt vast wie wat toekomt: het eten aan jou, de bezorgkosten en de hele fooi aan de koerier, de servicekosten aan het platform. De afrekening telt die regels op, en uitbetalen schrijft een eigen regel in plaats van een getal op nul te zetten."
-  headline: De zakelijke kant, eerlijk gezegd.
-  intro: Geen opstartkosten, geen maandelijks minimum, en je houdt je eigen prijzen. Menu, openingstijden, bestellingen, tafels en uitbetalingen zitten op één plek, en je kunt hieronder elk scherm bekijken voordat je beslist.
+  headline: "Maak het je gasten makkelijk om je te vinden."
+  intro: "Bekijk hoe gasten je zaak zien en ontdek de functies voor menu’s, tafelbestellingen, afhalen en bezorgen."
   claim_note: "Als je een van de hier vermelde zaken runt en dat liever niet hebt, is dat een redelijke wens. De vermelding komt uit OpenStreetMap en Foursquare Open Source Places; open hem, kies \"Dit is mijn zaak\" en zeg het - hij is dezelfde dag weg."
 
 courier:

@@ -6,7 +6,7 @@ import { assessKeys } from '../Payment/checkout'
 /**
  * Check the demo's promises against the database, rather than trusting them.
  *
- * Smakelo makes a small number of claims about itself: real businesses are
+ * Tipami makes a small number of claims about itself: real businesses are
  * listed and nothing more, no invented review carries a real restaurant's
  * name, no real payment can be taken, and no contact details were collected
  * from anybody. Each of those is enforced somewhere in the code, and each
