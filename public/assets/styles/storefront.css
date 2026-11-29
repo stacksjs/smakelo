@@ -101,7 +101,6 @@ body :where(a, button, select, input, summary):focus-visible {
 .storefront-account i { flex: none; }
 .storefront-account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.storefront-nav-links a:hover,
 .storefront-nav-links a[aria-current='page'] {
   background: var(--market-surface);
   color: var(--ink);
@@ -170,6 +169,11 @@ body :where(a, button, select, input, summary):focus-visible {
 }
 
 @media (hover: hover) {
+  .storefront-nav-links a:hover:not([aria-current='page']) {
+    background: color-mix(in srgb, var(--market-surface) 55%, transparent);
+    color: var(--ink);
+  }
+
   .storefront-cta:hover:not(:disabled) {
     background: linear-gradient(180deg, var(--action-top), var(--action-hover));
     box-shadow: inset 0 1px 0 var(--action-highlight), 0 3px 6px var(--action-shadow);

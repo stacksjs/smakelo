@@ -5,7 +5,7 @@ import { t } from '../../app/Actions/Locale/translate'
 <header class="storefront-header">
   <a href="#main-content" class="storefront-skip">{{ t('nav.skip') }}</a>
   <nav class="storefront-nav mx-auto px-4 sm:px-8 max-w-7xl" aria-label="{{ t('nav.primary') }}">
-    <a href="/" class="storefront-brand inline-flex gap-2.5 items-center" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}">
+    <a href="/" class="storefront-brand inline-flex gap-2.5 items-center" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
       <span class="storefront-mark inline-flex justify-center items-center w-9 h-9 rounded-full">
         <i class="w-4 h-4 i-hugeicons-location-01" aria-hidden="true"></i>
       </span>
@@ -13,21 +13,21 @@ import { t } from '../../app/Actions/Locale/translate'
     </a>
 
     <div class="storefront-nav-links">
-      <a href="/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}">
+      <a href="/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}" :aria-current="currentPage('/discover')">
         <i class="w-4 h-4 i-hugeicons-search-01" aria-hidden="true"></i>
         {{ t('nav.discover') }}
       </a>
-      <a href="/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}">
+      <a href="/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
         <i class="w-4 h-4 i-hugeicons-favourite" aria-hidden="true"></i>
         {{ t('nav.favorites') }}
       </a>
-      <a href="/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}">
+      <a href="/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
         <i class="w-4 h-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
         {{ t('nav.orders') }}
       </a>
     </div>
 
-    <a href="/account" id="account-link" class="storefront-account storefront-secondary" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}">
+    <a href="/account" id="account-link" class="storefront-account storefront-secondary" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}" :aria-current="currentPage('/account')">
       <i class="w-5 h-5 i-hugeicons-user-circle" aria-hidden="true"></i>
       <span :text="accountName() || say('nav.sign_in', 'Sign in')">{{ t('nav.sign_in') }}</span>
     </a>
@@ -40,6 +40,20 @@ import { say } from '../functions/i18n'
 import { me } from '../functions/session'
 
 const accountName = state('')
+const route = useRoute()
+const pathname = state(route.path)
+
+function syncPathname() {
+  pathname.set(route.path)
+}
+
+function currentPage(path) {
+  const current = pathname().replace(/^\/(?:en|de|nl)(?=\/|$)/, '').replace(/\/$/, '') || '/'
+  return current === path ? 'page' : 'false'
+}
+
+useEventListener('stx:navigate', syncPathname)
+useEventListener('popstate', syncPathname)
 
 async function loadAccountName() {
   const account = await me()
