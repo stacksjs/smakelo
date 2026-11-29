@@ -12,6 +12,7 @@ import { allCouriers, consoleFor, openCourierStops, setShift } from '../app/Acti
 import { courierPingBatchLimit, recordBatch, recordPing } from '../app/Actions/Courier/pings'
 import { dispatchReadyDeliveries, respondToDeliveryOffer } from '../app/Actions/Delivery/dispatch'
 import { openDeliveryIssues } from '../app/Actions/Delivery/issues'
+import { releaseAssignment } from '../app/Actions/Delivery/release'
 import { retryDelivery } from '../app/Actions/Delivery/retry'
 import { cancelFailedDelivery, retryDeliveryCancellationPayment } from '../app/Actions/Delivery/cancel'
 import { cancellationPayments, retryCancellationPayment } from '../app/Actions/Order/cancel'
@@ -1153,6 +1154,27 @@ route.get('/admin/courier-coverage', async (request: any) => {
     return refuse(viewer)
 
   return Response.json({ data: await courierCoverage() }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/admin/delivery-assignments/{id}/release', async (request: any) => {
+  const viewer = await viewerOf(request)
+  if (!viewer || !can(viewer, 'deliveries.retry'))
+    return refuse(viewer)
+
+  const routeId = Number(request?.getParam?.('id') ?? 0)
+  if (!Number.isSafeInteger(routeId) || routeId < 1)
+    return response.json({ message: t('marketplace.release_unavailable') }, 404)
+
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const released = await releaseAssignment(routeId, viewer.id, body?.reason)
+  if (!released.ok) {
+    return released.reason === 'reason'
+      ? response.json({ message: t('marketplace.release_reason_required') }, 422)
+      : response.json({ message: t('marketplace.release_unavailable') }, 409)
+  }
+
+  publishTrackingChange(released.orderId)
+  return response.json({ data: { ok: true } })
 })
 
 route.post('/admin/courier-coverage/{courier}/{market}', async (request: any) => {

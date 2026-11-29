@@ -650,6 +650,17 @@ declare module '@stacksjs/database' {
       avatar: string
       user_id: number
     }
+    delivery_assignment_releases: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      reason: string
+      delivery_route_id: number
+      delivery_stop_id: number
+      delivery_offer_id: number
+      user_id: number
+    }
     delivery_cancellations: {
       // columns
       id: number

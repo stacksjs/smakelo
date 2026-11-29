@@ -1,16 +1,14 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { offerReadyDeliveries, withdrawCourierOffer } from '../Delivery/dispatch'
+import { dispatchableOrders } from '../Delivery/issues'
+import { unstartedAssignments } from '../Delivery/release'
 
 export async function courierCoverage() {
   const markets = await db.unsafe(`
+    WITH dispatchable AS (${dispatchableOrders})
     SELECT markets.id, markets.name, markets.is_active AS active,
-      (SELECT COUNT(*) FROM orders
-        JOIN businesses ON businesses.id = orders.business_id
-        WHERE businesses.market_id = markets.id AND businesses.self_delivery = 0
-          AND orders.order_type = 'DELIVERY' AND orders.status = 'SHIPPED'
-          AND NOT EXISTS (
-            SELECT 1 FROM delivery_stops WHERE delivery_stops.order_id = orders.id
-          )) AS waiting
+      (SELECT COUNT(*) FROM dispatchable WHERE dispatchable.market_id = markets.id
+        AND NOT EXISTS (SELECT 1 FROM delivery_offers WHERE order_id = dispatchable.order_id AND status = 'pending')) AS waiting
     FROM markets ORDER BY markets.is_active DESC, markets.name
   `).execute() as Array<{ id: number, name: string, active: number, waiting: number }>
 
@@ -41,7 +39,7 @@ export async function courierCoverage() {
     marketIds: memberships.filter(row => row.courier_id === courier.id).map(row => row.market_id),
   }))
 
-  return { couriers, markets: markets.map((market) => {
+  return { couriers, assignments: await unstartedAssignments(), markets: markets.map((market) => {
     const serving = couriers.filter(courier => courier.marketIds.includes(market.id))
     const available = serving.filter(courier => courier.capacity === 'available').length
     const offered = serving.filter(courier => courier.capacity === 'offered').length

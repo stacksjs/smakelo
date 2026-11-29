@@ -1,9 +1,11 @@
 import { db } from '@stacksjs/database/runtime'
 import type { CancellationPaymentState } from '../Order/cancel'
 
-// A new attempt supersedes the failure without removing its stop history.
-export const currentFailedStop = `
-  failed.status = 'failed'
+// A new attempt supersedes the interruption while keeping its stop history.
+export const currentInterruptedStop = `
+  (failed.status = 'failed' OR (failed.status = 'skipped' AND EXISTS (
+    SELECT 1 FROM delivery_assignment_releases WHERE delivery_stop_id = failed.id
+  )))
   AND failed.delivery_route_id IS NOT NULL
   AND NOT EXISTS (
     SELECT 1 FROM delivery_stops AS later
@@ -29,6 +31,17 @@ export const currentRetry = `
   )
 `
 
+// Immediately after an assignment is released, offer the order to a different courier.
+// Operations can reopen an exhausted round if the original courier is available again.
+export const courierEligibleForRetry = `
+  NOT EXISTS (
+    SELECT 1 FROM delivery_assignment_releases AS release
+    JOIN delivery_routes AS released_route ON released_route.id = release.delivery_route_id
+    WHERE release.delivery_stop_id = retry.delivery_stop_id AND retry.round = 1
+      AND released_route.courier_id = couriers.id
+  )
+`
+
 // An untried linked courier can still come on shift. A round only runs out
 // after all current candidates have had an offer and the queue has closed it.
 export const retryRoundExhausted = `
@@ -40,11 +53,14 @@ export const retryRoundExhausted = `
   AND EXISTS (
     SELECT 1 FROM courier_markets
     JOIN couriers ON couriers.id = courier_markets.courier_id AND couriers.user_id IS NOT NULL
-    LEFT JOIN delivery_offers AS offered ON offered.delivery_retry_id = retry.id
-      AND offered.courier_id = couriers.id AND offered.status IN ('declined', 'expired', 'withdrawn')
     WHERE courier_markets.market_id = businesses.market_id
-    GROUP BY courier_markets.market_id
-    HAVING COUNT(*) = COUNT(offered.id)
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM courier_markets
+    JOIN couriers ON couriers.id = courier_markets.courier_id AND couriers.user_id IS NOT NULL
+    WHERE courier_markets.market_id = businesses.market_id AND ${courierEligibleForRetry}
+      AND NOT EXISTS (SELECT 1 FROM delivery_offers AS offered WHERE offered.delivery_retry_id = retry.id
+        AND offered.courier_id = couriers.id AND offered.status IN ('declined', 'expired', 'withdrawn'))
   )
 `
 
@@ -53,7 +69,7 @@ export const dispatchableOrders = `
   FROM orders
   JOIN businesses ON businesses.id = orders.business_id
   JOIN markets ON markets.id = businesses.market_id AND markets.is_active = 1
-  LEFT JOIN delivery_stops AS failed ON failed.order_id = orders.id AND ${currentFailedStop}
+  LEFT JOIN delivery_stops AS failed ON failed.order_id = orders.id AND ${currentInterruptedStop}
   LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
   WHERE orders.order_type = 'DELIVERY' AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0
     AND (
@@ -69,6 +85,7 @@ export type DeliveryIssue = {
   marketName: string | null
   courierName: string
   type: 'pickup' | 'dropoff'
+  source: 'courier' | 'assignment'
   reason: string | null
   reportedAt: string | null
   retrying: boolean
@@ -83,7 +100,9 @@ export async function openDeliveryIssues(): Promise<DeliveryIssue[]> {
   const rows = await db.unsafe(`
     SELECT failed.id AS stopId, orders.id AS orderId, businesses.name AS businessName,
       markets.name AS marketName, delivery.courier AS courierName, failed.type,
-      failed.notes AS reason, delivery.completed_at AS reportedAt, (retry.id IS NOT NULL AND cancellation.id IS NULL) AS retrying,
+      CASE WHEN release.id IS NULL THEN 'courier' ELSE 'assignment' END AS source,
+      COALESCE(release.reason, failed.notes) AS reason, delivery.completed_at AS reportedAt,
+      (retry.id IS NOT NULL AND cancellation.id IS NULL) AS retrying,
       cancellation.payment_state AS paymentState,
       (cancellation.id IS NULL AND businesses.self_delivery = 0 AND ${orderHasNoOpenStops}) AS canCancel,
       (retry.id IS NULL AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0 AND ${orderHasNoOpenStops}) AS canRetry,
@@ -95,9 +114,10 @@ export async function openDeliveryIssues(): Promise<DeliveryIssue[]> {
     JOIN businesses ON businesses.id = orders.business_id
     LEFT JOIN markets ON markets.id = businesses.market_id
     JOIN delivery_routes AS delivery ON delivery.id = failed.delivery_route_id
+    LEFT JOIN delivery_assignment_releases AS release ON release.delivery_stop_id = failed.id
     LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
     LEFT JOIN delivery_cancellations AS cancellation ON cancellation.delivery_stop_id = failed.id
-    WHERE ${currentFailedStop}
+    WHERE ${currentInterruptedStop}
       AND orders.order_type = 'DELIVERY'
       AND (orders.status IN ('SHIPPED', 'OUT_FOR_DELIVERY') OR cancellation.payment_state IN ('pending', 'review'))
     ORDER BY delivery.completed_at DESC, failed.id DESC

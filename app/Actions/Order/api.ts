@@ -117,13 +117,14 @@ export async function trackOrder(token: string) {
   const stops = await db.unsafe(`
     SELECT stop.delivery_route_id, stop.type, stop.status, stop.eta_at, stop.arrived_at, stop.notified_nearby_at,
       delivery.status AS route_status, courier.name AS courier_name, courier.latitude,
-      courier.longitude, courier.heading, courier.last_ping_at, retry.id AS retry_id,
+      courier.longitude, courier.heading, courier.last_ping_at, retry.id AS retry_id, release.id AS release_id,
       (retry.id IS NOT NULL AND ${retryRoundExhausted}) AS retry_exhausted
     FROM delivery_stops AS stop
     JOIN orders ON orders.id = stop.order_id
     LEFT JOIN businesses ON businesses.id = orders.business_id
     LEFT JOIN markets ON markets.id = businesses.market_id
     LEFT JOIN delivery_routes AS delivery ON delivery.id = stop.delivery_route_id
+    LEFT JOIN delivery_assignment_releases AS release ON release.delivery_stop_id = stop.id
     LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = stop.id AND ${currentRetry}
     LEFT JOIN couriers AS courier ON courier.id = delivery.courier_id
       AND delivery.status IN ('planned', 'active')
@@ -144,6 +145,7 @@ export async function trackOrder(token: string) {
     heading: number | null
     last_ping_at: unknown
     retry_id: number | null
+    release_id: number | null
     retry_exhausted: number | null
   }>
 
@@ -152,7 +154,7 @@ export async function trackOrder(token: string) {
   const cancellation = closed && await db.selectFrom('delivery_cancellations')
     .where('order_id', '=', Number(order.id)).select('payment_state').executeTakeFirst()
   const isActive = order.status !== 'DELIVERED' && !closed
-  const failedStop = isActive ? latestStops.findLast(stop => stop.status === 'failed') : undefined
+  const failedStop = isActive ? latestStops.findLast(stop => stop.status === 'failed' || stop.release_id !== null) : undefined
   const openStop = isActive && !failedStop
     ? latestStops.find(stop => ['planned', 'active'].includes(String(stop.route_status)) && ['pending', 'en_route', 'arrived'].includes(stop.status))
     : undefined

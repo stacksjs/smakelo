@@ -1,6 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { offerReadyDeliveries } from './dispatch'
-import { currentFailedStop, currentRetry, orderHasNoOpenStops, retryRoundExhausted } from './issues'
+import { currentInterruptedStop, currentRetry, orderHasNoOpenStops, retryRoundExhausted } from './issues'
 
 type RetryConfirmation = 'pickup_ready' | 'replacement_ready'
 type RetryResult = { ok: true, retryId: number } | { ok: false, reason: 'confirmation' | 'unavailable' }
@@ -39,7 +39,7 @@ export async function retryDelivery(stopId: number, userId: number, confirmation
       JOIN businesses ON businesses.id = orders.business_id
       LEFT JOIN markets ON markets.id = businesses.market_id
       LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
-      WHERE failed.id = ? AND ${currentFailedStop} AND ${orderHasNoOpenStops}
+      WHERE failed.id = ? AND ${currentInterruptedStop} AND ${orderHasNoOpenStops}
         AND orders.order_type = 'DELIVERY' AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0
         AND (? IS NULL OR (retry.id = ? AND ${retryRoundExhausted}))
     `, [stopId, priorRetryId ?? null, priorRetryId ?? null]).execute() as Array<{ type: 'pickup' | 'dropoff', order_id: number }>

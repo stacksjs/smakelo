@@ -32,6 +32,7 @@ export const actions = {
   'Actions/Delivery/cancel': '../../../app/Actions/Delivery/cancel.ts',
   'Actions/Delivery/dispatch': '../../../app/Actions/Delivery/dispatch.ts',
   'Actions/Delivery/issues': '../../../app/Actions/Delivery/issues.ts',
+  'Actions/Delivery/release': '../../../app/Actions/Delivery/release.ts',
   'Actions/Delivery/retry': '../../../app/Actions/Delivery/retry.ts',
   'Actions/Dine/tables': '../../../app/Actions/Dine/tables.ts',
   'Actions/Favorite/favorites': '../../../app/Actions/Favorite/favorites.ts',

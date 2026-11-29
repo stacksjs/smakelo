@@ -1,7 +1,7 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
 import { distanceInMeters } from '../Business/geo'
-import { currentFailedStop, currentRetry, dispatchableOrders, retryRoundExhausted } from './issues'
+import { courierEligibleForRetry, currentInterruptedStop, currentRetry, dispatchableOrders, retryRoundExhausted } from './issues'
 
 const OFFER_DURATION_SECONDS = 60
 
@@ -101,9 +101,11 @@ export async function offerReadyDeliveries(firstOrderId?: number): Promise<void>
       SELECT couriers.id, couriers.latitude, couriers.longitude
       FROM couriers
       JOIN courier_markets ON courier_markets.courier_id = couriers.id
+      LEFT JOIN delivery_retries AS retry ON retry.id = ?
       WHERE courier_markets.market_id = ?
         AND couriers.status = 'active'
         AND couriers.user_id IS NOT NULL
+        AND ${courierEligibleForRetry}
         AND NOT EXISTS (
           SELECT 1 FROM delivery_offers
           WHERE delivery_offers.courier_id = couriers.id
@@ -111,7 +113,7 @@ export async function offerReadyDeliveries(firstOrderId?: number): Promise<void>
               OR (delivery_offers.order_id = ? AND delivery_offers.delivery_retry_id IS ?))
         )
       ORDER BY couriers.id
-    `, [order.market_id, order.order_id, order.retry_id]).execute() as Array<{ id: number, latitude: number | null, longitude: number | null }>
+    `, [order.retry_id, order.market_id, order.order_id, order.retry_id]).execute() as Array<{ id: number, latitude: number | null, longitude: number | null }>
 
     const courier = nearestCourier(order, couriers)
     if (!courier)
@@ -229,13 +231,15 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
     if (!offer)
       return null
 
-    if (offer.status === 'accepted' && accept)
-      return { ok: true }
+    const unavailable = { ok: false, reason: 'This delivery offer is no longer available.' }
+
+    if (offer.status === 'accepted' && accept) {
+      const released = await db.selectFrom('delivery_assignment_releases').where('delivery_offer_id', '=', offer.id).select('id').executeTakeFirst()
+      return released ? unavailable : { ok: true }
+    }
 
     if (offer.status === 'declined' && !accept)
       return { ok: true }
-
-    const unavailable = { ok: false, reason: 'This delivery offer is no longer available.' }
 
     if (offer.status !== 'pending')
       return unavailable
@@ -333,7 +337,7 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
     FROM orders
     JOIN businesses ON businesses.id = orders.business_id
     LEFT JOIN markets ON markets.id = businesses.market_id
-    LEFT JOIN delivery_stops AS failed ON failed.order_id = orders.id AND ${currentFailedStop}
+    LEFT JOIN delivery_stops AS failed ON failed.order_id = orders.id AND ${currentInterruptedStop}
     LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
     WHERE businesses.id = ? AND businesses.self_delivery = 0
       AND orders.order_type = 'DELIVERY' AND orders.status IN ('SHIPPED', 'OUT_FOR_DELIVERY')

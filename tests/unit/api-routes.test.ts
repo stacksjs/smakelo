@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
 import { farmDate } from '../../app/Actions/Csa/calendar'
-import { assertDatabaseHas, factory, refreshDatabase } from '../support/database'
+import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 /**
  * The HTTP layer.
@@ -623,8 +623,89 @@ describe('what a signed-in stranger still may not do', () => {
     const pickup = `/courier/stops/${accepted.data.current.stopId}`
     const dropoff = `/courier/stops/${accepted.data.remaining[0].stopId}`
     const trackingPath = `/orders/track/${trackingToken}`
-    return { headers, trackingPath, businessId, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff }
+    const { delivery_route_id: routeId } = database.connection()
+      .query<{ delivery_route_id: number }, [number]>('SELECT delivery_route_id FROM delivery_stops WHERE id = ?').get(accepted.data.current.stopId)!
+    return { headers, trackingPath, businessId, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff, routeId, offerId: body.data.offer.id }
   }
+
+  test('operations releases only an unstarted route and offers the prepared order to a different courier', async () => {
+    const { headers, courierId, courierPath, marketId, orderId, pickup, routeId, offerId, trackingPath } = await deliveryWithCourier()
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const substitute = { authorization: `Bearer ${await signIn(['courier'])}` }
+    const { id: userId } = database.connection().query<{ id: number }, []>('SELECT id FROM users ORDER BY id DESC LIMIT 1').get()!
+    const [substituteId] = database.seed('couriers', [factory.courier({ user_id: userId, name: 'Substitute Courier' })])
+    database.seed('courier_markets', [{ courier_id: substituteId, market_id: marketId }])
+
+    const path = `/admin/delivery-assignments/${routeId}/release`
+    const reason = 'Courier did not start pickup'
+    expect((await get('/admin/courier-coverage', admin)).body.data.assignments).toMatchObject([{ routeId, orderId, marketId }])
+    expect((await post(path, { reason })).status).toBe(401)
+    expect((await post(path, { reason }, headers)).status).toBe(403)
+    expect((await post(path, { reason: '   ' }, admin)).status).toBe(422)
+
+    const [released, duplicate] = await Promise.all([post(path, { reason }, admin), post(path, { reason }, admin)])
+    expect([released.status, duplicate.status]).toEqual([200, 200])
+    expect((await post(path, { reason: 'Different reason' }, admin)).status).toBe(409)
+    assertDatabaseCount('delivery_assignment_releases', 1)
+    assertDatabaseCount('delivery_retries', 1)
+    assertDatabaseHas('delivery_assignment_releases', { delivery_route_id: routeId, reason, delivery_offer_id: offerId })
+    assertDatabaseHas('delivery_routes', { id: routeId, status: 'cancelled', started_at: null })
+    assertDatabaseHas('delivery_stops', { delivery_route_id: routeId, type: 'pickup', status: 'skipped' })
+    assertDatabaseHas('delivery_stops', { delivery_route_id: routeId, type: 'dropoff', status: 'skipped' })
+    assertDatabaseHas('couriers', { id: courierId, status: 'active' })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'delivery_fee', party_id: 0, amount_cents: 350 })
+    expect((await post(pickup + '/start', {}, headers)).status).toBe(403)
+    expect((await post(`/delivery-offers/${offerId}/respond`, { accept: true }, headers)).status).toBe(409)
+    expect((await get(courierPath, headers)).body.data).toMatchObject({ current: null, offer: null })
+    expect((await get('/admin/courier-coverage', admin)).body.data.assignments).toEqual([])
+    expect((await get('/admin/delivery-issues', admin)).body.data).toMatchObject([{ orderId, source: 'assignment', reason, retrying: true }])
+    const tracking = await get(trackingPath)
+    expect(tracking.body.data).toMatchObject({ status: 'SHIPPED', courier: null, deliveryIssue: 'retrying' })
+    expect(JSON.stringify(tracking.body)).not.toContain(reason)
+
+    const { body } = await get(`/courier/${substituteId}/console`, substitute)
+    expect((await post(`/delivery-offers/${body.data.offer.id}/respond`, { accept: true }, substitute)).status).toBe(200)
+    expect((await get(trackingPath)).body.data).toMatchObject({ status: 'SHIPPED', deliveryIssue: null, courier: { name: 'Substitute Courier' } })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'delivery_fee', party_id: substituteId, amount_cents: 350 })
+    assertDatabaseCount('ledger_entries', 2)
+    assertDatabaseCount('delivery_routes', 2)
+  })
+
+  test('an operator release and courier starting pickup cannot both advance the same route', async () => {
+    const { headers, pickup, routeId } = await deliveryWithCourier()
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const path = `/admin/delivery-assignments/${routeId}/release`
+    const [starting, releasing] = await Promise.all([
+      post(pickup + '/start', {}, headers),
+      post(path, { reason: 'Courier did not start pickup' }, admin),
+    ])
+    if (starting.status === 200) {
+      expect(releasing.status).toBe(409)
+      assertDatabaseHas('delivery_routes', { id: routeId, status: 'active' })
+      assertDatabaseCount('delivery_assignment_releases', 0)
+    }
+    else {
+      expect([starting.status, releasing.status]).toEqual([403, 200])
+      assertDatabaseHas('delivery_routes', { id: routeId, status: 'cancelled', started_at: null })
+      assertDatabaseCount('delivery_assignment_releases', 1)
+    }
+    expect((await get('/admin/courier-coverage', admin)).body.data.assignments).toEqual([])
+  })
+
+  test('without another linked courier the release can be reopened by operations', async () => {
+    const { headers, courierPath, pickup, routeId, trackingPath } = await deliveryWithCourier()
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    expect((await post(`/admin/delivery-assignments/${routeId}/release`, { reason: 'Vehicle unavailable' }, admin)).status).toBe(200)
+    expect((await get(trackingPath)).body.data).toMatchObject({ status: 'SHIPPED', courier: null, deliveryIssue: 'exhausted' })
+    expect((await get(courierPath, headers)).body.data.offer).toBeNull()
+
+    const { body } = await get('/admin/delivery-issues', admin)
+    const [issue] = body.data
+    expect(issue).toMatchObject({ retrying: true, canReopen: true })
+    const pickupId = Number(pickup.split('/').at(-1))
+    expect((await post(`/admin/delivery-issues/${pickupId}/retry`, { priorRetryId: issue.retryId, confirmation: 'pickup_ready' }, admin)).status).toBe(200)
+    expect((await get(courierPath, headers)).body.data.offer).not.toBeNull()
+  })
 
   test('streams changes only to the matching tracking code and closes a revoked subscription', async () => {
     const { headers, courierId, orderId, pickup, trackingPath } = await deliveryWithCourier()
@@ -1021,6 +1102,9 @@ describe('what a signed-in stranger still may not do', () => {
     database.seed('delivery_offers', [{
       uuid: crypto.randomUUID(), courier_id: offeredId, order_id: readyId, status: 'pending',
       expires_at: Math.floor(Date.now() / 1000) + 60,
+    }])
+    database.seed('orders', [{
+      uuid: crypto.randomUUID(), business_id: businessId, order_type: 'DELIVERY', status: 'SHIPPED', total_amount: 1800,
     }])
     const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
     const coverage = '/admin/courier-coverage'

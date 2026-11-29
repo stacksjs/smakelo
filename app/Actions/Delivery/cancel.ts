@@ -2,7 +2,7 @@ import type { Cancellation } from '../Order/cancel'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { findCancellation, recordOrderCancellation, retryCancellationPayment } from '../Order/cancel'
 import { offerReadyDeliveries } from './dispatch'
-import { currentFailedStop, orderHasNoOpenStops } from './issues'
+import { currentInterruptedStop, orderHasNoOpenStops } from './issues'
 
 export async function cancelFailedDelivery(stopId: number, userId: number): Promise<Cancellation | undefined> {
   return await db.transaction(async () => {
@@ -15,7 +15,7 @@ export async function cancelFailedDelivery(stopId: number, userId: number): Prom
       FROM delivery_stops AS failed
       JOIN orders ON orders.id = failed.order_id
       JOIN businesses ON businesses.id = orders.business_id
-      WHERE failed.id = ? AND ${currentFailedStop} AND ${orderHasNoOpenStops}
+      WHERE failed.id = ? AND ${currentInterruptedStop} AND ${orderHasNoOpenStops}
         AND orders.order_type = 'DELIVERY' AND orders.status IN ('SHIPPED', 'OUT_FOR_DELIVERY')
         AND businesses.self_delivery = 0
     `, [stopId]).execute() as Array<{ order_id: number }>

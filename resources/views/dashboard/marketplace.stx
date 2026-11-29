@@ -12,6 +12,7 @@ export const operationLabels = {
   cancel: t('common.cancel'),
   failed: t('common.error'),
   pickupFailed: t('marketplace.pickup_failed'),
+  assignmentReleased: t('marketplace.assignment_released'),
   retryPickup: t('marketplace.retry_pickup'),
   cancelDelivery: t('marketplace.cancel_delivery'),
   cancelDeliveryConfirm: t('marketplace.cancel_delivery_confirm'),
@@ -35,6 +36,7 @@ export const operationLabels = {
     offline: t('marketplace.coverage_offline'),
   },
   waitingForPickup: t('marketplace.coverage_waiting_pickup', { time: '{time}' }),
+  releaseReasonRequired: t('marketplace.release_reason_required'),
   numberLocale: currentLocale(),
   farmHoldCopy: farmHoldCopy(),
   recordPayout: t('earnings.record_payout'),
@@ -161,6 +163,18 @@ defineClientPayload({ operationLabels })
       <p :if="!market().active" class="mt-4 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.coverage_inactive') }}</p>
       <p :if="market().active && market().onShift === 0" class="mt-4 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.coverage_no_shift') }}</p>
       <p :if="market().active && market().onShift > 0 && market().available === 0" class="mt-4 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.coverage_no_capacity') }}</p>
+      <section :if="unstartedPickups().length" class="mt-6" aria-labelledby="unstarted-pickups">
+        <h3 id="unstarted-pickups" class="font-semibold text-gray-900 dark:text-white">{{ t('marketplace.unstarted_pickups') }}</h3>
+        <ul class="mt-2 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+          <li :for="assignment in unstartedPickups()" :data-assignment-id="assignment.routeId" class="flex flex-wrap gap-x-5 gap-y-2 items-center justify-between py-3">
+            <div class="min-w-0">
+              <p class="break-words font-medium text-gray-900 dark:text-white">{{ assignment.businessName }} · {{ labels.orderReference.replace('{id}', String(assignment.orderId)) }}</p>
+              <p class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ assignment.courierName }} · <time :datetime="assignment.assignedAt">{{ waitingForPickup(assignment.assignedAt) }}</time></p>
+            </div>
+            <Button variant="secondary" @click="askRelease(assignment)">{{ t('marketplace.release_assignment') }}</Button>
+          </li>
+        </ul>
+      </section>
       <p :if="coverage().couriers.length === 0" class="mt-4 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_no_couriers') }}</p>
       <ul :if="coverage().couriers.length > 0" class="mt-5 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700" aria-label="{{ t('marketplace.coverage_assignments') }}">
         <li :for="courier in coverage().couriers" class="flex flex-wrap gap-3 items-center justify-between py-3">
@@ -186,7 +200,7 @@ defineClientPayload({ operationLabels })
           <time :if="issue.reportedAt" :datetime="issue.reportedAt" class="text-gray-600 text-sm dark:text-gray-400">{{ issueTime(issue.reportedAt) }}</time>
         </div>
         <p class="mt-1 text-gray-700 text-sm dark:text-gray-300">
-          {{ issue.type === 'pickup' ? labels.pickupFailed : labels.dropoffFailed }} · {{ issue.courierName }}<span :if="issue.marketName"> · {{ issue.marketName }}</span>
+          {{ issue.source === 'assignment' ? labels.assignmentReleased : issue.type === 'pickup' ? labels.pickupFailed : labels.dropoffFailed }} · {{ issue.courierName }}<span :if="issue.marketName"> · {{ issue.marketName }}</span>
         </p>
         <p :if="issue.reason" class="mt-2 break-words text-gray-900 text-sm dark:text-gray-200">{{ issue.reason }}</p>
         <p :if="issue.retrying && !issue.canReopen" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.delivery_retry_queued') }}</p>
@@ -365,6 +379,26 @@ defineClientPayload({ operationLabels })
     @close="task.set(null)"
     @confirm="apply"
   />
+
+  <Modal
+    :isOpen="Boolean(releasing())"
+    title="{{ t('marketplace.release_assignment') }}"
+    description="{{ t('marketplace.release_details') }}"
+    :closable="!working()"
+    size="sm"
+    @close="releasing.set(null)"
+  >
+    <form class="space-y-3" @submit.prevent="applyRelease">
+      <p class="font-medium text-gray-900 dark:text-white">{{ releasing()?.businessName }} · {{ releaseOrderReference() }}</p>
+      <label for="release-reason" class="block font-medium text-gray-900 text-sm dark:text-gray-100">{{ t('marketplace.release_reason') }}</label>
+      <textarea id="release-reason" x-model="releaseReason" required maxlength="240" rows="3" :disabled="working()" class="block p-3 w-full text-gray-900 text-sm dark:text-gray-100 bg-white dark:bg-gray-900 border border-gray-300 rounded-lg dark:border-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 resize-y"></textarea>
+      <p :if="mutationError()" role="alert" class="text-red-700 text-sm dark:text-red-300">{{ mutationError() }}</p>
+      <div class="flex flex-wrap gap-2 justify-end pt-2">
+        <Button type="button" variant="secondary" :disabled="working()" @click="releasing.set(null)">{{ t('common.cancel') }}</Button>
+        <Button type="submit" variant="warning" :loading="working()">{{ t('marketplace.release_assignment') }}</Button>
+      </div>
+    </form>
+  </Modal>
 </section>
 
 <style>
@@ -404,9 +438,12 @@ const balanceSelection = state(null)
 const ledgerStatement = state(null)
 const marketId = state(0)
 const market = derived(() => coverage()?.markets.find(entry => entry.id === marketId()) ?? null)
+const unstartedPickups = derived(() => (coverage()?.assignments ?? []).filter(assignment => assignment.marketId === marketId()))
 const query = state('')
 const search = state('')
 const task = state(null)
+const releasing = state(null)
+const releaseReason = state('')
 const working = state(false)
 const mutationError = state('')
 
@@ -589,6 +626,31 @@ function askCoverage(courier) {
   })
 }
 
+function askRelease(assignment) {
+  releaseReason.set('')
+  mutationError.set('')
+  releasing.set(assignment)
+}
+
+function releaseOrderReference() {
+  const assignment = releasing()
+  return assignment ? labels.orderReference.replace('{id}', String(assignment.orderId)) : ''
+}
+
+async function applyRelease() {
+  const assignment = releasing()
+  if (!assignment)
+    return
+
+  const reason = releaseReason().trim()
+  if (!reason) {
+    mutationError.set(labels.releaseReasonRequired)
+    return
+  }
+
+  await postChange({ path: `/api/admin/delivery-assignments/${assignment.routeId}/release`, body: { reason } }, () => releasing.set(null))
+}
+
 function amount(cents, currency) {
   return ledgerAmount(cents, currency, labels.numberLocale)
 }
@@ -635,7 +697,10 @@ function askPayout() {
 }
 
 async function apply() {
-  const change = task()
+  await postChange(task(), () => task.set(null))
+}
+
+async function postChange(change, close) {
 
   if (!change || working())
     return
@@ -646,7 +711,7 @@ async function apply() {
 
   try {
     await dashboardApi(change.path, { method: 'POST', body: change.body ?? {} })
-    task.set(null)
+    close()
     await load()
     notice.set(true)
   }

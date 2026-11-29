@@ -122,7 +122,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'deliveries.cancel': 'Cancel an undeliverable order and reconcile its payment.',
   'payments.review': 'Review cancelled order payments and recheck the provider.',
   'shares.review_holds': 'See grouped packing holds across farms and markets.',
-  'deliveries.retry': 'Authorize a new pickup after a failed delivery attempt.',
+  'deliveries.retry': 'Release an unstarted assignment or authorize a new pickup after an interrupted delivery.',
   'deliveries.read.issues': 'Read failed delivery attempts and the courier’s report.',
   'couriers.manage': 'Manage which markets a courier can serve.',
   'business.manage': 'Edit a business you operate: its menu, its hours, how it takes orders.',

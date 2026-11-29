@@ -18138,10 +18138,124 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "delivery_assignment_releases",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "reason",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 240
+          },
+          {
+            "name": "delivery_route_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "delivery_routes",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "delivery_stop_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "delivery_stops",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "delivery_offer_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "delivery_offers",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "user_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "users",
+              "column": "id",
+              "onDelete": "set null"
+            }
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "delivery_assignment_releases_route_unique",
+            "columns": [
+              "delivery_route_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "delivery_assignment_releases_stop_unique",
+            "columns": [
+              "delivery_stop_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "delivery_assignment_releases_offer_unique",
+            "columns": [
+              "delivery_offer_id"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "659ef0767c73773b874f096b18149c2ecf7d814b69db1c575b096eba206de931",
+  "hash": "862f8081d228435e97bd39769e3121688ada35314d98df2735180630bcc942b0",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-28T22:59:49.557Z"
+  "updatedAt": "2026-11-29T04:37:12.899Z"
 }

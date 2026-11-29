@@ -566,6 +566,13 @@ marketplace:
   coverage_on_break: On a break
   coverage_offline: Offline
   coverage_waiting_pickup: "Pickup not started. Assigned {time}."
+  unstarted_pickups: Unstarted pickups
+  release_assignment: Release assignment
+  release_reason: Reason for release
+  release_details: Release this courier and return the prepared order to dispatch.
+  release_reason_required: Enter a reason for releasing this assignment.
+  release_unavailable: This assignment has changed or pickup has already started.
+  assignment_released: Assignment released
   coverage_no_capacity: All couriers on shift are handling an order or an offer.
   coverage_orders: Orders awaiting dispatch
   coverage_assignments: Courier assignments
