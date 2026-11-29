@@ -285,8 +285,12 @@ function fulfilment(business: any, locale: string): string[] {
 
   const options: string[] = []
 
-  if (Number(business.offers_delivery) === 1)
-    options.push(say('place.fulfilment_delivery', locale, { minutes: Number(business.prep_time_minutes ?? 0) }))
+  if (Number(business.offers_delivery) === 1) {
+    const minutes = Number(business.prep_time_minutes)
+    options.push(Number.isFinite(minutes) && minutes > 0
+      ? say('place.fulfilment_delivery', locale, { minutes })
+      : say('order.delivery', locale))
+  }
 
   if (Number(business.offers_pickup) === 1)
     options.push(say('place.fulfilment_pickup', locale))

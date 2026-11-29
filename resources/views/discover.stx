@@ -386,7 +386,7 @@ const searchRemotely = everything.length >= listingLimit
                       <span :if="card.distance"><i class="i-hugeicons-navigation-03" aria-hidden="true"></i>{{ card.distance }}</span>
                     </div>
                     <div :if="card.isPartner" class="meta-row listing-service">
-                      <span :if="card.eta"><i class="i-hugeicons-bicycle-01" aria-hidden="true"></i>{{ card.eta }} · {{ card.deliveryFee }}</span>
+                      <span :if="card.offersDelivery"><i class="i-hugeicons-bicycle-01" aria-hidden="true"></i><span :if="card.eta">{{ card.eta }} · {{ card.deliveryFee }}</span><span :if="!card.eta">{{ t('order.delivery') }}</span></span>
                       <span :if="card.offersPickup">{{ t('order.pickup') }}</span>
                       <span :if="card.offersDineIn">{{ t('order.dine_in') }}</span>
                     </div>

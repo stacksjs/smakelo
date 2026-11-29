@@ -25,7 +25,10 @@ function deliveryEstimate(business: BusinessResult): string {
   if (!business.isPartner || !business.offersDelivery || business.distanceMeters === null)
     return ''
 
-  const prep = Number(business.prepTimeMinutes) || 15
+  const prep = Number(business.prepTimeMinutes)
+  if (!Number.isFinite(prep) || prep <= 0)
+    return ''
+
   const ride = Math.round((Math.max(0, business.distanceMeters) / 22_000) * 60)
   const low = Math.max(10, Math.round((prep + ride) / 5) * 5)
 
