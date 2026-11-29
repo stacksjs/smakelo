@@ -29,9 +29,13 @@ concurrency:
 
 jobs:
   deploy:
-    # `workflow_run` fires for failed runs too — that is the point of the
-    # gate, so check the conclusion.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # The deploy job has secrets. Accept successful CI only for a branch run
+    # from this repository, before checking out the revision or installing it.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: ubuntu-latest
     # Attach a GitHub Environment to get required reviewers and to scope these
     # secrets to it.
