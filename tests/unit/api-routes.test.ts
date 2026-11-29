@@ -191,6 +191,44 @@ describe('placing an order over HTTP', () => {
     expect(orders!.n).toBe(0)
   })
 
+  test('concurrent placement and retries after closing recover one private, original receipt', async () => {
+    const { businessId, productId } = shopWithADish()
+    const owner = { 'x-visitor': 'placementowner123456789' }
+    const stranger = { 'x-visitor': 'placementother123456789' }
+    const placementKey = crypto.randomUUID()
+    const request = { placementKey, businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
+    const results = await Promise.all([post('/orders', request, owner), post('/orders', request, owner)])
+    expect(results.map(result => result.status).sort()).toEqual([200, 201])
+    const receipt = results[0]!.body.data
+    expect(results[1]!.body.data).toEqual(receipt)
+    assertDatabaseCount('orders', 1)
+    assertDatabaseCount('order_items', 1)
+    assertDatabaseCount('order_idempotency', 1)
+    const countLedger = () => database.connection().query<{ n: number }, []>('SELECT count(*) AS n FROM ledger_entries').get()!.n
+    const ledgerEntries = countLedger()
+    expect(ledgerEntries).toBeGreaterThan(0)
+
+    database.seed('business_hours', [{ uuid: crypto.randomUUID(), business_id: businessId, day_of_week: 0, opens_at: 0, closes_at: 0, is_closed: 1 }])
+    database.connection().query('UPDATE products SET price = 4000 WHERE id = ?').run(productId)
+    expect(await post('/orders/quote', request, owner)).toMatchObject({ status: 422, body: { code: 'order_closed' } })
+    expect(await post('/orders', request, owner)).toEqual({ status: 200, body: { data: receipt } })
+    expect(await get(`/orders/attempts/${placementKey}`, owner)).toEqual({ status: 200, body: { data: receipt } })
+    expect(await get(`/orders/attempts/${placementKey}`, stranger)).toMatchObject({ status: 404 })
+    expect(await post('/orders', request, stranger)).toMatchObject({ status: 409, body: { code: 'order_attempt_conflict' } })
+    expect(await post('/orders', { ...request, lines: [{ productId, quantity: 2 }] }, owner)).toMatchObject({ status: 409, body: { code: 'order_attempt_conflict' } })
+    expect(await post('/orders', { ...request, placementKey: 'invalid' }, owner)).toMatchObject({ status: 422 })
+    assertDatabaseCount('orders', 1)
+    assertDatabaseCount('order_items', 1)
+    expect(countLedger()).toBe(ledgerEntries)
+
+    database.connection().query('DELETE FROM business_hours WHERE business_id = ?').run(businessId)
+    const next = await post('/orders', { ...request, placementKey: crypto.randomUUID() }, owner)
+    expect(next.status).toBe(201)
+    expect(next.body.data.orderId).not.toBe(receipt.orderId)
+    expect(next.body.data.pricing.subtotalCents).toBe(4000)
+    assertDatabaseCount('orders', 2)
+  })
+
   test('offers a market-local future pickup while closed, with the same time on the receipt', async () => {
     const { businessId, productId } = shopWithADish()
     const timeZone = 'Europe/Berlin'
@@ -2103,7 +2141,8 @@ describe('what a signed-in stranger still may not do', () => {
     const order = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
     const guest = { 'x-visitor': 'guestfromfirstbrowser1234' }
     const otherDevice = { 'x-visitor': 'guestfromotherbrowser1234' }
-    const guestOrder = await post('/orders', order, guest)
+    const placementKey = crypto.randomUUID()
+    const guestOrder = await post('/orders', { ...order, placementKey }, guest)
     const buyer = { authorization: `Bearer ${await signIn()}` }
     const stranger = { authorization: `Bearer ${await signIn()}` }
 
@@ -2112,6 +2151,9 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await post('/account/link', {}, { ...guest, ...buyer })).body.data.linked).toBe(true)
     expect((await post('/account/link', {}, { ...guest, ...stranger })).body.data.linked).toBe(false)
     expect((await get('/orders/mine', guest)).body.data).toEqual([])
+    expect(await get(`/orders/attempts/${placementKey}`, guest)).toMatchObject({ status: 404 })
+    expect(await get(`/orders/attempts/${placementKey}`, buyer)).toEqual({ status: 200, body: guestOrder.body })
+    expect(await post('/orders', { ...order, placementKey }, buyer)).toEqual({ status: 200, body: guestOrder.body })
 
     const accountOrder = await post('/orders', order, { ...otherDevice, ...buyer })
     expect(accountOrder.status).toBe(201)
@@ -2151,8 +2193,10 @@ describe('what a signed-in stranger still may not do', () => {
       database.seed('tables', [{ uuid: crypto.randomUUID(), business_id: businessId, label: 'Table 3', seats: 3, qr_token: code, is_active: 1 }])
       const { id: tabId } = (await get(`/table-sessions/${code}`)).body.data.tab
       const round = { ...order, fulfilment: 'dine_in', tableCode: code, tabId }
-      const firstRound = (await post('/orders', round, visitor)).body.data.orderId
-      const secondRound = (await post('/orders', round, visitor)).body.data.orderId
+      const firstRequest = { ...round, placementKey: crypto.randomUUID() }
+      const firstRound = (await post('/orders', firstRequest, visitor)).body.data.orderId
+      expect(await post('/orders', firstRequest, visitor)).toMatchObject({ status: 200, body: { data: { orderId: firstRound } } })
+      const secondRound = (await post('/orders', { ...round, placementKey: crypto.randomUUID() }, visitor)).body.data.orderId
       const tab = (await get(`/table-sessions/${code}`)).body.data
       expect(tab.rounds.map(({ orderId }: { orderId: number }) => orderId)).toEqual([firstRound, secondRound])
       expect((await get('/orders/mine', visitor)).body.data.slice(0, 2)).toMatchObject([

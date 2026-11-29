@@ -69,6 +69,7 @@ export const actions = {
   'Actions/Order/menu': '../../../app/Actions/Order/menu.ts',
   'Actions/Order/order-times': '../../../app/Actions/Order/order-times.ts',
   'Actions/Order/place': '../../../app/Actions/Order/place.ts',
+  'Actions/Order/placement-attempt': '../../../app/Actions/Order/placement-attempt.ts',
   'Actions/Order/pricing': '../../../app/Actions/Order/pricing.ts',
   'Actions/Order/refund': '../../../app/Actions/Order/refund.ts',
   'Actions/Order/tracking-stream': '../../../app/Actions/Order/tracking-stream.ts',

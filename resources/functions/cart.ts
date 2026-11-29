@@ -46,6 +46,13 @@ const CART_KEY_PREFIX = 'smakelo.cart.'
  */
 const CART_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
+interface StoredBasket {
+  savedAt: number
+  lines: any[]
+  placementKey?: string
+  attemptPending?: boolean
+}
+
 export interface CartSignals {
   slug: string
   /** The menu as the API gives it: modifier groups, allergens, defaults. */
@@ -91,6 +98,8 @@ export function cartHandlers(page: CartSignals) {
   let addressVersion = 0
   let orderTimesLoaded = false
   let orderTimesRequest: Promise<void> | null = null
+  let placementKey: string | null = null
+  let attemptRequest: Record<string, unknown> | null = null
 
   function setCheckout(field: string, value: unknown): void {
     if (field === 'addressLine' || field === 'addressCity' || field === 'addressPostalCode') {
@@ -199,8 +208,8 @@ export function cartHandlers(page: CartSignals) {
    * a link to the reviews and coming back. Nothing said so - the drawer just
    * opened onto nothing, as if the last ten minutes had not happened.
    *
-   * Only draft lines are stored here. Submitted orders belong to the buyer’s
-   * order history, which also owns payment recovery.
+   * Store the draft key before checkout so a refresh can check its result.
+   * Delivery confirmation and payment details stay out of browser storage.
    */
 
   function cartKey(): string {
@@ -208,17 +217,22 @@ export function cartHandlers(page: CartSignals) {
   }
 
   function remember(lines: any[]): void {
+    if (lines.length > 0)
+      placementKey ??= crypto.randomUUID()
+
     try {
-      if (lines.length === 0) {
-        localStorage.removeItem(cartKey())
+      if (lines.length === 0 && !page.checkout().attemptPending) {
+        forget()
+        placementKey = null
         return
       }
 
-      localStorage.setItem(cartKey(), JSON.stringify({ savedAt: Date.now(), lines }))
+      localStorage.setItem(cartKey(), JSON.stringify({
+        savedAt: Date.now(), lines, placementKey, attemptPending: Boolean(page.checkout().attemptPending),
+      }))
     }
     catch {
-      // A browser refusing storage still gets to order; the basket just does
-      // not outlive the page, which is where it was before this existed.
+      // The current page still has its draft and placement attempt in memory.
     }
   }
 
@@ -236,40 +250,29 @@ export function cartHandlers(page: CartSignals) {
   }
 
   function editCart(lines: any[]): void {
-    if (page.checkout().placing)
+    if (page.checkout().placing || page.checkout().attemptPending)
       return
 
     setCart(lines)
     void refreshQuote()
   }
 
-  /** What was written here, if it is still young enough to be true. */
-  function storedLines(): any[] | null {
-    let raw: string | null = null
-
+  function storedBasket(): StoredBasket | null {
     try {
-      raw = localStorage.getItem(cartKey())
-    }
-    catch {
-      return null
-    }
+      const raw = localStorage.getItem(cartKey())
+      if (!raw)
+        return null
 
-    if (!raw)
-      return null
-
-    try {
       const stored = JSON.parse(raw)
       const savedAt = Number(stored?.savedAt)
-
-      if (!Array.isArray(stored?.lines) || !(savedAt > 0) || Date.now() - savedAt > CART_MAX_AGE_MS) {
+      if (!Array.isArray(stored?.lines) || !(savedAt > 0) || (!stored.attemptPending && Date.now() - savedAt > CART_MAX_AGE_MS)) {
         forget()
         return null
       }
 
-      return stored.lines
+      return stored
     }
     catch {
-      // Something else wrote here, or a half-written value survived a crash.
       forget()
       return null
     }
@@ -326,7 +329,7 @@ export function cartHandlers(page: CartSignals) {
     if (!page.menu() || page.cart().length > 0)
       return
 
-    const stored = storedLines()
+    const stored = storedBasket()
 
     if (!stored)
       return
@@ -334,15 +337,17 @@ export function cartHandlers(page: CartSignals) {
     const index = itemsById()
     const lines: any[] = []
 
-    for (const line of stored) {
+    for (const line of stored.lines) {
       const item = index.get(Number(line.productId))
 
       if (item)
         lines.push(relineFrom(item, line))
     }
 
-    if (lines.length === 0) {
-      forget()
+    placementKey = typeof stored.placementKey === 'string' ? stored.placementKey : null
+    if (stored.attemptPending && placementKey) {
+      patch(page.checkout, 'attemptPending', true)
+      page.cart.set(lines)
       return
     }
 
@@ -377,6 +382,10 @@ export function cartHandlers(page: CartSignals) {
    * to say "the same again" is the slower answer to the more common question.
    */
   function addOne(id: number): void {
+    if (page.checkout().attemptPending) {
+      openCart()
+      return
+    }
     if (page.checkout().placing)
       return
 
@@ -609,7 +618,7 @@ export function cartHandlers(page: CartSignals) {
   }
 
   function setLineNote(index: number, note: string): void {
-    if (!page.checkout().placing) {
+    if (!page.checkout().placing && !page.checkout().attemptPending) {
       setCart(page.cart().map((line: any, position: number) =>
         position === index ? { ...line, notes: note.slice(0, 300) } : line))
     }
@@ -626,7 +635,7 @@ export function cartHandlers(page: CartSignals) {
   function openCart(): void {
     page.placed.set(null)
     page.cartOpen.set(true)
-    if (!page.checkout().placing)
+    if (!page.checkout().placing && !page.checkout().attemptPending)
       void reloadCheckoutTimes()
   }
 
@@ -840,6 +849,9 @@ export function cartHandlers(page: CartSignals) {
   }
 
   async function refreshQuote(reloadTimes = false): Promise<void> {
+    if (page.checkout().attemptPending)
+      return
+
     const version = ++quoteVersion
     page.cartError.set('')
 
@@ -883,42 +895,106 @@ export function cartHandlers(page: CartSignals) {
     }
   }
 
+  function rememberAttempt(): void {
+    const savedKey = storedBasket()?.placementKey
+    if (!savedKey || savedKey === placementKey)
+      remember(page.cart())
+  }
+
+  function clearAttempt(): void {
+    attemptRequest = null
+    patch(page.checkout, 'attemptPending', false)
+    rememberAttempt()
+  }
+
+  function showReceipt(data: any): void {
+    if (!Number.isSafeInteger(data?.orderId) || data.orderId < 1 || typeof data.trackingToken !== 'string' || !data.trackingToken)
+      throw new Error('The checkout response did not contain a receipt')
+
+    quoteVersion += 1
+    const stored = storedBasket()
+    if (stored?.placementKey === placementKey)
+      forget()
+    placementKey = null
+    attemptRequest = null
+    page.cart.set([])
+    page.quote.set(null)
+    const draft = page.checkout()
+    page.checkout.set({
+      ...draft,
+      attemptPending: false,
+      quoting: false,
+      tipCents: 0,
+      note: '',
+      orderDay: draft.orderTimes?.state === 'closed' ? draft.orderTimes.days[0]?.date ?? '' : '',
+      scheduledFor: '',
+      timeError: '',
+    })
+    const tabUrl = tableOrder ? `/t/${encodeURIComponent(tableCode)}` : null
+    page.placed.set({ ...data, tabUrl, fulfilment: data.fulfilment ?? draft.fulfilment })
+  }
+
+  async function readReceipt(): Promise<boolean> {
+    if (!placementKey)
+      return false
+
+    const response = await apiGet(`/api/orders/attempts/${encodeURIComponent(placementKey)}`, 'no-store')
+    if (response.status === 404)
+      return false
+    if (!response.ok)
+      throw new Error('Could not recover the checkout response')
+
+    const { data } = await response.json()
+    showReceipt(data)
+    page.cartOpen.set(true)
+    return true
+  }
+
   async function placeOrder(): Promise<void> {
-    if (page.checkout().placing || page.checkout().quoting || page.checkout().timingLoading || !page.quote() || page.placed())
+    const draft = page.checkout()
+    if (draft.placing || page.placed() || (!draft.attemptPending && (draft.quoting || draft.timingLoading || !page.quote())))
       return
 
     patch(page.checkout, 'placing', true)
     page.cartError.set('')
 
     try {
-      const order = checkoutRequest()
-      const response = await send('/api/orders', order)
-      const payload = await response.json()
-
-      if (!response.ok) {
-        page.quote.set(null)
-        reportCheckoutError(payload, say('checkout.could_not_place', 'That order could not be placed.'))
+      if (draft.attemptPending && !attemptRequest) {
+        if (!await readReceipt()) {
+          // Keep the same key if the first request finishes after this check.
+          clearAttempt()
+          void refreshQuote(true)
+        }
         return
       }
 
-      quoteVersion += 1
-      setCart([])
-      page.quote.set(null)
-      const draft = page.checkout()
-      page.checkout.set({
-        ...draft,
-        quoting: false,
-        tipCents: 0,
-        note: '',
-        orderDay: draft.orderTimes?.state === 'closed' ? draft.orderTimes.days[0]?.date ?? '' : '',
-        scheduledFor: '',
-        timeError: '',
-      })
-      const tabUrl = tableOrder ? `/t/${encodeURIComponent(tableCode)}` : null
-      page.placed.set({ ...payload.data, tabUrl, fulfilment: order.fulfilment })
+      if (!attemptRequest) {
+        placementKey ??= crypto.randomUUID()
+        attemptRequest = { ...checkoutRequest(), placementKey }
+        patch(page.checkout, 'attemptPending', true)
+        rememberAttempt()
+      }
+
+      const response = await send('/api/orders', attemptRequest)
+      const payload = await response.json()
+      if (response.ok) {
+        showReceipt(payload.data)
+        return
+      }
+
+      if (response.status === 409 && payload.code === 'order_attempt_conflict' && await readReceipt())
+        return
+
+      if (response.status === 422 || (response.status === 409 && payload.code === 'order_attempt_conflict')) {
+        clearAttempt()
+        page.quote.set(null)
+        reportCheckoutError(payload, say('checkout.could_not_place', 'That order could not be placed.'))
+      }
     }
     catch {
-      page.cartError.set(say('checkout.could_not_place', 'That order could not be placed.'))
+      // A lost reply leaves the attempt pending, with the same key on retry.
+      if (!page.checkout().attemptPending)
+        page.cartError.set(say('checkout.could_not_place', 'That order could not be placed.'))
     }
     finally {
       patch(page.checkout, 'placing', false)
@@ -986,6 +1062,8 @@ export function cartHandlers(page: CartSignals) {
     await loadMenu()
 
     restoreCart()
+    if (page.checkout().attemptPending)
+      await placeOrder()
     if (!tableOrder)
       void loadAddresses()
   }

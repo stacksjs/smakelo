@@ -5,6 +5,8 @@ import { businessBySlug, searchBusinesses } from '../app/Actions/Business/search
 import { mergedListingSlug } from '../app/Actions/Business/listing-redirect'
 import { menuFor } from '../app/Actions/Order/menu'
 import { orderTimesFor } from '../app/Actions/Order/order-times'
+import { normalizePlacementKey, placementAttempt } from '../app/Actions/Order/placement-attempt'
+import type { PlacedOrder } from '../app/Actions/Order/place'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute } from '../app/Actions/Order/api'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
 import type { DineSplit } from '../app/Actions/Dine/bill'
@@ -146,17 +148,32 @@ route.post('/orders', async (request: any) => {
   const result = await createOrder({ ...body, visitorToken: visitorOf(request) }, await signedInUserId(request))
 
   if (!result.ok)
-    return response.json({ message: result.reason, code: 'code' in result ? result.code : undefined }, 422)
+    return Response.json({ message: result.reason, code: 'code' in result ? result.code : undefined }, {
+      status: 'code' in result && result.code === 'order_attempt_conflict' ? 409 : 422,
+      headers: privateOrderHeaders,
+    })
 
-  return response.json({
-    data: {
-      orderId: result.orderId,
-      trackingToken: result.trackingToken,
-      scheduledFor: result.scheduledFor,
-      timeZone: result.timeZone,
-      pricing: result.pricing,
-    },
-  }, 201)
+  return orderReceipt(result)
+})
+
+const privateOrderHeaders = { 'Cache-Control': 'private, no-store' }
+
+function orderReceipt({ orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing, replayed }: PlacedOrder): Response {
+  return Response.json({ data: { orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing } }, {
+    status: replayed ? 200 : 201,
+    headers: privateOrderHeaders,
+  })
+}
+
+/** Recover the result of a submitted checkout after browser navigation. */
+route.get('/orders/attempts/{key}', async (request: any) => {
+  const key = normalizePlacementKey(request?.getParam?.('key'))
+  const result = key && await placementAttempt(key, { visitorToken: visitorOf(request), userId: await signedInUserId(request) })
+
+  if (!result || result === 'conflict')
+    return Response.json({ message: t('checkout.attempt_not_found') }, { status: 404, headers: privateOrderHeaders })
+
+  return orderReceipt(result)
 })
 
 /**

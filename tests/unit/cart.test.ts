@@ -636,7 +636,7 @@ describe('a basket kept between visits', () => {
 
   test('clears the submitted lines and opens the next basket independently of the receipt', async () => {
     const { page, cart } = build()
-    const submitted: Array<{ lines: Array<{ productId: number, quantity: number }>, tipCents: number, notes: string }> = []
+    const submitted: Array<{ lines: Array<{ productId: number, quantity: number }>, tipCents: number, notes: string, placementKey: string }> = []
 
     ;(globalThis as any).fetch = async (url: string, request?: RequestInit) => {
       if (url.endsWith('/order-times'))
@@ -671,10 +671,98 @@ describe('a basket kept between visits', () => {
     await cart.placeOrder()
 
     expect(page.placed()).toMatchObject({ orderId: 2, trackingToken: 'receipt-2' })
+    expect(submitted[0]!.placementKey).not.toBe(submitted[1]!.placementKey)
     expect(submitted).toMatchObject([
       { lines: [{ productId: PLAIN.id, quantity: 1 }], tipCents: 200, notes: 'Extra napkins' },
       { lines: [{ productId: TOPPED.id, quantity: 1 }], tipCents: 0, notes: '' },
     ])
+  })
+
+  test('retains the submitted placement key and exact request after losing the response', async () => {
+    const { page, cart } = build()
+    const requests: Array<Record<string, unknown>> = []
+    ;(globalThis as any).fetch = async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/order-times'))
+        return Response.json({ data: null })
+      if (url === '/api/orders/quote')
+        return Response.json({ data: { totalCents: 600 } })
+
+      requests.push(JSON.parse(String(init?.body)))
+      if (requests.length === 1)
+        throw new Error('Connection lost')
+      return Response.json({ data: { orderId: 7, trackingToken: 'original-receipt' } })
+    }
+    cart.addOne(PLAIN.id)
+    cart.setCheckout('note', 'Original instructions')
+    await Bun.sleep(0)
+    await cart.placeOrder()
+    const key = storedCart().placementKey
+    expect(key).toBe(requests[0]!.placementKey)
+    expect(storedCart().attemptPending).toBe(true)
+    expect(page.checkout().attemptPending).toBe(true)
+    cart.setCheckout('note', 'Changed instructions')
+    cart.addOne(PLAIN.id)
+    page.quote.set(null)
+    await cart.placeOrder()
+
+    expect(requests).toEqual([requests[0], requests[0]])
+    expect(page.placed()).toMatchObject({ orderId: 7, trackingToken: 'original-receipt' })
+    expect(storedCart()).toBe(null)
+  })
+
+  test('recovers an unanswered placement after reload without submitting or repricing the order', async () => {
+    const placementKey = crypto.randomUUID()
+    const { cart, page } = build()
+    storage.setItem(CART_KEY, JSON.stringify({ placementKey, attemptPending: true, savedAt: Date.now(), lines: [] }))
+    const requests: string[] = []
+    ;(globalThis as any).fetch = async (url: string, init?: RequestInit) => {
+      requests.push(url)
+      if (url.endsWith('/menu'))
+        return Response.json({ data: MENU })
+      if (url === `/api/orders/attempts/${placementKey}`) {
+        expect(init?.cache).toBe('no-store')
+        return Response.json({ data: { orderId: 12, trackingToken: 'restored-receipt', fulfilment: 'delivery' } })
+      }
+      return Response.json({ data: [] })
+    }
+
+    await cart.load()
+    expect(page.placed()).toMatchObject({ orderId: 12, fulfilment: 'delivery', trackingToken: 'restored-receipt' })
+    expect(page.cartOpen()).toBe(true)
+    expect(storedCart()).toBe(null)
+    expect(requests).not.toContain('/api/orders')
+    expect(requests).not.toContain('/api/orders/quote')
+  })
+
+  test('retains the draft key when a reload finds no committed receipt yet', async () => {
+    const placementKey = crypto.randomUUID()
+    const { cart, page } = build()
+    storage.setItem(CART_KEY, JSON.stringify({ placementKey, attemptPending: true, savedAt: Date.now(), lines: [{ productId: PLAIN.id, quantity: 1 }] }))
+    const placements: string[] = []
+    ;(globalThis as any).fetch = async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/menu'))
+        return Response.json({ data: MENU })
+      if (url === `/api/orders/attempts/${placementKey}`)
+        return Response.json({}, { status: 404 })
+      if (url.endsWith('/order-times'))
+        return Response.json({ data: null })
+      if (url === '/api/orders/quote')
+        return Response.json({ data: { totalCents: 600 } })
+      if (url === '/api/orders') {
+        placements.push(JSON.parse(String(init?.body)).placementKey)
+        return Response.json({ data: { orderId: 18, trackingToken: 'original-placement' } })
+      }
+      return Response.json({ data: [] })
+    }
+
+    await cart.load()
+    await Bun.sleep(0)
+    expect(page.checkout().attemptPending).toBe(false)
+    expect(storedCart().placementKey).toBe(placementKey)
+    expect(placements).toEqual([])
+    await cart.placeOrder()
+    expect(placements).toEqual([placementKey])
+    expect(page.placed()).toMatchObject({ orderId: 18 })
   })
 
   test('a browser that refuses storage still takes orders', () => {

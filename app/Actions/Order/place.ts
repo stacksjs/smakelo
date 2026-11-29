@@ -8,8 +8,9 @@ import { openStatus } from '../Business/hours'
 import type { LedgerDescriptionKey } from '../Money/entry-description'
 import { ledgerDescription } from '../Money/entry-description'
 import { saveOrderConnectPayment } from '../Payment/order-connect'
-import { customerForBuyer } from '../Visitor/identity'
+import { customerForBuyer, isVisitorToken } from '../Visitor/identity'
 import { isOrderTimeAvailable, orderSchedule, preparationMinutes } from './order-times'
+import { normalizePlacementKey, placementAttempt, placementFingerprint, savePlacementAttempt } from './placement-attempt'
 import { priceOrder } from './pricing'
 import { newTrackingCode } from './tracking-stream'
 
@@ -44,6 +45,7 @@ export interface PlaceOrderInput {
   deliveryAddressToken?: string
   tipCents?: number
   visitorToken?: unknown
+  placementKey?: string
   /** Provided by the API after verifying the buyer's bearer token. */
   userId?: number | null
   scheduledFor?: string | null
@@ -56,6 +58,8 @@ export interface PlacedOrder {
   ok: true
   orderId: number
   trackingToken: string
+  fulfilment: PlaceOrderInput['fulfilment']
+  replayed?: true
   scheduledFor: string | null
   timeZone: string | null
   pricing: ReturnType<typeof priceOrder>
@@ -64,7 +68,7 @@ export interface PlacedOrder {
 export interface RejectedOrder {
   ok: false
   reason: string
-  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable'
+  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict'
 }
 
 interface PreparedOrder {
@@ -86,7 +90,22 @@ export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<
 }
 
 export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<PlacedOrder | RejectedOrder> {
+  const key = normalizePlacementKey(input.placementKey)
+  if (input.placementKey !== undefined && !key)
+    return { ok: false, reason: t('checkout.invalid_attempt') }
+  if (key && !input.userId && !isVisitorToken(input.visitorToken))
+    return { ok: false, reason: t('checkout.buyer_session_required') }
+  const fingerprint = key ? placementFingerprint(input) : null
+
   return await db.transaction(async () => {
+    if (key && fingerprint) {
+      const attempt = await placementAttempt(key, input, fingerprint)
+      if (attempt === 'conflict')
+        return { ok: false, reason: t('checkout.attempt_conflict'), code: 'order_attempt_conflict' }
+      if (attempt)
+        return attempt
+    }
+
     const prepared = await prepareOrder(input, now)
 
     if (!prepared.ok)
@@ -98,6 +117,8 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
     const uuid = crypto.randomUUID()
 
     const customerId = await customerForBuyer(input.visitorToken, input.userId, input.customerName)
+    if (key && customerId === null)
+      return { ok: false, reason: t('checkout.buyer_session_required') }
 
     await db.insertInto('orders').values({
       uuid,
@@ -132,7 +153,10 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
     if (tableId === null)
       await saveOrderConnectPayment(orderId, Number(business.id), currency, pricing)
 
-    return { ok: true, orderId, trackingToken, pricing, scheduledFor, timeZone }
+    const placed: PlacedOrder = { ok: true, orderId, trackingToken, fulfilment: input.fulfilment, pricing, scheduledFor, timeZone }
+    if (key && fingerprint)
+      await savePlacementAttempt(key, fingerprint, placed)
+    return placed
   }, sqliteWriteOptions())
 }
 

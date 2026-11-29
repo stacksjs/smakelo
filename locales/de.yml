@@ -1101,6 +1101,14 @@ home_kitchen:
   browse: Hausküchen durchsuchen
 
 checkout:
+  attempt_heading: "Bestellung prüfen"
+  checking_attempt: "Deine Bestellung wird bestätigt…"
+  attempt_pending: "Deine Bestellung wurde noch nicht bestätigt. Versuche es erneut, um zu prüfen, ob deine Bestellung eingegangen ist."
+  retry_attempt: "Erneut versuchen"
+  invalid_attempt: "Dieser Bestellversuch konnte nicht gelesen werden."
+  buyer_session_required: "Für diese Bestellung ist deine Gastsitzung oder Anmeldung erforderlich."
+  attempt_conflict: "Dieser Bestellversuch gehört zu einem anderen Warenkorb oder Konto. Prüfe zuerst deine Bestellungen."
+  attempt_not_found: "Für diesen Bestellversuch wurde keine bestätigte Bestellung gefunden."
   view_orders: "Deine Bestellungen ansehen"
   payment_retry_message: "Die Zahlung konnte nicht überprüft werden. Versuche es erneut."
   when: "Wann möchtest du deine Bestellung?"

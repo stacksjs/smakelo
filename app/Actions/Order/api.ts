@@ -2,6 +2,7 @@ import type { PlaceOrderInput } from './place'
 import { db } from '@stacksjs/database'
 import { scheduledHandoff } from './order-times'
 import { placeOrder, previewOrder } from './place'
+import { normalizePlacementKey } from './placement-attempt'
 import { marketTimezone } from '../Business/business-hours'
 import { t } from '../Locale/translate'
 import { visualFor } from '../Business/identity'
@@ -74,12 +75,15 @@ function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order
 }
 
 export async function createOrder(body: any, userId: number | null = null) {
+  const placementKey = normalizePlacementKey(body?.placementKey)
+  if (body?.placementKey !== undefined && !placementKey)
+    return { ok: false as const, reason: t('checkout.invalid_attempt') }
   const input = readInput(body)
 
   if ('reason' in input)
     return { ok: false as const, ...input }
 
-  return await placeOrder({ ...input, userId })
+  return await placeOrder({ ...input, userId, placementKey: placementKey ?? undefined })
 }
 
 /**

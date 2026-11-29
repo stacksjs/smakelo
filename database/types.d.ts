@@ -1436,6 +1436,8 @@ declare module '@stacksjs/database' {
       created_at: string
       updated_at: string | null
       idempotency_key: string
+      request_fingerprint: string | null
+      receipt: string | null
       order_id: number
     }
     order_item_modifiers: {

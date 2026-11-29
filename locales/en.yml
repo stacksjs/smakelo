@@ -1102,6 +1102,14 @@ home_kitchen:
   browse: Browse home kitchens
 
 checkout:
+  attempt_heading: "Check your order"
+  checking_attempt: "Confirming your order…"
+  attempt_pending: "We have not confirmed your order yet. Retry checkout to check whether it went through."
+  retry_attempt: "Retry checkout"
+  invalid_attempt: "This checkout attempt could not be read."
+  buyer_session_required: "Your guest session or sign-in is needed to recover this order."
+  attempt_conflict: "This checkout attempt belongs to a different basket or buyer. Check your orders before trying again."
+  attempt_not_found: "No confirmed order was found for this checkout."
   view_orders: "View your orders"
   payment_retry_message: "Payment could not be verified. Try again."
   when: "When would you like your order?"

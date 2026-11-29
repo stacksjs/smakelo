@@ -28,6 +28,12 @@ export function csrfToken(): string {
  * shares survive a reload. It identifies a browser, not a person, and is
  * forgeable; see `app/Actions/Visitor/identity.ts` for what rests on it.
  */
+let inMemoryVisitorToken: string | undefined
+
+function createVisitorToken(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export function visitorToken(): string {
   try {
     const saved = localStorage.getItem('smakelo.visitor')
@@ -35,16 +41,15 @@ export function visitorToken(): string {
     if (saved)
       return saved
 
-    const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+    const token = inMemoryVisitorToken ?? createVisitorToken()
 
     localStorage.setItem('smakelo.visitor', token)
 
     return token
   }
   catch {
-    // A browser refusing storage still gets to read the site; it just cannot
-    // be recognised on the next page, which is the honest consequence.
-    return ''
+    // Keep checkout and payment tied to the same guest while this page is open.
+    return inMemoryVisitorToken ??= createVisitorToken()
   }
 }
 

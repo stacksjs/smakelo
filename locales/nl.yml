@@ -1101,6 +1101,14 @@ home_kitchen:
   browse: Thuiskeukens bekijken
 
 checkout:
+  attempt_heading: "Controleer je bestelling"
+  checking_attempt: "Je bestelling wordt bevestigd…"
+  attempt_pending: "Je bestelling is nog niet bevestigd. Probeer het opnieuw om te controleren of je bestelling is doorgekomen."
+  retry_attempt: "Opnieuw proberen"
+  invalid_attempt: "Deze bestelpoging kon niet worden gelezen."
+  buyer_session_required: "Je gastsessie of aanmelding is nodig om deze bestelling terug te vinden."
+  attempt_conflict: "Deze bestelpoging hoort bij een andere winkelmand of klant. Controleer eerst je bestellingen."
+  attempt_not_found: "Er is geen bevestigde bestelling gevonden voor deze poging."
   view_orders: "Bekijk je bestellingen"
   payment_retry_message: "De betaling kon niet worden gecontroleerd. Probeer het opnieuw."
   when: "Wanneer wil je je bestelling?"

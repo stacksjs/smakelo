@@ -683,10 +683,17 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
         <h2 class="text-[22px] font-semibold tracking-[-0.02em]">{{ t('cart.your_order') }}</h2>
         <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ vm.name }}</p>
 
-        <p :if="cartCount() === 0" class="mt-6 text-[14px]" style="color: var(--ink-soft)">{{ t('checkout.nothing_yet') }}</p>
+        <section :if="checkout().attemptPending" class="mt-6" aria-labelledby="order-recovery-heading" data-checkout-recovery>
+          <h3 id="order-recovery-heading" class="font-semibold text-sm">{{ t('checkout.attempt_heading') }}</h3>
+          <p :if="checkout().placing" role="status" class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('checkout.checking_attempt') }}</p>
+          <p :if="!checkout().placing" role="status" class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('checkout.attempt_pending') }}</p>
+          <button :if="!checkout().placing" type="button" @click="placeOrder()" class="mt-4 storefront-cta">{{ t('checkout.retry_attempt') }}</button>
+        </section>
+
+        <p :if="cartCount() === 0 && !checkout().attemptPending" class="mt-6 text-[14px]" style="color: var(--ink-soft)">{{ t('checkout.nothing_yet') }}</p>
 
         {{-- What is in it. --}}
-        <ul :if="cartCount() > 0" class="mt-6 space-y-4">
+        <ul :if="cartCount() > 0 && !checkout().attemptPending" class="mt-6 space-y-4">
           <li :for="line in cartLines()" x-cloak class="flex gap-3 items-start">
             <div class="cover flex flex-none justify-center items-center w-14 h-14 rounded-[0.85rem]" :data-blur="line.photoBlur" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
               <img class="cover-photo" :src="line.photo" alt="" decoding="async" width="400" height="280">
@@ -732,7 +739,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
           </li>
         </ul>
 
-        <div :if="cartCount() > 0">
+        <div :if="cartCount() > 0 && !checkout().attemptPending">
           {{-- How they want it. --}}
           <div class="pt-5 mt-6 border-t" style="border-color: var(--line)">
             <p class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('cart.how') }}</p>
@@ -919,13 +926,14 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
       Hidden while it is empty: there is nothing to look at, and nothing to
       press. --}}
     <button
-      :if="cartCount() > 0 && !cartOpen() && !menu()?.business.ordersPaused"
+      :if="!cartOpen() && (checkout().attemptPending || (cartCount() > 0 && !menu()?.business.ordersPaused))"
       @click="openCart()"
       class="place-cart-float storefront-cta fixed right-4 z-40 sm:right-8"
     >
-      <span class="place-cart-count flex justify-center items-center px-2 h-6 min-w-6 text-[12px] font-semibold tabular-nums rounded-full" :text="cartCount()"></span>
-      <span>{{ t('cart.your_order') }}</span>
-      <span :if="quote()" class="tabular-nums">{{ price(quote().totalCents) }}</span>
+      <span :if="checkout().attemptPending">{{ t('checkout.attempt_heading') }}</span>
+      <span :if="!checkout().attemptPending" class="place-cart-count flex justify-center items-center px-2 h-6 min-w-6 text-[12px] font-semibold tabular-nums rounded-full" :text="cartCount()"></span>
+      <span :if="!checkout().attemptPending">{{ t('cart.your_order') }}</span>
+      <span :if="quote() && !checkout().attemptPending" class="tabular-nums">{{ price(quote().totalCents) }}</span>
     </button>
 
     </main>
