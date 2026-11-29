@@ -765,6 +765,67 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/businesses?q=Bluebird')).body.data.map((row: { slug: string }) => row.slug)).toEqual(['a-shop'])
   })
 
+  test('a merchant edits split hours atomically and stale or overlapping edits leave the schedule intact', async () => {
+    const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
+    const { businessId } = seedShop({ team_id: teamId })
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'], 'hours-owner@example.invalid')}` }
+    const { id: userId } = database.connection().query<{ id: number }, []>('SELECT id FROM users').get()!
+    database.seed('team_members', [{ team_id: teamId, user_id: userId, role: 'owner' }])
+    const outsider = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const [night, allDay] = database.seed('business_hours', [
+      { uuid: crypto.randomUUID(), business_id: businessId, day_of_week: 0, opens_at: 1320, closes_at: 120, is_closed: 0 },
+      { uuid: crypto.randomUUID(), business_id: businessId, day_of_week: 2, opens_at: 0, closes_at: 1440, is_closed: 0 },
+    ])
+    const path = '/manage/a-shop'
+    const readDay = async (number: number) => (await get(path, merchant)).body.data.hours.find((day: { dayOfWeek: number }) => day.dayOfWeek === number)
+    const write = (draft: unknown) => post(`${path}/hours`, draft, merchant)
+    const intervals = [{ opensAt: 660, closesAt: 840 }, { opensAt: 1020, closesAt: 1320 }]
+    const original = await readDay(1)
+    const draft = { dayOfWeek: 1, revision: original.revision, isClosed: false, intervals: intervals.toReversed() }
+
+    expect(original).toMatchObject({ isClosed: true, intervals: [] })
+    expect((await post(`${path}/hours`, draft)).status).toBe(401)
+    expect((await post(`${path}/hours`, draft, outsider)).status).toBe(403)
+    expect((await get(path, outsider)).status).toBe(403)
+    expect(await write(draft)).toMatchObject({ status: 200, body: { data: { day: { intervals } } } })
+    const monday = await readDay(1)
+    expect(monday.intervals).toEqual(intervals)
+    expect(await write(draft)).toMatchObject({ status: 200, body: { data: { day: monday } } })
+    expect(await write({ ...draft, intervals: [intervals[0]] })).toMatchObject({ status: 409, body: { day: monday, reason: 'conflict' } })
+    expect(await write({ dayOfWeek: 1, opensAt: 600, closesAt: 840, isClosed: false })).toMatchObject({ status: 409 })
+    expect((await get('/businesses/a-shop')).body.data.hours.filter((hour: { dayOfWeek: number }) => hour.dayOfWeek === 1))
+      .toEqual(intervals.map(shift => ({ ...shift, isClosed: false, dayOfWeek: 1 })))
+
+    const change = (intervals: unknown, day = monday) => write({ dayOfWeek: day.dayOfWeek, revision: day.revision, isClosed: false, intervals })
+    expect(await change([{ opensAt: 660, closesAt: 840 }, { opensAt: 780, closesAt: 900 }])).toMatchObject({ status: 422, body: { reason: 'overlap' } })
+    expect(await change([{ opensAt: 119, closesAt: 180 }])).toMatchObject({ status: 422, body: { reason: 'overlap' } })
+    expect(await change([{ opensAt: 1320, closesAt: 120 }])).toMatchObject({ status: 422, body: { reason: 'overlap' } })
+    const saturday = await readDay(6)
+    expect(await change([{ opensAt: 1380, closesAt: 120 }], saturday)).toMatchObject({ status: 200 })
+    const sunday = await readDay(0)
+    expect(await change([{ opensAt: 119, closesAt: 180 }], sunday)).toMatchObject({ status: 422, body: { reason: 'overlap' } })
+    expect(await change([{ opensAt: 119.5, closesAt: 180 }])).toMatchObject({ status: 422, body: { reason: 'invalid' } })
+    expect(await change([{ opensAt: 780, closesAt: 780 }])).toMatchObject({ status: 422, body: { reason: 'invalid' } })
+    expect(await change([])).toMatchObject({ status: 422, body: { reason: 'invalid' } })
+    expect(await readDay(1)).toEqual(monday)
+    expect(sunday.intervals).toEqual([{ opensAt: 1320, closesAt: 1560 }])
+    expect((await readDay(2)).intervals).toEqual([{ opensAt: 0, closesAt: 1440 }])
+    const { body: { data: listing } } = await get('/businesses/a-shop')
+    expect(placeViewModel(listing).week).toContainEqual({ name: 'Monday', text: '11:00 to 14:00, 17:00 to 22:00' })
+    expect(placeViewModel(listing).week).toContainEqual({ name: 'Tuesday', text: 'Open 24 hours' })
+    expect(placeViewModel(listing).week).toContainEqual({ name: 'Sunday', text: '22:00 to 02:00 next day' })
+
+    const changed = [{ opensAt: 120, closesAt: 840 }, { opensAt: 840, closesAt: 1200 }]
+    expect(await change(changed)).toMatchObject({ status: 200, body: { data: { day: { intervals: changed } } } })
+    expect(await change([changed[1]], await readDay(1))).toMatchObject({ status: 200, body: { data: { day: { intervals: [changed[1]] } } } })
+    expect(await write({ dayOfWeek: 1, revision: (await readDay(1)).revision, isClosed: true, intervals: [] }))
+      .toMatchObject({ status: 200, body: { data: { day: { isClosed: true, intervals: [] } } } })
+    const rows = database.connection().query('SELECT day_of_week, opens_at, closes_at, is_closed FROM business_hours WHERE business_id = ? AND day_of_week = 1').all(businessId)
+    expect(rows).toEqual([{ day_of_week: 1, opens_at: 0, closes_at: 0, is_closed: 1 }])
+    assertDatabaseHas('business_hours', { id: night, opens_at: 1320, closes_at: 120 })
+    assertDatabaseHas('business_hours', { id: allDay, opens_at: 0, closes_at: 1440 })
+  })
+
   test('only the merchant team can fetch a reusable public review QR', async () => {
     const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
     seedShop({ team_id: teamId })

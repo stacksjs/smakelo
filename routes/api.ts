@@ -17,7 +17,8 @@ import { sessionForToken, tableCodesFor } from '../app/Actions/Dine/tables'
 import { addManagedTable, changeManagedTable, managedTables } from '../app/Actions/Dine/manage-tables'
 import { closeEmptyMerchantTab, merchantTabs } from '../app/Actions/Dine/merchant-tabs'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
-import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
+import { updateHours } from '../app/Actions/Merchant/hours'
+import { manageView, updateFulfilment, updateItem } from '../app/Actions/Merchant/manage'
 import { archiveMenuItem, menuItemEditor, saveMenuItem } from '../app/Actions/Merchant/menu-item'
 import { readMenuOptions, saveMenuOptions } from '../app/Actions/Merchant/menu-options'
 import { allCouriers, consoleFor, openCourierStops, setCourierVehicleType, setShift } from '../app/Actions/Courier/console'
@@ -1207,7 +1208,7 @@ route.get('/manage/{slug}', async (request: any) => {
   if (!view)
     return response.json({ message: 'No management view for that business.' }, 404)
 
-  return response.json({ data: view })
+  return Response.json({ data: view }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.get('/manage/{slug}/item-editor', async (request) => {
@@ -1320,26 +1321,21 @@ route.post('/manage/{slug}/items/{id}', async (request: any) => {
   return response.json({ data: { ok: true } })
 })
 
-route.post('/manage/{slug}/hours', async (request: any) => {
+route.post('/manage/{slug}/hours', async (request) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
   const viewer = await viewerOf(request)
-
-  if (!await canActOnBusiness(viewer, String(request?.getParam?.('slug') ?? ''), 'business.manage'))
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
     return refuse(viewer)
 
-  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await updateHours(slug, await request.all() ?? {})
+  const headers = { 'Cache-Control': 'private, no-store' }
+  if ('reason' in result) {
+    const status = { missing: 404, conflict: 409, invalid: 422, overlap: 422 }[result.reason]
+    const reason = result.reason === 'missing' ? 'failed' : result.reason
+    return Response.json({ ...result, message: t(`manage.hours_${reason}`) }, { status, headers })
+  }
 
-  const result = await updateHours(
-    String(request?.getParam?.('slug') ?? ''),
-    Number(body?.dayOfWeek ?? -1),
-    Number(body?.opensAt ?? 0),
-    Number(body?.closesAt ?? 0),
-    Boolean(body?.isClosed),
-  )
-
-  if (!result.ok)
-    return response.json({ message: result.reason }, 422)
-
-  return response.json({ data: { ok: true } })
+  return Response.json({ data: { ok: true, day: result.day } }, { headers })
 })
 
 route.post('/manage/{slug}/fulfilment', async (request: any) => {

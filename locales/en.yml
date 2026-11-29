@@ -172,6 +172,8 @@ place:
   closed_opens_in: "Closed, opens in {duration}"
   open_closing_in: "Open, closing in {minutes} min"
   hours_range: "{open} to {close}"
+  hours_all_day: Open 24 hours
+  hours_range_next_day: "{open} to {close} next day"
   fulfilment_delivery: "Delivery, about {minutes} min to prepare"
   fulfilment_pickup: Pickup
   fulfilment_dine_in: Dine in, order from the table
@@ -730,7 +732,22 @@ manage:
   delivery_method_busy: Finish orders awaiting delivery before changing who delivers.
   title: Manage
   table_codes: Table codes
-  hours_to: to
+  hours_hint: "Use local time. Add one shift for each period you take orders."
+  hours_opens: "Opens"
+  hours_closes: "Closes"
+  hours_all_day: "All day"
+  hours_next_day: "Closes the next day"
+  hours_remove: "Remove"
+  hours_add: "Add shift"
+  hours_save: "Save hours"
+  hours_saving: "Saving hours"
+  hours_load_saved: "Load saved hours"
+  hours_shift: "Shift {number}"
+  hours_remove_shift: "Remove shift {number}"
+  hours_conflict: "These hours changed since you opened this page. Load the saved hours to edit again."
+  hours_invalid: "Enter different opening and closing times, or select All day."
+  hours_overlap: "Shifts overlap. Check the times on this day and any shifts that run past midnight."
+  hours_failed: "Hours could not be saved. Try again."
   how_people_order: Ordering options
   available_on: On
   available_off: Off

@@ -1,6 +1,6 @@
 import { translateFor } from '../Locale/translate'
 import { businessPhone, businessWebsite } from './contact'
-import { formatMinuteOfDay, waitLabel } from './hours'
+import { formatMinuteOfDay, MINUTES_PER_DAY, waitLabel } from './hours'
 import { visualFor } from './identity'
 import { hidesAddress, publicAddress, publicCoordinates, publicLocation } from './privacy'
 
@@ -319,12 +319,15 @@ function weekTable(hours: any[], locale: string): Array<{ name: string, text: st
       .filter(hour => hour.dayOfWeek === day && !hour.isClosed)
       .sort((a, b) => a.opensAt - b.opensAt)
 
-    return {
-      name: names[day] ?? '',
-      text: intervals.length === 0
-        ? say('business.closed', locale)
-        : intervals.map(hour => say('place.hours_range', locale, { open: formatMinuteOfDay(hour.opensAt), close: formatMinuteOfDay(hour.closesAt) })).join(', '),
-    }
+    const labels = intervals.map((hour) => {
+      if (hour.opensAt === 0 && hour.closesAt === MINUTES_PER_DAY)
+        return say('place.hours_all_day', locale)
+
+      const key = hour.closesAt >= MINUTES_PER_DAY ? 'place.hours_range_next_day' : 'place.hours_range'
+      return say(key, locale, { open: formatMinuteOfDay(hour.opensAt), close: formatMinuteOfDay(hour.closesAt) })
+    })
+
+    return { name: names[day] ?? '', text: labels.join(', ') || say('business.closed', locale) }
   })
 }
 

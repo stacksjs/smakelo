@@ -89,6 +89,13 @@ describe('openStatus', () => {
     expect(openStatus(service, LA, utc('2026-03-05T21:00:00Z')).state).toBe('open')
   })
 
+  test('reports a closing only at the end of touching shifts, including across midnight', () => {
+    const service = [hours(4, 660, 840), hours(4, 840, 1440), hours(5, 0, 120)]
+    expect(openStatus(service, LA, utc('2026-03-05T21:50:00Z'))).toEqual({ state: 'open', closesInMinutes: 730 })
+    const always = Array.from({ length: 7 }, (_, day) => hours(day, 0, 1440))
+    expect(openStatus(always, LA, utc('2026-03-05T21:50:00Z'))).toEqual({ state: 'open' })
+  })
+
   test('finds the next opening a week out for a weekend-only stand', () => {
     // A farm stand open Saturdays 08:00-13:00, checked on a Sunday: searching
     // only tomorrow would report no next opening at all.

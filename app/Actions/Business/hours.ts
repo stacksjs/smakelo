@@ -84,9 +84,22 @@ export function openStatus(intervals: OpeningInterval[], timezone: string, at: D
     return { state: 'unknown' }
 
   const clock = localTime(at, timezone)
-  const remaining = openMinutesRemaining(intervals, clock)
-  if (remaining > 0)
-    return { state: 'open', closesInMinutes: remaining }
+  let remaining = openMinutesRemaining(intervals, clock)
+  if (remaining > 0) {
+    // Adjacent shifts can meet at midnight or during the same day. The first
+    // closing worth showing is the boundary that is followed by an actual gap.
+    while (remaining < 7 * MINUTES_PER_DAY) {
+      const boundary = clock.minuteOfDay + remaining
+      const nextShift = openMinutesRemaining(intervals, {
+        dayOfWeek: (clock.dayOfWeek + Math.floor(boundary / MINUTES_PER_DAY)) % 7,
+        minuteOfDay: boundary % MINUTES_PER_DAY,
+      })
+      if (nextShift === 0)
+        return { state: 'open', closesInMinutes: remaining }
+      remaining += nextShift
+    }
+    return { state: 'open' }
+  }
 
   const next = minutesUntilNextOpening(intervals, clock.dayOfWeek, clock.minuteOfDay)
   return next == null ? { state: 'closed' } : { state: 'closed', opensInMinutes: next }

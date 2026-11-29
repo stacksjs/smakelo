@@ -171,6 +171,8 @@ place:
   closed_opens_in: "Gesloten, opent over {duration}"
   open_closing_in: "Open, sluit over {minutes} min."
   hours_range: "{open} tot {close}"
+  hours_all_day: 24 uur open
+  hours_range_next_day: "{open} tot {close} de volgende dag"
   fulfilment_delivery: "Bezorging, ongeveer {minutes} min. bereiden"
   fulfilment_pickup: Afhalen
   fulfilment_dine_in: Ter plaatse, bestel vanaf de tafel
@@ -729,7 +731,22 @@ manage:
   delivery_method_busy: Rond de openstaande bezorgingen af voordat je de bezorgwijze wijzigt.
   title: Beheren
   table_codes: Tafelcodes
-  hours_to: tot
+  hours_hint: "Gebruik de lokale tijd. Voeg een dienst toe voor elke periode waarin je bestellingen aanneemt."
+  hours_opens: "Opent"
+  hours_closes: "Sluit"
+  hours_all_day: "Hele dag"
+  hours_next_day: "Sluit de volgende dag"
+  hours_remove: "Verwijderen"
+  hours_add: "Dienst toevoegen"
+  hours_save: "Tijden opslaan"
+  hours_saving: "Tijden opslaan…"
+  hours_load_saved: "Opgeslagen tijden laden"
+  hours_shift: "Dienst {number}"
+  hours_remove_shift: "Dienst {number} verwijderen"
+  hours_conflict: "Deze tijden zijn gewijzigd sinds je deze pagina opende. Laad de opgeslagen tijden om ze opnieuw te bewerken."
+  hours_invalid: "Voer verschillende openings- en sluitingstijden in of selecteer Hele dag."
+  hours_overlap: "Diensten overlappen. Controleer de tijden op deze dag en diensten die na middernacht doorgaan."
+  hours_failed: "De tijden konden niet worden opgeslagen. Probeer het opnieuw."
   how_people_order: Bestelopties
   available_on: Aan
   available_off: Uit

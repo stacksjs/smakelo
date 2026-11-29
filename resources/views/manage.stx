@@ -40,6 +40,18 @@ const clientStrings = JSON.stringify({
   'manage.off_the_menu': t('manage.off_the_menu', { count: '{count}' }),
   'manage.available_on': t('manage.available_on'),
   'manage.available_off': t('manage.available_off'),
+  'manage.hours_save': t('manage.hours_save'),
+  'manage.hours_saving': t('manage.hours_saving'),
+  'manage.hours_conflict': t('manage.hours_conflict'),
+  'manage.hours_invalid': t('manage.hours_invalid'),
+  'manage.hours_overlap': t('manage.hours_overlap'),
+  'manage.hours_failed': t('manage.hours_failed'),
+  'manage.hours_shift': t('manage.hours_shift', { number: '{number}' }),
+  'manage.hours_remove_shift': t('manage.hours_remove_shift', { number: '{number}' }),
+  'business.hours_unknown': t('business.hours_unknown'),
+  'place.hours_all_day': t('place.hours_all_day'),
+  'place.hours_range': t('place.hours_range', { open: '{open}', close: '{close}' }),
+  'place.hours_range_next_day': t('place.hours_range_next_day', { open: '{open}', close: '{close}' }),
   'merchant_connect.new': t('merchant_connect.new'),
   'merchant_connect.onboarding': t('merchant_connect.onboarding'),
   'merchant_connect.ready': t('merchant_connect.ready'),
@@ -178,43 +190,80 @@ const canonicalPath = '/manage'
             </details>
           </section>
 
-          <section class="mt-12">
-            <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('business.hours') }}</h2>
+          <section class="mt-12" id="opening-hours" aria-labelledby="opening-hours-title">
+            <h2 id="opening-hours-title" class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('business.hours') }}</h2>
+            <p class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('manage.hours_hint') }}</p>
 
             <div class="mt-4 space-y-2">
-              <div :for="hour in view().hours" x-cloak class="flex flex-wrap gap-3 items-center p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
-                <span class="w-24 text-[14px] font-medium">{{ dayName(hour.dayOfWeek) }}</span>
+              <details :for="day in hourDays()" :key="day.dayOfWeek" x-cloak
+                :data-hours-day="day.dayOfWeek" class="rounded-[1.25rem] group"
+                style="background: var(--paper-raised); border: 1px solid var(--line)">
+                <summary class="flex gap-3 items-center justify-between px-3 py-2 sm:px-4 min-h-12 text-sm rounded-[1.25rem] cursor-pointer">
+                  <span class="grid flex-1 gap-3 grid-cols-[5.5rem_minmax(0,1fr)] items-baseline min-w-0">
+                    <span :id="'hours-day-' + day.dayOfWeek" class="font-semibold">{{ dayName(day.dayOfWeek) }}</span>
+                    <span class="tabular-nums" style="color: var(--ink-soft)">{{ savedHoursLabel(day) }}</span>
+                  </span>
+                  <span class="shrink-0 size-4 group-open:rotate-180 i-hugeicons-arrow-down-01" aria-hidden="true"></span>
+                </summary>
+                <form @submit.prevent="saveHours(day)" :aria-labelledby="'hours-day-' + day.dayOfWeek"
+                  class="mx-3 py-2 sm:mx-4 sm:py-3" style="border-top: 1px solid var(--line)">
+                  <fieldset :disabled="day.saving" class="m-0 p-0 min-w-0 border-0">
+                    <div class="flex gap-2 items-center mt-1">
+                      <label class="inline-flex gap-2 items-center min-h-11 text-sm cursor-pointer">
+                        <input type="checkbox" :checked="day.isClosed" @change="setHoursClosed(day, $event.target.checked)"
+                          class="size-4" style="accent-color: var(--ink)">
+                        {{ t('business.closed') }}
+                      </label>
+                    </div>
 
-                <input
-                  type="time"
-                  :value="clock(hour.opensAt)"
-                  :disabled="hour.isClosed"
-                  @input="opens.set({ ...opens(), [hour.dayOfWeek]: $event.target.value })"
-                  class="px-3 py-1.5 text-[14px] rounded-full"
-                  style="background: var(--paper); border: 1px solid var(--line)"
-                >
-                <span class="text-[13px]" style="color: var(--ink-soft)">{{ t('manage.hours_to') }}</span>
-                <input
-                  type="time"
-                  :value="clock(hour.closesAt)"
-                  :disabled="hour.isClosed"
-                  @input="closes.set({ ...closes(), [hour.dayOfWeek]: $event.target.value })"
-                  class="px-3 py-1.5 text-[14px] rounded-full"
-                  style="background: var(--paper); border: 1px solid var(--line)"
-                >
+                    <div :if="!day.isClosed">
+                      <fieldset :for="(shift, index) in day.shifts" :key="shift.key" x-cloak
+                        :aria-label="shiftName(index)" class="m-0 p-0 min-w-0 border-0">
+                        <div class="flex flex-wrap gap-x-4 gap-y-1 items-end mb-2">
+                          <div :if="!isAllDay(shift)" class="grid gap-2 grid-cols-2 sm:gap-3 min-w-0 w-full sm:w-auto">
+                            <label class="grid gap-1 min-w-0 text-sm">
+                              <span>{{ t('manage.hours_opens') }}</span>
+                              <input type="time" required :value="clock(shift.opensAt)" @input="editShift(day, shift.key, 'opensAt', $event.target.value)"
+                                class="block px-2 sm:px-3 min-h-11 min-w-0 w-full text-sm rounded-xl"
+                                style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                            </label>
+                            <label class="grid gap-1 min-w-0 text-sm">
+                              <span>{{ t('manage.hours_closes') }}</span>
+                              <input type="time" required :value="clock(shift.closesAt)" @input="editShift(day, shift.key, 'closesAt', $event.target.value)"
+                                class="block px-2 sm:px-3 min-h-11 min-w-0 w-full text-sm rounded-xl"
+                                style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                            </label>
+                          </div>
+                          <div class="flex flex-wrap gap-x-4 items-center">
+                            <label class="inline-flex gap-2 items-center min-h-11 text-sm cursor-pointer">
+                              <input type="checkbox" :checked="isAllDay(shift)" @change="setShiftAllDay(day, shift, $event.target.checked)"
+                                class="size-4" style="accent-color: var(--ink)">
+                              {{ t('manage.hours_all_day') }}
+                            </label>
+                            <button type="button" :aria-label="removeShiftName(index)" @click="removeShift(day, shift.key)"
+                              class="min-h-11 text-sm underline underline-offset-4" style="color: var(--ink-soft)">
+                              {{ t('manage.hours_remove') }}
+                            </button>
+                          </div>
+                          <p :if="isOvernight(shift)" class="w-full text-sm" style="color: var(--ink-soft)">{{ t('manage.hours_next_day') }}</p>
+                        </div>
+                      </fieldset>
+                    </div>
 
-                <button
-                  @click="setClosed(hour, !hour.isClosed)"
-                  class="px-4 py-2 text-[13px] rounded-full transition-all duration-500"
-                  :style="hour.isClosed ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-                >{{ hour.isClosed ? say('business.closed', 'Closed') : say('business.open', 'Open') }}</button>
-
-                <button @click="saveHours(hour)" class="px-4 py-2 ml-auto text-[13px] rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">
-                  {{ savedDay() === hour.dayOfWeek ? say('common.saved', 'Saved') : say('common.save', 'Save') }}
-                </button>
-
-                <p :if="hourError() && erroredDay() === hour.dayOfWeek" class="w-full text-[13px]" style="color: var(--accent)">{{ hourError() }}</p>
-              </div>
+                    <div class="flex flex-wrap gap-x-4 gap-y-2 items-center mt-2">
+                      <button :if="!day.isClosed" type="button" @click="addShift(day)"
+                        class="storefront-cta-small storefront-secondary">{{ t('manage.hours_add') }}</button>
+                      <button type="submit" :disabled="(day.recorded && !day.dirty) || Boolean(day.conflict)" class="storefront-cta storefront-cta-small">
+                        {{ day.saving ? say('manage.hours_saving', 'Saving hours') : say('manage.hours_save', 'Save hours') }}
+                      </button>
+                      <span :if="day.saved" role="status" class="text-sm">{{ t('common.saved') }}</span>
+                      <button :if="day.conflict" type="button" @click="loadSavedHours(day)"
+                        class="storefront-cta-small storefront-secondary">{{ t('manage.hours_load_saved') }}</button>
+                    </div>
+                    <p :if="day.error" role="alert" class="mt-2 text-sm" style="color: var(--accent)">{{ day.error }}</p>
+                  </fieldset>
+                </form>
+              </details>
             </div>
           </section>
 
@@ -421,15 +470,18 @@ const canonicalPath = '/manage'
       // Edits in flight, keyed by id, so a field the merchant has typed into
       // is not thrown away when the list re-renders.
       const prices = state({})
-      const opens = state({})
-      const closes = state({})
+      const hourDrafts = state({})
+      const hasRecordedHours = derived(() => (view()?.hours ?? []).some(day => day.recorded))
+      const hourDays = derived(() => (view()?.hours ?? []).map(day => ({
+        ...day,
+        shifts: day.intervals.map((shift, key) => ({ ...shift, key })),
+        ...hourDrafts()[day.dayOfWeek],
+      })))
+      let nextShiftKey = 0
 
       const savedId = state(0)
-      const savedDay = state(-1)
       const itemError = state('')
       const erroredItem = state(0)
-      const hourError = state('')
-      const erroredDay = state(-1)
       const modeError = state('')
       const diningTabs = state([])
       const tabsLoading = state(true)
@@ -547,19 +599,51 @@ const canonicalPath = '/manage'
         return say(`season.status_${member.status}`, member.status)
       }
 
-      // Minutes from midnight, which is how the hours are stored, shown the way
-      // a person reads a clock.
       function clock(minutes) {
+        if (minutes === null)
+          return ''
         const hours = Math.floor(minutes / 60) % 24
         const rest = minutes % 60
-
         return `${String(hours).padStart(2, '0')}:${String(rest).padStart(2, '0')}`
       }
 
       function toMinutes(value) {
-        const [hours, rest] = String(value).split(':').map(Number)
+        if (!value)
+          return null
+        const [hours, minutes] = value.split(':').map(Number)
+        return hours * 60 + minutes
+      }
 
-        return (Number.isFinite(hours) ? hours : 0) * 60 + (Number.isFinite(rest) ? rest : 0)
+      function savedHoursLabel(day) {
+        if (!hasRecordedHours())
+          return say('business.hours_unknown', 'Hours not recorded')
+        if (!day.intervals.length)
+          return say('business.closed', 'Closed')
+        return day.intervals.map(shift => {
+          if (isAllDay(shift))
+            return say('place.hours_all_day', 'Open 24 hours')
+          const range = isOvernight(shift)
+            ? say('place.hours_range_next_day', '{open} to {close} next day')
+            : say('place.hours_range', '{open} to {close}')
+          return range.replace('{open}', clock(shift.opensAt)).replace('{close}', clock(shift.closesAt))
+        }).join(', ')
+      }
+
+      function shiftName(index) {
+        return say('manage.hours_shift', 'Shift {number}').replace('{number}', index + 1)
+      }
+
+      function removeShiftName(index) {
+        return say('manage.hours_remove_shift', 'Remove shift {number}').replace('{number}', index + 1)
+      }
+
+      function isAllDay(shift) {
+        return shift.opensAt === 0 && shift.closesAt === 1440
+      }
+
+      function isOvernight(shift) {
+        return !isAllDay(shift) && shift.opensAt !== null && shift.closesAt !== null
+          && (shift.closesAt < shift.opensAt || shift.closesAt >= 1440)
       }
 
       async function load() {
@@ -828,42 +912,86 @@ const canonicalPath = '/manage'
         load()
       }
 
-      async function saveHours(hour) {
-        const response = await send(`/api/manage/${slug()}/hours`, {
-          dayOfWeek: hour.dayOfWeek,
-          opensAt: toMinutes(opens()[hour.dayOfWeek] ?? clock(hour.opensAt)),
-          closesAt: closes()[hour.dayOfWeek] === undefined ? hour.closesAt : toMinutes(closes()[hour.dayOfWeek]),
-          isClosed: false,
+      function hourState(day, changes) {
+        hourDrafts.set({
+          ...hourDrafts(),
+          [day.dayOfWeek]: { ...hourDrafts()[day.dayOfWeek], ...changes },
         })
-
-        if (!response.ok) {
-          erroredDay.set(hour.dayOfWeek)
-          hourError.set((await response.json()).message)
-          return
-        }
-
-        hourError.set('')
-        savedDay.set(hour.dayOfWeek)
-        setTimeout(() => savedDay.set(-1), 2000)
-        load()
       }
 
-      async function setClosed(hour, closed) {
-        const response = await send(`/api/manage/${slug()}/hours`, {
-          dayOfWeek: hour.dayOfWeek,
-          opensAt: toMinutes(opens()[hour.dayOfWeek] ?? clock(hour.opensAt)),
-          closesAt: closes()[hour.dayOfWeek] === undefined ? hour.closesAt : toMinutes(closes()[hour.dayOfWeek]),
-          isClosed: closed,
+      function editHours(day, changes) {
+        hourState(day, { revision: day.revision, dirty: true, saved: false, error: '', ...changes })
+      }
+
+      function blankShift() {
+        nextShiftKey++
+        return { key: `new-${nextShiftKey}`, opensAt: null, closesAt: null }
+      }
+
+      function setHoursClosed(day, closed) {
+        editHours(day, { isClosed: closed, shifts: closed || day.shifts.length ? day.shifts : [blankShift()] })
+      }
+
+      function addShift(day) {
+        editHours(day, { shifts: [...day.shifts, blankShift()] })
+      }
+
+      function removeShift(day, key) {
+        const shifts = day.shifts.filter(shift => shift.key !== key)
+        editHours(day, { shifts, isClosed: shifts.length === 0 })
+      }
+
+      function editShift(day, key, field, value) {
+        editHours(day, {
+          shifts: day.shifts.map(shift => shift.key === key ? { ...shift, [field]: toMinutes(value) } : shift),
         })
+      }
 
-        if (!response.ok) {
-          erroredDay.set(hour.dayOfWeek)
-          hourError.set((await response.json()).message)
+      function setShiftAllDay(day, shift, checked) {
+        editHours(day, {
+          shifts: day.shifts.map(item => item.key === shift.key
+            ? { ...item, opensAt: checked ? 0 : null, closesAt: checked ? 1440 : null }
+            : item),
+        })
+      }
+
+      function applySavedHours(day, saved) {
+        view.set({ ...view(), hours: view().hours.map(hour => hour.dayOfWeek === day.dayOfWeek ? day : hour) })
+        hourDrafts.set({ ...hourDrafts(), [day.dayOfWeek]: { saved } })
+      }
+
+      function loadSavedHours(day) {
+        applySavedHours(day.conflict, false)
+      }
+
+      async function saveHours(day) {
+        if ((day.recorded && !day.dirty) || day.saving || day.conflict)
           return
-        }
+        hourState(day, { saving: true, error: '' })
+        try {
+          const response = await send(`/api/manage/${encodeURIComponent(slug())}/hours`, {
+            dayOfWeek: day.dayOfWeek,
+            revision: day.revision,
+            isClosed: day.isClosed,
+            intervals: day.isClosed ? [] : day.shifts.map(({ opensAt, closesAt }) => ({ opensAt, closesAt })),
+          })
+          const body = await response.json()
+          if (response.ok) {
+            applySavedHours(body.data.day, true)
+            return
+          }
 
-        hourError.set('')
-        load()
+          const errors = {
+            conflict: say('manage.hours_conflict', 'These hours changed since you opened this page. Load the saved hours to edit again.'),
+            invalid: say('manage.hours_invalid', 'Enter different opening and closing times, or select All day.'),
+            overlap: say('manage.hours_overlap', 'Shifts overlap. Check the times on this day and any shifts that run past midnight.'),
+          }
+          hourState(day, { saving: false, conflict: response.status === 409 ? body.day : null,
+            error: errors[body.reason] ?? say('manage.hours_failed', 'Hours could not be saved. Try again.') })
+        }
+        catch {
+          hourState(day, { saving: false, error: say('manage.hours_failed', 'Hours could not be saved. Try again.') })
+        }
       }
 
       async function setMode(key, on) {

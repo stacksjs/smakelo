@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { businessBySlug } from '../../app/Actions/Business/search'
 import { orderSchedule } from '../../app/Actions/Order/order-times'
-import { updateHours } from '../../app/Actions/Merchant/manage'
+import { updateHours } from '../../app/Actions/Merchant/hours'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 /**
@@ -524,9 +524,40 @@ describe('orders at a recorded business schedule', () => {
     assertDatabaseHas('orders', { scheduled_for: scheduledFor, order_type: 'DELIVERY' })
   })
 
+  test('the published lunch and dinner shifts govern immediate and advance buyer orders', async () => {
+    const { businessId, productId } = seedShop()
+    const original = await updateHours('a-shop', { dayOfWeek: 4, opensAt: 660, closesAt: 840, isClosed: false })
+    expect(original).toHaveProperty('day')
+    if ('reason' in original)
+      throw new Error(original.reason)
+    expect(await updateHours('a-shop', {
+      dayOfWeek: 4, revision: original.day.revision, isClosed: false,
+      intervals: [{ opensAt: 660, closesAt: 840 }, { opensAt: 1020, closesAt: 1320 }],
+    })).toMatchObject({ day: { isClosed: false } })
+
+    const input = order({}, [{ productId, quantity: 1 }])
+    const lunch = new Date('2026-03-05T19:00:00Z')
+    const gap = new Date('2026-03-05T23:00:00Z')
+    const dinner = new Date('2026-03-06T01:30:00Z')
+    for (const when of [lunch, dinner]) {
+      expect((await businessBySlug('a-shop', when))?.status.state).toBe('open')
+      expect(await placeOrder(input, when)).toMatchObject({ ok: true })
+    }
+
+    expect((await businessBySlug('a-shop', gap))?.status.state).toBe('closed')
+    expect(await previewOrder(input, gap)).toMatchObject({ ok: false, code: 'order_closed' })
+    expect(await placeOrder(input, gap)).toMatchObject({ ok: false, code: 'order_closed' })
+    expect(await placeOrder({ ...input, scheduledFor: '2026-03-05T23:45:00.000Z' }, gap))
+      .toMatchObject({ ok: false, code: 'order_time_unavailable' })
+    expect(await placeOrder({ ...input, scheduledFor: dinner.toISOString() }, gap))
+      .toMatchObject({ ok: true, scheduledFor: dinner.toISOString() })
+    assertDatabaseHas('orders', { business_id: businessId, scheduled_for: dinner.toISOString() })
+    assertDatabaseCount('orders', 3)
+  })
+
   test('reads new overnight edits identically for the listing and checkout', async () => {
     const { businessId, productId } = seedShop()
-    expect(await updateHours('a-shop', 4, 1080, 120, false)).toMatchObject({ ok: true })
+    expect(await updateHours('a-shop', { dayOfWeek: 4, opensAt: 1080, closesAt: 120, isClosed: false })).toMatchObject({ day: { isClosed: false } })
     const overnight = new Date('2026-03-06T09:00:00Z')
     const recorded = await orderSchedule(businessId, 'America/Los_Angeles', 20)
     const listing = await businessBySlug('a-shop', overnight)

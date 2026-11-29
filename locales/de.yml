@@ -171,6 +171,8 @@ place:
   closed_opens_in: "Geschlossen, öffnet in {duration}"
   open_closing_in: "Geöffnet, schließt in {minutes} Min."
   hours_range: "{open} bis {close}"
+  hours_all_day: 24 Stunden geöffnet
+  hours_range_next_day: "{open} bis {close} am nächsten Tag"
   fulfilment_delivery: "Lieferung, etwa {minutes} Min. Zubereitung"
   fulfilment_pickup: Abholung
   fulfilment_dine_in: Vor Ort, Bestellung vom Tisch
@@ -729,7 +731,22 @@ manage:
   delivery_method_busy: Schließe alle ausstehenden Lieferungen ab, bevor du die Lieferart änderst.
   title: Verwalten
   table_codes: Tischcodes
-  hours_to: bis
+  hours_hint: "Verwende die Ortszeit. Füge für jeden Zeitraum, in dem du Bestellungen annimmst, eine Schicht hinzu."
+  hours_opens: "Öffnet"
+  hours_closes: "Schließt"
+  hours_all_day: "Ganztägig"
+  hours_next_day: "Schließt am nächsten Tag"
+  hours_remove: "Entfernen"
+  hours_add: "Schicht hinzufügen"
+  hours_save: "Zeiten speichern"
+  hours_saving: "Zeiten werden gespeichert"
+  hours_load_saved: "Gespeicherte Zeiten laden"
+  hours_shift: "Schicht {number}"
+  hours_remove_shift: "Schicht {number} entfernen"
+  hours_conflict: "Diese Zeiten wurden inzwischen geändert. Lade die gespeicherten Zeiten, um sie erneut zu bearbeiten."
+  hours_invalid: "Gib unterschiedliche Öffnungs- und Schließzeiten ein oder wähle Ganztägig."
+  hours_overlap: "Schichten überschneiden sich. Prüfe die Zeiten an diesem Tag und alle Schichten über Mitternacht."
+  hours_failed: "Die Zeiten konnten nicht gespeichert werden. Versuche es erneut."
   how_people_order: Bestelloptionen
   available_on: An
   available_off: Aus

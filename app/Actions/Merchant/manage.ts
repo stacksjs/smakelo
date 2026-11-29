@@ -1,6 +1,6 @@
-import { overnightClose } from '../Business/hours'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { t } from '../Locale/translate'
+import { merchantHourDay, merchantHourRows } from './hours'
 import { optionPricesFit } from './menu-options'
 
 /**
@@ -24,25 +24,10 @@ export interface ManageItem {
   section: string
 }
 
-export interface ManageHour {
-  /*
-   * The day as a number, and no name for it.
-   *
-   * This used to also carry `dayName`, built from an English constant, which
-   * put the language on the wrong side of the wire: the same payload is read
-   * by a page that may be rendering in German. The screen names the day from
-   * this number and its own locale.
-   */
-  dayOfWeek: number
-  opensAt: number
-  closesAt: number
-  isClosed: boolean
-}
-
 export interface ManageView {
   business: { id: number, slug: string, name: string, currency: string, offersDelivery: boolean, offersPickup: boolean, offersDineIn: boolean, selfDelivery: boolean }
   items: ManageItem[]
-  hours: ManageHour[]
+  hours: ReturnType<typeof merchantHourDay>[]
   counts: { tables: number, unavailable: number, openOrders: number }
 }
 
@@ -81,24 +66,8 @@ export async function manageView(businessSlug: string): Promise<ManageView | nul
     section: String(product.section ?? ''),
   }))
 
-  const hourRows = await db.selectFrom('business_hours')
-    .where('business_id', '=', Number(business.id))
-    .execute() as Array<Record<string, unknown>>
-
-  const hours: ManageHour[] = []
-
-  // Every day gets a row, closed or not. A table that silently omits Sunday
-  // reads as an oversight rather than as "closed on Sunday".
-  for (const day of [1, 2, 3, 4, 5, 6, 0]) {
-    const row = hourRows.find(hour => Number(hour.day_of_week) === day)
-
-    hours.push({
-      dayOfWeek: day,
-      opensAt: Number(row?.opens_at ?? 0),
-      closesAt: Number(row?.closes_at ?? 0),
-      isClosed: !row || Number(row.is_closed) === 1,
-    })
-  }
+  const hourRows = await merchantHourRows(Number(business.id))
+  const hours = [1, 2, 3, 4, 5, 6, 0].map(day => merchantHourDay(day, hourRows))
 
   const tables = await db.selectFrom('tables')
     .where('business_id', '=', Number(business.id))
@@ -197,73 +166,6 @@ export async function updateItem(
 
     return updated ? { ok: true } : { ok: false, reason: t('menu_item.restore_first') }
   }, sqliteWriteOptions())
-}
-
-/**
- * Set one day's hours.
- *
- * Minutes from midnight, and a close before an open is taken as an overnight
- * shift rather than rejected: a bar open until two in the morning is the
- * normal case, not a typo.
- */
-export async function updateHours(
-  businessSlug: string,
-  dayOfWeek: number,
-  opensAt: number,
-  closesAt: number,
-  isClosed: boolean,
-): Promise<{ ok: boolean, reason?: string }> {
-  const business = await db.selectFrom('businesses')
-    .where('slug', '=', String(businessSlug))
-    .select(['id'])
-    .executeTakeFirst() as { id: number } | undefined
-
-  if (!business)
-    return { ok: false, reason: 'No such business.' }
-
-  const day = Math.round(Number(dayOfWeek))
-
-  if (!Number.isFinite(day) || day < 0 || day > 6)
-    return { ok: false, reason: 'That is not a day of the week.' }
-
-  const opens = Math.round(Number(opensAt))
-  const closes = Math.round(Number(closesAt))
-
-  if (!isClosed) {
-    if (!Number.isFinite(opens) || !Number.isFinite(closes) || opens < 0 || opens >= 1440 || closes < 0 || closes > opens + 1440)
-      return { ok: false, reason: 'Enter opening and closing times within a 24-hour shift.' }
-
-    if (opens === overnightClose(opens, closes))
-      return { ok: false, reason: 'Opening and closing at the same minute is the same as being closed.' }
-  }
-
-  const existing = await db.selectFrom('business_hours')
-    .where('business_id', '=', Number(business.id))
-    .where('day_of_week', '=', day)
-    .select(['id'])
-    .executeTakeFirst() as { id: number } | undefined
-
-  const values = {
-    business_id: Number(business.id),
-    day_of_week: day,
-    opens_at: isClosed ? 0 : opens,
-    closes_at: isClosed ? 0 : overnightClose(opens, closes),
-    is_closed: isClosed ? 1 : 0,
-  }
-
-  if (existing) {
-    await db.updateTable('business_hours')
-      .set(values as never)
-      .where('id', '=', Number(existing.id))
-      .execute()
-  }
-  else {
-    await db.insertInto('business_hours')
-      .values({ uuid: crypto.randomUUID(), ...values } as never)
-      .executeTakeFirst()
-  }
-
-  return { ok: true }
 }
 
 /** Which ways this business will take an order. */
