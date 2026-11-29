@@ -113,6 +113,7 @@ export const tsCloud: TsCloudConfig = {
       preStart: [
         'bun install --frozen-lockfile',
         'mkdir -p /var/lib/smakelo',
+        'mkdir -p /var/lib/smakelo/uploads',
         'bun node_modules/@stacksjs/buddy/dist/cli.js migrate --no-generate',
         'bun node_modules/@stacksjs/buddy/dist/cli.js seed:demo --if-empty',
         /*
@@ -160,6 +161,13 @@ export const tsCloud: TsCloudConfig = {
          */
         DB_DATABASE: '/var/lib/smakelo/smakelo.sqlite',
         DB_DATABASE_PATH: '/var/lib/smakelo/smakelo.sqlite',
+        /*
+         * Where uploaded photographs are kept (config/filesystems.ts). Beside
+         * the database and for the same reason: a release directory is thrown
+         * away by the next deploy, and a buyer's picture of their door should
+         * not go with it.
+         */
+        STORAGE_ROOT: '/var/lib/smakelo/uploads',
       },
     },
 
@@ -185,7 +193,7 @@ export const tsCloud: TsCloudConfig = {
       root: '.',
       start: 'bun node_modules/@stacksjs/actions/dist/serve/api.js',
       port: 3218,
-      preStart: ['bun install --frozen-lockfile'],
+      preStart: ['bun install --frozen-lockfile', 'mkdir -p /var/lib/smakelo/uploads'],
       env: {
         HOST: '127.0.0.1',
         APP_ENV: 'production',
@@ -208,6 +216,13 @@ export const tsCloud: TsCloudConfig = {
          */
         DB_DATABASE: '/var/lib/smakelo/smakelo.sqlite',
         DB_DATABASE_PATH: '/var/lib/smakelo/smakelo.sqlite',
+        /*
+         * Where uploaded photographs are kept (config/filesystems.ts). Beside
+         * the database and for the same reason: a release directory is thrown
+         * away by the next deploy, and a buyer's picture of their door should
+         * not go with it.
+         */
+        STORAGE_ROOT: '/var/lib/smakelo/uploads',
       },
     },
 

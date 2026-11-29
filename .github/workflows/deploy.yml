@@ -193,6 +193,7 @@ jobs:
             echo "DB_CONNECTION=sqlite"
             echo "DB_DATABASE=/var/lib/smakelo/smakelo.sqlite"
             echo "DB_DATABASE_PATH=/var/lib/smakelo/smakelo.sqlite"
+            echo "STORAGE_ROOT=/var/lib/smakelo/uploads"
           } > .env
 
           bun .github/scripts/write-social-env.ts

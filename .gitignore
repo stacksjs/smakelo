@@ -77,6 +77,8 @@ storage/framework/runtime/
 storage/framework/down
 storage/framework/coming-soon
 storage/cloud/
+# Uploads kept by the local disk in development (order photographs).
+/storage/app/
 
 # Same cache, in the wrong place. stx falls back to `.stx` beside the working
 # directory when STX_DIR is unset, and a package's own `bun test` runs with
