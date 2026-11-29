@@ -278,14 +278,17 @@ async function loadHours(businessIds: number[]): Promise<Map<number, OpeningInte
  * be anywhere, and a box in Frankfurt would otherwise decide that everything in
  * Santa Monica is shut.
  */
-async function markets(): Promise<Map<number, { timezone: string, currency: string }>> {
+type MarketContext = { timezone: string, currency: string, ordersPaused: boolean }
+
+async function markets(): Promise<Map<number, MarketContext>> {
   const rows = await db.selectFrom('markets')
-    .select(['id', 'timezone', 'currency'])
-    .execute() as Array<{ id: number, timezone: string, currency: string }>
+    .select(['id', 'timezone', 'currency', 'orders_paused'])
+    .execute()
 
   return new Map(rows.map(row => [Number(row.id), {
     timezone: row.timezone || FALLBACK_TIMEZONE,
     currency: row.currency || FALLBACK_CURRENCY,
+    ordersPaused: Number(row.orders_paused) === 1,
   }]))
 }
 
@@ -293,8 +296,8 @@ const FALLBACK_TIMEZONE = 'America/Los_Angeles'
 const FALLBACK_CURRENCY = 'usd'
 
 /** The clock and the money one business keeps. One row, asked for once. */
-async function marketFor(marketId: unknown): Promise<{ timezone: string, currency: string }> {
-  return (await markets()).get(Number(marketId)) ?? { timezone: FALLBACK_TIMEZONE, currency: FALLBACK_CURRENCY }
+async function marketFor(marketId: unknown): Promise<MarketContext> {
+  return (await markets()).get(Number(marketId)) ?? { timezone: FALLBACK_TIMEZONE, currency: FALLBACK_CURRENCY, ordersPaused: false }
 }
 
 /** One business with everything its page needs. */
@@ -302,6 +305,7 @@ export async function businessBySlug(slug: string): Promise<{
   business: Record<string, unknown>
   /** Its market's currency, so a German menu is priced in euros. */
   currency: string
+  ordersPaused: boolean
   hours: OpeningInterval[]
   status: ReturnType<typeof openStatus>
   menu: Array<{ section: string, items: Array<Record<string, unknown>> }>
@@ -364,7 +368,7 @@ export async function businessBySlug(slug: string): Promise<{
     .selectAll()
     .execute() as Array<Record<string, unknown>>
 
-  return { business, currency: market.currency, hours, status, menu, reviews }
+  return { business, currency: market.currency, ordersPaused: market.ordersPaused, hours, status, menu, reviews }
 }
 
 /**

@@ -8246,6 +8246,15 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "orders_paused",
+            "type": "boolean",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": false
           }
         ],
         "indexes": [
@@ -18255,7 +18264,7 @@
       }
     ]
   },
-  "hash": "862f8081d228435e97bd39769e3121688ada35314d98df2735180630bcc942b0",
+  "hash": "d8b0971aff5fd5f39715306c3026e5af811a758a2967909a4693f71f23c9a69c",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T04:37:12.899Z"
+  "updatedAt": "2026-11-29T05:00:34.164Z"
 }

@@ -1193,6 +1193,7 @@ declare module '@stacksjs/database' {
       center_latitude: number
       center_longitude: number
       is_active: number
+      orders_paused: number
     }
     menu_items: {
       // columns

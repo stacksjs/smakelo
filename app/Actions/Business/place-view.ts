@@ -101,6 +101,7 @@ export interface PlaceViewModel {
   reviewsClosed: string
   hasRating: boolean
   isPartner: boolean
+  ordersPaused: boolean
   statusLabel: string
   prepTimeMinutes: number
   fulfilment: string[]
@@ -166,6 +167,7 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
     reviewsClosed: say('place.reviews_closed', locale, { name }),
     hasRating: Number(business.rating_count ?? 0) > 0,
     isPartner: Number(business.is_partner) === 1,
+    ordersPaused: Number(business.is_partner) === 1 && found?.ordersPaused === true,
     statusLabel: statusLabel(status, locale),
     prepTimeMinutes: Number(business.prep_time_minutes ?? 0),
     fulfilment: fulfilment(business, locale),

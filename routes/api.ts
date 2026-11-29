@@ -1156,6 +1156,40 @@ route.get('/admin/courier-coverage', async (request: any) => {
   return Response.json({ data: await courierCoverage() }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
+route.get('/admin/markets', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'markets.manage'))
+    return refuse(viewer)
+
+  const markets = await db.selectFrom('markets')
+    .select(['id', 'name', 'is_active', 'orders_paused'])
+    .orderBy('is_active', 'desc').orderBy('name').execute()
+
+  return Response.json({ data: markets.map(market => ({
+    id: market.id, name: market.name,
+    active: Number(market.is_active) === 1, ordersPaused: Number(market.orders_paused) === 1,
+  })) }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/admin/markets/{id}/orders', async (request: any) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'markets.manage'))
+    return refuse(viewer)
+
+  const marketId = Number(request?.getParam?.('id') ?? 0)
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  if (!Number.isSafeInteger(marketId) || marketId < 1 || typeof body?.paused !== 'boolean')
+    return response.json({ message: t('marketplace.market_orders_invalid') }, 422)
+
+  const market = await db.updateTable('markets')
+    .set({ orders_paused: body.paused ? 1 : 0, updated_at: new Date().toISOString() })
+    .where('id', '=', marketId).where('is_active', '=', 1).returning('id').executeTakeFirst()
+
+  return market
+    ? Response.json({ data: { ordersPaused: body.paused } }, { headers: { 'Cache-Control': 'private, no-store' } })
+    : response.json({ message: t('marketplace.market_orders_unavailable') }, 409)
+})
+
 route.post('/admin/delivery-assignments/{id}/release', async (request: any) => {
   const viewer = await viewerOf(request)
   if (!viewer || !can(viewer, 'deliveries.retry'))

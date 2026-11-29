@@ -37,7 +37,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             <span class="text-[13px] font-semibold" style="color: var(--action)">
               {{ vm.typeLabel }}
             </span>
-            @if (vm.isPartner)
+            @if (vm.isPartner && !vm.ordersPaused)
               <span class="px-2 py-1 text-[12px] font-medium rounded-md" style="border: 1px solid var(--line); color: var(--ink-soft)">
                 {{ t('search.takes_orders') }}
               </span>
@@ -79,6 +79,10 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
           <p class="place-description mt-3">{{ vm.description }}</p>
 
+          @if (vm.ordersPaused)
+            <p class="mt-4 text-[14px] font-medium" style="color: var(--ink-soft)">{{ t('checkout.market_orders_paused') }}</p>
+          @endif
+
           <div class="flex flex-wrap gap-2 items-center mt-5">
             @if (vm.menu.length > 0)
               <a href="#menu" class="storefront-cta">{{ t('business.menu') }} <i class="w-4 h-4 i-hugeicons-arrow-down-01" aria-hidden="true"></i></a>
@@ -112,7 +116,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                   same menu a second time behind a query string. There is one
                   menu now and it is this one. --}}
                 <button
-                  :if="menuReady()"
+                  :if="menuReady() && !menu().business.ordersPaused"
                   @click="openCart()"
                   class="storefront-cta"
                 >
@@ -172,7 +176,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                             modifier groups these buttons need are not in the
                             server-rendered row - a button pressed before then
                             would look ordinary and do nothing. --}}
-                          <div class="flex-none self-center" :if="menuReady()">
+                          <div class="flex-none self-center" :if="menuReady() && !menu().business.ordersPaused">
                             <button
                               :if="qtyOf({{ item.id }}) === 0"
                               @click="addOne({{ item.id }})"
@@ -289,6 +293,9 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
             <p class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
               {{ t('place.share_lede') }}
             </p>
+            <p :if="plans()[0]?.ordersPaused" class="mt-3 text-[14px] font-medium" style="color: var(--ink-soft)">
+              {{ t('shares.market_signups_paused') }}
+            </p>
 
             <div class="grid grid-cols-1 gap-4 mt-8 sm:grid-cols-2">
               <div :for="plan in plans()" class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
@@ -304,7 +311,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
                     <span class="px-2.5 py-1 text-[11px] rounded-full" style="background: var(--accent-soft); color: var(--accent)">{{ cadence(plan.cadence) }}</span>
                     <span class="px-2.5 py-1 text-[11px] rounded-full" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ everyDay(plan.dayOfWeek) }}</span>
                     <span :if="plan.feeds" class="px-2.5 py-1 text-[11px] rounded-full" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ plan.feeds }}</span>
-                    <button @click="setShare('plan', plan)" :disabled="share().busy || (!plan.offersPickup && !plan.offersDelivery)" class="storefront-cta storefront-cta-small ml-auto">{{ t('place.join') }}</button>
+                    <button @click="setShare('plan', plan)" :disabled="share().busy || plan.ordersPaused || (!plan.offersPickup && !plan.offersDelivery)" class="storefront-cta storefront-cta-small ml-auto">{{ t('place.join') }}</button>
                   </div>
                 </div>
               </div>
@@ -625,6 +632,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
           <button
             @click="addConfigured()"
+            :disabled="menu()?.business.ordersPaused"
             class="storefront-cta flex-1 justify-between"
           >
             <span>{{ t('cart.add_to_order') }}</span>
@@ -891,7 +899,7 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
       Hidden while it is empty: there is nothing to look at, and nothing to
       press. --}}
     <button
-      :if="cartCount() > 0 && !cartOpen() && !placed()"
+      :if="cartCount() > 0 && !cartOpen() && !placed() && !menu()?.business.ordersPaused"
       @click="openCart()"
       class="place-cart-float storefront-cta fixed right-4 z-40 sm:right-8"
     >

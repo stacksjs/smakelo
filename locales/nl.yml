@@ -558,6 +558,17 @@ marketplace:
   dropoff_failed: "Afleveren mislukt"
   delivery_order: "Bestelling #{id}"
   coverage_title: Koeriersdekking
+  markets: Markten
+  market_order_status: Beschikbaarheid per markt
+  market_orders_inactive: Markt inactief
+  market_orders_accepting: Aanvaardt nieuwe bestellingen
+  market_orders_paused: Nieuwe bestellingen gepauzeerd
+  market_orders_pause: Nieuwe bestellingen pauzeren
+  market_orders_resume: Nieuwe bestellingen hervatten
+  market_orders_pause_description: Nieuwe bestellingen en inschrijvingen worden gepauzeerd. Bestaande bestellingen en boerderijaandelen lopen door.
+  market_orders_resume_description: Klanten kunnen weer bestellen en zich inschrijven voor boerderijaandelen.
+  market_orders_invalid: Kies een geldige markt en bestelstatus.
+  market_orders_unavailable: Deze markt is inactief of niet beschikbaar.
   coverage_market: Markt
   coverage_available: Beschikbaar
   coverage_offered: Aanbod in afwachting
@@ -599,6 +610,7 @@ marketplace:
 shares:
   packing_and_handoff: Inpakken en overdragen
   pickup_unavailable: Deze boerderij biedt momenteel geen afhaling aan.
+  market_signups_paused: Nieuwe inschrijvingen voor boerderijaandelen zijn hier gepauzeerd.
   box: Boerderijbox
   view_box: Bekijk box
   address_required: Bevestig je bezorgadres voordat de boerderij de volgende box inpakt.
@@ -804,6 +816,7 @@ checkout:
   address_postal_required: Vul een postcode van vijf cijfers in.
   address_no_match: We konden geen exacte overeenkomst vinden. Controleer de straat, het huisnummer en de plaats.
   address_unconfirmed: Bevestig je bezorgadres voordat je bestelt.
+  market_orders_paused: Nieuwe bestellingen zijn in dit gebied gepauzeerd.
   address_outside_delivery: "{business} bezorgt niet op dit adres."
   label_it: Geef het een naam (thuis, werk)
   save_it: Adres opslaan

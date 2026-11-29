@@ -558,6 +558,17 @@ marketplace:
   dropoff_failed: "Zustellung fehlgeschlagen"
   delivery_order: "Bestellung #{id}"
   coverage_title: Kurierabdeckung
+  markets: Märkte
+  market_order_status: Bestellstatus der Märkte
+  market_orders_inactive: Markt inaktiv
+  market_orders_accepting: Nimmt neue Bestellungen an
+  market_orders_paused: Neue Bestellungen pausiert
+  market_orders_pause: Neue Bestellungen pausieren
+  market_orders_resume: Neue Bestellungen wieder zulassen
+  market_orders_pause_description: Bestellungen und neue Hofanteile werden pausiert. Bestehende Bestellungen und Hofanteile können weiter erfüllt werden.
+  market_orders_resume_description: Kunden können wieder bestellen und Hofanteile abschließen.
+  market_orders_invalid: Wähle einen gültigen Markt und Bestellstatus.
+  market_orders_unavailable: Dieser Markt ist inaktiv oder nicht verfügbar.
   coverage_market: Markt
   coverage_available: Verfügbar
   coverage_offered: Angebot ausstehend
@@ -599,6 +610,7 @@ marketplace:
 shares:
   packing_and_handoff: Packen und Übergabe
   pickup_unavailable: Dieser Hof bietet derzeit keine Abholung an.
+  market_signups_paused: Neue Hofanteile sind in dieser Region derzeit pausiert.
   box: Hofkiste
   view_box: Kiste ansehen
   address_required: Bestätige deine Lieferadresse, bevor der Hof die nächste Kiste packt.
@@ -804,6 +816,7 @@ checkout:
   address_postal_required: Gib eine fünfstellige Postleitzahl ein.
   address_no_match: Wir konnten keine genaue Übereinstimmung finden. Prüfe Straße, Hausnummer und Stadt.
   address_unconfirmed: Bestätige deine Lieferadresse, bevor du bestellst.
+  market_orders_paused: Neue Bestellungen sind in dieser Region derzeit pausiert.
   address_outside_delivery: "{business} liefert nicht an diese Adresse."
   label_it: Benennen (Zuhause, Arbeit)
   save_it: Adresse speichern

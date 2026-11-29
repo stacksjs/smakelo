@@ -57,7 +57,7 @@ export interface PlacedOrder {
 export interface RejectedOrder {
   ok: false
   reason: string
-  code?: 'address_unconfirmed' | 'address_outside_delivery'
+  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused'
 }
 
 interface PreparedOrder {
@@ -144,6 +144,14 @@ async function prepareOrder(input: PlaceOrderInput): Promise<PreparedOrder | Rej
   if (Number(business.is_partner) !== 1)
     return { ok: false, reason: 'This business does not take orders through Tipami.' }
 
+  const market = await db.selectFrom('markets')
+    .where('id', '=', Number(business.market_id))
+    .selectAll()
+    .executeTakeFirst() as Record<string, unknown> | undefined
+
+  if (Number(market?.orders_paused) === 1)
+    return { ok: false, reason: t('checkout.market_orders_paused'), code: 'market_orders_paused' }
+
   if (!input.lines?.length)
     return { ok: false, reason: 'An order needs at least one item.' }
 
@@ -169,11 +177,6 @@ async function prepareOrder(input: PlaceOrderInput): Promise<PreparedOrder | Rej
   const priced = await priceLines(Number(business.id), input.lines)
   if ('reason' in priced)
     return { ok: false, reason: priced.reason }
-
-  const market = await db.selectFrom('markets')
-    .where('id', '=', Number(business.market_id))
-    .selectAll()
-    .executeTakeFirst() as Record<string, unknown> | undefined
 
   let deliveryAddress: DeliveryAddress | null = null
   let distanceMeters = 0

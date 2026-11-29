@@ -1085,6 +1085,70 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/admin/courier-coverage', headers)).body.data.couriers[0].marketIds).toEqual([])
   })
 
+  test('only an administrator can pause new orders and share sign-ups in one market', async () => {
+    const { businessId, productId } = shopWithADish({ type: 'farm' })
+    const { market_id: marketId } = database.connection()
+      .query<{ market_id: number }, [number]>('SELECT market_id FROM businesses WHERE id = ?').get(businessId)!
+    const [inactive] = database.seed('markets', [factory.market({ slug: 'future-market', is_active: 0 })])
+    const [planId] = database.seed('csa_plans', [factory.csaPlan({ business_id: businessId })])
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const demo = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const buyer = { 'x-visitor': 'marketorderbuyer123456789' }
+    const member = { 'x-visitor': 'marketsharebuyer123456789' }
+    const order = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
+    const share = { planId, fulfilment: 'pickup' }
+    const path = `/admin/markets/${marketId}/orders`
+
+    const initial = await post('/orders', order, buyer)
+    expect(initial.status).toBe(201)
+    const membership = await post('/csa/join', share, member)
+    expect(membership.status).toBe(201)
+    expect((await get('/admin/markets')).status).toBe(401)
+    expect((await post(path, { paused: true })).status).toBe(401)
+    for (const headers of [demo, merchant]) {
+      expect((await get('/admin/markets', headers)).status).toBe(403)
+      expect((await post(path, { paused: true }, headers)).status).toBe(403)
+    }
+    expect((await post(path, { paused: 'true' }, admin)).status).toBe(422)
+    expect((await post(`/admin/markets/${inactive}/orders`, { paused: false }, admin)).status).toBe(409)
+    expect((await post(path, { paused: true }, admin)).body.data).toEqual({ ordersPaused: true })
+    expect((await get('/admin/markets', admin)).body.data).toMatchObject([
+      { id: marketId, active: true, ordersPaused: true }, { id: inactive, active: false, ordersPaused: false },
+    ])
+    expect((await get('/businesses/a-shop')).body.data.ordersPaused).toBe(true)
+    expect((await get('/businesses/a-shop/menu')).body.data.business.ordersPaused).toBe(true)
+    expect((await get('/csa/a-shop/plans')).body.data[0].ordersPaused).toBe(true)
+    expect((await post('/orders/quote', order, buyer)).body.code).toBe('market_orders_paused')
+    expect((await post('/orders', order, buyer)).body.code).toBe('market_orders_paused')
+    expect((await post('/csa/join', share, buyer)).status).toBe(422)
+    expect((await get('/csa/mine', member)).body.data).toMatchObject([{ status: 'active' }])
+    expect((await get(`/orders/track/${initial.body.data.trackingToken}`)).body.data.status).toBe('PENDING')
+    assertDatabaseCount('orders', 1)
+    assertDatabaseCount('csa_subscriptions', 1)
+
+    const { packCsaBoxes } = await import('../../app/Actions/Csa/boxes')
+    expect(await packCsaBoxes(new Date(`${membership.body.data.nextBoxAt}T16:00:00Z`))).toMatchObject({ packed: 1 })
+    assertDatabaseHas('csa_boxes', { csa_subscription_id: membership.body.data.subscriptionId, packing_date: membership.body.data.nextBoxAt })
+
+    expect((await post(path, { paused: false }, admin)).body.data).toEqual({ ordersPaused: false })
+    expect((await get('/businesses/a-shop/menu')).body.data.business.ordersPaused).toBe(false)
+    expect((await post('/orders/quote', order, buyer)).status).toBe(200)
+    expect((await post('/orders', order, buyer)).status).toBe(201)
+    expect((await post('/csa/join', share, buyer)).status).toBe(201)
+  })
+
+  test('an accepted delivery can finish while the market pauses new orders', async () => {
+    const { headers, marketId, pickup, dropoff, trackingPath } = await deliveryWithCourier()
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    expect((await post(`/admin/markets/${marketId}/orders`, { paused: true }, admin)).status).toBe(200)
+    for (const path of [pickup, dropoff]) {
+      expect((await post(`${path}/start`, {}, headers)).status).toBe(200)
+      expect((await post(`${path}/complete`, {}, headers)).status).toBe(200)
+    }
+    expect((await get(trackingPath)).body.data.status).toBe('DELIVERED')
+  })
+
   test('coverage separates available couriers, pending offers, and unstarted deliveries', async () => {
     const { businessId, marketId, courierId, headers, pickup } = await deliveryWithCourier()
     const [availableUser, offeredUser] = database.seed('users', [

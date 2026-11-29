@@ -172,6 +172,14 @@ export default defineModel({
       validation: { rule: schema.boolean() },
       factory: () => false,
     },
+
+    /** Temporarily stop new orders and share sign-ups while fulfilment continues. */
+    ordersPaused: {
+      order: 13,
+      required: true,
+      default: false,
+      validation: { rule: schema.boolean() },
+    },
   },
 
   dashboard: {

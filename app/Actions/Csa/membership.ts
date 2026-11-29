@@ -37,6 +37,7 @@ export interface PlanRow {
   dayOfWeek: number
   offersPickup: boolean
   offersDelivery: boolean
+  ordersPaused: boolean
   market: string
 }
 
@@ -49,7 +50,7 @@ export async function plansFor(businessSlug: string): Promise<PlanRow[]> {
   if (!business)
     return []
   const market = await db.selectFrom('markets').where('id', '=', Number(business.market_id))
-    .select('slug').executeTakeFirst()
+    .select(['slug', 'orders_paused']).executeTakeFirst()
 
   const rows = await db.selectFrom('csa_plans')
     .where('business_id', '=', Number(business.id))
@@ -68,6 +69,7 @@ export async function plansFor(businessSlug: string): Promise<PlanRow[]> {
     dayOfWeek: Number(row.day_of_week ?? 3),
     offersPickup: Number(business.offers_pickup) === 1,
     offersDelivery: Number(row.offers_delivery) === 1 && Number(business.offers_delivery) === 1,
+    ordersPaused: Number(market?.orders_paused) === 1,
     market: String(market?.slug ?? ''),
   }))
 }
@@ -84,25 +86,27 @@ export interface JoinInput {
 }
 
 export async function join(input: JoinInput): Promise<{ ok: boolean, subscriptionId?: number, nextBoxAt?: string, reason?: string }> {
-  const plan = await db.selectFrom('csa_plans')
-    .where('id', '=', Number(input.planId))
-    .selectAll()
-    .executeTakeFirst() as Record<string, unknown> | undefined
-
-  if (!plan || Number(plan.is_active) !== 1)
-    return { ok: false, reason: 'That share is not open.' }
-
-  const farm = await membershipFarm(Number(plan.business_id))
-  if (!farm)
-    return { ok: false, reason: 'That share is not open.' }
-  if (input.fulfilment === 'pickup' && Number(farm.offers_pickup) !== 1)
-    return { ok: false, reason: t('shares.pickup_unavailable') }
-
-  const delivery = input.fulfilment === 'delivery' ? await membershipDelivery(plan, farm, input) : null
-  if (delivery && 'reason' in delivery)
-    return { ok: false, reason: delivery.reason }
-
   return await db.transaction(async () => {
+    const plan = await db.selectFrom('csa_plans')
+      .where('id', '=', Number(input.planId))
+      .selectAll()
+      .executeTakeFirst() as Record<string, unknown> | undefined
+
+    if (!plan || Number(plan.is_active) !== 1)
+      return { ok: false, reason: 'That share is not open.' }
+
+    const farm = await membershipFarm(Number(plan.business_id))
+    if (!farm)
+      return { ok: false, reason: 'That share is not open.' }
+    if (Number(farm.orders_paused) === 1)
+      return { ok: false, reason: t('shares.market_signups_paused') }
+    if (input.fulfilment === 'pickup' && Number(farm.offers_pickup) !== 1)
+      return { ok: false, reason: t('shares.pickup_unavailable') }
+
+    const delivery = input.fulfilment === 'delivery' ? await membershipDelivery(plan, farm, input) : null
+    if (delivery && 'reason' in delivery)
+      return { ok: false, reason: delivery.reason }
+
     const customerId = await customerForBuyer(input.visitorToken, input.userId, input.name)
 
     if (!customerId)
@@ -156,7 +160,7 @@ interface MembershipFarm extends Record<string, unknown> {
 
 async function membershipFarm(businessId: number): Promise<MembershipFarm | undefined> {
   const [farm] = await db.unsafe(`
-    SELECT b.*, m.slug AS market, m.timezone, m.currency FROM businesses AS b
+    SELECT b.*, m.slug AS market, m.timezone, m.currency, m.orders_paused FROM businesses AS b
     JOIN markets AS m ON m.id = b.market_id WHERE b.id = ? AND b.is_partner = 1
       AND b.deleted_at IS NULL AND m.is_active = 1
   `, [businessId]).execute() as MembershipFarm[]

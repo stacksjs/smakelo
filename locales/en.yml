@@ -559,6 +559,17 @@ marketplace:
   dropoff_failed: "Drop-off failed"
   delivery_order: "Order #{id}"
   coverage_title: Courier coverage
+  markets: Markets
+  market_order_status: Market order availability
+  market_orders_inactive: Market inactive
+  market_orders_accepting: Accepting new orders
+  market_orders_paused: New orders paused
+  market_orders_pause: Pause new orders
+  market_orders_resume: Resume new orders
+  market_orders_pause_description: New orders and share sign-ups will pause. Existing orders and farm shares can still be fulfilled.
+  market_orders_resume_description: Customers can place new orders and join farm shares again.
+  market_orders_invalid: Choose a valid market and order status.
+  market_orders_unavailable: This market is inactive or unavailable.
   coverage_market: Market
   coverage_available: Available
   coverage_offered: Offer pending
@@ -600,6 +611,7 @@ marketplace:
 shares:
   packing_and_handoff: Packing and handoff
   pickup_unavailable: This farm is currently unable to offer pickup.
+  market_signups_paused: New farm-share sign-ups are paused in this area.
   box: Farm box
   view_box: View box
   address_required: Confirm your delivery address before the farm can prepare another box.
@@ -805,6 +817,7 @@ checkout:
   address_postal_required: Enter a five-digit ZIP code.
   address_no_match: We could not find an exact match. Check the street, number and city.
   address_unconfirmed: Confirm your delivery address before placing the order.
+  market_orders_paused: New orders are paused in this area.
   address_outside_delivery: "{business} does not deliver to this address."
   label_it: Label it (home, work)
   save_it: Save address

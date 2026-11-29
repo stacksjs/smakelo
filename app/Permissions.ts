@@ -30,6 +30,7 @@ export type Permission =
   /* The operations surface. */
   | 'guards.read'
   | 'listings.curate'
+  | 'markets.manage'
   | 'claims.read'
   | 'claims.decide'
   | 'couriers.manage'
@@ -82,7 +83,7 @@ const RUNS_MARKETPLACE = [
 ] as const
 
 export const permissions = defineRolePermissions<Role, Permission>({
-  admin: [...RUNS_MARKETPLACE, ...EVERYONE],
+  admin: [...RUNS_MARKETPLACE, 'markets.manage', ...EVERYONE],
   // The published demo identity exercises the marketplace without holding the
   // framework's admin role, which can administer the application itself.
   'demo-operator': [...RUNS_MARKETPLACE, ...EVERYONE],
@@ -117,6 +118,7 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
 export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'guards.read': 'Read the operations page: whether the site is keeping its own promises.',
   'listings.curate': 'Take a listing down, or put it back.',
+  'markets.manage': 'Pause and resume new orders and farm-share sign-ups in a market.',
   'claims.read': 'Read the claims people file about their own listing.',
   'claims.decide': 'Approve or reject a claim.',
   'deliveries.cancel': 'Cancel an undeliverable order and reconcile its payment.',

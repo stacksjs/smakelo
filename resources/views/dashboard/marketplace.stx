@@ -37,6 +37,10 @@ export const operationLabels = {
   },
   waitingForPickup: t('marketplace.coverage_waiting_pickup', { time: '{time}' }),
   releaseReasonRequired: t('marketplace.release_reason_required'),
+  pauseOrders: t('marketplace.market_orders_pause'),
+  resumeOrders: t('marketplace.market_orders_resume'),
+  pauseOrdersDescription: t('marketplace.market_orders_pause_description'),
+  resumeOrdersDescription: t('marketplace.market_orders_resume_description'),
   numberLocale: currentLocale(),
   farmHoldCopy: farmHoldCopy(),
   recordPayout: t('earnings.record_payout'),
@@ -56,6 +60,7 @@ defineClientPayload({ operationLabels })
   <div class="flex flex-wrap gap-2 mt-5" role="group" aria-label="{{ t('marketplace.operations') }}">
     <button type="button" :aria-pressed="active() === 'claims'" @click="select('claims')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('claims.title') }}</button>
     <button type="button" :aria-pressed="active() === 'listings'" @click="select('listings')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('admin.listings') }}</button>
+    <button type="button" :aria-pressed="active() === 'markets'" @click="select('markets')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('marketplace.markets') }}</button>
     <button type="button" :aria-pressed="active() === 'coverage'" @click="select('coverage')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('marketplace.coverage_title') }}</button>
     <button type="button" :aria-pressed="active() === 'deliveryIssues'" @click="select('deliveryIssues')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('marketplace.delivery_issues') }}</button>
     <button type="button" :aria-pressed="active() === 'farmBoxHolds'" @click="select('farmBoxHolds')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('farm_holds.title') }}</button>
@@ -125,6 +130,22 @@ defineClientPayload({ operationLabels })
         </div>
       </div>
     </div>
+  </section>
+
+  <section :if="active() === 'markets' && !failure() && !loading()" class="mt-7" aria-labelledby="market-order-status">
+    <h2 id="market-order-status" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('marketplace.market_order_status') }}</h2>
+    <p :if="!markets().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.coverage_no_markets') }}</p>
+    <ul :if="markets().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+      <li :for="entry in markets()" :data-market-id="entry.id" class="flex flex-wrap gap-3 items-center justify-between py-3">
+        <div>
+          <h3 class="font-medium text-gray-900 dark:text-white">{{ entry.name }}</h3>
+          <p :if="!entry.active" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.market_orders_inactive') }}</p>
+          <p :if="entry.active && entry.ordersPaused" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.market_orders_paused') }}</p>
+          <p :if="entry.active && !entry.ordersPaused" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.market_orders_accepting') }}</p>
+        </div>
+        <Button :if="entry.active" variant="secondary" @click="askOrderStatus(entry)">{{ entry.ordersPaused ? labels.resumeOrders : labels.pauseOrders }}</Button>
+      </li>
+    </ul>
   </section>
 
   <section :if="active() === 'coverage' && !failure() && !loading()" class="mt-7" aria-labelledby="courier-coverage">
@@ -427,6 +448,7 @@ const claims = state([])
 const listings = state([])
 const report = state(null)
 const coverage = state(null)
+const markets = state([])
 const deliveryIssues = state([])
 const paymentReview = state([])
 const farmBoxHolds = state([])
@@ -488,6 +510,7 @@ async function load() {
     const endpoints = {
       claims: '/api/claims',
       guards: '/api/admin/guards',
+      markets: '/api/admin/markets',
       coverage: '/api/admin/courier-coverage',
       deliveryIssues: '/api/admin/delivery-issues',
       paymentReview: '/api/admin/cancellation-payments',
@@ -506,6 +529,8 @@ async function load() {
       claims.set(data)
     else if (section === 'guards')
       report.set(data)
+    else if (section === 'markets')
+      markets.set(data)
     else if (section === 'coverage') {
       coverage.set(data)
       if (!data.markets.some(entry => entry.id === marketId()))
@@ -623,6 +648,19 @@ function askCoverage(courier) {
     title: label + '?',
     description: courier.name + ' · ' + selected.name,
     danger: !enabled,
+  })
+}
+
+function askOrderStatus(market) {
+  const paused = !market.ordersPaused
+  const label = paused ? labels.pauseOrders : labels.resumeOrders
+  mutationError.set('')
+  task.set({
+    path: `/api/admin/markets/${market.id}/orders`,
+    body: { paused },
+    title: `${label}?`,
+    label,
+    description: `${market.name}. ${paused ? labels.pauseOrdersDescription : labels.resumeOrdersDescription}`,
   })
 }
 
