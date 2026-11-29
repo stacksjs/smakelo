@@ -9887,6 +9887,13 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "payments_order_id_index",
+            "columns": [
+              "order_id"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -19047,7 +19054,7 @@
       }
     ]
   },
-  "hash": "2fd832e21f6dfebc1d93be82fd8052706f5cd9fd31f47418954a58153e428091",
+  "hash": "8847c6dabf803c3925399b209adb4df7280219596777a387e3d515b67ec306c8",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T07:49:18.216Z"
+  "updatedAt": "2026-11-29T08:09:42.196Z"
 }
