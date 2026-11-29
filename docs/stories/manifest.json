@@ -1,0 +1,1288 @@
+{
+  "version": 1,
+  "configHash": "8c3f74ddb8666a35be2cd6f467c36f37530216a700f05a8c7881161ec71062fd",
+  "outDir": "docs/stories",
+  "mediaDir": "docs/public/stories",
+  "inventory": [
+    {
+      "id": "guest",
+      "title": "Finding a place and ordering, without an account",
+      "platform": "browser",
+      "scenes": [
+        {
+          "id": "home",
+          "title": "Home"
+        },
+        {
+          "id": "discover",
+          "title": "Discover"
+        },
+        {
+          "id": "discover-map",
+          "title": "Discover, on the map"
+        },
+        {
+          "id": "place",
+          "title": "A place that takes orders"
+        },
+        {
+          "id": "dish",
+          "title": "Choosing a dish"
+        },
+        {
+          "id": "cart",
+          "title": "The cart"
+        },
+        {
+          "id": "farm",
+          "title": "A farm"
+        },
+        {
+          "id": "home-kitchens",
+          "title": "Home kitchens"
+        },
+        {
+          "id": "saved",
+          "title": "Saved, empty"
+        },
+        {
+          "id": "orders",
+          "title": "Orders, empty"
+        },
+        {
+          "id": "shares",
+          "title": "Shares, empty"
+        },
+        {
+          "id": "track",
+          "title": "Following an order"
+        },
+        {
+          "id": "partner",
+          "title": "For businesses"
+        },
+        {
+          "id": "sign-in",
+          "title": "Sign in"
+        },
+        {
+          "id": "create-account",
+          "title": "Create an account"
+        },
+        {
+          "id": "terms",
+          "title": "Terms of service"
+        },
+        {
+          "id": "privacy",
+          "title": "Privacy policy"
+        }
+      ]
+    },
+    {
+      "id": "customer",
+      "title": "A customer with an account",
+      "platform": "browser",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "Your account"
+        },
+        {
+          "id": "save",
+          "title": "Saving a place"
+        },
+        {
+          "id": "saved",
+          "title": "Saved"
+        },
+        {
+          "id": "orders",
+          "title": "Your orders"
+        },
+        {
+          "id": "shares",
+          "title": "Your shares"
+        }
+      ]
+    },
+    {
+      "id": "restaurant",
+      "title": "Nonna Pia: running a restaurant",
+      "platform": "browser",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page"
+        },
+        {
+          "id": "kitchen",
+          "title": "Orders board"
+        },
+        {
+          "id": "manage",
+          "title": "Menu and hours"
+        },
+        {
+          "id": "menu-options",
+          "title": "Menu options"
+        },
+        {
+          "id": "codes",
+          "title": "Table codes"
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings"
+        }
+      ]
+    },
+    {
+      "id": "two-restaurants",
+      "title": "Two restaurants under one account",
+      "platform": "browser",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page"
+        },
+        {
+          "id": "choose",
+          "title": "Which place?"
+        },
+        {
+          "id": "kitchen-marisol",
+          "title": "Orders board, Marisol Cocina"
+        },
+        {
+          "id": "kitchen-anchor",
+          "title": "Orders board, The Salted Anchor"
+        },
+        {
+          "id": "manage-anchor",
+          "title": "Menu and hours, The Salted Anchor"
+        }
+      ]
+    },
+    {
+      "id": "restaurant-de",
+      "title": "Zur Schwebenden Laterne: a restaurant, in German",
+      "platform": "browser",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page"
+        },
+        {
+          "id": "kitchen",
+          "title": "Orders board"
+        },
+        {
+          "id": "manage",
+          "title": "Menu and hours"
+        },
+        {
+          "id": "menu-options",
+          "title": "Menu options"
+        },
+        {
+          "id": "codes",
+          "title": "Table codes"
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings"
+        }
+      ]
+    },
+    {
+      "id": "farm",
+      "title": "Cardoon Farm: running a farm",
+      "platform": "browser",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page"
+        },
+        {
+          "id": "kitchen",
+          "title": "Orders and boxes"
+        },
+        {
+          "id": "manage",
+          "title": "Menu, hours and the season"
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings"
+        }
+      ]
+    },
+    {
+      "id": "farm-de",
+      "title": "Hofladen Berkelaue: a farm, in German",
+      "platform": "browser",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page"
+        },
+        {
+          "id": "kitchen",
+          "title": "Orders and boxes"
+        },
+        {
+          "id": "manage",
+          "title": "Menu, hours and the season"
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings"
+        }
+      ]
+    },
+    {
+      "id": "courier",
+      "title": "Rosa Delgado: carrying orders",
+      "platform": "browser",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page"
+        },
+        {
+          "id": "console",
+          "title": "Courier console"
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings"
+        }
+      ]
+    },
+    {
+      "id": "courier-de",
+      "title": "Mara Stein: a courier, in German",
+      "platform": "browser",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page"
+        },
+        {
+          "id": "console",
+          "title": "Courier console"
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings"
+        }
+      ]
+    },
+    {
+      "id": "operations",
+      "title": "Operations",
+      "platform": "browser",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page"
+        },
+        {
+          "id": "admin",
+          "title": "Guards and listings"
+        },
+        {
+          "id": "claims",
+          "title": "Claims"
+        },
+        {
+          "id": "earnings",
+          "title": "Every ledger"
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "id": "guest",
+      "title": "Finding a place and ordering, without an account",
+      "description": "Somebody who has just arrived. Everything works from the browser alone: looking around, filling a cart. An account is offered, never required.",
+      "platform": "browser",
+      "status": "not-run",
+      "scenes": [
+        {
+          "id": "home",
+          "title": "Home",
+          "description": "Search, the categories, places that take orders, and what is open right now.",
+          "status": "not-run"
+        },
+        {
+          "id": "discover",
+          "title": "Discover",
+          "description": "Every listing in the market, with filters for what it is, when it is open and whether it takes orders.",
+          "status": "not-run"
+        },
+        {
+          "id": "discover-map",
+          "title": "Discover, on the map",
+          "description": "The same results on a map that can be searched as it moves.",
+          "status": "not-run"
+        },
+        {
+          "id": "place",
+          "title": "A place that takes orders",
+          "description": "The menu, hours, how to get it, and what people said.",
+          "status": "not-run"
+        },
+        {
+          "id": "dish",
+          "title": "Choosing a dish",
+          "description": "A dish with choices opens them first: the portion, what to add, a note for the kitchen.",
+          "status": "not-run"
+        },
+        {
+          "id": "cart",
+          "title": "The cart",
+          "description": "What has been added, how it arrives, and what it will cost before anything is charged.",
+          "status": "not-run"
+        },
+        {
+          "id": "farm",
+          "title": "A farm",
+          "description": "A farm sells a share of the season as well as single items.",
+          "status": "not-run"
+        },
+        {
+          "id": "home-kitchens",
+          "title": "Home kitchens",
+          "description": "What cooking from home for neighbours involves, and what the law asks.",
+          "status": "not-run"
+        },
+        {
+          "id": "saved",
+          "title": "Saved, empty",
+          "description": "Saved places belong to this browser until an account carries them elsewhere.",
+          "status": "not-run"
+        },
+        {
+          "id": "orders",
+          "title": "Orders, empty",
+          "description": "A guest's orders are kept in this browser.",
+          "status": "not-run"
+        },
+        {
+          "id": "shares",
+          "title": "Shares, empty",
+          "description": "Farm shares somebody has taken would be listed here.",
+          "status": "not-run"
+        },
+        {
+          "id": "track",
+          "title": "Following an order",
+          "description": "The link an order is followed by. Whoever has it can watch the order, signed in or not.",
+          "status": "not-run"
+        },
+        {
+          "id": "partner",
+          "title": "For businesses",
+          "description": "What a business gets, and how it joins.",
+          "status": "not-run"
+        },
+        {
+          "id": "sign-in",
+          "title": "Sign in",
+          "description": "One page for signing in and for making an account.",
+          "status": "not-run"
+        },
+        {
+          "id": "create-account",
+          "title": "Create an account",
+          "description": "The same page with one more field.",
+          "status": "not-run"
+        },
+        {
+          "id": "terms",
+          "title": "Terms of service",
+          "description": "The terms.",
+          "status": "not-run"
+        },
+        {
+          "id": "privacy",
+          "title": "Privacy policy",
+          "description": "What is stored, and why.",
+          "status": "not-run"
+        }
+      ]
+    },
+    {
+      "id": "customer",
+      "title": "A customer with an account",
+      "description": "Alex Rivera. Signing in carries the saved places, orders, reviews and shares of this browser onto the account, so they are there on the next device.",
+      "platform": "browser",
+      "status": "not-run",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "Your account",
+          "description": "What the account holds, the delivery addresses, and the way out.",
+          "status": "not-run"
+        },
+        {
+          "id": "save",
+          "title": "Saving a place",
+          "description": "One click on a place page.",
+          "status": "not-run"
+        },
+        {
+          "id": "saved",
+          "title": "Saved",
+          "description": "The place saved a moment ago, on the account.",
+          "status": "not-run"
+        },
+        {
+          "id": "orders",
+          "title": "Your orders",
+          "description": "Orders from the account, with a link to follow any that are still on their way.",
+          "status": "not-run"
+        },
+        {
+          "id": "shares",
+          "title": "Your shares",
+          "description": "Farm shares, which can be paused when away.",
+          "status": "not-run"
+        }
+      ]
+    },
+    {
+      "id": "restaurant",
+      "title": "Nonna Pia: running a restaurant",
+      "description": "Pia Marchetti. The screens a restaurant has: the orders board, the menu and hours, the table codes, and what it has earned.",
+      "platform": "browser",
+      "status": "passed",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page",
+          "description": "Under \"What you run\", one link per screen this account opens.",
+          "status": "passed",
+          "startedMs": 0,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/account.png",
+            "sha256": "00e10fa9c5c70ff0f716092d89f0031971d31070697d556c148220e2fd352df4",
+            "bytes": 46127
+          },
+          "endedMs": 3873
+        },
+        {
+          "id": "kitchen",
+          "title": "Orders board",
+          "description": "What is cooking now, oldest first, and the reviews still waiting for a reply.",
+          "status": "passed",
+          "startedMs": 3873,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/kitchen.png",
+            "sha256": "6bb36f758b91a3c52cf0af761383014ed795584e4d1b509db44b35ad04aad3b0",
+            "bytes": 57014
+          },
+          "endedMs": 6256
+        },
+        {
+          "id": "manage",
+          "title": "Menu and hours",
+          "description": "Prices, what is on the menu today, opening hours, how orders arrive, and the dining tabs.",
+          "status": "passed",
+          "startedMs": 6256,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/manage.png",
+            "sha256": "509700d8d775b74a793776ae9a944848347a30fb2d8f227355d2916fcc7cf77f",
+            "bytes": 93036
+          },
+          "endedMs": 8658
+        },
+        {
+          "id": "menu-options",
+          "title": "Menu options",
+          "description": "The choices a dish is ordered with: portions, extras, what can be left out.",
+          "status": "passed",
+          "startedMs": 8658,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/menu-options.png",
+            "sha256": "b6b527dca97f68402bd2a81e6546bca18e40811f275e903741ea12a403130e10",
+            "bytes": 56598
+          },
+          "endedMs": 10323
+        },
+        {
+          "id": "codes",
+          "title": "Table codes",
+          "description": "One code per table. Scanning it opens the menu and starts a tab for that table.",
+          "status": "passed",
+          "startedMs": 10323,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/codes.png",
+            "sha256": "9b0d121d6540b81d7353f4f96677b01a9efb64e326dd3a4f5a7e82311f09f69d",
+            "bytes": 89739
+          },
+          "endedMs": 12862
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings",
+          "description": "What the business has earned, what has been paid out, and every row behind the totals.",
+          "status": "passed",
+          "startedMs": 12862,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/earnings.png",
+            "sha256": "a13d363c7c025eaa7ac7063e6c08afad9ff51618f6894cd901a236acf73298ab",
+            "bytes": 46577
+          },
+          "endedMs": 15248
+        }
+      ],
+      "video": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/video.mp4",
+        "sha256": "67d5420f3c93667eb91c92f6a731b34afce79d39aca581612a272211c6f8ca26",
+        "bytes": 1401146
+      },
+      "page": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/index.md",
+        "sha256": "3fd81a581b46ed46e991c3f320dd7e53e52f2fff27d2e44851b84d9ddb1c8e7a",
+        "bytes": 2137
+      }
+    },
+    {
+      "id": "two-restaurants",
+      "title": "Two restaurants under one account",
+      "description": "Dora Ellis, who runs Marisol Cocina and The Salted Anchor. The case an operator screen gets wrong when it assumes a person has exactly one business.",
+      "platform": "browser",
+      "status": "passed",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page",
+          "description": "Two groups of links, one per restaurant.",
+          "status": "passed",
+          "startedMs": 0,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/account.png",
+            "sha256": "44c748b69accb5f0cdfefa895d5439391a762fa93a9060c6ffd19a5f57e3bbb8",
+            "bytes": 44975
+          },
+          "endedMs": 3856
+        },
+        {
+          "id": "choose",
+          "title": "Which place?",
+          "description": "Opened without naming one, the manage screen offers both.",
+          "status": "passed",
+          "startedMs": 3856,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/choose.png",
+            "sha256": "c65e98e7068d562d84c9dd730e1cc0ea6f08d7e6ddbd51f821f747433948904c",
+            "bytes": 25351
+          },
+          "endedMs": 5143
+        },
+        {
+          "id": "kitchen-marisol",
+          "title": "Orders board, Marisol Cocina",
+          "description": "The Oaxacan kitchen on Main.",
+          "status": "passed",
+          "startedMs": 5143,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/kitchen-marisol.png",
+            "sha256": "b802a2e8fb59e16de270f0d6289a6c2a9aac4e7f2b9be0e6fe194bc5c56f605c",
+            "bytes": 54662
+          },
+          "endedMs": 7546
+        },
+        {
+          "id": "kitchen-anchor",
+          "title": "Orders board, The Salted Anchor",
+          "description": "The raw bar on Broadway, from the same account.",
+          "status": "passed",
+          "startedMs": 7546,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/kitchen-anchor.png",
+            "sha256": "df64e72e72ddb92e627ab111ab5c6a00f7391f69e14716ba0bdcb474af573db3",
+            "bytes": 58215
+          },
+          "endedMs": 9930
+        },
+        {
+          "id": "manage-anchor",
+          "title": "Menu and hours, The Salted Anchor",
+          "description": "Each place has its own menu, hours and tabs.",
+          "status": "passed",
+          "startedMs": 9930,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/manage-anchor.png",
+            "sha256": "1a85d7f0b85e36236ba346b6ecfffa1216fe6b43d96e350228a4ed84720b140e",
+            "bytes": 98060
+          },
+          "endedMs": 12330
+        }
+      ],
+      "video": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/video.mp4",
+        "sha256": "012595926e9c0040d7ba6a102a1267d492125a0fc7534092167d85064dc8565b",
+        "bytes": 1011165
+      },
+      "page": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/index.md",
+        "sha256": "42a824e14aeeb48e287a5b31027b3e644b946a05bca5089a35c9ac37a6a9bc69",
+        "bytes": 1913
+      }
+    },
+    {
+      "id": "restaurant-de",
+      "title": "Zur Schwebenden Laterne: a restaurant, in German",
+      "description": "Sabine Wirtz. The same screens a restaurant has, served in German to a German operator.",
+      "platform": "browser",
+      "status": "passed",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page",
+          "description": "Under \"What you run\", one link per screen this account opens.",
+          "status": "passed",
+          "startedMs": 0,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/account.png",
+            "sha256": "01b2055ba7c329b4eb1bad962e2b3da9efe40b2e40cd212871eb0a27b465d565",
+            "bytes": 48816
+          },
+          "endedMs": 3888
+        },
+        {
+          "id": "kitchen",
+          "title": "Orders board",
+          "description": "What is cooking now, oldest first, and the reviews still waiting for a reply.",
+          "status": "passed",
+          "startedMs": 3888,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/kitchen.png",
+            "sha256": "a9037ab6fe3728d88b0e38ce99f611fc78860ac6250bf5d66dee8aacfd9dc639",
+            "bytes": 73278
+          },
+          "endedMs": 6272
+        },
+        {
+          "id": "manage",
+          "title": "Menu and hours",
+          "description": "Prices, what is on the menu today, opening hours, how orders arrive, and the dining tabs.",
+          "status": "passed",
+          "startedMs": 6272,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/manage.png",
+            "sha256": "185d0a3de36425b640aa1fe63463a61297d937fd5d656967844c09dceb4b2f6b",
+            "bytes": 109375
+          },
+          "endedMs": 8678
+        },
+        {
+          "id": "menu-options",
+          "title": "Menu options",
+          "description": "The choices a dish is ordered with: portions, extras, what can be left out.",
+          "status": "passed",
+          "startedMs": 8678,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/menu-options.png",
+            "sha256": "886f5a827f957547fd7a9921e51bfdb7323dfb1415c276115b3c33f9ec1fd3e4",
+            "bytes": 63688
+          },
+          "endedMs": 10355
+        },
+        {
+          "id": "codes",
+          "title": "Table codes",
+          "description": "One code per table. Scanning it opens the menu and starts a tab for that table.",
+          "status": "passed",
+          "startedMs": 10355,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/codes.png",
+            "sha256": "dc4588bf9fe11cb0b83219d2d066d4dd7dc6dfdcde7aa55b598f207a20629f66",
+            "bytes": 108428
+          },
+          "endedMs": 12878
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings",
+          "description": "What the business has earned, what has been paid out, and every row behind the totals.",
+          "status": "passed",
+          "startedMs": 12878,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/earnings.png",
+            "sha256": "0f97b32b1c2458d608bed74fdef683d2d04ffe6ab4aa76b699d74e395ea55b89",
+            "bytes": 42386
+          },
+          "endedMs": 15271
+        }
+      ],
+      "video": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/video.mp4",
+        "sha256": "7d06c5534f09ba9777be8a7871a8ab4fba112189272a0dc7d9026a260d70dde8",
+        "bytes": 1856653
+      },
+      "page": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/index.md",
+        "sha256": "1fe66c3fb88e48da21cbb1129173035270eacca8a97e37fa5871ba955935fa8c",
+        "bytes": 2145
+      }
+    },
+    {
+      "id": "farm",
+      "title": "Cardoon Farm: running a farm",
+      "description": "Iris Calloway. Everything a restaurant has except tables, plus the season: the plans, who has a share, and the boxes to pack.",
+      "platform": "browser",
+      "status": "passed",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page",
+          "description": "A farm is offered orders, the menu and earnings. It has no tables, so no table codes.",
+          "status": "passed",
+          "startedMs": 0,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/account.png",
+            "sha256": "7a8bd20ccd226396f3aa9d56d99658859ca6666a5bc613ed81d2428ab48f28fa",
+            "bytes": 47365
+          },
+          "endedMs": 3826
+        },
+        {
+          "id": "kitchen",
+          "title": "Orders and boxes",
+          "description": "Orders to prepare, and the boxes going out.",
+          "status": "passed",
+          "startedMs": 3826,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/kitchen.png",
+            "sha256": "c34a479512194a8627ef271ff79feecb5c49828d2f8942b5d9f5a01783f0b817",
+            "bytes": 52733
+          },
+          "endedMs": 6193
+        },
+        {
+          "id": "manage",
+          "title": "Menu, hours and the season",
+          "description": "Below the menu and hours: the season, the plans, and everybody who has a share.",
+          "status": "passed",
+          "startedMs": 6193,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/manage.png",
+            "sha256": "2070c3b5c7869fd9519708be801617e01811344b5b73f7ae9d6faabdc6f0beb6",
+            "bytes": 93332
+          },
+          "endedMs": 8580
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings",
+          "description": "What the farm has earned from orders and from shares.",
+          "status": "passed",
+          "startedMs": 8580,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/earnings.png",
+            "sha256": "0cd6ae254955ad310ce248a25f57a5837fdec17d0355db0ca7c51eb1aa74bf3f",
+            "bytes": 39106
+          },
+          "endedMs": 10958
+        }
+      ],
+      "video": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/video.mp4",
+        "sha256": "bef815baadf6149fdc09d297d486aed1b6fc9805a532febfeb2ca8f45cedce7a",
+        "bytes": 916342
+      },
+      "page": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/index.md",
+        "sha256": "f922b716d22ceb93771304e52e366d9f4f17123d85a994220a07b0a13701a135",
+        "bytes": 1570
+      }
+    },
+    {
+      "id": "farm-de",
+      "title": "Hofladen Berkelaue: a farm, in German",
+      "description": "Jost Wiggering. A German farm, with the season, the plans and the members in German.",
+      "platform": "browser",
+      "status": "passed",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page",
+          "description": "A farm is offered orders, the menu and earnings. It has no tables, so no table codes.",
+          "status": "passed",
+          "startedMs": 0,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/account.png",
+            "sha256": "7b16770bc9ec85ed81b1a164bff6a84c57d7d02f64e7aa2d61107bd34e123357",
+            "bytes": 50143
+          },
+          "endedMs": 4891
+        },
+        {
+          "id": "kitchen",
+          "title": "Orders and boxes",
+          "description": "Orders to prepare, and the boxes going out.",
+          "status": "passed",
+          "startedMs": 4891,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/kitchen.png",
+            "sha256": "d9086d7bfb3bc71dd000ae14370476e41ce749f46e07d6a46f6e349d23898016",
+            "bytes": 70600
+          },
+          "endedMs": 7311
+        },
+        {
+          "id": "manage",
+          "title": "Menu, hours and the season",
+          "description": "Below the menu and hours: the season, the plans, and everybody who has a share.",
+          "status": "passed",
+          "startedMs": 7311,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/manage.png",
+            "sha256": "b5ef053f3c446df58c09debb332b36a85785d28d05d1dea8c34fdda6c4ab32a9",
+            "bytes": 105989
+          },
+          "endedMs": 9728
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings",
+          "description": "What the farm has earned from orders and from shares.",
+          "status": "passed",
+          "startedMs": 9728,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/earnings.png",
+            "sha256": "77c72cf323c36894124c3207b94e1bd89569cd98e76d3bda2cd220e4a97025ea",
+            "bytes": 40667
+          },
+          "endedMs": 12147
+        }
+      ],
+      "video": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/video.mp4",
+        "sha256": "29dfb53090ba48d227d49079f14504845318cb74bb8b08c572fce7dd51b3a1bb",
+        "bytes": 1112569
+      },
+      "page": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/index.md",
+        "sha256": "cadc126222ed780647f91c81ae79c16fe1e6f0622da83016bc73538074036099",
+        "bytes": 1559
+      }
+    },
+    {
+      "id": "courier",
+      "title": "Rosa Delgado: carrying orders",
+      "description": "Rosa Delgado. A courier works from a phone: what to collect, where it goes, and what the day has earned.",
+      "platform": "browser",
+      "status": "passed",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page",
+          "description": "A courier is offered the console and their own earnings.",
+          "status": "passed",
+          "startedMs": 0,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier/account.png",
+            "sha256": "4401f53d1929fa6a886c7db3426517e867047d0be67c492c7b947d38bda8fa7c",
+            "bytes": 40930
+          },
+          "endedMs": 4879
+        },
+        {
+          "id": "console",
+          "title": "Courier console",
+          "description": "Whether they are online, the order to collect, the drop after it, and the day so far.",
+          "status": "passed",
+          "startedMs": 4879,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier/console.png",
+            "sha256": "cc1c40490c49b8f418b1a87f9992d203aaee4577173384541d0aaaa0f8473506",
+            "bytes": 50412
+          },
+          "endedMs": 7245
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings",
+          "description": "Fees and tips, and every delivery behind them.",
+          "status": "passed",
+          "startedMs": 7245,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier/earnings.png",
+            "sha256": "fafaf70960231ec533ebe1e064d4d6aa2ffe7599eacff0313fdfd863a8758629",
+            "bytes": 41648
+          },
+          "endedMs": 9625
+        }
+      ],
+      "video": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier/video.mp4",
+        "sha256": "6802d3d074838bb15d17674624f5981604977bb9a8d4f097ccecf12d1341f03b",
+        "bytes": 671055
+      },
+      "page": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier/index.md",
+        "sha256": "45eb33156b5efccd55aaf69d62faec06e9383ffca56b779a84dd187b0a15ad7d",
+        "bytes": 1299
+      }
+    },
+    {
+      "id": "courier-de",
+      "title": "Mara Stein: a courier, in German",
+      "description": "Mara Stein. The courier console in German, on a phone.",
+      "platform": "browser",
+      "status": "passed",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page",
+          "description": "A courier is offered the console and their own earnings.",
+          "status": "passed",
+          "startedMs": 0,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier-de/account.png",
+            "sha256": "a995bf60f33399711c76a49408f912142d36fd46c916ada71c7344e07d493cba",
+            "bytes": 40683
+          },
+          "endedMs": 7214
+        },
+        {
+          "id": "console",
+          "title": "Courier console",
+          "description": "Whether they are online, the order to collect, the drop after it, and the day so far.",
+          "status": "passed",
+          "startedMs": 7214,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier-de/console.png",
+            "sha256": "bfc53d4cd70dbbe0bd2b99916f983defc91cdfa966e4c5187467a99d45f72e93",
+            "bytes": 49900
+          },
+          "endedMs": 9564
+        },
+        {
+          "id": "earnings",
+          "title": "Earnings",
+          "description": "Fees and tips, and every delivery behind them.",
+          "status": "passed",
+          "startedMs": 9564,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier-de/earnings.png",
+            "sha256": "47842b63744fbe96f893c8eeb248d4db28b06c043b64de04158cc6a6f793163c",
+            "bytes": 31395
+          },
+          "endedMs": 11929
+        }
+      ],
+      "video": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier-de/video.mp4",
+        "sha256": "f81ea9ab99b6dffca213a6a2782287a6b54d277b5526b168e6010e401a5a8887",
+        "bytes": 815656
+      },
+      "page": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier-de/index.md",
+        "sha256": "e52dc3061e9b45ef3aaaafefbf95e1c47cb71098fc035e347559847ae98d15ea",
+        "bytes": 1270
+      }
+    },
+    {
+      "id": "operations",
+      "title": "Operations",
+      "description": "Nadia Osei, who runs the marketplace. The screens nobody else has: whether the site is keeping its own promises, every listing, the requests from businesses, and every party's ledger.",
+      "platform": "browser",
+      "status": "passed",
+      "scenes": [
+        {
+          "id": "account",
+          "title": "The account page",
+          "description": "Operations runs no business, so the links are the ones about the whole marketplace.",
+          "status": "passed",
+          "startedMs": 0,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/account.png",
+            "sha256": "2abec39aacae9f6b05b27ef541e4ad639c8b016a4212566ccc8ee2a1fc31678b",
+            "bytes": 46360
+          },
+          "endedMs": 7377
+        },
+        {
+          "id": "admin",
+          "title": "Guards and listings",
+          "description": "What the site promises about itself, checked against what is stored, and every listing with the means to take it down.",
+          "status": "passed",
+          "startedMs": 7377,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/admin.png",
+            "sha256": "a6f7360fd1b93672f5fe46e562e468f600e7777953f620b23066ac6973500ef6",
+            "bytes": 78077
+          },
+          "endedMs": 9738
+        },
+        {
+          "id": "claims",
+          "title": "Claims",
+          "description": "Businesses asking to take over their listing, or to come off it.",
+          "status": "passed",
+          "startedMs": 9738,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/claims.png",
+            "sha256": "076efd7af4ced154ed60b36cc665d7addc348d376a242cb1031569d9815af861",
+            "bytes": 34256
+          },
+          "endedMs": 12108
+        },
+        {
+          "id": "earnings",
+          "title": "Every ledger",
+          "description": "Balances for every business and courier, grouped by currency.",
+          "status": "passed",
+          "startedMs": 12108,
+          "screenshot": {
+            "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/earnings.png",
+            "sha256": "1b601bfdb618d42d34dc6c5280327c473c46d761771a4dc0aa809d7e3d4710e3",
+            "bytes": 54062
+          },
+          "endedMs": 14478
+        }
+      ],
+      "video": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/video.mp4",
+        "sha256": "3fa26238462a4f49d9583aa0e5240abbc5f64b4c4c70a2051d9c2ae4c1eae7b8",
+        "bytes": 1104092
+      },
+      "page": {
+        "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/index.md",
+        "sha256": "ba0c15d44a31114312b06f2757ca107a2e99783e910fce447ccf42fbd63fdee1",
+        "bytes": 1691
+      }
+    }
+  ],
+  "runId": "2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40",
+  "published": [
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/video.mp4",
+      "sha256": "67d5420f3c93667eb91c92f6a731b34afce79d39aca581612a272211c6f8ca26",
+      "bytes": 1401146
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/account.png",
+      "sha256": "00e10fa9c5c70ff0f716092d89f0031971d31070697d556c148220e2fd352df4",
+      "bytes": 46127
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/kitchen.png",
+      "sha256": "6bb36f758b91a3c52cf0af761383014ed795584e4d1b509db44b35ad04aad3b0",
+      "bytes": 57014
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/manage.png",
+      "sha256": "509700d8d775b74a793776ae9a944848347a30fb2d8f227355d2916fcc7cf77f",
+      "bytes": 93036
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/menu-options.png",
+      "sha256": "b6b527dca97f68402bd2a81e6546bca18e40811f275e903741ea12a403130e10",
+      "bytes": 56598
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/codes.png",
+      "sha256": "9b0d121d6540b81d7353f4f96677b01a9efb64e326dd3a4f5a7e82311f09f69d",
+      "bytes": 89739
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant/earnings.png",
+      "sha256": "a13d363c7c025eaa7ac7063e6c08afad9ff51618f6894cd901a236acf73298ab",
+      "bytes": 46577
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/video.mp4",
+      "sha256": "012595926e9c0040d7ba6a102a1267d492125a0fc7534092167d85064dc8565b",
+      "bytes": 1011165
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/account.png",
+      "sha256": "44c748b69accb5f0cdfefa895d5439391a762fa93a9060c6ffd19a5f57e3bbb8",
+      "bytes": 44975
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/choose.png",
+      "sha256": "c65e98e7068d562d84c9dd730e1cc0ea6f08d7e6ddbd51f821f747433948904c",
+      "bytes": 25351
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/kitchen-marisol.png",
+      "sha256": "b802a2e8fb59e16de270f0d6289a6c2a9aac4e7f2b9be0e6fe194bc5c56f605c",
+      "bytes": 54662
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/kitchen-anchor.png",
+      "sha256": "df64e72e72ddb92e627ab111ab5c6a00f7391f69e14716ba0bdcb474af573db3",
+      "bytes": 58215
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/two-restaurants/manage-anchor.png",
+      "sha256": "1a85d7f0b85e36236ba346b6ecfffa1216fe6b43d96e350228a4ed84720b140e",
+      "bytes": 98060
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/video.mp4",
+      "sha256": "7d06c5534f09ba9777be8a7871a8ab4fba112189272a0dc7d9026a260d70dde8",
+      "bytes": 1856653
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/account.png",
+      "sha256": "01b2055ba7c329b4eb1bad962e2b3da9efe40b2e40cd212871eb0a27b465d565",
+      "bytes": 48816
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/kitchen.png",
+      "sha256": "a9037ab6fe3728d88b0e38ce99f611fc78860ac6250bf5d66dee8aacfd9dc639",
+      "bytes": 73278
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/manage.png",
+      "sha256": "185d0a3de36425b640aa1fe63463a61297d937fd5d656967844c09dceb4b2f6b",
+      "bytes": 109375
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/menu-options.png",
+      "sha256": "886f5a827f957547fd7a9921e51bfdb7323dfb1415c276115b3c33f9ec1fd3e4",
+      "bytes": 63688
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/codes.png",
+      "sha256": "dc4588bf9fe11cb0b83219d2d066d4dd7dc6dfdcde7aa55b598f207a20629f66",
+      "bytes": 108428
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/restaurant-de/earnings.png",
+      "sha256": "0f97b32b1c2458d608bed74fdef683d2d04ffe6ab4aa76b699d74e395ea55b89",
+      "bytes": 42386
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/video.mp4",
+      "sha256": "bef815baadf6149fdc09d297d486aed1b6fc9805a532febfeb2ca8f45cedce7a",
+      "bytes": 916342
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/account.png",
+      "sha256": "7a8bd20ccd226396f3aa9d56d99658859ca6666a5bc613ed81d2428ab48f28fa",
+      "bytes": 47365
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/kitchen.png",
+      "sha256": "c34a479512194a8627ef271ff79feecb5c49828d2f8942b5d9f5a01783f0b817",
+      "bytes": 52733
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/manage.png",
+      "sha256": "2070c3b5c7869fd9519708be801617e01811344b5b73f7ae9d6faabdc6f0beb6",
+      "bytes": 93332
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm/earnings.png",
+      "sha256": "0cd6ae254955ad310ce248a25f57a5837fdec17d0355db0ca7c51eb1aa74bf3f",
+      "bytes": 39106
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/video.mp4",
+      "sha256": "29dfb53090ba48d227d49079f14504845318cb74bb8b08c572fce7dd51b3a1bb",
+      "bytes": 1112569
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/account.png",
+      "sha256": "7b16770bc9ec85ed81b1a164bff6a84c57d7d02f64e7aa2d61107bd34e123357",
+      "bytes": 50143
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/kitchen.png",
+      "sha256": "d9086d7bfb3bc71dd000ae14370476e41ce749f46e07d6a46f6e349d23898016",
+      "bytes": 70600
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/manage.png",
+      "sha256": "b5ef053f3c446df58c09debb332b36a85785d28d05d1dea8c34fdda6c4ab32a9",
+      "bytes": 105989
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/farm-de/earnings.png",
+      "sha256": "77c72cf323c36894124c3207b94e1bd89569cd98e76d3bda2cd220e4a97025ea",
+      "bytes": 40667
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier/video.mp4",
+      "sha256": "6802d3d074838bb15d17674624f5981604977bb9a8d4f097ccecf12d1341f03b",
+      "bytes": 671055
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier/account.png",
+      "sha256": "4401f53d1929fa6a886c7db3426517e867047d0be67c492c7b947d38bda8fa7c",
+      "bytes": 40930
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier/console.png",
+      "sha256": "cc1c40490c49b8f418b1a87f9992d203aaee4577173384541d0aaaa0f8473506",
+      "bytes": 50412
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier/earnings.png",
+      "sha256": "fafaf70960231ec533ebe1e064d4d6aa2ffe7599eacff0313fdfd863a8758629",
+      "bytes": 41648
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier-de/video.mp4",
+      "sha256": "f81ea9ab99b6dffca213a6a2782287a6b54d277b5526b168e6010e401a5a8887",
+      "bytes": 815656
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier-de/account.png",
+      "sha256": "a995bf60f33399711c76a49408f912142d36fd46c916ada71c7344e07d493cba",
+      "bytes": 40683
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier-de/console.png",
+      "sha256": "bfc53d4cd70dbbe0bd2b99916f983defc91cdfa966e4c5187467a99d45f72e93",
+      "bytes": 49900
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/courier-de/earnings.png",
+      "sha256": "47842b63744fbe96f893c8eeb248d4db28b06c043b64de04158cc6a6f793163c",
+      "bytes": 31395
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/video.mp4",
+      "sha256": "3fa26238462a4f49d9583aa0e5240abbc5f64b4c4c70a2051d9c2ae4c1eae7b8",
+      "bytes": 1104092
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/account.png",
+      "sha256": "2abec39aacae9f6b05b27ef541e4ad639c8b016a4212566ccc8ee2a1fc31678b",
+      "bytes": 46360
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/admin.png",
+      "sha256": "a6f7360fd1b93672f5fe46e562e468f600e7777953f620b23066ac6973500ef6",
+      "bytes": 78077
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/claims.png",
+      "sha256": "076efd7af4ced154ed60b36cc665d7addc348d376a242cb1031569d9815af861",
+      "bytes": 34256
+    },
+    {
+      "path": "runs/2026-11-29T16-37-05-655Z-2a0c23f7-d060-49d7-b1bd-9b0d84173f40/operations/earnings.png",
+      "sha256": "1b601bfdb618d42d34dc6c5280327c473c46d761771a4dc0aa809d7e3d4710e3",
+      "bytes": 54062
+    }
+  ],
+  "index": {
+    "path": "index.md",
+    "sha256": "156ac989a338059a1ea0fb22b9abc35d465f4d6cb45a3c0fe6b7eb541310fea2",
+    "bytes": 1417
+  }
+}

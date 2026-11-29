@@ -54,6 +54,15 @@ const config: BunPressOptions = {
           ],
         },
         {
+          // Recorded by `buddy docs:stories` from config/stories.ts. The pages
+          // sit under a folder per recording, so the index is the way in.
+          text: 'User Stories',
+          collapsed: true,
+          items: [
+            { text: 'Every account, screen by screen', link: '/stories/' },
+          ],
+        },
+        {
           text: 'Getting Started',
           collapsed: true,
           items: [
