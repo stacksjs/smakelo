@@ -279,7 +279,7 @@ const canonicalPath = '/manage'
     </main>
 
     <script client>
-      import { apiGet, me, money, send } from '../functions/session'
+      import { apiGet, authToken, me, money, send } from '../functions/session'
 
       /*
        * The words this script writes, in the language the server served.
@@ -475,6 +475,11 @@ const canonicalPath = '/manage'
 
         signedIn.set(Boolean(account))
         mine.set(account ? account.businesses : [])
+
+        if (!authToken()) {
+          loading.set(false)
+          return
+        }
 
         /*
          * The URL wins when it names one, so a switcher and a bookmark both

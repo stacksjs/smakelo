@@ -1,4 +1,4 @@
-import { apiGet, me } from './session'
+import { apiGet, authToken, me } from './session'
 
 /**
  * The printable table-code sheet, behind an account.
@@ -29,6 +29,12 @@ export function codeSheet(codeSlug: string, signals: SheetSignals): { load: () =
     const account = await me()
 
     signals.signedIn.set(Boolean(account))
+
+    if (!authToken()) {
+      signals.loading.set(false)
+      return
+    }
+
     signals.slug.set(codeSlug)
 
     const response = await apiGet(`/api/manage/${encodeURIComponent(codeSlug)}/codes`)

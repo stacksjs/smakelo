@@ -255,7 +255,7 @@ const canonicalPath = '/kitchen'
     </style>
 
     <script client>
-      import { apiGet, me, money, send } from '../functions/session'
+      import { apiGet, authToken, me, money, send } from '../functions/session'
 
       /*
        * The words this script writes, in the language the server served.
@@ -368,6 +368,11 @@ const canonicalPath = '/kitchen'
 
         signedIn.set(Boolean(account))
         mine.set(account ? account.businesses : [])
+
+        if (!authToken()) {
+          loading.set(false)
+          return
+        }
 
         // The URL wins when it names one; otherwise a merchant who runs one
         // place lands on it and one who runs several is offered the list.

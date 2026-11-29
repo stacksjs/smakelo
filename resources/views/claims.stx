@@ -99,7 +99,7 @@ const canonicalPath = '/claims'
     </main>
 
     <script client>
-      import { apiGet, me, send } from '../functions/session'
+      import { apiGet, authToken, me, send } from '../functions/session'
 
       /*
        * A string this script writes, in the language the server served.
@@ -140,10 +140,16 @@ const canonicalPath = '/claims'
 
         signedIn.set(Boolean(account))
 
+        if (!authToken()) {
+          loading.set(false)
+          return
+        }
+
         const response = await apiGet('/api/claims')
 
         // A refusal here is "your account does not open this screen", not
         // "that claim is somebody else's": there is no claim in the URL.
+        denied.set(response.status === 401 || response.status === 403)
         allowed.set(response.ok)
         claims.set(response.ok ? (await response.json()).data : [])
         loading.set(false)
