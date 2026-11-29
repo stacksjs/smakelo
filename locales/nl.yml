@@ -609,6 +609,16 @@ marketplace:
   failed: Mislukt
 
 shares:
+  ended_prepaid_box: Je boerderijaandeel is gestopt. Je krijgt je betaalde box nog.
+  test_checkout_notice: Dit is een Stripe-testbetaling voor een doorlopend boerderijaandeel. Gebruik een testkaart.
+  test_checkout_continue: Door naar de testbetaling
+  billing_pending: Stripe bevestigt je laatste wijziging nog. Controleer de status zo opnieuw.
+  billing_future_date: Kies een toekomstige datum om je boerderijaandeel te hervatten.
+  checkout_pending: Je testbetaling wacht nog op bevestiging.
+  checkout_complete: Je testbetaling is bevestigd en je boerderijaandeel is actief.
+  checkout_expired: Deze betaalsessie is verlopen. Begin opnieuw op de pagina van de boerderij.
+  checkout_unavailable: Deze betaalsessie is niet gevonden voor je huidige account of browser.
+  checkout_check: Betaling controleren
   packing_and_handoff: Inpakken en overdragen
   pickup_unavailable: Deze boerderij biedt momenteel geen afhaling aan.
   market_signups_paused: Nieuwe inschrijvingen voor boerderijaandelen zijn hier gepauzeerd.

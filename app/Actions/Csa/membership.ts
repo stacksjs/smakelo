@@ -87,42 +87,11 @@ export interface JoinInput {
 
 export async function join(input: JoinInput): Promise<{ ok: boolean, subscriptionId?: number, nextBoxAt?: string, reason?: string }> {
   return await db.transaction(async () => {
-    const plan = await db.selectFrom('csa_plans')
-      .where('id', '=', Number(input.planId))
-      .selectAll()
-      .executeTakeFirst() as Record<string, unknown> | undefined
+    const prepared = await prepareEnrollment(input)
+    if ('reason' in prepared)
+      return { ok: false, reason: prepared.reason }
 
-    if (!plan || Number(plan.is_active) !== 1)
-      return { ok: false, reason: 'That share is not open.' }
-
-    const farm = await membershipFarm(Number(plan.business_id))
-    if (!farm)
-      return { ok: false, reason: 'That share is not open.' }
-    if (Number(farm.orders_paused) === 1)
-      return { ok: false, reason: t('shares.market_signups_paused') }
-    if (input.fulfilment === 'pickup' && Number(farm.offers_pickup) !== 1)
-      return { ok: false, reason: t('shares.pickup_unavailable') }
-
-    const delivery = input.fulfilment === 'delivery' ? await membershipDelivery(plan, farm, input) : null
-    if (delivery && 'reason' in delivery)
-      return { ok: false, reason: delivery.reason }
-
-    const customerId = await customerForBuyer(input.visitorToken, input.userId, input.name)
-
-    if (!customerId)
-      return { ok: false, reason: 'Could not identify this browser.' }
-
-    const customerIds = input.userId ? await customerIdsForBuyer(input.visitorToken, input.userId) : [customerId]
-    const existing = await db.selectFrom('csa_subscriptions')
-      .where('csa_plan_id', '=', Number(plan.id))
-      .where('customer_id', 'in', customerIds)
-      .where('status', '!=', 'cancelled')
-      .select(['id'])
-      .executeTakeFirst() as { id: number } | undefined
-
-    if (existing)
-      return { ok: false, reason: 'You are already a member of this share.' }
-
+    const { plan, farm, delivery, customerId } = prepared
     const nextBoxAt = nextPackingDay(Number(plan.day_of_week ?? 3), new Date(), farm.timezone)
 
     await db.insertInto('csa_subscriptions').values({
@@ -149,6 +118,41 @@ export async function join(input: JoinInput): Promise<{ ok: boolean, subscriptio
 
     return { ok: true, subscriptionId: Number(created?.id ?? 0), nextBoxAt }
   }, sqliteWriteOptions())
+}
+
+/** Validate the plan, delivery and buyer inside the transaction that records the enrollment. */
+export async function prepareEnrollment(input: JoinInput) {
+  const plan = await db.selectFrom('csa_plans').where('id', '=', Number(input.planId)).selectAll().executeTakeFirst()
+  if (!plan || Number(plan.is_active) !== 1)
+    return { reason: 'That share is not open.' }
+
+  const farm = await membershipFarm(Number(plan.business_id))
+  if (!farm)
+    return { reason: 'That share is not open.' }
+  if (Number(farm.orders_paused) === 1)
+    return { reason: t('shares.market_signups_paused') }
+  if (input.fulfilment === 'pickup' && Number(farm.offers_pickup) !== 1)
+    return { reason: t('shares.pickup_unavailable') }
+
+  const delivery = input.fulfilment === 'delivery' ? await membershipDelivery(plan, farm, input) : null
+  if (delivery && 'reason' in delivery)
+    return { reason: delivery.reason }
+
+  const customerId = await customerForBuyer(input.visitorToken, input.userId, input.name)
+  if (!customerId)
+    return { reason: 'Could not identify this browser.' }
+
+  const customerIds = input.userId ? await customerIdsForBuyer(input.visitorToken, input.userId) : [customerId]
+  const existing = await db.selectFrom('csa_subscriptions')
+    .where('csa_plan_id', '=', Number(plan.id))
+    .where('customer_id', 'in', customerIds)
+    .where('status', '!=', 'cancelled')
+    .select('id')
+    .executeTakeFirst()
+  if (existing)
+    return { reason: 'You are already a member of this share.' }
+
+  return { plan, farm, delivery, customerId, customerIds }
 }
 
 interface MembershipFarm extends Record<string, unknown> {
@@ -192,9 +196,11 @@ export async function updateMembershipAddress(
     if (customerIds.length === 0)
       return { ok: false, reason: 'No such membership.' }
     const share = await db.selectFrom('csa_subscriptions').where('id', '=', subscriptionId)
-      .where('customer_id', 'in', customerIds).where('status', '!=', 'cancelled')
-      .where('fulfilment', '=', 'delivery').select('csa_plan_id').executeTakeFirst()
+      .where('customer_id', 'in', customerIds).where('fulfilment', '=', 'delivery')
+      .select(['csa_plan_id', 'status']).executeTakeFirst()
     if (!share)
+      return { ok: false, reason: 'No such membership.' }
+    if (share.status === 'cancelled' && !await hasPaidBoxPending(subscriptionId))
       return { ok: false, reason: 'No such membership.' }
     const plan = await db.selectFrom('csa_plans').where('id', '=', Number(share.csa_plan_id)).selectAll().executeTakeFirst()
     const farm = plan && await membershipFarm(Number(plan.business_id))
@@ -227,7 +233,13 @@ export interface MembershipRow {
   pausedUntil: string
   boxesDelivered: number
   addressNeedsConfirmation: boolean
+  paidBoxPending: boolean
   latestBox: { packingDate: string, trackingToken: string } | null
+}
+
+async function hasPaidBoxPending(membershipId: number): Promise<boolean> {
+  return Boolean(await db.selectFrom('csa_invoices').select('id').where('csa_subscription_id', '=', membershipId)
+    .where('csa_box_id', 'is', null).executeTakeFirst())
 }
 
 export async function membershipsFor(visitorToken: unknown, userId?: number | null): Promise<MembershipRow[]> {
@@ -243,6 +255,10 @@ export async function membershipsFor(visitorToken: unknown, userId?: number | nu
     .execute() as Array<Record<string, unknown>>
 
   const out: MembershipRow[] = []
+  const enrollments = rows.length ? await db.selectFrom('csa_enrollments')
+    .select(['csa_subscription_id', 'plan_name', 'amount_cents', 'currency', 'cadence'])
+    .where('csa_subscription_id', 'in', rows.map(row => Number(row.id))).execute() : []
+  const billing = new Map(enrollments.map(row => [Number(row.csa_subscription_id), row]))
 
   for (const row of rows) {
     const plan = await db.selectFrom('csa_plans')
@@ -259,23 +275,25 @@ export async function membershipsFor(visitorToken: unknown, userId?: number | nu
     `, [Number(row.id), Number(row.customer_id)]).execute() as Array<NonNullable<MembershipRow['latestBox']>>
     const point = { latitude: row.delivery_latitude, longitude: row.delivery_longitude }
     const distance = farm && validAddressPoint(point) ? distanceToDestination(farm, point) : null
+    const enrollment = billing.get(Number(row.id))
 
     out.push({
       id: Number(row.id),
       status: String(row.status),
-      planName: String(plan?.name ?? ''),
+      planName: String(enrollment?.plan_name ?? plan?.name ?? ''),
       farmName: String(farm?.name ?? ''),
       farmSlug: String(farm?.slug ?? ''),
       market: String(farm?.market ?? ''),
-      priceCents: Number(plan?.price_cents ?? 0),
-      currency: String(farm?.currency ?? 'usd'),
-      cadence: String(plan?.cadence ?? ''),
+      priceCents: Number(enrollment?.amount_cents ?? plan?.price_cents ?? 0),
+      currency: String(enrollment?.currency ?? farm?.currency ?? 'usd'),
+      cadence: String(enrollment?.cadence ?? plan?.cadence ?? ''),
       fulfilment: String(row.fulfilment),
       nextBoxAt: String(row.next_box_at ?? ''),
       pausedUntil: String(row.paused_until ?? ''),
       boxesDelivered: Number(row.boxes_delivered ?? 0),
       addressNeedsConfirmation: row.fulfilment === 'delivery'
         && (distance === null || distance > Number(farm?.delivery_radius_meters ?? 0)),
+      paidBoxPending: Boolean(enrollment) && row.status === 'cancelled' && await hasPaidBoxPending(Number(row.id)),
       latestBox: latestBox ?? null,
     })
   }

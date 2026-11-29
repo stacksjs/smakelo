@@ -355,10 +355,12 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
 
               <p :if="share().error" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ share().error }}</p>
               <p :if="share().unavailable" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ t('shares.request_failed') }}</p>
+              <p :if="share().plan.testCheckout" class="mt-4 text-[13px]" style="color: var(--ink-soft)">{{ t('shares.test_checkout_notice') }}</p>
 
               <button type="button" @click="joinShare()" class="storefront-cta mt-4">
                 <span :if="share().busy">{{ t('common.loading') }}</span>
-                <span :if="!share().busy">{{ t('place.join_share') }}</span>
+                <span :if="!share().busy && share().plan.testCheckout">{{ t('shares.test_checkout_continue') }}</span>
+                <span :if="!share().busy && !share().plan.testCheckout">{{ t('place.join_share') }}</span>
               </button>
             </fieldset>
 

@@ -1312,7 +1312,7 @@ describe('what a signed-in stranger still may not do', () => {
     const originalBrowser = { ...buyer, 'x-visitor': 'deliveryaddressbrowser1234' }
     const freshBrowser = { ...buyer, 'x-visitor': 'freshaddressbrowser5678' }
     const originalKey = config.app.key
-    config.app.key ??= 'test-key-for-delivery-address-confirmation'
+    config.app.key ||= 'test-key-for-delivery-address-confirmation'
     const registry = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({
       features: [{
         attributes: {

@@ -601,6 +601,48 @@ declare module '@stacksjs/database' {
       csa_subscription_id: number
       order_id: number
     }
+    csa_enrollments: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      csa_plan_id: number
+      customer_id: number
+      status: "pending" | "completed" | "expired"
+      plan_name: string
+      cadence: "weekly" | "biweekly" | "monthly"
+      amount_cents: number
+      currency: string
+      fulfilment: "pickup" | "delivery"
+      delivery_address: string | null
+      delivery_latitude: number | null
+      delivery_longitude: number | null
+      note: string | null
+      expires_at: number
+      stripe_checkout_id: string | null
+      stripe_subscription_id: string | null
+      csa_subscription_id: number
+      billing_operation_id: string | null
+      billing_action: "pause" | "resume" | "cancel" | null
+      billing_pause_until: string | null
+      billing_resumes_at: number | null
+    }
+    csa_invoices: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      csa_subscription_id: number
+      csa_box_id: number
+      stripe_invoice_id: string
+      amount_cents: number
+      currency: string
+      period_start: number
+      period_end: number
+      paid_at: number
+    }
     csa_plans: {
       // columns
       id: number

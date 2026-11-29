@@ -610,6 +610,16 @@ marketplace:
   failed: Failed
 
 shares:
+  ended_prepaid_box: Your share has ended. You can still receive your paid box.
+  test_checkout_notice: This is a Stripe test checkout for a recurring farm share. Use a test card.
+  test_checkout_continue: Continue to test checkout
+  billing_pending: Stripe is still confirming your last change. Check again in a moment.
+  billing_future_date: Choose a future date to resume your share.
+  checkout_pending: Waiting for your test payment to be confirmed.
+  checkout_complete: Your test payment is confirmed and your share is active.
+  checkout_expired: This checkout expired. Visit the farm to start again.
+  checkout_unavailable: This checkout could not be found for your current account or browser.
+  checkout_check: Check payment
   packing_and_handoff: Packing and handoff
   pickup_unavailable: This farm is currently unable to offer pickup.
   market_signups_paused: New farm-share sign-ups are paused in this area.

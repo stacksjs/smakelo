@@ -52,7 +52,7 @@ export function assessKeys(secret: string, publishable: string): { secret: strin
   return { secret, publishable }
 }
 
-function sandboxKeys(): { secret: string, publishable: string } | { reason: string } {
+export function sandboxKeys(): { secret: string, publishable: string } | { reason: string } {
   const payment = config.payment as Record<string, any> | undefined
 
   return assessKeys(

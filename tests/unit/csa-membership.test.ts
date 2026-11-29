@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { shareCheckoutStatus } from '../../app/Actions/Csa/billing'
+import { collectionResumesAt } from '../../app/Actions/Csa/billing-state'
 import { marketplacePackingHolds, packCsaBoxes } from '../../app/Actions/Csa/boxes'
 import { join, membershipsFor, plansFor, seasonFor, setMembershipState, updateMembershipAddress } from '../../app/Actions/Csa/membership'
 import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
@@ -23,6 +25,13 @@ const database = refreshDatabase()
 /** A visitor token has to look like one; see Visitor/identity.ts. */
 const VISITOR = 'aaaabbbbccccdddd'
 const SOMEBODY_ELSE = 'eeeeffffgggghhhh'
+
+test('Stripe resumes on the farm-local date across clock changes', () => {
+  expect(collectionResumesAt('2026-03-08', 'America/Los_Angeles')).toBe(Date.parse('2026-03-08T08:00:00Z') / 1000)
+  expect(collectionResumesAt('2026-03-09', 'America/Los_Angeles')).toBe(Date.parse('2026-03-09T07:00:00Z') / 1000)
+  expect(collectionResumesAt('2026-03-30', 'Europe/Berlin')).toBe(Date.parse('2026-03-29T22:00:00Z') / 1000)
+  expect(collectionResumesAt('2026-02-30', 'Europe/Berlin')).toBeNull()
+})
 
 function seedFarm(plan: Record<string, unknown> = {}): { businessId: number, planId: number } {
   const [marketId] = database.seed('markets', [factory.market()])
@@ -282,6 +291,51 @@ describe('pausing, resuming and leaving', () => {
 
 describe('packing and handing off real boxes', () => {
   const packingAt = new Date('2026-08-26T12:30:00Z')
+
+  test('a billed membership consumes one paid invoice for each farm box', async () => {
+    const { planId } = seedFarm({ name: 'Weekly harvest', day_of_week: 3 })
+    const joined = await join({ planId, visitorToken: VISITOR, name: 'A member', fulfilment: 'pickup' })
+    const membershipId = joined.subscriptionId!
+    const connection = database.connection()
+    connection.query('UPDATE csa_subscriptions SET next_box_at = ? WHERE id = ?').run('2026-08-26', membershipId)
+    const membership = connection.query<{ customer_id: number }, [number]>('SELECT customer_id FROM csa_subscriptions WHERE id = ?').get(membershipId)!
+    database.seed('csa_enrollments', [{
+      uuid: crypto.randomUUID(), status: 'completed', csa_plan_id: planId, customer_id: membership.customer_id,
+      csa_subscription_id: membershipId, plan_name: 'Weekly harvest', cadence: 'weekly', amount_cents: 2500,
+      currency: 'USD', fulfilment: 'pickup', expires_at: 1787630400,
+      stripe_checkout_id: 'cs_test_weeklyshare', stripe_subscription_id: 'sub_weeklyshare',
+    }])
+
+    expect(await shareCheckoutStatus('cs_test_weeklyshare', VISITOR, null)).toEqual({ status: 'completed' })
+    expect(await shareCheckoutStatus('cs_test_weeklyshare', SOMEBODY_ELSE, null)).toBeNull()
+    expect((await packCsaBoxes(packingAt)).packed).toBe(0)
+    assertDatabaseCount('csa_boxes', 0)
+
+    const week = 7 * 24 * 60 * 60
+    const firstCollection = Date.parse('2026-08-24T12:00:00Z') / 1000
+    const invoice = {
+      csa_subscription_id: membershipId, amount_cents: 2500, currency: 'USD',
+      period_start: firstCollection, period_end: firstCollection + week, paid_at: firstCollection,
+    }
+    database.seed('csa_invoices', [{ ...invoice, stripe_invoice_id: 'in_firstweek' }])
+    const runs = await Promise.all([packCsaBoxes(packingAt), packCsaBoxes(packingAt)])
+    expect(runs.reduce((total, run) => total + run.packed, 0)).toBe(1)
+    const firstBox = connection.query<{ id: number }, []>('SELECT id FROM csa_boxes').get()!
+    assertDatabaseHas('csa_invoices', { stripe_invoice_id: 'in_firstweek', csa_box_id: firstBox.id })
+
+    const followingWeek = new Date('2026-09-02T12:30:00Z')
+    connection.query("UPDATE csa_subscriptions SET status = 'paused', paused_until = '2026-09-09' WHERE id = ?").run(membershipId)
+    expect((await packCsaBoxes(followingWeek)).packed).toBe(0)
+    database.seed('csa_invoices', [{
+      ...invoice, stripe_invoice_id: 'in_secondweek', period_start: firstCollection + week,
+      period_end: firstCollection + 2 * week, paid_at: firstCollection + week,
+    }])
+    connection.query("UPDATE csa_subscriptions SET status = 'cancelled', paused_until = '' WHERE id = ?").run(membershipId)
+    expect((await packCsaBoxes(followingWeek)).packed).toBe(1)
+    expect((await packCsaBoxes(new Date('2026-09-09T12:30:00Z'))).packed).toBe(0)
+    assertDatabaseCount('csa_boxes', 2)
+    assertDatabaseHas('orders', { customer_id: membership.customer_id, total_amount: 0 })
+  })
 
   test('the scheduler creates one packing ticket and staff count the box at pickup', async () => {
     const { planId } = seedFarm({ name: 'Weekly harvest', feeds: 'For two', day_of_week: 3 })

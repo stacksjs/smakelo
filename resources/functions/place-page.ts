@@ -140,6 +140,10 @@ export function placeHandlers(page: PlaceSignals) {
         deliveryAddressToken,
       })
       const payload = await response.json()
+      if (response.ok && typeof payload.data?.checkoutUrl === 'string') {
+        location.assign(payload.data.checkoutUrl)
+        return
+      }
       if (response.ok)
         setShare('joined', payload.data)
       else

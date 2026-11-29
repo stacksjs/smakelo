@@ -609,6 +609,16 @@ marketplace:
   failed: Fehlgeschlagen
 
 shares:
+  ended_prepaid_box: Dein Hofanteil ist beendet. Deine bezahlte Kiste erhältst du noch.
+  test_checkout_notice: Dies ist eine Stripe-Testzahlung für einen wiederkehrenden Hofanteil. Verwende eine Testkarte.
+  test_checkout_continue: Weiter zur Testzahlung
+  billing_pending: Stripe bestätigt gerade deine letzte Änderung. Prüfe den Status gleich noch einmal.
+  billing_future_date: Wähle ein zukünftiges Datum, um deinen Hofanteil fortzusetzen.
+  checkout_pending: Deine Testzahlung wird noch bestätigt.
+  checkout_complete: Deine Testzahlung wurde bestätigt und dein Hofanteil ist aktiv.
+  checkout_expired: Diese Zahlungssitzung ist abgelaufen. Starte erneut auf der Seite des Hofs.
+  checkout_unavailable: Diese Zahlungssitzung wurde für dein Konto oder deinen Browser nicht gefunden.
+  checkout_check: Zahlung prüfen
   packing_and_handoff: Packen und Übergabe
   pickup_unavailable: Dieser Hof bietet derzeit keine Abholung an.
   market_signups_paused: Neue Hofanteile sind in dieser Region derzeit pausiert.

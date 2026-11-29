@@ -168,6 +168,7 @@ jobs:
           APP_KEY: ${{ secrets.APP_KEY }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
+          STRIPE_CSA_WEBHOOK_SECRET: ${{ secrets.STRIPE_CSA_WEBHOOK_SECRET }}
         run: |
           umask 077
           {
@@ -191,6 +192,14 @@ jobs:
             esac
             printf 'STRIPE_SECRET_KEY=%s\nSTRIPE_PUBLISHABLE_KEY=%s\n' "$STRIPE_SECRET_KEY" "$STRIPE_PUBLISHABLE_KEY" >> .env
             echo 'stripe_sandbox=true' >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ -n "$STRIPE_CSA_WEBHOOK_SECRET" ]; then
+            if [ -z "$STRIPE_SECRET_KEY" ] || ! printf '%s' "$STRIPE_CSA_WEBHOOK_SECRET" | grep -Eq '^whsec_[A-Za-z0-9]+$'; then
+              echo '::error::Farm share billing requires a Stripe sandbox and its webhook signing secret.'
+              exit 1
+            fi
+            printf 'STRIPE_CSA_WEBHOOK_SECRET=%s\n' "$STRIPE_CSA_WEBHOOK_SECRET" >> .env
           fi
 
           # Belt and braces: if APP_KEY were ever empty the line above would

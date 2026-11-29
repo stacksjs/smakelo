@@ -23,13 +23,15 @@ import { listings, setHidden } from '../app/Actions/Admin/curation'
 import type { Viewer } from '../app/Actions/Account/access'
 import { can, canActOnBusiness, canReadStatement, courierFor, viewerFor } from '../app/Actions/Account/access'
 import { DEMO_PASSWORD, demoAccounts, meState } from '../app/Actions/Account/surfaces'
-import { t } from '../app/Actions/Locale/translate'
+import { currentLocale, t } from '../app/Actions/Locale/translate'
 import { runGuards } from '../app/Actions/Admin/guards'
 import { storefrontOrigin } from '../app/Actions/Request/context'
 import { claims, decideClaim, submitClaim } from '../app/Actions/Claim/claims'
 import { confirmDeliveryAddress } from '../app/Actions/Customer/address-confirmation'
 import { addressesFor, removeAddress, saveAddress } from '../app/Actions/Customer/addresses'
 import { confirmPayment, paymentNotice, preparePayment } from '../app/Actions/Payment/checkout'
+import { beginShareCheckout, receiveShareBillingWebhook, shareBillingConfigured, shareCheckoutStatus } from '../app/Actions/Csa/billing'
+import { changeBilledMembership } from '../app/Actions/Csa/billing-state'
 import { marketplacePackingHolds, recordCsaBoxHandoff } from '../app/Actions/Csa/boxes'
 import { join, membershipsFor, plansFor, seasonFor, setMembershipState, updateMembershipAddress } from '../app/Actions/Csa/membership'
 import { favoritesFor, toggleFavorite } from '../app/Actions/Favorite/favorites'
@@ -795,7 +797,9 @@ route.post('/payment/confirm', async (request: any) => {
  * A farm's plans are public. Memberships belong to the buyer.
  */
 route.get('/csa/{slug}/plans', async (request: any) => {
-  return response.json({ data: await plansFor(String(request?.getParam?.('slug') ?? '')) })
+  const plans = await plansFor(String(request?.getParam?.('slug') ?? ''))
+  const testCheckout = shareBillingConfigured()
+  return response.json({ data: plans.map(plan => ({ ...plan, testCheckout })) })
 })
 
 route.get('/csa/mine', async (request: any) => {
@@ -806,7 +810,7 @@ route.get('/csa/mine', async (request: any) => {
 route.post('/csa/join', async (request: any) => {
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
 
-  const result = await join({
+  const input = {
     planId: Number(body?.planId ?? 0),
     visitorToken: visitorOf(request),
     userId: await signedInUserId(request),
@@ -815,13 +819,30 @@ route.post('/csa/join', async (request: any) => {
     deliveryAddressId: Number(body?.deliveryAddressId) || undefined,
     deliveryAddressToken: typeof body?.deliveryAddressToken === 'string' ? body.deliveryAddressToken : undefined,
     note: String(body?.note ?? ''),
-  })
+  } as const
 
+  if (shareBillingConfigured()) {
+    const result = await beginShareCheckout(input, currentLocale())
+    return Response.json(result.checkoutUrl ? { data: { checkoutUrl: result.checkoutUrl } } : { message: result.reason }, {
+      status: result.status, headers: privatePaymentHeaders,
+    })
+  }
+
+  const result = await join(input)
   if (!result.ok)
     return response.json({ message: result.reason }, 422)
 
   return response.json({ data: { subscriptionId: result.subscriptionId, nextBoxAt: result.nextBoxAt } }, 201)
 })
+
+route.get('/csa/checkout/{checkoutId}', async (request: any) => {
+  const status = await shareCheckoutStatus(String(request?.getParam?.('checkoutId') ?? ''), visitorOf(request), await signedInUserId(request))
+  return Response.json(status ? { data: status } : { message: t('shares.request_failed') }, {
+    status: status ? 200 : 404, headers: privatePaymentHeaders,
+  })
+})
+
+route.post('/csa/billing/webhook', receiveShareBillingWebhook).skipCsrf()
 
 route.post('/csa/mine/{id}/address', async (request: any) => {
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
@@ -839,14 +860,15 @@ route.post('/csa/mine/{id}/address', async (request: any) => {
 
 route.post('/csa/{id}/{action}', async (request: any) => {
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
-
-  const result = await setMembershipState(
-    Number(request?.getParam?.('id') ?? 0),
-    visitorOf(request),
-    String(request?.getParam?.('action') ?? '') as 'pause' | 'resume' | 'cancel',
-    String(body?.until ?? ''),
-    await signedInUserId(request),
-  )
+  const id = Number(request?.getParam?.('id') ?? 0)
+  const action = request?.getParam?.('action')
+  if (action !== 'pause' && action !== 'resume' && action !== 'cancel')
+    return response.json({ message: t('shares.request_failed') }, 422)
+  const visitor = visitorOf(request)
+  const user = await signedInUserId(request)
+  const until = String(body?.until ?? '')
+  const result = await changeBilledMembership(id, visitor, user, action, until)
+    ?? await setMembershipState(id, visitor, action, until, user)
 
   if (!result.ok)
     return response.json({ message: result.reason }, 422)

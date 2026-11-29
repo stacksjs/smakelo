@@ -10,7 +10,8 @@ interface PackingShare extends Record<string, unknown> {
   business_id: number
   farm_name: string
   market_name: string
-  status: 'active' | 'paused'
+  billed_subscription: string | null
+  status: 'active' | 'paused' | 'cancelled'
   next_box_at: string | null
   paused_until: string | null
   fulfilment: 'pickup' | 'delivery'
@@ -35,15 +36,19 @@ interface PackingShare extends Record<string, unknown> {
 const packingShares = `
   SELECT s.id, s.customer_id, s.status, s.next_box_at, s.paused_until, s.fulfilment,
     s.note, s.delivery_address, s.delivery_latitude, s.delivery_longitude,
-    p.name AS plan_name, p.cadence, p.feeds, p.day_of_week,
+    COALESCE(e.plan_name, p.name) AS plan_name, COALESCE(e.cadence, p.cadence) AS cadence, p.feeds, p.day_of_week,
     p.offers_delivery AS plan_offers_delivery, b.offers_delivery, b.offers_pickup,
     b.id AS business_id, b.name AS farm_name, b.latitude, b.longitude, b.delivery_radius_meters,
-    m.name AS market_name, m.currency, m.timezone
+    m.name AS market_name, COALESCE(e.currency, m.currency) AS currency, m.timezone,
+    e.stripe_subscription_id AS billed_subscription
   FROM csa_subscriptions AS s
   JOIN csa_plans AS p ON p.id = s.csa_plan_id
   JOIN businesses AS b ON b.id = p.business_id
   JOIN markets AS m ON m.id = b.market_id
-  WHERE s.status IN ('active', 'paused') AND p.is_active = 1 AND b.is_partner = 1
+  LEFT JOIN csa_enrollments AS e ON e.csa_subscription_id = s.id AND e.status = 'completed'
+  WHERE (s.status IN ('active', 'paused') OR (s.status = 'cancelled' AND e.stripe_subscription_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM csa_invoices i WHERE i.csa_subscription_id = s.id AND i.csa_box_id IS NULL)))
+    AND p.is_active = 1 AND b.is_partner = 1
     AND b.deleted_at IS NULL AND m.is_active = 1
 `
 
@@ -160,7 +165,10 @@ export async function packCsaBoxes(now = new Date()): Promise<{ packed: number, 
   let resumed = 0
   for (const candidate of candidates) {
     const day = localDay(candidate.timezone)
-    const scheduled = candidate.status === 'paused' ? candidate.paused_until : candidate.next_box_at
+    const pauseDue = candidate.status === 'paused' && candidate.paused_until && candidate.paused_until <= day.date
+    const scheduled = pauseDue || (candidate.status === 'paused' && !candidate.billed_subscription)
+      ? candidate.paused_until
+      : candidate.next_box_at
     if (day.hour < 5 || !scheduled || scheduled > day.date)
       continue
 
@@ -168,14 +176,15 @@ export async function packCsaBoxes(now = new Date()): Promise<{ packed: number, 
       const [share] = await db.unsafe(`${packingShares} AND s.id = ?`, [candidate.id]).execute() as PackingShare[]
       if (!share || share.timezone !== candidate.timezone)
         return null
-      if (share.status === 'paused') {
-        if (!share.paused_until || share.paused_until > day.date)
-          return null
+      if (share.status === 'paused' && share.paused_until && share.paused_until <= day.date) {
         await db.updateTable('csa_subscriptions').set({
-          status: 'active', paused_until: '', next_box_at: nextPackingDate(share.day_of_week, day.date),
+          status: 'active', paused_until: '',
+          next_box_at: share.billed_subscription ? share.next_box_at : nextPackingDate(share.day_of_week, day.date),
         }).where('id', '=', share.id).execute()
         return 'resumed'
       }
+      if (share.status === 'paused' && !share.billed_subscription)
+        return null
 
       const cycle = dueCycle(share, day)
       if (!cycle || holdReason(share))
@@ -184,8 +193,19 @@ export async function packCsaBoxes(now = new Date()): Promise<{ packed: number, 
       const { packingDate, nextBoxAt } = cycle
       const existing = await db.selectFrom('csa_boxes').where('csa_subscription_id', '=', share.id)
         .where('packing_date', '=', packingDate).select('id').executeTakeFirst()
-      if (!existing)
-        await createBox(share, packingDate)
+      if (!existing) {
+        const invoice = share.billed_subscription
+          ? await db.selectFrom('csa_invoices').where('csa_subscription_id', '=', share.id)
+            .where('csa_box_id', 'is', null).where('paid_at', '<=', Math.floor(now.getTime() / 1000))
+            .orderBy('period_start', 'asc').select('id').executeTakeFirst()
+          : null
+        if (share.billed_subscription && !invoice)
+          return null
+
+        const boxId = await createBox(share, packingDate)
+        if (invoice)
+          await db.updateTable('csa_invoices').set({ csa_box_id: boxId }).where('id', '=', invoice.id).execute()
+      }
 
       await db.updateTable('csa_subscriptions').set({ next_box_at: nextBoxAt })
         .where('id', '=', share.id).execute()
@@ -200,7 +220,7 @@ export async function packCsaBoxes(now = new Date()): Promise<{ packed: number, 
   return { packed, resumed }
 }
 
-async function createBox(share: PackingShare, packingDate: string): Promise<void> {
+async function createBox(share: PackingShare, packingDate: string): Promise<number> {
   const delivery = share.fulfilment === 'delivery'
   // The membership owns billing. This order records one box's physical fulfilment.
   const order = await db.insertInto('orders').values({
@@ -218,7 +238,7 @@ async function createBox(share: PackingShare, packingDate: string): Promise<void
     delivery_longitude: delivery ? share.delivery_longitude : null,
   } as never).returning('id').executeTakeFirstOrThrow()
 
-  await db.insertInto('csa_boxes').values({
+  const box = await db.insertInto('csa_boxes').values({
     uuid: crypto.randomUUID(),
     order_id: Number(order.id),
     csa_subscription_id: share.id,
@@ -226,7 +246,8 @@ async function createBox(share: PackingShare, packingDate: string): Promise<void
     plan_name: share.plan_name,
     feeds: share.feeds,
     cadence: share.cadence,
-  } as never).execute()
+  } as never).returning('id').executeTakeFirstOrThrow()
+  return Number(box.id)
 }
 
 /** Called within the transaction that completes the pickup or drop-off. */
