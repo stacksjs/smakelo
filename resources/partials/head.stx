@@ -53,7 +53,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
   every page for one stylesheet's worth of bytes, which is cheaper than three
   pages each forgetting it. See resources/assets/styles/ts-maps.css. --}}
 <link rel="stylesheet" href="/assets/styles/ts-maps.css">
-<link rel="stylesheet" href="/assets/styles/storefront.css?v=2">
+<link rel="stylesheet" href="/assets/styles/storefront.css">
 
 <style>
   :root {
