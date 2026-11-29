@@ -85,7 +85,7 @@ describe('opening the page', () => {
     expect(page.phase()).toBe('ready')
     expect(rate.courierQuestion()).toBe('How was your experience with Pedro Pablo?')
     expect(rate.storeQuestion()).toBe('How did you like Lupes Burritos?')
-    expect(rate.deliveredLabel()).toBe('Sun, Nov 29 at 12:27 PM')
+    expect(rate.deliveredLabel()).toBe('Sun, Nov 29, 12:27 PM')
     expect(rate.beforeDiscountsLine()).toBe('Order total before discounts and promotions: $54.10')
     expect(rate.tipHeading()).toBe('Thanks for tipping')
     expect(rate.tipLine()).toBe('You tipped $5.00.')

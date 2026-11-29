@@ -286,14 +286,19 @@ export function rateHandlers(page: RateSignals) {
     if (!order?.deliveredAt)
       return ''
 
-    return new Intl.DateTimeFormat(globalThis.document?.documentElement?.lang || 'en', {
-      timeZone: order.timeZone,
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    }).format(new Date(order.deliveredAt))
+    /*
+     * The day and the time, formatted apart and joined here.
+     *
+     * Asked for in one go, the join is the runtime's to choose: one browser
+     * writes "Nov 29 at 12:27 PM" and another "Nov 29, 12:27 PM", so the same
+     * order read differently on two phones and a test of it passed on one
+     * machine and failed on the next.
+     */
+    const locale = globalThis.document?.documentElement?.lang || 'en'
+    const at = new Date(order.deliveredAt)
+    const day = new Intl.DateTimeFormat(locale, { timeZone: order.timeZone, weekday: 'short', month: 'short', day: 'numeric' }).format(at)
+    const time = new Intl.DateTimeFormat(locale, { timeZone: order.timeZone, hour: 'numeric', minute: '2-digit' }).format(at)
+    return `${day}, ${time}`
   }
 
   function courierQuestion(): string {
