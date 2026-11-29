@@ -1,0 +1,95 @@
+<script server>
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const pageTitle = t('review_code.title')
+const pageDescription = t('review_code.description')
+const canonicalPath = '/review-code'
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+  </head>
+  <body>
+    <div class="review-code-controls">
+      @include('chrome')
+    </div>
+    <main class="mx-auto pb-20 pt-8 px-4 sm:pt-12 sm:px-8 max-w-xl w-full" data-stx-content>
+      <header class="review-code-controls">
+        <a :href="backPath" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('menu_options.back') }}</a>
+        <h1 class="mt-2 font-semibold text-3xl tracking-tight">{{ t('review_code.title') }}</h1>
+        <p class="mt-3 text-sm review-code-muted">{{ t('review_code.description') }}</p>
+      </header>
+      <p :if="loading()" role="status" class="mt-5 text-sm review-code-muted">{{ t('common.loading') }}</p>
+      <p :if="failure() === 'access'" role="alert" class="mt-5 text-sm">{{ t('review_code.access') }}</p>
+      <p :if="failure() === 'missing'" role="alert" class="mt-5 text-sm">{{ t('review_code.missing') }}</p>
+      <div :if="failure() === 'network'" class="mt-5">
+        <p role="alert" class="text-sm">{{ t('common.error') }}</p>
+        <button type="button" @click="load()" class="mt-3 storefront-cta-small storefront-secondary">{{ t('common.retry') }}</button>
+      </div>
+      <article :if="card()" class="grid gap-3 justify-items-center mt-6 p-5 sm:p-8 text-center rounded-2xl review-code-card">
+        <h2 class="font-semibold text-xl">{{ card().name }}</h2>
+        <img :src="card().imageUrl" width="224" height="224" alt="{{ t('review_code.alt') }}" class="max-w-full rounded-lg review-code-image">
+        <p class="font-medium text-sm">{{ t('review_code.prompt') }}</p>
+        <a :href="card().url" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4 review-code-controls">{{ t('review_code.open') }}</a>
+      </article>
+      <div :if="card()" class="mt-5 review-code-controls">
+        <a :href="card().imageUrl" :download="filename" class="storefront-cta">{{ t('review_code.download') }}</a>
+      </div>
+    </main>
+    <div class="review-code-controls">
+      @include('footer')
+    </div>
+  </body>
+</html>
+
+<script client>
+import { apiGet } from '../functions/session'
+
+const business = new URLSearchParams(location.search).get('business') ?? ''
+const backPath = business ? '/manage?business=' + encodeURIComponent(business) : '/manage'
+const filename = business + '-review-qr.svg'
+const card = state(null)
+const loading = state(true)
+const failure = state('')
+
+async function load() {
+  loading.set(true)
+  failure.set('')
+  try {
+    if (!business) {
+      failure.set('missing')
+      return
+    }
+    const result = await apiGet('/api/manage/' + encodeURIComponent(business) + '/review-code')
+    if (!result.ok) {
+      failure.set(result.status === 401 || result.status === 403 ? 'access' : result.status === 404 ? 'missing' : 'network')
+      return
+    }
+    const { name, url, svg } = (await result.json()).data
+    if (card())
+      URL.revokeObjectURL(card().imageUrl)
+    const imageUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+    card.set({ name, url, imageUrl })
+  }
+  catch {
+    failure.set('network')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+load()
+</script>
+
+<style>
+.review-code-muted { color: var(--ink-soft); }
+.review-code-card { background: var(--paper-raised); border: 1px solid var(--line); }
+.review-code-image { background: white; }
+@media print {
+  .review-code-controls { display: none !important; }
+  .review-code-card { background: white; color: black; border-color: #ddd; break-inside: avoid; }
+}
+</style>

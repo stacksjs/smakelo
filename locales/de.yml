@@ -564,6 +564,16 @@ kitchen:
   reply: Antworten
   minutes_ago: "{minutes} Min."
 
+review_code:
+  title: "QR-Code für Bewertungen"
+  description: "Gäste können diesen Code scannen, um eine Bewertung auf Tipami zu schreiben."
+  prompt: "Scannen und Bewertung schreiben"
+  alt: "QR-Code zur öffentlichen Bewertungsseite"
+  download: "QR-Code herunterladen"
+  open: "Bewertungsseite öffnen"
+  access: "Melde dich mit einem Konto an, das diesen Betrieb verwalten darf."
+  missing: "Für diesen Betrieb gibt es keinen QR-Code für Bewertungen."
+
 menu_options:
   title: Speiseoptionen
   back: Zurück zur Speisekarte

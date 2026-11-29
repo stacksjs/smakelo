@@ -564,6 +564,16 @@ kitchen:
   reply: Antwoorden
   minutes_ago: "{minutes} min."
 
+review_code:
+  title: "QR-code voor reviews"
+  description: "Gasten kunnen deze code scannen om een review achter te laten op Tipami."
+  prompt: "Scan om een review te schrijven"
+  alt: "QR-code voor de openbare reviewpagina"
+  download: "QR-code downloaden"
+  open: "Reviewpagina openen"
+  access: "Log in met een account waarmee je deze zaak kunt beheren."
+  missing: "Deze zaak heeft geen QR-code voor reviews."
+
 menu_options:
   title: Menuopties
   back: Terug naar het menu

@@ -379,6 +379,7 @@ describe('what is closed to a stranger', () => {
     ['POST', '/claims/1/approve'],
     ['GET', '/manage/a-shop'],
     ['GET', '/manage/a-shop/codes'],
+    ['GET', '/manage/a-shop/review-code'],
     ['GET', '/manage/a-shop/shares'],
     ['GET', '/manage/a-shop/dine-payments'],
     ['POST', '/manage/a-shop/dine-payments/1/refund'],
@@ -552,6 +553,26 @@ describe('what a signed-in stranger still may not do', () => {
     expect(placeViewModel(place)).toMatchObject({ phoneLink: 'tel:+49202123456', website: details.website })
     expect(placeViewModel({ business: { ...place.business, type: 'home_kitchen' } })).toMatchObject({ phoneLink: '', website: '' })
     expect((await get('/businesses?q=Bluebird')).body.data.map((row: { slug: string }) => row.slug)).toEqual(['a-shop'])
+  })
+
+  test('only the merchant team can fetch a reusable public review QR', async () => {
+    const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
+    seedShop({ team_id: teamId })
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const { id: userId } = database.connection().query<{ id: number }, []>('SELECT id FROM users').get()!
+    database.seed('team_members', [{ team_id: teamId, user_id: userId, role: 'owner' }])
+    const unrelated = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const path = '/manage/a-shop/review-code'
+    expect((await get(path, unrelated)).status).toBe(403)
+    const response = await route.handleRequest(new Request(`http://localhost${path}`, { headers: merchant }))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    const { data } = await response.json()
+    const review = new URL(data.url)
+    expect(data.name).toBe('A Shop')
+    expect(data.svg).toStartWith('<svg')
+    expect(review.pathname + review.search + review.hash).toBe('/places/a-shop#reviews')
+    expect((await get('/businesses/a-shop/reviews')).body.data.canReview).toBe(true)
   })
 
   test('merchant options reach the menu and checkout while archived choices retain their order history', async () => {

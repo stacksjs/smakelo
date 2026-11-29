@@ -41,6 +41,7 @@ import { marketplacePackingHolds, recordCsaBoxHandoff } from '../app/Actions/Csa
 import { join, membershipsFor, plansFor, seasonFor, setMembershipState, updateMembershipAddress } from '../app/Actions/Csa/membership'
 import { favoritesFor, toggleFavorite } from '../app/Actions/Favorite/favorites'
 import { subscribe } from '../app/Actions/Subscriber/subscribe'
+import { reviewPathFor } from '../app/Actions/Review/link'
 import { respondToReview, reviewsFor, statsFor, submitReview, voteOnReview } from '../app/Actions/Review/write'
 import type { PartyType } from '../app/Actions/Money/statements'
 import { ledgerCurrency, outstandingBalances, recordPayout, statementFor } from '../app/Actions/Money/statements'
@@ -969,6 +970,22 @@ route.get('/manage/{slug}/codes', async (request: any) => {
     return response.json({ message: 'No such business.' }, 404)
 
   return response.json({ data: codes })
+})
+
+route.get('/manage/{slug}/review-code', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const business = await db.selectFrom('businesses').where('slug', '=', slug)
+    .where('is_partner', '=', 1).where('deleted_at', 'is', null).select('name').executeTakeFirst()
+  if (!business)
+    return response.json({ message: t('review_code.missing') }, 404)
+
+  const url = new URL(reviewPathFor(slug), storefrontOrigin()).href
+  const svg = toSvg(url, { size: 224, margin: 4 })
+  return Response.json({ data: { name: business.name, url, svg } }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.get('/manage/{slug}/shares', async (request: any) => {

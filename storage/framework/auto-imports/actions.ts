@@ -60,6 +60,7 @@ export const actions = {
   'Actions/Order/tracking-stream': '../../../app/Actions/Order/tracking-stream.ts',
   'Actions/Payment/checkout': '../../../app/Actions/Payment/checkout.ts',
   'Actions/Request/context': '../../../app/Actions/Request/context.ts',
+  'Actions/Review/link': '../../../app/Actions/Review/link.ts',
   'Actions/Review/write': '../../../app/Actions/Review/write.ts',
   'Actions/RobotsAction': '../../../app/Actions/RobotsAction.ts',
   'Actions/SendWelcomeEmail': '../../../app/Actions/SendWelcomeEmail.ts',

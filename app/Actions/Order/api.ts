@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database'
 import { placeOrder, previewOrder } from './place'
 import { visualFor } from '../Business/identity'
 import { currentRetry, retryRoundExhausted } from '../Delivery/issues'
+import { reviewPathFor } from '../Review/link'
 import { customerIdsForBuyer } from '../Visitor/identity'
 
 /**
@@ -165,7 +166,7 @@ export async function trackOrder(token: string) {
     csaBox: csaBox ? { planName: csaBox.plan_name, packingDate: csaBox.packing_date } : null,
     cancellationPayment: (cancellation && cancellation.payment_state) || null,
     reviewPath: !csaBox && order.status === 'DELIVERED' && Number(business?.is_partner) === 1
-      ? `/places/${encodeURIComponent(String(business?.slug))}#reviews`
+      ? reviewPathFor(String(business?.slug))
       : null,
     orderType: String(order.order_type),
     deliveryIssue: failedStop?.retry_id

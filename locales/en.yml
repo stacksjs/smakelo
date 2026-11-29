@@ -565,6 +565,16 @@ kitchen:
   reply: Reply
   minutes_ago: "{minutes} min"
 
+review_code:
+  title: "Review QR code"
+  description: "Customers can scan this code to leave a review on Tipami."
+  prompt: "Scan to leave a review"
+  alt: "QR code for the public review page"
+  download: "Download QR code"
+  open: "Open review page"
+  access: "Sign in with access to manage this place."
+  missing: "This place does not have a review QR code."
+
 menu_options:
   title: Menu options
   back: Back to menu
