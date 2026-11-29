@@ -20,7 +20,7 @@ export { csrfToken, visitorToken, authToken, setAuthToken, clearAuthToken, send,
 export type { MeState } from '../../../resources/functions/session'
 export { tableSessionHandlers } from '../../../resources/functions/table-session'
 export { fetchWebAnalytics, fetchSalesAnalytics, fetchCampaignAnalytics, fetchEventAnalytics, recordAnalyticsEvent, useAnalytics } from '@stacksjs/defaults/functions/analytics.ts'
-export type { AnalyticsOverview, TrafficDataPoint, PageData, ReferrerData, DeviceData, BrowserData, CountryData, AnalyticsRange, AnalyticsScope, WebAnalyticsResponse, SalesAnalyticsResponse, CampaignAnalyticsResponse, EventAnalyticsResponse, RecordAnalyticsEventInput } from '@stacksjs/defaults/functions/analytics.ts'
+export type { AnalyticsOverview, TrafficDataPoint, AnalyticsMetricPoint, PageData, ReferrerData, DeviceData, BrowserData, CountryData, AnalyticsRange, AnalyticsScope, WebAnalyticsResponse, SalesAnalyticsResponse, CampaignAnalyticsResponse, EventAnalyticsResponse, RecordAnalyticsEventInput } from '@stacksjs/defaults/functions/analytics.ts'
 export { resolveApiBaseUrl } from '@stacksjs/defaults/functions/api-url.ts'
 export { get, post, put, patch, del, createResource, useApi, DashboardApiEnvironmentError } from '@stacksjs/defaults/functions/api.ts'
 export type { ApiResponse, ApiError } from '@stacksjs/defaults/functions/api.ts'
