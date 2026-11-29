@@ -12,7 +12,7 @@
     <main>
       @foreach (page in pages)
         <section id="{{ page.code }}" lang="{{ page.code }}" class="offline-language" aria-labelledby="heading-{{ page.code }}" @if (page.code === defaultLocale) data-default @endif>
-          <p class="brand">{{ page.brand }}</p>
+          <p class="brand">{{ brand }}</p>
           <h1 id="heading-{{ page.code }}">{{ page.heading }}</h1>
           <p>{{ page.detail }}</p>
           <nav aria-label="{{ page.languageLabel }}">

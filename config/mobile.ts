@@ -1,19 +1,19 @@
 import process from 'node:process'
 import type { MobileConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
+import site from './site'
 
 const appUrl = env.APP_URL || 'https://tipami.org'
 const androidGoogleServices = process.env.ANDROID_GOOGLE_SERVICES_FILE || undefined
 const origin = /^https?:\/\//.test(appUrl) ? appUrl : `https://${appUrl}`
 
-// Craft loads the same STX route as a browser. Both shells use the same
-// compiled offline assets until the courier console is reachable again.
-const courierShell = {
+// Start in the storefront and let the shared STX navigation handle the rest.
+const tipamiShell = {
   renderer: 'web' as const,
-  appName: 'Tipami Courier',
+  appName: site.name,
   appIcon: 'public/images/logos/tipami-app.png',
   splash: { logo: 'public/images/logos/tipami.svg' },
-  url: new URL('/courier', origin).href,
+  url: new URL('/', origin).href,
   fallbackWebAssets: 'public/offline',
   darkMode: true,
   backgroundColor: '#faf9f7',
@@ -30,7 +30,8 @@ const courierShell = {
 
 export default {
   ios: {
-    ...courierShell,
+    ...tipamiShell,
+    // Keep the existing application identity and WebView data on upgrade.
     bundleId: 'com.smakelo.courier',
     version: '0.1.0',
     buildNumber: '1',
@@ -39,11 +40,11 @@ export default {
   },
 
   android: {
-    ...courierShell,
+    ...tipamiShell,
     packageName: 'com.smakelo.courier',
     googleServicesFile: androidGoogleServices,
     capabilities: {
-      ...courierShell.capabilities,
+      ...tipamiShell.capabilities,
       pushNotifications: Boolean(androidGoogleServices),
     },
   },

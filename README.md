@@ -62,20 +62,20 @@ both secrets on the GitHub `production` environment. The demo can record orders
 without those keys.
 
 
-## Courier app
+## Mobile app
 
-The iOS and Android Craft shells load `/courier`, the same STX route used in
-browsers. Edit the screen in `resources/components/CourierConsole.stx`.
-Craft adds device capabilities to the shared tracking code in
-`resources/functions/courier-tracking.ts`.
+The iOS and Android Craft shells open the Tipami storefront. Customers use the
+same STX views and API as the web to browse, save places and order from demo
+kitchens. Courier accounts can open their console from Account, and Craft
+provides device capabilities for location tracking.
 
-Run `bun run build:courier-assets` after editing the offline STX template,
-locale strings, or Tipami SVG. The generated offline page and app icon are
-bundled by `./buddy build:ios` and `./buddy build:android`. The tests verify
-that the generated assets match their sources. Set `APP_URL` when building
-against a local or staging server. For Android push, set
-`ANDROID_GOOGLE_SERVICES_FILE` to the Firebase config file for the app.
-
+Run `bun run build:mobile-assets` after editing the offline STX template,
+locale strings, or Tipami SVG. The generated fallback and app icon are bundled
+by `./buddy build:ios` and `./buddy build:android`. Set `APP_URL` when building
+against a local or staging server. If an earlier build generated a
+`TipamiCourier.xcodeproj`, regenerate the renamed iOS project in a clean build
+output directory. Android push uses the Firebase file set in
+`ANDROID_GOOGLE_SERVICES_FILE`.
 
 ## Built on
 
