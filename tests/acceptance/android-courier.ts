@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
 import process from 'node:process'
-import { click, connect, waitFor } from '@stacksjs/testing/browser'
+import { connect, waitFor } from '@stacksjs/testing/browser'
 import { createAndroidEmulator } from 'craft-native/android'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 
@@ -85,10 +85,29 @@ const text = (value: string) => waitFor(
   25_000,
   { label: value },
 )
-const press = (label: string, selector = 'button') => click(web, { selector, text: label }, { timeoutMs: 25_000 })
+async function tap(selector: string, label?: string) {
+  const point = await waitFor(() => web.evaluate<{ x: number, y: number } | null>(`(() => {
+    const label = ${JSON.stringify(label ?? null)}
+    const control = [...document.querySelectorAll(${JSON.stringify(selector)})].find(
+      element => (label === null || element.textContent.trim() === label)
+        && element.getClientRects().length && !element.matches(':disabled, [aria-disabled="true"]'),
+    )
+    if (!control) return null
+    control.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+    const bounds = control.getBoundingClientRect()
+    const x = bounds.x + bounds.width / 2
+    const y = bounds.y + bounds.height / 2
+    if (!control.contains(document.elementFromPoint(x, y))) return null
+    return { x, y }
+  })()`), 25_000, { label: label ?? selector })
+
+  await web.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+  await web.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+const press = (label: string, selector = 'button') => tap(selector, label)
 
 async function account() {
-  await click(web, 'a#account-link', { timeoutMs: 25_000 })
+  await tap('a#account-link')
   await waitFor(() => web.evaluate<boolean>('location.pathname === "/account"'), 25_000, { label: 'Account page' })
 }
 
@@ -143,10 +162,12 @@ try {
     ['input[type=email]', assignment.email],
     ['input[type=password]', DEMO_PASSWORD],
   ] as const) {
-    await click(web, selector, { timeoutMs: 25_000 })
+    await tap(selector)
+    await waitFor(() => web.evaluate<boolean>(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`), 10_000, { label: `Focused ${selector}` })
     await web.send('Input.insertText', { text: value })
+    await waitFor(() => web.evaluate<boolean>(`document.querySelector(${JSON.stringify(selector)}).value.length === ${value.length}`), 10_000, { label: `Filled ${selector}` })
   }
-  await click(web, 'form:has(input[type=email]) button[type=submit]', { timeoutMs: 25_000 })
+  await tap('form:has(input[type=email]) button[type=submit]')
   await text('Sign out')
   await checkSecureSession()
   web.disconnect()
