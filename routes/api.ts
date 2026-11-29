@@ -5,7 +5,10 @@ import { businessBySlug, searchBusinesses } from '../app/Actions/Business/search
 import { menuFor } from '../app/Actions/Order/menu'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder } from '../app/Actions/Order/api'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
-import { closeTab, sessionForToken, tableCodesFor } from '../app/Actions/Dine/tables'
+import type { DineSplit } from '../app/Actions/Dine/bill'
+import { freezeDineBill, tableBill } from '../app/Actions/Dine/bill'
+import { beginDinePayment, dineBillingConfigured, dinePaymentStatus, receiveDinePaymentWebhook } from '../app/Actions/Dine/billing'
+import { sessionForToken, tableCodesFor } from '../app/Actions/Dine/tables'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
 import { allCouriers, consoleFor, openCourierStops, setShift } from '../app/Actions/Courier/console'
@@ -210,29 +213,69 @@ route.get('/table-sessions/{token}', async (request: any) => {
   if (!session)
     return response.json({ message: 'That code does not match a table.' }, 404)
 
-  return response.json({ data: session })
+  const bill = session.tab.status === 'awaiting_payment' ? await tableBill(token, session.tab.id) : null
+  return Response.json({ data: { ...session, bill, testCheckout: dineBillingConfigured() } }, { headers: privatePaymentHeaders })
 })
 
-/**
- * Close a tab and divide the bill.
- *
- * `POST /api/tabs/{id}/close`
- */
-route.post('/tabs/{id}/close', async (request: any) => {
-  const tabId = Number(request?.getParam?.('id') ?? request?.params?.id ?? 0)
+/** Begin the payment stage for a table whose rounds have all been served. */
+route.post('/tabs/{id}/bill', async (request: any) => {
+  const tabId = Number(request?.getParam?.('id') ?? 0)
   const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
-  const mode = String(body?.splitMode ?? 'by_item')
+  const requested = body?.split
+  let split: DineSplit | undefined
+  if (requested?.mode === 'single_payer')
+    split = { mode: 'single_payer' }
+  else if (requested?.mode === 'even')
+    split = { mode: 'even', diners: requested.diners }
+  else if (requested?.mode === 'by_item' && Array.isArray(requested.assignments)
+    && requested.assignments.every((item: any) => Number.isSafeInteger(item?.itemId) && Number.isSafeInteger(item?.diner)))
+    split = { mode: 'by_item', diners: requested.diners, assignments: requested.assignments }
 
-  if (!['even', 'by_item', 'single_payer'].includes(mode))
-    return response.json({ message: 'Split mode must be even, by_item or single_payer.' }, 422)
+  if (!split)
+    return Response.json({ reason: 'invalid_split' }, { status: 422, headers: privatePaymentHeaders })
+  if (!dineBillingConfigured())
+    return Response.json({ reason: 'billing_unavailable' }, { status: 503, headers: privatePaymentHeaders })
 
-  const result = await closeTab(String(body?.tableCode ?? ''), tabId, mode as 'even' | 'by_item' | 'single_payer')
-
-  if (!result)
-    return response.json({ message: 'No open tab with orders for that table code.' }, 422)
-
-  return response.json({ data: result })
+  const result = await freezeDineBill(String(body?.tableCode ?? ''), tabId, split)
+  return Response.json(result.ok ? { data: result.bill } : { reason: result.reason }, {
+    status: result.ok ? 200 : result.reason === 'table_not_found' ? 404 : 422,
+    headers: privatePaymentHeaders,
+  })
 })
+
+route.post('/tabs/{id}/bill/status', async (request: any) => {
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const bill = await tableBill(String(body?.tableCode ?? ''), Number(request?.getParam?.('id') ?? 0))
+  const known = bill && bill.reference === body?.reference
+  return Response.json(known ? { data: bill } : { reason: 'table_not_found' }, {
+    status: known ? 200 : 404, headers: privatePaymentHeaders,
+  })
+})
+
+route.post('/tabs/{id}/shares/{number}/checkout', async (request: any) => {
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await beginDinePayment(
+    String(body?.tableCode ?? ''),
+    Number(request?.getParam?.('id') ?? 0),
+    Number(request?.getParam?.('number') ?? 0),
+    { visitorToken: visitorOf(request), userId: await signedInUserId(request) },
+    currentLocale(),
+  )
+  return Response.json(result.checkoutUrl ? { data: { checkoutUrl: result.checkoutUrl } } : { reason: result.reason }, {
+    status: result.status, headers: privatePaymentHeaders,
+  })
+})
+
+route.get('/dine-checkout/{reference}', async (request: any) => {
+  const result = await dinePaymentStatus(String(request?.getParam?.('reference') ?? ''), {
+    visitorToken: visitorOf(request), userId: await signedInUserId(request),
+  })
+  return Response.json(result ? { data: result } : { reason: 'share_unavailable' }, {
+    status: result ? 200 : 404, headers: privatePaymentHeaders,
+  })
+})
+
+route.post('/dine/billing/webhook', receiveDinePaymentWebhook).skipCsrf()
 
 /**
  * Who is asking, and whether they may.

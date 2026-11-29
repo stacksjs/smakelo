@@ -253,7 +253,7 @@ describe('placing an order over HTTP', () => {
     expect(placed.body.message).toBe(quote.body.message)
   })
 
-  test('a scanned table takes a round and splits its bill using its own code', async () => {
+  test('a scanned table only takes rounds from its own code', async () => {
     const { businessId, productId } = shopWithADish({ offers_dine_in: 1 })
     const code = crypto.randomUUID().replaceAll('-', '')
     const otherCode = crypto.randomUUID().replaceAll('-', '')
@@ -281,13 +281,9 @@ describe('placing an order over HTTP', () => {
     expect(round.orderId).toBe(placed.body.data.orderId)
     expect(round.items[0].name).toBe('A Dish')
 
-    const close = `/tabs/${tabId}/close`
-    expect((await post(close, { tableCode: otherCode, splitMode: 'even' })).status).toBe(422)
-    const bill = await post(close, { tableCode: code, splitMode: 'even' })
-    expect(bill.status).toBe(200)
-    expect(bill.body.data.shares).toHaveLength(3)
-    expect(bill.body.data.shares.reduce((total: number, cents: number) => total + cents, 0)).toBe(round.totalCents)
-    expect((await post('/orders', { ...order, tableCode: code })).status).toBe(422)
+    expect((await post(`/tabs/${tabId}/bill`, { tableCode: code, split: { mode: 'invalid' } })).status).toBe(422)
+    expect((await post(`/tabs/${tabId}/bill`, { tableCode: code, split: { mode: 'even', diners: 3 } })).status).toBe(503)
+    expect((await post(`/tabs/${tabId}/bill/status`, { tableCode: otherCode, reference: 'invalid' })).status).toBe(404)
 
     const saved = database.connection().query('SELECT table_id, tab_id FROM orders WHERE id = ?').get(round.orderId)
     expect(saved).toEqual({ table_id: tableId, tab_id: tabId })

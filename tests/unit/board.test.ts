@@ -271,13 +271,14 @@ describe('moving an order along', () => {
     expect((await advanceOrder(orderId, 'CANCELLED')).ok).toBe(true)
     assertDatabaseHas('orders', { id: orderId, status: 'CANCELLED' })
   })
-  test('removes a cancelled round from its open tab and preserves a closed bill', async () => {
+  test('removes a cancelled round before the served bill is frozen', async () => {
     const { businessId } = seedShop({ offers_dine_in: 1 })
     const tableCode = crypto.randomUUID().replaceAll('-', '')
     const [tableId] = database.seed('tables', [{
       uuid: crypto.randomUUID(), business_id: businessId, label: '7', seats: 2, qr_token: tableCode, is_active: 1,
     }])
-    const { closeTab, sessionForToken } = await import('../../app/Actions/Dine/tables')
+    const { sessionForToken } = await import('../../app/Actions/Dine/tables')
+    const { freezeDineBill } = await import('../../app/Actions/Dine/bill')
     const session = await sessionForToken(tableCode)
     const tabId = session!.tab.id
     const first = seedOrder(businessId, { tab_id: tabId, table_id: tableId, order_type: 'DINE_IN', total_amount: 1200 })
@@ -289,11 +290,13 @@ describe('moving an order along', () => {
     expect(await advanceOrder(first, 'CANCELLED')).toMatchObject({ ok: false, code: 'tab_closed' })
     connection.query('UPDATE tabs SET paid_cents = 0 WHERE id = ?').run(tabId)
     expect((await advanceOrder(first, 'CANCELLED')).ok).toBe(true)
-    expect(await closeTab(tableCode, tabId, 'even')).toEqual({ totalCents: 1800, shares: [900, 900] })
-    expect((await boardFor('a-shop'))?.active).toMatchObject([{ id: second, canCancel: false }])
-    expect(await advanceOrder(second, 'CANCELLED')).toMatchObject({ ok: false, code: 'tab_closed' })
-    assertDatabaseHas('orders', { id: second, status: 'PENDING' })
-    assertDatabaseHas('tabs', { id: tabId, status: 'closed', total_cents: 1800 })
+    for (const status of ['PROCESSING', 'SHIPPED', 'DELIVERED'])
+      expect((await advanceOrder(second, status)).ok).toBe(true)
+    expect(await freezeDineBill(tableCode, tabId, { mode: 'even', diners: 2 })).toMatchObject({
+      ok: true, bill: { totalCents: 1800, paidCents: 0, shares: [{ amountCents: 900 }, { amountCents: 900 }] },
+    })
+    assertDatabaseHas('orders', { id: second, status: 'DELIVERED' })
+    assertDatabaseHas('tabs', { id: tabId, status: 'awaiting_payment', total_cents: 1800 })
   })
 
   test('leaves the order and ledger untouched if the refund job cannot be written', async () => {

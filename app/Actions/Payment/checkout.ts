@@ -62,7 +62,7 @@ export function sandboxKeys(): { secret: string, publishable: string } | { reaso
 }
 
 type Buyer = { visitorToken: string, userId: number | null }
-type CheckoutOrder = { id: number, uuid: string, customer_id: number, total_amount: number, currency: string, status: string }
+type CheckoutOrder = { id: number, uuid: string, customer_id: number, total_amount: number, currency: string, status: string, tab_id: number | null }
 type CheckoutIntent = Pick<Stripe.PaymentIntent, 'id' | 'livemode' | 'amount' | 'amount_received' | 'currency' | 'metadata' | 'status' | 'client_secret'>
 type CheckoutPayment = { transaction_id: string | null, status: string, amount: number, currency: string }
 type Confirmation = { ok: true } | { ok: false, status: 404 | 409 | 422 | 502, reason: string }
@@ -102,7 +102,7 @@ async function buyerOrder(orderId: number, buyer: Buyer): Promise<CheckoutOrder 
   return await db.selectFrom('orders')
     .where('id', '=', orderId)
     .where('customer_id', 'in', customerIds)
-    .select(['id', 'uuid', 'customer_id', 'total_amount', 'currency', 'status'])
+    .select(['id', 'uuid', 'customer_id', 'total_amount', 'currency', 'status', 'tab_id'])
     .executeTakeFirst() as CheckoutOrder | undefined
 }
 
@@ -129,6 +129,9 @@ export async function preparePayment(
   const order = await buyerOrder(orderId, buyer)
   if (!order)
     return null
+
+  if (order.tab_id !== null)
+    return unavailable('Pay for this round through its table bill.', order)
 
   if (['CANCELLED', 'REFUNDED', 'DELIVERED'].includes(order.status))
     return unavailable('This order is closed for payment.', order)

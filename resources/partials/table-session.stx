@@ -24,10 +24,22 @@ import { currentLocale, t } from 'Actions/Locale/translate'
 const clientStrings = JSON.stringify({
   'table.add_round': t('table.add_round'),
   'table.see_menu': t('table.see_menu'),
-  'table.split_ways': t('table.split_ways'),
-  'table.each_round': t('table.each_round'),
   'table.person': t('table.person'),
   'table.round': t('table.round'),
+  'table.bill_error': t('table.bill_error'),
+  'table.error_billing_unavailable': t('table.error_billing_unavailable'),
+  'table.error_table_not_found': t('table.error_table_not_found'),
+  'table.error_tab_closed': t('table.error_tab_closed'),
+  'table.error_rounds_unserved': t('table.error_rounds_unserved'),
+  'table.error_payment_needs_review': t('table.error_payment_needs_review'),
+  'table.error_amount_unavailable': t('table.error_amount_unavailable'),
+  'table.error_invalid_split': t('table.error_invalid_split'),
+  'table.error_unassigned_items': t('table.error_unassigned_items'),
+  'table.error_share_unavailable': t('table.error_share_unavailable'),
+  'table.error_share_paid': t('table.error_share_paid'),
+  'table.error_share_claimed': t('table.error_share_claimed'),
+  'table.error_payment_pending': t('table.error_payment_pending'),
+  'table.error_provider_unavailable': t('table.error_provider_unavailable'),
 })
 
 const pageTitle = t('meta.tab_title')
@@ -49,11 +61,34 @@ const canonicalPath = '/t'
         {{-- What this page's own script writes, already translated. --}}
         <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
-        <p :if="loading()" class="text-[15px]" style="color: var(--ink-soft)">{{ t('table.finding_table') }}</p>
-
-        <p :if="!loading() && !token()" class="text-[15px]">{{ t('table.scan_to_start') }}</p>
-
+        <p :if="loading()" class="text-[15px]" role="status" style="color: var(--ink-soft)">{{ t('common.loading') }}</p>
+        <p :if="!loading() && !token() && !receiptReference()" class="text-[15px]">{{ t('table.scan_to_start') }}</p>
         <p :if="!loading() && token() && !session()" class="text-[15px]">{{ t('table.code_no_match') }}</p>
+        <p :if="billError()" role="alert" class="mb-5 text-[14px]" style="color: var(--accent)">{{ billError() }}</p>
+
+        <section :if="receipt()" class="mx-auto p-6 sm:p-8 max-w-lg rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <p class="text-[14px]" style="color: var(--ink-soft)">{{ receipt().name }}</p>
+          <h1 class="mt-2 font-semibold text-[28px] tracking-[-0.03em]"><span :if="receipt().status === 'paid'">{{ t('table.receipt_title') }}</span><span :if="receipt().status !== 'paid'">{{ t('table.payment_status') }}</span></h1>
+          <p :if="receipt().status === 'pending'" role="status" class="mt-3">{{ t('table.receipt_pending') }}</p>
+          <p :if="receipt().status === 'paid'" role="status" class="mt-3">{{ t('table.receipt_paid') }}</p>
+          <p :if="receipt().status === 'returned'" role="status" class="mt-3">{{ t('table.receipt_returned') }}</p>
+          <dl class="mt-6 space-y-3">
+            <div :if="receipt().status === 'paid'" class="flex gap-4 justify-between">
+              <dt>{{ t('table.your_payment') }}</dt>
+              <dd class="font-semibold tabular-nums">{{ money(receipt().amountCents, currency()) }}</dd>
+            </div>
+            <div class="flex gap-4 justify-between">
+              <dt>{{ t('table.left_to_pay') }}</dt>
+              <dd class="tabular-nums">{{ money(receipt().bill.totalCents - receipt().bill.paidCents, currency()) }}</dd>
+            </div>
+          </dl>
+          <p :if="receipt().reviewPath" class="mt-5 text-[14px]">{{ t('table.receipt_settled') }}</p>
+          <div class="flex flex-wrap gap-4 items-center mt-5">
+            <button :if="receipt().status === 'pending'" :disabled="busy()" @click="refreshReceipt()" class="storefront-cta storefront-cta-small">{{ t('table.check_payment') }}</button>
+            <a :if="receipt().tablePath" :href="receipt().tablePath" class="font-medium text-[14px] underline underline-offset-4">{{ t('table.return_bill') }}</a>
+            <a :if="receipt().reviewPath" :href="receipt().reviewPath" class="storefront-cta storefront-cta-small">{{ t('table.review_place') }}</a>
+          </div>
+        </section>
 
         {{-- The tab, while it is open. --}}
         <div :if="session() && !bill()">
@@ -62,11 +97,10 @@ const canonicalPath = '/t'
           <p class="mt-3 text-[15px]" style="color: var(--ink-soft)">
             {{ t('table.tab_open_lede') }}
           </p>
-          <p :if="billError()" role="alert" class="mt-3 text-[14px]" style="color: var(--accent)">{{ t('table.bill_error') }}</p>
 
           <a
             :href="menuLink()"
-            class="storefront-cta mt-6 group"
+            class="mt-6 group storefront-cta"
           >
             <span>{{ session().rounds.length > 0 ? say('table.add_round', 'Order more') : say('table.see_menu', 'See the menu') }}</span>
             <span class="flex items-center justify-center h-7 w-7 rounded-full duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] transition-transform group-hover:translate-x-0.5" style="background: rgba(255,255,255,0.2)">
@@ -98,43 +132,81 @@ const canonicalPath = '/t'
               <div class="p-6 rounded-[calc(1.75rem-0.375rem)]">
                 <div class="flex justify-between font-semibold text-[17px]">
                   <span>{{ t('table.tab_total') }}</span>
-                  <span class="tabular-nums">{{ money(tabTotal(), currency()) }}</span>
+                  <span class="tabular-nums">{{ money(session().tab.totalCents, currency()) }}</span>
                 </div>
 
-                <p class="mt-4 font-medium text-[12px] tracking-[0.16em] uppercase" style="color: var(--ink-soft)">{{ t('table.ask_for_bill') }}</p>
-
-                <div class="flex flex-wrap gap-2 mt-3">
-                  <button :disabled="closing()" @click="close('even')" class="px-4 py-2 text-[13px] rounded-full duration-500 transition-all" style="border: 1px solid var(--line)">{{ t('table.split_evenly') }}</button>
-                  <button :disabled="closing()" @click="close('by_item')" class="px-4 py-2 text-[13px] rounded-full duration-500 transition-all" style="border: 1px solid var(--line)">{{ t('table.split_by_item') }}</button>
+                <p :if="!session().testCheckout" class="mt-5 text-[14px]" style="color: var(--ink-soft)">{{ t('table.sandbox_unavailable') }}</p>
+                <div :if="session().testCheckout && !served()" class="mt-5">
+                  <p class="text-[14px]" style="color: var(--ink-soft)">{{ t('table.waiting_service') }}</p>
+                  <button type="button" @click="load()" class="mt-3 font-medium text-[14px] underline underline-offset-4">{{ t('table.refresh_service') }}</button>
                 </div>
+
+                <form :if="session().testCheckout && served()" @submit.prevent="prepare()" class="mt-6">
+                  <fieldset>
+                    <legend class="font-semibold">{{ t('table.payment_choice') }}</legend>
+                    <div class="mt-3 space-y-2">
+                      <label class="flex gap-3 items-center min-h-11">
+                        <input type="radio" name="split" value="single_payer" :checked="splitMode() === 'single_payer'" @change="splitMode.set('single_payer')">
+                        <span>{{ t('table.single_payer') }}</span>
+                      </label>
+                      <label class="flex gap-3 items-center min-h-11">
+                        <input type="radio" name="split" value="even" :checked="splitMode() === 'even'" @change="splitMode.set('even')">
+                        <span>{{ t('table.split_evenly') }}</span>
+                      </label>
+                      <label class="flex gap-3 items-center min-h-11">
+                        <input type="radio" name="split" value="by_item" :checked="splitMode() === 'by_item'" @change="splitMode.set('by_item')">
+                        <span>{{ t('table.split_by_item') }}</span>
+                      </label>
+                    </div>
+                  </fieldset>
+                  <label :if="splitMode() !== 'single_payer'" class="flex flex-wrap gap-3 items-center mt-4">
+                    {{ t('table.diners') }}
+                    <input type="number" min="2" max="40" :value="diners()" @change="changeDiners(Number($event.target.value))" class="p-2 w-20 rounded-lg" style="background: var(--paper); border: 1px solid var(--line)">
+                  </label>
+                  <div :if="splitMode() === 'by_item'" class="mt-5 space-y-3">
+                    <label :for="item in orderedItems()" class="grid gap-2 items-center sm:grid-cols-[1fr_auto] text-[14px]">
+                      <span>{{ item.quantity }} × {{ item.name }}</span>
+                      <select :value="assignments()[item.id] || ''" @change="assignItem(item.id, Number($event.target.value))" class="px-3 min-h-11 min-w-0 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+                        <option value="">{{ t('table.choose_diner') }}</option>
+                        <option :for="seat in seatOptions()" :value="seat">{{ say('table.person', 'Person') }} {{ seat }}</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button type="submit" :disabled="busy()" class="mt-5 storefront-cta">{{ t('table.review_bill') }}</button>
+                </form>
               </div>
             </div>
           </section>
         </div>
 
-        {{-- The bill, once somebody has asked for it. --}}
-        <div :if="bill()" class="mx-auto p-1.5 max-w-lg rounded-[2rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -22px rgba(20,17,15,0.14)">
-          <div class="p-8 rounded-[calc(2rem-0.375rem)]">
-            <h1 ref="billHeading" tabindex="-1" class="font-semibold text-[24px] tracking-[-0.02em]">{{ t('table.the_bill') }}</h1>
-            <p class="mt-2 text-[14px]" style="color: var(--ink-soft)">
-              {{ splitMode() === 'even' ? say('table.split_ways', 'Split') + ' ' + bill().shares.length : say('table.each_round', 'Each round billed to whoever ordered it') }}
-            </p>
-
-            <ul class="mt-6 space-y-2 text-[15px]">
-              <li :for="share in numberedShares()" class="flex justify-between">
-                <span style="color: var(--ink-soft)">{{ (splitMode() === 'even' ? say('table.person', 'Person') : say('table.round', 'Round')) + ' ' + share.number }}</span>
-                <span class="tabular-nums">{{ money(share.cents, currency()) }}</span>
-              </li>
-            </ul>
-
-            <div class="flex justify-between mt-4 pt-4 font-semibold text-[17px] border-t" style="border-color: var(--line)">
-              <span>{{ t('table.total') }}</span>
-              <span class="tabular-nums">{{ money(bill().totalCents, currency()) }}</span>
+        <section :if="bill()" class="mx-auto p-6 sm:p-8 max-w-lg rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <h1 ref="billHeading" tabindex="-1" class="font-semibold text-[28px] tracking-[-0.03em]">{{ t('table.the_bill') }}</h1>
+          <dl class="mt-6 space-y-3 text-[15px]">
+            <div class="flex gap-4 justify-between">
+              <dt>{{ t('table.total') }}</dt>
+              <dd class="tabular-nums">{{ money(bill().totalCents, currency()) }}</dd>
             </div>
+            <div class="flex gap-4 justify-between font-semibold">
+              <dt>{{ t('table.left_to_pay') }}</dt>
+              <dd class="tabular-nums">{{ money(due(), currency()) }}</dd>
+            </div>
+          </dl>
 
-            <p class="mt-6 text-[12px]" style="color: var(--ink-soft)">{{ t('table.test_mode') }}</p>
-          </div>
-        </div>
+          <ul class="mt-6 space-y-4">
+            <li :for="share in bill().shares" class="grid gap-3 items-center sm:grid-cols-[1fr_auto] pt-4 border-t" style="border-color: var(--line)">
+              <div>
+                <p :if="bill().shares.length > 1" class="font-medium">{{ say('table.person', 'Person') }} {{ share.number }}</p>
+                <p class="tabular-nums">{{ money(share.amountCents, currency()) }}</p>
+                <p :if="share.itemIds.length" class="text-[13px]" style="color: var(--ink-soft)">{{ itemsForShare(share).map(item => item.name).join(', ') }}</p>
+              </div>
+              <p :if="share.paid" class="text-[14px]">{{ t('table.paid') }}</p>
+              <button :if="!share.paid" :disabled="busy()" @click="pay(share.number)" class="justify-self-start storefront-cta storefront-cta-small">{{ t('table.pay_amount') }}</button>
+            </li>
+          </ul>
+          <p :if="due() > 0" class="mt-5 text-[13px]" style="color: var(--ink-soft)">{{ t('table.stripe_notice') }}</p>
+          <p :if="due() === 0" role="status" class="mt-5 text-[14px]">{{ t('table.receipt_settled') }}</p>
+          <button :if="due() > 0" type="button" @click="refreshBill()" class="mt-4 font-medium text-[14px] underline underline-offset-4">{{ t('table.refresh_bill') }}</button>
+        </section>
       </div>
     </main>
 

@@ -77,6 +77,7 @@ declare global {
   const DeliveryRetry: typeof import('../../../app/Models/DeliveryRetry')['default']
   const DeliveryRoute: typeof import('../../../app/Models/DeliveryRoute')['default']
   const DeliveryStop: typeof import('../../../app/Models/DeliveryStop')['default']
+  const DineTabShare: typeof import('../../../app/Models/DineTabShare')['default']
   const Favorite: typeof import('../../../app/Models/Favorite')['default']
   const LedgerEntry: typeof import('../../../app/Models/LedgerEntry')['default']
   const Market: typeof import('../../../app/Models/Market')['default']

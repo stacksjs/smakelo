@@ -332,7 +332,6 @@ table:
   tab_open: Your tab
   add_round: Order more
   split_evenly: Split evenly
-  split_by_item: Pay for what I had
   finding_table: Finding your table…
   scan_to_start: Scan the code on your table to start.
   code_no_match: That code does not match a table.
@@ -350,6 +349,43 @@ table:
   codes_lede: One per table. Print, cut, and stand them up. Scanning opens the menu and starts a tab for that table; a second person scanning the same code joins the same bill rather than starting a rival one.
   print: Print
   no_codes: No tables set up here yet, so there is nothing to print.
+  single_payer: One person pays
+  split_by_item: Split by item
+  payment_choice: How would you like to pay?
+  diners: Number of diners
+  choose_diner: Choose a diner
+  review_bill: Review the bill
+  pay_amount: Pay this amount
+  paid: Paid
+  left_to_pay: Left to pay
+  refresh_bill: Refresh bill
+  waiting_service: The kitchen is still serving this tab.
+  refresh_service: Check for updates
+  sandbox_unavailable: Test checkout is currently unavailable.
+  stripe_notice: You will pay on Stripe with a test card.
+  payment_status: Payment status
+  receipt_title: Your payment receipt
+  receipt_pending: Checking your test payment.
+  receipt_paid: Your test payment was confirmed.
+  receipt_settled: The whole tab has been paid.
+  receipt_returned: No payment was completed.
+  check_payment: Check payment
+  return_bill: Return to the bill
+  review_place: Write a review
+  your_payment: Your payment
+  error_billing_unavailable: This test checkout is unavailable right now.
+  error_table_not_found: This table code could not be verified.
+  error_tab_closed: This tab is already closed.
+  error_rounds_unserved: The kitchen is still serving this tab.
+  error_payment_needs_review: Ask restaurant staff to check this payment.
+  error_amount_unavailable: The tab has no payable amount.
+  error_invalid_split: Give each diner items worth at least 50 cents, including fees and tax.
+  error_unassigned_items: Choose a diner for each item.
+  error_share_unavailable: This payment is unavailable on this device.
+  error_share_paid: This amount has already been paid.
+  error_share_claimed: Another diner is already checking out this amount.
+  error_payment_pending: Stripe is still confirming this payment.
+  error_provider_unavailable: The payment service is unavailable. Try again.
 
 partner:
   payouts: Payouts

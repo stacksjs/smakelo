@@ -4,21 +4,24 @@ import { tableSessionHandlers } from '../functions/table-session'
 
 const session = state(null)
 const bill = state(null)
-const splitMode = state('')
+const receipt = state(null)
+const receiptReference = state('')
+const splitMode = state('single_payer')
+const diners = state(2)
+const assignments = state({})
 const loading = state(true)
 const token = state('')
-const billError = state(false)
-const closing = state(false)
+const billError = state('')
+const busy = state(false)
 const billHeading = useRef('billHeading')
 
 const {
-  load, close: closeTab, menuLink, say,
-  currency, tabTotal, numberedRounds, numberedShares,
-} = tableSessionHandlers({ session, bill, splitMode, loading, token, billError, closing })
+  load, prepareBill, refreshBill, pay, refreshReceipt, menuLink, say, currency, numberedRounds, orderedItems,
+  seatOptions, due, served, itemsForShare, assignItem, changeDiners,
+} = tableSessionHandlers({ session, bill, receipt, receiptReference, splitMode, diners, assignments, loading, token, billError, busy })
 
-async function close(mode) {
-  await closeTab(mode)
-
+async function prepare() {
+  await prepareBill()
   if (bill())
     void nextTick(() => billHeading.current?.focus())
 }

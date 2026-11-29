@@ -331,7 +331,6 @@ table:
   tab_open: Je rekening
   add_round: Meer bestellen
   split_evenly: Gelijk verdelen
-  split_by_item: Ik betaal wat ik had
   finding_table: Je tafel wordt gezocht…
   scan_to_start: Scan de code op je tafel om te beginnen.
   code_no_match: Bij die code hoort geen tafel.
@@ -349,6 +348,43 @@ table:
   codes_lede: Eén per tafel. Printen, uitknippen, neerzetten. Scannen opent het menu en opent een rekening voor die tafel; wie daarna dezelfde code scant komt op diezelfde rekening in plaats van een tweede te beginnen.
   print: Printen
   no_codes: Hier zijn nog geen tafels aangemaakt, dus valt er niets te printen.
+  single_payer: Eén persoon betaalt
+  split_by_item: Per gerecht verdelen
+  payment_choice: Hoe wil je betalen?
+  diners: Aantal gasten
+  choose_diner: Kies een gast
+  review_bill: Rekening bekijken
+  pay_amount: Dit bedrag betalen
+  paid: Betaald
+  left_to_pay: Nog te betalen
+  refresh_bill: Rekening vernieuwen
+  waiting_service: De keuken serveert deze tafel nog.
+  refresh_service: Status controleren
+  sandbox_unavailable: Testbetalingen zijn momenteel niet beschikbaar.
+  stripe_notice: Je betaalt bij Stripe met een testkaart.
+  payment_status: Betaalstatus
+  receipt_title: Je betalingsbewijs
+  receipt_pending: Je testbetaling wordt gecontroleerd.
+  receipt_paid: Je testbetaling is bevestigd.
+  receipt_settled: De hele rekening is betaald.
+  receipt_returned: Er is geen betaling afgerond.
+  check_payment: Betaling controleren
+  return_bill: Terug naar de rekening
+  review_place: Review schrijven
+  your_payment: Je betaling
+  error_billing_unavailable: Deze testbetaling is momenteel niet beschikbaar.
+  error_table_not_found: Deze tafelcode kon niet worden gecontroleerd.
+  error_tab_closed: Deze rekening is al gesloten.
+  error_rounds_unserved: De keuken serveert deze tafel nog.
+  error_payment_needs_review: Vraag het restaurantpersoneel om de betaling te controleren.
+  error_amount_unavailable: Er staat geen bedrag open op deze rekening.
+  error_invalid_split: Wijs elke gast gerechten toe ter waarde van minimaal 50 cent inclusief kosten en belasting.
+  error_unassigned_items: Kies voor elk gerecht een gast.
+  error_share_unavailable: Deze betaling is op dit apparaat niet beschikbaar.
+  error_share_paid: Dit bedrag is al betaald.
+  error_share_claimed: Een andere gast is dit bedrag al aan het betalen.
+  error_payment_pending: Stripe bevestigt deze betaling nog.
+  error_provider_unavailable: De betaaldienst is niet bereikbaar. Probeer het opnieuw.
 
 partner:
   payouts: Uitbetalingen

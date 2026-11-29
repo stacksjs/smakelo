@@ -807,6 +807,25 @@ declare module '@stacksjs/database' {
       automatic_delivery: number
       status: "active" | "inactive"
     }
+    dine_tab_shares: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      tab_id: number
+      customer_id: number
+      share_number: number
+      amount_cents: number
+      currency: string
+      item_ids: string | null
+      checkout_locale: "en" | "de" | "nl" | null
+      checkout_attempt: string | null
+      checkout_expires_at: number | null
+      stripe_checkout_id: string | null
+      stripe_payment_id: string | null
+      paid_at: number | null
+    }
     discounts: {
       // columns
       id: number

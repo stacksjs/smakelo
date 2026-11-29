@@ -331,7 +331,6 @@ table:
   tab_open: Deine Rechnung
   add_round: Mehr bestellen
   split_evenly: Gleichmäßig teilen
-  split_by_item: Ich zahle, was ich hatte
   finding_table: Dein Tisch wird gesucht…
   scan_to_start: Scanne den Code auf deinem Tisch, um zu starten.
   code_no_match: Zu diesem Code gibt es keinen Tisch.
@@ -349,6 +348,43 @@ table:
   codes_lede: Einer pro Tisch. Ausdrucken, ausschneiden, aufstellen. Ein Scan öffnet die Speisekarte und eröffnet eine Rechnung für diesen Tisch; wer denselben Code danach scannt, kommt auf dieselbe Rechnung statt eine zweite anzufangen.
   print: Drucken
   no_codes: Hier sind noch keine Tische angelegt, also gibt es nichts zu drucken.
+  single_payer: Eine Person zahlt
+  split_by_item: Nach Gerichten teilen
+  payment_choice: Wie möchtest du zahlen?
+  diners: Anzahl der Gäste
+  choose_diner: Gast auswählen
+  review_bill: Rechnung prüfen
+  pay_amount: Diesen Betrag zahlen
+  paid: Bezahlt
+  left_to_pay: Noch offen
+  refresh_bill: Rechnung aktualisieren
+  waiting_service: Die Küche serviert noch Bestellungen für diesen Tisch.
+  refresh_service: Status prüfen
+  sandbox_unavailable: Die Testzahlung ist gerade nicht verfügbar.
+  stripe_notice: Du zahlst bei Stripe mit einer Testkarte.
+  payment_status: Zahlungsstatus
+  receipt_title: Dein Zahlungsbeleg
+  receipt_pending: Deine Testzahlung wird geprüft.
+  receipt_paid: Deine Testzahlung wurde bestätigt.
+  receipt_settled: Die gesamte Rechnung ist bezahlt.
+  receipt_returned: Es wurde keine Zahlung abgeschlossen.
+  check_payment: Zahlung prüfen
+  return_bill: Zurück zur Rechnung
+  review_place: Bewertung schreiben
+  your_payment: Deine Zahlung
+  error_billing_unavailable: Diese Testzahlung ist gerade nicht verfügbar.
+  error_table_not_found: Dieser Tischcode konnte nicht geprüft werden.
+  error_tab_closed: Diese Rechnung ist bereits geschlossen.
+  error_rounds_unserved: Die Küche serviert noch Bestellungen für diesen Tisch.
+  error_payment_needs_review: Bitte lass die Zahlung vom Restaurantpersonal prüfen.
+  error_amount_unavailable: Für diese Rechnung ist kein Betrag fällig.
+  error_invalid_split: Weise jedem Gast Gerichte im Wert von mindestens 50 Cent einschließlich Gebühren und Steuern zu.
+  error_unassigned_items: Wähle für jedes Gericht einen Gast aus.
+  error_share_unavailable: Diese Zahlung ist auf diesem Gerät nicht verfügbar.
+  error_share_paid: Dieser Betrag wurde bereits bezahlt.
+  error_share_claimed: Ein anderer Gast bezahlt diesen Betrag bereits.
+  error_payment_pending: Stripe bestätigt diese Zahlung noch.
+  error_provider_unavailable: Der Zahlungsdienst ist nicht erreichbar. Versuche es erneut.
 
 partner:
   payouts: Auszahlungen

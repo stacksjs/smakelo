@@ -1,6 +1,5 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { toSvg } from 'ts-qr-codes'
-import { splitEvenly } from '../Order/pricing'
 
 /**
  * Tables, their codes, and the tab a code opens.
@@ -74,7 +73,7 @@ export interface TableSession {
     placedAt: unknown
     status: string
     totalCents: number
-    items: Array<{ name: string, quantity: number, priceCents: number, modifiers: string[] }>
+    items: Array<{ id: number, name: string, quantity: number, priceCents: number, modifiers: string[] }>
   }>
 }
 
@@ -89,7 +88,11 @@ async function tableForCode(token: string): Promise<Record<string, unknown> | un
     .executeTakeFirst() as Record<string, unknown> | undefined
 }
 
-export async function tableTabForCode(token: string, tabId: number): Promise<{ tableId: number, businessId: number, seats: number } | null> {
+export async function tableTabForCode(
+  token: string,
+  tabId: number,
+  statuses: Array<'open' | 'awaiting_payment' | 'closed'> = ['open'],
+): Promise<{ tableId: number, businessId: number, seats: number } | null> {
   if (!Number.isSafeInteger(tabId) || tabId < 1)
     return null
 
@@ -101,7 +104,7 @@ export async function tableTabForCode(token: string, tabId: number): Promise<{ t
     .where('id', '=', tabId)
     .where('table_id', '=', Number(table.id))
     .where('business_id', '=', Number(table.business_id))
-    .where('status', '=', 'open')
+    .where('status', 'in', statuses)
     .select(['id'])
     .executeTakeFirst()
 
@@ -141,7 +144,8 @@ export async function sessionForToken(token: string): Promise<TableSession | nul
   const tab = await db.transaction(async () => {
     let current = await db.selectFrom('tabs')
       .where('table_id', '=', Number(table.id))
-      .where('status', '=', 'open')
+      .where('status', 'in', ['open', 'awaiting_payment'])
+      .orderBy('id', 'desc')
       .selectAll()
       .executeTakeFirst() as Record<string, unknown> | undefined
 
@@ -163,7 +167,7 @@ export async function sessionForToken(token: string): Promise<TableSession | nul
       current = await db.selectFrom('tabs').where('uuid', '=', uuid).selectAll().executeTakeFirst() as Record<string, unknown>
     }
     return current
-  })
+  }, sqliteWriteOptions())
 
   const orders = await db.selectFrom('orders')
     .where('tab_id', '=', Number(tab.id))
@@ -194,6 +198,7 @@ export async function sessionForToken(token: string): Promise<TableSession | nul
         .execute() as Array<{ name: string }>
 
       lines.push({
+        id: Number(item.id),
         name: String(product?.name ?? 'Item'),
         quantity: Number(item.quantity ?? 1),
         priceCents: Number(item.price ?? 0),
@@ -227,41 +232,4 @@ export async function sessionForToken(token: string): Promise<TableSession | nul
     },
     rounds,
   }
-}
-
-/** Close the open tab for this table code and divide its non-cancelled rounds. */
-export async function closeTab(
-  token: string,
-  tabId: number,
-  splitMode: 'even' | 'by_item' | 'single_payer',
-): Promise<{ totalCents: number, shares: number[] } | null> {
-  return await db.transaction(async () => {
-    const table = await tableTabForCode(token, tabId)
-    if (!table)
-      return null
-
-    const orders = await db.selectFrom('orders')
-      .where('tab_id', '=', tabId)
-      .where('status', 'not in', ['CANCELLED', 'REFUNDED'])
-      .orderBy('id', 'asc')
-      .select(['total_amount'])
-      .execute() as Array<{ total_amount: number }>
-
-    if (orders.length === 0)
-      return null
-
-    const rounds = orders.map(order => Number(order.total_amount ?? 0))
-    const totalCents = rounds.reduce((sum, amount) => sum + amount, 0)
-
-    await db.updateTable('tabs')
-      .set({ status: 'closed', split_mode: splitMode, closed_at: new Date().toISOString(), total_cents: totalCents } as never)
-      .where('id', '=', tabId)
-      .execute()
-
-    const shares = splitMode === 'even'
-      ? splitEvenly(totalCents, table.seats)
-      : splitMode === 'by_item' ? rounds : [totalCents]
-
-    return { totalCents, shares }
-  }, sqliteWriteOptions())
 }
