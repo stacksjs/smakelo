@@ -393,8 +393,10 @@ async function createRoute(
     sequence: 2,
     type: 'dropoff',
     address: String(order.delivery_address ?? ''),
-    latitude: order.delivery_latitude == null ? null : Number(order.delivery_latitude),
-    longitude: order.delivery_longitude == null ? null : Number(order.delivery_longitude),
+    // The buyer's own pin when they placed one: it is where the door is. The
+    // verified address stays on the order, where the fee was worked out.
+    latitude: coordinate(order.dropoff_pin_latitude ?? order.delivery_latitude),
+    longitude: coordinate(order.dropoff_pin_longitude ?? order.delivery_longitude),
     recipientName: 'Customer',
     // What the buyer said about the door travels with the stop, so the courier
     // reads it where they read the address and not on a second screen.
@@ -435,6 +437,10 @@ function nearestCourier<T extends { latitude?: unknown, longitude?: unknown }>(
       distance: distanceInMeters(origin, { latitude: Number(courier.latitude), longitude: Number(courier.longitude) }),
     }))
     .sort((a, b) => a.distance - b.distance)[0]?.courier ?? couriers[0]
+}
+
+function coordinate(value: unknown): number | null {
+  return value == null ? null : Number(value)
 }
 
 async function createStop(input: {

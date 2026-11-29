@@ -839,3 +839,38 @@ describe('a tip for the kitchen', () => {
     expect(rows.reduce((sum, row) => sum + row.amount_cents, 0)).toBe(result.pricing.totalCents)
   })
 })
+
+describe('the pins a buyer places for the courier', () => {
+  test('guide the courier to the door, and decide nothing about the fee', async () => {
+    const { businessId, productId } = seedShop({ offers_delivery: 1, delivery_radius_meters: 8000, market_id: seedMarket({ default_tax_rate: 9.5 }) })
+    const delivery = confirmedDelivery(businessId)
+    const plain = await previewOrder(order(delivery, [{ productId, quantity: 1 }])) as any
+    const pins = {
+      // About thirty metres from the verified point.
+      dropoff: { latitude: 34.02477, longitude: -118.4912 },
+      entrance: { latitude: 34.0246, longitude: -118.49105 },
+      // Two kilometres away: not a pin for this address, whatever it says.
+      parking: { latitude: 34.0445, longitude: -118.4912 },
+    }
+    const result = await placeOrder(order({ ...delivery, pins, paymentPreference: 'wallet' }, [{ productId, quantity: 1 }])) as any
+
+    expect(result.ok).toBe(true)
+    expect(result.pricing).toEqual(plain.pricing)
+
+    const saved = database.connection()
+      .query<Record<string, unknown>, [number]>('SELECT delivery_latitude, dropoff_pin_latitude, dropoff_pin_longitude, delivery_pins, payment_preference FROM orders WHERE id = ?')
+      .get(result.orderId)!
+    expect(saved.delivery_latitude).toBe(34.0245)
+    expect(saved.dropoff_pin_latitude).toBe(34.02477)
+    expect(saved.dropoff_pin_longitude).toBe(-118.4912)
+    expect(JSON.parse(String(saved.delivery_pins))).toEqual({ entrance: [34.0246, -118.49105] })
+    expect(saved.payment_preference).toBe('wallet')
+  })
+
+  test('mean nothing without a verified address to be near', async () => {
+    const { productId } = seedShop()
+    const result = await placeOrder(order({ pins: { dropoff: { latitude: 34.0245, longitude: -118.4912 } } }, [{ productId, quantity: 1 }])) as any
+
+    assertDatabaseHas('orders', { id: result.orderId, dropoff_pin_latitude: null, delivery_pins: '{}', payment_preference: 'card' })
+  })
+})

@@ -9345,6 +9345,16 @@
               "table": "group_orders",
               "column": "id"
             }
+          },
+          {
+            "name": "delivery_pins",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "{}",
+            "maxLength": 200
           }
         ],
         "indexes": [
@@ -20669,7 +20679,7 @@
       }
     ]
   },
-  "hash": "f7d14931e747faea0ca1047bbf2fca6e03a5499ca846ddd1b383ebc9236d690f",
+  "hash": "0e5dc67b0d9518fea45d407f41662c4bdede98347846d9e9337e9aabfac3798e",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T20:37:17.616Z"
+  "updatedAt": "2026-11-29T20:41:56.798Z"
 }

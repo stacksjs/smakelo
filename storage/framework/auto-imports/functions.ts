@@ -3,7 +3,7 @@
 export { basemapStyle, DARK, LIGHT } from '../../../resources/functions/basemap-style'
 export type { Palette } from '../../../resources/functions/basemap-style'
 export { newFlow, cartHandlers, REVIEW_SECONDS, STORE_TIP_CENTS } from '../../../resources/functions/cart'
-export type { CartSignals, CheckoutStep, CheckoutSheet } from '../../../resources/functions/cart'
+export type { CartSignals, CheckoutStep, CheckoutSheet, PinKind } from '../../../resources/functions/cart'
 export { codeSheet } from '../../../resources/functions/code-sheet'
 export type { SheetSignals } from '../../../resources/functions/code-sheet'
 export { increment, decrement, reset, count } from '../../../resources/functions/counter'

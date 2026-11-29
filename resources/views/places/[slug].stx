@@ -60,6 +60,12 @@ const clientStrings = JSON.stringify({
   'checkout.dropoff_door': t('checkout.dropoff_door'),
   'checkout.dropoff_hand': t('checkout.dropoff_hand'),
   'checkout.store_tip': t('checkout.store_tip', { amount: '{amount}' }),
+  'checkout.pin_dropoff_help': t('checkout.pin_dropoff_help'),
+  'checkout.pin_entrance_help': t('checkout.pin_entrance_help'),
+  'checkout.pin_parking_help': t('checkout.pin_parking_help'),
+  'checkout.pay_card': t('checkout.pay_card'),
+  'checkout.pay_card_hint': t('checkout.pay_card_hint'),
+  'checkout.pay_wallet_hint': t('checkout.pay_wallet_hint'),
   'checkout.home': t('checkout.home'),
   'order.delivery': t('order.delivery'),
   'order.pickup': t('order.pickup'),
@@ -95,6 +101,7 @@ const canonicalPath = vm.canonicalPath
     <script client>
       import { cartHandlers, newFlow } from '../../functions/cart'
       import { placeHandlers, placeMap } from '../../functions/place-page'
+      import { setupPinMap } from '../../lib/pin-map'
       import { scheduledTimeLabel } from '../../lib/order-time'
       // `money` is used by the markup rather than by this script, which the
       // linter cannot see from here.
@@ -133,7 +140,7 @@ const canonicalPath = vm.canonicalPath
       const cart = state([])
       const cartOpen = state(false)
       const config = state(null)
-      const checkout = state({ fulfilment: 'pickup', tipCents: 0, tipPercent: 0, note: '', gift: '', dropoffOption: 'door', instructions: '', phone: '', speed: 'standard', promo: '', promoError: '', storeTip: false, address: null, addressLine: '', addressLabel: '', addressError: '', orderTimes: null, orderDay: '', scheduledFor: '', timeError: '', timingLoading: false, timingFailed: false, menuTimingLoading: false, menuTimingFailed: false, attemptPending: false })
+      const checkout = state({ fulfilment: 'pickup', tipCents: 0, tipPercent: 0, note: '', gift: '', dropoffOption: 'door', instructions: '', phone: '', speed: 'standard', promo: '', promoError: '', storeTip: false, payment: 'card', pins: { dropoff: null, entrance: null, parking: null }, address: null, addressLine: '', addressLabel: '', addressError: '', orderTimes: null, orderDay: '', scheduledFor: '', timeError: '', timingLoading: false, timingFailed: false, menuTimingLoading: false, menuTimingFailed: false, attemptPending: false })
       const addresses = state([])
       const quote = state(null)
       const placed = state(null)
@@ -179,9 +186,75 @@ const canonicalPath = vm.canonicalPath
         startReview, confirmReview, cancelReview, countdownLabel,
         openSheet, closeSheet, setDraft, saveSheet,
         scheduleDays, scheduleWindows, pickScheduleDay, scheduleSummary, timeCards, chooseTime, timeLabel,
-        tipPresets, setTipPercent, customTip, removePromo, toggleStoreTip, storeTipLabel, itemsLabel, dropoffLabel, baseDeliveryCents,
+        tipPresets, setTipPercent, customTip, removePromo, toggleStoreTip, storeTipLabel, itemsLabel,
+        addressPoint, pinPoint, draftPinPoint, openPins, choosePinKind, savePins, pinHelp, paymentChoices, paymentLabel, setPayment, dropoffLabel, baseDeliveryCents,
         load: loadCart,
       } = cartHandlers({ slug: placePoint.slug, menu, cart, cartOpen, config, checkout, addresses, quote, placed, cartError, flow })
+
+      /*
+       * The two maps at checkout: the picture of where the order is going,
+       * and the editor a buyer moves the pin in.
+       *
+       * The map library owns its DOM, and both elements come and go with the
+       * step and the sheet they are in. So each map is made once its element
+       * is on the page and thrown away when it leaves, and a map found on an
+       * element that has since been replaced is made again.
+       */
+      const checkoutMapElement = useRef('checkoutMap')
+      const pinEditorElement = useRef('pinEditor')
+      let previewMap = null
+      let previewHost = null
+      let editorMap = null
+      let editorHost = null
+
+      effect(() => {
+        const point = cartOpen() && flow().step === 'checkout' ? pinPoint('dropoff') : null
+        void nextTick(() => {
+          const host = point ? checkoutMapElement.current : null
+          if (previewMap && host !== previewHost) {
+            previewMap.dispose()
+            previewMap = null
+          }
+          previewHost = host ?? null
+          if (!host || !point)
+            return
+          if (previewMap)
+            previewMap.show(point)
+          else
+            previewMap = setupPinMap(host, point, { editable: false })
+        })
+      })
+
+      effect(() => {
+        const editing = flow().sheet === 'pins'
+        void nextTick(() => {
+          const host = editing ? pinEditorElement.current : null
+          if (editorMap && host !== editorHost) {
+            editorMap.dispose()
+            editorMap = null
+          }
+          editorHost = host ?? null
+          const point = host ? draftPinPoint(flow().pinKind) : null
+          if (host && point && !editorMap)
+            editorMap = setupPinMap(host, point, { editable: true })
+        })
+      })
+
+      function pickPinKind(kind) {
+        choosePinKind(kind, editorMap?.center())
+        const point = draftPinPoint(kind)
+        if (point)
+          editorMap?.show(point)
+      }
+
+      function donePins() {
+        savePins(editorMap?.center())
+      }
+
+      onDestroy(() => {
+        previewMap?.dispose()
+        editorMap?.dispose()
+      })
 
       onMount(() => {
         void placeMap(mapElement.current ?? null, placePoint)

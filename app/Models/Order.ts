@@ -344,6 +344,19 @@ export default defineModel({
       factory: () => null,
     },
 
+    /**
+     * The other pins a buyer may place for the courier: where the entrance
+     * is, and where to park. JSON, `{ entrance?: [lat, lng], parking?: [lat, lng] }`.
+     * Like the drop-off pin, they guide and decide nothing.
+     */
+    deliveryPins: {
+      order: 35,
+      fillable: true,
+      default: '{}',
+      validation: { rule: schema.string().max(200) },
+      factory: () => '{}',
+    },
+
     /** How the buyer said they would pay, chosen before the order was placed. */
     paymentPreference: {
       order: 33,

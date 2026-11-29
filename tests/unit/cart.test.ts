@@ -1121,6 +1121,59 @@ describe('walking the checkout', () => {
     expect(cart.storeTipLabel()).toBe('Give $2.00 to the kitchen')
   })
 
+  test('pins are placed in the editor, sent with the address they belong to, and dropped when it changes', async () => {
+    const { page, cart, sent } = shop()
+    const home = { id: 5, line: '10 Sample Avenue', city: 'Santa Monica', postalCode: '90401', latitude: 34.0245, longitude: -118.4912, verifiedMarket: 'la' }
+
+    page.menu.set({ ...page.menu(), business: { ...page.menu().business, market: 'la' } })
+    page.checkout.set({ ...page.checkout(), fulfilment: 'delivery' })
+    cart.addOne(PLAIN.id)
+    cart.chooseAddress(home)
+    cart.openCart()
+    await settle()
+
+    expect(cart.addressPoint()).toEqual({ latitude: 34.0245, longitude: -118.4912 })
+    expect(cart.pinPoint('dropoff')).toEqual({ latitude: 34.0245, longitude: -118.4912 })
+    expect(sent.at(-1)!.body.pins).toBeUndefined()
+
+    cart.openPins()
+    expect(page.flow()).toMatchObject({ sheet: 'pins', pinKind: 'dropoff' })
+    // The editor's pin is the middle of its map: the page hands the centre in.
+    cart.choosePinKind('parking', { latitude: 34.0247, longitude: -118.4913 })
+    expect(cart.draftPinPoint('dropoff')).toEqual({ latitude: 34.0247, longitude: -118.4913 })
+    expect(cart.pinHelp()).toBe('Move the pin to where the courier can park or stop.')
+    cart.savePins({ latitude: 34.0249, longitude: -118.4909 })
+    cart.setFulfilment('delivery')
+    await settle()
+
+    expect(page.flow().sheet).toBe('')
+    expect(sent.at(-1)!.body.pins).toEqual({ dropoff: { latitude: 34.0247, longitude: -118.4913 }, parking: { latitude: 34.0249, longitude: -118.4909 } })
+
+    cart.chooseAddress({ ...home, id: 6, line: '22 Other Road' })
+    await settle()
+    expect(page.checkout().pins).toEqual({ dropoff: null, entrance: null, parking: null })
+    expect(sent.at(-1)!.body.pins).toBeUndefined()
+  })
+
+  test('how to pay is chosen before the order and travels with it', async () => {
+    const { page, cart, sent } = shop()
+
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    await settle()
+    expect(cart.paymentLabel()).toBe('Credit or debit card')
+    expect(sent.at(-1)!.body.paymentPreference).toBe('card')
+
+    cart.openSheet('payment')
+    cart.setPayment('wallet')
+    cart.setFulfilment('pickup')
+    await settle()
+
+    expect(page.flow().sheet).toBe('')
+    expect(cart.paymentChoices().map((choice: any) => choice.value)).toEqual(['wallet', 'card'])
+    expect(sent.at(-1)!.body.paymentPreference).toBe('wallet')
+  })
+
   test('says how many things are in it', () => {
     const { cart } = shop()
 

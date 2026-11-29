@@ -1016,6 +1016,47 @@ body :where(a, button, select, input, summary):focus-visible {
 
 .schedule-window > input { width: 1.25rem; height: 1.25rem; accent-color: var(--ink); }
 
+.checkout-map {
+  position: relative;
+  margin-top: 1rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.checkout-map-canvas { height: 9.5rem; width: 100%; background: var(--paper); }
+
+.checkout-map-edit {
+  position: absolute;
+  left: 50%;
+  bottom: .6rem;
+  z-index: 500;
+  transform: translateX(-50%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / .16);
+}
+
+.pin-editor-canvas {
+  position: relative;
+  height: min(46vh, 24rem);
+  width: 100%;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+/* The editor's pin: fixed to the middle of the frame, its tip on the centre. */
+.pin-fixed {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 600;
+  width: 30px;
+  height: 38px;
+  margin: -38px 0 0 -15px;
+  pointer-events: none;
+}
+
 .store-tip {
   display: flex;
   align-items: center;

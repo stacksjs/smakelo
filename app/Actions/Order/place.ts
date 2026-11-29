@@ -15,6 +15,7 @@ import { isOrderTimeAvailable, orderSchedule, preparationMinutes } from './order
 import { normalizePlacementKey, placementAttempt, placementFingerprint, savePlacementAttempt } from './placement-attempt'
 import type { Promo } from './promo'
 import { firstEstimateMinutes } from './arrival-window'
+import { readPins, storedPins } from './pins'
 import { redeemPromo, resolvePromo } from './promo'
 import { lineTotalCents, priceOrder } from './pricing'
 import { newTrackingCode } from './tracking-stream'
@@ -68,6 +69,10 @@ export interface PlaceOrderInput {
   storeTipCents?: number
   /** The restaurant's promo code, as typed. */
   promoCode?: string
+  /** Where to leave it, where the entrance is and where to park, as the buyer pinned them. Untrusted until checked against the address. */
+  pins?: unknown
+  /** How the buyer means to pay: by card, or with the phone's wallet. */
+  paymentPreference?: 'card' | 'wallet'
 }
 
 export interface PlacedOrder {
@@ -137,6 +142,7 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
     const trackingToken = newTrackingCode()
     const uuid = crypto.randomUUID()
     const delivered = input.fulfilment === 'delivery'
+    const pins = readPins(input.pins, deliveryAddress)
 
     const customerId = await customerForBuyer(input.visitorToken, input.userId, input.customerName)
     if (key && customerId === null)
@@ -169,6 +175,10 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
       delivery_speed: pricing.priorityFeeCents > 0 ? 'priority' : 'standard',
       priority_fee_cents: pricing.priorityFeeCents,
       gift_message: input.giftMessage ?? '',
+      dropoff_pin_latitude: pins.dropoff?.latitude ?? null,
+      dropoff_pin_longitude: pins.dropoff?.longitude ?? null,
+      delivery_pins: storedPins(pins),
+      payment_preference: input.paymentPreference === 'wallet' ? 'wallet' : 'card',
       tracking_token: trackingToken,
       scheduled_for: scheduledFor,
       customer_id: customerId,

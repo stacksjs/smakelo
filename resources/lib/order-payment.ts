@@ -1,3 +1,4 @@
+import { paymentElementOptions } from './payment-preference'
 import type { PaymentSetup } from '../../app/Actions/Payment/checkout'
 import { send } from '../functions/session'
 
@@ -6,7 +7,7 @@ type StripeElement = {
   mount: (target: HTMLElement) => void
   destroy: () => void
 }
-type StripeElements = { create: (type: 'payment') => StripeElement }
+type StripeElements = { create: (type: 'payment', options?: { paymentMethodOrder?: string[] }) => StripeElement }
 type StripeClient = {
   elements: (options: { clientSecret: string, appearance: { theme: 'night' | 'stripe' } }) => StripeElements
   confirmPayment: (options: { elements: StripeElements, redirect: 'if_required', confirmParams: { return_url: string } }) => Promise<{
@@ -81,7 +82,7 @@ export async function mountOrderPayment(
     clientSecret: setup.clientSecret,
     appearance: { theme: globalThis.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'stripe' },
   })
-  const element = elements.create('payment')
+  const element = elements.create('payment', paymentElementOptions(orderId))
   element.on('ready', () => { if (isCurrent()) onReady() })
   element.on('loaderror', () => { if (isCurrent()) onLoadError() })
   try {

@@ -2,6 +2,7 @@ import type { OrderTimes } from '../../app/Actions/Order/order-times'
 import { arrivalWindow, firstEstimateMinutes } from '../../app/Actions/Order/arrival-window'
 import { PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { clockLabel, dayChip, orderDayLabel, orderSlotLabel, timeWindowLabel } from '../lib/order-time'
+import { rememberPaymentPreference } from '../lib/payment-preference'
 import { apiGet, money, send } from './session'
 
 /**
@@ -82,7 +83,12 @@ export interface CartSignals {
 export type CheckoutStep = 'cart' | 'addons' | 'checkout' | 'tip' | 'review'
 
 /** A sheet that slides over the checkout to edit one thing. Empty when none is open. */
-export type CheckoutSheet = '' | 'note' | 'gift' | 'instructions' | 'schedule' | 'tip' | 'promo'
+export type CheckoutSheet = '' | 'note' | 'gift' | 'instructions' | 'schedule' | 'tip' | 'promo' | 'pins' | 'payment'
+
+/** The pins a buyer may place for the courier. */
+export type PinKind = 'dropoff' | 'entrance' | 'parking'
+
+interface PinPoint { latitude: number, longitude: number }
 
 /** The flow signal's starting value, declared by the page and by the tests alike. */
 export function newFlow() {
@@ -96,6 +102,9 @@ export function newFlow() {
     draftDay: '',
     draftSlot: '',
     draftError: '',
+    /** Which pin the editor is moving, and where each has been put so far. */
+    pinKind: 'dropoff' as PinKind,
+    draftPins: { dropoff: null, entrance: null, parking: null } as Record<PinKind, PinPoint | null>,
     summaryOpen: false,
     /** Seconds until a reviewed order sends itself. Zero when no review is running. */
     countdown: 0,
@@ -109,6 +118,8 @@ export function newFlow() {
 export const REVIEW_SECONDS = 5
 
 const TIP_PERCENTS = [10, 15, 20, 25]
+
+const NO_PINS: Record<PinKind, PinPoint | null> = { dropoff: null, entrance: null, parking: null }
 
 /** The tip for the kitchen that one tap adds. A fixed, small amount: it is a thank-you, not a second bill. */
 export const STORE_TIP_CENTS = 200
@@ -148,7 +159,7 @@ export function cartHandlers(page: CartSignals) {
   function setCheckout(field: string, value: unknown): void {
     if (field === 'addressLine' || field === 'addressCity' || field === 'addressPostalCode') {
       addressVersion += 1
-      page.checkout.set({ ...page.checkout(), [field]: value, address: null, addressError: '', addressUnavailable: false, addressBusy: false })
+      page.checkout.set({ ...page.checkout(), [field]: value, address: null, pins: NO_PINS, addressError: '', addressUnavailable: false, addressBusy: false })
       void refreshQuote()
       return
     }
@@ -871,6 +882,8 @@ export function cartHandlers(page: CartSignals) {
     addressVersion += 1
     page.checkout.set({
       ...page.checkout(),
+      // Pins belong to the address they were placed on.
+      pins: page.checkout().address?.line === address.line ? page.checkout().pins ?? NO_PINS : NO_PINS,
       address: address.verifiedMarket === page.menu()?.business.market && address.verifiedMarket ? address : null,
       addressLine: address.line,
       addressCity: address.city,
@@ -946,6 +959,8 @@ export function cartHandlers(page: CartSignals) {
       contactPhone: checkout.phone ?? '',
       // A scheduled order is carried at its time; priority is about now.
       deliverySpeed: checkout.speed === 'priority' && !checkout.scheduledFor ? 'priority' : 'standard',
+      // Only what was placed. The server keeps a pin if it is near the verified address.
+      ...(placedPins() ? { pins: placedPins() } : {}),
     }
   }
 
@@ -967,6 +982,7 @@ export function cartHandlers(page: CartSignals) {
       notes: page.checkout().note,
       giftMessage: page.checkout().gift ?? '',
       storeTipCents: page.checkout().storeTip && !tableOrder ? STORE_TIP_CENTS : 0,
+      paymentPreference: page.checkout().payment === 'wallet' ? 'wallet' : 'card',
       promoCode: page.checkout().promo ?? '',
       lines: lines(),
       ...(tableOrder ? { tableCode, tabId } : {}),
@@ -1066,6 +1082,7 @@ export function cartHandlers(page: CartSignals) {
     if (!Number.isSafeInteger(data?.orderId) || data.orderId < 1 || typeof data.trackingToken !== 'string' || !data.trackingToken)
       throw new Error('The checkout response did not contain a receipt')
 
+    rememberPaymentPreference(data.orderId, page.checkout().payment === 'wallet' ? 'wallet' : 'card')
     quoteVersion += 1
     const stored = storedBasket()
     if (stored?.placementKey === placementKey)
@@ -1381,6 +1398,108 @@ export function cartHandlers(page: CartSignals) {
       void updateMenuAndQuote()
     }
 
+    closeSheet()
+  }
+
+  /* -------------------------------------------------------------- the pins -- */
+
+  /** Where the verified address is, or null until one is confirmed. */
+  function addressPoint(): PinPoint | null {
+    const address = page.checkout().address
+    const latitude = Number(address?.latitude)
+    const longitude = Number(address?.longitude)
+    return address && Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null
+  }
+
+  /** Where a pin is: where the buyer put it, or on the address until they do. */
+  function pinPoint(kind: PinKind): PinPoint | null {
+    return page.checkout().pins?.[kind] ?? addressPoint()
+  }
+
+  /** The same, for the pins being moved in the editor before they are saved. */
+  function draftPinPoint(kind: PinKind): PinPoint | null {
+    return page.flow().draftPins?.[kind] ?? addressPoint()
+  }
+
+  function placedPins(): Partial<Record<PinKind, PinPoint>> | null {
+    const pins = page.checkout().pins ?? NO_PINS
+    const placed = Object.fromEntries(Object.entries(pins).filter(([, point]) => point))
+    return Object.keys(placed).length > 0 ? placed as Partial<Record<PinKind, PinPoint>> : null
+  }
+
+  function openPins(): void {
+    if (!addressPoint() || page.checkout().placing)
+      return
+    openSheet('pins')
+    setFlow({ pinKind: 'dropoff', draftPins: { ...NO_PINS, ...(page.checkout().pins ?? {}) } })
+  }
+
+  /**
+   * Keep where the map is showing as the pin being edited.
+   *
+   * The editor's pin is the middle of the map, so the page hands in the
+   * centre whenever the buyer switches pins or finishes.
+   */
+  function holdPin(center: PinPoint | null | undefined): Record<PinKind, PinPoint | null> {
+    const flow = page.flow()
+    const draft = { ...flow.draftPins }
+    if (center && Number.isFinite(center.latitude) && Number.isFinite(center.longitude))
+      draft[flow.pinKind as PinKind] = { latitude: center.latitude, longitude: center.longitude }
+    return draft
+  }
+
+  function choosePinKind(kind: PinKind, center?: PinPoint | null): void {
+    setFlow({ draftPins: holdPin(center), pinKind: kind })
+  }
+
+  function savePins(center?: PinPoint | null): void {
+    setCheckout('pins', holdPin(center))
+    closeSheet()
+  }
+
+  function pinHelp(): string {
+    const kind: PinKind = page.flow().pinKind
+    if (kind === 'entrance')
+      return say('checkout.pin_entrance_help', 'Move the pin to the entrance the courier should use.')
+    if (kind === 'parking')
+      return say('checkout.pin_parking_help', 'Move the pin to where the courier can park or stop.')
+    return say('checkout.pin_dropoff_help', 'Move the pin to where the courier will drop off your order.')
+  }
+
+  /* ----------------------------------------------------------- the payment -- */
+
+  /**
+   * How the buyer means to pay, said before the order is placed.
+   *
+   * The payment itself is taken straight after, by the payment provider's own
+   * form. This choice decides which way of paying that form leads with, so a
+   * buyer who said "wallet" is shown the wallet and not a card field.
+   */
+  function paymentChoices(): Array<{ value: 'card' | 'wallet', label: string, detail: string, icon: string }> {
+    const agent = globalThis.navigator?.userAgent ?? ''
+    const apple = /iPhone|iPad|Macintosh/.test(agent)
+    return [
+      {
+        value: 'wallet',
+        label: apple ? 'Apple Pay' : 'Google Pay',
+        detail: say('checkout.pay_wallet_hint', 'Confirm on this device after placing the order.'),
+        icon: apple ? 'i-hugeicons-apple' : 'i-hugeicons-google',
+      },
+      {
+        value: 'card',
+        label: say('checkout.pay_card', 'Credit or debit card'),
+        detail: say('checkout.pay_card_hint', 'Enter the card after placing the order.'),
+        icon: 'i-hugeicons-credit-card',
+      },
+    ]
+  }
+
+  function paymentLabel(): string {
+    return paymentChoices().find(choice => choice.value === (page.checkout().payment === 'wallet' ? 'wallet' : 'card'))!.label
+  }
+
+  function setPayment(value: string): void {
+    setCheckout('payment', value === 'wallet' ? 'wallet' : 'card')
     closeSheet()
   }
 
@@ -1729,6 +1848,16 @@ export function cartHandlers(page: CartSignals) {
     tipPresets,
     setTipPercent,
     customTip,
+    addressPoint,
+    pinPoint,
+    draftPinPoint,
+    openPins,
+    choosePinKind,
+    savePins,
+    pinHelp,
+    paymentChoices,
+    paymentLabel,
+    setPayment,
     removePromo,
     toggleStoreTip,
     storeTipLabel,
