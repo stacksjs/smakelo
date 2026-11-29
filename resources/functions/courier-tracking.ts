@@ -1,4 +1,4 @@
-import { location } from '@stacksjs/mobile'
+import { location, onResume } from '@stacksjs/mobile'
 import type { Location } from '@stacksjs/mobile'
 import { send } from './session'
 
@@ -16,7 +16,7 @@ function ping(position: Location) {
     accuracy: position.accuracy,
     speed: position.speed,
     heading: position.heading,
-    recordedAt: position.timestamp,
+    recordedAt: Math.floor(position.timestamp),
   }
 }
 
@@ -24,8 +24,19 @@ function ping(position: Location) {
  * Report live positions in either shell. Craft can also record positions while
  * the page is suspended and upload them with their original timestamps.
  */
-export async function startTracking(courierId: number, minIntervalMs = 5000): Promise<TrackingHandle> {
-  const firstPosition = await location.getCurrentPosition(positionOptions)
+export function startTracking(courierId: number, minIntervalMs = 5000): Promise<TrackingHandle> {
+  return openTracking(courierId, minIntervalMs, false)
+}
+
+/** Resume the recording the signed-in courier previously started on this device. */
+export function restoreTracking(courierId: number, minIntervalMs = 5000): Promise<TrackingHandle | null> {
+  return openTracking(courierId, minIntervalMs, true)
+}
+
+function openTracking(courierId: number, minIntervalMs: number, restoreOnly: false): Promise<TrackingHandle>
+function openTracking(courierId: number, minIntervalMs: number, restoreOnly: true): Promise<TrackingHandle | null>
+async function openTracking(courierId: number, minIntervalMs: number, restoreOnly: boolean): Promise<TrackingHandle | null> {
+  const firstPosition = restoreOnly ? null : await location.getCurrentPosition(positionOptions)
   const url = `/api/courier/${courierId}`
   const cursorKey = `smakelo.track.cursor.${courierId}`
   const recordingKey = `smakelo.track.recording.${courierId}`
@@ -89,6 +100,9 @@ export async function startTracking(courierId: number, minIntervalMs = 5000): Pr
       }
     }
 
+    if (restoreOnly)
+      return null
+
     // Persist the identity before asking Craft to start so a resumed page can
     // recover its own recording without claiming another courier's data.
     const requestedId = savedId && localStorage.getItem(recordingKey) ? savedId : crypto.randomUUID()
@@ -106,10 +120,17 @@ export async function startTracking(courierId: number, minIntervalMs = 5000): Pr
     void send(`${url}/ping`, ping(position)).catch(() => undefined)
   }
 
+  const currentRecording = restoreOnly ? await startRecording() : await startRecording().catch(() => null)
+  if (restoreOnly && !currentRecording)
+    return null
+
   const watchId = location.watchPosition(report, positionOptions)
-  report(firstPosition)
-  const currentRecording = await startRecording().catch(() => null)
+  if (firstPosition)
+    report(firstPosition)
+  if (restoreOnly && currentRecording)
+    void drainRecording(currentRecording)
   const timer = currentRecording ? setInterval(() => drainRecording(currentRecording), 30_000) : null
+  const stopListening = currentRecording ? onResume(() => { void drainRecording(currentRecording) }) : null
 
   return {
     native: Boolean(currentRecording),
@@ -118,6 +139,7 @@ export async function startTracking(courierId: number, minIntervalMs = 5000): Pr
         stopped = true
         if (timer !== null)
           clearInterval(timer)
+        stopListening?.()
         location.clearWatch(watchId)
       }
 

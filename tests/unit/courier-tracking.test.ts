@@ -28,24 +28,28 @@ test('uploads an offline recording in acknowledged chunks and retries only the r
   const stopRecording = mock(async (_options: { expectedId: string }) => ({}))
   const acknowledgeRecording = mock(async (_options: { expectedId: string }) => true)
   const clearWatch = mock(() => {})
+  const resumeRecording = mock(async ({ expectedId }: { expectedId: string }) => ({ id: expectedId, active: true, paused: false }))
+  const getRecordingState = mock(async ({ expectedId }: { expectedId: string }) => ({ id: expectedId, active: true, paused: true }))
+  const getCurrentPosition = mock(async () => ({ ...recording.at(-1)!, timestamp: timestamp + 0.75 }))
   const startRecording = mock(async ({ recordingId }: { recordingId: string }) => ({ id: recordingId, active: true }))
+  const nativeEvents = new EventTarget()
   Object.defineProperties(global, {
-    window: { configurable: true, value: { craft: {
+    window: { configurable: true, value: Object.assign(nativeEvents, { craft: {
       platform: 'ios',
       capabilities: { locationRecordingOwnership: true, locationRecordingIntentIdentity: true },
       location: {
-        getCurrentPosition: async () => recording.at(-1),
+        getCurrentPosition,
         watchPosition: () => 1,
         clearWatch,
         startRecording,
         stopRecording,
         pauseRecording: async () => ({}),
-        resumeRecording: async () => ({}),
-        getRecordingState: async () => ({}),
+        resumeRecording,
+        getRecordingState,
         readRecording,
         acknowledgeRecording,
       },
-    } } },
+    } }) },
     document: { configurable: true, value: { cookie: '' } },
     fetch: { configurable: true, value: fetchRecording },
     localStorage: { configurable: true, value: {
@@ -58,7 +62,9 @@ test('uploads an offline recording in acknowledged chunks and retries only the r
   })
 
   try {
-    const { startTracking } = await import('../../resources/functions/courier-tracking')
+    const { restoreTracking, startTracking } = await import('../../resources/functions/courier-tracking')
+    expect(await restoreTracking(19)).toBeNull()
+    expect(getCurrentPosition).not.toHaveBeenCalled()
     const handle = await startTracking(19)
     expect(handle.native).toBe(true)
     const expectedId = cursors.get('smakelo.track.recording.19')!
@@ -75,12 +81,20 @@ test('uploads an offline recording in acknowledged chunks and retries only the r
 
     await drain()
     expect(uploads).toHaveLength(3)
-    await handle.stop()
+    const restored = await restoreTracking(19)
+    expect(restored?.native).toBe(true)
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1)
+    expect(resumeRecording).toHaveBeenCalledWith({ expectedId })
+    expect(startRecording).toHaveBeenCalledTimes(1)
+
+    await restored?.stop()
     expect(readRecording.mock.calls.at(-1)?.[0]).toEqual({ expectedId, since: timestamp + 700 })
     expect(stopRecording).toHaveBeenCalledWith({ expectedId })
     expect(acknowledgeRecording).toHaveBeenCalledWith({ expectedId })
     expect(cursors.has('smakelo.track.recording.19')).toBe(false)
     expect(clearWatch).toHaveBeenCalledTimes(1)
+    expect(await restoreTracking(19)).toBeNull()
+    expect(startRecording).toHaveBeenCalledTimes(1)
   }
   finally {
     for (const name of ['window', 'fetch', 'document', 'localStorage', 'setInterval', 'clearInterval'] as const) {

@@ -20,6 +20,7 @@ declare global {
   const reset: typeof autoImports.reset
   const count: typeof autoImports.count
   const startTracking: typeof autoImports.startTracking
+  const restoreTracking: typeof autoImports.restoreTracking
   const confirmShareAddress: typeof autoImports.confirmShareAddress
   const toggleDark: typeof autoImports.toggleDark
   const isDark: typeof autoImports.isDark

@@ -254,7 +254,7 @@ const operatorNothing = t('courier.not_a_courier')
 <script client>
   import { useInterval } from '@stacksjs/stx/browser-composables'
   import { say } from '../functions/i18n'
-  import { startTracking } from '../functions/courier-tracking'
+  import { restoreTracking, startTracking } from '../functions/courier-tracking'
   import { apiGet, me, money, send } from '../functions/session'
 
   function awayLine(metres) {
@@ -331,8 +331,8 @@ const operatorNothing = t('courier.not_a_courier')
    * A courier can be on shift while walking to their bike, and a phone that
    * reports a position nobody asked it for is a phone somebody turns off.
    */
-  async function toggleTracking() {
-    if (trackingPending())
+  async function toggleTracking(restoreExisting = false) {
+    if (trackingPending() || (restoreExisting && tracker))
       return
 
     trackingPending.set(true)
@@ -344,7 +344,10 @@ const operatorNothing = t('courier.not_a_courier')
         sharing.set(false)
       }
       else {
-        const started = await startTracking(courierId())
+        const started = restoreExisting ? await restoreTracking(courierId()) : await startTracking(courierId())
+        if (!started)
+          return
+
         if (consoleClosed) {
           await started.stop()
           return
@@ -407,6 +410,8 @@ const operatorNothing = t('courier.not_a_courier')
 
     try {
       await refreshConsole()
+      if (view() && account?.courier?.id === asked && !consoleClosed)
+        void toggleTracking(true)
     }
     finally {
       loading.set(false)
