@@ -530,8 +530,12 @@ export function groupHandlers(page: GroupSignals, cart: GroupCart) {
     const group = page.group()
     if (!group)
       return ''
-    return say('group_order.summary', '{people} people, {lines} lines')
-      .replace('{people}', String(group.memberCount)).replace('{lines}', String(group.lineCount))
+    // One person is not "1 people": each half has its own singular.
+    const people = (group.memberCount === 1 ? say('group_order.people_one', '{count} person') : say('group_order.people_other', '{count} people'))
+      .replace('{count}', String(group.memberCount))
+    const items = (group.lineCount === 1 ? say('group_order.items_one', '{count} item') : say('group_order.items_other', '{count} items'))
+      .replace('{count}', String(group.lineCount))
+    return `${people}, ${items}`
   }
 
   /** The line over the menu that says whose order this page is adding to. */

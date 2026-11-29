@@ -268,7 +268,7 @@ describe('joining from the link', () => {
     expect(server.state.writes.at(-1)).toEqual({ name: 'Ana', lines: [{ productId: 2, quantity: 2, modifierIds: [], notes: '' }] })
     expect(held.has('tipami.cart.nonna-pia')).toBe(false)
     expect(group.groupOthers().map((member: any) => member.name)).toEqual(['Chris'])
-    expect(group.groupSummary()).toBe('2 people, 2 lines')
+    expect(group.groupSummary()).toBe('2 people, 2 items')
     expect(group.groupPrice(1200)).toBe('$12.00')
 
     // A guest adds and is done: no quote is asked for, and no checkout begins.

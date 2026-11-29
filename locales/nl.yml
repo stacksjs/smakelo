@@ -1580,6 +1580,10 @@ rating:
   tag_poor_packaging: "Slecht verpakt"
   tag_long_wait: "Lang wachten"
 group_order:
+  people_one: "{count} persoon"
+  people_other: "{count} personen"
+  items_one: "{count} artikel"
+  items_other: "{count} artikelen"
   start: "Groepsbestelling"
   start_title: "Groepsbestelling starten"
   start_body: "Deel één link. Iedereen voegt onder eigen naam toe wat die wil, en jij rekent één keer af voor alles."
@@ -1608,7 +1612,6 @@ group_order:
   add_to_group: "Toevoegen aan groepsbestelling"
   adding_as: "Je bestelt als"
   remove_line: "Verwijderen uit de groepsbestelling:"
-  summary: "{people} mensen, {lines} regels"
   banner_host: "Jouw groepsbestelling. Deel de link en iedereen voegt het eigene toe."
   banner_guest: "Je bestelt mee met de groepsbestelling van {name}."
   banner_locked: "{name} neemt geen toevoegingen meer aan."

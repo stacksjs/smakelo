@@ -1580,6 +1580,10 @@ rating:
   tag_poor_packaging: "Schlecht verpackt"
   tag_long_wait: "Lange Wartezeit"
 group_order:
+  people_one: "{count} Person"
+  people_other: "{count} Personen"
+  items_one: "{count} Artikel"
+  items_other: "{count} Artikel"
   start: "Gruppenbestellung"
   start_title: "Gruppenbestellung starten"
   start_body: "Teile einen Link. Alle fügen unter ihrem eigenen Namen hinzu, was sie möchten, und du bezahlst einmal für alles."
@@ -1608,7 +1612,6 @@ group_order:
   add_to_group: "Zur Gruppenbestellung hinzufügen"
   adding_as: "Du bestellst als"
   remove_line: "Aus der Gruppenbestellung entfernen:"
-  summary: "{people} Personen, {lines} Positionen"
   banner_host: "Deine Gruppenbestellung. Teile den Link, und alle fügen ihr Eigenes hinzu."
   banner_guest: "Du bestellst bei der Gruppenbestellung von {name} mit."
   banner_locked: "{name} nimmt keine weiteren Bestellungen an."

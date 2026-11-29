@@ -1582,6 +1582,10 @@ rating:
   tag_poor_packaging: "Poor packaging"
   tag_long_wait: "Long wait"
 group_order:
+  people_one: "{count} person"
+  people_other: "{count} people"
+  items_one: "{count} item"
+  items_other: "{count} items"
   start: "Group order"
   start_title: "Start a group order"
   start_body: "Share one link. Everybody adds what they want under their own name, and you check out once for all of it."
@@ -1610,7 +1614,6 @@ group_order:
   add_to_group: "Add to group order"
   adding_as: "Adding as"
   remove_line: "Remove from the group order:"
-  summary: "{people} people, {lines} lines"
   banner_host: "Your group order. Share the link and everybody adds their own."
   banner_guest: "You're adding to {name}'s group order."
   banner_locked: "{name} has stopped taking additions."
