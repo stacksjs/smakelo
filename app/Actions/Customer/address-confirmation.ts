@@ -77,7 +77,9 @@ export function readConfirmedAddress(token: unknown, identity: BuyerIdentity): C
   if (!payload || !signature)
     return null
   const supplied = Buffer.from(signature, 'base64url')
-  if (!timingSafeEqual(supplied, signConfirmation(payload, buyer, key)))
+  // A token lives thirty minutes, so one signed just before the rename shipped
+  // is still in a buyer's open checkout: honour the old context until it expires.
+  if (!timingSafeEqual(supplied, signConfirmation(payload, buyer, key)) && !timingSafeEqual(supplied, signConfirmation(payload, buyer, key, LEGACY_CONTEXT)))
     return null
 
   try {
@@ -89,8 +91,11 @@ export function readConfirmedAddress(token: unknown, identity: BuyerIdentity): C
   }
 }
 
-function signConfirmation(payload: string, buyer: string, key: string): Buffer {
-  return createHmac('sha256', key).update(`smakelo:delivery-address:v1:${buyer}:${payload}`).digest()
+const CONTEXT = 'tipami:delivery-address:v1'
+const LEGACY_CONTEXT = 'smakelo:delivery-address:v1'
+
+function signConfirmation(payload: string, buyer: string, key: string, context = CONTEXT): Buffer {
+  return createHmac('sha256', key).update(`${context}:${buyer}:${payload}`).digest()
 }
 
 function buyerKey({ userId, visitorToken }: BuyerIdentity): string | null {

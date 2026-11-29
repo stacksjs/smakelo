@@ -2542,7 +2542,7 @@ describe('what a signed-in stranger still may not do', () => {
     const [legacyCustomer] = database.seed('customers', [{
       uuid: crypto.randomUUID(),
       name: 'Previous guest',
-      email: `visitor-${token}@demo.smakelo.invalid`,
+      email: `visitor-${token}@demo.tipami.invalid`,
       user_id: body.data.user.id,
       avatar: '',
     }])

@@ -38,8 +38,8 @@ function openTracking(courierId: number, minIntervalMs: number, restoreOnly: tru
 async function openTracking(courierId: number, minIntervalMs: number, restoreOnly: boolean): Promise<TrackingHandle | null> {
   const firstPosition = restoreOnly ? null : await location.getCurrentPosition(positionOptions)
   const url = `/api/courier/${courierId}`
-  const cursorKey = `smakelo.track.cursor.${courierId}`
-  const recordingKey = `smakelo.track.recording.${courierId}`
+  const cursorKey = `tipami.track.cursor.${courierId}`
+  const recordingKey = `tipami.track.recording.${courierId}`
   let lastSentAt = -Infinity
   let stopped = false
   let recordingStopped = false

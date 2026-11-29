@@ -1,6 +1,10 @@
 import type { SecureStorageApi } from '@stacksjs/mobile'
 import { craftRoot, hasNativeMobileHost, whenBridgeReady } from '@stacksjs/mobile'
 import { readSessionHandoffCode, stripSessionHandoff } from '@stacksjs/composables/session-handoff'
+import { adoptLegacyStorage } from '../lib/storage-keys'
+
+// Before anything reads a key: carry over what a Smakelo-era build stored.
+adoptLegacyStorage()
 
 /**
  * Who this browser is, and proof it is the one asking.
@@ -38,14 +42,14 @@ function createVisitorToken(): string {
 
 export function visitorToken(): string {
   try {
-    const saved = localStorage.getItem('smakelo.visitor')
+    const saved = localStorage.getItem('tipami.visitor')
 
     if (saved)
       return saved
 
     const token = inMemoryVisitorToken ?? createVisitorToken()
 
-    localStorage.setItem('smakelo.visitor', token)
+    localStorage.setItem('tipami.visitor', token)
 
     return token
   }
@@ -55,7 +59,7 @@ export function visitorToken(): string {
   }
 }
 
-const browserAuthKey = 'smakelo.auth'
+const browserAuthKey = 'tipami.auth'
 let nativeToken = ''
 let nativeSession: Promise<void> | undefined
 
@@ -182,7 +186,7 @@ export function courierInvitationChallenge(): string {
   return new URLSearchParams(fragment).has('courier-invite') ? fragment : ''
 }
 
-const socialInviteKey = 'smakelo.social-invite'
+const socialInviteKey = 'tipami.social-invite'
 const socialInviteLifetime = 10 * 60_000
 
 export function socialSignInUrl(provider: string): string {

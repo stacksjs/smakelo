@@ -119,7 +119,7 @@ async function contactGuard(): Promise<GuardResult> {
   const real = rows.filter((row) => {
     const email = String(row.email ?? '')
 
-    return email && !email.endsWith('@demo.smakelo.invalid') && !email.endsWith('.test')
+    return email && !email.endsWith('@demo.tipami.invalid') && !email.endsWith('.test')
   })
 
   return {

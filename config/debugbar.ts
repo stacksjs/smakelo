@@ -32,6 +32,6 @@ export default {
     },
 
     // Where resources/functions/session.ts keeps the bearer.
-    tokenStorageKey: 'smakelo.auth',
+    tokenStorageKey: 'tipami.auth',
   },
 }

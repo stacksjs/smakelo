@@ -30,7 +30,7 @@ async function stripeRefundProvider(): Promise<OrderRefundProvider | null> {
     intent: id => stripe.paymentIntents.retrieve(id, { expand: ['latest_charge'] }),
     connectFunds: readStripeConnectFunds,
     cancel: (id, cancellationId) => stripe.paymentIntents.cancel(id, {}, {
-      idempotencyKey: stacksIdempotencyKey('smakelo.delivery.cancel', cancellationId, id),
+      idempotencyKey: stacksIdempotencyKey('tipami.delivery.cancel', cancellationId, id),
     }),
     refunds: async (id) => {
       const refunds: Refund[] = []
@@ -39,10 +39,15 @@ async function stripeRefundProvider(): Promise<OrderRefundProvider | null> {
       return refunds
     },
     refund: (intent, amount, cancellationId, failedRefunds) => stripe.refunds.create(
-      connectRefundParams(intent, { amount, metadata: { smakeloCancellationId: cancellationId } }),
-      { idempotencyKey: stacksIdempotencyKey('smakelo.delivery.refund', cancellationId, intent.id, String(amount), failedRefunds.join(',')) },
+      connectRefundParams(intent, { amount, metadata: { tipamiCancellationId: cancellationId } }),
+      { idempotencyKey: stacksIdempotencyKey('tipami.delivery.refund', cancellationId, intent.id, String(amount), failedRefunds.join(',')) },
     ),
   }
+}
+
+/** Which cancellation a refund belongs to. Refunds made before the rename carry the old key. */
+function cancellationOf(refund: Refund): string | undefined {
+  return refund.metadata?.tipamiCancellationId ?? refund.metadata?.smakeloCancellationId
 }
 
 async function reconcilePayment(
@@ -122,7 +127,7 @@ async function reconcilePayment(
   // A failed refund can be attempted again after operations has reviewed it.
   // Its id gives the new request a stable key, including across worker retries.
   const failed = refunds
-    .filter(refund => (refund.status === 'failed' || refund.status === 'canceled') && refund.metadata?.smakeloCancellationId === order.uuid)
+    .filter(refund => (refund.status === 'failed' || refund.status === 'canceled') && cancellationOf(refund) === order.uuid)
     .map(refund => refund.id)
     .sort()
   if (recheck && failed.length)

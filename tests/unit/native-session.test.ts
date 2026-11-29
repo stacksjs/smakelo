@@ -2,7 +2,7 @@ import { expect, mock, test } from 'bun:test'
 
 test('authenticates the native shell from its secure store and removes the old WebView bearer', async () => {
   const origin = 'https://native-session.example.invalid'
-  const browser = new Map([['smakelo.auth', 'legacy-demo-token']])
+  const browser = new Map([['tipami.auth', 'legacy-demo-token']])
   const keychain = new Map<string, string>()
   const secureStorage = {
     get: mock(async (key: string) => keychain.get(key) ?? null),
@@ -32,19 +32,19 @@ test('authenticates the native shell from its secure store and removes the old W
     const session = await import('../../resources/functions/session')
     const key = `tipami.session:${origin}`
     expect(await session.loadAuthToken()).toBe('')
-    expect(browser.get('smakelo.auth')).toBe('legacy-demo-token')
+    expect(browser.get('tipami.auth')).toBe('legacy-demo-token')
     expect(keychain.size).toBe(0)
 
     host.craft.secureStorage = secureStorage
     secureStorage.set.mockImplementationOnce(async () => {})
     expect(await session.loadAuthToken()).toBe('')
-    expect(browser.get('smakelo.auth')).toBe('legacy-demo-token')
+    expect(browser.get('tipami.auth')).toBe('legacy-demo-token')
     expect(keychain.size).toBe(0)
     secureStorage.set.mockClear()
     await Promise.all([session.apiGet('/api/me'), session.apiGet('/api/orders/mine')])
     expect(secureStorage.set).toHaveBeenCalledTimes(1)
     expect(keychain.get(key)).toBe('legacy-demo-token')
-    expect(browser.has('smakelo.auth')).toBe(false)
+    expect(browser.has('tipami.auth')).toBe(false)
     expect(browser.has('secure_' + key)).toBe(false)
     expect(request).toHaveBeenCalledWith('/api/me', expect.objectContaining({
       headers: expect.objectContaining({ Authorization: 'Bearer legacy-demo-token' }),

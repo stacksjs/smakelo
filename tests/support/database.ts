@@ -54,7 +54,7 @@ export function testDatabasePath(): string {
    *
    * This helper copies a blank schema over its file and deletes it afterwards,
    * which is safe for a scratch database and catastrophic for any other. It
-   * once pointed at `database/smakelo.sqlite` - `.env` sets DB_DATABASE_PATH,
+   * once pointed at `database/tipami.sqlite` - `.env` sets DB_DATABASE_PATH,
    * the env plugin loads it before tests/setup.ts, and the guard there was
    * written to defer to an existing value - and emptied the development
    * database on the first run.

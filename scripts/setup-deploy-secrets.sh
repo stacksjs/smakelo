@@ -19,11 +19,16 @@
 
 set -euo pipefail
 
-REPO="${DEPLOY_REPO:-stacksjs/smakelo}"
+REPO="${DEPLOY_REPO:-stacksjs/tipami}"
 ENVIRONMENT="${DEPLOY_ENVIRONMENT:-production}"
 SERVER="${DEPLOY_SERVER:-178.105.248.188}"
 SERVER_USER="${DEPLOY_SERVER_USER:-root}"
-DEPLOY_KEY="${DEPLOY_SSH_KEY_PATH:-$HOME/.ssh/smakelo-deploy}"
+DEPLOY_KEY="${DEPLOY_SSH_KEY_PATH:-$HOME/.ssh/tipami-deploy}"
+# A key made before the project was renamed is the one the server already
+# trusts: keep using it instead of minting a second identity.
+if [ -z "${DEPLOY_SSH_KEY_PATH:-}" ] && [ ! -f "$DEPLOY_KEY" ] && [ -f "$HOME/.ssh/smakelo-deploy" ]; then
+  DEPLOY_KEY="$HOME/.ssh/smakelo-deploy"
+fi
 
 command -v gh >/dev/null || { echo "gh is not installed: https://cli.github.com"; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "gh is not logged in. Run: gh auth login"; exit 1; }
@@ -52,7 +57,7 @@ else
   echo "→ Creating a dedicated deploy key at $DEPLOY_KEY (no passphrase)"
   # Its own key rather than your personal one: it lives in a CI secret, it is
   # only trusted for this deploy, and revoking it is one line on the server.
-  ssh-keygen -t ed25519 -N '' -C "smakelo-deploy (github actions)" -f "$DEPLOY_KEY" >/dev/null
+  ssh-keygen -t ed25519 -N '' -C "tipami-deploy (github actions)" -f "$DEPLOY_KEY" >/dev/null
 
   echo "→ Authorising it on $SERVER_USER@$SERVER"
   # Appends only if absent, so re-running does not grow the file.

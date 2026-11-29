@@ -6,7 +6,7 @@ import { assertDatabaseCount, assertDatabaseHas, assertDatabaseMissing, factory,
  * The test database helper, and the guard that stops it eating the real one.
  *
  * This is not a hypothetical. The first version pointed at
- * `database/smakelo.sqlite` and emptied the development database on its first
+ * `database/tipami.sqlite` and emptied the development database on its first
  * run: `.env` sets `DB_DATABASE_PATH`, the env plugin loads it before
  * tests/setup.ts, and the line there was written as
  * `if (!Bun.env.DB_DATABASE_PATH)` - so it deferred to the value it was
@@ -44,7 +44,7 @@ describe('where the test database lives', () => {
     const original = Bun.env.DB_DATABASE_PATH
 
     try {
-      Bun.env.DB_DATABASE_PATH = 'database/smakelo.sqlite'
+      Bun.env.DB_DATABASE_PATH = 'database/tipami.sqlite'
       expect(() => testDatabasePath()).toThrow(/Refusing to use/)
 
       // Including one that merely starts with the right characters.

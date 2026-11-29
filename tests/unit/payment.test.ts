@@ -65,7 +65,7 @@ describe('recording the buyer’s sandbox payment', () => {
   function checkout() {
     const buyer = { visitorToken: 'paymentguestbrowser1000', userId: null }
     const [customerId] = database.seed('customers', [{
-      name: 'Guest', email: `visitor-${buyer.visitorToken}@demo.smakelo.invalid`, avatar: '',
+      name: 'Guest', email: `visitor-${buyer.visitorToken}@demo.tipami.invalid`, avatar: '',
     }])
     const uuid = crypto.randomUUID()
     const [orderId] = database.seed('orders', [{
@@ -205,7 +205,7 @@ describe('recording the buyer’s sandbox payment', () => {
       refund: async (_intent, amount, cancellationUuid, failed) => {
         requests.push({ amount, failed })
         const refund: Refund = {
-          id: `re_${requests.length}`, amount, currency: 'eur', status: 'pending', metadata: { smakeloCancellationId: cancellationUuid },
+          id: `re_${requests.length}`, amount, currency: 'eur', status: 'pending', metadata: { tipamiCancellationId: cancellationUuid },
         }
         refunds.push(refund)
         return refund
@@ -283,7 +283,7 @@ describe('Stripe destination checkout', () => {
     let deliveryAddressId: number | undefined
     if (!inclusive) {
       const [customerId] = database.seed('customers', [{
-        name: 'Guest', email: `visitor-${buyer.visitorToken}@demo.smakelo.invalid`, avatar: '',
+        name: 'Guest', email: `visitor-${buyer.visitorToken}@demo.tipami.invalid`, avatar: '',
       }])
       const [savedAddress] = database.seed('addresses', [{
         customer_id: customerId, line: '1 Example St', city: 'Santa Monica', postal_code: '90401',

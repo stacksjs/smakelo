@@ -81,7 +81,7 @@ test('uploads on foregrounding and retries only the unacknowledged recording chu
     expect(getCurrentPosition).not.toHaveBeenCalled()
     const handle = await startTracking(19)
     expect(handle.native).toBe(true)
-    const expectedId = cursors.get('smakelo.track.recording.19')!
+    const expectedId = cursors.get('tipami.track.recording.19')!
     expect(startRecording.mock.calls[0]?.[0].recordingId).toBe(expectedId)
 
     changeState('background')
@@ -90,12 +90,12 @@ test('uploads on foregrounding and retries only the unacknowledged recording chu
     changeState('active')
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(uploads.map(chunk => chunk.length)).toEqual([500, 201])
-    expect(cursors.get('smakelo.track.cursor.19')).toBe(String(timestamp + 499))
+    expect(cursors.get('tipami.track.cursor.19')).toBe(String(timestamp + 499))
 
     await drain()
     expect(uploads[0]).toEqual(Array.from({ length: 500 }, (_, index) => timestamp + index))
     expect(uploads[2]).toEqual(uploads[1]!)
-    expect(cursors.get('smakelo.track.cursor.19')).toBe(String(timestamp + 700))
+    expect(cursors.get('tipami.track.cursor.19')).toBe(String(timestamp + 700))
 
     await drain()
     expect(uploads).toHaveLength(3)
@@ -120,7 +120,7 @@ test('uploads on foregrounding and retries only the unacknowledged recording chu
     expect(readRecording.mock.calls.at(-1)?.[0]).toEqual({ expectedId, since: timestamp + 702 })
     expect(stopRecording).toHaveBeenCalledWith({ expectedId })
     expect(acknowledgeRecording).toHaveBeenCalledWith({ expectedId })
-    expect(cursors.has('smakelo.track.recording.19')).toBe(false)
+    expect(cursors.has('tipami.track.recording.19')).toBe(false)
     expect(clearWatch).toHaveBeenCalledTimes(1)
     expect(stopWatchingState).toHaveBeenCalledTimes(1)
     expect(await restoreTracking(19)).toBeNull()

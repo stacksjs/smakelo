@@ -73,7 +73,7 @@ async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
             ...destinationPaymentIntentParams(plan.total_cents, { destination: plan.stripe_account_id, feeCents: connectFee(plan) }),
           }
         : { automatic_payment_methods: { enabled: true } }),
-    }, { idempotencyKey: stacksIdempotencyKey('smakelo.order.intent', order.uuid) }),
+    }, { idempotencyKey: stacksIdempotencyKey('tipami.order.intent', order.uuid) }),
     retrieve: id => stripe.paymentIntents.retrieve(id),
     destinationReady: destinationIsReady,
     connectFunds: readStripeConnectFunds,

@@ -114,7 +114,7 @@ output directory. Android push uses the Firebase file set in
 
 Directory listings come from regional OpenStreetMap snapshots and a curated
 seed informed by OpenStreetMap and Foursquare Open Source Places. The planned
-Foursquare cross-check is tracked in [issue #18](https://github.com/stacksjs/smakelo/issues/18).
+Foursquare cross-check is tracked in [issue #18](https://github.com/stacksjs/tipami/issues/18).
 Map tiles are served by OpenStreetMap. Checkout confirms delivery points against the [Los Angeles
 County Countywide Address Management System](https://cams-lacounty.hub.arcgis.com/),
 the Ventura County rooftop extract of the [USDOT National Address Database](https://www.transportation.gov/gis/national-address-database),
@@ -151,7 +151,7 @@ edit their choice in the courier console. Dispatch records the type on each
 assignment. Buyer tracking uses the saved type to select a routing profile.
 When an assignment has no saved type or its engine is unavailable, the buyer
 can still see the map and order status. Provisioning and hosted market checks
-are tracked in [issue #65](https://github.com/stacksjs/smakelo/issues/65).
+are tracked in [issue #65](https://github.com/stacksjs/tipami/issues/65).
 
 Build a fresh graph set off the production server using the **Build road
 graphs** GitHub workflow. Choose the same published Geofabrik archive date

@@ -19,7 +19,7 @@ if (!Bun.env.STRIPE_SECRET_KEY)
  * file bunfig preloads before any test file is even parsed.
  *
  * Without it a test that writes rows would write them into
- * `database/smakelo.sqlite`, which is the database the dev server is serving
+ * `database/tipami.sqlite`, which is the database the dev server is serving
  * and the one `buddy seed:demo` fills. A suite that can quietly edit the
  * machine's real data is a suite nobody can run twice.
  *
@@ -31,7 +31,7 @@ if (!Bun.env.STRIPE_SECRET_KEY)
  * as `if (!Bun.env.DB_DATABASE_PATH)` it did nothing at all: `.env` sets
  * DB_DATABASE_PATH to the real database and the env plugin loads it before
  * this file, so the guard saw a value and left it - pointing the suite at
- * `database/smakelo.sqlite`, which `useDatabase()` then overwrote with an
+ * `database/tipami.sqlite`, which `useDatabase()` then overwrote with an
  * empty schema and deleted. A test database is not a fallback for when one was
  * not configured; it is a replacement for whatever was.
  */

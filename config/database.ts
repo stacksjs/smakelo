@@ -14,7 +14,7 @@ export default {
   connections: {
     sqlite: {
       // SQLite requires a file path, not a database name
-      database: env.DB_DATABASE_PATH || 'database/smakelo.sqlite',
+      database: env.DB_DATABASE_PATH || 'database/tipami.sqlite',
       prefix: '',
     },
 
@@ -162,7 +162,11 @@ export default {
    * DB_MIGRATE_CONFIRM / DB_MIGRATE_FRESH env vars.
    */
   safety: {
-    allowHandWrittenMigrations: ['0000000268-enroll-existing-demo-couriers.sql'],
+    allowHandWrittenMigrations: [
+      '0000000268-enroll-existing-demo-couriers.sql',
+      // Moves rows to the Tipami demo identity domain: data, which no model describes.
+      '0000000307-rename-demo-identity-domain.sql',
+    ],
     /**
      * Prompt for confirmation before `buddy migrate` applies changes.
      * `--force` skips it; non-interactive runs (CI) proceed automatically.

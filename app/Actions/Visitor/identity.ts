@@ -33,7 +33,7 @@ export async function customerForAccount(userId: number): Promise<number | null>
     .executeTakeFirst() as { name: string } | undefined
 
   return user
-    ? await findOrCreateCustomer(`account-${userId}@demo.smakelo.invalid`, user.name, userId)
+    ? await findOrCreateCustomer(`account-${userId}@demo.tipami.invalid`, user.name, userId)
     : null
 }
 
@@ -119,11 +119,11 @@ export async function linkVisitorToUser(userId: number, visitorToken: unknown): 
 }
 
 function visitorEmail(token: string): string {
-  return `visitor-${token.toLowerCase()}@demo.smakelo.invalid`
+  return `visitor-${token.toLowerCase()}@demo.tipami.invalid`
 }
 
 function linkedVisitorEmail(customerId: number): string {
-  return `linked-visitor-${customerId}@demo.smakelo.invalid`
+  return `linked-visitor-${customerId}@demo.tipami.invalid`
 }
 
 function cleanName(name: string): string {
