@@ -13,7 +13,22 @@ if (!pageBusiness)
 const pageTitle = t(pageBusiness ? 'meta.codes_title' : 'place.not_found')
 const pageDescription = t(pageBusiness ? 'meta.codes_description' : 'place.not_found_body')
 const canonicalPath = `/codes/${encodeURIComponent(codePageSlug)}`
-defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness) })
+const tableMessages = {
+  retire: t('table_management.retire'),
+  restore: t('table_management.restore'),
+  rotate: t('table_management.rotate'),
+  retire_details: t('table_management.retire_details'),
+  restore_details: t('table_management.restore_details'),
+  rotate_details: t('table_management.rotate_details'),
+  invalid: t('table_management.invalid'),
+  missing: t('table_management.missing'),
+  label_taken: t('table_management.label_taken'),
+  conflict: t('table_management.conflict'),
+  open_bill: t('table_management.open_bill'),
+  inactive: t('table_management.inactive'),
+  error: t('common.error'),
+}
+defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness), tableMessages })
 </script>
 
 <!DOCTYPE html>
@@ -47,6 +62,7 @@ defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness) })
 
     <script client>
       import { codeSheet } from '../../functions/code-sheet'
+      import { apiGet, authToken, send } from '../../functions/session'
 
       const sheet = state([])
       const loading = state(true)
@@ -67,9 +83,101 @@ defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness) })
       }
 
       const { load } = codeSheet(codePageSlug, { sheet, loading, signedIn, denied, slug })
+      const tablesPath = '/api/manage/' + encodeURIComponent(codePageSlug) + '/tables'
+      const tableSetup = state(null)
+      const tableDraft = state(null)
+      const tableConfirmation = state(null)
+      const tableError = state('')
+      const tableSaved = state(false)
+      const tableWorking = state(false)
+      const tableOverlay = derived(() => Boolean(tableDraft() || tableConfirmation()))
 
-      if (hasCodeSheet)
-        load()
+      async function loadTableSetup() {
+        if (!authToken())
+          return
+
+        const response = await apiGet(tablesPath)
+        if (response.ok)
+          tableSetup.set((await response.json()).data)
+      }
+
+      function beginTableDraft(table) {
+        tableSaved.set(false)
+        tableError.set('')
+        tableDraft.set(table ? { ...table } : { label: '', seats: 2 })
+      }
+
+      function changeTableDraft(field, value) {
+        tableDraft.set({ ...tableDraft(), [field]: value })
+      }
+
+      function confirmTableChange(table, action) {
+        tableSaved.set(false)
+        tableError.set('')
+        tableConfirmation.set({
+          table, action,
+          label: tableMessages[action],
+          description: tableMessages[action + '_details'],
+        })
+      }
+
+      function closeTableDialog() {
+        if (tableWorking())
+          return
+
+        tableDraft.set(null)
+        tableConfirmation.set(null)
+      }
+
+      async function submitTable(path, body) {
+        if (tableWorking())
+          return
+
+        tableWorking.set(true)
+        tableError.set('')
+        try {
+          const response = await send(path, body)
+          const payload = await response.json()
+          if (!response.ok) {
+            tableError.set(tableMessages[payload.code] ?? payload.message ?? tableMessages.error)
+            if (response.status === 409)
+              await loadTableSetup().catch(() => {})
+            return
+          }
+
+          tableDraft.set(null)
+          tableConfirmation.set(null)
+          tableSaved.set(true)
+          await Promise.all([load(), loadTableSetup()])
+        }
+        catch {
+          tableError.set(tableMessages.error)
+        }
+        finally {
+          tableWorking.set(false)
+        }
+      }
+
+      async function saveTable() {
+        const table = tableDraft()
+        if (!table)
+          return
+
+        await submitTable(table.id ? tablesPath + '/' + table.id : tablesPath, {
+          action: 'save', label: table.label, seats: Number(table.seats), revision: table.revision,
+        })
+      }
+
+      async function applyTableChange() {
+        const choice = tableConfirmation()
+        if (choice)
+          await submitTable(tablesPath + '/' + choice.table.id, { action: choice.action, revision: choice.table.revision })
+      }
+
+      if (hasCodeSheet) {
+        void load()
+        void loadTableSetup()
+      }
     </script>
   </body>
 </html>

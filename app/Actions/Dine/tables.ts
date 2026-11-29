@@ -120,28 +120,23 @@ export async function tableTabForCode(
  * joins the first person's bill rather than starting a rival one.
  */
 export async function sessionForToken(token: string): Promise<TableSession | null> {
-  const table = await tableForCode(token)
+  const context = await db.transaction(async () => {
+    const table = await tableForCode(token)
 
-  if (!table)
-    return null
+    if (!table)
+      return null
 
-  const business = await db.selectFrom('businesses')
-    .where('id', '=', Number(table.business_id))
-    .where('deleted_at', 'is', null)
-    .where('is_partner', '=', 1)
-    .where('offers_dine_in', '=', 1)
-    .selectAll()
-    .executeTakeFirst() as Record<string, unknown> | undefined
+    const business = await db.selectFrom('businesses')
+      .where('id', '=', Number(table.business_id))
+      .where('deleted_at', 'is', null)
+      .where('is_partner', '=', 1)
+      .where('offers_dine_in', '=', 1)
+      .selectAll()
+      .executeTakeFirst() as Record<string, unknown> | undefined
 
-  if (!business)
-    return null
+    if (!business)
+      return null
 
-  const market = await db.selectFrom('markets')
-    .where('id', '=', Number(business.market_id))
-    .select(['currency'])
-    .executeTakeFirst() as { currency?: string } | undefined
-
-  const tab = await db.transaction(async () => {
     let current = await db.selectFrom('tabs')
       .where('table_id', '=', Number(table.id))
       .where('status', 'in', ['open', 'awaiting_payment'])
@@ -166,8 +161,17 @@ export async function sessionForToken(token: string): Promise<TableSession | nul
 
       current = await db.selectFrom('tabs').where('uuid', '=', uuid).selectAll().executeTakeFirst() as Record<string, unknown>
     }
-    return current
+    return { table, business, tab: current }
   }, sqliteWriteOptions())
+
+  if (!context)
+    return null
+
+  const { table, business, tab } = context
+  const market = await db.selectFrom('markets')
+    .where('id', '=', Number(business.market_id))
+    .select(['currency'])
+    .executeTakeFirst() as { currency?: string } | undefined
 
   const orders = await db.selectFrom('orders')
     .where('tab_id', '=', Number(tab.id))

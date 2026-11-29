@@ -29,13 +29,6 @@ export default defineModel({
 
     useSeeder: { count: 0 },
 
-    useApi: {
-      // Staff only. The customer reaches a table by scanning its code, which
-      // resolves the token rather than listing tables.
-      middleware: ['auth'],
-      uri: 'tables',
-    },
-
     observe: true,
   },
 
@@ -60,7 +53,7 @@ export default defineModel({
       order: 2,
       required: true,
       unique: true,
-      fillable: true,
+      hidden: true,
       validation: { rule: schema.string().required().min(16).max(64) },
       factory: () => crypto.randomUUID().replace(/-/g, ''),
     },

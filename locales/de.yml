@@ -324,6 +324,30 @@ orders:
   ordered_nothing: Du hast noch nichts bestellt.
   write_review: Bewertung schreiben
 
+table_management:
+  title: "Tische einrichten"
+  add: "Tisch hinzufügen"
+  edit: "Tisch bearbeiten"
+  label: "Tischname"
+  seats: "Sitzplätze"
+  active: "In Betrieb"
+  retired: "Außer Betrieb"
+  bill_open: "Rechnung offen"
+  retire: "Tisch außer Betrieb nehmen"
+  restore: "Wieder in Betrieb nehmen"
+  rotate: "Code ersetzen"
+  retire_details: "Gäste können den Code erst wieder scannen, wenn der Tisch in Betrieb ist."
+  rotate_details: "Der alte QR-Code wird ungültig. Drucke den neuen Code, bevor du Gäste an diesem Tisch platzierst."
+  restore_details: "Der vorhandene QR-Code funktioniert wieder, sobald der Tisch in Betrieb ist."
+  no_tables: "Es sind noch keine Tische eingerichtet."
+  saved: "Tisch aktualisiert."
+  invalid: "Gib einen Tischnamen und zwischen 1 und 40 Sitzplätze ein."
+  missing: "Dieser Tisch ist nicht verfügbar."
+  label_taken: "Ein Tisch verwendet bereits diesen Namen."
+  conflict: "Der Tisch wurde geändert. Prüfe die aktuellen Angaben und versuche es erneut."
+  open_bill: "Schließe die Rechnung, bevor du den Tisch außer Betrieb nimmst oder den Code ersetzt."
+  inactive: "Nimm den Tisch wieder in Betrieb, bevor du den Code ersetzt."
+
 table:
   back_to_tab: Zurück zur Tischrechnung
   bill_error: Die Rechnung konnte nicht erstellt werden. Versuche es erneut.

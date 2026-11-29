@@ -107,7 +107,7 @@ const canonicalPath = '/manage'
                 <span :if="season()">{{ t('manage.orders_and_boxes') }}</span>
                 {{ view().counts.openOrders > 0 ? ' (' + view().counts.openOrders + ')' : '' }}
               </a>
-              <a :href="'/codes/' + view().business.slug" class="px-4 py-2 rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('manage.table_codes') }}</a>
+              <a :if="view().business.offersDineIn" :href="'/codes/' + view().business.slug" class="px-4 py-2 rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('manage.table_codes') }}</a>
               <a :href="'/review-code?business=' + encodeURIComponent(view().business.slug)" class="storefront-cta-small storefront-secondary">{{ t('review_code.title') }}</a>
               <a :if="view().business.offersDineIn || view().counts.tables" href="#dine-payments" class="storefront-cta-small storefront-secondary">{{ t('dine_refunds.title') }}</a>
               <a :href="'/earnings?party=business:' + view().business.id" class="px-4 py-2 rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('earnings.title') }}</a>

@@ -324,6 +324,30 @@ orders:
   ordered_nothing: Je hebt nog niets besteld.
   write_review: Review schrijven
 
+table_management:
+  title: "Tafels instellen"
+  add: "Tafel toevoegen"
+  edit: "Tafel bewerken"
+  label: "Tafelnaam"
+  seats: "Zitplaatsen"
+  active: "In gebruik"
+  retired: "Buiten gebruik"
+  bill_open: "Rekening open"
+  retire: "Tafel buiten gebruik stellen"
+  restore: "Weer in gebruik nemen"
+  rotate: "Code vervangen"
+  retire_details: "Gasten kunnen de code pas weer scannen als de tafel in gebruik is."
+  rotate_details: "De oude QR-code werkt niet meer. Print de nieuwe code voordat je gasten aan deze tafel laat plaatsnemen."
+  restore_details: "De bestaande QR-code werkt weer zodra de tafel in gebruik is."
+  no_tables: "Er zijn nog geen tafels ingesteld."
+  saved: "Tafel bijgewerkt."
+  invalid: "Voer een tafelnaam in en kies tussen 1 en 40 zitplaatsen."
+  missing: "Deze tafel is niet beschikbaar."
+  label_taken: "Er is al een tafel met die naam."
+  conflict: "De tafel is gewijzigd. Bekijk de nieuwste gegevens en probeer het opnieuw."
+  open_bill: "Sluit de rekening voordat je de tafel buiten gebruik stelt of de code vervangt."
+  inactive: "Neem de tafel weer in gebruik voordat je de code vervangt."
+
 table:
   back_to_tab: Terug naar je tafelrekening
   bill_error: De rekening kon niet worden gemaakt. Probeer opnieuw.

@@ -325,6 +325,30 @@ orders:
   ordered_nothing: You have not ordered anything yet.
   write_review: Write a review
 
+table_management:
+  title: "Table setup"
+  add: "Add table"
+  edit: "Edit table"
+  label: "Table name"
+  seats: "Seats"
+  active: "In service"
+  retired: "Out of service"
+  bill_open: "Bill open"
+  retire: "Retire table"
+  restore: "Return to service"
+  rotate: "Replace code"
+  retire_details: "Guests will be unable to scan this table until you return it to service."
+  rotate_details: "The old QR code will stop working. Print the replacement before seating guests at this table."
+  restore_details: "The existing QR code will work again once the table is in service."
+  no_tables: "No tables have been set up."
+  saved: "Table updated."
+  invalid: "Enter a table name and choose between 1 and 40 seats."
+  missing: "This table is unavailable."
+  label_taken: "A table already uses that name."
+  conflict: "The table changed. Review the latest details and try again."
+  open_bill: "Close the bill before retiring this table or replacing its code."
+  inactive: "Return this table to service before replacing its code."
+
 table:
   back_to_tab: Back to your tab
   bill_error: Could not prepare the bill. Try again.

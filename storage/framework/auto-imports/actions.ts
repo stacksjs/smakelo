@@ -42,6 +42,7 @@ export const actions = {
   'Actions/Delivery/retry': '../../../app/Actions/Delivery/retry.ts',
   'Actions/Dine/bill': '../../../app/Actions/Dine/bill.ts',
   'Actions/Dine/billing': '../../../app/Actions/Dine/billing.ts',
+  'Actions/Dine/manage-tables': '../../../app/Actions/Dine/manage-tables.ts',
   'Actions/Dine/refund-allocation': '../../../app/Actions/Dine/refund-allocation.ts',
   'Actions/Dine/refunds': '../../../app/Actions/Dine/refunds.ts',
   'Actions/Dine/tables': '../../../app/Actions/Dine/tables.ts',

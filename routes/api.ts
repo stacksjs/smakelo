@@ -11,6 +11,7 @@ import { freezeDineBill, tableBill } from '../app/Actions/Dine/bill'
 import { beginDinePayment, dineBillingConfigured, dinePaymentStatus, receiveDinePaymentWebhook } from '../app/Actions/Dine/billing'
 import { marketplaceDineRefunds, recheckDineRefund, requestDineRefund, restaurantDinePayments } from '../app/Actions/Dine/refunds'
 import { sessionForToken, tableCodesFor } from '../app/Actions/Dine/tables'
+import { addManagedTable, changeManagedTable, managedTables } from '../app/Actions/Dine/manage-tables'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { manageView, updateFulfilment, updateHours, updateItem } from '../app/Actions/Merchant/manage'
 import { readMenuOptions, saveMenuOptions } from '../app/Actions/Merchant/menu-options'
@@ -213,9 +214,7 @@ route.get('/orders/track/{token}/review-code', async (request: any) => {
  *
  * `GET /api/table-sessions/{token}`
  *
- * Not `/api/tables/{token}`: the Table model's own `useApi` CRUD already owns
- * that shape behind auth, and it wins, so a scan answered 401. A session is a
- * different thing from the table resource anyway.
+ * Scans use the printed token. Merchant table management uses numeric IDs.
  *
  * Opens a tab if the table has none. Scanning is what opens a tab: asking
  * someone to press "start a tab" after they have already scanned the code is a
@@ -981,7 +980,46 @@ route.get('/manage/{slug}/codes', async (request: any) => {
   if (!codes)
     return response.json({ message: 'No such business.' }, 404)
 
-  return response.json({ data: codes })
+  return Response.json({ data: codes }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.get('/manage/{slug}/tables', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const data = await managedTables(slug)
+  return data
+    ? Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
+    : response.json({ code: 'missing', message: t('table_management.missing') }, 404)
+})
+
+function tableManagementReply(result: { data?: { id: number }, reason?: string }, success: 200 | 201 = 200) {
+  if (!result.reason)
+    return response.json(result, success)
+
+  const reason = result.reason
+  const status = reason === 'missing' ? 404 : reason === 'invalid' ? 422 : 409
+  return response.json({ code: reason, message: t(`table_management.${reason}`) }, status)
+}
+
+route.post('/manage/{slug}/tables', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  return tableManagementReply(await addManagedTable(slug, await request.all()), 201)
+})
+
+route.post('/manage/{slug}/tables/{id}', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  return tableManagementReply(await changeManagedTable(slug, Number(request.getParam('id')), await request.all()))
 })
 
 route.get('/manage/{slug}/review-code', async (request) => {

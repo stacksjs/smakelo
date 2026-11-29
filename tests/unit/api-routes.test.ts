@@ -1566,6 +1566,65 @@ describe('what a signed-in stranger still may not do', () => {
     }
   })
 
+  test('merchant tables keep historical tabs and cannot retire or replace a code while a bill is open', async () => {
+    const [team] = database.seed('teams', [{ name: 'Shop Team', uuid: crypto.randomUUID() }])
+    seedShop({ team_id: team, offers_dine_in: 1 })
+    const ownerEmail = 'table-owner@example.invalid'
+    const owner = { authorization: `Bearer ${await signIn(['merchant'], ownerEmail)}` }
+    const other = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const user = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get(ownerEmail)!
+    database.seed('team_members', [{ team_id: team, user_id: user.id, role: 'owner', status: 'active' }])
+    const path = '/manage/a-shop/tables'
+    const codesPath = '/manage/a-shop/codes'
+    const values = { label: ' Patio  1 ', seats: 4 }
+    expect((await get(path)).status).toBe(401)
+    expect((await get(path, other)).status).toBe(403)
+    expect((await post(path, values, other)).status).toBe(403)
+    expect((await post(path, { ...values, seats: 41 }, owner)).status).toBe(422)
+    const created = await post(path, values, owner)
+    expect(created.status).toBe(201)
+    expect((await post(path, { label: 'patio 1', seats: 2 }, owner)).status).toBe(409)
+    const id = created.body.data.id
+    const tablePath = `${path}/${id}`
+
+    async function row() {
+      return (await get(path, owner)).body.data.tables[0]
+    }
+    async function code() {
+      const codes = (await get(codesPath, owner)).body.data
+      return new URL(codes[0].url).pathname.split('/').at(-1)
+    }
+    const first = await row()
+    expect(first).toMatchObject({ id, label: 'Patio 1', seats: 4, active: true, hasOpenBill: false })
+    expect(first.qrToken).toBeUndefined()
+    expect(first.qr_token).toBeUndefined()
+    const updated = await post(tablePath, { action: 'save', label: 'Patio 2', seats: 6, revision: first.revision }, owner)
+    expect(updated.status).toBe(200)
+    expect((await post(tablePath, { action: 'rotate', revision: first.revision }, owner)).body.code).toBe('conflict')
+
+    const oldCode = await code()
+    const opened = await get(`/table-sessions/${oldCode}`)
+    expect(opened.status).toBe(200)
+    expect(opened.body.data.table).toMatchObject({ label: 'Patio 2', seats: 6 })
+    for (const action of ['retire', 'rotate']) {
+      const blocked = await post(tablePath, { action, revision: (await row()).revision }, owner)
+      expect(blocked).toMatchObject({ status: 409, body: { code: 'open_bill' } })
+    }
+    database.connection().query("UPDATE tabs SET status = 'awaiting_payment' WHERE id = ?").run(opened.body.data.tab.id)
+    expect((await post(tablePath, { action: 'rotate', revision: (await row()).revision }, owner)).body.code).toBe('open_bill')
+    database.connection().query("UPDATE tabs SET status = 'closed' WHERE id = ?").run(opened.body.data.tab.id)
+    expect((await post(tablePath, { action: 'rotate', revision: (await row()).revision }, owner)).status).toBe(200)
+    const newCode = await code()
+    expect(newCode).not.toBe(oldCode)
+    expect((await get(`/table-sessions/${oldCode}`)).status).toBe(404)
+    expect((await post(tablePath, { action: 'retire', revision: (await row()).revision }, owner)).status).toBe(200)
+    expect((await get(codesPath, owner)).body.data).toEqual([])
+    expect((await get(`/table-sessions/${newCode}`)).status).toBe(404)
+    assertDatabaseHas('tabs', { id: opened.body.data.tab.id, table_id: id, status: 'closed' })
+    expect((await post(tablePath, { action: 'restore', revision: (await row()).revision }, owner)).status).toBe(200)
+    expect((await get(`/table-sessions/${newCode}`)).status).toBe(200)
+  })
+
   test('buyer history includes signed-in and linked guest orders across devices', async () => {
     const { productId } = shopWithADish()
     const order = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
