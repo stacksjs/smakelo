@@ -8,6 +8,7 @@ import { marketTimezone } from '../Business/business-hours'
 import { localTime, openStatus } from '../Business/hours'
 import { ledgerDescription } from '../Money/entry-description'
 import { saveOrderConnectPayment } from '../Payment/order-connect'
+import { MIN_STRIPE_CHARGE_CENTS, sandboxKeys } from '../Payment/sandbox'
 import { customerForBuyer, isVisitorToken } from '../Visitor/identity'
 import { orderLedgerShares } from './ledger-shares'
 import { menuAvailability } from './menu-availability'
@@ -116,12 +117,25 @@ interface PreparedOrder {
 }
 
 export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<{ ok: true, pricing: ReturnType<typeof priceOrder> } | RejectedOrder> {
-  const prepared = await prepareOrder(input, now)
+  const prepared = await prepareOrder(input, cardCheckoutFor(input), now)
 
   return prepared.ok ? { ok: true, pricing: prepared.pricing } : prepared
 }
 
 export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<PlacedOrder | RejectedOrder> {
+  return await writeOrder(input, cardCheckoutFor(input), now)
+}
+
+function cardCheckoutFor(input: PlaceOrderInput): boolean {
+  return input.fulfilment !== 'dine_in' && !('reason' in sandboxKeys())
+}
+
+/** The demo seeder uses checkout pricing and accounting without opening Stripe checkout. */
+export async function placeDemoOrder(input: PlaceOrderInput, now: Date): Promise<PlacedOrder | RejectedOrder> {
+  return await writeOrder(input, false, now)
+}
+
+async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: Date): Promise<PlacedOrder | RejectedOrder> {
   const key = normalizePlacementKey(input.placementKey)
   if (input.placementKey !== undefined && !key)
     return { ok: false, reason: t('checkout.invalid_attempt') }
@@ -138,12 +152,16 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
         return attempt
     }
 
-    const prepared = await prepareOrder(input, now)
+    const prepared = await prepareOrder(input, cardCheckout, now)
 
     if (!prepared.ok)
       return prepared
 
     const { business, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo, requested, groupId } = prepared
+
+    const customerId = await customerForBuyer(input.visitorToken, input.userId, input.customerName)
+    if ((key || (cardCheckout && pricing.totalCents > 0)) && customerId === null)
+      return { ok: false, reason: t('checkout.buyer_session_required') }
 
     // The last use of a code can be taken between the quote and the order.
     if (promo && !await redeemPromo(promo.couponId))
@@ -153,10 +171,6 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
     const uuid = crypto.randomUUID()
     const delivered = input.fulfilment === 'delivery'
     const pins = readPins(input.pins, deliveryAddress)
-
-    const customerId = await customerForBuyer(input.visitorToken, input.userId, input.customerName)
-    if (key && customerId === null)
-      return { ok: false, reason: t('checkout.buyer_session_required') }
 
     await db.insertInto('orders').values({
       uuid,
@@ -190,6 +204,7 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
       dropoff_pin_longitude: pins.dropoff?.longitude ?? null,
       delivery_pins: storedPins(pins),
       payment_preference: input.paymentPreference === 'wallet' ? 'wallet' : 'card',
+      requires_checkout_payment: Number(cardCheckout),
       tracking_token: trackingToken,
       scheduled_for: scheduledFor,
       customer_id: customerId,
@@ -208,7 +223,7 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
     if (groupId !== null)
       await markGroupOrdered(groupId)
     await writeLedger(orderId, Number(business.id), pricing, currency)
-    if (tableId === null)
+    if (cardCheckout && pricing.totalCents > 0)
       await saveOrderConnectPayment(orderId, Number(business.id), currency, pricing)
 
     const placed: PlacedOrder = { ok: true, orderId, trackingToken, fulfilment: input.fulfilment, pricing, scheduledFor, timeZone }
@@ -219,7 +234,7 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
 }
 
 /** One validation and pricing path for the checkout preview and the saved order. */
-async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<PreparedOrder | RejectedOrder> {
+async function prepareOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: Date): Promise<PreparedOrder | RejectedOrder> {
   const business = await db.selectFrom('businesses')
     .where('slug', '=', input.businessSlug)
     // A listing taken down cannot take an order, the same as it cannot be
@@ -370,6 +385,9 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
 
     return { ok: false, reason: `Delivery from ${business.name} starts at ${minimum}.` }
   }
+
+  if (cardCheckout && pricing.totalCents > 0 && pricing.totalCents < MIN_STRIPE_CHARGE_CENTS)
+    return { ok: false, reason: t('checkout.card_minimum') }
 
   return { ok: true, business, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo: promoAnswer.promo, requested, groupId }
 }

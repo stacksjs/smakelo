@@ -165,6 +165,7 @@ jobs:
         if: steps.check.outputs.configured == 'true'
         env:
           APP_DOMAIN: ${{ vars.APP_DOMAIN || 'tipami.org' }}
+          DEPLOYMENT_ENV: ${{ github.event.inputs.environment || 'production' }}
           APP_KEY: ${{ secrets.APP_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -219,6 +220,10 @@ jobs:
                 exit 1
                 ;;
             esac
+            if [ "$DEPLOYMENT_ENV" = 'production' ] && [ -z "$STRIPE_ORDER_WEBHOOK_SECRET" ]; then
+              echo '::error::Hosted card checkout requires an order webhook signing secret.'
+              exit 1
+            fi
             printf 'STRIPE_SECRET_KEY=%s\nSTRIPE_PUBLISHABLE_KEY=%s\n' "$STRIPE_SECRET_KEY" "$STRIPE_PUBLISHABLE_KEY" >> .env
             echo 'stripe_sandbox=true' >> "$GITHUB_OUTPUT"
           fi

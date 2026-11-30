@@ -14,6 +14,7 @@ import { t } from '../Locale/translate'
 import { ledgerDescription } from '../Money/entry-description'
 import { stripeAdjustments } from '../Payment/adjustment-charge'
 import { connectFee, orderConnectPayment } from '../Payment/order-connect'
+import { MIN_STRIPE_CHARGE_CENTS } from '../Payment/sandbox'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { MAX_ADDED_LINES, MAX_TIP_CENTS, MIN_TIP_CENTS, TIP_WINDOW_MS } from './adjustment-limits'
 import { arrivalWindow, firstEstimateMinutes } from './arrival-window'
@@ -85,7 +86,6 @@ export interface AllowedChanges {
 export const NO_CHANGES: AllowedChanges = { tip: false, priority: false, items: false, address: false }
 
 /** The provider cannot charge less than this, so a change that costs less cannot be charged at all. */
-const MIN_CHARGE_CENTS = 50
 
 type Change
   = | { kind: 'tip', tipCents: number }
@@ -660,10 +660,14 @@ async function consider(token: string, buyer: Buyer, body: any, now: Date): Prom
     // checks, not to an edit.
     if (difference < 0)
       return refuse(409, t('order_changes.would_refund'))
-    if (difference > 0 && difference < MIN_CHARGE_CENTS)
+    if (difference > 0 && difference < MIN_STRIPE_CHARGE_CENTS)
       return refuse(409, t('order_changes.too_small'))
     if (subject.plan && merchantShare(priced.next) !== merchantShare(priced.base))
       return refuse(409, t('order_changes.merchant_paid'))
+  }
+  else if (Number(subject.order.requires_checkout_payment) === 1
+    && priced.next.totalCents > 0 && priced.next.totalCents < MIN_STRIPE_CHARGE_CENTS) {
+    return refuse(422, t('checkout.card_minimum'))
   }
 
   // The buyer agreed to a figure. If the menu or a fee moved after they were
@@ -890,7 +894,7 @@ export async function payAdjustment(
   // buyer who paid it is owed that sentence and not a vaguer one.
   if (row.status === 'void' && row.payment_reference)
     return unavailable(t('order_changes.refunded'), row, currency)
-  if (row.status === 'void' || row.amount_cents < MIN_CHARGE_CENTS)
+  if (row.status === 'void' || row.amount_cents < MIN_STRIPE_CHARGE_CENTS)
     return unavailable(t('order_changes.no_longer_possible'), row, currency)
 
   const provider = await loadProvider()

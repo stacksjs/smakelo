@@ -9371,6 +9371,14 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "requires_checkout_payment",
+            "type": "boolean",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -20704,7 +20712,7 @@
       }
     ]
   },
-  "hash": "d691e452c58c97b1c7a5436e27d2ee019a1fac8fa4edfe1d896eed11de53318b",
+  "hash": "b6419e8aab62dd91f9922684622994cd1730e69876c7012c051bf2d54b8c9998",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-30T03:03:56.398Z"
+  "updatedAt": "2026-11-30T03:47:23.581Z"
 }

@@ -10,7 +10,7 @@ import { recordCsaBoxHandoff } from '../Csa/boxes'
 import { farmDate } from '../Csa/calendar'
 import { t } from '../Locale/translate'
 import { stampDelivered } from '../Order/handoff'
-import { orderConnectPayment } from '../Payment/order-connect'
+import { unconfirmedOrderPayment } from '../Payment/order-payment-state'
 import { isMerchantDelivery, KITCHEN_ACTIVE_STATUSES } from '../Order/merchant-delivery'
 import type { PhotoRef } from '../Order/photos'
 import { deliveryInstructionPhotos, guidePhotoFor } from '../Order/photos'
@@ -70,6 +70,11 @@ export interface MerchantBoard {
 
 const REVERSED_STATUSES = ['CANCELLED', 'REFUNDED']
 
+const AWAITING_PAYMENT = `orders.status = 'PENDING' AND (
+  (destination.id IS NOT NULL AND destination.stripe_transfer_id IS NULL)
+  OR (${unconfirmedOrderPayment})
+)`
+
 function canCancelInKitchen(status: unknown, orderType: unknown): boolean {
   return status === 'PENDING' || status === 'PROCESSING'
     || (status === 'SHIPPED' && (orderType === 'PICKUP' || orderType === 'DINE_IN'))
@@ -104,7 +109,7 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
       SELECT id FROM active UNION ALL SELECT id FROM history
     )
     SELECT orders.*, tabs.status AS tab_status, tabs.paid_cents AS tab_paid, cancellation.payment_state AS cancellation_payment,
-      destination.id IS NOT NULL AND destination.stripe_transfer_id IS NULL AS awaiting_payment,
+      ${AWAITING_PAYMENT} AS awaiting_payment,
       box.plan_name AS csa_plan_name, box.feeds AS csa_feeds, box.packing_date AS csa_packing_date
     FROM visible JOIN orders ON orders.id = visible.id
     LEFT JOIN tabs ON tabs.id = orders.tab_id
@@ -130,24 +135,26 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
   // Newest first once an order is done: a finished list is read as history,
   // and history reads backwards.
   completed.reverse()
-  active.sort((a, b) => (a.nextActionAt ?? '').localeCompare(b.nextActionAt ?? ''))
+  active.sort((a, b) => Number(a.awaitingPayment) - Number(b.awaitingPayment)
+    || (a.nextActionAt ?? '').localeCompare(b.nextActionAt ?? ''))
 
   const localDate = farmDate(now, market?.timezone).date
   // A local day can be 25 hours at the fall timezone change.
   const since = new Date(now.getTime() - 26 * 60 * 60 * 1000).toISOString()
   const recent = await db.unsafe(`
-    SELECT orders.status, orders.total_amount, orders.service_fee_cents,
+    SELECT orders.status, orders.total_amount, orders.service_fee_cents, ${AWAITING_PAYMENT} AS awaiting_payment,
       strftime('%Y-%m-%dT%H:%M:%SZ', orders.created_at) AS placed_at,
       (SELECT SUM(amount_cents) FROM ledger_entries
         WHERE order_id = orders.id AND party_type = 'business' AND party_id = orders.business_id
           AND (kind IN ('order_revenue', 'tax_withheld')
             OR (orders.merchant_delivery = 1 AND kind IN ('delivery_fee', 'tip')))) AS merchant_net
-    FROM orders WHERE business_id = ? AND julianday(created_at) >= julianday(?) AND julianday(created_at) <= julianday(?)
+    FROM orders LEFT JOIN order_connect_payments AS destination ON destination.order_id = orders.id
+    WHERE orders.business_id = ? AND julianday(orders.created_at) >= julianday(?) AND julianday(orders.created_at) <= julianday(?)
   `, [business.id, since, now.toISOString()]).execute() as Array<{
-    status: string, total_amount: number | null, service_fee_cents: number | null, placed_at: string, merchant_net: number | null
+    status: string, total_amount: number | null, service_fee_cents: number | null, placed_at: string, merchant_net: number | null, awaiting_payment: number | null
   }>
   const today = recent.filter(order => farmDate(new Date(order.placed_at), market?.timezone).date === localDate)
-  const billable = today.filter(order => !REVERSED_STATUSES.includes(order.status))
+  const billable = today.filter(order => !REVERSED_STATUSES.includes(order.status) && order.awaiting_payment !== 1)
   const grossCents = billable.reduce((sum, order) => sum + (order.total_amount ?? 0), 0)
   const netCents = billable.reduce((sum, order) => sum + (order.merchant_net ?? (order.total_amount ?? 0) - (order.service_fee_cents ?? 0)), 0)
 
@@ -279,13 +286,14 @@ export async function advanceOrder(
       SELECT orders.status, orders.order_type, orders.tab_id, orders.scheduled_for,
         COALESCE(orders.merchant_delivery, businesses.self_delivery) AS merchant_delivery,
         tabs.status AS tab_status, tabs.paid_cents AS tab_paid, businesses.prep_time_minutes,
-        csa_boxes.id AS csa_box_id
+        csa_boxes.id AS csa_box_id, ${AWAITING_PAYMENT} AS awaiting_payment
       FROM orders
       LEFT JOIN tabs ON tabs.id = orders.tab_id
       LEFT JOIN businesses ON businesses.id = orders.business_id
       LEFT JOIN csa_boxes ON csa_boxes.order_id = orders.id
+      LEFT JOIN order_connect_payments AS destination ON destination.order_id = orders.id
       WHERE orders.id = ?
-    `, [orderId]).execute() as Array<{ status: string, order_type: string, merchant_delivery: number, tab_id: number | null, tab_status: string | null, tab_paid: number | null, scheduled_for: unknown, prep_time_minutes: number | null, csa_box_id: number | null }>
+    `, [orderId]).execute() as Array<{ status: string, order_type: string, merchant_delivery: number, tab_id: number | null, tab_status: string | null, tab_paid: number | null, scheduled_for: unknown, prep_time_minutes: number | null, csa_box_id: number | null, awaiting_payment: number | null }>
 
     if (!order)
       return { ok: false, reason: 'No such order.' }
@@ -321,11 +329,8 @@ export async function advanceOrder(
     if (actionAt !== null && actionAt > (now ?? new Date()).valueOf())
       return { ok: false, reason: t('kitchen.scheduled_hold') }
 
-    if (order.status === 'PENDING') {
-      const destination = await orderConnectPayment(orderId)
-      if (destination && !destination.stripe_transfer_id)
-        return { ok: false, reason: t('kitchen.waiting_payment') }
-    }
+    if (order.awaiting_payment === 1)
+      return { ok: false, reason: t('kitchen.waiting_payment') }
 
     await db.updateTable('orders')
       .set({ status: to } as never)

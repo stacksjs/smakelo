@@ -11,7 +11,7 @@ import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
 import { placeOrder } from '../../app/Actions/Order/place'
 import { PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
-import { preparePayment, settleConnectOrderEvent } from '../../app/Actions/Payment/checkout'
+import { preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
 import { orderConnectPayment } from '../../app/Actions/Payment/order-connect'
 import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
@@ -330,6 +330,36 @@ describe('an order nobody has paid for yet is simply changed', () => {
 })
 
 describe('an unpaid order whose payment is already being set up', () => {
+  test('sets up the new amount when the order changes while Stripe is creating the first intent', async () => {
+    const fixture = shop()
+    const placed = await place(fixture)
+    const initialTotal = (await whole(placed.orderId)).total_amount
+    const changes = provider()
+    const checkout: CheckoutProvider = {
+      publishableKey: 'pk_test_changes',
+      create: async (order) => {
+        if (order.total_amount === initialTotal) {
+          expect(await requestAdjustment(placed.trackingToken, buyer, { kind: 'tip', tipCents: 200 }, changes.load))
+            .toMatchObject({ ok: true })
+        }
+        return {
+          id: order.total_amount === initialTotal ? 'pi_stale' : 'pi_updated',
+          livemode: false, amount: order.total_amount, amount_received: 0, currency: 'usd',
+          metadata: { orderId: String(order.id), orderUuid: order.uuid },
+          status: 'requires_payment_method', client_secret: `checkout-${order.total_amount}`,
+        }
+      },
+      retrieve: async () => { throw new Error('Stale intent should never be attached to checkout') },
+    }
+    const load = async () => checkout
+
+    expect(await preparePayment(placed.orderId, buyer, load)).toMatchObject({ configured: false })
+    assertDatabaseCount('payments', 0)
+    expect(await preparePayment(placed.orderId, buyer, load))
+      .toMatchObject({ configured: true, amountCents: initialTotal + 200 })
+    assertDatabaseHas('payments', { order_id: placed.orderId, transaction_id: 'pi_updated', amount: initialTotal + 200 })
+  })
+
   test('has the payment moved to the new total before anything is written, and the checkout still recognises it', async () => {
     const fixture = shop()
     const placed = await place(fixture)
@@ -502,7 +532,7 @@ describe('an order that has been paid is charged the difference before anything 
     expect(await preparePayment(placed.orderId, buyer as never, async () => checkout)).toMatchObject({ paid: true, amountCents: before.total_amount })
 
     // An event about the change's charge is none of the order payment's business, and the other way round.
-    expect(await settleConnectOrderEvent(changeIntent!, changes.intents.get(changeIntent!)!.metadata as never, async () => checkout)).toBe(true)
+    expect(await settleOrderPaymentEvent(changeIntent!, changes.intents.get(changeIntent!)!.metadata as never, async () => checkout)).toBe(true)
     expect(await settleAdjustmentEvent(orderIntent, { orderId: String(placed.orderId), orderUuid: before.uuid }, changes.load)).toBe(true)
     expect((await whole(placed.orderId)).tip_amount).toBe(800)
   })

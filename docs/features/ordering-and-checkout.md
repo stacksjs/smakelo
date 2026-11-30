@@ -76,6 +76,8 @@ Network drops or mobile navigation during checkout can leave a buyer unsure whet
 Tipami supports two sandbox payment flows (never live keys):
 
 - **Direct sandbox card checkout:** When `STRIPE_SECRET_KEY` (`sk_test_...`) and `STRIPE_PUBLISHABLE_KEY` (`pk_test_...`) are configured, `POST /api/payment/{orderId}/intent` creates a PaymentIntent and `POST /api/payment/confirm` verifies it.
+  - Each new pickup or delivery records whether card checkout was enabled when it was placed. If it has an amount due, the kitchen can cancel while payment is pending and can start cooking after Stripe confirms it. Orders placed in the cardless demo can proceed immediately.
+  - The signed order-payment webhook also verifies direct payments with Stripe. This releases a paid ticket even if checkout closes before the browser reports success.
 - **Stripe Connect destination charges:** When `TIPAMI_STRIPE_CONNECT_ENABLED=true` and `STRIPE_ORDER_WEBHOOK_SECRET` are also configured and the partner merchant has linked a Connect account in Manage, new pickup and delivery orders save an `order_connect_payments` allocation row inside the same write transaction as the order.
   - Stripe receives the merchant destination account and an `application_fee_amount` equal to `platform_cents + courier_cents + tax_cents`.
   - The webhook at `POST /api/payment/order-webhook` listens for `payment_intent.succeeded`, `payment_intent.canceled`, and `charge.updated`, verifying that the Stripe charge, transfer, and application fee match the saved allocation before marking the merchant's ledger balance `available`.

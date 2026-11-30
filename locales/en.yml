@@ -1290,6 +1290,7 @@ checkout:
   retry_attempt: "Retry checkout"
   invalid_attempt: "This checkout attempt could not be read."
   buyer_session_required: "Your guest session or sign-in is needed to recover this order."
+  card_minimum: "The order total must be at least 50 cents to pay by card."
   attempt_conflict: "This checkout attempt belongs to a different basket or buyer. Check your orders before trying again."
   attempt_not_found: "No confirmed order was found for this checkout."
   view_orders: "View your orders"

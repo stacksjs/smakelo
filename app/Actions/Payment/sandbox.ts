@@ -1,5 +1,7 @@
 import { config } from '@stacksjs/config'
 
+export const MIN_STRIPE_CHARGE_CENTS = 50
+
 /**
  * A test key, and only a test key.
  *

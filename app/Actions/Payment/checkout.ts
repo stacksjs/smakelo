@@ -248,17 +248,22 @@ export async function preparePayment(
     return unavailable('The payment does not match this order.', order)
 
   const funds = await checkedFunds(plan, intent, provider)
-  // Keep a reference to a newly created intent even if the checkout closes
-  // while Stripe replies. Operations must be able to reconcile that intent.
-  const { current, paymentStatus } = await db.transaction(async () => {
-    const paymentStatus = await savePayment(order, intent, plan, funds)
-    return { paymentStatus, current: await buyerOrder(order.id, buyer) }
+  const { current, paymentStatus, changed } = await db.transaction(async () => {
+    const current = await buyerOrder(order.id, buyer)
+    if (current && (current.total_amount !== order.total_amount || current.currency !== order.currency || current.revision !== order.revision))
+      return { current, changed: true }
+
+    // Retain the provider reference when cancellation wins the race so
+    // operations can cancel the intent or refund a late capture.
+    return { current, paymentStatus: await savePayment(order, intent, plan, funds) }
   }, sqliteWriteOptions())
 
   if (!current)
     return null
   if (['CANCELLED', 'REFUNDED', 'DELIVERED'].includes(current.status))
     return unavailable('This order is closed for payment.', current)
+  if (changed)
+    return unavailable('The order total changed. Open payment again to see the current total.', current)
   if (!paymentStatus || refunded(paymentStatus))
     return unavailable('This payment needs to be reviewed before checkout can continue.', current)
 
@@ -420,20 +425,20 @@ export async function confirmPayment(
 }
 
 /** A signed Stripe event wakes reconciliation. Its snapshot never settles the ledger. */
-export async function settleConnectOrderEvent(
+export async function settleOrderPaymentEvent(
   intentId: string,
   metadata: Stripe.Metadata,
   loadProvider = stripeSandbox,
 ): Promise<boolean> {
   const orderId = Number(metadata.orderId)
-  if (!Number.isSafeInteger(orderId) || orderId < 1 || !metadata.tipamiConnectOrder || !/^pi_[a-z0-9]+$/i.test(intentId))
+  if (!Number.isSafeInteger(orderId) || orderId < 1 || !metadata.orderUuid || metadata.orderAdjustment || !/^pi_[a-z0-9]+$/i.test(intentId))
     return true
 
   const stored = await db.selectFrom('orders').where('id', '=', orderId).select(checkoutOrderFields)
     .executeTakeFirst() as CheckoutOrder | undefined
   const order = stored && await ownCharge(stored)
   const plan = order && await orderConnectPayment(order.id)
-  if (!order || !plan || plan.uuid !== metadata.tipamiConnectOrder || order.uuid !== metadata.orderUuid)
+  if (!order || plan?.uuid !== metadata.tipamiConnectOrder || order.uuid !== metadata.orderUuid)
     return true
 
   const provider = await loadProvider()
@@ -441,16 +446,30 @@ export async function settleConnectOrderEvent(
     return false
 
   const intent = await provider.retrieve(intentId)
-  if (intent.id !== intentId || !intentMatches(intent, order, plan))
+  if (intent.id !== intentId)
     return false
 
   const funds = await checkedFunds(plan, intent, provider)
   return await db.transaction(async () => {
-    const current = await db.selectFrom('orders').where('id', '=', order.id).select('status').executeTakeFirst()
-    if (!current)
+    const current = await db.selectFrom('orders').where('id', '=', order.id).select(checkoutOrderFields)
+      .executeTakeFirst() as CheckoutOrder | undefined
+    if (!current || current.uuid !== order.uuid)
       return true
 
-    const status = await savePayment(order, intent, plan, funds)
+    if (!plan) {
+      // Direct checkout records the intent before sending its client secret.
+      // An event from an intent superseded by an order change is obsolete.
+      const payment = await db.selectFrom('payments').where('order_id', '=', order.id)
+        .where('payment_provider', '=', 'stripe').where('transaction_id', '=', intentId).select('id').executeTakeFirst()
+      if (!payment)
+        return true
+    }
+
+    const charge = await ownCharge(current)
+    if (!intentMatches(intent, charge, plan))
+      return false
+
+    const status = await savePayment(charge, intent, plan, funds)
     const closed = current.status === 'CANCELLED' || current.status === 'REFUNDED'
     return closed || (status !== undefined && (intent.status !== 'succeeded' || status === 'succeeded' || status === 'completed'))
   }, sqliteWriteOptions())

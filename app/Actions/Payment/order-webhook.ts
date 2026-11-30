@@ -1,11 +1,11 @@
 import type { Stripe } from '@stacksjs/payments'
 import { settleAdjustmentEvent } from '../Order/adjustments'
-import { settleConnectOrderEvent } from './checkout'
+import { settleOrderPaymentEvent } from './checkout'
 import { orderStripeWebhookSecret } from './order-connect'
 
 export async function receiveOrderPaymentWebhook(
   request: Request,
-  settle = settleConnectOrderEvent,
+  settle = settleOrderPaymentEvent,
   settleChange = settleAdjustmentEvent,
 ): Promise<Response> {
   const secret = orderStripeWebhookSecret()

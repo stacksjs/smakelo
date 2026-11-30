@@ -14,7 +14,7 @@ import { nextPackingDay } from '../Actions/Csa/membership'
 import { dispatchOrder, offerReadyDeliveries } from '../Actions/Delivery/dispatch'
 import { advanceOrder } from '../Actions/Merchant/board'
 import { orderSchedule } from '../Actions/Order/order-times'
-import { placeOrder } from '../Actions/Order/place'
+import { placeDemoOrder } from '../Actions/Order/place'
 import { customerForBuyer } from '../Actions/Visitor/identity'
 import type { Role } from '../Permissions'
 import { createBqbRbacStore, createPermission, createRole, findPermission, findRole, givePermissionToRole, register, setRbacStore, syncRoles } from '@stacksjs/auth'
@@ -985,8 +985,8 @@ const historyByVehicle = { bicycle: historyBike, motor_vehicle: historyCar }
 /**
  * Order history, placed rather than fabricated.
  *
- * Every order here goes through `placeOrder()`, the same function the checkout
- * calls, so the prices, the modifier rules, the fee split and the ledger rows
+ * Demo orders use the same placement logic as checkout, so the prices,
+ * modifier rules, fee split and ledger rows
  * are produced by the code that will be blamed if they are wrong. Writing rows
  * into `orders` directly would be faster and would demonstrate nothing: a
  * seeded ledger that the real path could never produce is worse than no ledger,
@@ -1091,7 +1091,7 @@ async function seedOrders(): Promise<{ orders: number, dispatched: number, compl
     }
     const placedAt = serviceTime(hoursByBusiness.get(slug)!, target)
 
-    const placed = await placeOrder({
+    const placed = await placeDemoOrder({
       businessSlug: slug,
       lines,
       fulfilment,

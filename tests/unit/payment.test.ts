@@ -6,11 +6,11 @@ import type { CheckoutProvider } from '../../app/Actions/Payment/checkout'
 import type { ReadConnectFunds } from '../../app/Actions/Payment/order-connect'
 import { retryDeliveryCancellationPayment } from '../../app/Actions/Delivery/cancel'
 import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
-import { statementFor } from '../../app/Actions/Money/statements'
+import { recordPayout, statementFor } from '../../app/Actions/Money/statements'
 import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
-import { placeOrder } from '../../app/Actions/Order/place'
+import { placeDemoOrder, placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
-import { assessKeys, confirmPayment, preparePayment, settleConnectOrderEvent } from '../../app/Actions/Payment/checkout'
+import { assessKeys, confirmPayment, preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
 import { orderConnectPayment } from '../../app/Actions/Payment/order-connect'
 import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
@@ -255,6 +255,157 @@ describe('recording the buyer’s sandbox payment', () => {
   })
 })
 
+describe('card checkout and the kitchen', () => {
+  const buyer = { visitorToken: 'kitchenpaymentbuyer1234', userId: null }
+  const originalStripe = config.payment.stripe
+
+  afterEach(() => {
+    config.payment.stripe = originalStripe
+  })
+
+  function stripeConfigured(enabled: boolean): void {
+    config.payment.stripe = {
+      ...originalStripe,
+      secretKey: enabled ? 'sk_test_kitchencheckout' : '',
+      publishableKey: enabled ? 'pk_test_kitchencheckout' : '',
+    }
+  }
+
+  function pickup(price = 1190) {
+    const [businessId] = database.seed('businesses', [factory.business({
+      slug: 'card-kitchen', is_partner: 1, offers_pickup: 1,
+    })])
+    const [productId] = database.seed('products', [factory.product({ business_id: businessId, price })])
+    return {
+      businessId: businessId!,
+      input: { businessSlug: 'card-kitchen', fulfilment: 'pickup' as const, lines: [{ productId: productId!, quantity: 1 }] },
+    }
+  }
+
+  async function placePickup() {
+    const { businessId, input } = pickup()
+    const placed = await placeOrder({ ...input, ...buyer })
+    if (!placed.ok)
+      throw new Error(placed.reason)
+    return { ...placed, businessId }
+  }
+
+  function checkoutProvider() {
+    let intent: Awaited<ReturnType<CheckoutProvider['retrieve']>>
+    const provider: CheckoutProvider = {
+      publishableKey: 'pk_test_kitchencheckout',
+      create: async (order) => {
+        intent = {
+          id: 'pi_kitchencheckout', livemode: false, amount: order.total_amount, amount_received: 0,
+          currency: order.currency.toLowerCase(), metadata: { orderId: String(order.id), orderUuid: order.uuid },
+          client_secret: 'kitchencheckout-test-secret', status: 'requires_payment_method',
+        }
+        return intent
+      },
+      retrieve: async () => intent,
+    }
+    return async () => provider
+  }
+
+  test('keeps a card order waiting until Stripe confirms payment', async () => {
+    stripeConfigured(true)
+    const { orderId, businessId, pricing } = await placePickup()
+
+    // Switching configuration after placement cannot release a ticket.
+    stripeConfigured(false)
+    expect((await boardFor('card-kitchen'))?.active).toMatchObject([{ id: orderId, awaitingPayment: true, canCancel: true }])
+    expect((await boardFor('card-kitchen'))?.today).toEqual({ orders: 1, grossCents: 0, netCents: 0 })
+    expect(await statementFor('business', businessId)).toMatchObject({ outstandingCents: 0, pendingCents: 1190 })
+    expect(await recordPayout('business', businessId, 1)).toEqual({ ok: false, reason: 'limit' })
+    expect(await advanceOrder(orderId, 'PROCESSING')).toMatchObject({ ok: false })
+
+    const load = checkoutProvider()
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true })
+    expect(await advanceOrder(orderId, 'PROCESSING')).toMatchObject({ ok: false })
+    expect(await confirmPayment('pi_kitchencheckout', buyer, load)).toMatchObject({ ok: false })
+    expect((await boardFor('card-kitchen'))?.active).toMatchObject([{ id: orderId, awaitingPayment: true }])
+
+    const intent = await (await load()).retrieve('pi_kitchencheckout')
+    intent.status = 'succeeded'
+    intent.amount_received = intent.amount
+    expect(await confirmPayment('pi_kitchencheckout', buyer, load)).toEqual({ ok: true })
+    expect((await boardFor('card-kitchen'))?.active).toMatchObject([{ id: orderId, awaitingPayment: false }])
+    expect((await boardFor('card-kitchen'))?.today.grossCents).toBe(pricing.totalCents)
+    expect(await statementFor('business', businessId)).toMatchObject({ outstandingCents: 1190, pendingCents: 0 })
+    expect(await advanceOrder(orderId, 'PROCESSING')).toEqual({ ok: true, status: 'PROCESSING' })
+  })
+
+  test('a verified Stripe event releases the ticket after the buyer leaves checkout', async () => {
+    stripeConfigured(true)
+    const { orderId } = await placePickup()
+    const load = checkoutProvider()
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true })
+    const intent = await (await load()).retrieve('pi_kitchencheckout')
+    const secret = 'whsec_kitchencheckout'
+    const oldSecret = process.env.STRIPE_ORDER_WEBHOOK_SECRET
+    process.env.STRIPE_ORDER_WEBHOOK_SECRET = secret
+    try {
+      const { stripe } = await import('@stacksjs/payments')
+      const payload = JSON.stringify({
+        id: 'evt_kitchencheckout', type: 'payment_intent.succeeded', livemode: false,
+        data: { object: { ...intent, status: 'succeeded', amount_received: intent.amount } },
+      })
+      const signature = await stripe.webhooks.generateTestHeaderStringAsync({ payload, secret })
+      const deliver = () => receiveOrderPaymentWebhook(new Request('https://tipami.example.invalid/api/payment/order-webhook', {
+        method: 'POST', body: payload, headers: { 'stripe-signature': signature },
+      }), (id, metadata) => settleOrderPaymentEvent(id, metadata, load))
+
+      expect((await deliver()).status).toBe(200)
+      expect(await advanceOrder(orderId, 'PROCESSING')).toMatchObject({ ok: false })
+      intent.status = 'succeeded'
+      intent.amount_received = intent.amount
+      expect((await deliver()).status).toBe(200)
+      expect((await deliver()).status).toBe(200)
+      expect((await boardFor('card-kitchen'))?.active).toMatchObject([{ id: orderId, awaitingPayment: false }])
+      expect(await advanceOrder(orderId, 'PROCESSING')).toEqual({ ok: true, status: 'PROCESSING' })
+    }
+    finally {
+      if (oldSecret === undefined)
+        delete process.env.STRIPE_ORDER_WEBHOOK_SECRET
+      else
+        process.env.STRIPE_ORDER_WEBHOOK_SECRET = oldSecret
+    }
+  })
+
+  test('still lets the kitchen start a demo order placed without Stripe', async () => {
+    stripeConfigured(false)
+    const { orderId } = await placePickup()
+
+    stripeConfigured(true)
+    expect((await boardFor('card-kitchen'))?.active).toMatchObject([{ id: orderId, awaitingPayment: false }])
+    expect(await advanceOrder(orderId, 'PROCESSING')).toEqual({ ok: true, status: 'PROCESSING' })
+  })
+
+  test('keeps demo seeding independent of the Stripe configuration', async () => {
+    stripeConfigured(true)
+    const { input } = pickup()
+    const placed = await placeDemoOrder({ ...input, ...buyer }, new Date())
+    if (!placed.ok)
+      throw new Error(placed.reason)
+    expect(await advanceOrder(placed.orderId, 'PROCESSING')).toEqual({ ok: true, status: 'PROCESSING' })
+  })
+
+  test('asks for a buyer session before placing an order that needs card payment', async () => {
+    stripeConfigured(true)
+    const { input } = pickup()
+    expect(await placeOrder(input)).toMatchObject({ ok: false, reason: expect.stringContaining('guest session') })
+    assertDatabaseCount('orders', 0)
+  })
+
+  test('refuses a total that Stripe cannot charge before creating an order', async () => {
+    stripeConfigured(true)
+    const { input } = pickup(20)
+    expect(await previewOrder(input)).toMatchObject({ ok: false, reason: expect.stringContaining('50 cents') })
+    expect(await placeOrder({ ...input, ...buyer })).toMatchObject({ ok: false, reason: expect.stringContaining('50 cents') })
+    assertDatabaseCount('orders', 0)
+  })
+})
+
 describe('Stripe destination checkout', () => {
   const destination = 'acct_connectedmerchant'
   const buyer = { visitorToken: 'connectedpaybrowser123', userId: null }
@@ -401,12 +552,12 @@ describe('Stripe destination checkout', () => {
     intent.latest_charge = chargeId
     expect(await confirmPayment(intent.id, buyer, load)).toEqual({ ok: true })
     assertDatabaseHas('payments', { order_id: orderId, status: 'processing' })
-    expect(await settleConnectOrderEvent(intent.id, intent.metadata, load)).toBe(false)
+    expect(await settleOrderPaymentEvent(intent.id, intent.metadata, load)).toBe(false)
     feeVisible = true
     funds.transfer!.destination = 'acct_othermerchant'
-    expect(await settleConnectOrderEvent(intent.id, intent.metadata, load)).toBe(false)
+    expect(await settleOrderPaymentEvent(intent.id, intent.metadata, load)).toBe(false)
     funds.transfer!.destination = destination
-    expect(await Promise.all([settleConnectOrderEvent(intent.id, intent.metadata, load), settleConnectOrderEvent(intent.id, intent.metadata, load)]))
+    expect(await Promise.all([settleOrderPaymentEvent(intent.id, intent.metadata, load), settleOrderPaymentEvent(intent.id, intent.metadata, load)]))
       .toEqual([true, true])
     assertDatabaseHas('order_connect_payments', { order_id: orderId, stripe_charge_id: chargeId, stripe_transfer_id: transferId, stripe_fee_id: feeId })
     assertDatabaseHas('payments', { order_id: orderId, status: 'succeeded' })

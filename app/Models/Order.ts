@@ -135,6 +135,12 @@ export default defineModel({
       validation: { rule: schema.boolean() },
     },
 
+    /** Whether a pickup or delivery was placed with card checkout enabled. */
+    requiresCheckoutPayment: {
+      nullable: true,
+      validation: { rule: schema.boolean() },
+    },
+
     deliveryAddress: {
       order: 10,
       fillable: true,
