@@ -1,12 +1,13 @@
 import type { Cdp } from '@stacksjs/testing/browser'
 import type { BoardOrder, MerchantBoard } from '../../app/Actions/Merchant/board'
 import { strict as assert } from 'node:assert'
+import { resolve } from 'node:path'
 import process from 'node:process'
 import { connect, waitFor } from '@stacksjs/testing/browser'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, confirmation, dish, restaurant, reviewBuyerCheckout, slug } from './android-checkout'
-import { startAndroidDevice } from './android-device'
+import { packageName, startAndroidDevice } from './android-device'
 
 const [apk, artifactsDirectory] = Bun.argv.slice(2)
 const sdk = process.env.ANDROID_HOME
@@ -112,17 +113,29 @@ try {
   }
   const attach = (id: string) => connect(`ws://127.0.0.1:${port}/devtools/page/${id}`, { connectTimeoutMs: 4_000 })
 
-  await waitFor(async () => {
+  const browser = await waitFor(async () => {
     const pages = await targets().catch(() => [])
-    if (pages.some(page => page.type === 'page' && page.url === `${origin}/api/payment/notice`))
-      return true
+    const notice = pages.find(page => page.type === 'page' && page.url === `${origin}/api/payment/notice`)
+    if (notice)
+      return notice
     const prompt = (await device.uiNodes()).find(node => node.package === 'com.android.chrome'
       && ['Use without an account', 'No thanks', 'No, thanks'].includes(node.text ?? '') && node.enabled === 'true')
     if (prompt)
       await device.tapNode(prompt)
     return undefined
   }, 90_000, { label: 'Chrome completed first-run setup and opened the hosted site' })
-  console.log('Chrome on the Android device can reach the hosted sandbox.')
+  const preflight = await attach(browser.id)
+  try {
+    const statuses = await preflight.evaluate<number[]>(`Promise.all(
+      ['/api/payment/notice', '/api/businesses/${slug}', '/api/businesses/${slug}/menu']
+        .map(async path => (await fetch(path, { signal: AbortSignal.timeout(15_000) })).status),
+    )`)
+    assert.deepEqual(statuses, [200, 200, 200], 'Android Chrome can reach the payment notice, restaurant and menu')
+    console.log('Android Chrome read the hosted payment notice, restaurant and menu.')
+  }
+  finally {
+    preflight.disconnect()
+  }
 
   await device.adb('install', apk)
   await reviewBuyerCheckout(device, 'delivery', schedule, note)
@@ -222,6 +235,18 @@ try {
   const paid = await fixtureOrder()
   assert(paid?.id === orderId && !paid.awaitingPayment && paid.status === 'PENDING', 'The same order reached the kitchen after payment')
   console.log(`The native app resumed the paid receipt and opened tracking for order ${orderId}.`)
+}
+catch (error) {
+  try {
+    const snapshot = (await device.uiNodes())
+      .filter(node => node.package === packageName && node.class !== 'android.widget.EditText')
+      .map(node => ({ id: node['resource-id'], text: node.text, label: node['content-desc'], bounds: node.bounds }))
+    await Bun.write(resolve(artifactsDirectory, 'native-screen.json'), JSON.stringify(snapshot, null, 2))
+  }
+  catch {
+    console.warn('Could not capture the native screen after the acceptance failure.')
+  }
+  throw error
 }
 finally {
   try {
