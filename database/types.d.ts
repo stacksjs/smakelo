@@ -212,6 +212,11 @@ declare module '@stacksjs/database' {
       position: number
       alt: string
       business_id: number
+      product_id: number | null
+      storage_path: string | null
+      blur_hash: string | null
+      width: number
+      height: number
     }
     business_reviews: {
       // columns
@@ -271,6 +276,14 @@ declare module '@stacksjs/database' {
       source_id: string
       market_id: number
       team_id: number
+      orders_paused_until: string | null
+      busy_prep_bump_minutes: number
+      printer_host: string | null
+      printer_port: number
+      loyalty_target_stamps: number
+      loyalty_reward_cents: number
+      loyalty_min_order_cents: number
+      accepts_waitlist: number
     }
     campaign_sends: {
       // columns
@@ -627,6 +640,8 @@ declare module '@stacksjs/database' {
       speed: number
       last_ping_at: string
       user_id: number
+      stripe_account_id: string | null
+      stripe_payouts_enabled: number
     }
     csa_boxes: {
       // columns
@@ -718,6 +733,29 @@ declare module '@stacksjs/database' {
       csa_plan_id: number
       customer_id: number
     }
+    curated_list_items: {
+      // columns
+      id: number
+      curated_list_id: number
+      business_id: number
+      note: string
+      recommended_dish: string
+      position: number
+      created_at: string | null
+    }
+    curated_lists: {
+      // columns
+      id: number
+      uuid: string
+      user_id: number
+      slug: string
+      title: string
+      description: string
+      city: string
+      is_public: number
+      created_at: string | null
+      updated_at: string | null
+    }
     customers: {
       // columns
       id: number
@@ -767,6 +805,8 @@ declare module '@stacksjs/database' {
       status: "pending" | "accepted" | "declined" | "expired" | "withdrawn"
       expires_at: number
       delivery_retry_id: number
+      peak_incentive_cents: number
+      is_batched: number
     }
     delivery_retries: {
       // columns
@@ -1124,6 +1164,26 @@ declare module '@stacksjs/database' {
       group_order_id: number
       product_id: number
     }
+    group_order_shares: {
+      // columns
+      id: number
+      uuid: string
+      group_order_id: number
+      member_key: string
+      member_name: string
+      subtotal_cents: number
+      fee_share_cents: number
+      tax_share_cents: number
+      tip_share_cents: number
+      amount_cents: number
+      currency: string
+      status: string
+      stripe_session_id: string | null
+      stripe_payment_intent_id: string | null
+      paid_at: string | null
+      created_at: string | null
+      updated_at: string | null
+    }
     group_orders: {
       // columns
       id: number
@@ -1135,6 +1195,7 @@ declare module '@stacksjs/database' {
       status: "open" | "locked" | "ordered" | "cancelled"
       business_id: number
       customer_id: number
+      payment_mode: string
     }
     jobs: {
       // columns
@@ -1146,6 +1207,16 @@ declare module '@stacksjs/database' {
       attempts: number
       available_at: number
       reserved_at: number
+    }
+    kitchen_messages: {
+      // columns
+      id: number
+      uuid: string
+      order_id: number
+      sender: string
+      body: string
+      read_at: string | null
+      created_at: string
     }
     labels: {
       // columns
@@ -1247,6 +1318,17 @@ declare module '@stacksjs/database' {
       project: string
       stacktrace: string
       file: string
+    }
+    loyalty_cards: {
+      // columns
+      id: number
+      uuid: string
+      business_id: number
+      customer_id: number
+      stamps: number
+      lifetime_redemptions: number
+      created_at: string | null
+      updated_at: string | null
     }
     loyalty_points: {
       // columns
@@ -1351,6 +1433,23 @@ declare module '@stacksjs/database' {
       center_longitude: number
       is_active: number
       orders_paused: number
+    }
+    membership_passes: {
+      // columns
+      id: number
+      uuid: string
+      user_id: number
+      customer_id: number | null
+      plan_code: string
+      status: string
+      currency: string
+      monthly_cents: number
+      waive_service_fee: number
+      waive_priority_fee: number
+      current_period_end: string | null
+      stripe_subscription_id: string | null
+      created_at: string | null
+      updated_at: string | null
     }
     menu_availabilities: {
       // columns
@@ -1516,6 +1615,29 @@ declare module '@stacksjs/database' {
       receipt: string | null
       order_id: number
     }
+    order_issues: {
+      // columns
+      id: number
+      uuid: string
+      order_id: number
+      customer_id: number
+      category: string
+      affected_items_json: string
+      description: string
+      photo_uuid: string | null
+      requested_cents: number
+      approved_cents: number
+      tax_refund_cents: number
+      fee_refund_cents: number
+      fault_party: string
+      resolution_type: string
+      risk_score: number
+      status: string
+      stripe_refund_id: string | null
+      resolved_at: string | null
+      created_at: string | null
+      updated_at: string | null
+    }
     order_item_modifiers: {
       // columns
       id: number
@@ -1568,6 +1690,20 @@ declare module '@stacksjs/database' {
       height: number
       order_id: number
     }
+    order_substitutions: {
+      // columns
+      id: number
+      uuid: string
+      order_id: number
+      order_item_id: number
+      replacement_product_id: number | null
+      replacement_name: string
+      delta_cents: number
+      status: string
+      note: string
+      created_at: string | null
+      updated_at: string | null
+    }
     orders: {
       // columns
       id: number
@@ -1613,6 +1749,14 @@ declare module '@stacksjs/database' {
       table_id: number
       tab_id: number
       group_order_id: number
+      kitchen_acknowledged_at: string | null
+      dropoff_pin_code: string | null
+      age_verification_required: number
+      age_verified_at: string | null
+      loyalty_discount_cents: number
+      membership_waived_cents: number
+      bundle_parent_order_id: number | null
+      kitchen_escalated_at: string | null
     }
     page_revisions: {
       // columns
@@ -1863,6 +2007,23 @@ declare module '@stacksjs/database' {
       business_id: number
       category_id: number
       manufacturer_id: number
+      dietary_tags: string | null
+      age_restricted: number
+    }
+    push_devices: {
+      // columns
+      id: number
+      uuid: string
+      user_id: number | null
+      customer_id: number | null
+      courier_id: number | null
+      business_id: number | null
+      platform: string
+      token: string
+      locale: string
+      active: number
+      created_at: string | null
+      updated_at: string | null
     }
     query_logs: {
       // columns
@@ -1972,6 +2133,18 @@ declare module '@stacksjs/database' {
       user_agent: string
       error_message: string
     }
+    review_flags: {
+      // columns
+      id: number
+      uuid: string
+      business_review_id: number
+      customer_id: number
+      reason: string
+      details: string
+      status: string
+      created_at: string | null
+      updated_at: string | null
+    }
     review_photos: {
       // columns
       id: number
@@ -1982,6 +2155,11 @@ declare module '@stacksjs/database' {
       position: number
       alt: string
       business_review_id: number
+      product_id: number | null
+      storage_path: string | null
+      blur_hash: string | null
+      width: number
+      height: number
     }
     review_votes: {
       // columns
@@ -2151,6 +2329,19 @@ declare module '@stacksjs/database' {
       path: string
       favorite: number
     }
+    store_credits: {
+      // columns
+      id: number
+      uuid: string
+      customer_id: number
+      business_id: number | null
+      amount_cents: number
+      currency: string
+      reason: string
+      order_id: number | null
+      expires_at: string | null
+      created_at: string | null
+    }
     subscriber_emails: {
       // columns
       id: number
@@ -2252,6 +2443,13 @@ declare module '@stacksjs/database' {
       slug: string
       description: string
       color: string
+    }
+    taster_follows: {
+      // columns
+      id: number
+      follower_user_id: number
+      followed_user_id: number
+      created_at: string | null
     }
     tax_rates: {
       // columns
@@ -2355,6 +2553,23 @@ declare module '@stacksjs/database' {
       email: string
       password: string
       avatar: string
+    }
+    waitlist_entries: {
+      // columns
+      id: number
+      uuid: string
+      business_id: number
+      customer_id: number | null
+      guest_name: string
+      party_size: number
+      contact_phone: string
+      quoted_wait_minutes: number
+      status: string
+      table_id: number | null
+      notified_at: string | null
+      seated_at: string | null
+      created_at: string | null
+      updated_at: string | null
     }
     waitlist_products: {
       // columns

@@ -15,6 +15,12 @@ export default function (): void {
     .job('RollCsaBoxes')
     .hourly()
     .setTimeZone('UTC')
+
+  // Alert kitchens when a new order has waited more than 4 minutes unacknowledged.
+  schedule
+    .job('EscalateUnacknowledgedOrders')
+    .everyTwoMinutes()
+    .setTimeZone('UTC')
 }
 
 process.on('SIGINT', () => {

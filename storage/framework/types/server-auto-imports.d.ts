@@ -209,6 +209,8 @@ declare global {
   const FormField: typeof import('@stacksjs/defaults/app/Models/Forms/FormField.ts')['default']
   const FormSubmission: typeof import('@stacksjs/defaults/app/Models/Forms/FormSubmission.ts')['default']
   const Websocket: typeof import('@stacksjs/defaults/app/Models/realtime/Websocket.ts')['default']
+  const DispatchPredictiveDelivery: typeof import('../../../app/Jobs/DispatchPredictiveDelivery')['default']
+  const EscalateUnacknowledgedOrders: typeof import('../../../app/Jobs/EscalateUnacknowledgedOrders')['default']
   const ExpireDeliveryOffer: typeof import('../../../app/Jobs/ExpireDeliveryOffer')['default']
   const PushOrderActivity: typeof import('../../../app/Jobs/PushOrderActivity')['default']
   const ReconcileDeliveryCancellation: typeof import('../../../app/Jobs/ReconcileDeliveryCancellation')['default']
