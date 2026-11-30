@@ -49,7 +49,7 @@ interface Shop {
   beyondId: number
 }
 
-function shop(options: { tax?: 'exclusive' | 'inclusive', connect?: boolean } = {}): Shop {
+function shop(options: { tax?: 'exclusive' | 'inclusive', connect?: boolean, merchantDelivery?: boolean } = {}): Shop {
   const inclusive = options.tax === 'inclusive'
   const marketSlug = `market-${Math.random().toString(36).slice(2, 8)}`
   const [marketId] = database.seed('markets', [{
@@ -59,6 +59,7 @@ function shop(options: { tax?: 'exclusive' | 'inclusive', connect?: boolean } = 
   }])
   const [businessId] = database.seed('businesses', [factory.business({
     slug: 'a-shop', name: 'A Shop', is_partner: 1, offers_pickup: 1, offers_delivery: 1, offers_dine_in: 0,
+    self_delivery: options.merchantDelivery ? 1 : 0,
     market_id: marketId, latitude: 34.0195, longitude: -118.4912, delivery_radius_meters: 8000, prep_time_minutes: 20,
   })])
   const [categoryId] = database.seed('categories', [{ name: 'Mains', slug: 'mains', display_order: 1, is_active: 1 }])
@@ -115,15 +116,17 @@ async function whole(orderId: number): Promise<Record<string, any>> {
   expect(order.subtotal_cents - order.discount_amount + order.delivery_fee + order.service_fee_cents
     + (taxMode === 'inclusive' ? 0 : order.tax_amount) + order.tip_amount + order.store_tip_cents).toBe(order.total_amount)
   expect(rows.reduce((sum, row) => sum + row.amount_cents, 0)).toBe(order.total_amount)
-  // The courier is owed the delivery fee and the whole tip, and nothing of either goes anywhere else.
-  expect(rows.filter(row => row.party_type === 'courier').reduce((sum, row) => sum + row.amount_cents, 0)).toBe(order.delivery_fee + order.tip_amount)
-  expect(rows.filter(row => row.kind === 'tip').every(row => row.party_type === 'courier')).toBe(true)
+  const deliveryParty = order.merchant_delivery === 1 ? 'business' : 'courier'
+  const deliveryRows = rows.filter(row => row.kind === 'delivery_fee' || row.kind === 'tip')
+  expect(deliveryRows.reduce((sum, row) => sum + row.amount_cents, 0)).toBe(order.delivery_fee + order.tip_amount)
+  expect(deliveryRows.every(row => row.party_type === deliveryParty)).toBe(true)
 
   const plan = await orderConnectPayment(orderId)
   if (plan && !plan.stripe_charge_id) {
     expect(plan.total_cents).toBe(order.total_amount)
     expect(plan.merchant_cents + plan.platform_cents + plan.courier_cents + plan.tax_cents).toBe(order.total_amount)
-    expect(plan.courier_cents).toBe(order.delivery_fee + order.tip_amount)
+    expect(plan.courier_cents).toBe(deliveryParty === 'courier' ? order.delivery_fee + order.tip_amount : 0)
+    expect(plan.merchant_cents).toBe(rows.filter(row => row.party_type === 'business').reduce((sum, row) => sum + row.amount_cents, 0))
   }
   return order
 }
@@ -909,6 +912,25 @@ describe('the payment webhook', () => {
 })
 
 describe('cancelling an order that was changed', () => {
+  test('reverses a merchant delivery fee and the full adjusted tip', async () => {
+    connect()
+    const fixture = shop({ connect: true, tax: 'inclusive', merchantDelivery: true })
+    const placed = await place(fixture)
+    const before = await orderConnectPayment(placed.orderId)
+    expect(before).toMatchObject({ courier_cents: 0 })
+
+    const changes = provider()
+    expect(await requestAdjustment(placed.trackingToken, buyer, { kind: 'tip', tipCents: 200 }, changes.load)).toMatchObject({ ok: true })
+    const order = await whole(placed.orderId)
+    expect(order.tip_amount).toBe(500)
+    expect(await orderConnectPayment(placed.orderId)).toMatchObject({ courier_cents: 0, merchant_cents: before!.merchant_cents + 200 })
+
+    await db.transaction(async () => await recordOrderCancellation(placed.orderId, null), sqliteWriteOptions())
+    const rows = ledger(placed.orderId)
+    for (const party of ['business', 'platform', 'tax'])
+      expect(rows.filter(row => row.party_type === party).reduce((sum, row) => sum + row.amount_cents, 0)).toBe(0)
+  })
+
   test('reverses the ledger for the change too, and gives back each charge as the separate payment it was', async () => {
     const fixture = shop()
     const placed = await place(fixture)

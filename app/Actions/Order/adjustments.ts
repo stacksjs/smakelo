@@ -17,6 +17,7 @@ import { connectFee, orderConnectPayment } from '../Payment/order-connect'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { MAX_ADDED_LINES, MAX_TIP_CENTS, MIN_TIP_CENTS, TIP_WINDOW_MS } from './adjustment-limits'
 import { arrivalWindow, firstEstimateMinutes } from './arrival-window'
+import { orderLedgerShares } from './ledger-shares'
 import { menuAvailability } from './menu-availability'
 import { preparationMinutes } from './order-times'
 import { priceLines, writeLines } from './place'
@@ -354,6 +355,7 @@ async function storedInput(subject: Subject): Promise<PricingInput | null> {
     taxMode: taxInside(subject) ? 'inclusive' : 'exclusive',
     platformFeePercent: Number(process.env.PLATFORM_FEE_PERCENT ?? 10),
     tipCents: Number(order.tip_amount ?? 0),
+    merchantDelivery: Number(order.merchant_delivery) === 1,
     deliverySpeed: order.delivery_speed === 'priority' ? 'priority' : 'standard',
     storeTipCents: Number(order.store_tip_cents ?? 0),
     discount: await storedDiscount(order),
@@ -500,24 +502,6 @@ function merchantShare(pricing: Pricing): number {
 /* ------------------------------------------------------------- applying -- */
 
 /**
- * What each party is owed for an order, in the shape `writeLedger` writes it.
- *
- * Listed once so that the rows a change adds are the difference between two
- * of these and can be nothing else.
- */
-function shares(pricing: Pricing) {
-  return [
-    { partyType: 'business', kind: 'order_revenue', key: 'food_and_drink', cents: pricing.split.businessCents - pricing.storeTipCents },
-    { partyType: 'business', kind: 'order_revenue', key: 'kitchen_tip', cents: pricing.storeTipCents },
-    { partyType: 'platform', kind: 'service_fee', key: 'service_fee', cents: pricing.split.platformCents },
-    { partyType: 'courier', kind: 'delivery_fee', key: 'delivery', cents: pricing.deliveryFeeCents },
-    { partyType: 'courier', kind: 'tip', key: 'tip', cents: pricing.tipCents },
-    { partyType: 'tax', kind: 'tax_collected', key: 'party_tax', cents: pricing.taxCents },
-    { partyType: 'business', kind: 'tax_withheld', key: 'tax_inside', cents: pricing.taxMode === 'inclusive' ? -pricing.taxCents : 0 },
-  ] as const
-}
-
-/**
  * Write a change: the order's own figures, anything added to it, and the
  * ledger rows for the difference. Always inside the caller's transaction.
  */
@@ -563,8 +547,8 @@ async function apply(subject: Subject, priced: Priced, change: Change, uuid: str
     .where('kind', 'in', ['delivery_fee', 'tip']).select(['party_id']).orderBy('id', 'desc').executeTakeFirst() as { party_id: number } | undefined
   const partyIds = { business: Number(business.id), platform: 0, tax: 0, courier: Number(held?.party_id ?? 0) }
 
-  const before = shares(base)
-  for (const [index, share] of shares(next).entries()) {
+  const before = orderLedgerShares(base)
+  for (const [index, share] of orderLedgerShares(next).entries()) {
     const difference = share.cents - before[index]!.cents
     if (difference === 0)
       continue

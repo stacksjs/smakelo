@@ -6,6 +6,8 @@ import { businessBySlug } from '../../app/Actions/Business/search'
 import { menuFor } from '../../app/Actions/Order/menu'
 import { orderSchedule } from '../../app/Actions/Order/order-times'
 import { updateHours } from '../../app/Actions/Merchant/hours'
+import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
+import { updateFulfilment } from '../../app/Actions/Merchant/manage'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 /**
@@ -459,6 +461,44 @@ describe('the ledger', () => {
     assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'platform', kind: 'service_fee', description_key: 'service_fee' })
     // The courier is not known yet, so their rows wait under party id 0.
     assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'courier', kind: 'tip', party_id: 0, amount_cents: 300, description_key: 'tip' })
+  })
+
+  test('keeps merchant delivery charges and fulfillment with the team that took the order', async () => {
+    const { businessId, productId } = seedShop({ offers_delivery: 1, self_delivery: 1, delivery_radius_meters: 8000 })
+    const input = order({ ...confirmedDelivery(businessId), tipCents: 300 }, [{ productId, quantity: 1 }])
+    const result = await placeOrder(input)
+    if (!result.ok)
+      throw new Error(result.reason)
+
+    const deliveryCents = result.pricing.deliveryFeeCents
+    expect(deliveryCents).toBeGreaterThan(0)
+    expect(result.pricing.split).toMatchObject({ businessCents: 1300 + deliveryCents, courierCents: 0 })
+    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'business', party_id: businessId, kind: 'delivery_fee', amount_cents: deliveryCents })
+    assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'business', party_id: businessId, kind: 'tip', amount_cents: 300 })
+
+    expect(await updateFulfilment('a-shop', { selfDelivery: false })).toEqual({ ok: true })
+    const next = await placeOrder(input)
+    if (!next.ok)
+      throw new Error(next.reason)
+    expect(next.pricing.totalCents).toBe(result.pricing.totalCents)
+    assertDatabaseHas('ledger_entries', { order_id: next.orderId, party_type: 'courier', party_id: 0, kind: 'delivery_fee', amount_cents: deliveryCents })
+
+    const board = await boardFor('a-shop')
+    expect(board?.active).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: result.orderId, selfDelivery: true }),
+      expect.objectContaining({ id: next.orderId, selfDelivery: false }),
+    ]))
+    for (const status of ['PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'])
+      expect(await advanceOrder(result.orderId, status)).toEqual({ ok: true, status })
+    assertDatabaseCount('delivery_offers', 0)
+
+    expect(await updateFulfilment('a-shop', { selfDelivery: true })).toEqual({ ok: true })
+    expect(await advanceOrder(next.orderId, 'PROCESSING')).toMatchObject({ ok: true })
+    expect(await advanceOrder(next.orderId, 'SHIPPED')).toMatchObject({ ok: true })
+    expect(await advanceOrder(next.orderId, 'OUT_FOR_DELIVERY')).toMatchObject({ ok: false })
+    expect((await boardFor('a-shop'))?.active).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: next.orderId, selfDelivery: false, dispatchProgress: 'uncovered' }),
+    ]))
   })
 
   test('holds the tax rather than giving it to anybody', async () => {

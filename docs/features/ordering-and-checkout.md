@@ -24,12 +24,14 @@ Every order immediately records its settlement split in `ledger_entries`:
 
 | Party | Share |
 | --- | --- |
-| Business | 100% of food subtotal (excluding extracted VAT on inclusive Connect allocations) |
-| Courier | 100% of delivery fee plus 100% of customer tip |
+| Business | Food subtotal and kitchen tip, plus the delivery fee and courier tip when its own team delivers. Inclusive VAT is withheld. |
+| Marketplace courier | The delivery fee and courier tip for orders the marketplace dispatches. |
 | Platform | Service fee only |
 | Tax | Collected tax amount |
 
 Because pricing and ledger attribution share one implementation, the customer total and the sum of party credits always reconcile to the cent.
+
+The order stores who delivers at checkout. A merchant who changes their delivery preference changes it for future orders.
 
 ## Menu Modifiers and Time-Windowed Availability
 

@@ -20,6 +20,7 @@ interface PackingShare extends Record<string, unknown> {
   delivery_latitude: number | null
   delivery_longitude: number | null
   offers_delivery: number
+  self_delivery: number
   plan_offers_delivery: number
   offers_pickup: number
   latitude: number | null
@@ -37,7 +38,7 @@ const packingShares = `
   SELECT s.id, s.customer_id, s.status, s.next_box_at, s.paused_until, s.fulfilment,
     s.note, s.delivery_address, s.delivery_latitude, s.delivery_longitude,
     COALESCE(e.plan_name, p.name) AS plan_name, COALESCE(e.cadence, p.cadence) AS cadence, p.feeds, p.day_of_week,
-    p.offers_delivery AS plan_offers_delivery, b.offers_delivery, b.offers_pickup,
+    p.offers_delivery AS plan_offers_delivery, b.offers_delivery, b.offers_pickup, b.self_delivery,
     b.id AS business_id, b.name AS farm_name, b.latitude, b.longitude, b.delivery_radius_meters,
     m.name AS market_name, COALESCE(e.currency, m.currency) AS currency, m.timezone,
     e.stripe_subscription_id AS billed_subscription
@@ -229,6 +230,7 @@ async function createBox(share: PackingShare, packingDate: string): Promise<numb
     customer_id: share.customer_id,
     status: 'PENDING',
     order_type: delivery ? 'DELIVERY' : 'PICKUP',
+    merchant_delivery: delivery ? Number(share.self_delivery) : null,
     currency: share.currency,
     total_amount: 0,
     tracking_token: newTrackingCode(),

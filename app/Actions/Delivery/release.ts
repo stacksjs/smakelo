@@ -1,5 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { offerReadyDeliveries } from './dispatch'
+import { marketplaceDeliveryOrder } from './issues'
 
 const recoverable = `
   SELECT route.id AS routeId, orders.id AS orderId, courier.id AS courierId, courier.name AS courierName,
@@ -14,7 +15,7 @@ const recoverable = `
   JOIN markets ON markets.id = businesses.market_id
   JOIN couriers AS courier ON courier.id = route.courier_id
   WHERE route.status = 'planned' AND route.started_at IS NULL AND route.completed_at IS NULL
-    AND orders.status = 'SHIPPED' AND orders.order_type = 'DELIVERY' AND businesses.self_delivery = 0
+    AND orders.status = 'SHIPPED' AND orders.order_type = 'DELIVERY' AND ${marketplaceDeliveryOrder}
     AND NOT EXISTS (SELECT 1 FROM delivery_stops AS other WHERE other.delivery_route_id = route.id AND other.id NOT IN (pickup.id, dropoff.id))
     AND NOT EXISTS (SELECT 1 FROM delivery_stops AS later WHERE later.order_id = orders.id AND later.delivery_route_id > route.id)
     AND NOT EXISTS (SELECT 1 FROM delivery_stops AS other WHERE other.order_id = orders.id

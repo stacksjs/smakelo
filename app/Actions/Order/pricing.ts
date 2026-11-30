@@ -28,6 +28,8 @@ export interface PricingInput {
   /** Percent of subtotal the platform keeps. */
   platformFeePercent: number
   tipCents?: number
+  /** The merchant's delivery team receives the delivery fee and courier tip. */
+  merchantDelivery?: boolean
   /** 'priority' sends a courier with this order alone. Only read for delivery. */
   deliverySpeed?: 'standard' | 'priority'
   /** A tip for the kitchen. Never taxed, and the business keeps all of it. */
@@ -66,6 +68,7 @@ export interface Pricing {
   serviceFeeCents: number
   tipCents: number
   totalCents: number
+  merchantDelivery: boolean
   /** What each party is owed once the customer has paid. */
   split: {
     businessCents: number
@@ -133,6 +136,8 @@ export function priceOrder(input: PricingInput): Pricing {
     : Math.round((taxableCents * input.taxRatePercent) / 100)
 
   const totalCents = (input.taxMode === 'inclusive' ? taxableCents : taxableCents + taxCents) + tipCents + storeTipCents
+  const merchantDelivery = input.fulfilment === 'delivery' && input.merchantDelivery === true
+  const deliveryShare = deliveryFeeCents + tipCents
 
   return {
     subtotalCents,
@@ -147,6 +152,7 @@ export function priceOrder(input: PricingInput): Pricing {
     serviceFeeCents,
     tipCents,
     totalCents,
+    merchantDelivery,
     split: {
       /*
        * The merchant is paid for the food in full.
@@ -161,11 +167,8 @@ export function priceOrder(input: PricingInput): Pricing {
        *
        * Tax collected is not the merchant's revenue and is not in this figure.
        */
-      // What the food sold for, and the kitchen's own tip on top.
-      businessCents: foodCents + storeTipCents,
-      // The courier gets the delivery fee and every cent of the tip. A platform
-      // that takes a percentage of a tip is taking from the wrong person.
-      courierCents: deliveryFeeCents + tipCents,
+      businessCents: foodCents + storeTipCents + (merchantDelivery ? deliveryShare : 0),
+      courierCents: merchantDelivery ? 0 : deliveryShare,
       platformCents: serviceFeeCents,
     },
     belowMinimum: input.fulfilment === 'delivery'

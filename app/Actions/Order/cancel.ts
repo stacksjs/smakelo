@@ -59,11 +59,15 @@ export async function recordOrderCancellation(orderId: number, userId: number | 
   await db.updateTable('delivery_offers').set({ status: 'withdrawn', updated_at: new Date().toISOString() })
     .where('order_id', '=', orderId).where('status', '=', 'pending').execute()
 
-  // Courier fees and tips become unearned when the order closes. Reverse
-  // the seller, platform and tax credits that were available in the ledger.
+  // Marketplace courier rows become unearned. Merchant delivery credits are reversed.
+  const order = await db.selectFrom('orders').where('id', '=', orderId).select('merchant_delivery').executeTakeFirst()
+  const reversibleKinds = ['order_revenue', 'service_fee', 'tax_collected', 'tax_withheld']
+  if (Number(order?.merchant_delivery) === 1)
+    reversibleKinds.push('delivery_fee', 'tip')
+
   const amounts = await db.selectFrom('ledger_entries')
     .where('order_id', '=', orderId)
-    .where('kind', 'in', ['order_revenue', 'service_fee', 'tax_collected', 'tax_withheld'])
+    .where('kind', 'in', reversibleKinds)
     .where('party_type', 'in', ['business', 'platform', 'tax'])
     .select(['id', 'party_type', 'party_id', 'amount_cents', 'currency'])
     .execute() as Array<{ id: number, party_type: 'business' | 'platform' | 'tax', party_id: number, amount_cents: number, currency: string }>

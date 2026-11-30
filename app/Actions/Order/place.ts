@@ -6,10 +6,10 @@ import { tableTabForCode } from '../Dine/tables'
 import { t } from '../Locale/translate'
 import { marketTimezone } from '../Business/business-hours'
 import { localTime, openStatus } from '../Business/hours'
-import type { LedgerDescriptionKey } from '../Money/entry-description'
 import { ledgerDescription } from '../Money/entry-description'
 import { saveOrderConnectPayment } from '../Payment/order-connect'
 import { customerForBuyer, isVisitorToken } from '../Visitor/identity'
+import { orderLedgerShares } from './ledger-shares'
 import { menuAvailability } from './menu-availability'
 import { isOrderTimeAvailable, orderSchedule, preparationMinutes } from './order-times'
 import { normalizePlacementKey, placementAttempt, placementFingerprint, savePlacementAttempt } from './placement-attempt'
@@ -163,6 +163,7 @@ export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<Pl
       business_id: Number(business.id),
       status: 'PENDING',
       order_type: input.fulfilment.toUpperCase(),
+      merchant_delivery: delivered ? Number(pricing.merchantDelivery) : null,
       subtotal_cents: pricing.subtotalCents,
       tax_amount: pricing.taxCents,
       delivery_fee: pricing.deliveryFeeCents,
@@ -353,6 +354,7 @@ async function prepareOrder(input: PlaceOrderInput, now?: Date): Promise<Prepare
     taxMode: String(market?.tax_mode ?? 'exclusive') as 'inclusive' | 'exclusive',
     platformFeePercent: Number(process.env.PLATFORM_FEE_PERCENT ?? 10),
     tipCents: input.tipCents,
+    merchantDelivery: Number(business.self_delivery) === 1,
     deliverySpeed: input.deliverySpeed,
     // A dine-in tab tips its staff when the bill is paid, not per round.
     storeTipCents: input.fulfilment === 'dine_in' ? 0 : input.storeTipCents,
@@ -517,70 +519,26 @@ export async function writeLines(orderId: number, priced: PricedLine[], requeste
   }
 }
 
-/**
- * One row per party per order.
- *
- * The courier is unknown at this point, so their rows carry party id 0 and are
- * reassigned when a courier accepts. Writing them now rather than later keeps
- * the order's money fully described from the moment it exists.
- */
+/** Unassigned marketplace fees and tips use party ID zero until acceptance. */
 async function writeLedger(
   orderId: number,
   businessId: number,
   pricing: ReturnType<typeof priceOrder>,
   currency: string,
 ): Promise<void> {
-  const rows: Array<{ partyType: string, partyId: number, kind: string, amountCents: number, descriptionKey: LedgerDescriptionKey }> = [
-    // The food as sold: a promo code is the restaurant's own, so it comes off here.
-    { partyType: 'business', partyId: businessId, kind: 'order_revenue', amountCents: pricing.split.businessCents - pricing.storeTipCents, descriptionKey: 'food_and_drink' },
-    { partyType: 'platform', partyId: 0, kind: 'service_fee', amountCents: pricing.split.platformCents, descriptionKey: 'service_fee' },
-  ]
-
-  /*
-   * The kitchen's tip is revenue to the business like the food is, so it is the
-   * same kind of row and everything that pays out or reverses a business's
-   * revenue already handles it. Its own description keeps it readable on a
-   * statement as what it was.
-   */
-  if (pricing.storeTipCents > 0)
-    rows.push({ partyType: 'business', partyId: businessId, kind: 'order_revenue', amountCents: pricing.storeTipCents, descriptionKey: 'kitchen_tip' })
-
-  if (pricing.deliveryFeeCents > 0)
-    rows.push({ partyType: 'courier', partyId: 0, kind: 'delivery_fee', amountCents: pricing.deliveryFeeCents, descriptionKey: 'delivery' })
-
-  if (pricing.tipCents > 0)
-    rows.push({ partyType: 'courier', partyId: 0, kind: 'tip', amountCents: pricing.tipCents, descriptionKey: 'tip' })
-
-  /*
-   * Tax is collected from the customer and belongs to nobody here: California
-   * makes the marketplace the facilitator, so the platform holds it and remits
-   * it. Leaving it off the ledger meant every order's rows summed to less than
-   * the customer was charged, and the difference had no owner - which is the
-   * exact shape of an accounting error nobody notices until an audit.
-   *
-   * On an inclusive market the tax is already inside the menu price, so it is
-   * carved out of the merchant's share rather than added on top.
-   */
-  if (pricing.taxCents > 0) {
-    rows.push({ partyType: 'tax', partyId: 0, kind: 'tax_collected', amountCents: pricing.taxCents, descriptionKey: 'party_tax' })
-
-    if (pricing.taxMode === 'inclusive')
-      rows.push({ partyType: 'business', partyId: businessId, kind: 'tax_withheld', amountCents: -pricing.taxCents, descriptionKey: 'tax_inside' })
-  }
-
-  for (const row of rows) {
-    if (row.amountCents === 0)
+  for (const row of orderLedgerShares(pricing)) {
+    if (row.cents === 0)
       continue
 
     await db.insertInto('ledger_entries').values({
       uuid: crypto.randomUUID(),
       order_id: orderId,
       party_type: row.partyType,
-      party_id: row.partyId,
+      party_id: row.partyType === 'business' ? businessId : 0,
       kind: row.kind,
-      amount_cents: row.amountCents,
+      amount_cents: row.cents,
       currency,
-      ...ledgerDescription(row.descriptionKey),
+      ...ledgerDescription(row.key),
       external_reference: '',
     } as never).executeTakeFirst()
   }

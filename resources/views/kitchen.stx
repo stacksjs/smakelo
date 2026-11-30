@@ -333,7 +333,7 @@ const canonicalPath = '/kitchen'
         if (order.status === 'SHIPPED' && order.orderType === 'DINE_IN')
           return { to: 'DELIVERED', label: say('kitchen.served', 'Served') }
 
-        if (order.orderType === 'DELIVERY' && board()?.business.selfDelivery) {
+        if (order.selfDelivery) {
           if (order.status === 'SHIPPED')
             return { to: 'OUT_FOR_DELIVERY', label: say('kitchen.send_delivery', 'Send for delivery') }
 

@@ -25,6 +25,7 @@ export interface BoardOrder {
   id: number
   status: string
   orderType: string
+  selfDelivery: boolean
   placedAt: unknown
   minutesAgo: number
   scheduledFor: string | null
@@ -108,7 +109,7 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
   const completed: BoardOrder[] = []
 
   for (const order of orders) {
-    const shaped = await shapeOrder(order, dispatch.get(Number(order.id)) ?? null, now, business.prep_time_minutes)
+    const shaped = await shapeOrder(order, dispatch.get(Number(order.id)) ?? null, now, business)
 
     if (ACTIVE_STATUSES.includes(String(order.status)))
       active.push(shaped)
@@ -129,7 +130,8 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
       strftime('%Y-%m-%dT%H:%M:%SZ', orders.created_at) AS placed_at,
       (SELECT SUM(amount_cents) FROM ledger_entries
         WHERE order_id = orders.id AND party_type = 'business' AND party_id = orders.business_id
-          AND kind IN ('order_revenue', 'tax_withheld')) AS merchant_net
+          AND (kind IN ('order_revenue', 'tax_withheld')
+            OR (orders.merchant_delivery = 1 AND kind IN ('delivery_fee', 'tip')))) AS merchant_net
     FROM orders WHERE business_id = ? AND julianday(created_at) >= julianday(?) AND julianday(created_at) <= julianday(?)
   `, [business.id, since, now.toISOString()]).execute() as Array<{
     status: string, total_amount: number | null, service_fee_cents: number | null, placed_at: string, merchant_net: number | null
@@ -155,7 +157,7 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
   }
 }
 
-async function shapeOrder(order: Record<string, unknown>, dispatchProgress: DispatchProgress | null, now: Date, prep: unknown): Promise<BoardOrder> {
+async function shapeOrder(order: Record<string, unknown>, dispatchProgress: DispatchProgress | null, now: Date, business: Record<string, unknown>): Promise<BoardOrder> {
   const items = await db.selectFrom('order_items')
     .leftJoin('products', 'products.id', '=', 'order_items.product_id')
     .where('order_items.order_id', '=', Number(order.id))
@@ -196,7 +198,7 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
 
   const placedAt = order.created_at
   const scheduledFor = order.csa_packing_date ? null : scheduledHandoff(order.scheduled_for, order.order_type)
-  const actionAt = kitchenActionAt(scheduledFor, order.status, order.order_type, prep)
+  const actionAt = kitchenActionAt(scheduledFor, order.status, order.order_type, business.prep_time_minutes)
   const nextActionAt = actionAt !== null && actionAt > now.valueOf() ? new Date(actionAt).toISOString() : null
   const minutesAgo = placedAt
     ? Math.max(0, Math.round((Date.now() - new Date(String(placedAt).replace(' ', 'T') + (String(placedAt).endsWith('Z') ? '' : 'Z')).getTime()) / 60000))
@@ -206,6 +208,7 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
     id: Number(order.id),
     status: String(order.status),
     orderType: String(order.order_type),
+    selfDelivery: order.order_type === 'DELIVERY' && Number(order.merchant_delivery ?? business.self_delivery) === 1,
     placedAt: placedAt ?? null,
     minutesAgo,
     scheduledFor,
@@ -248,7 +251,8 @@ export async function advanceOrder(
 ): Promise<{ ok: boolean, status?: string, reason?: string, code?: 'tab_closed' }> {
   return await db.transaction(async () => {
     const [order] = await db.unsafe(`
-      SELECT orders.status, orders.order_type, orders.business_id, orders.tab_id, orders.scheduled_for,
+      SELECT orders.status, orders.order_type, orders.tab_id, orders.scheduled_for,
+        COALESCE(orders.merchant_delivery, businesses.self_delivery) AS merchant_delivery,
         tabs.status AS tab_status, tabs.paid_cents AS tab_paid, businesses.prep_time_minutes,
         csa_boxes.id AS csa_box_id
       FROM orders
@@ -256,7 +260,7 @@ export async function advanceOrder(
       LEFT JOIN businesses ON businesses.id = orders.business_id
       LEFT JOIN csa_boxes ON csa_boxes.order_id = orders.id
       WHERE orders.id = ?
-    `, [orderId]).execute() as Array<{ status: string, order_type: string, business_id: number, tab_id: number | null, tab_status: string | null, tab_paid: number | null, scheduled_for: unknown, prep_time_minutes: number | null, csa_box_id: number | null }>
+    `, [orderId]).execute() as Array<{ status: string, order_type: string, merchant_delivery: number, tab_id: number | null, tab_status: string | null, tab_paid: number | null, scheduled_for: unknown, prep_time_minutes: number | null, csa_box_id: number | null }>
 
     if (!order)
       return { ok: false, reason: 'No such order.' }
@@ -279,12 +283,7 @@ export async function advanceOrder(
     let next = KITCHEN_TRANSITIONS[order.status]
 
     if (order.order_type === 'DELIVERY' && ['SHIPPED', 'OUT_FOR_DELIVERY'].includes(order.status)) {
-      const business = await db.selectFrom('businesses')
-        .where('id', '=', order.business_id)
-        .select(['self_delivery'])
-        .executeTakeFirst() as { self_delivery: number } | undefined
-
-      next = Number(business?.self_delivery) === 1
+      next = Number(order.merchant_delivery) === 1
         ? order.status === 'SHIPPED' ? 'OUT_FOR_DELIVERY' : 'DELIVERED'
         : ''
     }

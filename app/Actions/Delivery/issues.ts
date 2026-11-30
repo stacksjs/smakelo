@@ -64,6 +64,9 @@ export const retryRoundExhausted = `
   )
 `
 
+// Older orders still read the business setting. New orders keep their checkout method.
+export const marketplaceDeliveryOrder = 'COALESCE(orders.merchant_delivery, businesses.self_delivery) = 0'
+
 export const dispatchableOrders = `
   SELECT orders.id AS order_id, retry.id AS retry_id, businesses.market_id, businesses.latitude, businesses.longitude
   FROM orders
@@ -71,7 +74,7 @@ export const dispatchableOrders = `
   JOIN markets ON markets.id = businesses.market_id AND markets.is_active = 1
   LEFT JOIN delivery_stops AS failed ON failed.order_id = orders.id AND ${currentInterruptedStop}
   LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
-  WHERE orders.order_type = 'DELIVERY' AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0
+  WHERE orders.order_type = 'DELIVERY' AND orders.status = 'SHIPPED' AND ${marketplaceDeliveryOrder}
     AND (
       NOT EXISTS (SELECT 1 FROM delivery_stops WHERE order_id = orders.id)
       OR (retry.id IS NOT NULL AND ${orderHasNoOpenStops})
@@ -104,9 +107,9 @@ export async function openDeliveryIssues(): Promise<DeliveryIssue[]> {
       COALESCE(release.reason, failed.notes) AS reason, delivery.completed_at AS reportedAt,
       (retry.id IS NOT NULL AND cancellation.id IS NULL) AS retrying,
       cancellation.payment_state AS paymentState,
-      (cancellation.id IS NULL AND businesses.self_delivery = 0 AND ${orderHasNoOpenStops}) AS canCancel,
-      (retry.id IS NULL AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0 AND ${orderHasNoOpenStops}) AS canRetry,
-      (retry.id IS NOT NULL AND orders.status = 'SHIPPED' AND businesses.self_delivery = 0
+      (cancellation.id IS NULL AND ${marketplaceDeliveryOrder} AND ${orderHasNoOpenStops}) AS canCancel,
+      (retry.id IS NULL AND orders.status = 'SHIPPED' AND ${marketplaceDeliveryOrder} AND ${orderHasNoOpenStops}) AS canRetry,
+      (retry.id IS NOT NULL AND orders.status = 'SHIPPED' AND ${marketplaceDeliveryOrder}
         AND ${orderHasNoOpenStops} AND ${retryRoundExhausted}) AS canReopen,
       retry.id AS retryId
     FROM delivery_stops AS failed

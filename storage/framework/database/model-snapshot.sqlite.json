@@ -9355,6 +9355,14 @@
             "hasDefault": true,
             "defaultValue": "{}",
             "maxLength": 200
+          },
+          {
+            "name": "merchant_delivery",
+            "type": "boolean",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -20688,7 +20696,7 @@
       }
     ]
   },
-  "hash": "02a6fa894357b942ea8bb7348f9093d4b8f294713fd6d02ba5cf57a22e6fc9eb",
+  "hash": "10dea2ec5dc13377be270044dc3d913107c1c346a043cacc460b2754657ef338",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T21:49:43.660Z"
+  "updatedAt": "2026-11-30T00:36:18.994Z"
 }

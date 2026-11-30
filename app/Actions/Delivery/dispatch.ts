@@ -2,7 +2,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
 import { distanceInMeters } from '../Business/geo'
 import { isCourierVehicleType } from '../Courier/vehicle-type'
-import { courierEligibleForRetry, currentInterruptedStop, currentRetry, dispatchableOrders, retryRoundExhausted } from './issues'
+import { courierEligibleForRetry, currentInterruptedStop, currentRetry, dispatchableOrders, retryRoundExhausted, marketplaceDeliveryOrder } from './issues'
 
 const OFFER_DURATION_SECONDS = 60
 
@@ -57,7 +57,7 @@ export async function dispatchOrder(orderId: number, courierId?: number): Promis
     if (!business)
       return { ok: false, reason: 'That order has no business.' }
 
-    if (Number(business.self_delivery) === 1)
+    if (Number(order.merchant_delivery ?? business.self_delivery) === 1)
       return { ok: false, reason: 'That business handles its own deliveries.' }
 
     const couriers = await db.unsafe(`
@@ -163,7 +163,7 @@ export async function offerForCourier(courierId: number): Promise<CourierOffer |
       AND couriers.status = 'active'
       AND couriers.user_id IS NOT NULL
       AND orders.status = 'SHIPPED'
-      AND businesses.self_delivery = 0
+      AND ${marketplaceDeliveryOrder}
   `, [courierId, unixSeconds()]).execute() as Array<{ id: number, name: string, address: string, expires_at: number }>
 
   return offer
@@ -263,11 +263,10 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
       .where('status', '=', 'SHIPPED')
       .selectAll()
       .executeTakeFirst()
-    const business = order && await db.selectFrom('businesses')
-      .where('id', '=', Number(order.business_id))
-      .where('self_delivery', '=', 0)
-      .selectAll()
-      .executeTakeFirst()
+    const savedBusiness = order
+      ? await db.selectFrom('businesses').where('id', '=', Number(order.business_id)).selectAll().executeTakeFirst()
+      : undefined
+    const business = Number(order?.merchant_delivery ?? savedBusiness?.self_delivery) === 1 ? undefined : savedBusiness
     const couriers = business && await db.unsafe(`
       SELECT couriers.*
       FROM couriers
@@ -340,7 +339,7 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
     LEFT JOIN markets ON markets.id = businesses.market_id
     LEFT JOIN delivery_stops AS failed ON failed.order_id = orders.id AND ${currentInterruptedStop}
     LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
-    WHERE businesses.id = ? AND businesses.self_delivery = 0
+    WHERE businesses.id = ? AND ${marketplaceDeliveryOrder}
       AND orders.order_type = 'DELIVERY' AND orders.status IN ('SHIPPED', 'OUT_FOR_DELIVERY')
   `, [unixSeconds(), businessId]).execute() as Array<{ id: number, progress: DispatchProgress }>
 }

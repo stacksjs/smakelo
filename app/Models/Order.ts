@@ -129,6 +129,12 @@ export default defineModel({
       factory: faker => faker.helpers.arrayElement(['DINE_IN', 'TAKEOUT', 'DELIVERY']),
     },
 
+    /** The team responsible for delivery when the order was placed. */
+    merchantDelivery: {
+      nullable: true,
+      validation: { rule: schema.boolean() },
+    },
+
     deliveryAddress: {
       order: 10,
       fillable: true,

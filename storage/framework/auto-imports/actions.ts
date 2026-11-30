@@ -79,6 +79,7 @@ export const actions = {
   'Actions/Order/cancel': '../../../app/Actions/Order/cancel.ts',
   'Actions/Order/group': '../../../app/Actions/Order/group.ts',
   'Actions/Order/handoff': '../../../app/Actions/Order/handoff.ts',
+  'Actions/Order/ledger-shares': '../../../app/Actions/Order/ledger-shares.ts',
   'Actions/Order/menu-availability': '../../../app/Actions/Order/menu-availability.ts',
   'Actions/Order/menu': '../../../app/Actions/Order/menu.ts',
   'Actions/Order/messages': '../../../app/Actions/Order/messages.ts',
