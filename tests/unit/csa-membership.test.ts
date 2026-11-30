@@ -436,13 +436,13 @@ describe('packing and handing off real boxes', () => {
     assertDatabaseHas('orders', { business_id: businessId, order_type: 'PICKUP' })
   })
 
-  test('a farm cannot change who delivers while its box is ready for handoff', async () => {
+  test.each(['PENDING', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY'])('a farm keeps its delivery method while an older order without a saved method is %s', async (status) => {
     const { businessId } = seedFarm()
     expect((await updateFulfilment('a-farm', { selfDelivery: true })).ok).toBe(true)
     const [orderId] = database.seed('orders', [{
-      business_id: businessId, status: 'SHIPPED', order_type: 'DELIVERY', total_amount: 0, currency: 'usd',
+      business_id: businessId, status, order_type: 'DELIVERY', total_amount: 0, currency: 'usd',
     }])
-    expect((await updateFulfilment('a-farm', { selfDelivery: false })).ok).toBe(false)
+    expect(await updateFulfilment('a-farm', { selfDelivery: false })).toMatchObject({ ok: false, code: 'delivery_method_busy' })
     assertDatabaseHas('businesses', { id: businessId, self_delivery: 1 })
     database.connection().query("UPDATE orders SET status = 'DELIVERED' WHERE id = ?").run(orderId)
     expect((await updateFulfilment('a-farm', { selfDelivery: false })).ok).toBe(true)

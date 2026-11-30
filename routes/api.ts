@@ -1793,7 +1793,7 @@ route.post('/manage/{slug}/fulfilment', async (request: any) => {
   })
 
   if (!result.ok)
-    return response.json({ message: result.reason }, 422)
+    return response.json({ message: result.reason, code: result.code }, 422)
 
   return response.json({ data: { ok: true } })
 })

@@ -782,10 +782,10 @@ merchant_connect:
 
 manage:
   orders_and_boxes: Orders and boxes
-  who_delivers: Who delivers?
+  who_delivers: Who delivers new orders?
   own_delivery: Your team
   marketplace_delivery: Marketplace couriers
-  delivery_method_busy: Finish orders awaiting delivery before changing who delivers.
+  delivery_method_busy: Finish older delivery orders in Kitchen before changing who delivers.
   title: Manage
   table_codes: Table codes
   hours_hint: "Use local time. Add one shift for each period you take orders."

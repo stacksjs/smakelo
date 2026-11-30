@@ -54,6 +54,7 @@ const clientStrings = JSON.stringify({
   'manage.hours_failed': t('manage.hours_failed'),
   'manage.hours_shift': t('manage.hours_shift', { number: '{number}' }),
   'manage.hours_remove_shift': t('manage.hours_remove_shift', { number: '{number}' }),
+  'manage.delivery_method_busy': t('manage.delivery_method_busy'),
   'business.hours_unknown': t('business.hours_unknown'),
   'place.hours_all_day': t('place.hours_all_day'),
   'place.hours_range': t('place.hours_range', { open: '{open}', close: '{close}' }),
@@ -354,7 +355,7 @@ const canonicalPath = '/manage'
                 <button type="button" :aria-pressed="!view().business.selfDelivery" @click="setMode('selfDelivery', false)" class="px-4 py-2 text-[14px] rounded-full" :style="!view().business.selfDelivery ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'">{{ t('manage.marketplace_delivery') }}</button>
               </div>
             </fieldset>
-            <p :if="modeError()" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ modeError() }}</p>
+            <p :if="modeError()" role="alert" class="mt-3 text-[13px]" style="color: var(--ink-soft)">{{ modeError() }}</p>
           </section>
 
           {{-- The restaurant's own offers. What a code takes off comes out
@@ -1128,7 +1129,8 @@ const canonicalPath = '/manage'
         const response = await send(`/api/manage/${slug()}/fulfilment`, { [key]: on })
 
         if (!response.ok) {
-          modeError.set((await response.json()).message)
+          const error = await response.json()
+          modeError.set(error.code === 'delivery_method_busy' ? say('manage.delivery_method_busy', error.message) : error.message)
           return
         }
 

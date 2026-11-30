@@ -476,6 +476,9 @@ describe('the ledger', () => {
     assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'business', party_id: businessId, kind: 'delivery_fee', amount_cents: deliveryCents })
     assertDatabaseHas('ledger_entries', { order_id: result.orderId, party_type: 'business', party_id: businessId, kind: 'tip', amount_cents: 300 })
 
+    for (const status of ['PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY'])
+      expect(await advanceOrder(result.orderId, status)).toEqual({ ok: true, status })
+
     expect(await updateFulfilment('a-shop', { selfDelivery: false })).toEqual({ ok: true })
     const next = await placeOrder(input)
     if (!next.ok)
@@ -488,13 +491,12 @@ describe('the ledger', () => {
       expect.objectContaining({ id: result.orderId, selfDelivery: true }),
       expect.objectContaining({ id: next.orderId, selfDelivery: false }),
     ]))
-    for (const status of ['PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'])
-      expect(await advanceOrder(result.orderId, status)).toEqual({ ok: true, status })
+    expect(await advanceOrder(result.orderId, 'DELIVERED')).toEqual({ ok: true, status: 'DELIVERED' })
     assertDatabaseCount('delivery_offers', 0)
 
-    expect(await updateFulfilment('a-shop', { selfDelivery: true })).toEqual({ ok: true })
     expect(await advanceOrder(next.orderId, 'PROCESSING')).toMatchObject({ ok: true })
     expect(await advanceOrder(next.orderId, 'SHIPPED')).toMatchObject({ ok: true })
+    expect(await updateFulfilment('a-shop', { selfDelivery: true })).toEqual({ ok: true })
     expect(await advanceOrder(next.orderId, 'OUT_FOR_DELIVERY')).toMatchObject({ ok: false })
     expect((await boardFor('a-shop'))?.active).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: next.orderId, selfDelivery: false, dispatchProgress: 'uncovered' }),

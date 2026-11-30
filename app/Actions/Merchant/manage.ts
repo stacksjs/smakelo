@@ -1,5 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { t } from '../Locale/translate'
+import { KITCHEN_ACTIVE_STATUSES } from '../Order/merchant-delivery'
 import { merchantHourDay, merchantHourRows } from './hours'
 import { optionPricesFit } from './menu-options'
 
@@ -172,7 +173,7 @@ export async function updateItem(
 export async function updateFulfilment(
   businessSlug: string,
   modes: { delivery?: boolean, pickup?: boolean, dineIn?: boolean, selfDelivery?: boolean },
-): Promise<{ ok: boolean, reason?: string }> {
+): Promise<{ ok: boolean, reason?: string, code?: 'delivery_method_busy' }> {
   return await db.transaction(async () => {
     const business = await db.selectFrom('businesses').where('slug', '=', businessSlug)
       .select(['id', 'offers_delivery', 'offers_pickup', 'offers_dine_in', 'self_delivery']).executeTakeFirst()
@@ -189,11 +190,14 @@ export async function updateFulfilment(
       return { ok: false, reason: 'Keep at least one way to order. To stop taking orders, close the day in your hours.' }
 
     if (next.self_delivery !== Number(business.self_delivery ?? 0)) {
-      const underway = await db.selectFrom('orders').where('business_id', '=', Number(business.id))
-        .where('order_type', '=', 'DELIVERY').where('status', 'in', ['SHIPPED', 'OUT_FOR_DELIVERY'])
+      const deliveryWithoutSavedMethod = await db.selectFrom('orders')
+        .where('business_id', '=', Number(business.id))
+        .where('order_type', '=', 'DELIVERY')
+        .where('status', 'in', KITCHEN_ACTIVE_STATUSES)
+        .where('merchant_delivery', 'is', null)
         .select('id').executeTakeFirst()
-      if (underway)
-        return { ok: false, reason: t('manage.delivery_method_busy') }
+      if (deliveryWithoutSavedMethod)
+        return { ok: false, reason: t('manage.delivery_method_busy'), code: 'delivery_method_busy' }
     }
 
     await db.updateTable('businesses').set(next).where('id', '=', Number(business.id)).execute()

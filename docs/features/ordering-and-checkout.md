@@ -31,7 +31,7 @@ Every order immediately records its settlement split in `ledger_entries`:
 
 Because pricing and ledger attribution share one implementation, the customer total and the sum of party credits always reconcile to the cent.
 
-The order stores who delivers at checkout. A merchant who changes their delivery preference changes it for future orders.
+The order stores who delivers at checkout. A merchant can change the delivery team for future orders while deliveries with a saved team are in progress. Complete any older open deliveries without a saved team before changing the setting.
 
 ## Menu Modifiers and Time-Windowed Availability
 
