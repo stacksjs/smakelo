@@ -115,6 +115,7 @@ onMount(() => {
       </View>
 
       <Button
+        variant="secondary"
         :show="order()?.business?.slug"
         class="mx-4"
         :class="ui.secondary"

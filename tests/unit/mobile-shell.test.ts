@@ -1,4 +1,5 @@
 import type { NativeCraft } from '@stacksjs/stx/native'
+import type { NativeNode } from '@stacksjs/stx/native/testing'
 import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -714,6 +715,113 @@ test('the native language preference drives policies, orders, and tracking annou
     account.unmount()
   }
 }, 90_000)
+
+test('tracking and account actions keep readable button labels in both native themes', async () => {
+  const origin = 'https://tipami.example.invalid'
+  const { code } = await compileNativeBundle({
+    screens: Object.fromEntries(['Track', 'Account', 'Orders'].map(name => [name, join(process.cwd(), 'resources/native', `${name}.stx`)])),
+    initialScreen: 'Track',
+    root: process.cwd(),
+    minify: true,
+  })
+  type Color = { rgb: number[], opacity: number }
+  function parseColor(hex: string): Color {
+    const pairs = /^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})?$/i.exec(hex)
+    if (!pairs)
+      throw new Error(`Unexpected native color ${hex}`)
+    return {
+      rgb: pairs.slice(1, 4).map(pair => Number.parseInt(pair!, 16) / 255),
+      opacity: Number.parseInt(pairs[4] ?? 'ff', 16) / 255,
+    }
+  }
+  function composite(color: Color, underneath: Color): Color {
+    return { rgb: color.rgb.map((channel, index) => channel * color.opacity + underneath.rgb[index]! * (1 - color.opacity)), opacity: 1 }
+  }
+  function paintedBackground(node: NativeNode, parents: Map<string, NativeNode>): Color {
+    const paint = node.style.backgroundColor
+    const color = paint && paint !== 'transparent' ? parseColor(paint) : null
+    if (color?.opacity === 1)
+      return color
+    const parent = parents.get(node.id)
+    if (!parent)
+      throw new Error('The native action needs a rendered backdrop')
+    const underneath = paintedBackground(parent, parents)
+    return color ? composite(color, underneath) : underneath
+  }
+  function luminance({ rgb }: Color): number {
+    const linear = rgb.map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!
+  }
+
+  const restaurant = 'Demo Kitchen'
+  const shopper = 'Synthetic shopper'
+  const order = { id: 1, status: 'PENDING', orderType: 'PICKUP', businessName: restaurant, canPay: true, trackingToken: 'sandbox-order' }
+  const cases = [
+    { name: 'Track', labels: ['Order more'] },
+    { name: 'Account', labels: ['Sign out', 'Use device language'] },
+    { name: 'Orders', labels: ['Track order'] },
+  ]
+  for (const colorScheme of ['light', 'dark'] as const) {
+    for (const { name, labels } of cases) {
+      const screen = mountNativeScreen(code, name, {
+        appURL: origin,
+        apiBase: origin,
+        params: { code: 'sandbox-order' },
+        secureStorage: { [`tipami.session:${origin}`]: 'contrast-fixture-token', 'tipami.visitor': 'nativecontrastfixture' },
+        viewportWidth: 320,
+        colorScheme,
+        native(module, method, args) {
+          if (module === 'SecureStorage' && method === 'get')
+            return screen.secureStorage[String(args[0])] ?? null
+        },
+        api(path) {
+          if (path === '/api/me')
+            return { data: { user: { name: shopper } } }
+          if (path === '/api/orders/mine')
+            return { data: [order, { ...order, id: 2, canPay: false }] }
+          return { data: { ...order, business: { name: restaurant, slug: 'demo-kitchen' } } }
+        },
+      })
+      try {
+        await screen.waitFor(() => screen.texts().includes(name === 'Account' ? shopper : restaurant), `${name} loads its visible content`)
+        for (const label of labels) {
+          const buttons = () => screen.ofType('Pressable').filter(button => button.style.display !== 'none'
+            && button.children.some(child => typeof child !== 'string' && child.type === 'Text' && child.children.includes(label)))
+          const count = name === 'Orders' ? 2 : 1
+          await screen.waitFor(() => buttons().length === count, `${name} renders ${label} in ${colorScheme}`)
+          const actions = buttons()
+          const parents = new Map<string, NativeNode>()
+          for (const parent of screen.all()) {
+            for (const child of parent.children) {
+              if (typeof child !== 'string')
+                parents.set(child.id, parent)
+            }
+          }
+          expect(new Set(actions.map(button => button.style.backgroundColor)).size).toBe(count)
+          for (const button of actions) {
+            const text = button.children.find(child => typeof child !== 'string' && child.type === 'Text')
+            if (!text || typeof text === 'string')
+              throw new Error(`Missing rendered label for ${label}`)
+            const backdrop = paintedBackground(button, parents)
+            const background = luminance(backdrop)
+            const foreground = luminance(composite(parseColor(text.style.color), backdrop))
+            if (name === 'Track')
+              expect(background < 0.5).toBe(colorScheme === 'dark')
+            expect((Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05)).toBeGreaterThanOrEqual(4.5)
+          }
+          if (name === 'Track') {
+            screen.press(actions[0]!)
+            await screen.waitFor(() => screen.opened.length > 0, 'Order more opens the tracked restaurant')
+            expect(screen.opened).toEqual(['/places/demo-kitchen'])
+          }
+        }
+      }
+      finally {
+        screen.unmount()
+      }
+    }
+  }
+}, 60_000)
 
 test('mobile builds use the configured app URL and default to the hosted storefront', () => {
   const cases = [

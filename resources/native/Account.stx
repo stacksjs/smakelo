@@ -181,7 +181,7 @@ onMount(() => {
     <View :show="surfaces()?.user" :class="ui.card" class="gap-2 mt-4 border border-line">
       <Text :text="surfaces()?.user?.name || copy.t('native.account.signed_in')" class="font-bold text-[22px] text-fg" />
       <Text :text="surfaces()?.user?.email || ''" :class="ui.subtitle" />
-      <Button class="mt-3" :class="ui.secondary" :disabled="busy" :title="copy.t('nav.sign_out')" @click="signOut()" />
+      <Button variant="secondary" class="mt-3" :class="ui.secondary" :disabled="busy" :title="copy.t('nav.sign_out')" @click="signOut()" />
     </View>
 
     <View :show="!loading() && !surfaces()?.user" :class="ui.card" class="gap-3 mt-4 border border-line">
@@ -234,7 +234,7 @@ onMount(() => {
           @click="changeLanguage(language.code)"
         />
       </View>
-      <Button :class="ui.secondary" :disabled="savingLanguage" :title="copy.t('native.account.device_language')" @click="changeLanguage(null)" />
+      <Button variant="secondary" :class="ui.secondary" :disabled="savingLanguage" :title="copy.t('native.account.device_language')" @click="changeLanguage(null)" />
       <Text :show="languageError" :text="copy.t('native.account.language_failed')" :class="ui.danger" />
     </View>
 

@@ -135,8 +135,15 @@ onMount(() => {
         <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
         <Button :show="order.canPay" :disabled="paying() !== null" :class="ui.action" :title="copy.t('orders.resume_payment')" @click="pay(order.id)" />
         <Button
-          :show="order.trackingToken"
-          :class="order.canPay ? ui.secondary : ui.action"
+          :if="order.trackingToken && order.canPay"
+          variant="secondary"
+          :class="ui.secondary"
+          :title="copy.t('tracking.track_order')"
+          @click="track(order.trackingToken)"
+        />
+        <Button
+          :if="order.trackingToken && !order.canPay"
+          :class="ui.action"
           :title="copy.t('tracking.track_order')"
           @click="track(order.trackingToken)"
         />
