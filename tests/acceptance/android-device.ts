@@ -18,10 +18,14 @@ function matching(label: string) {
     || node['resource-id'] === label
 }
 
-function bounds(node: AndroidNode): [number, number, number, number] {
+function visibleBounds(node: AndroidNode): [number, number, number, number] | undefined {
   const points = node.bounds?.match(/-?\d+/g)?.map(Number)
-  assert(points?.length === 4, 'Expected a native control with screen bounds')
-  return [points[0]!, points[1]!, points[2]!, points[3]!]
+  if (points?.length !== 4)
+    return
+
+  const [left, top, right, bottom] = points as [number, number, number, number]
+  if (left < right && top < bottom)
+    return [left, top, right, bottom]
 }
 
 export async function startAndroidDevice(sdk: string, artifactsDirectory: string, image = process.arch === 'arm64'
@@ -70,7 +74,9 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
   }
 
   async function tapNode(node: AndroidNode) {
-    const [left, top, right, bottom] = bounds(node)
+    const bounds = visibleBounds(node)
+    assert(bounds, 'Expected a native control with visible screen bounds')
+    const [left, top, right, bottom] = bounds
     await adb('shell', 'input', 'tap', String(Math.round((left + right) / 2)), String(Math.round((top + bottom) / 2)))
   }
 
@@ -79,13 +85,13 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     const matches = matching(label)
     return waitFor(async () => {
       const nodes = await uiNodes()
-      const target = nodes.find(node => matches(node) && (!enabled || node.enabled === 'true'))
+      const target = nodes.find(node => matches(node) && (!enabled || node.enabled === 'true') && visibleBounds(node))
       if (target)
         return target
-      const area = nodes.find(node => node.scrollable === 'true')
-      if (area && remaining > 0) {
+      const scrollBounds = nodes.filter(node => node.scrollable === 'true').map(visibleBounds).find(Boolean)
+      if (scrollBounds && remaining > 0) {
         remaining--
-        const [left, top, right, bottom] = bounds(area)
+        const [left, top, right, bottom] = scrollBounds
         const x = String(Math.round((left + right) / 2))
         const start = String(Math.round(top + (bottom - top) * 0.75))
         const end = String(Math.round(top + (bottom - top) * 0.3))
