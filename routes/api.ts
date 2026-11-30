@@ -1,4 +1,5 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { createCsrfCookie, csrfCookieToken } from '@stacksjs/defaults/app/Middleware/Csrf.ts'
 import { response, route } from '@stacksjs/router'
 import { toSvg } from 'ts-qr-codes'
 import { businessBySlug, searchBusinesses } from '../app/Actions/Business/search'
@@ -75,6 +76,18 @@ import { ledgerCurrency, outstandingBalances, recordPayout, statementCursor, sta
  * These call the same functions the server-rendered pages do, so a client and
  * a page cannot drift apart on what counts as open, near, or orderable.
  */
+
+route.get('/csrf', async (request: Request) => {
+  const token = csrfCookieToken(request)
+  // Native HTTP sessions may already have this cookie without exposing their cookie jar to JavaScript.
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Cache-Control': 'private, no-store',
+      'Set-Cookie': createCsrfCookie(request, /^[a-f0-9]{64}$/.test(token) ? token : undefined),
+    },
+  })
+})
 
 /** `GET /api/businesses?lat=&lng=&radius=&q=&type=&open_now=&partners_only=&sort=` */
 route.get('/businesses', async (request: any) => {

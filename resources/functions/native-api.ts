@@ -182,8 +182,8 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
     const res = await fetch(`${origin}/api/csrf`, { headers: { Accept: 'application/json' } }).catch(() => null)
     const cookie = res?.headers.get('set-cookie') ?? ''
     const match = /(?:^|,\s*)X-CSRF-Token=([a-f0-9]{32,128})(?:;|$)/i.exec(cookie)
-    if (!match?.[1])
-      return {}
+    if (!res?.ok || !match?.[1])
+      throw new Error('Could not start a secure session. Try again.')
     return { 'X-CSRF-Token': match[1], 'Cookie': `X-CSRF-Token=${match[1]}` }
   }
 

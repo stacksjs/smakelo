@@ -2770,6 +2770,44 @@ describe('the open endpoints stay open', () => {
   })
 })
 
+describe('native CSRF token exchange', () => {
+  test('seeds the first request and returns the same cookie to a client with a cookie jar', async () => {
+    const request = () => new Request('https://localhost/csrf', { headers: { accept: 'application/json' } })
+    const first = await route.handleRequest(request())
+    const cookie = first.headers.get('set-cookie')?.split(';')[0] ?? ''
+
+    expect(first.status).toBe(204)
+    expect(first.headers.get('cache-control')).toBe('private, no-store')
+    expect(cookie).toMatch(/^X-CSRF-Token=[a-f0-9]{64}$/)
+    expect(first.headers.get('set-cookie')).toContain('; Secure')
+
+    const { productId } = shopWithADish()
+    const menu = await route.handleRequest(new Request('https://localhost/businesses/a-shop/menu', {
+      headers: { accept: 'application/json' },
+    }))
+    const menuCookie = menu.headers.get('set-cookie')?.split(';')[0] ?? ''
+    expect(menu.status).toBe(200)
+    expect(menuCookie).toMatch(/^X-CSRF-Token=[a-f0-9]{64}$/)
+
+    const seeded = request()
+    seeded.headers.set('cookie', menuCookie)
+    const second = await route.handleRequest(seeded)
+    const resumedCookie = second.headers.get('set-cookie')?.split(';')[0] ?? ''
+
+    expect(second.status).toBe(204)
+    expect(resumedCookie).toBe(menuCookie)
+    expect(await second.text()).toBe('')
+
+    const quote = await post('/orders/quote', {
+      businessSlug: 'a-shop',
+      fulfilment: 'pickup',
+      lines: [{ productId, quantity: 2 }],
+    }, { 'cookie': resumedCookie, 'x-csrf-token': resumedCookie.slice('X-CSRF-Token='.length) })
+
+    expect(quote).toMatchObject({ status: 200, body: { data: { subtotalCents: 2000 } } })
+  })
+})
+
 describe('a POST from somewhere else', () => {
   /*
    * Without this, any site a customer happens to have open can place orders,
