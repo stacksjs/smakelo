@@ -231,9 +231,8 @@ try {
 
     async function submitCard(number: string, label: string) {
       await fillCard(frame, number)
-      await dismissCardKeyboard(page, heightBeforeEditing)
-      const before = trustedPayClicks
       await device.visible('Pay in test mode', 'down', true)
+      await dismissCardKeyboard(page, heightBeforeEditing)
       await waitFor(() => read<boolean>(page, `(() => {
         const button = document.querySelector(${JSON.stringify(pay)})
         if (!button || !visualViewport) return false
@@ -247,6 +246,7 @@ try {
       const button = await device.visible('Pay in test mode', undefined, true)
       assert.equal(button.package, 'com.android.chrome', 'Pay is visible in the system browser')
       payBounds = button.bounds
+      const before = trustedPayClicks
       await device.tapNode(button)
       await waitFor(() => trustedPayClicks > before || undefined, 8_000, {
         label: `Android Chrome delivered the Pay tap for the ${label} card`,
