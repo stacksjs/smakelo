@@ -1,0 +1,120 @@
+<script client lang="ts">
+import { apiGet, money, send } from '../functions/session'
+
+const overview = state<{
+  walletBalanceCents: number
+  currency: string
+  cards: Array<{ businessSlug: string, businessName: string, stamps: number, targetStamps: number, rewardCents: number, readyToRedeem: boolean }>
+  membership: { active: boolean, monthlyCents: number, currency: string } | null
+  referralCode: string | null
+} | null>(null)
+const shortcuts = state<Array<{ orderId: number, businessSlug: string, businessName: string, totalCents: number, currency: string, itemSummary: string }>>([])
+const notice = state('')
+const busySlug = state('')
+
+async function loadLoyaltyAndShortcuts() {
+  try {
+    const [lRes, sRes] = await Promise.all([
+      apiGet('/api/loyalty'),
+      apiGet('/api/orders/reorder-shortcuts'),
+    ])
+    if (lRes.ok)
+      overview.set((await lRes.json()).data ?? null)
+    if (sRes.ok) {
+      const json = await sRes.json()
+      shortcuts.set(Array.isArray(json.data) ? json.data : [])
+    }
+  }
+  catch {}
+}
+
+async function redeemCard(slug: string) {
+  if (busySlug())
+    return
+  busySlug.set(slug)
+  notice.set('')
+  try {
+    const res = await send(`/api/loyalty/${encodeURIComponent(slug)}/redeem`, {})
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      notice.set(json.message ?? 'Could not redeem punch card.')
+      return
+    }
+    notice.set('Reward added to your Tipami credit wallet!')
+    await loadLoyaltyAndShortcuts()
+  }
+  finally {
+    busySlug.set('')
+  }
+}
+
+async function reorderShortcut(orderId: number) {
+  notice.set('')
+  const res = await send(`/api/orders/${orderId}/reorder`, {})
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    notice.set(json.message ?? 'Could not rebuild that basket.')
+    return
+  }
+  if (json.data?.businessSlug) {
+    try {
+      localStorage.setItem(`tipami.reorder.${json.data.businessSlug}`, JSON.stringify(json.data.lines ?? []))
+    }
+    catch {}
+    globalThis.location.href = `/places/${encodeURIComponent(json.data.businessSlug)}?reorder=1`
+  }
+}
+
+loadLoyaltyAndShortcuts()
+</script>
+
+<template>
+  <div :if="overview() || shortcuts().length > 0" class="mt-8 space-y-6">
+    {{-- 1-Tap Order Again Strip --}}
+    <section :if="shortcuts().length > 0" aria-labelledby="quick-reorder-title">
+      <h2 id="quick-reorder-title" class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">Order again in one tap</h2>
+      <div class="grid gap-3 mt-3 sm:grid-cols-2">
+        <div :for="item in shortcuts()" x-cloak class="flex gap-3 justify-between items-center p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="min-w-0">
+            <p class="font-semibold text-[15px] truncate">{{ item.businessName }}</p>
+            <p class="mt-0.5 text-[12px] truncate" style="color: var(--ink-soft)">{{ item.itemSummary }}</p>
+          </div>
+          <button type="button" @click="reorderShortcut(item.orderId)" class="storefront-cta storefront-cta-small shrink-0">
+            <i class="w-3.5 h-3.5 mr-1 i-hugeicons-repeat" aria-hidden="true"></i>Reorder
+          </button>
+        </div>
+      </div>
+    </section>
+
+    {{-- Wallet Credit, Punch Cards, & Referral Code --}}
+    <section :if="overview() && (overview().walletBalanceCents > 0 || overview().cards.length > 0 || overview().referralCode)" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+      <div class="flex flex-wrap gap-4 justify-between items-center">
+        <div>
+          <p class="text-[12px] font-medium tracking-[0.16em] uppercase" style="color: var(--ink-soft)">Tipami wallet & rewards</p>
+          <p class="mt-1 text-[22px] font-semibold tabular-nums">
+            {{ money(overview().walletBalanceCents, overview().currency || 'usd') }}
+            <span class="text-[13px] font-normal" style="color: var(--ink-soft)">store credit available</span>
+          </p>
+        </div>
+        <div :if="overview().referralCode" class="px-3.5 py-2 rounded-xl text-[12px]" style="background: var(--paper); border: 1px solid var(--line)">
+          <span style="color: var(--ink-soft)">Give $10, get $10 code: </span>
+          <strong class="font-mono tracking-wider" style="color: var(--accent)">{{ overview().referralCode }}</strong>
+        </div>
+      </div>
+
+      <div :if="overview().cards.length > 0" class="grid gap-3 mt-4 sm:grid-cols-2">
+        <div :for="card in overview().cards" x-cloak class="flex gap-3 justify-between items-center p-3.5 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+          <div>
+            <p class="text-[14px] font-medium">{{ card.businessName }}</p>
+            <p class="text-[12px] tabular-nums" style="color: var(--ink-soft)">
+              {{ card.stamps }} / {{ card.targetStamps }} orders · {{ money(card.rewardCents, overview().currency || 'usd') }} reward
+            </p>
+          </div>
+          <button :if="card.readyToRedeem" type="button" :disabled="busySlug() === card.businessSlug" @click="redeemCard(card.businessSlug)" class="storefront-cta storefront-cta-small">Redeem</button>
+        </div>
+      </div>
+
+      <p :if="notice()" role="status" class="mt-3 text-[13px]" style="color: var(--accent)">{{ notice() }}</p>
+    </section>
+  </div>
+</template>

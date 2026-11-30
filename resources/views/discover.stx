@@ -97,7 +97,13 @@ const searchRemotely = everything.length >= listingLimit
     <main class="mx-auto px-4 sm:px-8 max-w-7xl" data-stx-content>
       <section class="discover-intro">
         <div class="discover-heading">
-          <h1 class="storefront-heading">{{ regionHeading }}</h1>
+          <div>
+            <h1 class="storefront-heading">{{ regionHeading }}</h1>
+            <p class="inline-flex gap-1.5 items-center mt-2 px-3 py-1 text-[12px] font-medium rounded-full" style="background: var(--accent-soft); color: var(--accent)">
+              <i class="w-3.5 h-3.5 i-hugeicons-checkmark-badge-02" aria-hidden="true"></i>
+              In-store menu prices, 0% restaurant commission, 100% delivery fee and tips to couriers
+            </p>
+          </div>
           <div class="flex flex-wrap gap-1.5 items-center discover-markets">
             <span class="sr-only">{{ t('region.label') }}</span>
             @foreach (regionOptions as option)

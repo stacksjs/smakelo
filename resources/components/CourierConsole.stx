@@ -101,13 +101,37 @@ const operatorNothing = t('courier.not_a_courier')
     <p role="status" class="sr-only">{{ activeOffer() ? say('courier.offer_title', 'New delivery offer') : '' }}</p>
 
     <section :if="activeOffer()" aria-labelledby="delivery-offer-title" class="mt-6 p-6 rounded-[1.75rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-      <h2 id="delivery-offer-title" class="font-semibold text-[21px] tracking-[-0.02em]">{{ t('courier.offer_title') }}</h2>
+      <div class="flex flex-wrap gap-2 justify-between items-center">
+        <h2 id="delivery-offer-title" class="font-semibold text-[21px] tracking-[-0.02em]">{{ t('courier.offer_title') }}</h2>
+        <div class="flex flex-wrap gap-1.5 items-center">
+          <span :if="activeOffer().priority" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full" style="background: var(--accent-soft); color: var(--accent)">Priority</span>
+          <span :if="activeOffer().isBatched" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full" style="border: 1px solid var(--line); color: var(--ink)">Stacked route</span>
+        </div>
+      </div>
+
+      {{-- Upfront guaranteed pay breakdown (zero hidden tips) --}}
+      <div :if="activeOffer().guaranteedPayCents > 0" class="flex flex-wrap gap-4 justify-between items-baseline p-4 mt-4 rounded-2xl" style="background: var(--paper); border: 1px solid var(--line)">
+        <div>
+          <p class="text-[11px] font-medium tracking-[0.14em] uppercase" style="color: var(--ink-soft)">Guaranteed pay (100% yours)</p>
+          <p class="mt-0.5 text-[28px] font-semibold tabular-nums tracking-[-0.02em]" style="color: var(--accent)">{{ money(activeOffer().guaranteedPayCents, activeOffer().currency || 'usd') }}</p>
+        </div>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums" style="color: var(--ink-soft)">
+          <span>Fee {{ money(activeOffer().deliveryFeeCents || 0, activeOffer().currency || 'usd') }}</span>
+          <span>Tip {{ money(activeOffer().tipCents || 0, activeOffer().currency || 'usd') }}</span>
+          <span :if="activeOffer().peakIncentiveCents > 0" style="color: var(--accent)">+{{ money(activeOffer().peakIncentiveCents, activeOffer().currency || 'usd') }} peak</span>
+        </div>
+      </div>
 
       <div class="flex flex-wrap gap-5 justify-between mt-4">
         <div class="min-w-0">
           <p class="text-[14px]" style="color: var(--ink-soft)">{{ t('courier.offer_pickup') }}</p>
           <p class="mt-1 font-semibold text-[18px]">{{ activeOffer().businessName }}</p>
           <p class="mt-1 text-[15px]" style="color: var(--ink-soft)">{{ activeOffer().pickupAddress }}</p>
+          <p :if="activeOffer().dropoffArea" class="mt-2 text-[14px]" style="color: var(--ink)">
+            <i class="w-4 h-4 mr-1 i-hugeicons-location-01" aria-hidden="true"></i>Dropoff: {{ activeOffer().dropoffArea }}
+            <span :if="activeOffer().estimatedDistanceMeters" class="tabular-nums" style="color: var(--ink-soft)"> · {{ (activeOffer().estimatedDistanceMeters / 1000).toFixed(1) }} km</span>
+            <span :if="activeOffer().estimatedMinutes" class="tabular-nums" style="color: var(--ink-soft)"> · ~{{ activeOffer().estimatedMinutes }} min</span>
+          </p>
         </div>
 
         <div>
@@ -166,9 +190,26 @@ const operatorNothing = t('courier.not_a_courier')
             <span>{{ view().current.dropoffOption === 'hand' ? say('courier.hand_to_customer', 'Hand it to the customer') : say('courier.leave_at_door', 'Leave it at the door') }}</span>
           </p>
           <p :if="view().current.instructions" class="whitespace-pre-line" style="color: var(--ink)">{{ view().current.instructions }}</p>
-          <a :if="view().current.phone" :href="'tel:' + view().current.phone.replace(/[^+0-9]/g, '')" class="inline-flex gap-1.5 items-center min-h-11 underline underline-offset-4">
+          <a :if="view().current.phone" :href="'tel:' + (view().current.callRelay?.dialUri || view().current.phone.replace(/[^+0-9]/g, ''))" class="inline-flex gap-1.5 items-center min-h-11 underline underline-offset-4">
             <i class="w-4 h-4 i-hugeicons-call" aria-hidden="true"></i>{{ say('courier.call_customer', 'Call the customer') }}
+            <span :if="view().current.callRelay?.maskedDisplay" class="text-[12px] no-underline" style="color: var(--ink-soft)">({{ view().current.callRelay.maskedDisplay }})</span>
           </a>
+          <div :if="view().current.navigationLinks" class="flex flex-wrap gap-2 pt-1">
+            <a
+              :href="view().current.navigationLinks.apple"
+              target="_blank"
+              rel="noreferrer"
+              class="inline-flex gap-1.5 items-center px-3.5 py-2 text-[13px] font-medium rounded-full"
+              style="background: var(--paper); border: 1px solid var(--line)"
+            ><i class="w-4 h-4 i-hugeicons-navigation-03" aria-hidden="true"></i>Apple Maps</a>
+            <a
+              :href="view().current.navigationLinks.google"
+              target="_blank"
+              rel="noreferrer"
+              class="inline-flex gap-1.5 items-center px-3.5 py-2 text-[13px] font-medium rounded-full"
+              style="background: var(--paper); border: 1px solid var(--line)"
+            ><i class="w-4 h-4 i-hugeicons-maps" aria-hidden="true"></i>Google Maps</a>
+          </div>
           <div :if="view().current.pins?.entrance || view().current.pins?.parking" class="flex flex-wrap gap-x-5">
             <a
               :if="view().current.pins.entrance"

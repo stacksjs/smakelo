@@ -1,0 +1,252 @@
+<script client lang="ts">
+import { apiGet, money, send } from '../functions/session'
+
+const props = defineProps<{
+  code: string
+  order: any
+}>()
+
+const emit = defineEmits<{ changed: [] }>()
+
+const kitchenMessages = state<Array<{ id: number, mine: boolean, sender: string, body: string }>>([])
+const kitchenOpen = state(false)
+const draftMessage = state('')
+const sendingMsg = state(false)
+
+const issueOpen = state(false)
+const issueCategory = state<'missing_item' | 'wrong_item' | 'damaged_in_transit' | 'cold_or_late' | 'never_delivered'>('missing_item')
+const issueDescription = state('')
+const preferCredit = state(true)
+const submittingIssue = state(false)
+const issues = state<Array<{ id: number, category: string, status: string, resolutionType: string, approvedCents: number }>>([])
+const supportNotice = state('')
+const reorderNotice = state('')
+const reordering = state(false)
+
+async function loadSupport() {
+  if (!props.code)
+    return
+  try {
+    const [msgRes, issueRes] = await Promise.all([
+      apiGet(`/api/orders/${encodeURIComponent(props.code)}/kitchen-messages`),
+      apiGet(`/api/orders/${encodeURIComponent(props.code)}/issues`),
+    ])
+    if (msgRes.ok) {
+      const m = await msgRes.json()
+      kitchenOpen.set(Boolean(m.data?.open))
+      kitchenMessages.set(Array.isArray(m.data?.messages) ? m.data.messages : [])
+    }
+    if (issueRes.ok) {
+      const iss = await issueRes.json()
+      issues.set(Array.isArray(iss.data) ? iss.data : [])
+    }
+  }
+  catch {}
+}
+
+async function sendKitchenMessage() {
+  const text = draftMessage().trim()
+  if (!text || sendingMsg() || !props.code)
+    return
+  sendingMsg.set(true)
+  try {
+    const res = await send(`/api/orders/${encodeURIComponent(props.code)}/kitchen-messages`, { body: text })
+    if (res.ok) {
+      const json = await res.json()
+      kitchenMessages.set(Array.isArray(json.data?.messages) ? json.data.messages : [])
+      draftMessage.set('')
+    }
+  }
+  finally {
+    sendingMsg.set(false)
+  }
+}
+
+async function submitIssue() {
+  if (submittingIssue() || !props.code)
+    return
+  submittingIssue.set(true)
+  supportNotice.set('')
+  try {
+    const firstItemId = props.order?.items?.[0]?.id
+    const payload: Record<string, unknown> = {
+      category: issueCategory(),
+      description: issueDescription().trim(),
+      preferCredit: preferCredit(),
+    }
+    if (firstItemId && ['missing_item', 'wrong_item', 'damaged_in_transit'].includes(issueCategory()))
+      payload.affectedItems = [{ orderItemId: firstItemId, quantity: 1 }]
+
+    const res = await send(`/api/orders/${encodeURIComponent(props.code)}/issues`, payload)
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      supportNotice.set(json.message ?? 'Could not submit your request.')
+      return
+    }
+    issueDescription.set('')
+    issueOpen.set(false)
+    supportNotice.set(json.data?.status === 'needs_review'
+      ? 'Support received your claim and will follow up shortly.'
+      : 'Resolved immediately! Your refund or wallet credit has been issued.')
+    await loadSupport()
+    emit('changed')
+  }
+  finally {
+    submittingIssue.set(false)
+  }
+}
+
+async function triggerReorder() {
+  const orderId = props.order?.id
+  if (!orderId || reordering())
+    return
+  reordering.set(true)
+  reorderNotice.set('')
+  try {
+    const res = await send(`/api/orders/${orderId}/reorder`, {})
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      reorderNotice.set(json.message ?? 'Some items are currently unavailable.')
+      return
+    }
+    const cart = json.data
+    if (cart?.businessSlug) {
+      try {
+        localStorage.setItem(`tipami.reorder.${cart.businessSlug}`, JSON.stringify(cart.lines ?? []))
+      }
+      catch {}
+      globalThis.location.href = `/places/${encodeURIComponent(cart.businessSlug)}?reorder=1`
+    }
+  }
+  finally {
+    reordering.set(false)
+  }
+}
+
+effect(() => {
+  if (props.code)
+    loadSupport()
+})
+</script>
+
+<template>
+  <div class="mt-6 space-y-4">
+    {{-- 4-digit dropoff PIN when order requires handover verification --}}
+    <section :if="order?.dropoffPinCode" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+      <div class="flex gap-3 justify-between items-center">
+        <div>
+          <p class="text-[12px] font-medium tracking-[0.14em] uppercase" style="color: var(--ink-soft)">Handover PIN</p>
+          <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">Share this 4-digit PIN with your courier at the door.</p>
+        </div>
+        <p class="text-[28px] font-semibold tracking-[0.2em] tabular-nums" style="color: var(--accent)">{{ order.dropoffPinCode }}</p>
+      </div>
+    </section>
+
+    {{-- Direct kitchen messaging while the kitchen is preparing the order --}}
+    <section :if="kitchenOpen()" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+      <div class="flex gap-2 items-center">
+        <i class="w-4 h-4 i-hugeicons-message-01" style="color: var(--accent)" aria-hidden="true"></i>
+        <h2 class="text-[15px] font-semibold">Message the kitchen</h2>
+      </div>
+      <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">Allergy note or quick prep question? Reach the kitchen directly.</p>
+
+      <div :if="kitchenMessages().length > 0" class="mt-3 space-y-2 max-h-48 overflow-y-auto">
+        <div
+          :for="msg in kitchenMessages()" x-cloak
+          class="px-3.5 py-2 text-[13px] rounded-2xl max-w-[85%]"
+          :class="msg.mine ? 'ml-auto' : ''"
+          :style="msg.mine ? 'background: var(--accent-soft); color: var(--ink)' : 'background: var(--paper); border: 1px solid var(--line)'"
+        >{{ msg.body }}</div>
+      </div>
+
+      <form class="flex gap-2 mt-3" @submit.prevent="sendKitchenMessage()">
+        <input
+          type="text"
+          :value="draftMessage()"
+          @input="draftMessage.set($event.target.value)"
+          placeholder="Ask the kitchen about ingredients or prep..."
+          class="flex-1 px-4 py-2.5 text-[14px] rounded-full"
+          style="background: var(--paper); border: 1px solid var(--line)"
+        >
+        <button type="submit" :disabled="sendingMsg()" class="storefront-cta storefront-cta-small">Send</button>
+      </form>
+    </section>
+
+    {{-- Post-order actions: 1-tap Order Again + Self-Serve Partial Refund / Instant Credit --}}
+    <section :if="order?.status === 'DELIVERED' || order?.status === 'OUT_FOR_DELIVERY'" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+      <div class="flex flex-wrap gap-3 justify-between items-center">
+        <div>
+          <h2 class="text-[15px] font-semibold">Order actions & instant help</h2>
+          <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">Missing an item or craving this again? Handle it in seconds.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button
+            :if="order?.status === 'DELIVERED'"
+            type="button"
+            :disabled="reordering()"
+            @click="triggerReorder()"
+            class="storefront-cta storefront-cta-small"
+          >
+            <i class="w-4 h-4 mr-1 i-hugeicons-repeat" aria-hidden="true"></i>Order again
+          </button>
+          <button
+            type="button"
+            @click="issueOpen.set(!issueOpen())"
+            class="storefront-secondary storefront-cta-small"
+          >
+            <i class="w-4 h-4 mr-1 i-hugeicons-help-circle" aria-hidden="true"></i>Report an issue
+          </button>
+        </div>
+      </div>
+
+      <p :if="reorderNotice()" role="status" class="mt-2 text-[13px]" style="color: var(--accent)">{{ reorderNotice() }}</p>
+      <p :if="supportNotice()" role="status" class="mt-2 text-[13px]" style="color: var(--accent)">{{ supportNotice() }}</p>
+
+      <div :if="issues().length > 0" class="mt-3 space-y-2">
+        <div :for="iss in issues()" x-cloak class="flex flex-wrap gap-2 justify-between items-center px-3.5 py-2.5 text-[13px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+          <span>{{ iss.category.replace(/_/g, ' ') }} - <strong>{{ iss.status.replace(/_/g, ' ') }}</strong></span>
+          <span :if="iss.approvedCents > 0" class="tabular-nums font-medium" style="color: var(--accent)">{{ money(iss.approvedCents, order?.currency || 'usd') }}</span>
+        </div>
+      </div>
+
+      <form :if="issueOpen()" class="mt-4 pt-4 space-y-3" style="border-top: 1px solid var(--line)" @submit.prevent="submitIssue()">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="block text-[13px]">
+            <span class="block mb-1" style="color: var(--ink-soft)">What happened?</span>
+            <select
+              :value="issueCategory()"
+              @change="issueCategory.set($event.target.value)"
+              class="w-full px-3.5 py-2.5 text-[14px] rounded-xl"
+              style="background: var(--paper); border: 1px solid var(--line)"
+            >
+              <option value="missing_item">Missing item</option>
+              <option value="wrong_item">Wrong item received</option>
+              <option value="damaged_in_transit">Damaged in transit</option>
+              <option value="cold_or_late">Food arrived cold or late</option>
+              <option value="never_delivered">Order never arrived</option>
+            </select>
+          </label>
+
+          <label class="flex gap-2 items-center pt-5 text-[13px]">
+            <input type="checkbox" :checked="preferCredit()" @change="preferCredit.set($event.target.checked)">
+            <span>Instant Tipami wallet credit (fastest)</span>
+          </label>
+        </div>
+
+        <textarea
+          rows="2"
+          :value="issueDescription()"
+          @input="issueDescription.set($event.target.value)"
+          placeholder="Optional details so we can make it right..."
+          class="w-full px-3.5 py-2.5 text-[14px] rounded-xl"
+          style="background: var(--paper); border: 1px solid var(--line)"
+        ></textarea>
+
+        <div class="flex gap-2 justify-end">
+          <button type="button" @click="issueOpen.set(false)" class="storefront-secondary storefront-cta-small">Cancel</button>
+          <button type="submit" :disabled="submittingIssue()" class="storefront-cta storefront-cta-small">Submit & resolve</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</template>

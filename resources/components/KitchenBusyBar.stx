@@ -1,0 +1,127 @@
+<script client lang="ts">
+import { apiGet, send } from '../functions/session'
+
+const props = defineProps<{ slug: string }>()
+
+interface KitchenStatus {
+  basePrepMinutes: number
+  busyPrepBumpMinutes: number
+  effectivePrepMinutes: number
+  ordersPaused: boolean
+  ordersPausedUntil: string | null
+  printerHost: string
+  printerPort: number
+}
+
+const status = state<KitchenStatus | null>(null)
+const saving = state(false)
+const notice = state('')
+
+async function loadStatus() {
+  if (!props.slug)
+    return
+  try {
+    const res = await apiGet(`/api/merchant/${encodeURIComponent(props.slug)}/kitchen-status`)
+    if (res.ok) {
+      const json = await res.json()
+      status.set(json.data ?? null)
+    }
+  }
+  catch {}
+}
+
+async function applyBusy(payload: { pauseMinutes?: number, pauseRestOfDay?: boolean, busyPrepBumpMinutes?: number }) {
+  if (!props.slug || saving())
+    return
+  saving.set(true)
+  notice.set('')
+  try {
+    const res = await send(`/api/merchant/${encodeURIComponent(props.slug)}/busy-mode`, payload)
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      notice.set(json.message ?? 'Could not update kitchen status.')
+      return
+    }
+    status.set(json.data ?? null)
+    notice.set(json.data?.ordersPaused ? 'Incoming orders paused.' : 'Kitchen timing updated.')
+  }
+  finally {
+    saving.set(false)
+  }
+}
+
+effect(() => {
+  if (props.slug)
+    loadStatus()
+})
+</script>
+
+<template>
+  <section :if="status()" class="mt-6 p-4 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+    <div class="flex flex-wrap gap-3 justify-between items-center">
+      <div class="flex gap-2.5 items-center">
+        <i class="w-5 h-5 i-hugeicons-clock-01" style="color: var(--accent)" aria-hidden="true"></i>
+        <div>
+          <p class="text-[14px] font-semibold">
+            <span :if="status().ordersPaused" style="color: var(--accent)">Orders paused</span>
+            <span :if="!status().ordersPaused">Kitchen live - {{ status().effectivePrepMinutes }} min prep</span>
+          </p>
+          <p class="text-[12px]" style="color: var(--ink-soft)">
+            <span :if="status().ordersPaused">Resumes automatically after pause window or whenever you tap Resume.</span>
+            <span :if="!status().ordersPaused">Base {{ status().basePrepMinutes }}m + {{ status().busyPrepBumpMinutes }}m busy buffer</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2 items-center">
+        <button
+          type="button"
+          :disabled="saving()"
+          @click="applyBusy({ busyPrepBumpMinutes: 0 })"
+          class="px-3 py-1.5 text-[12px] font-medium rounded-full transition-all"
+          :style="status().busyPrepBumpMinutes === 0 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+        >Normal</button>
+        <button
+          type="button"
+          :disabled="saving()"
+          @click="applyBusy({ busyPrepBumpMinutes: 10 })"
+          class="px-3 py-1.5 text-[12px] font-medium rounded-full transition-all"
+          :style="status().busyPrepBumpMinutes === 10 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+        >+10m rush</button>
+        <button
+          type="button"
+          :disabled="saving()"
+          @click="applyBusy({ busyPrepBumpMinutes: 20 })"
+          class="px-3 py-1.5 text-[12px] font-medium rounded-full transition-all"
+          :style="status().busyPrepBumpMinutes === 20 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+        >+20m rush</button>
+
+        <button
+          :if="!status().ordersPaused"
+          type="button"
+          :disabled="saving()"
+          @click="applyBusy({ pauseMinutes: 30 })"
+          class="px-3.5 py-1.5 text-[12px] font-medium rounded-full"
+          style="border: 1px solid var(--line); color: var(--ink)"
+        >Pause 30m</button>
+        <button
+          :if="!status().ordersPaused"
+          type="button"
+          :disabled="saving()"
+          @click="applyBusy({ pauseRestOfDay: true })"
+          class="px-3.5 py-1.5 text-[12px] font-medium rounded-full"
+          style="border: 1px solid var(--line); color: var(--ink-soft)"
+        >Pause today</button>
+        <button
+          :if="status().ordersPaused"
+          type="button"
+          :disabled="saving()"
+          @click="applyBusy({ pauseMinutes: 0 })"
+          class="storefront-cta storefront-cta-small"
+        >Resume orders</button>
+      </div>
+    </div>
+
+    <p :if="notice()" role="status" class="mt-2 text-[12px]" style="color: var(--ink-soft)">{{ notice() }}</p>
+  </section>
+</template>

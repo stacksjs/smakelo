@@ -94,6 +94,7 @@ const canonicalPath = '/track'
           {{-- Who is bringing it, and once it has arrived, where it was left. --}}
           <TrackCourierCard :code="code()" :order="order()" @changed="refreshTracking()" />
           <TrackDelivered :code="code()" :order="order()" @changed="refreshTracking()" />
+          <TrackOrderSupport :code="code()" :order="order()" @changed="refreshTracking()" />
 
           <p :if="order().cancellationPayment === 'none'" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_no_payment') }}</p>
           <p :if="order().cancellationPayment === 'pending'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_pending') }}</p>

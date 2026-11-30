@@ -461,6 +461,8 @@ const canonicalPath = '/manage'
                 @click="loadConnect()" class="storefront-secondary">{{ t('merchant_connect.check_again') }}</button>
             </div>
           </section>
+
+          <MerchantGrowthTools :slug="view().business.slug" :currency="view().business.currency" />
         </div>
       </div>
     </main>

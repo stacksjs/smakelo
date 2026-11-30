@@ -41,6 +41,8 @@ defineClientPayload({ historyLabels, historyLocale })
           {{ t('orders.lede_signed_in') }}
         </p>
 
+        <BuyerLoyaltyStrip />
+
         <div :if="loading()" x-no-cloak class="mt-10 space-y-3" role="status" aria-label="{{ t('common.loading') }}">
           <div class="skeleton h-[8rem] rounded-[1.5rem]"></div>
           <div class="skeleton h-[8rem] rounded-[1.5rem]"></div>

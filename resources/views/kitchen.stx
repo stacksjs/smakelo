@@ -108,6 +108,8 @@ const canonicalPath = '/kitchen'
             </div>
           </div>
 
+          <KitchenBusyBar :slug="slug()" />
+
           <section class="mt-8">
             <h2 class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">
               <span :if="board().business.isFarm">{{ t('shares.packing_and_handoff') }}</span>
