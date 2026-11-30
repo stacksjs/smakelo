@@ -3,7 +3,8 @@ import { resolve } from 'node:path'
 import { config } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
 import { compileNativeBundle } from '@stacksjs/stx/native'
-import { mountNativeScreen, status as nativeStatus, type NativeNode } from '@stacksjs/stx/native/testing'
+import type { NativeCraft } from '@stacksjs/stx/native'
+import { mountNativeScreen, status as nativeStatus, type NativeNode, waitFor as waitForNative } from '@stacksjs/stx/native/testing'
 import { localTime } from '../../app/Actions/Business/hours'
 import { placeViewModel } from '../../app/Actions/Business/place-view'
 import type { CourierVehicleType } from '../../app/Actions/Courier/vehicle-type'
@@ -12,6 +13,7 @@ import { viewerFor } from '../../app/Actions/Account/access'
 import type { MerchantConnectProvider } from '../../app/Actions/Payment/merchant-connect'
 import { merchantConnectAccess, merchantConnectStatus, startMerchantConnect } from '../../app/Actions/Payment/merchant-connect'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
+import { nativeCourierLocation, runNativeCourierLocation, stopNativeCourierLocationBeforeSignOut } from '../../resources/functions/native-courier-location'
 
 /**
  * The HTTP layer.
@@ -1355,6 +1357,152 @@ describe('what a signed-in stranger still may not do', () => {
     }
     finally {
       screen.unmount()
+    }
+  }, 30_000)
+
+  test('native courier recordings replay once after a lost reply and stay with their courier after sign-out', async () => {
+    const { headers, courierId, pickup, routeId } = await deliveryWithCourier()
+    expect((await post(pickup + '/start', {}, headers)).status).toBe(200)
+    const otherToken = await signIn(['courier'], 'other-native-courier@example.invalid')
+    const otherUser = database.connection().query<{ id: number }, []>("SELECT id FROM users WHERE email = 'other-native-courier@example.invalid'").get()!
+    database.seed('couriers', [factory.courier({ user_id: otherUser.id })])
+
+    const origin = 'https://tipami.example.invalid'
+    const keychain = new Map<string, unknown>()
+    const fixes: Array<{ latitude: number, longitude: number, timestamp: number }> = []
+    const archived: string[] = []
+    let activeRecording = ''
+    let appState = 'background'
+    let onState = (_state: string) => {}
+    let online = false
+    let loseReply = true
+    let otherResolved = false
+    const attempts: string[] = []
+    let identity = { authorization: headers.authorization, scope: 'session:original' }
+    const host = {
+      platform: 'android',
+      capabilities: { locationRecordingOwnership: true, locationRecordingIntentIdentity: true, storageCompareAndSet: true, storageSetIfAbsent: true },
+      crypto: { randomUUID: async () => crypto.randomUUID() },
+      permissions: { request: async () => 'granted' },
+      storage: {
+        get: async (key: string) => keychain.get(key) ?? null,
+        setIfAbsent: async (key: string, value: unknown) => {
+          if (keychain.has(key))
+            return false
+          keychain.set(key, value)
+          return true
+        },
+        compareAndSet: async (key: string, before: unknown, value: unknown) => {
+          if (!keychain.has(key) || keychain.get(key) !== before)
+            return false
+          keychain.set(key, value)
+          return true
+        },
+      },
+      lifecycle: {
+        getState: () => appState,
+        onStateChange(callback: typeof onState) {
+          onState = callback
+          return () => { onState = () => {} }
+        },
+      },
+      location: {
+        async startRecording({ recordingId }: { recordingId: string }) {
+          activeRecording = recordingId
+          return { id: recordingId, active: true }
+        },
+        async stopRecording({ expectedId }: { expectedId: string }) {
+          expect(expectedId).toBe(activeRecording)
+          activeRecording = ''
+          return { id: expectedId, active: false }
+        },
+        async getRecordingState({ expectedId }: { expectedId: string }) {
+          return { id: expectedId, active: expectedId === activeRecording }
+        },
+        async readRecording({ expectedId }: { expectedId: string }) {
+          expect(expectedId).toBeTruthy()
+          return [...fixes]
+        },
+        async acknowledgeRecording({ expectedId }: { expectedId: string }) {
+          expect(activeRecording).toBe('')
+          archived.push(expectedId)
+          return true
+        },
+      },
+    } as unknown as NativeCraft
+    const api = {
+      origin,
+      async bindSession() {
+        const bound = identity
+        return {
+          scope: bound.scope,
+          current: async () => identity === bound,
+          async send(path: string, method = 'GET', body?: unknown) {
+            if (!online)
+              throw new Error('Offline')
+            const result = await route.handleRequest(new Request('http://localhost' + path.replace(/^\/api/, ''), {
+              method,
+              headers: { Authorization: bound.authorization, 'Content-Type': 'application/json' },
+              body: body === undefined ? undefined : JSON.stringify(body),
+            }))
+            if (path === '/api/me' && bound.scope === 'session:other')
+              otherResolved = true
+            if (path.endsWith('/pings')) {
+              attempts.push(bound.scope)
+              if (loseReply) {
+                loseReply = false
+                throw new Error('Connection dropped after the server stored the batch')
+              }
+            }
+            return { ok: result.ok, status: result.status, body: await result.json() }
+          },
+        }
+      },
+    }
+    const journal = nativeCourierLocation(host, origin)
+    const stored = database.connection().query<{ recorded_at: string }, [number, number]>(
+      'SELECT recorded_at FROM courier_pings WHERE courier_id = ? AND delivery_route_id = ? ORDER BY recorded_at',
+    )
+    const activate = () => {
+      appState = 'active'
+      onState(appState)
+    }
+    await journal.start(courierId, await api.bindSession())
+    const id = activeRecording
+    const dispose = runNativeCourierLocation(host, api)
+    try {
+      const timestamp = Date.now()
+      fixes.push({ latitude: 34.07, longitude: -118.42, timestamp })
+      expect(stored.all(courierId, routeId)).toHaveLength(0)
+      online = true
+      activate()
+      await waitForNative(() => attempts.length === 1, 'lost reply after upload')
+      activate()
+      await waitForNative(() => attempts.length === 2, 'retry after lost reply')
+      expect(stored.all(courierId, routeId)).toEqual([{ recorded_at: new Date(timestamp).toISOString() }])
+
+      online = false
+      fixes.push({ latitude: 34.08, longitude: -118.42, timestamp: timestamp + 1 })
+      await stopNativeCourierLocationBeforeSignOut(host, origin)
+      expect(activeRecording).toBe('')
+      expect(archived).toHaveLength(0)
+      identity = { authorization: `Bearer ${otherToken}`, scope: 'session:other' }
+      online = true
+      activate()
+      await waitForNative(() => otherResolved, 'new account resolved')
+      expect(archived).toHaveLength(0)
+
+      identity = { authorization: headers.authorization, scope: 'session:relogin' }
+      activate()
+      await waitForNative(() => archived.includes(id), 'acknowledged the original courier archive')
+      expect(attempts).toEqual(['session:original', 'session:original', 'session:relogin'])
+      expect(stored.all(courierId, routeId)).toEqual([
+        { recorded_at: new Date(timestamp).toISOString() },
+        { recorded_at: new Date(timestamp + 1).toISOString() },
+      ])
+    }
+    finally {
+      dispose()
     }
   }, 30_000)
 

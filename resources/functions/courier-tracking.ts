@@ -1,5 +1,5 @@
 import { getNativeMobileBridge, lifecycle, location, onResume, permissions } from '@stacksjs/mobile'
-import type { Location } from '@stacksjs/mobile'
+import { type CourierFix, courierPing, uploadCourierRecording } from './courier-recording'
 import { send } from './session'
 
 export interface TrackingHandle {
@@ -8,17 +8,6 @@ export interface TrackingHandle {
 }
 
 const positionOptions = { enableHighAccuracy: true, maximumAge: 5000 }
-
-function ping(position: Location) {
-  return {
-    latitude: position.latitude,
-    longitude: position.longitude,
-    accuracy: position.accuracy,
-    speed: position.speed,
-    heading: position.heading,
-    recordedAt: Math.floor(position.timestamp),
-  }
-}
 
 /**
  * Report live positions in either shell. Craft can also record positions while
@@ -55,24 +44,13 @@ async function openTracking(courierId: number, minIntervalMs: number, restoreOnl
     drainInFlight = (async () => {
       const since = Number(localStorage.getItem(cursorKey) || 0)
       const recorded = await location.readRecording({ expectedId, since })
-      const positions = recorded.map(ping)
-        .filter(entry => Number.isSafeInteger(entry.recordedAt) && entry.recordedAt > since)
-        .sort((first, second) => first.recordedAt - second.recordedAt)
-
-      for (let offset = 0; offset < positions.length; offset += 500) {
-        const chunk = positions.slice(offset, offset + 500)
-        const response = await send(`${url}/pings`, { positions: chunk })
+      return await uploadCourierRecording(recorded, since, async (positions) => {
+        const response = await send(`${url}/pings`, { positions })
         if (!response.ok)
           return false
-
         const { data } = await response.json()
-        if (data?.accepted + data?.rejected !== chunk.length)
-          return false
-
-        localStorage.setItem(cursorKey, String(chunk.at(-1)!.recordedAt))
-      }
-
-      return true
+        return data?.accepted + data?.rejected === positions.length
+      }, timestamp => localStorage.setItem(cursorKey, String(timestamp)))
     })().catch(() => false).finally(() => { drainInFlight = null })
 
     return drainInFlight
@@ -114,13 +92,13 @@ async function openTracking(courierId: number, minIntervalMs: number, restoreOnl
     return state.active && state.id === requestedId ? requestedId : null
   }
 
-  function report(position: Location): void {
+  function report(position: CourierFix): void {
     const now = Date.now()
     if (stopped || now - lastSentAt < minIntervalMs)
       return
 
     lastSentAt = now
-    void send(`${url}/ping`, ping(position)).catch(() => undefined)
+    void send(`${url}/ping`, courierPing(position)).catch(() => undefined)
   }
 
   const currentRecording = restoreOnly ? await startRecording() : await startRecording().catch(() => null)

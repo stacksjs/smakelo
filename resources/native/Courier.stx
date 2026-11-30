@@ -2,10 +2,12 @@
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { CourierConsole, CourierRun } from '../../app/Actions/Courier/console'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { nativeCourierLocation } from '../functions/native-courier-location'
 import { nativeUi as ui } from '../functions/native-ui'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
+const locationSharing = nativeCourierLocation(craft, api.origin)
 
 const view = state<CourierConsole | null>(null)
 const current = derived(() => view()?.current ?? null)
@@ -16,6 +18,11 @@ const loading = state(true)
 const working = state(false)
 const unavailable = state(false)
 const error = state('')
+const locationRecords = state<Awaited<ReturnType<typeof locationSharing.records>>>([])
+const locationPending = state(false)
+const locationError = state('')
+const recording = derived(() => locationRecords().find(entry => entry.phase !== 'stopped') ?? null)
+const waitingToSync = derived(() => locationRecords().some(entry => entry.phase === 'stopped'))
 const reportStopId = state<number | null>(null)
 const reason = state('')
 const reporting = derived(() => reportStopId() !== null && reportStopId() === current()?.stopId)
@@ -64,6 +71,7 @@ async function load(clearError = true, refresh = false) {
     courierSession = session
     view.set(result.body.data as CourierConsole)
     unavailable.set(false)
+    void refreshLocation()
   }
   catch {
     if (active && version === revision && !refresh)
@@ -73,6 +81,46 @@ async function load(clearError = true, refresh = false) {
     if (active && version === revision) {
       reading = false
       loading.set(false)
+    }
+  }
+}
+
+async function refreshLocation() {
+  const courierId = view()?.courier.id
+  if (!locationSharing.supported || !courierId)
+    return
+  try {
+    const records = await locationSharing.records()
+    if (active && view()?.courier.id === courierId)
+      locationRecords.set(records.filter(entry => entry.courierId === courierId))
+  }
+  catch { /* The next refresh can read the durable state again. */ }
+}
+
+async function toggleLocation() {
+  const courierId = view()?.courier.id
+  const session = courierSession
+  if (!courierId || !session || locationPending())
+    return
+  locationPending.set(true)
+  locationError.set('')
+  try {
+    const current = (await locationSharing.records()).find(entry => entry.courierId === courierId && entry.phase !== 'stopped')
+    if (!await session.current())
+      return
+    if (current)
+      await locationSharing.stop(current, current.phase === 'starting')
+    else
+      await locationSharing.start(courierId, session)
+  }
+  catch {
+    if (active && view()?.courier.id === courierId)
+      locationError.set(recording() ? 'Could not confirm that sharing stopped. Try again.' : 'Could not start sharing. Check your location permissions.')
+  }
+  finally {
+    if (active) {
+      await refreshLocation()
+      locationPending.set(false)
     }
   }
 }
@@ -180,19 +228,26 @@ onMount(() => {
     courierSession = null
     view.set(null)
     unavailable.set(false)
+    locationRecords.set([])
+    locationError.set('')
     reportStopId.set(null)
     reason.set('')
     void load()
   })
   const stopAppear = craft.navigation.onAppear(() => {
     visible = true
+    void refreshLocation()
     if (!working() && !reading)
       void load(false, true)
   })
   const stopDisappear = craft.navigation.onDisappear(() => { visible = false })
   const poll = setInterval(() => {
-    if (visible && online() && !working() && !reading && craft.lifecycle.getState() === 'active')
-      void load(false, true)
+    if (visible && craft.lifecycle.getState() === 'active') {
+      if (!locationPending())
+        void refreshLocation()
+      if (online() && !working() && !reading)
+        void load(false, true)
+    }
   }, 5_000)
   void load()
   return () => {
@@ -241,6 +296,14 @@ onMount(() => {
           <Button :class="ui.action" :disabled="working() || loading() || !reason().trim() || reason().trim().length > 240" title="Report issue" @click="submitReport()" />
           <Button variant="secondary" :disabled="working" title="Cancel" @click="reportStopId.set(null)" />
         </View>
+      </View>
+
+      <View :class="ui.card" class="gap-2 border border-line">
+        <Text :class="ui.titleStrong">Location sharing</Text>
+        <Text :class="ui.subtitle" :text="recording()?.phase === 'active' ? 'Your position is being shared. Offline updates sync when you reconnect in Tipami.' : (recording() ? 'Checking location sharing. You can stop the recording here.' : (waitingToSync() ? 'Sharing is off. Saved positions will sync when you reconnect in Tipami.' : 'Share your position so the customer can follow their delivery.'))" testID="native-courier-location-status" />
+        <Text :show="locationError" :text="locationError" :class="ui.danger" />
+        <Text :show="!locationSharing.supported" :class="ui.subtitle">Background location is unavailable in this app build.</Text>
+        <Button :show="locationSharing.supported" variant="secondary" :disabled="locationPending || loading" :title="recording() ? 'Stop sharing' : 'Share position'" @click="toggleLocation()" testID="native-courier-location-toggle" />
       </View>
 
       <View :show="offer" :class="ui.card" class="gap-3 border border-accent">

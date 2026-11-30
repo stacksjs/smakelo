@@ -1,6 +1,7 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
 import { createNativeApi, onNativeSessionChange } from '../functions/native-api'
+import { stopNativeCourierLocationBeforeSignOut } from '../functions/native-courier-location'
 import { nativeUi as ui } from '../functions/native-ui'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
@@ -14,10 +15,6 @@ const busy = state(false)
 const loading = state(true)
 const error = state('')
 let active = true
-
-function eventText(event: { text?: unknown }): string {
-  return event?.text == null ? '' : String(event.text)
-}
 
 async function signIn() {
   if (busy())
@@ -49,12 +46,17 @@ async function signIn() {
 
 async function signOut() {
   busy.set(true)
+  error.set('')
   try {
+    await stopNativeCourierLocationBeforeSignOut(craft, api.origin)
     await api.send('/logout', 'POST', {}).catch(() => {})
     await api.clearToken()
     void craft.haptics?.selection?.()
     account.set(null)
     surfaces.set(null)
+  }
+  catch (cause) {
+    error.set(cause instanceof Error ? cause.message : 'Could not sign out. Try again.')
   }
   finally {
     busy.set(false)
@@ -115,15 +117,15 @@ onMount(() => {
         placeholder="Email address"
         keyboardType="email-address"
         autoCapitalize="none"
-        :value="email"
-        @change="email.set(eventText($event))"
+        x-model="email"
+        testID="native-account-email"
       />
       <TextInput
         :class="ui.input"
         placeholder="Password"
         secureTextEntry="true"
-        :value="password"
-        @change="password.set(eventText($event))"
+        x-model="password"
+        testID="native-account-password"
       />
       <Text :show="error" :text="error" :class="ui.danger" />
       <Button :class="ui.action" :disabled="busy" :title="busy() ? 'Signing in...' : 'Sign in'" @click="signIn()" />

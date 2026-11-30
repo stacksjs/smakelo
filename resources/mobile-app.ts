@@ -1,4 +1,6 @@
 import type { NativeCraft } from '@stacksjs/stx/native'
+import { createNativeApi } from './functions/native-api'
+import { runNativeCourierLocation } from './functions/native-courier-location'
 
 /**
  * Tipami's persistent native app entrypoint, run once by Craft across all tabs.
@@ -40,9 +42,11 @@ export default function app(host: NativeCraft): () => void {
   }
 
   const stop = host.deepLinks.onLink(openLink)
+  const stopLocation = runNativeCourierLocation(host, createNativeApi(host))
   void host.deepLinks.getInitialURL().then(openLink).catch(() => {})
   return () => {
     active = false
     stop()
+    stopLocation()
   }
 }
