@@ -166,6 +166,8 @@ try {
   const confirmStatuses: number[] = []
   const stripeStatuses: number[] = []
   let trustedPayClicks = 0
+  const checkoutInput: { type: string, onPayButton: boolean, x: number, y: number }[] = []
+  let payBounds: string | undefined
   let stripeConfirmRequests = 0
   const isStripeConfirmation = (url: URL) => url.origin === 'https://api.stripe.com'
     && /^\/v1\/payment_intents\/[^/]+\/confirm$/.test(url.pathname)
@@ -212,8 +214,12 @@ try {
 
     const pay = 'section[data-payment-order] button.storefront-cta:not([disabled])'
     const alert = 'section[data-payment-order] [role="alert"]'
-    page.on('Runtime.bindingCalled', ({ name }) => {
-      if (name === 'recordTipamiPayClick')
+    page.on('Runtime.bindingCalled', ({ name, payload }) => {
+      if (name !== 'recordTipamiCheckoutInput')
+        return
+      const input = JSON.parse(payload) as (typeof checkoutInput)[number]
+      checkoutInput.push(input)
+      if (input.type === 'click' && input.onPayButton)
         trustedPayClicks++
     })
 
@@ -221,7 +227,10 @@ try {
       await fillCard(frame, number)
       await dismissCardKeyboard()
       const before = trustedPayClicks
-      await device.press('Pay in test mode', 'down')
+      const button = await device.visible('Pay in test mode', 'down', true)
+      assert.equal(button.package, 'com.android.chrome', 'Pay is visible in the system browser')
+      payBounds = button.bounds
+      await device.tapNode(button)
       await waitFor(() => trustedPayClicks > before || undefined, 8_000, {
         label: `Android Chrome delivered the Pay tap for the ${label} card`,
       })
@@ -230,11 +239,17 @@ try {
 
     try {
       await observePayments(frame)
-      await page.send('Runtime.addBinding', { name: 'recordTipamiPayClick' })
-      await read(page, `document.addEventListener('click', (event) => {
-        if (event.isTrusted && event.target instanceof Element && event.target.closest(${JSON.stringify(pay)}))
-          recordTipamiPayClick('')
-      }, true)`)
+      await page.send('Runtime.addBinding', { name: 'recordTipamiCheckoutInput' })
+      await read(page, `for (const type of ['pointerdown', 'pointerup', 'click']) {
+        document.addEventListener(type, (event) => {
+          if (event.isTrusted && event.target instanceof Element) {
+            recordTipamiCheckoutInput(JSON.stringify({
+              type, onPayButton: Boolean(event.target.closest(${JSON.stringify(pay)})),
+              x: event.clientX, y: event.clientY,
+            }))
+          }
+        }, true)
+      }`)
 
       // Stripe's documented test cards exercise the actual card element.
       await submitCard('4000000000000002', 'declined')
@@ -253,16 +268,21 @@ try {
       const paymentState = await read(page, `(() => {
         const section = document.querySelector('section[data-payment-order]')
         const message = section?.querySelector('[role="alert"]')?.textContent || ''
+        const button = section?.querySelector('button.storefront-cta:not([disabled])')
+        const viewport = globalThis.visualViewport
         return {
           formPresent: Boolean(section),
           cardFramePresent: Boolean(section?.querySelector('[data-card-element] iframe')),
-          payEnabled: Boolean(section?.querySelector('button.storefront-cta:not([disabled])')),
+          payEnabled: Boolean(button),
+          payRect: button?.getBoundingClientRect().toJSON(),
+          viewport: viewport && { width: viewport.width, height: viewport.height, offsetTop: viewport.offsetTop, scale: viewport.scale },
+          pixelRatio: globalThis.devicePixelRatio,
           alertPresent: Boolean(message),
           declined: /declined/i.test(message),
           incomplete: /incomplete|invalid|enter your/i.test(message),
         }
       })()`).catch(() => null)
-      console.log('Browser payment state after failure', paymentState)
+      console.log('Browser payment state after failure', { paymentState, payBounds, checkoutInput })
       throw error
     }
     finally {
