@@ -328,16 +328,30 @@ catch (error) {
   await Promise.all([
     Bun.write(resolve(artifactsDirectory, 'device-log.txt'), log),
     Bun.write(resolve(artifactsDirectory, 'courier-traffic.json'), JSON.stringify(courierTraffic, null, 2)),
-    Bun.write(resolve(artifactsDirectory, 'device-ui.json'), JSON.stringify(nodes.map(node => ({
-      packageName: node.package,
-      id: node['resource-id'],
-      className: node.class,
-      enabled: node.enabled,
-      bounds: node.bounds,
-      ...(node.package === packageName && node.class !== 'android.widget.EditText'
-        ? { label: node.text || node['content-desc'] }
-        : {}),
-    })), null, 2)),
+    Bun.write(resolve(artifactsDirectory, 'device-ui.json'), JSON.stringify(nodes.map((node) => {
+      const email = node.package === packageName && node['resource-id'] === 'native-account-email' ? node.text : undefined
+      return {
+        packageName: node.package,
+        id: node['resource-id'],
+        className: node.class,
+        enabled: node.enabled,
+        focused: node.focused,
+        bounds: node.bounds,
+        ...(node.package === packageName && node.class !== 'android.widget.EditText'
+          ? { label: node.text || node['content-desc'] }
+          : {}),
+        ...(email === undefined ? {} : {
+          emailObservation: {
+            length: email.length,
+            expectedLength: assignment.email.length,
+            atIndex: email.indexOf('@'),
+            matchesFixture: email === assignment.email,
+            isFixturePrefix: assignment.email.startsWith(email),
+            isFixtureSuffix: assignment.email.endsWith(email),
+          },
+        }),
+      }
+    }), null, 2)),
   ])
   throw error
 }
