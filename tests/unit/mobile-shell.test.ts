@@ -136,12 +136,13 @@ test('the native language preference drives policies, orders, and tracking annou
       api(path, init) {
         expect(path).toBe('/api/orders/mine')
         expect(init.headers?.['Accept-Language']).toBe('de')
-        return { data: [{ id: 1, businessName: 'Example Kitchen', status: 'PENDING', totalCents: 2399, currency: 'eur' }] }
+        return { data: [{ id: 1, businessName: 'Example Kitchen', status: 'SHIPPED', orderType: 'PICKUP', totalCents: 2399, currency: 'eur' }] }
       },
     })
     try {
       await history.waitFor(() => history.texts().includes('23,99\u00A0€'), 'German market price formatting')
       expect(history.texts()).toContain('Laufende Bestellungen')
+      expect(history.texts()).toContain('Bereit zur Abholung')
       history.keepSnapshot('tipami-language', 'nl')
       await history.waitFor(() => history.texts().includes('Lopende bestellingen'), 'the mounted Orders tab updates to Dutch')
       expect(history.texts()).toContain('Example Kitchen')

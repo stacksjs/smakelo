@@ -69,16 +69,24 @@ async function signIn() {
   try {
     const res = await api.send('/login', 'POST', { email: email().trim(), password: password() })
     const token = res.body?.access_token
-    if (!res.ok || !token)
-      throw new Error('Sign in failed')
+    if (!res.ok || !token) {
+      error.set(res.status === 401 || res.status === 422 ? 'native.account.credentials_rejected' : 'native.account.sign_in_failed')
+      return
+    }
     await api.saveToken(String(token), res.body?.user ?? res.body?.data?.user)
     await api.send('/api/account/link', 'POST')
     void craft.haptics?.notification?.('success')
     password.set('')
     await load()
   }
-  catch {
-    error.set('native.account.sign_in_failed')
+  catch (cause) {
+    const code = cause instanceof Error && 'code' in cause ? cause.code : undefined
+    if (code === 'SECURE_SIGN_IN_FAILED')
+      error.set('native.account.secure_sign_in_failed')
+    else if (code === 'SECURE_SESSION_UNAVAILABLE')
+      error.set('native.account.secure_session_unavailable')
+    else
+      error.set('native.account.sign_in_failed')
   }
   finally {
     busy.set(false)
@@ -188,7 +196,7 @@ onMount(() => {
     <Text :class="ui.header" :text="copy.t('footer.language')" />
     <View :class="ui.card" class="gap-2 border border-line">
       <View class="flex-row flex-wrap gap-2">
-        <Button
+        <Button variant="outline"
           :for="language in nativeLanguageOptions"
           :key="language.code"
           :class="copy.locale === language.code ? ui.chipActive : ui.chip"

@@ -91,7 +91,7 @@ onMount(() => {
           </View>
         </Pressable>
         <View class="flex-row justify-end pb-3 px-4">
-          <Button :class="ui.pill" :title="copy.t('saved.remove')" @click="unsave(place)" />
+          <Button variant="outline" :class="ui.pill" :title="copy.t('saved.remove')" @click="unsave(place)" />
         </View>
       </View>
     </View>

@@ -84,7 +84,7 @@ onMount(() => {
       <View :for="order in liveOrders()" :key="order.id" :class="ui.card" class="gap-2 border border-accent">
         <View class="flex-row gap-2 items-center justify-between">
           <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-bold text-[18px] text-fg" />
-          <Text :text="order.canPay ? copy.t('native.orders.payment_due') : nativeOrderStatus(copy, order.status)" :class="ui.pillAccent" />
+          <Text :text="order.canPay ? copy.t('native.orders.payment_due') : nativeOrderStatus(copy, order.status, order.orderType)" :class="ui.pillAccent" />
         </View>
         <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
         <Button :show="order.canPay" :disabled="paying() !== null" :class="ui.action" :title="copy.t('orders.resume_payment')" @click="pay(order.id)" />
@@ -104,15 +104,15 @@ onMount(() => {
           <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-bold text-[17px] text-fg" />
           <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
         </View>
-        <Text :text="nativeOrderStatus(copy, order.status)" :class="ui.caption" />
+        <Text :text="nativeOrderStatus(copy, order.status, order.orderType)" :class="ui.caption" />
         <View class="flex-row gap-2 mt-1">
-          <Button
+          <Button variant="outline"
             :show="order.businessSlug"
             :class="ui.pillAccent"
             :title="copy.t('native.orders.order_again')"
             @click="craft.navigation.open('/places/' + encodeURIComponent(order.businessSlug))"
           />
-          <Button
+          <Button variant="outline"
             :show="order.trackingToken"
             :class="ui.pill"
             :title="copy.t('native.orders.receipt')"

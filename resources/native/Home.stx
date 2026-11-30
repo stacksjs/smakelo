@@ -126,12 +126,12 @@ onMount(() => {
     >
       <Text class="font-bold text-[12px] text-accent uppercase" :text="copy.t('tracking.active_order')" />
       <Text :text="activeOrder()?.businessName || copy.t('cart.your_order')" class="mt-1 font-bold text-[18px] text-fg" />
-      <Text :text="nativeOrderStatus(copy, activeOrder()?.status) + ' · ' + copy.t('tracking.track_order')" class="mt-1 text-[14px] text-fg-muted" />
+      <Text :text="nativeOrderStatus(copy, activeOrder()?.status, activeOrder()?.orderType) + ' · ' + copy.t('tracking.track_order')" class="mt-1 text-[14px] text-fg-muted" />
     </Pressable>
 
     <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
-        <Button
+        <Button variant="outline"
           :for="entry in NATIVE_REGIONS"
           :key="entry.slug"
           :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
@@ -151,18 +151,18 @@ onMount(() => {
 
     <ScrollView horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
-        <Button :class="ui.chip" :title="copy.t('order.delivery')" @click="openDiscover('fulfilment=delivery')" />
-        <Button :class="ui.chip" :title="copy.t('order.pickup')" @click="openDiscover('fulfilment=pickup')" />
-        <Button :class="ui.chip" :title="copy.t('order.dine_in')" @click="openDiscover('fulfilment=dinein')" />
-        <Button :class="ui.chip" :title="copy.t('search.open_now')" @click="openDiscover('when=open')" />
-        <Button :class="ui.chip" :title="copy.t('home.demo_kitchens')" @click="openDiscover('partners=1')" />
+        <Button variant="outline" :class="ui.chip" :title="copy.t('order.delivery')" @click="openDiscover('fulfilment=delivery')" />
+        <Button variant="outline" :class="ui.chip" :title="copy.t('order.pickup')" @click="openDiscover('fulfilment=pickup')" />
+        <Button variant="outline" :class="ui.chip" :title="copy.t('order.dine_in')" @click="openDiscover('fulfilment=dinein')" />
+        <Button variant="outline" :class="ui.chip" :title="copy.t('search.open_now')" @click="openDiscover('when=open')" />
+        <Button variant="outline" :class="ui.chip" :title="copy.t('home.demo_kitchens')" @click="openDiscover('partners=1')" />
       </View>
     </ScrollView>
 
     <Text :class="ui.sectionHeader" :text="copy.t('native.browse.categories')" />
     <ScrollView horizontal class="px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
-        <Button
+        <Button variant="outline"
           :for="cat in categories"
           :key="cat"
           :class="ui.pill"

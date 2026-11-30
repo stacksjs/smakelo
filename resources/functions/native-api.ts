@@ -154,7 +154,7 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
         return stored.toLowerCase()
       const uuid = await host.crypto?.randomUUID()
       if (!uuid || !host.secureStorage?.set)
-        throw new Error('Could not start a secure guest session.')
+        throw Object.assign(new Error('Could not start a secure guest session.'), { code: 'SECURE_SESSION_UNAVAILABLE' })
       const fresh = uuid.replaceAll('-', '')
       await host.secureStorage.set(visitorKey, fresh)
       return fresh
@@ -167,7 +167,7 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
   const saveToken = async (token: string, user?: unknown): Promise<void> => {
     await Promise.resolve(host.secureStorage?.set?.(sessionKey, token))
     if (await readToken() !== token)
-      throw new Error('Could not save your sign-in securely. Try again.')
+      throw Object.assign(new Error('Could not save your sign-in securely. Try again.'), { code: 'SECURE_SIGN_IN_FAILED' })
     host.snapshots?.set?.(SESSION_SNAPSHOT, { signedIn: Boolean(token), user: user ?? null, at: Date.now() })
   }
 
@@ -183,7 +183,7 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
     const cookie = res?.headers.get('set-cookie') ?? ''
     const match = /(?:^|,\s*)X-CSRF-Token=([a-f0-9]{32,128})(?:;|$)/i.exec(cookie)
     if (!res?.ok || !match?.[1])
-      throw new Error('Could not start a secure session. Try again.')
+      throw Object.assign(new Error('Could not start a secure session. Try again.'), { code: 'SECURE_SESSION_UNAVAILABLE' })
     return { 'X-CSRF-Token': match[1], 'Cookie': `X-CSRF-Token=${match[1]}` }
   }
 

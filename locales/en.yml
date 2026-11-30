@@ -14,7 +14,10 @@ native:
     sign_in_title: Sign in to Tipami
     sign_in_intro: Keep your saved places, delivery addresses, and orders synced across web and phone.
     credentials_required: Enter your email and password.
-    sign_in_failed: Could not sign in. Check your email and password or try again.
+    sign_in_failed: Could not sign in. Try again.
+    credentials_rejected: Check your email and password and try again.
+    secure_sign_in_failed: Could not save your sign-in securely. Try again.
+    secure_session_unavailable: Could not start a secure session. Check your connection and try again.
     load_failed: Could not load your account.
     signed_in: Signed in
     quick_links: Quick links

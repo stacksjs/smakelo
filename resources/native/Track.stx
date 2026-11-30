@@ -27,11 +27,9 @@ function stageIndex(status: string): number {
 }
 
 function stageLabel(status: string): string {
-  if (status === 'SHIPPED')
-    return copy.t(order()?.orderType === 'PICKUP' ? 'tracking.pickup_ready' : 'native.tracking.ready_for_handoff')
   if (status === 'DELIVERED' && order()?.orderType === 'PICKUP')
     return copy.t('tracking.picked_up')
-  return nativeOrderStatus(copy, status)
+  return nativeOrderStatus(copy, status, order()?.orderType)
 }
 
 async function load() {

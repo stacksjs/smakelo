@@ -16,7 +16,12 @@ const tabs = [
   { id: '/account', key: 'nav.account' },
 ]
 
-export function nativeOrderStatus(copy: I18n, status: unknown): string {
+export function nativeOrderStatus(copy: I18n, status: unknown, orderType?: unknown): string {
+  if (status === 'SHIPPED') {
+    if (orderType === 'PICKUP')
+      return copy.t('tracking.pickup_ready')
+    return copy.t(orderType === 'DELIVERY' ? 'tracking.courier_ready' : 'native.tracking.ready_for_handoff')
+  }
   const key = `status.${String(status ?? '').toLowerCase()}`
   return copy.t(copy.te(key) ? key : 'status.unavailable')
 }

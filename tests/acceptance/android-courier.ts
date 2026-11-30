@@ -139,9 +139,10 @@ async function accountInput(index: number, value: string) {
 }
 
 let issuedBearer: string | undefined
+let loginStatus: number | undefined
 let unavailable = false
 let refusedUploads = 0
-const courierTraffic: Array<{ time: string, path: string, status: number, accepted?: number, rejected?: number }> = []
+const courierTraffic: Array<{ time: string, path: string, status: number, accepted?: number, rejected?: number, csrfCookie?: boolean }> = []
 // Keep the app on its normal origin. Inject a temporary outage at the device
 // transport so a pooled connection cannot reach the API during the replay check.
 const upstream = Bun.serve({
@@ -163,12 +164,16 @@ const upstream = Bun.serve({
       body: request.body ? await request.arrayBuffer() : undefined,
       redirect: 'manual',
     })
-    if (incoming.pathname === '/api/me' || incoming.pathname.endsWith('/pings')) {
+    if (['/api/me', '/api/csrf', '/login', '/api/account/link'].includes(incoming.pathname) || incoming.pathname.endsWith('/pings')) {
       const receipt = incoming.pathname.endsWith('/pings') ? (await response.clone().json().catch(() => null))?.data : undefined
-      courierTraffic.push({ time: new Date().toISOString(), path: incoming.pathname, status: response.status, accepted: receipt?.accepted, rejected: receipt?.rejected })
+      const csrfCookie = incoming.pathname === '/api/csrf' ? response.headers.has('set-cookie') : undefined
+      courierTraffic.push({ time: new Date().toISOString(), path: incoming.pathname, status: response.status, accepted: receipt?.accepted, rejected: receipt?.rejected, csrfCookie })
     }
-    if (incoming.pathname === '/login' && request.method === 'POST' && response.ok)
-      issuedBearer = (await response.clone().json()).access_token
+    if (incoming.pathname === '/login' && request.method === 'POST') {
+      if (response.ok)
+        issuedBearer = (await response.clone().json()).access_token
+      loginStatus = response.status
+    }
     return response
   },
 })
@@ -212,6 +217,8 @@ try {
   await accountInput(0, assignment.email)
   await accountInput(1, DEMO_PASSWORD)
   await press('Sign in')
+  await waitFor(() => loginStatus, 30_000, { label: 'Native sign-in response from the storefront' })
+  assert(issuedBearer, `The isolated storefront returned HTTP ${loginStatus} without a session`)
   await visible('Sign out')
   await checkSecureSession()
   await press('Deutsch', 'down')
