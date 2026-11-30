@@ -82,6 +82,23 @@ a:focus-visible {
   outline-offset: 4px;
 }
 
+.retry {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-block-start: 24px;
+  padding-inline: 20px;
+  border-radius: 9999px;
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.retry:focus-visible {
+  outline-color: var(--accent);
+}
+
 .offline-language:not([data-default]):not(:target),
 main:has(.offline-language:target) .offline-language:not(:target) {
   display: none;

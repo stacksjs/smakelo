@@ -20,6 +20,7 @@ export async function renderMobileFallback(): Promise<string> {
     code,
     heading: translateFor('offline.heading', code),
     detail: translateFor('offline.detail', code),
+    retryLabel: translateFor('common.retry', code),
     languageLabel: translateFor('footer.language', code),
   }))
 

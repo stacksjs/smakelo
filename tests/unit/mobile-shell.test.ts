@@ -46,10 +46,13 @@ test('mobile builds use the configured app URL and default to the hosted storefr
 
 test('the offline fallback contains its stylesheet and each language without external files', async () => {
   const rendered = await renderMobileFallback()
+  const retryLabels = { en: 'Try again', de: 'Erneut versuchen', nl: 'Opnieuw proberen' }
 
   for (const locale of site.i18n.locales) {
     expect(rendered).toContain(`<section id="${locale}" lang="${locale}"`)
     expect(rendered).toContain(`href="#${locale}"`)
+    const section = rendered.split(`<section id="${locale}"`)[1]?.split('</section>', 1)[0]
+    expect(section).toContain(`href="/.craft/retry">${retryLabels[locale]}</a>`)
   }
 
   expect(rendered).toContain('.offline-language:not([data-default]):not(:target)')

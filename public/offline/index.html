@@ -80,6 +80,21 @@ a:focus-visible {
   outline: 2px solid currentcolor;
   outline-offset: 4px;
 }
+.retry {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-block-start: 24px;
+  padding-inline: 20px;
+  border-radius: 9999px;
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 650;
+  text-decoration: none;
+}
+.retry:focus-visible {
+  outline-color: var(--accent);
+}
 .offline-language:not([data-default]):not(:target),
 main:has(.offline-language:target) .offline-language:not(:target) {
   display: none;
@@ -92,6 +107,7 @@ main:has(.offline-language:target) .offline-language:not(:target) {
           <p class="brand">Tipami</p>
           <h1 id="heading-en">You’re offline</h1>
           <p>Reconnect to browse, see your saved places, or order.</p>
+          <a class="retry" href="/.craft/retry">Try again</a>
           <nav aria-label="Language">
                 <span lang="en" aria-current="page">English</span>
                 <a href="#de" lang="de" hreflang="de">Deutsch</a>
@@ -102,6 +118,7 @@ main:has(.offline-language:target) .offline-language:not(:target) {
           <p class="brand">Tipami</p>
           <h1 id="heading-de">Du bist offline</h1>
           <p>Stelle die Verbindung wieder her, um Orte zu entdecken, deine Merkliste zu öffnen oder zu bestellen.</p>
+          <a class="retry" href="/.craft/retry">Erneut versuchen</a>
           <nav aria-label="Sprache">
                 <a href="#en" lang="en" hreflang="en">English</a>
                 <span lang="de" aria-current="page">Deutsch</span>
@@ -112,6 +129,7 @@ main:has(.offline-language:target) .offline-language:not(:target) {
           <p class="brand">Tipami</p>
           <h1 id="heading-nl">Je bent offline</h1>
           <p>Maak opnieuw verbinding om plekken te ontdekken, je bewaarde plekken te bekijken of te bestellen.</p>
+          <a class="retry" href="/.craft/retry">Opnieuw proberen</a>
           <nav aria-label="Taal">
                 <a href="#en" lang="en" hreflang="en">English</a>
                 <a href="#de" lang="de" hreflang="de">Deutsch</a>
