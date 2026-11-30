@@ -90,7 +90,7 @@ export function nativeCourierLocation(host: NativeCraft, origin: string) {
       catch (cause) {
         if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'PERMISSION_DENIED') {
           await replace(id, () => null)
-          throw new Error('Allow location access to share your position.')
+          throw Object.assign(new Error('Allow location access to share your position.'), { code: cause.code })
         }
         // A timed-out call may still have started the recorder. Keep the
         // intent unless the host confirms it has no recording with this ID.

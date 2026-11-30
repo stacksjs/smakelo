@@ -1300,6 +1300,7 @@ describe('what a signed-in stranger still may not do', () => {
     const origin = 'https://tipami.example.invalid'
     const sessionKey = `tipami.session:${origin}`
     const credentials: Record<string, string> = { [sessionKey]: token, 'tipami.visitor': 'nativecouriertest1289' }
+    let locationJournal: unknown = null
     const compiled = await compileNativeBundle({
       screens: { Courier: resolve('resources/native/Courier.stx') },
       initialScreen: 'Courier',
@@ -1311,9 +1312,26 @@ describe('what a signed-in stranger still may not do', () => {
       apiBase: origin,
       sessionTokenKey: sessionKey,
       secureStorage: credentials,
+      capabilities: ['crypto', 'geolocation', 'locationRecordingOwnership', 'locationRecordingIntentIdentity', 'storageCompareAndSet', 'storageSetIfAbsent'],
       native(module, method, args) {
         if (module === 'SecureStorage' && method === 'get')
           return credentials[String(args[0])] ?? null
+        if (module === 'Crypto' && method === 'randomUUID')
+          return crypto.randomUUID()
+        if (module === 'Storage' && method === 'get')
+          return locationJournal
+        if (module === 'Storage' && method === 'setIfAbsent') {
+          expect(locationJournal).toBeNull()
+          locationJournal = args[1]
+          return true
+        }
+        if (module === 'Storage' && method === 'compareAndSet') {
+          expect(args[1]).toEqual(locationJournal)
+          locationJournal = args[2]
+          return true
+        }
+        if (module === 'Location' && method === 'startRecording')
+          throw Object.assign(new Error('Location is not allowed'), { code: 'PERMISSION_DENIED' })
       },
       async api(path, init) {
         const result = await route.handleRequest(new Request(
@@ -1343,6 +1361,8 @@ describe('what a signed-in stranger still may not do', () => {
       await screen.waitFor(() => screen.texts().includes('Online and accepting offers'), 'online shift')
       await tap('native-courier-accept', 'Accept')
       await screen.waitFor(() => screen.texts().includes('12 Main Street'), 'assigned drop-off')
+      await tap('native-courier-location-toggle', 'Share position')
+      await screen.waitFor(() => screen.texts().includes('Allow location access to share your position.'), 'Location permission denied')
       await tap('native-courier-advance', 'On my way')
       await tap('native-courier-advance', 'Picked it up')
       await tap('native-courier-advance', 'On my way')

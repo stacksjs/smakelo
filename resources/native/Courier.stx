@@ -113,9 +113,13 @@ async function toggleLocation() {
     else
       await locationSharing.start(courierId, session)
   }
-  catch {
-    if (active && view()?.courier.id === courierId)
-      locationError.set(recording() ? 'Could not confirm that sharing stopped. Try again.' : 'Could not start sharing. Check your location permissions.')
+  catch (cause) {
+    if (active && view()?.courier.id === courierId) {
+      if (cause instanceof Error && 'code' in cause && cause.code === 'PERMISSION_DENIED')
+        locationError.set(cause.message)
+      else
+        locationError.set(recording() ? 'Could not confirm that sharing stopped. Try again.' : 'Could not start sharing. Check your location permissions.')
+    }
   }
   finally {
     if (active) {
