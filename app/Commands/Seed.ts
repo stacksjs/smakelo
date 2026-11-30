@@ -65,14 +65,18 @@ export default defineCommand((cli) => {
         return
       }
 
-      if (options.fresh)
-        await clearDemoRows()
-      else {
+      if (options.fresh) {
         await db.transaction(async () => {
-          await migrateDemoAccounts()
-          await reconcileDemoCourierVehicles()
+          await clearDemoRows()
+          await seedDemo()
         }, sqliteWriteOptions())
+        return
       }
+
+      await db.transaction(async () => {
+        await migrateDemoAccounts()
+        await reconcileDemoCourierVehicles()
+      }, sqliteWriteOptions())
 
       await seedDemo()
     })
@@ -96,39 +100,8 @@ async function seedDemo(): Promise<void> {
   log.success(`Seeded ${Object.keys(businessIds).length} businesses, ${menuItems} menu items, ${reviewCount} reviews, ${tableCount} tables, ${courierCount} couriers, ${planCount} CSA shares (${memberCount} members), ${history.orders} orders (${history.dispatched} ready for courier demos, ${history.completed} completed), ${people.accounts} accounts across ${people.teams} teams, ${carts.carts} abandoned carts (${carts.recovered} recovered), ${marketing.lists} email list (${marketing.subscribers} subscribers), ${marketing.posts} social posts`)
 }
 
-/**
- * Empty every table the demo writes to, children before parents.
- *
- * The list used to be shorter and every failure was swallowed by a bare
- * `.catch(() => undefined)`, which hid the thing it should have shouted
- * about: `DELETE FROM businesses` was failing on a foreign key the whole
- * time, because `claims`, `favorites` and `csa_plans` still pointed at rows
- * it was trying to remove.
- *
- * The consequences were quiet and total. Nothing was deleted, so the seeder's
- * "does this slug exist already?" check answered yes for all 452 businesses
- * and skipped every one of them - and with them the opening hours, which are
- * only written when a business is created. `--fresh` therefore emptied
- * `business_hours` and never refilled it, and the whole site went from
- * knowing when 181 places open to knowing when none of them do. It still
- * reported success.
- *
- * So the list is now complete - checked against `pragma foreign_key_list` for
- * everything that references a table below - and a delete that fails says so
- * and stops. A table this app has no migration for is the one tolerated case,
- * because the framework's default schema is wider than what this demo uses.
- */
+/** Clear demo data in foreign key order inside the reset transaction. */
 async function clearDemoRows(): Promise<void> {
-  /*
-   * Children before parents, derived from the schema rather than remembered.
-   *
-   * The order below is what `pragma foreign_key_list` says: start from every
-   * table the demo writes to, walk to everything that points at it, and delete
-   * a table only once nothing references it any more. Kept as a literal so it
-   * is reviewable, and checked against the schema rather than against memory -
-   * the previous list was short by eight tables, one of which (`review_votes`)
-   * fills up the moment somebody marks a review helpful.
-   */
   const tables = [
     'business_hours',
     'business_photos',
@@ -139,10 +112,13 @@ async function clearDemoRows(): Promise<void> {
     'favorites',
     'delivery_assignment_releases',
     'delivery_offers',
+    'delivery_cancellations',
+    'delivery_retries',
     'delivery_stops',
     'license_keys',
     'order_idempotency',
     'order_item_modifiers',
+    'order_connect_payments',
     'payments',
     'transactions',
     'ledger_entries',
@@ -153,33 +129,42 @@ async function clearDemoRows(): Promise<void> {
     'product_variants',
     'reviews',
     'waitlist_products',
+    'csa_invoices',
+    'csa_enrollments',
     'csa_boxes',
     'csa_subscriptions',
     'courier_pings',
     'driver_pings',
     'business_reviews',
     'order_items',
+    'group_order_lines',
     // Marketing: sends point at campaigns, memberships at both the list and
     // the subscriber.
     'campaign_sends',
+    'campaign_variants',
     'campaigns',
     'email_list_subscribers',
     'email_lists',
+    'subscriber_emails',
     'subscribers',
     'social_posts',
-    'cart_items',
     'carts',
     'modifier_groups',
     'csa_plans',
     'delivery_routes',
     'orders',
+    'group_orders',
     'coupons',
+    'dine_share_refunds',
+    'dine_tab_shares',
     'tabs',
     'tables',
     'courier_markets',
     'courier_invitations',
     'couriers',
     'products',
+    'categories',
+    'business_connect_accounts',
     'businesses',
     'markets',
     // The people. A customer row is created for every visitor who orders, so
@@ -206,13 +191,12 @@ async function clearDemoRows(): Promise<void> {
     catch (error) {
       const message = error instanceof Error ? error.message : String(error)
 
-      // A table the app has no migration for is fine to skip. Anything else -
-      // a foreign key still pointing here, most likely - means the next line
-      // of this command would seed on top of rows it believes are gone.
+      // The framework can expose optional tables the app has never migrated.
+      // Other errors abort the reset and roll back all completed deletes.
       if (/no such table/i.test(message))
         continue
 
-      throw new Error(`Could not clear ${table}: ${message}. Seeding on top of rows that were meant to be gone produces a database that looks seeded and is not, so this stops here.`)
+      throw new Error(`Could not clear ${table}: ${message}`)
     }
   }
 

@@ -64,23 +64,26 @@ test('production startup initializes empty data and preserves marketplace record
     if (!path)
       throw new Error('A file-backed disposable database is required.')
 
-    async function startRelease(): Promise<void> {
-      for (const step of dataSteps) {
-        const args = step.split(' ').slice(1)
-        const child = Bun.spawn([process.execPath, ...args], {
-          env: { ...process.env, ...env, APP_ENV: 'test', DB_DATABASE_PATH: path },
-          stdout: 'pipe',
-          stderr: 'pipe',
-        })
-        const [status, stdout, stderr] = await Promise.all([
-          child.exited,
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-        ])
+    async function runDataStep(step: string): Promise<void> {
+      const args = step.split(' ').slice(1)
+      const child = Bun.spawn([process.execPath, ...args], {
+        env: { ...process.env, ...env, APP_ENV: 'test', DB_DATABASE_PATH: path },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      const [status, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ])
 
-        if (status !== 0)
-          throw new Error(`${step} failed with exit code ${status}\n${stdout}\n${stderr}`)
-      }
+      if (status !== 0)
+        throw new Error(`${step} failed with exit code ${status}\n${stdout}\n${stderr}`)
+    }
+
+    async function startRelease(): Promise<void> {
+      for (const step of dataSteps)
+        await runDataStep(step)
     }
 
     await startRelease()
@@ -172,14 +175,37 @@ test('production startup initializes empty data and preserves marketplace record
     const migratedOperator = database.query<{ email: string, password: string }, [number]>('SELECT email, password FROM users WHERE id = ?').get(demoOperator.id)
     expect(migratedOperator?.email).toBe('ops@tipami.test')
     expect(await Bun.password.verify('tipami-demo', migratedOperator!.password)).toBe(true)
+
+    const orderId = curated.orders[0]!.id
+    database.query('INSERT INTO delivery_cancellations (uuid, order_id, source, payment_state) VALUES (?, ?, ?, ?)')
+      .run(crypto.randomUUID(), orderId, 'kitchen', 'none')
+    database.run('CREATE TABLE reset_fixture_guard (order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE RESTRICT)')
+    database.query('INSERT INTO reset_fixture_guard (order_id) VALUES (?)').run(orderId)
+    const hoursBeforeReset = database.query('SELECT COUNT(*) AS count FROM business_hours').get()
+    const reviewsBeforeReset = database.query('SELECT COUNT(*) AS count FROM business_reviews').get()
+    const reset = () => runDataStep(dataSteps[1]!.replace('--if-empty', '--fresh'))
+
+    await expect(reset()).rejects.toThrow('Could not clear orders')
+    expect(database.query('SELECT COUNT(*) AS count FROM business_hours').get()).toEqual(hoursBeforeReset)
+    expect(database.query('SELECT COUNT(*) AS count FROM business_reviews').get()).toEqual(reviewsBeforeReset)
+    expect(database.query('SELECT COUNT(*) AS count FROM delivery_cancellations').get()).toEqual({ count: 1 })
+    expect(readMarketplace(path)).toEqual(curated)
+
+    database.run('DROP TABLE reset_fixture_guard')
+    await reset()
+    expect(readMarketplace(path).orders).toHaveLength(600)
+    expect(database.query('SELECT COUNT(*) AS count FROM delivery_cancellations').get()).toEqual({ count: 0 })
+    expect(database.query('SELECT COUNT(*) AS count FROM business_hours').get()).toEqual(hoursBeforeReset)
+    expect(database.query('SELECT COUNT(*) AS count FROM business_reviews').get()).toEqual(reviewsBeforeReset)
+    expect(database.query('PRAGMA foreign_key_check').all()).toEqual([])
   })
-}, 120_000)
+}, 180_000)
 
 function readMarketplace(path: string) {
   using database = new Database(path, { readonly: true })
 
   return {
-    orders: database.query('SELECT id, tracking_token, status, total_amount FROM orders ORDER BY id').all(),
+    orders: database.query<{ id: number }, []>('SELECT id, tracking_token, status, total_amount FROM orders ORDER BY id').all(),
     routes: database.query('SELECT id, courier_id, vehicle, vehicle_type, status FROM delivery_routes ORDER BY id').all(),
     tables: database.query('SELECT id, qr_token FROM tables ORDER BY id').all(),
     claims: database.query('SELECT id, uuid, business_id, status FROM claims ORDER BY id').all(),

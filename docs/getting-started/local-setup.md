@@ -24,7 +24,7 @@ What each step does:
 1. `bun install --frozen-lockfile` installs exact pinned versions of Stacks, STX, Craft, `ts-maps`, `ts-images`, and `ts-qr-codes`.
 2. `./buddy key:generate` writes `APP_KEY` into `.env`. `APP_KEY` signs session tokens and delivery-address confirmation tokens.
 3. `./buddy migrate` applies every SQL migration in `database/migrations/` to the local SQLite database (`database/smakelo.sqlite`).
-4. `./buddy seed:demo` populates both markets (`los-angeles` and `nordrhein-westfalen`), real OpenStreetMap listings, fictional partner merchants with menus, reviews, tables, CSA plans, demo accounts, and 600 invented orders spanning 36 days (including 384 deliveries with recorded road-route GPS histories). Use `./buddy seed:demo --fresh` to reset demo data, or `--if-empty` to seed only a blank database.
+4. `./buddy seed:demo` populates both markets (`los-angeles` and `nordrhein-westfalen`), real OpenStreetMap listings, fictional partner merchants with menus, reviews, tables, CSA plans, demo accounts, and 600 invented orders spanning 36 days (including 384 deliveries with recorded road-route GPS histories). Use `./buddy seed:demo --fresh` on a disposable demo database to delete marketplace activity and rebuild the demo. If the reset fails, it rolls back to the previous data. Use `--if-empty` to seed only a blank marketplace.
 5. `./buddy dev` starts the STX storefront views server and the `/api` server together.
 
 ## Running Background Workers and Dashboard
