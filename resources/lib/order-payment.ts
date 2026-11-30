@@ -179,11 +179,21 @@ export async function mountOrderPayment(
       if (!result.paymentIntent)
         return { paid: false, refresh: true }
 
+      const transactionId = result.paymentIntent.id
+      if (typeof subject !== 'number' && 'nativeToken' in subject) {
+        const confirmation = await send('/api/payment/native/confirm', { token: subject.nativeToken, transactionId }).catch(() => null)
+        // Stripe may have accepted the card before the confirmation request was interrupted.
+        // Recheck the same order through its grant without submitting the card again.
+        const recovered = !confirmation || confirmation.status >= 500
+          ? await loadOrderPayment(subject).catch(() => null)
+          : null
+        const paid = confirmation?.ok === true || recovered?.paid === true
+        return { paid, refresh: !paid }
+      }
+
       const paid = typeof subject === 'number'
-        ? (await send('/api/payment/confirm', { transactionId: result.paymentIntent.id })).ok
-        : 'nativeToken' in subject
-          ? (await send('/api/payment/native/confirm', { token: subject.nativeToken, transactionId: result.paymentIntent.id })).ok
-          : await confirmOrderChange(subject)
+        ? (await send('/api/payment/confirm', { transactionId })).ok
+        : await confirmOrderChange(subject)
       return { paid, refresh: !paid }
     },
   }
