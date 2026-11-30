@@ -126,23 +126,38 @@ async function open(path: string) {
   await adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `tipami://${path}`, '-p', packageName)
 }
 
-async function accountInput(index: number, value: string) {
-  const field = await waitFor(async () => {
-    const fields = (await uiNodes()).filter(node => node.class === 'android.widget.EditText' && node.package === packageName)
-    return fields[index]
-  }, 25_000, { label: index === 0 ? 'Native email field' : 'Native password field' })
+async function accountInput(id: 'native-account-email' | 'native-account-password', value: string) {
+  const matchesField = (node: Node) => node.class === 'android.widget.EditText' && node.package === packageName
+    && node['resource-id'] === id && node.enabled === 'true'
+  const field = await waitFor(async () => (await uiNodes()).find(matchesField), 25_000, { label: id })
   await tapNode(field)
+  await waitFor(async () => (await uiNodes()).find(node => matchesField(node) && node.focused === 'true'),
+    15_000, { label: `${id} has keyboard focus` })
   await adb('shell', 'input', 'text', value)
+  if (id === 'native-account-email') {
+    await waitFor(async () => (await uiNodes()).find(node => matchesField(node) && node.text === value),
+      15_000, { label: 'Native email field contains the fixture address' })
+  }
   const keyboard = await adb('shell', 'dumpsys', 'input_method')
   if (/m(?:IsInputViewShown|InputShown)=true/.test(keyboard))
     await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 }
 
+type LoginInputMatch = { emailMatchesFixture: boolean, passwordMatchesFixture: boolean }
 let issuedBearer: string | undefined
 let loginStatus: number | undefined
+let loginInput: LoginInputMatch | undefined
 let unavailable = false
 let refusedUploads = 0
-const courierTraffic: Array<{ time: string, path: string, status: number, accepted?: number, rejected?: number, csrfCookie?: boolean }> = []
+const courierTraffic: Array<{
+  time: string
+  path: string
+  status: number
+  accepted?: number
+  rejected?: number
+  csrfCookie?: boolean
+  loginInput?: LoginInputMatch
+}> = []
 // Keep the app on its normal origin. Inject a temporary outage at the device
 // transport so a pooled connection cannot reach the API during the replay check.
 const upstream = Bun.serve({
@@ -158,18 +173,27 @@ const upstream = Bun.serve({
     const headers = new Headers(request.headers)
     headers.delete('connection')
     headers.set('accept-encoding', 'identity')
+    const login = incoming.pathname === '/login' && request.method === 'POST'
+    const body = request.body ? await request.arrayBuffer() : undefined
+    if (login) {
+      const credentials = await new Response(body).json().catch(() => null)
+      loginInput = {
+        emailMatchesFixture: credentials?.email === assignment.email,
+        passwordMatchesFixture: credentials?.password === DEMO_PASSWORD,
+      }
+    }
     const response = await fetch(new URL(incoming.pathname + incoming.search, origin), {
       method: request.method,
       headers,
-      body: request.body ? await request.arrayBuffer() : undefined,
+      body,
       redirect: 'manual',
     })
     if (['/api/me', '/api/csrf', '/login', '/api/account/link'].includes(incoming.pathname) || incoming.pathname.endsWith('/pings')) {
       const receipt = incoming.pathname.endsWith('/pings') ? (await response.clone().json().catch(() => null))?.data : undefined
       const csrfCookie = incoming.pathname === '/api/csrf' ? response.headers.has('set-cookie') : undefined
-      courierTraffic.push({ time: new Date().toISOString(), path: incoming.pathname, status: response.status, accepted: receipt?.accepted, rejected: receipt?.rejected, csrfCookie })
+      courierTraffic.push({ time: new Date().toISOString(), path: incoming.pathname, status: response.status, accepted: receipt?.accepted, rejected: receipt?.rejected, csrfCookie, loginInput: login ? loginInput : undefined })
     }
-    if (incoming.pathname === '/login' && request.method === 'POST') {
+    if (login) {
       if (response.ok)
         issuedBearer = (await response.clone().json()).access_token
       loginStatus = response.status
@@ -214,10 +238,12 @@ try {
   await adb('reverse', 'tcp:47227', `tcp:${upstream.port}`)
   await adb('install', apk)
   await open('account')
-  await accountInput(0, assignment.email)
-  await accountInput(1, DEMO_PASSWORD)
+  await accountInput('native-account-email', assignment.email)
+  await accountInput('native-account-password', DEMO_PASSWORD)
   await press('Sign in')
   await waitFor(() => loginStatus, 30_000, { label: 'Native sign-in response from the storefront' })
+  assert(loginInput?.emailMatchesFixture, 'Native Account submitted an email different from the courier fixture')
+  assert(loginInput?.passwordMatchesFixture, 'Native Account submitted a password different from the courier fixture')
   assert(issuedBearer, `The isolated storefront returned HTTP ${loginStatus} without a session`)
   await visible('Sign out')
   await checkSecureSession()
