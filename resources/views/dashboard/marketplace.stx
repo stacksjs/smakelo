@@ -82,6 +82,7 @@ export const operationLabels = {
 const showListingConnect = env.TIPAMI_STRIPE_CONNECT_ENABLED === true
 const marketplaceLanguage = currentLocale()
 const listingPageButton = `inline-flex gap-1.5 items-center justify-center px-3 min-h-11 font-medium text-[13px] rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 disabled:cursor-not-allowed ${buttonVariantClasses.secondary}`
+const queueButton = 'px-2 min-w-11 min-h-11 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 dark:focus-visible:outline-gray-100 marketplace-tab'
 defineClientPayload({ operationLabels, showListingConnect })
 </script>
 
@@ -106,15 +107,15 @@ defineClientPayload({ operationLabels, showListingConnect })
   </div>
 
   <div class="flex flex-wrap gap-2 mt-5" role="group" aria-label="{{ t('marketplace.operations') }}">
-    <button type="button" :aria-pressed="active() === 'claims'" @click="select('claims')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('claims.title') }}</button>
-    <button type="button" :aria-pressed="active() === 'listings'" @click="select('listings')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('admin.listings') }}</button>
-    <button type="button" :aria-pressed="active() === 'markets'" @click="select('markets')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('marketplace.markets') }}</button>
-    <button type="button" :aria-pressed="active() === 'coverage'" @click="select('coverage')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('marketplace.coverage_title') }}</button>
-    <button type="button" :aria-pressed="active() === 'deliveryIssues'" @click="select('deliveryIssues')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('marketplace.delivery_issues') }}</button>
-    <button type="button" :aria-pressed="active() === 'farmBoxHolds'" @click="select('farmBoxHolds')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('farm_holds.title') }}</button>
-    <button type="button" :aria-pressed="active() === 'paymentReview'" @click="select('paymentReview')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('marketplace.payment_review_title') }}</button>
-    <button type="button" :aria-pressed="active() === 'balances'" @click="select('balances')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('earnings.balances') }}</button>
-    <button type="button" :aria-pressed="active() === 'guards'" @click="select('guards')" class="px-3 py-2 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 marketplace-tab">{{ t('marketplace.demo_checks') }}</button>
+    <button type="button" :aria-pressed="active() === 'claims'" @click="select('claims')" class="{{ queueButton }}">{{ t('claims.title') }}</button>
+    <button type="button" :aria-pressed="active() === 'listings'" @click="select('listings')" class="{{ queueButton }}">{{ t('admin.listings') }}</button>
+    <button type="button" :aria-pressed="active() === 'markets'" @click="select('markets')" class="{{ queueButton }}">{{ t('marketplace.markets') }}</button>
+    <button type="button" :aria-pressed="active() === 'coverage'" @click="select('coverage')" class="{{ queueButton }}">{{ t('marketplace.coverage_title') }}</button>
+    <button type="button" :aria-pressed="active() === 'deliveryIssues'" @click="select('deliveryIssues')" class="{{ queueButton }}">{{ t('marketplace.delivery_issues') }}</button>
+    <button type="button" :aria-pressed="active() === 'farmBoxHolds'" @click="select('farmBoxHolds')" class="{{ queueButton }}">{{ t('farm_holds.title') }}</button>
+    <button type="button" :aria-pressed="active() === 'paymentReview'" @click="select('paymentReview')" class="{{ queueButton }}">{{ t('marketplace.payment_review_title') }}</button>
+    <button type="button" :aria-pressed="active() === 'balances'" @click="select('balances')" class="{{ queueButton }}">{{ t('earnings.balances') }}</button>
+    <button type="button" :aria-pressed="active() === 'guards'" @click="select('guards')" class="{{ queueButton }}">{{ t('marketplace.demo_checks') }}</button>
   </div>
 
   <div :if="failure()" class="flex flex-wrap gap-3 items-center mt-6" role="alert">
@@ -696,10 +697,12 @@ import { dashboardApi, DashboardApiError } from '@stacksjs/defaults/functions/da
 import { balancesByCurrency, isPayableStatement, ledgerAmount, loadOlderStatement, payoutFor, statementPagePath } from '../../functions/ledger'
 
 const labels = operationLabels
-const route = useRoute()
+const searchParams = useSearchParams()
 const sections = new Set(['claims', 'listings', 'markets', 'coverage', 'deliveryIssues', 'farmBoxHolds', 'paymentReview', 'balances', 'guards'])
-const routeSection = derived(() => sections.has(route.query.section) ? route.query.section : 'claims')
-const active = state(routeSection())
+const active = derived(() => {
+  const section = searchParams.get('section')
+  return sections.has(section) ? section : 'claims'
+})
 const loading = state(true)
 const failure = state(null)
 const notice = state(false)
@@ -775,12 +778,8 @@ function packingDay(day) {
 }
 
 function select(section) {
-  if (active() === section)
-    return
-
-  active.set(section)
-  notice.set(false)
-  load()
+  if (section !== active())
+    searchParams.set('section', section)
 }
 
 async function load() {
@@ -1023,6 +1022,7 @@ async function openInvitations() {
 
   invitations.set([])
   inviteEmail.set('')
+  inviteLink.set(null)
   inviteCopied.set(false)
   inviteMarket.set(market()?.active ? marketId() : inviteMarkets()[0]?.id ?? 0)
   invitationPanel.set(true)
@@ -1270,10 +1270,10 @@ async function apply() {
 }
 
 async function postChange(change, close) {
-
   if (!change || working())
     return
 
+  const section = active()
   working.set(true)
   mutationError.set('')
   notice.set(false)
@@ -1282,17 +1282,27 @@ async function postChange(change, close) {
     await dashboardApi(change.path, { method: 'POST', body: change.body ?? {} })
     close()
     await load()
-    notice.set(true)
+    if (active() === section)
+      notice.set(true)
   }
   catch (error) {
-    mutationError.set(error instanceof DashboardApiError ? error.message : labels.failed)
+    if (active() === section)
+      mutationError.set(error instanceof DashboardApiError ? error.message : labels.failed)
   }
   finally {
     working.set(false)
   }
 }
 
-watch(routeSection, section => select(section))
+watch(active, () => {
+  task.set(null)
+  editingListing.set(null)
+  mergingListing.set(null)
+  closeInvitations()
+  releasing.set(null)
+  notice.set(false)
+  void load()
+})
 load()
 </script>
 @endsection
