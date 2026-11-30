@@ -180,15 +180,31 @@ try {
   }), 35_000, { label: 'Pay securely opened the hosted checkout in Android Chrome' })
   const page = await attach(target.id)
   const confirmStatuses: number[] = []
-  page.on('Network.responseReceived', ({ response }) => {
-    if (URL.canParse(response.url)) {
+  const stripeStatuses: number[] = []
+  let trustedPayClicks = 0
+  let stripeConfirmRequests = 0
+  const isStripeConfirmation = (url: URL) => url.origin === 'https://api.stripe.com'
+    && /^\/v1\/payment_intents\/[^/]+\/confirm$/.test(url.pathname)
+
+  async function observePayments(target: Cdp) {
+    target.on('Network.requestWillBeSent', ({ request }) => {
+      if (request.method === 'POST' && URL.canParse(request.url) && isStripeConfirmation(new URL(request.url)))
+        stripeConfirmRequests++
+    })
+    target.on('Network.responseReceived', ({ response }) => {
+      if (!URL.canParse(response.url))
+        return
       const url = new URL(response.url)
+      if (isStripeConfirmation(url))
+        stripeStatuses.push(response.status)
       if (url.origin === origin && url.pathname === '/api/payment/native/confirm')
         confirmStatuses.push(response.status)
-    }
-  })
+    })
+    await target.send('Network.enable')
+  }
+
   try {
-    await page.send('Network.enable')
+    await observePayments(page)
     await waitFor(async () => await read(page, `document.body?.innerText.includes('Stripe test mode') || undefined`),
       35_000, { label: 'The browser payment form identifies Stripe test mode' })
     assert(await read(page, `(() => {
@@ -212,20 +228,39 @@ try {
 
     const pay = 'section[data-payment-order] button.storefront-cta:not([disabled])'
     const alert = 'section[data-payment-order] [role="alert"]'
-    try {
-      // Stripe's documented test cards exercise the actual card element.
-      await fillCard(frame, '4000000000000002')
+    page.on('Runtime.bindingCalled', ({ name }) => {
+      if (name === 'recordTipamiPayClick')
+        trustedPayClicks++
+    })
+
+    async function submitCard(number: string, label: string) {
+      await fillCard(frame, number)
       await dismissCardKeyboard()
+      const before = trustedPayClicks
       await tap(page, pay)
+      await waitFor(() => trustedPayClicks > before || undefined, 8_000, {
+        label: `Android Chrome delivered the Pay tap for the ${label} card`,
+      })
+      assert.equal(trustedPayClicks, before + 1)
+    }
+
+    try {
+      await observePayments(frame)
+      await page.send('Runtime.addBinding', { name: 'recordTipamiPayClick' })
+      await read(page, `document.addEventListener('click', (event) => {
+        if (event.isTrusted && event.target instanceof Element && event.target.closest(${JSON.stringify(pay)}))
+          recordTipamiPayClick('')
+      }, true)`)
+
+      // Stripe's documented test cards exercise the actual card element.
+      await submitCard('4000000000000002', 'declined')
       await waitFor(async () => await read(page, `/declined/i.test(document.querySelector(${JSON.stringify(alert)})?.textContent || '') || undefined`),
         45_000, { label: 'The browser displays the Stripe card decline' })
       const pending = await fixtureOrder()
       assert(pending?.id === orderId && pending.awaitingPayment, 'A declined card keeps the original kitchen order unpaid')
       console.log('Stripe declined the first test card and kept the same order payable.')
 
-      await fillCard(frame, '4242424242424242')
-      await dismissCardKeyboard()
-      await tap(page, pay)
+      await submitCard('4242424242424242', 'replacement')
       await waitFor(async () => await read(page, `/paid, in test mode/i.test(document.querySelector('section[data-payment-order] [role="status"]')?.textContent || '') || undefined`),
         70_000, { label: 'The browser confirms a successful Stripe sandbox payment' })
       confirmedPayment = true
@@ -254,7 +289,8 @@ try {
     console.log('The system browser confirmed the charge and opened Return to Tipami.')
   }
   finally {
-    console.log('Native payment confirmation HTTP statuses', confirmStatuses)
+    // Collect only counts and status codes. Stripe confirmation URLs and bodies contain payment data.
+    console.log('Confirmation observations', { trustedPayClicks, stripeConfirmRequests, stripeStatuses, confirmStatuses })
     page.disconnect()
   }
 
