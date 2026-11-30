@@ -1,0 +1,109 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { nativeUi as ui } from '../functions/native-ui'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+
+const LIVE = new Set(['placed', 'confirmed', 'preparing', 'ready', 'picked_up', 'on_the_way'])
+const orders = state<any[]>([])
+const loading = state(true)
+const error = state('')
+let active = true
+
+const liveOrders = derived(() => orders().filter(order => LIVE.has(String(order.status || ''))))
+const pastOrders = derived(() => orders().filter(order => !LIVE.has(String(order.status || ''))))
+
+function statusText(status: string): string {
+  return String(status || 'placed').replace(/_/g, ' ')
+}
+
+async function load() {
+  loading.set(true)
+  error.set('')
+  try {
+    const res = await api.send('/api/orders/mine')
+    if (!active)
+      return
+    if (!res.ok)
+      throw new Error('Could not load your orders.')
+    orders.set(Array.isArray(res.body?.data) ? res.body.data : [])
+  }
+  catch (cause) {
+    if (active)
+      error.set(cause instanceof Error ? cause.message : 'Could not load your orders.')
+  }
+  finally {
+    if (active)
+      loading.set(false)
+  }
+}
+
+onMount(() => {
+  craft.navigation.setOptions({ title: 'Orders', largeTitle: true })
+  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  void load()
+  return () => {
+    active = false
+    unsubAppear()
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-orders-scroll">
+    <Text :show="error" :text="error" :class="ui.danger" class="m-4" />
+    <ActivityIndicator :show="loading() && !orders().length" class="my-8" />
+
+    <View :show="!loading() && !orders().length" :class="ui.card" class="gap-3 items-center mt-4">
+      <Text class="font-bold text-[18px] text-fg">No orders yet</Text>
+      <Text :class="ui.subtitle" class="text-center">Pick a partner kitchen in Discover to try delivery, pickup, or table ordering.</Text>
+      <Button :class="ui.action" title="Find somewhere to order" @click="craft.navigation.open('/discover?partners=1')" />
+    </View>
+
+    <Text :show="liveOrders().length" :class="ui.sectionHeader">In progress</Text>
+    <View class="gap-3">
+      <View :for="order in liveOrders()" :key="order.id" :class="ui.card" class="gap-2 border border-accent">
+        <View class="flex-row gap-2 items-center justify-between">
+          <Text :text="order.businessName || 'Order #' + order.id" class="flex-1 font-bold text-[18px] text-fg" />
+          <Text :text="statusText(order.status)" :class="ui.pillAccent" />
+        </View>
+        <Text :text="nativeMoney(order.totalCents)" class="font-semibold text-[15px] text-fg" />
+        <Button
+          :show="order.trackingToken"
+          :class="ui.action"
+          title="Track live"
+          @click="craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))"
+        />
+      </View>
+    </View>
+
+    <Text :show="pastOrders().length" :class="ui.sectionHeader">Past orders</Text>
+    <View class="gap-3">
+      <View :for="order in pastOrders()" :key="order.id" :class="ui.card" class="gap-2 border border-line">
+        <View class="flex-row gap-2 items-center justify-between">
+          <Text :text="order.businessName || 'Order #' + order.id" class="flex-1 font-bold text-[17px] text-fg" />
+          <Text :text="nativeMoney(order.totalCents)" class="font-semibold text-[15px] text-fg" />
+        </View>
+        <Text :text="statusText(order.status)" :class="ui.caption" />
+        <View class="flex-row gap-2 mt-1">
+          <Button
+            :show="order.businessSlug"
+            :class="ui.pillAccent"
+            title="Order again"
+            @click="craft.navigation.open('/places/' + encodeURIComponent(order.businessSlug))"
+          />
+          <Button
+            :show="order.trackingToken"
+            :class="ui.pill"
+            title="Receipt"
+            @click="craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))"
+          />
+        </View>
+      </View>
+    </View>
+  </ScrollView>
+</View>

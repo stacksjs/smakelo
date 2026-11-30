@@ -1,0 +1,98 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import {
+  createNativeApi,
+  nativeImageUrl,
+  nativeOpenLabel,
+  nativePriceTier,
+  onNativeSessionChange,
+} from '../functions/native-api'
+import { nativeUi as ui } from '../functions/native-ui'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+
+const places = state<any[]>([])
+const loading = state(true)
+const error = state('')
+let active = true
+
+function photo(place: any): string {
+  return nativeImageUrl(craft, place?.photo)
+}
+
+async function unsave(place: any) {
+  const slug = String(place.slug)
+  void craft.haptics?.selection?.()
+  const before = places()
+  places.set(before.filter(item => item.slug !== slug))
+  const res = await api.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: false }).catch(() => null)
+  if (!res || !res.ok)
+    places.set(before)
+}
+
+async function load() {
+  loading.set(true)
+  error.set('')
+  try {
+    const res = await api.send('/api/saved')
+    if (!active)
+      return
+    if (!res.ok)
+      throw new Error('Could not load saved places.')
+    places.set(Array.isArray(res.body?.data) ? res.body.data : [])
+  }
+  catch (cause) {
+    if (active)
+      error.set(cause instanceof Error ? cause.message : 'Could not load saved places.')
+  }
+  finally {
+    if (active)
+      loading.set(false)
+  }
+}
+
+onMount(() => {
+  craft.navigation.setOptions({ title: 'Saved', largeTitle: true })
+  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  void load()
+  return () => {
+    active = false
+    unsubAppear()
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-saved-scroll">
+    <Text :show="error" :text="error" :class="ui.danger" class="m-4" />
+    <ActivityIndicator :show="loading() && !places().length" class="my-8" />
+
+    <View :show="!loading() && !places().length" :class="ui.card" class="gap-3 items-center mt-4">
+      <Text class="font-bold text-[18px] text-fg">No saved places yet</Text>
+      <Text :class="ui.subtitle" class="text-center">Tap Save on any restaurant, cafe, or farm to keep your shortlist here.</Text>
+      <Button :class="ui.action" title="Browse nearby places" @click="craft.navigation.open('/discover')" />
+    </View>
+
+    <View class="gap-4 mt-4">
+      <View :for="place in places()" :key="place.slug" :class="ui.listingCard">
+        <Pressable @click="craft.navigation.open('/places/' + encodeURIComponent(place.slug))">
+          <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-40 w-full" resizeMode="cover" />
+          <View class="gap-1 p-4">
+            <View class="flex-row gap-2 items-center justify-between">
+              <Text :text="place.name" class="flex-1 font-bold text-[18px] text-fg" />
+              <Text :show="Number(place.ratingCount || 0) > 0" :text="'★ ' + place.ratingAverage" :class="ui.ratingBadge" />
+            </View>
+            <Text :text="[place.cuisine || place.type, nativePriceTier(place.priceTier), place.city].filter(Boolean).join(' · ')" :class="ui.subtitle" />
+            <Text :text="nativeOpenLabel(place)" :class="place.openState === 'open' ? ui.openBadge : ui.closedBadge" />
+          </View>
+        </Pressable>
+        <View class="flex-row justify-end pb-3 px-4">
+          <Button :class="ui.pill" title="Remove" @click="unsave(place)" />
+        </View>
+      </View>
+    </View>
+  </ScrollView>
+</View>

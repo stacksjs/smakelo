@@ -1,0 +1,283 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import {
+  createNativeApi,
+  nativeImageUrl,
+  nativeMoney,
+  nativeOpenLabel,
+  nativePriceTier,
+} from '../functions/native-api'
+import { nativeUi as ui } from '../functions/native-ui'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+
+const slug = String(craft.route.params?.slug || '')
+const place = state<any>(null)
+const menu = state<any>(null)
+const reviews = state<any[]>([])
+const saved = state(false)
+const menuQuery = state('')
+const fulfilment = state<'delivery' | 'pickup' | 'dine_in'>('delivery')
+const cart = state<Array<{ itemId: number, name: string, priceCents: number, quantity: number }>>([])
+const deliveryAddress = state('')
+const orderNote = state('')
+const placing = state(false)
+const orderError = state('')
+const loading = state(true)
+const error = state('')
+let active = true
+
+const cartCount = derived(() => cart().reduce((sum, line) => sum + line.quantity, 0))
+const subtotalCents = derived(() => cart().reduce((sum, line) => sum + line.priceCents * line.quantity, 0))
+const menuSections = derived(() => {
+  const raw = menu()?.sections ?? place()?.menu ?? []
+  const needle = menuQuery().trim().toLowerCase()
+  if (!needle)
+    return raw
+  return raw
+    .map((sec: any) => ({
+      ...sec,
+      items: (sec.items || []).filter((item: any) => `${item.name} ${item.description || ''}`.toLowerCase().includes(needle)),
+    }))
+    .filter((sec: any) => sec.items.length > 0)
+})
+
+function eventText(event: { text?: unknown }): string {
+  return event?.text == null ? '' : String(event.text)
+}
+
+function photo(url: string | null | undefined): string {
+  return nativeImageUrl(craft, url)
+}
+
+function qtyOf(itemId: number): number {
+  return cart().find(line => line.itemId === itemId)?.quantity ?? 0
+}
+
+function addItem(item: any) {
+  void craft.haptics?.selection?.()
+  const existing = cart().find(line => line.itemId === item.id)
+  if (existing) {
+    cart.set(cart().map(line => line.itemId === item.id ? { ...line, quantity: line.quantity + 1 } : line))
+    return
+  }
+  cart.set([...cart(), { itemId: item.id, name: item.name, priceCents: Number(item.priceCents || 0), quantity: 1 }])
+}
+
+function removeItem(itemId: number) {
+  void craft.haptics?.selection?.()
+  cart.set(cart().flatMap(line => line.itemId === itemId
+    ? (line.quantity > 1 ? [{ ...line, quantity: line.quantity - 1 }] : [])
+    : [line]))
+}
+
+async function toggleSave() {
+  if (!slug)
+    return
+  const next = !saved()
+  void craft.haptics?.selection?.()
+  saved.set(next)
+  const res = await api.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: next }).catch(() => null)
+  if (!res || !res.ok)
+    saved.set(!next)
+}
+
+async function sharePlace() {
+  const current = place()
+  if (!current)
+    return
+  await (craft as any).share?.share?.({
+    title: current.name,
+    url: `${api.origin}/places/${encodeURIComponent(slug)}`,
+  })
+}
+
+async function placeOrder() {
+  if (placing() || !cart().length || !place())
+    return
+  if (fulfilment() === 'delivery' && !deliveryAddress().trim()) {
+    orderError.set('Enter a delivery street address to continue.')
+    return
+  }
+  placing.set(true)
+  orderError.set('')
+  try {
+    const res = await api.send('/api/orders', 'POST', {
+      businessSlug: slug,
+      type: fulfilment(),
+      items: cart().map(line => ({ menuItemId: line.itemId, quantity: line.quantity })),
+      notes: orderNote().trim() || undefined,
+      deliveryAddress: fulfilment() === 'delivery' ? deliveryAddress().trim() : undefined,
+    })
+    if (!res.ok)
+      throw new Error(res.body?.message || 'Could not place the order.')
+    void craft.haptics?.notification?.('success')
+    cart.set([])
+    const token = res.body?.data?.trackingToken || res.body?.trackingToken
+    if (token)
+      void craft.navigation.open(`/track?code=${encodeURIComponent(token)}`)
+    else
+      void craft.navigation.open('/orders')
+  }
+  catch (cause) {
+    orderError.set(cause instanceof Error ? cause.message : 'Could not place the order.')
+  }
+  finally {
+    placing.set(false)
+  }
+}
+
+async function load() {
+  if (!slug) {
+    error.set('Place not specified.')
+    loading.set(false)
+    return
+  }
+  loading.set(true)
+  error.set('')
+  try {
+    const [placeRes, menuRes, reviewsRes, savedRes] = await Promise.all([
+      api.send(`/api/businesses/${encodeURIComponent(slug)}`),
+      api.send(`/api/businesses/${encodeURIComponent(slug)}/menu`).catch(() => ({ ok: false, status: 0, body: null })),
+      api.send(`/api/businesses/${encodeURIComponent(slug)}/reviews`).catch(() => ({ ok: false, status: 0, body: null })),
+      api.send('/api/saved').catch(() => ({ ok: false, status: 0, body: null })),
+    ])
+    if (!active)
+      return
+    if (!placeRes.ok || !placeRes.body?.data)
+      throw new Error('This place could not be found.')
+    const p = placeRes.body.data
+    place.set(p)
+    craft.navigation.setOptions({ title: p.name, largeTitle: false })
+    if (p.offersDelivery)
+      fulfilment.set('delivery')
+    else if (p.offersPickup)
+      fulfilment.set('pickup')
+    else
+      fulfilment.set('dine_in')
+    menu.set(menuRes.ok ? menuRes.body?.data ?? null : null)
+    reviews.set(Array.isArray(reviewsRes.body?.data?.reviews) ? reviewsRes.body.data.reviews : [])
+    const savedList = Array.isArray(savedRes.body?.data) ? savedRes.body.data : []
+    saved.set(savedList.some((entry: any) => entry.slug === slug))
+  }
+  catch (cause) {
+    if (active)
+      error.set(cause instanceof Error ? cause.message : 'Could not load this place.')
+  }
+  finally {
+    if (active)
+      loading.set(false)
+  }
+}
+
+onMount(() => {
+  void load()
+  return () => { active = false }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-10" :refreshing="loading" @refresh="load()" testID="native-place-scroll">
+    <ActivityIndicator :show="loading() && !place()" class="my-8" />
+    <Text :show="error" :text="error" :class="ui.danger" class="m-4" />
+
+    <View :show="place">
+      <Image :show="photo(place()?.photo)" :source="{ uri: photo(place()?.photo) }" class="h-56 w-full" resizeMode="cover" />
+
+      <View class="gap-2 pt-4 px-4">
+        <View class="flex-row gap-2 items-center justify-between">
+          <Text :text="place()?.name || ''" class="flex-1 font-bold text-[26px] text-fg" />
+          <Text :show="Number(place()?.ratingCount || 0) > 0" :text="'★ ' + place()?.ratingAverage + ' (' + place()?.ratingCount + ')'" :class="ui.ratingBadge" />
+        </View>
+        <Text :text="[place()?.cuisine || place()?.type, nativePriceTier(place()?.priceTier), nativeOpenLabel(place())].filter(Boolean).join(' · ')" :class="ui.subtitle" />
+        <Text :show="place()?.address || place()?.city" :text="[place()?.address, place()?.city].filter(Boolean).join(', ')" :class="ui.caption" />
+        <Text :show="place()?.description" :text="place()?.description" :class="ui.body" class="mt-1" />
+
+        <View class="flex-row gap-2 mt-2">
+          <Button :class="saved() ? ui.chipActive : ui.chip" :title="saved() ? 'Saved' : 'Save'" @click="toggleSave()" />
+          <Button :class="ui.chip" title="Share" @click="sharePlace()" />
+        </View>
+      </View>
+
+      <View :show="place()?.isPartner && !place()?.ordersPaused" class="gap-3 mt-5 px-4">
+        <View class="flex-row gap-2">
+          <Button :show="place()?.offersDelivery" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" title="Delivery" @click="fulfilment.set('delivery')" />
+          <Button :show="place()?.offersPickup" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" title="Pickup" @click="fulfilment.set('pickup')" />
+          <Button :show="place()?.offersDineIn" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip" title="Dine in" @click="fulfilment.set('dine_in')" />
+        </View>
+
+        <TextInput
+          :class="ui.input"
+          placeholder="Search the menu..."
+          :value="menuQuery"
+          @change="menuQuery.set(eventText($event))"
+        />
+      </View>
+
+      <View :for="section in menuSections()" :key="section.section" class="mt-5">
+        <Text :text="section.section" :class="ui.header" />
+        <View :class="ui.group">
+          <View
+            :for="item in section.items"
+            :key="item.id"
+            class="flex-row gap-3 items-center px-4 py-3 border-b border-line"
+          >
+            <Image :show="photo(item.photo)" :source="{ uri: photo(item.photo) }" class="h-16 w-16 rounded-[12px]" resizeMode="cover" />
+            <View class="flex-1 gap-1">
+              <Text :text="item.name" :class="ui.titleStrong" />
+              <Text :show="item.description" :text="item.description" :class="ui.caption" />
+              <Text :text="nativeMoney(item.priceCents)" class="font-semibold text-[15px] text-fg" />
+            </View>
+            <View :show="place()?.isPartner && !place()?.ordersPaused" class="flex-row gap-1.5 items-center">
+              <Button :show="qtyOf(item.id) > 0" :class="ui.pill" title="-" @click="removeItem(item.id)" />
+              <Text :show="qtyOf(item.id) > 0" :text="String(qtyOf(item.id))" class="px-1.5 font-bold text-[15px] text-fg" />
+              <Button :class="ui.pillAccent" :title="qtyOf(item.id) > 0 ? '+' : 'Add'" @click="addItem(item)" />
+            </View>
+          </View>
+        </View>
+      </View>
+
+      <View :show="cartCount() > 0" :class="ui.card" class="gap-3 mt-6 border border-accent">
+        <Text class="font-bold text-[18px] text-fg">Your order</Text>
+        <View :for="line in cart()" :key="line.itemId" class="flex-row items-center justify-between">
+          <Text :text="line.quantity + 'x ' + line.name" :class="ui.body" />
+          <Text :text="nativeMoney(line.priceCents * line.quantity)" class="font-semibold text-[15px] text-fg" />
+        </View>
+        <TextInput
+          :show="fulfilment() === 'delivery'"
+          :class="ui.input"
+          placeholder="Delivery street address"
+          :value="deliveryAddress"
+          @change="deliveryAddress.set(eventText($event))"
+        />
+        <TextInput
+          :class="ui.input"
+          placeholder="Note for the kitchen or courier (optional)"
+          :value="orderNote"
+          @change="orderNote.set(eventText($event))"
+        />
+        <Text :show="orderError" :text="orderError" :class="ui.danger" />
+        <Button
+          :class="ui.action"
+          :disabled="placing"
+          :title="placing() ? 'Placing order...' : ('Place ' + fulfilment().replace('_', ' ') + ' order · ' + nativeMoney(subtotalCents()))"
+          @click="placeOrder()"
+        />
+      </View>
+
+      <Text :class="ui.sectionHeader">Reviews</Text>
+      <Text :show="!reviews().length" :class="ui.subtitle" class="mx-4">No reviews written yet.</Text>
+      <View :show="reviews().length" class="gap-3">
+        <View :for="review in reviews()" :key="review.id" :class="ui.card" class="gap-1.5 border border-line">
+          <View class="flex-row items-center justify-between">
+            <Text :text="review.title || review.authorName" :class="ui.titleStrong" />
+            <Text :text="'★ ' + review.rating" :class="ui.ratingBadge" />
+          </View>
+          <Text :text="review.authorName + (review.verified ? ' · Verified order' : '')" :class="ui.caption" />
+          <Text :show="review.body" :text="review.body" :class="ui.body" class="mt-1" />
+        </View>
+      </View>
+    </View>
+  </ScrollView>
+</View>

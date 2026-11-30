@@ -1,0 +1,166 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import { createNativeApi, nativeMoney } from '../functions/native-api'
+import { nativeUi as ui } from '../functions/native-ui'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+
+const courierId = state(0)
+const consoleData = state<any>(null)
+const loading = state(true)
+const working = state(false)
+const error = state('')
+let active = true
+
+async function toggleShift() {
+  if (!courierId() || working())
+    return
+  const onShift = Boolean(consoleData()?.courier?.onShift)
+  working.set(true)
+  error.set('')
+  try {
+    const res = await api.send(`/api/courier/${courierId()}/shift`, 'POST', { active: !onShift })
+    if (!res.ok)
+      throw new Error(res.body?.message || 'Could not update shift status.')
+    void craft.haptics?.selection?.()
+    await load()
+  }
+  catch (cause) {
+    error.set(cause instanceof Error ? cause.message : 'Could not update shift status.')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function respondOffer(offerId: number, decision: 'accept' | 'decline') {
+  if (working())
+    return
+  working.set(true)
+  error.set('')
+  try {
+    const res = await api.send(`/api/delivery-offers/${offerId}/respond`, 'POST', { decision })
+    if (!res.ok)
+      throw new Error(res.body?.message || 'Could not respond to offer.')
+    void craft.haptics?.notification?.(decision === 'accept' ? 'success' : 'warning')
+    await load()
+  }
+  catch (cause) {
+    error.set(cause instanceof Error ? cause.message : 'Could not respond to offer.')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function advanceStop(stopId: number, action: string) {
+  if (working())
+    return
+  working.set(true)
+  error.set('')
+  try {
+    const res = await api.send(`/api/courier/stops/${stopId}/${action}`, 'POST', {})
+    if (!res.ok)
+      throw new Error(res.body?.message || 'Could not update delivery stop.')
+    void craft.haptics?.notification?.('success')
+    await load()
+  }
+  catch (cause) {
+    error.set(cause instanceof Error ? cause.message : 'Could not update delivery stop.')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function load() {
+  loading.set(true)
+  error.set('')
+  try {
+    const meRes = await api.send('/api/me')
+    if (!active)
+      return
+    const id = Number(meRes.body?.data?.courier?.id || 0)
+    if (!meRes.ok || !id) {
+      courierId.set(0)
+      consoleData.set(null)
+      return
+    }
+    courierId.set(id)
+    const res = await api.send(`/api/courier/${id}/console`)
+    if (!active)
+      return
+    if (!res.ok)
+      throw new Error('Could not load courier console.')
+    consoleData.set(res.body?.data ?? null)
+  }
+  catch (cause) {
+    if (active)
+      error.set(cause instanceof Error ? cause.message : 'Could not load courier console.')
+  }
+  finally {
+    if (active)
+      loading.set(false)
+  }
+}
+
+onMount(() => {
+  craft.navigation.setOptions({ title: 'Courier', largeTitle: true })
+  void load()
+  return () => { active = false }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-courier-scroll">
+    <Text :show="error" :text="error" :class="ui.danger" class="m-4" />
+    <ActivityIndicator :show="loading() && !consoleData()" class="my-8" />
+
+    <View :show="!loading() && !courierId()" :class="ui.card" class="gap-3 items-center mt-4">
+      <Text class="font-bold text-[18px] text-fg">Courier access required</Text>
+      <Text :class="ui.subtitle" class="text-center">Sign in with a courier account in Account to go online and accept deliveries.</Text>
+      <Button :class="ui.action" title="Open Account" @click="craft.navigation.open('/account')" />
+    </View>
+
+    <View :show="consoleData" class="gap-4 mt-4">
+      <View :class="ui.card" class="gap-2 border border-line">
+        <Text :text="consoleData()?.courier?.name || 'Courier'" class="font-bold text-[20px] text-fg" />
+        <Text :text="consoleData()?.courier?.onShift ? 'Online and accepting offers' : 'Offline'" :class="consoleData()?.courier?.onShift ? ui.openBadge : ui.closedBadge" />
+        <Button
+          class="mt-2"
+          :class="consoleData()?.courier?.onShift ? ui.secondary : ui.action"
+          :disabled="working"
+          :title="consoleData()?.courier?.onShift ? 'End shift' : 'Go online'"
+          @click="toggleShift()"
+        />
+      </View>
+
+      <Text :show="(consoleData()?.offers ?? []).length" :class="ui.sectionHeader">Incoming offers</Text>
+      <View class="gap-3">
+        <View :for="offer in consoleData()?.offers ?? []" :key="offer.id" :class="ui.card" class="gap-2 border border-accent">
+          <Text :text="offer.businessName || 'Delivery offer'" :class="ui.titleStrong" />
+          <Text :text="'Payout: ' + nativeMoney(offer.payoutCents)" class="font-semibold text-[15px] text-success" />
+          <View class="flex-row gap-2 mt-1">
+            <Button class="flex-1" :class="ui.action" :disabled="working" title="Accept" @click="respondOffer(offer.id, 'accept')" />
+            <Button class="flex-1" :class="ui.secondary" :disabled="working" title="Decline" @click="respondOffer(offer.id, 'decline')" />
+          </View>
+        </View>
+      </View>
+
+      <Text :show="(consoleData()?.stops ?? []).length" :class="ui.sectionHeader">Active stops</Text>
+      <View class="gap-3">
+        <View :for="stop in consoleData()?.stops ?? []" :key="stop.id" :class="ui.card" class="gap-2 border border-line">
+          <Text :text="(stop.type === 'pickup' ? 'Pickup: ' : 'Dropoff: ') + (stop.label || stop.address)" :class="ui.titleStrong" />
+          <Text :text="stop.address || ''" :class="ui.subtitle" />
+          <Button
+            :class="ui.action"
+            :disabled="working"
+            :title="stop.type === 'pickup' ? 'Mark picked up' : 'Mark delivered'"
+            @click="advanceStop(stop.id, stop.type === 'pickup' ? 'pickup' : 'deliver')"
+          />
+        </View>
+      </View>
+    </View>
+  </ScrollView>
+</View>

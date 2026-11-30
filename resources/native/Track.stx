@@ -1,0 +1,127 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import { createNativeApi, nativeMoney } from '../functions/native-api'
+import { nativeUi as ui } from '../functions/native-ui'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+
+const code = String(craft.route.params?.code || '')
+const order = state<any>(null)
+const loading = state(true)
+const error = state('')
+let active = true
+let pollTimer: ReturnType<typeof setInterval> | undefined
+
+const STAGES = ['placed', 'confirmed', 'preparing', 'ready', 'picked_up', 'on_the_way', 'delivered']
+
+function stageIndex(status: string): number {
+  const idx = STAGES.indexOf(String(status || ''))
+  return idx === -1 ? 0 : idx
+}
+
+function stageLabel(status: string): string {
+  const map: Record<string, string> = {
+    placed: 'Order placed',
+    confirmed: 'Kitchen confirmed',
+    preparing: 'Preparing your food',
+    ready: 'Ready for handoff',
+    picked_up: 'Courier picked up',
+    on_the_way: 'On the way to you',
+    delivered: 'Delivered',
+    completed: 'Completed',
+    cancelled: 'Cancelled',
+  }
+  return map[String(status || '')] || String(status || 'In progress')
+}
+
+async function load() {
+  if (!code) {
+    error.set('Missing tracking code.')
+    loading.set(false)
+    return
+  }
+  loading.set(true)
+  error.set('')
+  try {
+    const res = await api.send(`/api/orders/track/${encodeURIComponent(code)}`)
+    if (!active)
+      return
+    if (!res.ok || !res.body?.data)
+      throw new Error('Could not load tracking details.')
+    order.set(res.body.data)
+  }
+  catch (cause) {
+    if (active)
+      error.set(cause instanceof Error ? cause.message : 'Could not load tracking details.')
+  }
+  finally {
+    if (active)
+      loading.set(false)
+  }
+}
+
+onMount(() => {
+  craft.navigation.setOptions({ title: 'Track order', largeTitle: false })
+  void load()
+  pollTimer = setInterval(() => {
+    const status = String(order()?.status || '')
+    if (!['delivered', 'completed', 'cancelled'].includes(status))
+      void load()
+  }, 15_000)
+  return () => {
+    active = false
+    if (pollTimer)
+      clearInterval(pollTimer)
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-track-scroll">
+    <ActivityIndicator :show="loading() && !order()" class="my-8" />
+    <Text :show="error" :text="error" :class="ui.danger" class="m-4" />
+
+    <View :show="order" class="gap-4 mt-4">
+      <View :class="ui.card" class="gap-2 border border-accent">
+        <Text :text="order()?.business?.name || 'Your order'" :class="ui.caption" />
+        <Text :text="stageLabel(order()?.status)" class="font-bold text-[24px] text-fg" />
+        <Text :show="order()?.etaLabel" :text="'Estimated arrival: ' + order()?.etaLabel" class="font-semibold text-[15px] text-accent" />
+        <View class="flex-row gap-1.5 mt-2">
+          <View
+            :for="step in STAGES"
+            :key="step"
+            class="flex-1 h-2 rounded-full"
+            :class="stageIndex(order()?.status) >= stageIndex(step) ? 'bg-accent-solid' : 'bg-surface-sunken'"
+          />
+        </View>
+      </View>
+
+      <View :show="order()?.courier" :class="ui.card" class="gap-1 border border-line">
+        <Text class="font-semibold text-[13px] text-fg-soft uppercase">Courier</Text>
+        <Text :text="order()?.courier?.name || 'Assigned courier'" :class="ui.titleStrong" />
+        <Text :show="order()?.courier?.vehicle" :text="order()?.courier?.vehicle" :class="ui.caption" />
+      </View>
+
+      <View :class="ui.card" class="gap-2 border border-line">
+        <Text class="font-bold text-[16px] text-fg">Items</Text>
+        <View :for="item in order()?.items ?? []" :key="item.id || item.name" class="flex-row items-center justify-between py-1">
+          <Text :text="item.quantity + 'x ' + item.name" :class="ui.body" />
+          <Text :text="nativeMoney(item.totalCents ?? item.priceCents)" class="font-semibold text-[15px] text-fg" />
+        </View>
+        <View class="flex-row items-center justify-between mt-2 pt-2 border-line border-t">
+          <Text class="font-bold text-[16px] text-fg">Total</Text>
+          <Text :text="nativeMoney(order()?.totalCents)" class="font-bold text-[17px] text-fg" />
+        </View>
+      </View>
+
+      <Button
+        :show="order()?.business?.slug"
+        class="mx-4"
+        :class="ui.secondary"
+        title="Order more from this kitchen"
+        @click="craft.navigation.open('/places/' + encodeURIComponent(order().business.slug))"
+      />
+    </View>
+  </ScrollView>
+</View>

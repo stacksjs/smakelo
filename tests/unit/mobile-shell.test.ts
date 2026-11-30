@@ -1,15 +1,30 @@
 import { expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { compileNativeBundle } from '@stacksjs/stx/native'
 import mobile from '../../config/mobile'
 import site from '../../config/site'
 import { mobileAppIcon, mobileFallbackPage, renderMobileAppIcon, renderMobileFallback } from '../../scripts/build-mobile-assets'
 
-test('both Craft shells open the customer storefront and use the same offline assets', () => {
+test('both Craft shells render native STX screens with shared tabs and offline assets', () => {
   for (const shell of [mobile.ios, mobile.android]) {
-    expect(shell.renderer).toBe('web')
+    expect(shell.renderer).toBe('native')
     expect(shell.appName).toBe(site.name)
-    expect(shell.fallbackWebAssets).toBe('public/offline')
     expect(shell.capabilities.deepLinks).toBe(true)
     expect(shell.urlSchemes).toContain('tipami')
+    expect(shell.nativeScreensDir).toBe('resources/native')
+    expect(shell.nativeApp).toBe('resources/mobile-app.ts')
+    expect(shell.tabs?.map(tab => tab.id)).toEqual(['/', '/discover', '/saved', '/orders', '/account'])
+    expect(shell.nativeScreens).toMatchObject({
+      '/': 'Home',
+      '/discover': 'Discover',
+      '/places/:slug': 'Place',
+      '/saved': 'Saved',
+      '/orders': 'Orders',
+      '/track': 'Track',
+      '/account': 'Account',
+      '/courier': 'Courier',
+    })
   }
 
   expect(mobile.android.appIcon).toBe(mobile.ios.appIcon)
@@ -18,6 +33,26 @@ test('both Craft shells open the customer storefront and use the same offline as
   expect(mobile.android.version).toBe(mobile.ios.version)
   expect(String(mobile.android.versionCode)).toBe(mobile.ios.buildNumber)
 })
+
+test('all Tipami native STX screens compile into valid Craft bundles', async () => {
+  const screensDir = join(process.cwd(), mobile.ios.nativeScreensDir!)
+  const screens: Record<string, string> = {}
+  for (const screen of Object.values(mobile.ios.nativeScreens!)) {
+    const filePath = join(screensDir, `${screen}.stx`)
+    expect(existsSync(filePath)).toBe(true)
+    screens[screen] = filePath
+  }
+
+  const compiled = await compileNativeBundle({
+    screens,
+    initialScreen: 'Home',
+    app: join(process.cwd(), mobile.ios.nativeApp!),
+    root: process.cwd(),
+    minify: true,
+  })
+  expect(compiled.code.length).toBeGreaterThan(500)
+  expect(compiled.diagnostics.filter(d => !d.message.startsWith('dropped-subtree:'))).toEqual([])
+}, 30_000)
 
 test('mobile builds use the configured app URL and default to the hosted storefront', () => {
   const cases = [

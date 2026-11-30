@@ -98,7 +98,7 @@ const searchRemotely = everything.length >= listingLimit
       <section class="discover-intro">
         <div class="discover-heading">
           <h1 class="storefront-heading">{{ regionHeading }}</h1>
-          <div class="discover-markets flex flex-wrap gap-1.5 items-center">
+          <div class="flex flex-wrap gap-1.5 items-center discover-markets">
             <span class="sr-only">{{ t('region.label') }}</span>
             @foreach (regionOptions as option)
               <a href="{{ option.href }}" class="market-link" aria-current="{{ option.current }}">{{ option.label }}</a>
@@ -106,8 +106,8 @@ const searchRemotely = everything.length >= listingLimit
           </div>
         </div>
         <div role="search" class="discover-search">
-          <label class="discover-query flex gap-3 items-center min-w-0">
-            <i class="flex-none w-5 h-5 i-hugeicons-search-01" style="color: var(--ink-soft)"></i>
+          <label class="flex gap-3 items-center min-w-0 discover-query">
+            <i class="flex-none h-5 w-5 i-hugeicons-search-01" style="color: var(--ink-soft)"></i>
             <span class="sr-only">{{ t('search.label') }}</span>
             <input
               type="search"
@@ -122,24 +122,24 @@ const searchRemotely = everything.length >= listingLimit
               type="button"
               @click="onQuery('')"
               aria-label="{{ t('discover.clear_search') }}"
-              class="inline-flex flex-none justify-center items-center w-6 h-6 rounded-full transition-opacity duration-300 hover:opacity-70"
+              class="inline-flex flex-none items-center justify-center h-6 w-6 rounded-full hover:opacity-70 duration-300 transition-opacity"
               style="background: var(--line); color: var(--ink-soft)"
             >
-              <i class="w-3 h-3 i-hugeicons-cancel-01"></i>
+              <i class="h-3 w-3 i-hugeicons-cancel-01"></i>
             </button>
           </label>
 
           {{-- Fulfilment and time are pickers rather than toggles: each has
             three answers, and three states do not fit in a switch. --}}
-          <label class="discover-select flex gap-2 items-center min-w-0">
+          <label class="flex gap-2 items-center min-w-0 discover-select">
             <span class="inline-flex flex-none items-center">
-              <i class="w-4 h-4 i-hugeicons-bicycle-01"></i>
+              <i class="h-4 w-4 i-hugeicons-bicycle-01"></i>
             </span>
             <span class="sr-only">{{ t('discover.fulfilment_label') }}</span>
             <select
               :value="fulfilment()"
               @change="fulfilment.set($event.target.value)"
-              class="text-[14px] font-medium outline-none cursor-pointer"
+              class="font-medium text-[14px] outline-none cursor-pointer"
               style="background: transparent"
             >
               <option value="">{{ t('discover.fulfilment_any') }}</option>
@@ -149,15 +149,15 @@ const searchRemotely = everything.length >= listingLimit
             </select>
           </label>
 
-          <label class="discover-select flex gap-2 items-center min-w-0">
+          <label class="flex gap-2 items-center min-w-0 discover-select">
             <span class="inline-flex flex-none items-center">
-              <i class="w-4 h-4 i-hugeicons-clock-01"></i>
+              <i class="h-4 w-4 i-hugeicons-clock-01"></i>
             </span>
             <span class="sr-only">{{ t('discover.when_label') }}</span>
             <select
               :value="when()"
               @change="when.set($event.target.value)"
-              class="text-[14px] font-medium outline-none cursor-pointer"
+              class="font-medium text-[14px] outline-none cursor-pointer"
               style="background: transparent"
             >
               <option value="open">{{ t('search.open_now') }}</option>
@@ -190,23 +190,23 @@ const searchRemotely = everything.length >= listingLimit
               :aria-pressed="type() === entry.type ? 'true' : 'false'"
               @click="type.set(entry.type)"
             >
-              <i class="w-4 h-4" :class="'i-hugeicons-' + entry.icon" aria-hidden="true"></i>
+              <i class="h-4 w-4" :class="'i-hugeicons-' + entry.icon" aria-hidden="true"></i>
               {{ entry.label }}
             </button>
           </div>
 
-          <div class="discover-tools flex flex-wrap gap-2">
-            <button type="button" class="pill discover-order-filter" :aria-pressed="partnersOnly() ? 'true' : 'false'" @click="partnersOnly.set(!partnersOnly())">
-              <i class="w-4 h-4 i-hugeicons-store-01" aria-hidden="true"></i>
+          <div class="flex flex-wrap gap-2 discover-tools">
+            <button type="button" class="discover-order-filter pill" :aria-pressed="partnersOnly() ? 'true' : 'false'" @click="partnersOnly.set(!partnersOnly())">
+              <i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>
               {{ t('home.demo_kitchens') }}
             </button>
             <button type="button" class="pill" aria-controls="discover-filters" :aria-expanded="moreFilters() ? 'true' : 'false'" @click="moreFilters.set(!moreFilters())">
-              <i class="w-4 h-4 i-hugeicons-filter" aria-hidden="true"></i>
+              <i class="h-4 w-4 i-hugeicons-filter" aria-hidden="true"></i>
               {{ t('discover.filters') }}
               <span :if="filterCount()" class="filter-count">{{ filterCount() }}</span>
             </button>
             <button type="button" class="pill" aria-controls="discover-map-panel" :aria-pressed="mapView() ? 'true' : 'false'" @click="toggleMap()">
-              <i class="w-4 h-4 i-hugeicons-maps-location-01" aria-hidden="true"></i>
+              <i class="h-4 w-4 i-hugeicons-maps-location-01" aria-hidden="true"></i>
               {{ t('discover.map_lead') }}
             </button>
           </div>
@@ -215,7 +215,7 @@ const searchRemotely = everything.length >= listingLimit
         <div class="discover" :data-map="mapView() ? 'on' : 'off'">
           <aside id="discover-filters" class="discover-rail" hidden :hidden="!moreFilters()">
             <div class="filter-panel">
-              <div class="flex justify-between gap-2 items-center">
+              <div class="flex gap-2 items-center justify-between">
                 <h2 class="font-semibold">{{ t('discover.filters') }}</h2>
                 <button type="button" class="storefront-link" @click="resetAdvanced()">{{ t('discover.reset') }}</button>
               </div>
@@ -223,12 +223,12 @@ const searchRemotely = everything.length >= listingLimit
               <div class="grid gap-5 sm:grid-cols-2">
                 <div>
                   <h2 class="rail-head"><i class="i-hugeicons-restaurant-01"></i>{{ t('discover.cuisine') }}</h2>
-                  <div class="fade-list mt-3 max-h-[188px]">
+                  <div class="mt-3 max-h-[188px] fade-list">
                     <div class="flex flex-col gap-1 pr-1">
                       <button
                         :for="entry in cuisineFilters()" x-cloak
                         type="button"
-                        class="flex gap-3 justify-between items-center py-2 text-left"
+                        class="flex gap-3 items-center justify-between py-2 text-left"
                         :aria-pressed="cuisines().includes(entry.value) ? 'true' : 'false'"
                         @click="toggleCuisine(entry.value)"
                       >
@@ -250,7 +250,7 @@ const searchRemotely = everything.length >= listingLimit
                   <div class="flex gap-1.5 items-end mt-4 h-12">
                     <span
                       :for="bar in priceHistogram()" x-cloak
-                      class="flex-1 rounded-t-[4px] transition-all duration-500"
+                      class="flex-1 rounded-t-[4px] duration-500 transition-all"
                       :style="'height: ' + Math.max(6, bar.share * 100) + '%; background: ' + (bar.tier <= maxPrice() ? 'var(--accent)' : 'var(--line)') + '; opacity: ' + (bar.tier <= maxPrice() ? 1 : 0.9)"
                     ></span>
                   </div>
@@ -260,13 +260,13 @@ const searchRemotely = everything.length >= listingLimit
                     min="1"
                     max="4"
                     step="1"
-                    class="price-range mt-2 w-full"
+                    class="mt-2 w-full price-range"
                     :value="maxPrice()"
                     @input="maxPrice.set(Number($event.target.value))"
                     aria-label="{{ t('discover.highest_price') }}"
                   >
 
-                  <div class="flex justify-between items-baseline mt-1 text-[12px]">
+                  <div class="flex items-baseline justify-between mt-1 text-[12px]">
                     <span class="font-medium">{{ maxPrice() >= 4 ? say('discover.any_price', 'Any price') : currency + ' - ' + currency.repeat(maxPrice()) }}</span>
                     <span style="color: var(--ink-soft)">{{ say('discover.average', 'Average') }}: {{ averagePrice() }}</span>
                   </div>
@@ -275,7 +275,7 @@ const searchRemotely = everything.length >= listingLimit
 
               <div>
                 <h2 class="rail-head"><i class="i-hugeicons-star"></i>{{ t('discover.rating_lead') }} <span>{{ t('discover.rating_rest') }}</span></h2>
-                <div class="seg mt-3">
+                <div class="mt-3 seg">
                   <button
                     :for="entry in ratingFilters" x-cloak
                     type="button"
@@ -291,24 +291,24 @@ const searchRemotely = everything.length >= listingLimit
           {{-- A pin per result, and a popup that links through. --}}
           <div id="discover-map-panel" class="discover-map" hidden :hidden="!mapView()">
             <div id="discover-map-shell" class="relative p-2 h-full rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -24px rgba(20,17,15,0.14)">
-              <div id="discover-map" ref="discoveryMap" class="w-full h-full rounded-[calc(1.5rem-0.5rem)] overflow-hidden" style="background: var(--paper)"></div>
+              <div id="discover-map" ref="discoveryMap" class="overflow-hidden h-full w-full rounded-[calc(1.5rem-0.5rem)]" style="background: var(--paper)"></div>
 
               <button
                 type="button"
-                class="map-btn map-solo absolute top-6 right-6 z-[500]"
+                class="absolute right-6 top-6 z-[500] map-btn map-solo"
                 aria-label="{{ t('discover.fullscreen') }}"
                 @click="toggleFullscreen()"
               >
-                <i class="w-4 h-4 i-hugeicons-arrow-expand-01"></i>
+                <i class="h-4 w-4 i-hugeicons-arrow-expand-01"></i>
               </button>
 
               <div class="flex absolute bottom-6 left-6 z-[500] flex-col gap-2">
                 <div class="map-stack">
-                  <button type="button" class="map-btn" aria-label="{{ t('discover.zoom_in') }}" @click="zoomBy(1)"><i class="w-4 h-4 i-hugeicons-plus-sign"></i></button>
-                  <button type="button" class="map-btn" aria-label="{{ t('discover.zoom_out') }}" @click="zoomBy(-1)"><i class="w-4 h-4 i-hugeicons-minus-sign"></i></button>
+                  <button type="button" class="map-btn" aria-label="{{ t('discover.zoom_in') }}" @click="zoomBy(1)"><i class="h-4 w-4 i-hugeicons-plus-sign"></i></button>
+                  <button type="button" class="map-btn" aria-label="{{ t('discover.zoom_out') }}" @click="zoomBy(-1)"><i class="h-4 w-4 i-hugeicons-minus-sign"></i></button>
                 </div>
 
-                <button type="button" class="map-btn map-solo" aria-label="{{ t('discover.centre_on_me') }}" @click="locate()"><i class="w-4 h-4 i-hugeicons-target-02"></i></button>
+                <button type="button" class="map-btn map-solo" aria-label="{{ t('discover.centre_on_me') }}" @click="locate()"><i class="h-4 w-4 i-hugeicons-target-02"></i></button>
               </div>
 
               {{-- Off by default. Panning the map and having the list rewrite
@@ -317,12 +317,12 @@ const searchRemotely = everything.length >= listingLimit
                 to you. --}}
               <button
                 type="button"
-                class="pill absolute bottom-6 left-1/2 z-[500] -translate-x-1/2 gap-2 whitespace-nowrap"
+                class="absolute bottom-6 left-1/2 z-[500] gap-2 whitespace-nowrap -translate-x-1/2 pill"
                 style="box-shadow: 0 2px 10px rgba(20,17,15,0.18)"
                 :aria-pressed="followMap() ? 'true' : 'false'"
                 @click="followMap.set(!followMap())"
               >
-                <span class="check follow-check w-[18px] h-[18px] rounded-[6px] text-[11px]" :aria-pressed="followMap() ? 'true' : 'false'" aria-hidden="true">✓</span>
+                <span class="h-[18px] w-[18px] text-[11px] rounded-[6px] check follow-check" :aria-pressed="followMap() ? 'true' : 'false'" aria-hidden="true">✓</span>
                 {{ t('discover.follow_map') }}
               </button>
             </div>
@@ -330,11 +330,24 @@ const searchRemotely = everything.length >= listingLimit
           </div>
 
           <div class="discover-list">
-            <div class="flex flex-wrap gap-3 justify-between items-center pb-4">
+            <div :if="activeChips().length > 0" class="discover-active-chips">
+              <button
+                :for="chip in activeChips()" x-cloak
+                type="button"
+                class="active-chip"
+                @click="removeChip(chip)"
+              >
+                <span>{{ chip.label }}</span>
+                <i class="h-3.5 w-3.5 i-hugeicons-cancel-01" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="discover-clear-all storefront-link" @click="resetSearch()">{{ t('discover.reset') }}</button>
+            </div>
+
+            <div class="flex flex-wrap gap-3 items-center justify-between pb-4">
               <h2 class="discover-results-heading" role="status">{{ shown().length }} {{ shown().length === 1 ? say('discover.result', 'Result') : say('discover.results', 'Results') }}</h2>
 
               <label class="inline-flex gap-1.5 items-center px-2.5 py-2 rounded-[10px]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-                <i class="w-3.5 h-3.5 i-hugeicons-sort-by-down-01" style="color: var(--ink-soft)"></i>
+                <i class="h-3.5 w-3.5 i-hugeicons-sort-by-down-01" style="color: var(--ink-soft)"></i>
                 <span class="sr-only">{{ t('discover.order_results') }}</span>
                 <select :value="sort()" @change="sort.set($event.target.value)" class="text-[12px] outline-none cursor-pointer" style="background: transparent">
                 <option value="distance">{{ t('search.sort_distance') }}</option>
@@ -350,56 +363,58 @@ const searchRemotely = everything.length >= listingLimit
               :if="closedRightNow() > 0"
               type="button"
               @click="when.set('any')"
-              class="flex gap-2 items-center px-3 py-2.5 mb-4 w-full text-left text-[13px] rounded-[12px] transition-colors duration-300"
+              class="flex gap-2 items-center mb-4 px-3 py-2.5 w-full text-[13px] text-left rounded-[12px] duration-300 transition-colors"
               style="background: var(--accent-soft); color: var(--accent)"
             >
-              <i class="flex-none w-4 h-4 i-hugeicons-clock-01"></i>
+              <i class="flex-none h-4 w-4 i-hugeicons-clock-01"></i>
               <span>{{ closedNote(closedRightNow()) }}</span>
             </button>
 
             <div :if="shown().length === 0" class="storefront-empty">
-              <i class="w-8 h-8 i-hugeicons-search-01" aria-hidden="true"></i>
+              <i class="h-8 w-8 i-hugeicons-search-01" aria-hidden="true"></i>
               <h3>{{ t('discover.empty_title') }}</h3>
               <p>{{ t('discover.no_matches') }}</p>
               <button type="button" class="storefront-cta" @click="resetSearch()">{{ t('discover.reset_search') }}</button>
             </div>
 
-            <p :if="saveFailed()" class="storefront-message mb-4" role="alert">{{ t('discover.save_failed') }}</p>
+            <p :if="saveFailed()" class="mb-4 storefront-message" role="alert">{{ t('discover.save_failed') }}</p>
             <div class="discover-results">
               {{-- What stands in the grid until the script has drawn it. The
                 cards are rendered in the browser, so without these the first
                 paint is a heading over an empty page. `:if="false"` is the
                 whole mechanism: present in the markup, gone once bound. --}}
-              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
-              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
-              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
-              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
-              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
-              <div :if="false" x-no-cloak class="skeleton discover-skeleton" aria-hidden="true"></div>
-              <article :for="card in visibleCards()" x-cloak class="storefront-listing discover-card">
+              <div :if="false" x-no-cloak class="discover-skeleton skeleton" aria-hidden="true"></div>
+              <div :if="false" x-no-cloak class="discover-skeleton skeleton" aria-hidden="true"></div>
+              <div :if="false" x-no-cloak class="discover-skeleton skeleton" aria-hidden="true"></div>
+              <div :if="false" x-no-cloak class="discover-skeleton skeleton" aria-hidden="true"></div>
+              <div :if="false" x-no-cloak class="discover-skeleton skeleton" aria-hidden="true"></div>
+              <div :if="false" x-no-cloak class="discover-skeleton skeleton" aria-hidden="true"></div>
+              <article :for="card in visibleCards()" x-cloak class="discover-card group storefront-listing">
                 <a :href="placeBase + card.slug" class="listing-link">
-                  <div class="cover flex justify-center items-center aspect-[16/10]" :data-blur="card.photoBlur" :style="'--h: ' + card.hue + '; --h2: ' + card.hueEnd">
-                    <i class="cover-mark w-9 h-9" :class="'i-hugeicons-' + card.icon" aria-hidden="true"></i>
-                    <img class="cover-photo" :src="card.photo" :srcset="card.photoSrcset" sizes="(min-width: 1280px) 392px, (min-width: 640px) 45vw, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
+                  <div class="flex aspect-[16/10] items-center justify-center cover" :data-blur="card.photoBlur" :style="'--h: ' + card.hue + '; --h2: ' + card.hueEnd">
+                    <i class="h-9 w-9 cover-mark" :class="'i-hugeicons-' + card.icon" aria-hidden="true"></i>
+                    <img class="cover-photo" :src="card.photo" :srcset="card.photoSrcset" sizes="(min-width: 1280px) 392px, (min-width: 640px) 45vw, 92vw" alt="" decoding="async" width="800" height="560">
+                    <span class="cover-scrim"></span>
+                    <span :if="card.eta" class="tabular-nums cover-eta"><i class="h-3.5 w-3.5 i-hugeicons-bicycle-01" aria-hidden="true"></i>{{ card.eta }}</span>
                   </div>
                   <div class="storefront-listing-copy">
-                    <div class="flex gap-2 justify-between items-start">
+                    <div class="flex gap-2 items-start justify-between">
                       <h3>{{ card.name }}</h3>
-                      <span :if="card.ratingCount > 0" class="rating-chip flex-none">
-                        <i class="w-3 h-3 i-hugeicons-star" aria-hidden="true"></i>
+                      <span :if="card.ratingCount > 0" class="flex-none rating-chip">
+                        <i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>
                         {{ card.rating }} <span>({{ card.ratingCount }})</span>
                       </span>
                     </div>
                     <p>{{ card.cuisine || label(card.type) }} · {{ card.price }}</p>
-                    <div class="meta-row listing-meta">
-                      <span :class="card.openState === 'open' ? 'listing-open' : ''">{{ card.openLabel }}</span>
+                    <div class="listing-meta meta-row">
+                      <span :class="card.openState === 'open' ? 'listing-open' : ''"><span :if="card.openState === 'open'" class="status-dot" aria-hidden="true"></span>{{ card.openLabel }}</span>
                       <span :if="card.distance"><i class="i-hugeicons-navigation-03" aria-hidden="true"></i>{{ card.distance }}</span>
                     </div>
                     <div :if="card.ordersPaused" class="listing-service meta-row">
                       <span>{{ t('search.orders_paused') }}</span>
                     </div>
                     <div :if="card.acceptsOrders" class="listing-service meta-row">
-                      <span :if="card.offersDelivery"><i class="i-hugeicons-bicycle-01" aria-hidden="true"></i><span :if="card.eta">{{ card.eta }} · {{ card.deliveryFee }}</span><span :if="!card.eta">{{ t('order.delivery') }}</span></span>
+                      <span :if="card.offersDelivery"><i class="i-hugeicons-bicycle-01" aria-hidden="true"></i><span :if="card.deliveryFee">{{ card.deliveryFee }}</span><span :if="!card.deliveryFee">{{ t('order.delivery') }}</span></span>
                       <span :if="card.offersPickup">{{ t('order.pickup') }}</span>
                       <span :if="card.offersDineIn">{{ t('order.dine_in') }}</span>
                     </div>
@@ -412,12 +427,12 @@ const searchRemotely = everything.length >= listingLimit
                   :aria-label="say('business.save_name', 'Save {name}').replace('{name}', card.name)"
                   @click="toggleSaved(card.slug)"
                 >
-                  <i class="w-5 h-5 i-hugeicons-favourite" aria-hidden="true"></i>
+                  <i class="h-5 w-5 i-hugeicons-favourite" aria-hidden="true"></i>
                 </button>
               </article>
             </div>
 
-            <button :if="visibleCards().length < shown().length" type="button" class="pill discover-load-more" @click="loadMore()">{{ t('discover.load_more') }}</button>
+            <button :if="visibleCards().length < shown().length" type="button" class="discover-load-more pill" @click="loadMore()">{{ t('discover.load_more') }}</button>
           </div>
         </div>
 
@@ -485,8 +500,53 @@ const searchRemotely = everything.length >= listingLimit
       if (entry.get('when') === 'open')
         when.set('open')
 
+      if (['delivery', 'pickup', 'dinein'].includes(entry.get('fulfilment') || ''))
+        fulfilment.set(entry.get('fulfilment'))
+
       const filterCount = derived(() => cuisines().length + Number(maxPrice() < 4) + Number(minRating() > 0))
       const visibleCards = derived(() => shown().slice(0, limit()))
+
+      const activeChips = derived(() => {
+        const list = []
+        if (fulfilment() === 'delivery')
+          list.push({ kind: 'fulfilment', value: 'delivery', label: say('order.delivery', 'Delivery') })
+        else if (fulfilment() === 'pickup')
+          list.push({ kind: 'fulfilment', value: 'pickup', label: say('order.pickup', 'Pickup') })
+        else if (fulfilment() === 'dinein')
+          list.push({ kind: 'fulfilment', value: 'dinein', label: say('order.dine_in', 'Dine in') })
+
+        if (when() === 'open')
+          list.push({ kind: 'when', value: 'open', label: say('search.open_now', 'Open now') })
+
+        if (partnersOnly())
+          list.push({ kind: 'partners', value: '1', label: say('search.takes_orders', 'Takes orders') })
+
+        if (maxPrice() < 4)
+          list.push({ kind: 'price', value: String(maxPrice()), label: currency + ' - ' + currency.repeat(maxPrice()) })
+
+        if (minRating() > 0)
+          list.push({ kind: 'rating', value: String(minRating()), label: minRating() + '+ ★' })
+
+        for (const item of cuisines())
+          list.push({ kind: 'cuisine', value: item, label: item.charAt(0).toUpperCase() + item.slice(1) })
+
+        return list
+      })
+
+      function removeChip(chip) {
+        if (chip.kind === 'fulfilment')
+          fulfilment.set('')
+        else if (chip.kind === 'when')
+          when.set('any')
+        else if (chip.kind === 'partners')
+          partnersOnly.set(false)
+        else if (chip.kind === 'price')
+          maxPrice.set(4)
+        else if (chip.kind === 'rating')
+          minRating.set(0)
+        else if (chip.kind === 'cuisine')
+          toggleCuisine(chip.value)
+      }
 
       function loadMore() {
         limit.update(value => value + pageSize)
@@ -871,7 +931,7 @@ const searchRemotely = everything.length >= listingLimit
 
         if (card.photo) {
           const figure = document.createElement('div')
-          figure.className = 'map-card-photo cover'
+          figure.className = 'cover map-card-photo'
           figure.style.setProperty('--h', card.hue)
           figure.style.setProperty('--h2', card.hueEnd)
 

@@ -8,16 +8,40 @@ const androidGoogleServices = process.env.ANDROID_GOOGLE_SERVICES_FILE || undefi
 const appUrl = process.env.APP_URL || 'https://tipami.org/'
 const mobileUrl = new URL(appUrl.includes('://') ? appUrl : `https://${appUrl}`).href
 
-// Start in the storefront and let the shared STX navigation handle the rest.
+// Native STX screens rendered by Craft on iOS (UIKit/SwiftUI) and Android Views.
+const nativeScreens = {
+  '/': 'Home',
+  '/discover': 'Discover',
+  '/places/:slug': 'Place',
+  '/saved': 'Saved',
+  '/orders': 'Orders',
+  '/track': 'Track',
+  '/account': 'Account',
+  '/courier': 'Courier',
+}
+
+const nativeTabs = [
+  { id: '/', title: 'Home', symbol: 'house.fill' },
+  { id: '/discover', title: 'Discover', symbol: 'magnifyingglass' },
+  { id: '/saved', title: 'Saved', symbol: 'heart.fill' },
+  { id: '/orders', title: 'Orders', symbol: 'bag.fill' },
+  { id: '/account', title: 'Account', symbol: 'person.crop.circle.fill' },
+]
+
 const tipamiShell = {
-  renderer: 'web' as const,
+  renderer: 'native' as const,
+  nativeApp: 'resources/mobile-app.ts',
+  nativeScreensDir: 'resources/native',
+  nativeScreens,
+  tabs: nativeTabs,
   appName: site.name,
   appIcon: 'public/images/logos/tipami-app.png',
   splash: { logo: 'public/images/logos/tipami.svg' },
   url: mobileUrl,
   urlSchemes: ['tipami'],
-  fallbackWebAssets: 'public/offline',
+  appearance: 'system' as const,
   darkMode: true,
+  tintColor: '#ab381c',
   backgroundColor: '#faf9f7',
   backgroundColorDark: '#0c0b0a',
   capabilities: {
@@ -27,6 +51,7 @@ const tipamiShell = {
     pushNotifications: true,
     secureStorage: true,
     haptics: true,
+    share: true,
     // An order on its way is a Live Activity, and a tap on it comes back in
     // as a `tipami://` link (resources/lib/order-activity.ts).
     liveActivities: true,
@@ -47,6 +72,7 @@ const shells = {
     buildNumber: String(build),
     output: process.env.IOS_OUTPUT,
     deploymentTarget: '16.0',
+    nativeScriptThread: 'background' as const,
     usageDescriptions: {
       NSLocationWhenInUseUsageDescription: 'Share your courier location so Tipami can assign deliveries and show customers your progress.',
       NSLocationAlwaysAndWhenInUseUsageDescription: 'While courier location sharing is on, Tipami can record your position in the background. You can stop sharing in the courier console.',

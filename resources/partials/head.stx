@@ -795,7 +795,7 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
   <i class="i-hugeicons-mail-01"></i><i class="i-hugeicons-navigation-03"></i>
   <i class="i-hugeicons-help-circle"></i><i class="i-hugeicons-clock-01"></i>
   <i class="i-hugeicons-search-01"></i><i class="i-hugeicons-location-01"></i>
-  <i class="i-hugeicons-bicycle-01"></i><i class="i-hugeicons-plant-01"></i>
+  <i class="i-hugeicons-bicycle-01"></i><i class="i-hugeicons-home-01"></i>
 </div>
 
 <script>
@@ -842,12 +842,12 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
   }
 
   function loaded(image) {
-    if (image && image.classList && image.classList.contains('cover-photo'))
+    if (image && image.classList && image.classList.contains('cover-photo') && image.naturalWidth > 0)
       image.setAttribute('data-loaded', '')
   }
 
   function failed(image) {
-    if (image && image.classList && image.classList.contains('cover-photo'))
+    if (image && image.classList && image.classList.contains('cover-photo') && image.getAttribute('src'))
       image.setAttribute('data-failed', '')
   }
 
@@ -888,8 +888,17 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
   function sweep() {
     for (const image of document.querySelectorAll('.cover-photo:not([data-loaded])')) {
-      if (image.complete && image.naturalWidth > 0)
+      if (image.complete && image.naturalWidth > 0) {
         loaded(image)
+        continue
+      }
+
+      const src = image.getAttribute('src')
+      if (src && !image.dataset.coverBound) {
+        image.dataset.coverBound = '1'
+        image.addEventListener('load', function () { loaded(image) }, { once: true })
+        image.addEventListener('error', function () { failed(image) }, { once: true })
+      }
     }
 
     for (const frame of document.querySelectorAll('.cover[data-blur]')) {
@@ -902,12 +911,21 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
   }
 
   document.addEventListener('DOMContentLoaded', sweep)
+  window.addEventListener('stx:navigate', function () {
+    sweep()
+    setTimeout(sweep, 80)
+  })
+  window.addEventListener('popstate', sweep)
 
-  // Signal-rendered grids arrive after that, so sweep again whenever the
-  // document grows. An observer rather than a poll: the cards land in one
-  // burst when a search resolves, and a timer either misses that burst or
-  // runs forever waiting for it.
-  new MutationObserver(sweep).observe(document.documentElement, { childList: true, subtree: true })
+  // Signal-rendered grids arrive after DOMContentLoaded, and `:src` bindings
+  // mutate attributes on already-inserted nodes, so watch both childList and
+  // `src`/`srcset` attributes so dynamically hydrated cards always fade in.
+  new MutationObserver(sweep).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['src', 'srcset', 'data-blur'],
+  })
 
   sweep()
 </script>

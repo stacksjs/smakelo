@@ -1,0 +1,223 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import {
+  NATIVE_CATEGORIES,
+  NATIVE_REGIONS,
+  createNativeApi,
+  nativeDeliveryFee,
+  nativeDistance,
+  nativeEta,
+  nativeImageUrl,
+  nativeOpenLabel,
+  nativePriceTier,
+  onNativeSessionChange,
+  regionBySlug,
+} from '../functions/native-api'
+import { nativeUi as ui } from '../functions/native-ui'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+
+const regionSlug = state('los-angeles')
+const loading = state(true)
+const error = state('')
+const places = state<any[]>([])
+const activeOrder = state<any>(null)
+let active = true
+let loadVersion = 0
+
+const region = derived(() => regionBySlug(regionSlug()))
+const partners = derived(() => places().filter(p => p.isPartner && !p.ordersPaused).slice(0, 8))
+const openNow = derived(() => places().filter(p => p.openState === 'open' && Number(p.ratingCount || 0) > 0).slice(0, 8))
+const categories = NATIVE_CATEGORIES.filter(c => c.type !== '')
+
+function photo(place: any): string {
+  return nativeImageUrl(craft, place?.photo)
+}
+
+function subtitle(place: any): string {
+  const parts = [place.cuisine || place.type, nativePriceTier(place.priceTier, region().currency), place.city].filter(Boolean)
+  return parts.join(' · ')
+}
+
+function serviceSummary(place: any): string {
+  const parts: string[] = []
+  const eta = nativeEta(place)
+  if (place.offersDelivery) {
+    const fee = nativeDeliveryFee(place.distanceMeters, region().currency)
+    parts.push(eta ? `${eta} · ${fee} delivery` : 'Delivery')
+  }
+  if (place.offersPickup)
+    parts.push('Pickup')
+  if (place.offersDineIn)
+    parts.push('Dine in')
+  return parts.join(' · ')
+}
+
+function openPlace(place: any) {
+  void craft.navigation.open(`/places/${encodeURIComponent(place.slug)}`)
+}
+
+function openDiscover(params = '') {
+  const query = `region=${encodeURIComponent(regionSlug())}${params ? `&${params}` : ''}`
+  void craft.navigation.open(`/discover?${query}`)
+}
+
+function switchRegion(slug: string) {
+  if (regionSlug() === slug)
+    return
+  void craft.haptics?.selection?.()
+  regionSlug.set(slug)
+  void load()
+}
+
+async function load() {
+  const version = ++loadVersion
+  loading.set(true)
+  error.set('')
+  const current = region()
+  try {
+    const [listRes, ordersRes] = await Promise.all([
+      api.send(`/api/businesses?lat=${current.latitude}&lng=${current.longitude}&radius=${current.radiusMeters}&sort=distance&limit=80`),
+      api.send('/api/orders/mine').catch(() => ({ ok: false, status: 0, body: null })),
+    ])
+    if (!active || version !== loadVersion)
+      return
+    if (!listRes.ok)
+      throw new Error('Could not load nearby places. Pull down to retry.')
+    places.set(Array.isArray(listRes.body?.data) ? listRes.body.data : [])
+    const orders = Array.isArray(ordersRes.body?.data) ? ordersRes.body.data : []
+    const live = orders.find((o: any) => ['placed', 'confirmed', 'preparing', 'ready', 'picked_up', 'on_the_way'].includes(String(o.status || '')) && o.trackingToken)
+    activeOrder.set(live ?? null)
+  }
+  catch (cause) {
+    if (active && version === loadVersion)
+      error.set(cause instanceof Error ? cause.message : 'Could not load nearby places.')
+  }
+  finally {
+    if (active && version === loadVersion)
+      loading.set(false)
+  }
+}
+
+onMount(() => {
+  craft.navigation.setOptions({ title: 'Tipami', largeTitle: true })
+  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  void load()
+  return () => {
+    active = false
+    unsubAppear()
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-home-scroll">
+    <Pressable
+      :show="activeOrder"
+      testID="native-home-active-order"
+      class="mt-4 mx-4 p-4 bg-accent-soft border border-accent rounded-panel"
+      @click="craft.navigation.open('/track?code=' + encodeURIComponent(activeOrder().trackingToken))"
+    >
+      <Text class="font-bold text-[12px] text-accent uppercase">Live order in progress</Text>
+      <Text :text="activeOrder()?.businessName || 'Your order'" class="mt-1 font-bold text-[18px] text-fg" />
+      <Text :text="'Status: ' + String(activeOrder()?.status || 'Active').replace(/_/g, ' ') + ' · Tap to track live'" class="mt-1 text-[14px] text-fg-muted" />
+    </Pressable>
+
+    <View class="flex-row gap-2 mt-4 mx-4">
+      <Button
+        :for="entry in NATIVE_REGIONS"
+        :key="entry.slug"
+        :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
+        :title="entry.name"
+        @click="switchRegion(entry.slug)"
+      />
+    </View>
+
+    <Pressable
+      testID="native-home-search"
+      class="mt-3 mx-4 px-4 py-3.5 bg-panel border border-line rounded-panel"
+      @click="openDiscover()"
+    >
+      <Text class="text-[16px] text-fg-soft">Search restaurants, coffee, pasta, tacos...</Text>
+    </Pressable>
+
+    <ScrollView horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-2">
+        <Button :class="ui.chip" title="Delivery" @click="openDiscover('fulfilment=delivery')" />
+        <Button :class="ui.chip" title="Pickup" @click="openDiscover('fulfilment=pickup')" />
+        <Button :class="ui.chip" title="Dine in" @click="openDiscover('fulfilment=dinein')" />
+        <Button :class="ui.chip" title="Open now" @click="openDiscover('when=open')" />
+        <Button :class="ui.chip" title="Order online" @click="openDiscover('partners=1')" />
+      </View>
+    </ScrollView>
+
+    <Text :class="ui.sectionHeader">Browse by category</Text>
+    <ScrollView horizontal class="px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-2">
+        <Button
+          :for="cat in categories"
+          :key="cat.type"
+          :class="ui.pill"
+          :title="cat.label"
+          @click="openDiscover('type=' + encodeURIComponent(cat.type))"
+        />
+      </View>
+    </ScrollView>
+
+    <Text :show="error" :text="error" :class="ui.danger" class="mt-4 mx-4" testID="native-home-error" />
+    <ActivityIndicator :show="loading() && !places().length" class="my-6" testID="native-home-loading" />
+
+    <Text :show="partners().length" :class="ui.sectionHeader">Order tonight</Text>
+    <View class="gap-4">
+      <Pressable
+        :for="place in partners()"
+        :key="place.slug"
+        testID="native-home-partner-card"
+        :class="ui.listingCard"
+        @click="openPlace(place)"
+      >
+        <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-44 w-full" resizeMode="cover" />
+        <View class="gap-1.5 p-4">
+          <View class="flex-row gap-2 items-center justify-between">
+            <Text :text="place.name" class="flex-1 font-bold text-[18px] text-fg" />
+            <Text :show="Number(place.ratingCount || 0) > 0" :text="'★ ' + place.ratingAverage + ' (' + place.ratingCount + ')'" :class="ui.ratingBadge" />
+          </View>
+          <Text :text="subtitle(place)" :class="ui.subtitle" />
+          <View class="flex-row gap-3 items-center mt-0.5">
+            <Text :text="nativeOpenLabel(place)" :class="place.openState === 'open' ? ui.openBadge : ui.closedBadge" />
+            <Text :show="nativeDistance(place.distanceMeters)" :text="nativeDistance(place.distanceMeters)" :class="ui.caption" />
+          </View>
+          <Text :show="serviceSummary(place)" :text="serviceSummary(place)" class="mt-0.5 font-semibold text-[13px] text-fg" />
+        </View>
+      </Pressable>
+    </View>
+
+    <Text :show="openNow().length" :class="ui.sectionHeader">Open right now</Text>
+    <View :show="openNow().length" :class="ui.group">
+      <Pressable
+        :for="place in openNow()"
+        :key="place.slug"
+        class="flex-row gap-3 items-center px-4 py-3 border-b border-line"
+        @click="openPlace(place)"
+      >
+        <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-14 w-14 rounded-[12px]" resizeMode="cover" />
+        <View class="flex-1 gap-0.5">
+          <Text :text="place.name" :class="ui.titleStrong" />
+          <Text :text="subtitle(place)" :class="ui.caption" />
+          <Text :text="nativeDistance(place.distanceMeters) || 'Open now'" :class="ui.openBadge" />
+        </View>
+        <Text :text="'★ ' + place.ratingAverage" :class="ui.ratingBadge" />
+      </Pressable>
+    </View>
+
+    <Button
+      class="mt-6 mx-4"
+      :class="ui.action"
+      title="Explore all nearby places"
+      @click="openDiscover()"
+    />
+  </ScrollView>
+</View>

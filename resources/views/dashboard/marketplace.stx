@@ -91,7 +91,7 @@ defineClientPayload({ operationLabels, showListingConnect })
 <section class="mx-auto px-4 py-6 sm:px-6 lg:px-8 max-w-5xl w-full" aria-labelledby="marketplace-title" lang="{{ marketplaceLanguage }}">
   <div class="flex flex-wrap gap-x-6 gap-y-3 items-center justify-between">
     <h1 id="marketplace-title" class="font-semibold text-2xl text-gray-900 tracking-tight dark:text-white">{{ t('marketplace.operations') }}</h1>
-    <nav class="flex flex-wrap gap-1" aria-label="{{ t('nav.language') }}">
+    <nav class="flex flex-wrap gap-1" aria-label="{{ t('footer.language') }}">
       @foreach (dashboardLanguages as language)
         <a
           :href="'/marketplace?section=' + active() + '&locale={{ language.code }}'"

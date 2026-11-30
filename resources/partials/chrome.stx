@@ -2,38 +2,63 @@
 import { t } from '../../app/Actions/Locale/translate'
 </script>
 
+<div class="storefront-chrome">
 <header class="storefront-header">
   <a href="#main-content" class="storefront-skip">{{ t('nav.skip') }}</a>
-  <nav class="storefront-nav mx-auto px-4 sm:px-8 max-w-7xl" aria-label="{{ t('nav.primary') }}">
-    <a href="/" class="storefront-brand inline-flex gap-2.5 items-center" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
-      <span class="storefront-mark inline-flex justify-center items-center w-9 h-9 rounded-full">
-        <i class="w-4 h-4 i-hugeicons-location-01" aria-hidden="true"></i>
+  <nav class="mx-auto px-4 sm:px-8 max-w-7xl storefront-nav" aria-label="{{ t('nav.primary') }}">
+    <a href="/" class="inline-flex gap-2.5 items-center storefront-brand" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
+      <span class="inline-flex items-center justify-center h-9 w-9 rounded-full storefront-mark">
+        <i class="h-4 w-4 i-hugeicons-location-01" aria-hidden="true"></i>
       </span>
       <span>Tipami</span>
     </a>
 
     <div class="storefront-nav-links">
       <a href="/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}" :aria-current="currentPage('/discover')">
-        <i class="w-4 h-4 i-hugeicons-search-01" aria-hidden="true"></i>
+        <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
         {{ t('nav.discover') }}
       </a>
       <a href="/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
-        <i class="w-4 h-4 i-hugeicons-favourite" aria-hidden="true"></i>
+        <i class="h-4 w-4 i-hugeicons-favourite" aria-hidden="true"></i>
         {{ t('nav.favorites') }}
       </a>
       <a href="/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
-        <i class="w-4 h-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
+        <i class="h-4 w-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
         {{ t('nav.orders') }}
       </a>
     </div>
 
     <a href="/account" id="account-link" class="storefront-account storefront-secondary" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}" :aria-current="currentPage('/account')">
-      <i class="w-5 h-5 i-hugeicons-user-circle" aria-hidden="true"></i>
+      <i class="h-5 w-5 i-hugeicons-user-circle" aria-hidden="true"></i>
       <span :text="accountName() || say('nav.sign_in', 'Sign in')">{{ t('nav.sign_in') }}</span>
     </a>
   </nav>
   <span id="main-content" tabindex="-1"></span>
 </header>
+
+<nav class="storefront-mobile-tabs" aria-label="{{ t('nav.primary') }}">
+  <a href="/" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
+    <i class="h-5 w-5 i-hugeicons-home-01" aria-hidden="true"></i>
+    <span>{{ t('nav.home') }}</span>
+  </a>
+  <a href="/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}" :aria-current="currentPage('/discover')">
+    <i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i>
+    <span>{{ t('nav.discover') }}</span>
+  </a>
+  <a href="/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
+    <i class="h-5 w-5 i-hugeicons-favourite" aria-hidden="true"></i>
+    <span>{{ t('nav.favorites') }}</span>
+  </a>
+  <a href="/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
+    <i class="h-5 w-5 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
+    <span>{{ t('nav.orders') }}</span>
+  </a>
+  <a href="/account" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}" :aria-current="currentPage('/account')">
+    <i class="h-5 w-5 i-hugeicons-user-circle" aria-hidden="true"></i>
+    <span>{{ t('nav.account') }}</span>
+  </a>
+</nav>
+</div>
 
 <script client>
 import { deepLinks, followDeepLinks, hasNativeMobileHost } from '@stacksjs/mobile'

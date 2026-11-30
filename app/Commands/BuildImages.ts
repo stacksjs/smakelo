@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
@@ -55,9 +55,14 @@ export interface ImageEntry {
 export default defineCommand((cli) => {
   cli
     .command('build:images', 'Fetch and process every photograph the site serves')
-    .action(async () => {
+    .option('--force', 'Re-fetch and re-encode photographs already present in public/img/photos')
+    .action(async (options: { force?: boolean }) => {
       const ids = everyPhotoId()
       const outDir = join(process.cwd(), 'public/img/photos')
+      const manifestPath = join(outDir, 'manifest.json')
+      const existing: Record<string, ImageEntry> = (!options.force && existsSync(manifestPath))
+        ? JSON.parse(readFileSync(manifestPath, 'utf8'))
+        : {}
 
       mkdirSync(outDir, { recursive: true })
       log.info(`Processing ${ids.length} photographs into public/img/photos`)
@@ -66,6 +71,12 @@ export default defineCommand((cli) => {
       let failed = 0
 
       for (const [index, id] of ids.entries()) {
+        const cached = existing[id]
+        if (cached && existsSync(join(process.cwd(), 'public', cached.src.replace(/^\//, '')))) {
+          manifest[id] = cached
+          continue
+        }
+
         try {
           // Asked for at the largest width we emit; every smaller variant is
           // resized down from it rather than fetched again.

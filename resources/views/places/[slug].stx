@@ -14,7 +14,12 @@ if (!found)
 
 const vm = placeViewModel(found, currentLocale())
 const placePoint = JSON.parse(vm.mapPoint)
-defineClientPayload({ placePoint })
+const menuSearchIndex: Record<number, string> = {}
+for (const section of vm.menu) {
+  for (const item of section.items)
+    menuSearchIndex[item.id] = `${item.name} ${item.description || ''} ${section.section}`.toLowerCase()
+}
+defineClientPayload({ placePoint, menuSearchIndex })
 
 /*
  * The strings the shared partial's script writes, already translated. Built
@@ -118,10 +123,18 @@ const canonicalPath = vm.canonicalPath
       import { money } from '../../functions/session'
       const mapElement = useRef('placeMapElement')
       const saved = state(false)
+      const menuFilter = state('')
       const reviews = state([])
       const stats = state(null)
       const canReview = state(false)
       const loadingReviews = state(true)
+
+      function matchesMenuFilter(id) {
+        const needle = menuFilter().trim().toLowerCase()
+        if (!needle)
+          return true
+        return String(menuSearchIndex[id] || '').includes(needle)
+      }
       const composer = state({ rating: 0, authorName: '', title: '', body: '', dishes: '', error: '' })
       const plans = state([])
       const share = state({ plan: null, name: '', fulfilment: 'pickup', address: '', error: '', joined: null })

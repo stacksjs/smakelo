@@ -55,6 +55,22 @@ declare global {
   const isLedgerPayee: typeof autoImports.isLedgerPayee
   const isPayableStatement: typeof autoImports.isPayableStatement
   const basemap: typeof autoImports.basemap
+  const nativeApiOrigin: typeof autoImports.nativeApiOrigin
+  const nativeImageUrl: typeof autoImports.nativeImageUrl
+  const nativeMoney: typeof autoImports.nativeMoney
+  const nativePriceTier: typeof autoImports.nativePriceTier
+  const nativeEta: typeof autoImports.nativeEta
+  const nativeDistance: typeof autoImports.nativeDistance
+  const nativeDeliveryFee: typeof autoImports.nativeDeliveryFee
+  const nativeOpenLabel: typeof autoImports.nativeOpenLabel
+  const regionBySlug: typeof autoImports.regionBySlug
+  const createNativeApi: typeof autoImports.createNativeApi
+  const onNativeSessionChange: typeof autoImports.onNativeSessionChange
+  const TIPAMI_ORIGIN: typeof autoImports.TIPAMI_ORIGIN
+  const SESSION_SNAPSHOT: typeof autoImports.SESSION_SNAPSHOT
+  const NATIVE_REGIONS: typeof autoImports.NATIVE_REGIONS
+  const NATIVE_CATEGORIES: typeof autoImports.NATIVE_CATEGORIES
+  const nativeUi: typeof autoImports.nativeUi
   const newChangeSheet: typeof autoImports.newChangeSheet
   const orderChangeHandlers: typeof autoImports.orderChangeHandlers
   const placeMap: typeof autoImports.placeMap

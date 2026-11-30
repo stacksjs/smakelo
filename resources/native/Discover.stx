@@ -1,0 +1,268 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import {
+  NATIVE_CATEGORIES,
+  NATIVE_REGIONS,
+  createNativeApi,
+  nativeDeliveryFee,
+  nativeDistance,
+  nativeEta,
+  nativeImageUrl,
+  nativeOpenLabel,
+  nativePriceTier,
+  onNativeSessionChange,
+  regionBySlug,
+} from '../functions/native-api'
+import { nativeUi as ui } from '../functions/native-ui'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+
+const params = craft.route.params || {}
+const regionSlug = state(String(params.region || 'los-angeles'))
+const query = state(String(params.q || ''))
+const category = state(String(params.type || ''))
+const fulfilment = state(String(params.fulfilment || ''))
+const openOnly = state(params.when === 'open')
+const partnersOnly = state(params.partners === '1')
+const sortBy = state<'distance' | 'rating' | 'name'>('distance')
+const places = state<any[]>([])
+const savedSlugs = state<string[]>([])
+const loading = state(true)
+const error = state('')
+let active = true
+let loadVersion = 0
+
+const region = derived(() => regionBySlug(regionSlug()))
+
+const filtered = derived(() => {
+  const words = query().trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const list = places().filter((place) => {
+    if (category() && place.type !== category())
+      return false
+    if (openOnly() && place.openState !== 'open')
+      return false
+    if (partnersOnly() && !(place.isPartner && !place.ordersPaused))
+      return false
+    if (fulfilment() === 'delivery' && !place.offersDelivery)
+      return false
+    if (fulfilment() === 'pickup' && !place.offersPickup)
+      return false
+    if (fulfilment() === 'dinein' && !place.offersDineIn)
+      return false
+    if (words.length) {
+      const hay = `${place.name} ${place.cuisine || ''} ${place.city || ''} ${place.description || ''}`.toLowerCase()
+      if (!words.every(word => hay.includes(word)))
+        return false
+    }
+    return true
+  })
+
+  return [...list].sort((a, b) => {
+    if (sortBy() === 'rating')
+      return Number(b.ratingAverage || 0) - Number(a.ratingAverage || 0)
+    if (sortBy() === 'name')
+      return String(a.name || '').localeCompare(String(b.name || ''))
+    return Number(a.distanceMeters ?? 1e9) - Number(b.distanceMeters ?? 1e9)
+  })
+})
+
+function eventText(event: { text?: unknown }): string {
+  return event?.text == null ? '' : String(event.text)
+}
+
+function photo(place: any): string {
+  return nativeImageUrl(craft, place?.photo)
+}
+
+function isSaved(slug: string): boolean {
+  return savedSlugs().includes(slug)
+}
+
+function placeLine(place: any): string {
+  return [place.cuisine || place.type, nativePriceTier(place.priceTier, region().currency), place.city].filter(Boolean).join(' · ')
+}
+
+function deliveryLine(place: any): string {
+  if (!place.isPartner || place.ordersPaused)
+    return ''
+  const parts: string[] = []
+  const eta = nativeEta(place)
+  if (place.offersDelivery)
+    parts.push(eta ? `${eta} · ${nativeDeliveryFee(place.distanceMeters, region().currency)}` : 'Delivery')
+  if (place.offersPickup)
+    parts.push('Pickup')
+  if (place.offersDineIn)
+    parts.push('Dine in')
+  return parts.join(' · ')
+}
+
+function cycleSort() {
+  void craft.haptics?.selection?.()
+  const order: Array<'distance' | 'rating' | 'name'> = ['distance', 'rating', 'name']
+  const next = order[(order.indexOf(sortBy()) + 1) % order.length]!
+  sortBy.set(next)
+}
+
+function sortLabel(): string {
+  if (sortBy() === 'rating')
+    return 'Sort: Best rated'
+  if (sortBy() === 'name')
+    return 'Sort: A to Z'
+  return 'Sort: Closest'
+}
+
+function resetFilters() {
+  query.set('')
+  category.set('')
+  fulfilment.set('')
+  openOnly.set(false)
+  partnersOnly.set(false)
+}
+
+async function toggleSave(place: any) {
+  const slug = String(place.slug)
+  const was = isSaved(slug)
+  void craft.haptics?.selection?.()
+  savedSlugs.set(was ? savedSlugs().filter(s => s !== slug) : [...savedSlugs(), slug])
+  const res = await api.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: !was }).catch(() => null)
+  if (!res || !res.ok)
+    savedSlugs.set(was ? [...savedSlugs(), slug] : savedSlugs().filter(s => s !== slug))
+}
+
+async function load() {
+  const version = ++loadVersion
+  loading.set(true)
+  error.set('')
+  const current = region()
+  try {
+    const [listRes, savedRes] = await Promise.all([
+      api.send(`/api/businesses?lat=${current.latitude}&lng=${current.longitude}&radius=${current.radiusMeters}&sort=distance&limit=200`),
+      api.send('/api/saved').catch(() => ({ ok: false, status: 0, body: null })),
+    ])
+    if (!active || version !== loadVersion)
+      return
+    if (!listRes.ok)
+      throw new Error('Could not load listings. Pull down to retry.')
+    places.set(Array.isArray(listRes.body?.data) ? listRes.body.data : [])
+    const saved = Array.isArray(savedRes.body?.data) ? savedRes.body.data : []
+    savedSlugs.set(saved.map((entry: any) => String(entry.slug)))
+  }
+  catch (cause) {
+    if (active && version === loadVersion)
+      error.set(cause instanceof Error ? cause.message : 'Could not load listings.')
+  }
+  finally {
+    if (active && version === loadVersion)
+      loading.set(false)
+  }
+}
+
+onMount(() => {
+  craft.navigation.setOptions({ title: 'Discover', largeTitle: true })
+  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  void load()
+  return () => {
+    active = false
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-discover-scroll">
+    <View class="flex-row gap-2 mt-3 mx-4">
+      <Button
+        :for="entry in NATIVE_REGIONS"
+        :key="entry.slug"
+        :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
+        :title="entry.name"
+        @click="regionSlug.set(entry.slug); load()"
+      />
+    </View>
+
+    <View class="mt-3 mx-4">
+      <TextInput
+        testID="native-discover-search"
+        :class="ui.input"
+        placeholder="Search tacos, coffee, Italian, sushi..."
+        :value="query"
+        @change="query.set(eventText($event))"
+      />
+    </View>
+
+    <ScrollView horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-2">
+        <Button
+          :for="cat in NATIVE_CATEGORIES"
+          :key="cat.type || 'all'"
+          :class="category() === cat.type ? ui.chipActive : ui.chip"
+          :title="cat.label"
+          @click="category.set(cat.type)"
+        />
+      </View>
+    </ScrollView>
+
+    <ScrollView horizontal class="mt-2.5 px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-2">
+        <Button :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" title="Delivery" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery')" />
+        <Button :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" title="Pickup" @click="fulfilment.set(fulfilment() === 'pickup' ? '' : 'pickup')" />
+        <Button :class="fulfilment() === 'dinein' ? ui.chipActive : ui.chip" title="Dine in" @click="fulfilment.set(fulfilment() === 'dinein' ? '' : 'dinein')" />
+        <Button :class="openOnly() ? ui.chipActive : ui.chip" title="Open now" @click="openOnly.set(!openOnly())" />
+        <Button :class="partnersOnly() ? ui.chipActive : ui.chip" title="Order online" @click="partnersOnly.set(!partnersOnly())" />
+        <Button :class="ui.pill" :title="sortLabel()" @click="cycleSort()" />
+      </View>
+    </ScrollView>
+
+    <View class="flex-row items-center justify-between mb-2 mt-4 mx-4">
+      <Text :text="filtered().length + (filtered().length === 1 ? ' place' : ' places')" class="font-bold text-[16px] text-fg" />
+      <Button
+        :show="query() || category() || fulfilment() || openOnly() || partnersOnly()"
+        class="font-semibold text-[14px] text-accent"
+        title="Reset filters"
+        @click="resetFilters()"
+      />
+    </View>
+
+    <Text :show="error" :text="error" :class="ui.danger" class="mx-4 my-2" />
+    <ActivityIndicator :show="loading() && !places().length" class="my-6" />
+
+    <View :show="!loading() && !filtered().length" :class="ui.card" class="gap-3 items-center mt-2">
+      <Text class="font-bold text-[17px] text-fg">No places match</Text>
+      <Text :class="ui.subtitle" class="text-center">Try clearing a filter or searching another dish.</Text>
+      <Button :class="ui.action" title="Clear filters" @click="resetFilters()" />
+    </View>
+
+    <View class="gap-4">
+      <View
+        :for="place in filtered().slice(0, 40)"
+        :key="place.slug"
+        :class="ui.listingCard"
+        testID="native-discover-card"
+      >
+        <Pressable @click="craft.navigation.open('/places/' + encodeURIComponent(place.slug))">
+          <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-44 w-full" resizeMode="cover" />
+          <View class="gap-1.5 p-4">
+            <View class="flex-row gap-2 items-center justify-between">
+              <Text :text="place.name" class="flex-1 font-bold text-[18px] text-fg" />
+              <Text :show="Number(place.ratingCount || 0) > 0" :text="'★ ' + place.ratingAverage + ' (' + place.ratingCount + ')'" :class="ui.ratingBadge" />
+            </View>
+            <Text :text="placeLine(place)" :class="ui.subtitle" />
+            <View class="flex-row gap-3 items-center mt-0.5">
+              <Text :text="nativeOpenLabel(place)" :class="place.openState === 'open' ? ui.openBadge : ui.closedBadge" />
+              <Text :show="nativeDistance(place.distanceMeters)" :text="nativeDistance(place.distanceMeters)" :class="ui.caption" />
+            </View>
+            <Text :show="deliveryLine(place)" :text="deliveryLine(place)" class="mt-0.5 font-semibold text-[13px] text-fg" />
+          </View>
+        </Pressable>
+        <View class="flex-row justify-end pb-3 px-4">
+          <Button
+            :class="isSaved(place.slug) ? ui.pillAccent : ui.pill"
+            :title="isSaved(place.slug) ? 'Saved' : 'Save'"
+            @click="toggleSave(place)"
+          />
+        </View>
+      </View>
+    </View>
+  </ScrollView>
+</View>
