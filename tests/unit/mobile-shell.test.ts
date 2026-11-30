@@ -1,9 +1,11 @@
+import type { NativeCraft } from '@stacksjs/stx/native'
 import { expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { compileNativeBundle } from '@stacksjs/stx/native'
 import mobile from '../../config/mobile'
 import site from '../../config/site'
+import launchTipami from '../../resources/mobile-app'
 import { mobileAppIcon, mobileFallbackPage, renderMobileAppIcon, renderMobileFallback } from '../../scripts/build-mobile-assets'
 
 test('both Craft shells render native STX screens with shared tabs and offline assets', () => {
@@ -34,6 +36,29 @@ test('both Craft shells render native STX screens with shared tabs and offline a
   expect(mobile.android.packageName).toBe(mobile.ios.bundleId)
   expect(mobile.android.version).toBe(mobile.ios.version)
   expect(String(mobile.android.versionCode)).toBe(mobile.ios.buildNumber)
+})
+
+test('Craft routes cold and warm table links without navigating away from payment on return', async () => {
+  const paths: string[] = []
+  let emit: (link: unknown) => void = () => {}
+  const host = {
+    app: { url: 'https://tipami.org/' },
+    navigation: { open(path: string) { paths.push(path); return path } },
+    deepLinks: {
+      getInitialURL: async () => 'tipami://places/a-shop',
+      onLink(callback: (link: unknown) => void) {
+        emit = callback
+        return () => {}
+      },
+    },
+  } as unknown as NativeCraft
+  const stop = launchTipami(host)
+  await Promise.resolve()
+  emit({ url: 'https://tipami.org/t/table-fixture' })
+  emit({ url: 'https://example.invalid/places/ignored' })
+  emit('tipami://payment-return')
+  stop()
+  expect(paths).toEqual(['/places/a-shop', '/t/table-fixture'])
 })
 
 test('all Tipami native STX screens compile into valid Craft bundles', async () => {

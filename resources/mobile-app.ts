@@ -5,14 +5,14 @@ import type { NativeCraft } from '@stacksjs/stx/native'
  * Routes `tipami://` deep links and Live Activity taps to the matching native screen.
  */
 export default function app(host: NativeCraft): () => void {
-  const cleanups: Array<() => void> = []
+  let active = true
 
   function resolveDeepLink(raw: string): string | null {
     const value = String(raw || '').trim()
     if (!value)
       return null
 
-    if (value.startsWith('/'))
+    if (value.startsWith('/') && !value.startsWith('//'))
       return value
 
     try {
@@ -21,7 +21,7 @@ export default function app(host: NativeCraft): () => void {
         const path = `/${parsed.host}${parsed.pathname}`.replace(/\/+/g, '/').replace(/\/$/, '') || '/'
         return `${path}${parsed.search}`
       }
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:')
+      if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.origin === new URL(host.app.url).origin)
         return `${parsed.pathname}${parsed.search}`
     }
     catch {
@@ -31,21 +31,18 @@ export default function app(host: NativeCraft): () => void {
     return null
   }
 
-  const deepLinks = (host as any).deepLinks
-  if (deepLinks && typeof deepLinks.onUrl === 'function') {
-    const stop = deepLinks.onUrl((url: string) => {
-      const path = resolveDeepLink(url)
-      if (path && path !== '/payment-return')
-        void host.navigation.open(path)
-    })
-    if (typeof stop === 'function')
-      cleanups.push(stop)
+  function openLink(link: unknown) {
+    const url = typeof link === 'string' ? link
+      : link && typeof link === 'object' && 'url' in link && typeof link.url === 'string' ? link.url : ''
+    const path = resolveDeepLink(url)
+    if (active && path && path !== '/payment-return')
+      host.navigation.open(path)
   }
 
+  const stop = host.deepLinks.onLink(openLink)
+  void host.deepLinks.getInitialURL().then(openLink).catch(() => {})
   return () => {
-    for (const stop of cleanups) {
-      try { stop() }
-      catch {}
-    }
+    active = false
+    stop()
   }
 }
