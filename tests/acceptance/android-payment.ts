@@ -61,22 +61,6 @@ async function read<T>(page: Cdp, expression: string): Promise<T> {
   return result.result.value as T
 }
 
-async function tap(page: Cdp, selector: string) {
-  const point = await waitFor(async () => await read<{ x: number, y: number } | undefined>(page, `(() => {
-    const element = document.querySelector(${JSON.stringify(selector)})
-    if (!element || element.disabled || !element.getClientRects().length) return
-    element.scrollIntoView({ block: 'center', behavior: 'instant' })
-    const rect = element.getBoundingClientRect()
-    const x = rect.left + rect.width / 2
-    const y = rect.top + rect.height / 2
-    const viewport = visualViewport
-    if (viewport && (y < viewport.offsetTop || y >= viewport.offsetTop + viewport.height)) return
-    if (element.contains(document.elementFromPoint(x, y))) return { x, y }
-  })()`), 8_000, { label: 'The checkout control can receive a touch' })
-  await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
-  await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-}
-
 async function dismissCardKeyboard() {
   const keyboard = await device.adb('shell', 'dumpsys', 'input_method')
   if (/m(?:IsInputViewShown|InputShown)=true/.test(keyboard))
@@ -237,7 +221,7 @@ try {
       await fillCard(frame, number)
       await dismissCardKeyboard()
       const before = trustedPayClicks
-      await tap(page, pay)
+      await device.press('Pay in test mode', 'down')
       await waitFor(() => trustedPayClicks > before || undefined, 8_000, {
         label: `Android Chrome delivered the Pay tap for the ${label} card`,
       })
@@ -285,7 +269,7 @@ try {
       frame.disconnect()
     }
 
-    await tap(page, 'a[href="tipami://payment-return"]')
+    await device.press('Return to Tipami', 'down')
     console.log('The system browser confirmed the charge and opened Return to Tipami.')
   }
   finally {
