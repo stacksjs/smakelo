@@ -45,7 +45,8 @@ async function fixtureOrder(): Promise<BoardOrder | undefined> {
 }
 
 assert.equal(await fixtureOrder(), undefined, 'This acceptance order does not already exist')
-const device = await startAndroidDevice(sdk, artifactsDirectory, 'system-images;android-35;google_apis_playstore;x86_64')
+const imageArch = process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64'
+const device = await startAndroidDevice(sdk, artifactsDirectory, `system-images;android-35;google_apis_playstore;${imageArch}`)
 
 interface Target {
   id: string
@@ -61,16 +62,25 @@ async function read<T>(page: Cdp, expression: string): Promise<T> {
 }
 
 async function tap(page: Cdp, selector: string) {
-  const point = await read<{ x: number, y: number } | null>(page, `(() => {
+  const point = await waitFor(async () => await read<{ x: number, y: number } | undefined>(page, `(() => {
     const element = document.querySelector(${JSON.stringify(selector)})
-    if (!element || element.disabled || !element.getClientRects().length) return null
-    element.scrollIntoView({ block: 'center' })
+    if (!element || element.disabled || !element.getClientRects().length) return
+    element.scrollIntoView({ block: 'center', behavior: 'instant' })
     const rect = element.getBoundingClientRect()
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-  })()`)
-  assert(point, 'The expected checkout control is visible')
+    const x = rect.left + rect.width / 2
+    const y = rect.top + rect.height / 2
+    const viewport = visualViewport
+    if (viewport && (y < viewport.offsetTop || y >= viewport.offsetTop + viewport.height)) return
+    if (element.contains(document.elementFromPoint(x, y))) return { x, y }
+  })()`), 8_000, { label: 'The checkout control can receive a touch' })
   await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
   await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+async function dismissCardKeyboard() {
+  const keyboard = await device.adb('shell', 'dumpsys', 'input_method')
+  if (/m(?:IsInputViewShown|InputShown)=true/.test(keyboard))
+    await device.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 }
 
 async function fillCard(frame: Cdp, number: string) {
@@ -201,21 +211,40 @@ try {
     }, 35_000, { label: 'The live Stripe card frame is ready on the Android device' })
 
     const pay = 'section[data-payment-order] button.storefront-cta:not([disabled])'
+    const alert = 'section[data-payment-order] [role="alert"]'
     try {
       // Stripe's documented test cards exercise the actual card element.
       await fillCard(frame, '4000000000000002')
+      await dismissCardKeyboard()
       await tap(page, pay)
-      await waitFor(async () => await read(page, `/declined/i.test(document.querySelector('[role="alert"]')?.textContent || '') || undefined`),
+      await waitFor(async () => await read(page, `/declined/i.test(document.querySelector(${JSON.stringify(alert)})?.textContent || '') || undefined`),
         45_000, { label: 'The browser displays the Stripe card decline' })
       const pending = await fixtureOrder()
       assert(pending?.id === orderId && pending.awaitingPayment, 'A declined card keeps the original kitchen order unpaid')
       console.log('Stripe declined the first test card and kept the same order payable.')
 
       await fillCard(frame, '4242424242424242')
+      await dismissCardKeyboard()
       await tap(page, pay)
       await waitFor(async () => await read(page, `/paid, in test mode/i.test(document.querySelector('section[data-payment-order] [role="status"]')?.textContent || '') || undefined`),
         70_000, { label: 'The browser confirms a successful Stripe sandbox payment' })
       confirmedPayment = true
+    }
+    catch (error) {
+      const paymentState = await read(page, `(() => {
+        const section = document.querySelector('section[data-payment-order]')
+        const message = section?.querySelector('[role="alert"]')?.textContent || ''
+        return {
+          formPresent: Boolean(section),
+          cardFramePresent: Boolean(section?.querySelector('[data-card-element] iframe')),
+          payEnabled: Boolean(section?.querySelector('button.storefront-cta:not([disabled])')),
+          alertPresent: Boolean(message),
+          declined: /declined/i.test(message),
+          incomplete: /incomplete|invalid|enter your/i.test(message),
+        }
+      })()`).catch(() => null)
+      console.log('Browser payment state after failure', paymentState)
+      throw error
     }
     finally {
       frame.disconnect()
