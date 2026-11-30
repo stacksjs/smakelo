@@ -1,165 +1,275 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
-import { createNativeApi, nativeMoney } from '../functions/native-api'
+import type { CourierConsole, CourierRun } from '../../app/Actions/Courier/console'
+import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { nativeUi as ui } from '../functions/native-ui'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
 
-const courierId = state(0)
-const consoleData = state<any>(null)
+const view = state<CourierConsole | null>(null)
+const current = derived(() => view()?.current ?? null)
+const offer = derived(() => view()?.offer ?? null)
+const online = derived(() => Boolean(view() && view()?.courier.status !== 'offline'))
+const deliveries = derived(() => view()?.earnings.deliveries ?? 0)
 const loading = state(true)
 const working = state(false)
+const unavailable = state(false)
 const error = state('')
+const reportStopId = state<number | null>(null)
+const reason = state('')
+const reporting = derived(() => reportStopId() !== null && reportStopId() === current()?.stopId)
 let active = true
+let visible = true
+let revision = 0
+let reading = false
+let courierSession: Awaited<ReturnType<typeof api.bindSession>> | null = null
 
-async function toggleShift() {
-  if (!courierId() || working())
-    return
-  const onShift = Boolean(consoleData()?.courier?.onShift)
-  working.set(true)
-  error.set('')
+async function load(clearError = true, refresh = false) {
+  const version = ++revision
+  reading = true
+  if (!refresh)
+    loading.set(true)
+  if (clearError)
+    error.set('')
+
   try {
-    const res = await api.send(`/api/courier/${courierId()}/shift`, 'POST', { active: !onShift })
-    if (!res.ok)
-      throw new Error(res.body?.message || 'Could not update shift status.')
-    void craft.haptics?.selection?.()
-    await load()
+    const session = await api.bindSession()
+    const me = await session.send('/api/me')
+    if (!active || version !== revision)
+      return
+
+    if (me.status === 401 || me.status === 403 || (me.ok && !me.body?.data?.courier?.id)) {
+      courierSession = null
+      view.set(null)
+      unavailable.set(true)
+      return
+    }
+    if (!me.ok)
+      throw new Error('Could not load your courier account.')
+
+    const result = await session.send(`/api/courier/${me.body.data.courier.id}/console`)
+    if (!active || version !== revision)
+      return
+
+    if (result.status === 401 || result.status === 403 || result.status === 404) {
+      courierSession = null
+      view.set(null)
+      unavailable.set(true)
+      return
+    }
+    if (!result.ok || !result.body?.data)
+      throw new Error('Could not load the courier console.')
+
+    courierSession = session
+    view.set(result.body.data as CourierConsole)
+    unavailable.set(false)
   }
-  catch (cause) {
-    error.set(cause instanceof Error ? cause.message : 'Could not update shift status.')
+  catch {
+    if (active && version === revision && !refresh)
+      error.set('Could not load the courier console. Try again.')
   }
   finally {
-    working.set(false)
+    if (active && version === revision) {
+      reading = false
+      loading.set(false)
+    }
   }
 }
 
-async function respondOffer(offerId: number, decision: 'accept' | 'decline') {
-  if (working())
+async function update(path: string, data: unknown, retry: string) {
+  if (!courierSession || working() || loading())
     return
+  const session = courierSession
+  revision += 1
+  reading = false
   working.set(true)
   error.set('')
   try {
-    const res = await api.send(`/api/delivery-offers/${offerId}/respond`, 'POST', { decision })
-    if (!res.ok)
-      throw new Error(res.body?.message || 'Could not respond to offer.')
-    void craft.haptics?.notification?.(decision === 'accept' ? 'success' : 'warning')
-    await load()
-  }
-  catch (cause) {
-    error.set(cause instanceof Error ? cause.message : 'Could not respond to offer.')
-  }
-  finally {
-    working.set(false)
-  }
-}
-
-async function advanceStop(stopId: number, action: string) {
-  if (working())
-    return
-  working.set(true)
-  error.set('')
-  try {
-    const res = await api.send(`/api/courier/stops/${stopId}/${action}`, 'POST', {})
-    if (!res.ok)
-      throw new Error(res.body?.message || 'Could not update delivery stop.')
+    const response = await session.send(path, 'POST', data)
+    if (!active || courierSession !== session)
+      return
+    if (!response.ok) {
+      error.set(response.body?.message || retry)
+      await load(false)
+      return
+    }
+    reportStopId.set(null)
+    reason.set('')
     void craft.haptics?.notification?.('success')
     await load()
   }
-  catch (cause) {
-    error.set(cause instanceof Error ? cause.message : 'Could not update delivery stop.')
+  catch {
+    if (active && courierSession === session)
+      error.set(retry)
   }
   finally {
-    working.set(false)
+    if (active)
+      working.set(false)
   }
 }
 
-async function load() {
-  loading.set(true)
-  error.set('')
+function refresh() {
+  if (!working() && !reading)
+    return load()
+}
+
+function toggleShift() {
+  const courier = view()?.courier
+  if (courier)
+    return update(`/api/courier/${courier.id}/shift`, { online: !online() }, 'Could not update your shift. Try again.')
+}
+
+function respond(accept: boolean) {
+  const pending = offer()
+  if (pending)
+    return update(`/api/delivery-offers/${pending.id}/respond`, { accept }, 'Could not respond to the delivery offer. Try again.')
+}
+
+function advance() {
+  const stop = current()
+  if (stop) {
+    const action = stop.status === 'pending' ? 'start' : 'complete'
+    return update(`/api/courier/stops/${stop.stopId}/${action}`, {}, 'Could not update this stop. Try again.')
+  }
+}
+
+function beginReport() {
+  reportStopId.set(current()?.stopId ?? null)
+  reason.set('')
+}
+
+function submitReport() {
+  const stop = current()
+  const detail = reason().trim()
+  if (stop && reportStopId() === stop.stopId && detail && detail.length <= 240)
+    return update(`/api/courier/stops/${stop.stopId}/fail`, { reason: detail }, 'Could not report this stop. Try again.')
+}
+
+function stopAction(stop: CourierRun | null) {
+  if (stop?.status === 'pending')
+    return 'On my way'
+  return stop?.type === 'pickup' ? 'Picked it up' : 'Handed it over'
+}
+
+function destination(stop: CourierRun | null) {
+  return stop?.type === 'pickup' ? stop.businessName : stop?.recipientName
+}
+
+async function openDirections() {
+  const stop = current()
+  if (!stop || stop.latitude === null || stop.longitude === null)
+    return
+  const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${stop.latitude},${stop.longitude}`)}`
   try {
-    const meRes = await api.send('/api/me')
-    if (!active)
-      return
-    const id = Number(meRes.body?.data?.courier?.id || 0)
-    if (!meRes.ok || !id) {
-      courierId.set(0)
-      consoleData.set(null)
-      return
-    }
-    courierId.set(id)
-    const res = await api.send(`/api/courier/${id}/console`)
-    if (!active)
-      return
-    if (!res.ok)
-      throw new Error('Could not load courier console.')
-    consoleData.set(res.body?.data ?? null)
+    if (!await craft.linking?.openURL(url))
+      error.set('Could not open directions.')
   }
-  catch (cause) {
-    if (active)
-      error.set(cause instanceof Error ? cause.message : 'Could not load courier console.')
+  catch {
+    error.set('Could not open directions.')
   }
-  finally {
-    if (active)
-      loading.set(false)
-  }
+}
+
+function total(amount: CourierConsole['earnings']['amounts'][number]) {
+  return nativeMoney(amount.feeCents + amount.tipCents, amount.currency === 'eur' ? '€' : '$')
 }
 
 onMount(() => {
   craft.navigation.setOptions({ title: 'Courier', largeTitle: true })
+  const stopSession = onNativeSessionChange(craft, () => {
+    courierSession = null
+    view.set(null)
+    unavailable.set(false)
+    reportStopId.set(null)
+    reason.set('')
+    void load()
+  })
+  const stopAppear = craft.navigation.onAppear(() => {
+    visible = true
+    if (!working() && !reading)
+      void load(false, true)
+  })
+  const stopDisappear = craft.navigation.onDisappear(() => { visible = false })
+  const poll = setInterval(() => {
+    if (visible && online() && !working() && !reading && craft.lifecycle.getState() === 'active')
+      void load(false, true)
+  }, 5_000)
   void load()
-  return () => { active = false }
+  return () => {
+    active = false
+    clearInterval(poll)
+    stopSession()
+    stopAppear()
+    stopDisappear()
+  }
 })
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-courier-scroll">
-    <Text :show="error" :text="error" :class="ui.danger" class="m-4" />
-    <ActivityIndicator :show="loading() && !consoleData()" class="my-8" />
+  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="refresh()" testID="native-courier-scroll">
+    <View :show="error" :class="ui.card" class="gap-2 mt-4">
+      <Text :text="error" :class="ui.danger" />
+      <Button variant="secondary" title="Refresh" :disabled="loading || working" @click="refresh()" />
+    </View>
+    <ActivityIndicator :show="loading() && !view()" class="my-8" />
 
-    <View :show="!loading() && !courierId()" :class="ui.card" class="gap-3 items-center mt-4">
-      <Text class="font-bold text-[18px] text-fg">Courier access required</Text>
-      <Text :class="ui.subtitle" class="text-center">Sign in with a courier account in Account to go online and accept deliveries.</Text>
+    <View :show="unavailable() && !loading()" :class="ui.card" class="gap-3 mt-4">
+      <Text :class="ui.titleStrong">Courier access required</Text>
+      <Text :class="ui.subtitle">Sign in with a courier account to accept deliveries.</Text>
       <Button :class="ui.action" title="Open Account" @click="craft.navigation.open('/account')" />
     </View>
 
-    <View :show="consoleData" class="gap-4 mt-4">
+    <View :show="view" class="gap-4 mt-4">
       <View :class="ui.card" class="gap-2 border border-line">
-        <Text :text="consoleData()?.courier?.name || 'Courier'" class="font-bold text-[20px] text-fg" />
-        <Text :text="consoleData()?.courier?.onShift ? 'Online and accepting offers' : 'Offline'" :class="consoleData()?.courier?.onShift ? ui.openBadge : ui.closedBadge" />
-        <Button
-          class="mt-2"
-          :class="consoleData()?.courier?.onShift ? ui.secondary : ui.action"
-          :disabled="working"
-          :title="consoleData()?.courier?.onShift ? 'End shift' : 'Go online'"
-          @click="toggleShift()"
-        />
+        <Text :text="view()?.courier.name" :class="ui.titleStrong" testID="native-courier-name" />
+        <Text :text="view()?.courier.status === 'on_delivery' ? 'On a delivery' : (online() ? 'Online and accepting offers' : 'Off shift')" :class="online() ? ui.openBadge : ui.closedBadge" />
+        <Button variant="secondary" :disabled="working || loading || view()?.courier.status === 'on_delivery'" :title="online() ? 'End shift' : 'Go online'" @click="toggleShift()" testID="native-courier-shift" />
       </View>
 
-      <Text :show="(consoleData()?.offers ?? []).length" :class="ui.sectionHeader">Incoming offers</Text>
-      <View class="gap-3">
-        <View :for="offer in consoleData()?.offers ?? []" :key="offer.id" :class="ui.card" class="gap-2 border border-accent">
-          <Text :text="offer.businessName || 'Delivery offer'" :class="ui.titleStrong" />
-          <Text :text="'Payout: ' + nativeMoney(offer.payoutCents)" class="font-semibold text-[15px] text-success" />
-          <View class="flex-row gap-2 mt-1">
-            <Button class="flex-1" :class="ui.action" :disabled="working" title="Accept" @click="respondOffer(offer.id, 'accept')" />
-            <Button class="flex-1" :class="ui.secondary" :disabled="working" title="Decline" @click="respondOffer(offer.id, 'decline')" />
-          </View>
+      <View :show="current" :class="ui.card" class="gap-3 border border-line">
+        <Text :class="ui.subtitle" :text="current()?.type === 'pickup' ? 'Collect the order' : 'Deliver the order'" />
+        <Text :class="ui.titleStrong" :text="destination(current())" />
+        <Text class="text-[16px] text-fg" :text="current()?.address" />
+        <Text :show="current()?.type === 'dropoff'" :class="ui.subtitle" :text="current()?.dropoffOption === 'hand' ? 'Hand it to the customer' : 'Leave it at the door'" />
+        <Text :show="current()?.instructions" class="text-[15px] text-fg" :text="current()?.instructions" />
+        <Button :show="!reporting()" :class="ui.action" :disabled="working || loading" :title="stopAction(current())" @click="advance()" testID="native-courier-advance" />
+        <Button :show="!reporting() && current()?.latitude != null && current()?.longitude != null" variant="secondary" title="Directions" @click="openDirections()" />
+        <Button :show="!reporting()" variant="outline" :disabled="working || loading" :title="current()?.type === 'pickup' ? 'Can’t pick up' : 'Can’t complete drop-off'" @click="beginReport()" />
+        <View :show="reporting" class="gap-2">
+          <Text :class="ui.titleStrong">Tell us what happened</Text>
+          <TextInput :class="ui.input" placeholder="Reason for the issue" x-model="reason" maxLength="240" />
+          <Button :class="ui.action" :disabled="working() || loading() || !reason().trim() || reason().trim().length > 240" title="Report issue" @click="submitReport()" />
+          <Button variant="secondary" :disabled="working" title="Cancel" @click="reportStopId.set(null)" />
         </View>
       </View>
 
-      <Text :show="(consoleData()?.stops ?? []).length" :class="ui.sectionHeader">Active stops</Text>
-      <View class="gap-3">
-        <View :for="stop in consoleData()?.stops ?? []" :key="stop.id" :class="ui.card" class="gap-2 border border-line">
-          <Text :text="(stop.type === 'pickup' ? 'Pickup: ' : 'Dropoff: ') + (stop.label || stop.address)" :class="ui.titleStrong" />
-          <Text :text="stop.address || ''" :class="ui.subtitle" />
-          <Button
-            :class="ui.action"
-            :disabled="working"
-            :title="stop.type === 'pickup' ? 'Mark picked up' : 'Mark delivered'"
-            @click="advanceStop(stop.id, stop.type === 'pickup' ? 'pickup' : 'deliver')"
-          />
+      <View :show="offer" :class="ui.card" class="gap-3 border border-accent">
+        <Text :class="ui.subtitle">Delivery offer</Text>
+        <Text :text="offer()?.businessName" :class="ui.titleStrong" />
+        <Text :text="offer()?.pickupAddress" :class="ui.subtitle" />
+        <View class="flex-row gap-2">
+          <Button class="flex-1" :class="ui.action" :disabled="working || loading" title="Accept" @click="respond(true)" testID="native-courier-accept" />
+          <Button class="flex-1" variant="secondary" :disabled="working || loading" title="Decline" @click="respond(false)" testID="native-courier-decline" />
         </View>
+      </View>
+
+      <View :show="view() && !current() && !offer()" :class="ui.card" class="gap-1">
+        <Text :class="ui.titleStrong" :text="online() ? 'Waiting for a delivery' : 'Ready when you are'" />
+        <Text :class="ui.subtitle" :text="online() ? 'New offers will appear here.' : 'Go online to receive nearby delivery offers.'" />
+      </View>
+
+      <View :show="(view()?.remaining.length ?? 0) > 0" :class="ui.card" class="gap-3">
+        <Text :class="ui.titleStrong">Up next</Text>
+        <View :for="stop in view()?.remaining ?? []" :key="stop.stopId" class="gap-1">
+          <Text class="font-semibold text-fg" :text="stop.type === 'pickup' ? 'Pickup' : 'Drop-off'" />
+          <Text :class="ui.subtitle" :text="stop.address" />
+        </View>
+      </View>
+
+      <View :class="ui.card" class="gap-2">
+        <Text :class="ui.titleStrong">Earnings</Text>
+        <Text :class="ui.subtitle" :text="deliveries() === 1 ? '1 completed delivery' : deliveries() + ' completed deliveries'" />
+        <Text :for="amount in view()?.earnings.amounts ?? []" :key="amount.currency" class="font-semibold text-[16px] text-fg" :text="total(amount)" />
       </View>
     </View>
   </ScrollView>

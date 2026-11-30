@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
+import { resolve } from 'node:path'
 import { config } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
+import { compileNativeBundle } from '@stacksjs/stx/native'
+import { mountNativeScreen, status as nativeStatus, type NativeNode } from '@stacksjs/stx/native/testing'
 import { localTime } from '../../app/Actions/Business/hours'
 import { placeViewModel } from '../../app/Actions/Business/place-view'
 import type { CourierVehicleType } from '../../app/Actions/Courier/vehicle-type'
@@ -1250,7 +1253,7 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(statementPath + `?currency=usd&before=${before}`)).status).toBe(401)
   })
 
-  async function deliveryWithCourier(vehicleType?: CourierVehicleType) {
+  async function courierDeliveryFixture(status: 'active' | 'offline' = 'active') {
     const { businessId, marketId } = seedShop({ offers_delivery: 1 })
     const trackingToken = crypto.randomUUID().replace(/-/g, '').slice(0, 24)
     const [orderId] = database.seed('orders', [{
@@ -1260,7 +1263,7 @@ describe('what a signed-in stranger still may not do', () => {
     }])
     const token = await signIn(['courier'])
     const user = database.connection().query<{ id: number }, []>('SELECT id FROM users').get()!
-    const [courierId] = database.seed('couriers', [factory.courier({ user_id: user.id })])
+    const [courierId] = database.seed('couriers', [factory.courier({ user_id: user.id, status })])
     database.seed('courier_markets', [{ courier_id: courierId, market_id: marketId }])
     const earnings = [{ kind: 'delivery_fee', amount_cents: 350 }, { kind: 'tip', amount_cents: 100 }]
     database.seed('ledger_entries', earnings.map(entry => ({
@@ -1268,6 +1271,11 @@ describe('what a signed-in stranger still may not do', () => {
     })))
     const { dispatchReadyDeliveries } = await import('../../app/Actions/Delivery/dispatch')
     await dispatchReadyDeliveries()
+    return { businessId, marketId, orderId: orderId!, courierId: courierId!, trackingToken, token }
+  }
+
+  async function deliveryWithCourier(vehicleType?: CourierVehicleType) {
+    const { businessId, marketId, orderId, courierId, trackingToken, token } = await courierDeliveryFixture()
     const headers = { authorization: `Bearer ${token}` }
     if (vehicleType)
       expect((await post(`/courier/${courierId}/vehicle`, { vehicleType }, headers)).status).toBe(200)
@@ -1284,6 +1292,71 @@ describe('what a signed-in stranger still may not do', () => {
       .query<{ delivery_route_id: number }, [number]>('SELECT delivery_route_id FROM delivery_stops WHERE id = ?').get(accepted.data.current.stopId)!
     return { headers, trackingPath, businessId, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff, routeId, offerId: body.data.offer.id }
   }
+
+  test('native courier goes online, accepts an offer, and completes both stops through the router', async () => {
+    const { courierId, trackingToken, token } = await courierDeliveryFixture('offline')
+    const origin = 'https://tipami.example.invalid'
+    const sessionKey = `tipami.session:${origin}`
+    const credentials: Record<string, string> = { [sessionKey]: token, 'tipami.visitor': 'nativecouriertest1289' }
+    const compiled = await compileNativeBundle({
+      screens: { Courier: resolve('resources/native/Courier.stx') },
+      initialScreen: 'Courier',
+      root: process.cwd(),
+      minify: true,
+    })
+    const screen = mountNativeScreen(compiled.code, 'Courier', {
+      appURL: origin,
+      apiBase: origin,
+      sessionTokenKey: sessionKey,
+      secureStorage: credentials,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return credentials[String(args[0])] ?? null
+      },
+      async api(path, init) {
+        const result = await route.handleRequest(new Request(
+          `http://localhost${path.replace(/^\/api(?=\/)/, '')}`,
+          { method: init.method, body: init.body, headers: init.headers },
+        ))
+        return nativeStatus(result.status, await result.json())
+      },
+    })
+
+    function buttonText(node: NativeNode | string): string {
+      if (typeof node === 'string')
+        return node
+      return node.props.text ?? node.children.map(buttonText).join('')
+    }
+
+    async function tap(id: string, title: string) {
+      await screen.waitFor(() => {
+        const button = screen.byTestID(id)
+        return Boolean(button && !button.props.disabled && buttonText(button) === title)
+      }, title, 4_000)
+      screen.press(screen.byTestID(id)!)
+    }
+
+    try {
+      await tap('native-courier-shift', 'Go online')
+      await screen.waitFor(() => screen.texts().includes('Online and accepting offers'), 'online shift')
+      await tap('native-courier-accept', 'Accept')
+      await screen.waitFor(() => screen.texts().includes('12 Main Street'), 'assigned drop-off')
+      await tap('native-courier-advance', 'On my way')
+      await tap('native-courier-advance', 'Picked it up')
+      await tap('native-courier-advance', 'On my way')
+      await tap('native-courier-advance', 'Handed it over')
+      await screen.waitFor(() => screen.texts().includes('1 completed delivery'), 'completed courier run', 4_000)
+
+      expect((await get(`/orders/track/${trackingToken}`)).body.data.status).toBe('DELIVERED')
+      const console = (await get(`/courier/${courierId}/console`, { authorization: `Bearer ${token}` })).body.data
+      expect(console).toMatchObject({ current: null, remaining: [], earnings: { deliveries: 1 } })
+      expect(screen.texts()).toContain('€4.50')
+      expect(screen.mutationErrors).toEqual([])
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
 
   test('courier vehicle edits apply to the next assignment and preserve active delivery history', async () => {
     const { headers, courierId, courierPath, businessId, pickup, dropoff, routeId } = await deliveryWithCourier('bicycle')
