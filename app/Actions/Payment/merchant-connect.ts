@@ -51,7 +51,7 @@ async function stripeMerchantConnect(): Promise<MerchantConnectProvider | null> 
   const { stripe } = await import('@stacksjs/payments')
   return {
     create: (params, idempotencyKey) => stripe.v2.core.accounts.create(params, { idempotencyKey }),
-    retrieve: accountId => stripe.v2.core.accounts.retrieve(accountId, { include: [...accountFields] }),
+    retrieve: accountId => stripe.v2.core.accounts.retrieve(accountId, { include: [...accountFields, 'configuration.merchant'] }),
     onboardingLink: params => stripe.v2.core.accountLinks.create(params),
   }
 }
@@ -129,11 +129,14 @@ function ownsStripeAccount(account: ConnectAccount, merchant: Pick<Merchant, 'uu
 }
 
 function stripeAccountState(account: ConnectAccount): 'ready' | 'onboarding' | 'review' {
-  const capability = account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status
-  if (account.closed || capability === 'rejected' || capability === 'unsupported')
+  const transfer = account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status
+  const cardPayments = account.identity?.country?.toUpperCase() === 'DE'
+    ? account.configuration?.merchant?.capabilities?.card_payments?.status
+    : 'active'
+  if (account.closed || [transfer, cardPayments].some(status => status === 'rejected' || status === 'unsupported'))
     return 'review'
 
-  return capability === 'active' ? 'ready' : 'onboarding'
+  return transfer === 'active' && cardPayments === 'active' ? 'ready' : 'onboarding'
 }
 
 export async function merchantConnectStatus(merchant: Merchant, loadProvider = stripeMerchantConnect) {
@@ -213,6 +216,8 @@ export async function startMerchantConnect(merchant: Merchant, resumeOnly: boole
     return { reason: 'review' } as const
 
   try {
+    // Stripe requires card payments to be requested for German recipients.
+    const requiresCardPayments = association.country === 'DE'
     const account = association.stripe_account_id
       ? await provider.retrieve(association.stripe_account_id)
       : await provider.create({
@@ -220,8 +225,11 @@ export async function startMerchantConnect(merchant: Merchant, resumeOnly: boole
           contact_email: association.onboarding_contact_email ?? undefined,
           identity: { country: association.country.toLowerCase() },
           defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' } },
-          configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
-          include: [...accountFields],
+          configuration: {
+            recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } },
+            ...(requiresCardPayments ? { merchant: { capabilities: { card_payments: { requested: true } } } } : {}),
+          },
+          include: requiresCardPayments ? [...accountFields, 'configuration.merchant'] : [...accountFields],
           metadata: { tipamiBusiness: merchant.uuid, tipamiConnect: association.uuid },
         }, association.uuid)
 

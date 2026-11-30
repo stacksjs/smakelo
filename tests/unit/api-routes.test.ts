@@ -663,11 +663,11 @@ describe('what a signed-in stranger still may not do', () => {
     return String(token?.plainTextToken ?? token?.plainText ?? token?.token ?? token)
   }
 
-  async function connectedShop() {
+  async function connectedShop(market = 'los-angeles') {
     const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
     const uuid = crypto.randomUUID()
     const { businessId, marketId } = seedShop({ uuid, team_id: teamId })
-    database.connection().query('UPDATE markets SET slug = ? WHERE id = ?').run('los-angeles', marketId)
+    database.connection().query('UPDATE markets SET slug = ? WHERE id = ?').run(market, marketId)
     const owner = { authorization: `Bearer ${await signIn(['merchant'], 'connect-owner@example.invalid')}` }
     const ownerId = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?')
       .get('connect-owner@example.invalid')!.id
@@ -701,8 +701,8 @@ describe('what a signed-in stranger still may not do', () => {
     assertDatabaseCount('business_connect_accounts', 0)
   })
 
-  test('retries Stripe onboarding on the same sandbox account and checks provider readiness', async () => {
-    const { merchant, businessId, uuid } = await connectedShop()
+  test.each([['los-angeles', 'US'], ['nordrhein-westfalen', 'DE']] as const)('retries Stripe onboarding and checks provider readiness in %s', async (market, country) => {
+    const { merchant, businessId, uuid } = await connectedShop(market)
     const originalOrigin = config.app.url
     config.app.url = 'https://tipami.example.invalid'
     try {
@@ -719,15 +719,19 @@ describe('what a signed-in stranger still may not do', () => {
           expect(params).toMatchObject({
             dashboard: 'express',
             contact_email: 'connect-owner@example.invalid',
-            identity: { country: 'us' },
+            identity: { country: country.toLowerCase() },
             defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' } },
             configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
             metadata: { tipamiBusiness: uuid, tipamiConnect: key },
           })
+          if (country === 'DE')
+            expect(params.configuration?.merchant?.capabilities?.card_payments?.requested).toBe(true)
+          else
+            expect(params.configuration?.merchant).toBeUndefined()
           if (rejectCreate)
             throw new Error('Provider did not return the created account')
           account = {
-            id: 'acct_tipamifixture1', livemode: false, closed: false, identity: { country: 'US' },
+            id: 'acct_tipamifixture1', livemode: false, closed: false, identity: { country },
             metadata: { tipamiBusiness: uuid, tipamiConnect: key },
           }
           return account
@@ -790,6 +794,10 @@ describe('what a signed-in stranger still may not do', () => {
       account = {
         ...account!, livemode: false,
         configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { status: 'active', status_details: [] } } } } },
+      }
+      if (country === 'DE') {
+        expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'onboarding', connected: true })
+        account.configuration!.merchant = { capabilities: { card_payments: { status: 'active', status_details: [] } } }
       }
       expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'ready', connected: true })
       expect(await startMerchantConnect(merchant, false, loadProvider)).toEqual({ data: { state: 'ready' } })
