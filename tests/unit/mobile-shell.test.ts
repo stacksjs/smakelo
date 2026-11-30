@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { compileNativeBundle } from '@stacksjs/stx/native'
+import { mountNativeScreen } from '@stacksjs/stx/native/testing'
 import mobile from '../../config/mobile'
 import site from '../../config/site'
 import launchTipami from '../../resources/mobile-app'
@@ -80,6 +81,40 @@ test('all Tipami native STX screens compile into valid Craft bundles', async () 
   expect(compiled.code.length).toBeGreaterThan(500)
   expect(compiled.diagnostics.filter(d => !d.message.startsWith('dropped-subtree:'))).toEqual([])
 }, 30_000)
+
+test('native Account opens the published policies from the configured storefront', async () => {
+  const origin = 'https://tipami.example.invalid'
+  const compiled = await compileNativeBundle({
+    screens: { Account: join(process.cwd(), 'resources/native/Account.stx') },
+    initialScreen: 'Account',
+    root: process.cwd(),
+    minify: true,
+  })
+  const opened: unknown[] = []
+  const account = mountNativeScreen(compiled.code, 'Account', {
+    appURL: origin,
+    capabilities: ['browser'],
+    api: () => ({ data: null }),
+    native(module, method, args) {
+      if (module === 'Browser' && method === 'open') {
+        opened.push(args[0])
+        return { cancelled: true }
+      }
+    },
+  })
+  try {
+    await account.waitFor(() => account.texts().includes('Terms of service'), 'Account terms')
+    account.press(account.byTestID('native-account-terms')!)
+    await account.waitFor(() => opened.length === 1, 'Terms opened in the browser')
+    account.press(account.byTestID('native-account-privacy')!)
+    await account.waitFor(() => opened.length === 2, 'Privacy policy opened in the browser')
+    expect(opened).toEqual([`${origin}/terms`, `${origin}/privacy`])
+    expect(account.mutationErrors).toEqual([])
+  }
+  finally {
+    account.unmount()
+  }
+}, 15_000)
 
 test('mobile builds use the configured app URL and default to the hosted storefront', () => {
   const cases = [

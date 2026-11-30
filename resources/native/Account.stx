@@ -14,7 +14,21 @@ const password = state('')
 const busy = state(false)
 const loading = state(true)
 const error = state('')
+const policyError = state('')
 let active = true
+
+async function openPolicy(path: '/terms' | '/privacy') {
+  policyError.set('')
+  try {
+    if (!craft.browser)
+      throw new Error('Browser unavailable')
+    await craft.browser.open(api.origin + path, { mode: 'safari' })
+  }
+  catch {
+    if (active)
+      policyError.set('Could not open this policy. Try again.')
+  }
+}
 
 async function signIn() {
   if (busy())
@@ -142,6 +156,17 @@ onMount(() => {
       <Pressable :show="surfaces()?.courier" :class="ui.row" @click="craft.navigation.open('/courier')">
         <Text class="flex-1" :class="ui.title">Courier console</Text>
       </Pressable>
+    </View>
+
+    <Text :class="ui.header">Legal</Text>
+    <View :class="ui.group">
+      <Pressable :class="ui.row" class="border-b border-line" @click="openPolicy('/terms')" testID="native-account-terms">
+        <Text class="flex-1" :class="ui.title">Terms of service</Text>
+      </Pressable>
+      <Pressable :class="ui.row" @click="openPolicy('/privacy')" testID="native-account-privacy">
+        <Text class="flex-1" :class="ui.title">Privacy policy</Text>
+      </Pressable>
+      <Text :show="policyError" :text="policyError" :class="ui.danger" class="pb-3 px-4" />
     </View>
   </ScrollView>
 </View>
