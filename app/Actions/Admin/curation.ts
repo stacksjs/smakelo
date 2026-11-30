@@ -1,3 +1,4 @@
+import type { DatabaseSchema } from '@stacksjs/database'
 import { createHash } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { businessPhone, businessWebsite } from '../Business/contact'
@@ -144,13 +145,21 @@ export async function setHidden(slug: string, hidden: boolean): Promise<{ ok: bo
 const limits = { name: 160, description: 2000, cuisine: 200, phone: 40, website: 255 } as const
 const fields = ['name', 'description', 'cuisine', 'phone', 'website'] as const
 type ListingDetails = Record<typeof fields[number], string>
+const detailColumns = ['id', 'slug', 'type', 'source', ...fields] as const
 
-export async function listingDetails(slug: string) {
+interface ListingDetailView {
+  slug: string
+  source: string
+  details: ListingDetails
+  revision: string
+}
+
+export async function listingDetails(slug: string): Promise<ListingDetailView | null> {
   const row = await db.selectFrom('businesses').where('businesses.slug', '=', slug)
     .leftJoin('listing_merges', 'listing_merges.source_business_id', '=', 'businesses.id')
     .where('listing_merges.id', 'is', null)
-    .select(['businesses.id as id', 'businesses.slug as slug', 'businesses.type as type', 'businesses.source as source', ...fields])
-    .executeTakeFirst()
+    .select(detailColumns.map(column => `businesses.${column} as ${column}` as const))
+    .executeTakeFirst() as Pick<DatabaseSchema['businesses'], typeof detailColumns[number]> | undefined
   if (!row || hidesAddress(row.type))
     return null
 

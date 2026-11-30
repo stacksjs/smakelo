@@ -38,8 +38,12 @@ const accountFields = ['configuration.recipient', 'identity'] as const
 // Stripe Accounts v2 guarantees idempotent replays within 30 days.
 const accountCreationWindow = 29 * 24 * 60 * 60 * 1000
 
+export function merchantConnectEnabled(): boolean {
+  return env.TIPAMI_STRIPE_CONNECT_ENABLED === true
+}
+
 async function stripeMerchantConnect(): Promise<MerchantConnectProvider | null> {
-  if (env.TIPAMI_STRIPE_CONNECT_ENABLED !== true || 'reason' in sandboxKeys())
+  if (!merchantConnectEnabled() || 'reason' in sandboxKeys())
     return null
 
   const { stripe } = await import('@stacksjs/payments')
