@@ -155,11 +155,13 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
         return stored.toLowerCase()
       const uuid = await host.crypto?.randomUUID()
       if (!uuid || !host.secureStorage?.set)
-        throw Object.assign(new Error('Could not start a secure guest session.'), { code: 'SECURE_SESSION_UNAVAILABLE' })
+        throw new Error('Secure guest storage is unavailable.')
       const fresh = uuid.replaceAll('-', '')
       await host.secureStorage.set(visitorKey, fresh)
       return fresh
-    })().finally(() => {
+    })().catch((cause) => {
+      throw Object.assign(new Error('Could not start a secure guest session.', { cause }), { code: 'SECURE_SESSION_UNAVAILABLE' })
+    }).finally(() => {
       visitorRead = undefined
     })
     return visitorRead

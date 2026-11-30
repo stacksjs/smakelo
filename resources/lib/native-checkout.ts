@@ -71,7 +71,10 @@ export async function openNativePayment(
 
 export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, host: NativeApiHost, slug: string) {
   let bound: ReturnType<NativeApi['bindSession']> | undefined
-  const session = () => (bound ??= api.bindSession())
+  const session = () => (bound ??= api.bindSession().catch((error) => {
+    bound = undefined
+    throw error
+  }))
   const buyer = async () => {
     const owner = await session()
     if (!await owner.current())

@@ -27,6 +27,24 @@ function hostFixture() {
   }
 }
 
+test('checkout retries a failed secure session bootstrap without replacing an established buyer', async () => {
+  let attempts = 0
+  const established = bind(async () => ({ status: 200, ok: true, body: null }))
+  const checkout = nativeCheckout({
+    origin: 'https://tipami.example',
+    bindSession: async () => {
+      if (++attempts === 1)
+        throw new Error('Could not start the secure session')
+      return await established()
+    },
+  }, hostFixture(), 'a-shop')
+
+  await expect(checkout.read()).rejects.toThrow('Could not start the secure session')
+  expect(await checkout.read()).toEqual({ basket: [], placement: null, receipt: null })
+  expect(await checkout.read()).toEqual({ basket: [], placement: null, receipt: null })
+  expect(attempts).toBe(2)
+})
+
 test('a lost placement response can be recovered after rebuilding the native screen', async () => {
   const host = hostFixture()
   const receipt = { orderId: 9, trackingToken: 'native-order-fixture', fulfilment: 'delivery' } as NativeReceipt

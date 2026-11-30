@@ -83,6 +83,7 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
   const recovering = method === 'GET' && incoming.pathname.startsWith('/api/orders/attempts/')
   const tracking = method === 'GET' && incoming.pathname.startsWith('/api/orders/track/')
   const verifyingAddress = method === 'POST' && incoming.pathname === '/api/addresses/confirm'
+  const readingRestaurant = method === 'GET' && incoming.pathname === `/api/businesses/${slug}`
   const draft = placing || quoting ? JSON.parse(body?.toString('utf8') ?? '{}') : undefined
   const placement: Placement | undefined = placing ? { fulfilment: draft.fulfilment, key: draft.placementKey } : undefined
   if (placement)
@@ -90,7 +91,7 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
 
   const response = await fetch(target, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(25_000) })
   const result = Buffer.from(await response.arrayBuffer())
-  const action = placing ? 'place' : quoting ? 'quote' : recovering ? 'recover' : tracking ? 'track' : verifyingAddress ? 'confirm address' : ''
+  const action = placing ? 'place' : quoting ? 'quote' : recovering ? 'recover' : tracking ? 'track' : verifyingAddress ? 'confirm address' : readingRestaurant ? 'restaurant' : ''
   if (action)
     traffic.push({ action, status: response.status })
 

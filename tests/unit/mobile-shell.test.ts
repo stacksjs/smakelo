@@ -361,6 +361,42 @@ describe('native buyer changes', () => {
     }, 30_000)
   }
 
+  test('Place shows a connection error and reloads the restaurant on Retry', async () => {
+    const slug = 'fixture-kitchen'
+    let connected = false
+    const screen = mountNativeScreen(await screens(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativebuyerfixture'
+      },
+      api(path) {
+        if (!connected)
+          throw new Error('Connection interrupted')
+        if (path.endsWith('/menu'))
+          return { data: { business: { currency: 'usd', offersPickup: true }, sections: [] } }
+        if (path === `/api/businesses/${slug}`)
+          return { data: { business: { name: 'Fixture Kitchen', is_partner: true } } }
+        return { data: [] }
+      },
+    })
+
+    try {
+      const error = 'Could not connect to Tipami. Check your connection and try again.'
+      await screen.waitFor(() => screen.texts().includes(error) && Boolean(visibleButton(screen, 'Try again')),
+        'Place shows the connection failure and a visible Retry action')
+      connected = true
+      screen.press(visibleButton(screen, 'Try again')!)
+      await screen.waitFor(() => screen.texts().includes('Fixture Kitchen'), 'Retry loads the original restaurant')
+      expect(screen.texts()).not.toContain(error)
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('Place ignores a delayed favorite response and basket from the previous shopper', async () => {
     const slug = 'fixture-kitchen'
     const previousFavorites = Promise.withResolvers<{ data: { slug: string }[] }>()

@@ -185,13 +185,20 @@ async function load() {
   error.set('')
   try {
     const [placeRes, menuRes, reviewsRes, savedRes, stored] = await Promise.all([
-      api.send(`/api/businesses/${encodeURIComponent(slug)}`),
+      api.send(`/api/businesses/${encodeURIComponent(slug)}`).catch((cause) => {
+        const secure = cause instanceof Error && 'code' in cause && cause.code === 'SECURE_SESSION_UNAVAILABLE'
+        throw new Error(secure ? 'native.account.secure_session_unavailable' : 'native.basket.place_connection_failed', { cause })
+      }),
       api.send(`/api/businesses/${encodeURIComponent(slug)}/menu`).catch(() => ({ ok: false, status: 0, body: null })),
       api.send(`/api/businesses/${encodeURIComponent(slug)}/reviews`).catch(() => ({ ok: false, status: 0, body: null })),
       buyer.send('/api/saved').catch(() => null),
-      buyer.read(),
+      buyer.read().catch(() => {
+        throw new Error('native.account.secure_session_unavailable')
+      }),
     ])
-    const current = await buyer.current()
+    const current = await buyer.current().catch(() => {
+      throw new Error('native.account.secure_session_unavailable')
+    })
     if (!active || version !== loadVersion || buyer !== checkout)
       return
     const detail = placeRes.body?.data
@@ -232,9 +239,11 @@ async function load() {
       saved.set(savedList.some((entry: { slug: string }) => entry.slug === slug))
     }
   }
-  catch {
-    if (active && version === loadVersion)
-      error.set('native.basket.place_failed')
+  catch (cause) {
+    if (active && version === loadVersion) {
+      const message = cause instanceof Error && copy.te(cause.message) ? cause.message : 'native.basket.place_failed'
+      error.set(message)
+    }
   }
   finally {
     if (active && version === loadVersion)
@@ -277,6 +286,8 @@ onMount(() => {
   <ScrollView :show="!dish()" class="flex-1 pb-10" :refreshing="loading" @refresh="load()" testID="native-place-scroll">
     <ActivityIndicator :show="loading() && !place()" class="my-8" />
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
+    <Button variant="secondary" :show="!loading() && error()" :class="ui.secondary" class="mb-4 mx-4"
+      :title="copy.t('common.retry')" @click="load()" testID="native-retry-place" />
 
     <View :show="place">
       <Image :show="photo(place()?.photo)" :source="{ uri: photo(place()?.photo) }" class="h-56 w-full" resizeMode="cover" />
