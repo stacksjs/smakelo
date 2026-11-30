@@ -61,10 +61,17 @@ async function read<T>(page: Cdp, expression: string): Promise<T> {
   return result.result.value as T
 }
 
-async function dismissCardKeyboard() {
-  const keyboard = await device.adb('shell', 'dumpsys', 'input_method')
-  if (/m(?:IsInputViewShown|InputShown)=true/.test(keyboard))
+async function dismissCardKeyboard(page: Cdp) {
+  async function keyboardIsVisible() {
+    const keyboard = await device.adb('shell', 'dumpsys', 'input_method')
+    // Chrome on Android resizes the visual viewport when the keyboard covers the page.
+    const pageIsCovered = await read<boolean>(page, `Boolean(visualViewport && innerHeight - visualViewport.height > 1)`)
+    return /m(?:IsInputViewShown|InputShown)=true/.test(keyboard) || pageIsCovered
+  }
+
+  if (await keyboardIsVisible())
     await device.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+  await waitFor(async () => !await keyboardIsVisible(), 12_000, { label: 'Android Chrome closed its card keyboard' })
 }
 
 async function fillCard(frame: Cdp, number: string) {
@@ -225,9 +232,20 @@ try {
 
     async function submitCard(number: string, label: string) {
       await fillCard(frame, number)
-      await dismissCardKeyboard()
+      await dismissCardKeyboard(page)
       const before = trustedPayClicks
-      const button = await device.visible('Pay in test mode', 'down', true)
+      await device.visible('Pay in test mode', 'down', true)
+      await waitFor(() => read<boolean>(page, `(() => {
+        const button = document.querySelector(${JSON.stringify(pay)})
+        if (!button || !visualViewport) return false
+        const rect = button.getBoundingClientRect()
+        const x = rect.left + rect.width / 2
+        const y = rect.top + rect.height / 2
+        return x >= visualViewport.offsetLeft && x < visualViewport.offsetLeft + visualViewport.width
+          && y >= visualViewport.offsetTop && y < visualViewport.offsetTop + visualViewport.height
+          && button.contains(document.elementFromPoint(x, y))
+      })()`), 12_000, { label: 'The Pay control can receive touch inside the visible Chrome viewport' })
+      const button = await device.visible('Pay in test mode', undefined, true)
       assert.equal(button.package, 'com.android.chrome', 'Pay is visible in the system browser')
       payBounds = button.bounds
       await device.tapNode(button)
