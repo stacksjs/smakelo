@@ -129,6 +129,7 @@ export interface NativeApi {
   saveToken: (token: string, user?: unknown) => Promise<void>
   clearToken: () => Promise<void>
   send: (path: string, method?: string, body?: unknown) => Promise<NativeResponse>
+  /** Capture the current buyer. The bound send validates that identity before sending each request. */
   bindSession: () => Promise<{ scope: string, current: () => Promise<boolean>, send: NativeApi['send'] }>
 }
 

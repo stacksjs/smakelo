@@ -51,7 +51,7 @@ export async function nativePaymentFor(api: Pick<NativeApi, 'send'>, orderId: nu
 }
 
 export async function openNativePayment(
-  api: Pick<NativeApi, 'origin' | 'send'>,
+  api: Pick<NativeApi, 'origin' | 'send'> & { current: () => Promise<boolean> },
   browser: { open: (url: string, options: { mode: 'auth', callbackScheme: string }) => Promise<{ cancelled: boolean, error?: string }> } | undefined,
   orderId: number,
   language = 'en',
@@ -61,6 +61,8 @@ export async function openNativePayment(
     return payment
   if (!browser || !/^\/payment\/native#[\w-]+\.[\w-]{43}$/.test(payment.path))
     throw new Error('Secure payment could not open on this device.')
+  if (!await api.current())
+    throw new Error('Your session changed. Open checkout again.')
   const result = await browser.open(api.origin + nativeLocalizedPath(payment.path as `/${string}`, language), { mode: 'auth', callbackScheme: 'tipami' })
   if (result.error)
     throw new Error('Secure payment could not open. Try again.')
@@ -69,12 +71,15 @@ export async function openNativePayment(
 
 export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, host: NativeApiHost, slug: string) {
   let bound: ReturnType<NativeApi['bindSession']> | undefined
+  const session = () => (bound ??= api.bindSession())
   const buyer = async () => {
-    const session = await (bound ??= api.bindSession())
-    if (!await session.current())
+    const owner = await session()
+    if (!await owner.current())
       throw new Error('Your session changed. Open checkout again.')
-    return session
+    return owner
   }
+  const send: NativeApi['send'] = async (path, method, body) => (await session()).send(path, method, body)
+  const current = async () => (await session()).current()
   const key = async () => `tipami.checkout:${api.origin}:${(await buyer()).scope}:${slug}`
   const storage = host.secureStorage
   const read = async (): Promise<Storage> => {
@@ -97,8 +102,7 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
   }
 
   async function quote(draft: NativeOrderDraft): Promise<Pricing> {
-    const session = await buyer()
-    return data(await session.send('/api/orders/quote', 'POST', draft), 'Could not review this order.')
+    return data(await send('/api/orders/quote', 'POST', draft), 'Could not review this order.')
   }
 
   async function place(draft?: NativeOrderDraft, expectedTotalCents?: number): Promise<NativeReceipt> {
@@ -137,5 +141,5 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
       await write({ ...stored, receipt: null })
   }
 
-  return { read, saveBasket, quote, place, finish }
+  return { origin: api.origin, send, current, read, saveBasket, quote, place, finish }
 }

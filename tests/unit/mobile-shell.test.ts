@@ -6,7 +6,7 @@ import { compileNativeBundle } from '@stacksjs/stx/native'
 import { mountNativeScreen } from '@stacksjs/stx/native/testing'
 import mobile from '../../config/mobile'
 import site from '../../config/site'
-import { createNativeApi } from '../../resources/functions/native-api'
+import { SESSION_SNAPSHOT, createNativeApi } from '../../resources/functions/native-api'
 import { nativeCheckout } from '../../resources/lib/native-checkout'
 import launchTipami from '../../resources/mobile-app'
 import { mobileAppIcon, mobileFallbackPage, renderMobileAppIcon, renderMobileFallback } from '../../scripts/build-mobile-assets'
@@ -219,6 +219,166 @@ test('native checkout asks for a ZIP code only in the market that verifies it', 
     }
   }
 }, 45_000)
+
+describe('native buyer changes', () => {
+  const origin = 'https://tipami.example.invalid'
+  const sessionKey = `tipami.session:${origin}`
+  let bundle: ReturnType<typeof compileNativeBundle> | undefined
+
+  async function screens() {
+    bundle ??= compileNativeBundle({
+      screens: {
+        Orders: join(process.cwd(), 'resources/native/Orders.stx'),
+        Checkout: join(process.cwd(), 'resources/native/Checkout.stx'),
+      },
+      initialScreen: 'Orders',
+      root: process.cwd(),
+      minify: true,
+    })
+    return (await bundle).code
+  }
+
+  test('order history clears at a buyer change and ignores a delayed refresh', async () => {
+    const oldOrder = { id: 1, businessName: 'First fixture kitchen', status: 'PENDING', orderType: 'PICKUP', totalCents: 1999, currency: 'usd', trackingToken: 'first-tracking-fixture' }
+    const newOrder = { ...oldOrder, id: 2, businessName: 'Second fixture kitchen', trackingToken: 'second-tracking-fixture' }
+    const previousRefresh = Promise.withResolvers<{ data: typeof oldOrder[] }>()
+    const currentHistory = Promise.withResolvers<{ data: typeof newOrder[] }>()
+    let oldRequests = 0
+    let newRequests = 0
+    const screen = mountNativeScreen(await screens(), 'Orders', {
+      appURL: origin,
+      apiBase: origin,
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'first-fixture', 'tipami.visitor': 'nativebuyerfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        expect(path).toBe('/api/orders/mine')
+        if (request.headers?.Authorization === 'Bearer first-fixture')
+          return ++oldRequests === 1 ? { data: [oldOrder] } : previousRefresh.promise
+        expect(request.headers?.Authorization).toBe('Bearer second-fixture')
+        newRequests++
+        return currentHistory.promise
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes(oldOrder.businessName), 'first buyer sees their order')
+      screen.press(screen.byTestID('native-orders-scroll')!, 'onRefresh')
+      await screen.waitFor(() => oldRequests === 2, 'first buyer refresh is pending')
+
+      screen.setSessionToken('second-fixture')
+      screen.keepSnapshot(SESSION_SNAPSHOT, { signedIn: true })
+      await screen.waitFor(() => newRequests === 1, 'second buyer history starts loading')
+      expect(screen.texts()).not.toContain(oldOrder.businessName)
+
+      currentHistory.resolve({ data: [newOrder] })
+      await screen.waitFor(() => screen.texts().includes(newOrder.businessName), 'second buyer sees their order')
+      previousRefresh.resolve({ data: [oldOrder] })
+      await screen.settle()
+      expect(screen.texts()).toContain(newOrder.businessName)
+      expect(screen.texts()).not.toContain(oldOrder.businessName)
+
+      const track = screen.ofType('Pressable').find(node => node.style.display !== 'none' && node.children.some(
+        child => typeof child !== 'string' && child.type === 'Text' && child.children.includes('Track order'),
+      ))
+      expect(track).toBeDefined()
+      screen.press(track!)
+      await screen.waitFor(() => screen.opened.length === 1, 'the current buyer can open tracking')
+      expect(screen.opened[0]).toBe('/track?code=second-tracking-fixture')
+
+      screen.setSessionToken('third-fixture')
+      screen.press(track!)
+      await screen.settle()
+      expect(screen.opened).toHaveLength(1)
+    }
+    finally {
+      screen.unmount()
+      previousRefresh.resolve({ data: [] })
+      currentHistory.resolve({ data: [] })
+    }
+  }, 30_000)
+
+  test('checkout ignores a previous buyer’s delayed addresses and clears the entered draft', async () => {
+    const firstAddress = { id: 1, label: 'First fixture', line: 'First street', city: 'Los Angeles', postalCode: '90012', verifiedMarket: 'los-angeles' }
+    const nextAddress = { ...firstAddress, id: 2, label: 'Second fixture', line: 'Second street' }
+    const firstAddresses = Promise.withResolvers<{ data: typeof firstAddress[] }>()
+    const stored: Record<string, string> = { 'tipami.visitor': 'nativebuyerfixture' }
+    const secureStorage = {
+      get: (key: string) => stored[key] ?? null,
+      set: (key: string, value: string) => { stored[key] = value },
+    }
+    const api = createNativeApi({ secureStorage }, origin)
+    for (const token of ['second-fixture', 'first-fixture']) {
+      await api.saveToken(token)
+      await nativeCheckout(api, { secureStorage }, 'a-shop').saveBasket([{
+        productId: 1, quantity: 1, modifierIds: [], notes: '', key: 'dish', name: 'Fixture dish', labels: [], unitCents: 1000,
+      }])
+    }
+    let oldRequests = 0
+    const screen = mountNativeScreen(await screens(), 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'a-shop' },
+      secureStorage: stored,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return secureStorage.get(String(args[0]))
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return { data: { business: { name: 'Fixture Kitchen', offersDelivery: true, market: 'los-angeles' } } }
+        if (path === '/api/addresses') {
+          if (request.headers?.Authorization === 'Bearer first-fixture') {
+            oldRequests++
+            return firstAddresses.promise
+          }
+          expect(request.headers?.Authorization).toBe('Bearer second-fixture')
+          return { data: [nextAddress] }
+        }
+        return { data: null }
+      },
+    })
+    const switchBuyer = (token: string) => {
+      secureStorage.set(sessionKey, token)
+      screen.keepSnapshot(SESSION_SNAPSHOT, { signedIn: true })
+    }
+    const addressLabel = (address: typeof firstAddress) => `${address.label} · ${address.line}`
+    try {
+      await screen.waitFor(() => oldRequests === 1, 'first buyer addresses are pending')
+      switchBuyer('second-fixture')
+      await screen.waitFor(() => screen.texts().includes(addressLabel(nextAddress)), 'second buyer sees their address')
+      firstAddresses.resolve({ data: [firstAddress] })
+      await screen.settle()
+      expect(screen.texts()).toContain(addressLabel(nextAddress))
+      expect(screen.texts()).not.toContain(addressLabel(firstAddress))
+
+      const enterAddress = screen.ofType('Pressable').find(node => node.children.some(
+        child => typeof child !== 'string' && child.type === 'Text' && child.children.includes('Use another address'),
+      ))
+      expect(enterAddress).toBeDefined()
+      screen.press(enterAddress!)
+      screen.type(screen.byTestID('native-address-street')!, 'New typed fixture street')
+      const orderNote = () => screen.ofType('TextInput').find(node => node.props.placeholder === 'Note for the whole order')
+      const notes = orderNote()
+      expect(notes).toBeDefined()
+      screen.type(notes!, 'New typed order note')
+      await screen.settle()
+      expect(screen.byTestID('native-address-street')?.props.value).toBe('New typed fixture street')
+      expect(notes?.props.value).toBe('New typed order note')
+
+      switchBuyer('first-fixture')
+      await screen.waitFor(() => screen.texts().includes(addressLabel(firstAddress)), 'first buyer returns to their address book')
+      expect(screen.byTestID('native-address-street')?.props.value).toBe('')
+      expect(orderNote()?.props.value).toBe('')
+    }
+    finally {
+      screen.unmount()
+      firstAddresses.resolve({ data: [] })
+    }
+  }, 30_000)
+})
 
 test('the native language preference drives policies, orders, and tracking announcements', async () => {
   const origin = 'https://tipami.example.invalid'

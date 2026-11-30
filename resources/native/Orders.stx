@@ -14,51 +14,96 @@ const loading = state(true)
 const error = state('')
 const paying = state<number | null>(null)
 let active = true
+let loadVersion = 0
+let sessionVersion = 0
+let historyBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 
 const liveOrders = derived(() => orders().filter(order => NATIVE_ACTIVE_ORDER_STATES.has(String(order.status || ''))))
 const pastOrders = derived(() => orders().filter(order => !NATIVE_ACTIVE_ORDER_STATES.has(String(order.status || ''))))
 
 async function pay(orderId: number) {
-  if (paying() !== null)
+  const buyer = historyBuyer
+  if (!buyer || paying() !== null)
     return
+  const version = sessionVersion
   paying.set(orderId)
   error.set('')
   try {
-    await openNativePayment(api, craft.browser, orderId, copy.locale)
-    await load()
+    await openNativePayment({
+      origin: api.origin,
+      send: buyer.send,
+      current: async () => await buyer.current() && active && version === sessionVersion,
+    }, craft.browser, orderId, copy.locale)
+    if (active && version === sessionVersion)
+      await load()
   }
   catch {
-    error.set('native.orders.payment_failed')
+    if (active && version === sessionVersion)
+      error.set('native.orders.payment_failed')
   }
   finally {
-    paying.set(null)
+    if (active && version === sessionVersion)
+      paying.set(null)
+  }
+}
+
+async function track(code: string) {
+  const buyer = historyBuyer
+  if (!buyer)
+    return
+
+  const version = sessionVersion
+  try {
+    if (await buyer.current() && active && version === sessionVersion)
+      await craft.navigation.open('/track?code=' + encodeURIComponent(code))
+  }
+  catch {
+    if (active && version === sessionVersion)
+      error.set('native.tracking.load_failed')
   }
 }
 
 async function load() {
+  const version = ++loadVersion
   loading.set(true)
   error.set('')
   try {
-    const res = await api.send('/api/orders/mine')
-    if (!active)
+    const buyer = await api.bindSession()
+    if (!active || version !== loadVersion)
       return
+    const res = await buyer.send('/api/orders/mine')
+    const current = await buyer.current()
+    if (!active || version !== loadVersion)
+      return
+    if (!current) {
+      historyBuyer = null
+      orders.set([])
+      return
+    }
     if (!res.ok)
       throw new Error('Order history is unavailable')
+    historyBuyer = buyer
     orders.set(Array.isArray(res.body?.data) ? res.body.data : [])
   }
   catch {
-    if (active)
+    if (active && version === loadVersion)
       error.set('native.orders.load_failed')
   }
   finally {
-    if (active)
+    if (active && version === loadVersion)
       loading.set(false)
   }
 }
 
 onMount(() => {
   const unsubAppear = craft.navigation.onAppear(() => { void load() })
-  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => {
+    sessionVersion++
+    historyBuyer = null
+    orders.set([])
+    paying.set(null)
+    void load()
+  })
   if (craft.navigation.isFocused())
     void load()
   return () => {
@@ -93,7 +138,7 @@ onMount(() => {
           :show="order.trackingToken"
           :class="order.canPay ? ui.secondary : ui.action"
           :title="copy.t('tracking.track_order')"
-          @click="craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))"
+          @click="track(order.trackingToken)"
         />
       </View>
     </View>
@@ -117,7 +162,7 @@ onMount(() => {
             :show="order.trackingToken"
             :class="ui.pill"
             :title="copy.t('native.orders.receipt')"
-            @click="craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))"
+            @click="track(order.trackingToken)"
           />
         </View>
       </View>

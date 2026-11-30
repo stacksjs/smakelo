@@ -17,7 +17,9 @@ const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
 const { copy } = useNativeCopy(craft, 'checkout.title', false)
 const slug = String(craft.route.params?.slug ?? '')
+const routedTableCode = String(craft.route.params?.table ?? '')
 let checkout = nativeCheckout(api, craft, slug)
+let active = true
 const fulfilment = state<NativeOrderDraft['fulfilment']>('pickup')
 const shop = state<Menu['business'] | null>(null)
 const basket = state<NativeBasketLine[]>([])
@@ -32,7 +34,7 @@ const addressLine = state('')
 const addressCity = state('')
 const postalCode = state('')
 const verification = state<{ input: string, token: string, label: string } | null>(null)
-const tableCode = state(String(craft.route.params?.table ?? ''))
+const tableCode = state(routedTableCode)
 const table = state<{ code: string, session: TableSession } | null>(null)
 const notes = state('')
 const paymentPending = state(false)
@@ -73,16 +75,25 @@ function checkoutError(error: unknown, fallback: string): string {
   return copy.te(key) ? key : fallback
 }
 
+function isCurrent(owner: typeof checkout): boolean {
+  return active && owner === checkout
+}
+
 async function load() {
+  const owner = checkout
   error.set('')
   busy.set(true)
   try {
-    const stored = await checkout.read()
+    const stored = await owner.read()
+    if (!isCurrent(owner))
+      return
     basket.set(stored.basket)
     receipt.set(stored.receipt)
     paymentPending.set(Boolean(stored.placement))
     if (stored.receipt) {
-      payment.set((await nativePaymentFor(api, stored.receipt.orderId)).state)
+      const status = await nativePaymentFor(owner, stored.receipt.orderId)
+      if (isCurrent(owner))
+        payment.set(status.state)
       return
     }
     if (stored.placement)
@@ -90,8 +101,10 @@ async function load() {
 
     const path = '/api/businesses/' + encodeURIComponent(slug)
     const [menu, schedule, savedAddresses] = await Promise.all([
-      api.send(path + '/menu'), api.send(path + '/order-times'), api.send('/api/addresses').catch(() => null),
+      owner.send(path + '/menu'), owner.send(path + '/order-times'), owner.send('/api/addresses').catch(() => null),
     ])
+    if (!isCurrent(owner))
+      return
     if (!menu.ok || !menu.body?.data?.business)
       throw new Error('checkout.unavailable')
     const business: Menu['business'] = menu.body.data.business
@@ -105,10 +118,12 @@ async function load() {
       addresses.set((savedAddresses.body?.data ?? []).filter((address: AddressRow) => address.verifiedMarket === business.market))
   }
   catch (cause) {
-    error.set(checkoutError(cause, 'native.checkout.load_failed'))
+    if (isCurrent(owner))
+      error.set(checkoutError(cause, 'native.checkout.load_failed'))
   }
   finally {
-    busy.set(false)
+    if (isCurrent(owner))
+      busy.set(false)
   }
 }
 
@@ -128,9 +143,9 @@ function enterAnotherAddress() {
   confirmingAddress.set(true)
 }
 
-async function refreshTimes() {
-  const schedule = await api.send('/api/businesses/' + encodeURIComponent(slug) + '/order-times')
-  if (schedule.ok) {
+async function refreshTimes(owner: typeof checkout) {
+  const schedule = await owner.send('/api/businesses/' + encodeURIComponent(slug) + '/order-times')
+  if (isCurrent(owner) && schedule.ok) {
     times.set(schedule.body?.data ?? null)
     if (!times()?.days.some(day => day.slots.includes(scheduledFor())))
       scheduledFor.set('')
@@ -144,13 +159,16 @@ function format(cents: number): string {
 async function verifyAddress() {
   if (busy() || !canConfirmAddress())
     return
+  const owner = checkout
   error.set('')
   busy.set(true)
   const input = addressInput()
   try {
-    const result = await api.send('/api/addresses/confirm', 'POST', {
+    const result = await owner.send('/api/addresses/confirm', 'POST', {
       businessSlug: slug, line: addressLine().trim(), city: addressCity().trim(), postalCode: deliveryPostalCode(),
     })
+    if (!isCurrent(owner))
+      return
     const data = result.body?.data
     if (!result.ok || !data?.confirmationToken)
       throw Object.assign(new Error('Address confirmation failed'), { code: result.body?.code })
@@ -159,21 +177,22 @@ async function verifyAddress() {
     confirmingAddress.set(false)
   }
   catch (cause) {
-    error.set(checkoutError(cause, 'native.checkout.address_failed'))
+    if (isCurrent(owner))
+      error.set(checkoutError(cause, 'native.checkout.address_failed'))
   }
   finally {
-    busy.set(false)
+    if (isCurrent(owner))
+      busy.set(false)
   }
 }
 
-async function resolveTable(code: string): Promise<TableSession> {
+async function resolveTable(owner: typeof checkout, code: string): Promise<TableSession> {
   if (!code)
     throw new Error('native.table.incomplete')
-  const answer = await api.send('/api/table-sessions/' + encodeURIComponent(code))
+  const answer = await owner.send('/api/table-sessions/' + encodeURIComponent(code))
   const session = answer.body?.data as TableSession | undefined
   if (!answer.ok || session?.business.slug !== slug)
     throw new Error('native.checkout.wrong_table')
-  table.set({ code, session })
   return session
 }
 
@@ -182,7 +201,7 @@ async function review() {
     return
   busy.set(true)
   error.set('')
-  const activeCheckout = checkout
+  const owner = checkout
   try {
     const draft: NativeOrderDraft = {
       businessSlug: slug,
@@ -208,27 +227,34 @@ async function review() {
     }
     if (draft.fulfilment === 'dine_in') {
       const code = nativeTableCode(tableCode(), api.origin)
-      const session = await resolveTable(code)
+      const session = await resolveTable(owner, code)
+      if (!isCurrent(owner))
+        return
       if (session.tab.status !== 'open')
         throw new Error('native.checkout.table_settling')
+      table.set({ code, session })
       draft.tableCode = code
       draft.tabId = session.tab.id
       handoff = session.table.label
     }
-    const quote = await activeCheckout.quote(draft)
-    if (activeCheckout === checkout) {
+    const quote = await owner.quote(draft)
+    if (isCurrent(owner)) {
       pricing.set(quote)
       accepted.set({ draft, handoff })
     }
   }
   catch (cause) {
+    if (!isCurrent(owner))
+      return
     if (cause instanceof Error && 'code' in cause
       && (cause.code === 'order_closed' || cause.code === 'order_time_unavailable'))
-      await refreshTimes().catch(() => {})
-    error.set(checkoutError(cause, 'native.checkout.review_failed'))
+      await refreshTimes(owner).catch(() => {})
+    if (isCurrent(owner))
+      error.set(checkoutError(cause, 'native.checkout.review_failed'))
   }
   finally {
-    busy.set(false)
+    if (isCurrent(owner))
+      busy.set(false)
   }
 }
 
@@ -243,28 +269,35 @@ async function place() {
     return
   busy.set(true)
   error.set('')
-  const activeCheckout = checkout
+  const owner = checkout
   try {
-    const order = await activeCheckout.place(accepted()?.draft, pricing()?.totalCents)
-    if (activeCheckout !== checkout)
+    const order = await owner.place(accepted()?.draft, pricing()?.totalCents)
+    if (!isCurrent(owner))
       return
     receipt.set(order)
     basket.set([])
     paymentPending.set(false)
-    payment.set((await nativePaymentFor(api, order.orderId)).state)
+    const status = await nativePaymentFor(owner, order.orderId)
+    if (isCurrent(owner))
+      payment.set(status.state)
   }
   catch (cause) {
-    if (activeCheckout !== checkout)
+    if (!isCurrent(owner))
       return
     edit()
-    paymentPending.set(Boolean((await checkout.read().catch(() => null))?.placement))
+    const stored = await owner.read().catch(() => null)
+    if (!isCurrent(owner))
+      return
+    paymentPending.set(Boolean(stored?.placement))
     if (cause instanceof Error && 'code' in cause
       && (cause.code === 'order_closed' || cause.code === 'order_time_unavailable'))
-      await refreshTimes().catch(() => {})
-    error.set(checkoutError(cause, 'checkout.could_not_place'))
+      await refreshTimes(owner).catch(() => {})
+    if (isCurrent(owner))
+      error.set(checkoutError(cause, 'checkout.could_not_place'))
   }
   finally {
-    busy.set(false)
+    if (isCurrent(owner))
+      busy.set(false)
   }
 }
 
@@ -272,33 +305,45 @@ async function pay() {
   const order = receipt()
   if (!order || busy())
     return
+  const owner = checkout
   error.set('')
   busy.set(true)
   try {
     const status = payment() === 'payment'
-      ? await openNativePayment(api, craft.browser, order.orderId, copy.locale)
-      : await nativePaymentFor(api, order.orderId)
-    payment.set(status.state)
+      ? await openNativePayment({
+          origin: owner.origin,
+          send: owner.send,
+          current: async () => await owner.current() && isCurrent(owner),
+        }, craft.browser, order.orderId, copy.locale)
+      : await nativePaymentFor(owner, order.orderId)
+    if (isCurrent(owner))
+      payment.set(status.state)
   }
   catch (cause) {
-    error.set(checkoutError(cause, 'checkout.payment_retry_message'))
+    if (isCurrent(owner))
+      error.set(checkoutError(cause, 'checkout.payment_retry_message'))
   }
   finally {
-    busy.set(false)
+    if (isCurrent(owner))
+      busy.set(false)
   }
 }
 
 async function openTableBill() {
+  const owner = checkout
   const code = table()?.code || nativeTableCode(tableCode(), api.origin)
   try {
     if (!code || !craft.browser)
       throw new Error('Table bill unavailable')
+    if (!await owner.current() || !isCurrent(owner))
+      return
     const result = await craft.browser.open(api.origin + nativeLocalizedPath(`/t/${encodeURIComponent(code)}`, copy.locale), { mode: 'safari' })
     if (result.error)
       throw new Error(result.error)
   }
   catch {
-    error.set('table.bill_error')
+    if (isCurrent(owner))
+      error.set('table.bill_error')
   }
 }
 
@@ -306,25 +351,50 @@ async function track() {
   const order = receipt()
   if (!order)
     return
-  await craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))
-  await checkout.finish()
+  const owner = checkout
+  try {
+    if (!await owner.current() || !isCurrent(owner))
+      return
+    await craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))
+    if (owner === checkout && await owner.current())
+      await owner.finish()
+  }
+  catch (cause) {
+    if (isCurrent(owner))
+      error.set(checkoutError(cause, 'native.tracking.load_failed'))
+  }
 }
 
 onMount(() => {
   void load()
-  return onNativeSessionChange(craft, () => {
+  const stopSession = onNativeSessionChange(craft, () => {
     checkout = nativeCheckout(api, craft, slug)
     shop.set(null)
     basket.set([])
+    times.set(null)
+    scheduleDay.set(null)
+    scheduledFor.set('')
+    scheduling.set(false)
     receipt.set(null)
     payment.set(null)
     paymentPending.set(false)
     savedAddress.set(null)
     verification.set(null)
     addresses.set([])
+    confirmingAddress.set(false)
+    addressLine.set('')
+    addressCity.set('')
+    postalCode.set('')
+    tableCode.set(routedTableCode)
+    table.set(null)
+    notes.set('')
     edit()
     void load()
   })
+  return () => {
+    active = false
+    stopSession()
+  }
 })
 </script>
 

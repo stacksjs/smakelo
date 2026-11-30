@@ -106,7 +106,8 @@ test('opaque native sign-ins preserve the basket across relaunch and isolate an 
   const session = await api.bindSession()
   expect(session.scope).toMatch(/^session:sha256:[a-f\d]{64}$/)
   expect(session.scope).not.toContain(token)
-  await nativeCheckout(api, host, 'a-shop').saveBasket(basket)
+  const firstCheckout = nativeCheckout(api, host, 'a-shop')
+  await firstCheckout.saveBasket(basket)
 
   const reopened = createNativeApi(host)
   expect((await reopened.bindSession()).scope).toBe(session.scope)
@@ -114,6 +115,7 @@ test('opaque native sign-ins preserve the basket across relaunch and isolate an 
 
   await reopened.saveToken('b'.repeat(40))
   expect(await session.current()).toBe(false)
+  await expect(firstCheckout.send('/api/addresses')).rejects.toThrow('Your session changed')
   expect((await nativeCheckout(reopened, host, 'a-shop').read()).basket).toEqual([])
 
   await reopened.saveToken('legacy-secret:encrypted-id')
@@ -132,6 +134,7 @@ test('the native app checks payment with the server after the system browser ret
   const calls: string[] = []
   const api = {
     origin: 'https://tipami.example',
+    current: async () => true,
     async send(url: string, method?: string) {
       expect([url, method]).toEqual(['/api/payment/9/native', 'POST'])
       calls.push('status')
@@ -148,4 +151,24 @@ test('the native app checks payment with the server after the system browser ret
   }
   expect(await openNativePayment(api, browser, 9, 'nl')).toEqual({ state: 'complete' })
   expect(calls).toEqual(['status', 'browser', 'status'])
+})
+
+test('native payment never opens an old buyer’s delayed browser grant', async () => {
+  const grant = Promise.withResolvers<{ status: number, ok: boolean, body: { data: { state: string, path: string } } }>()
+  let current = true
+  let opened = false
+  const payment = openNativePayment({
+    origin: 'https://tipami.example',
+    send: () => grant.promise,
+    current: async () => current,
+  }, {
+    async open() {
+      opened = true
+      return { cancelled: false }
+    },
+  }, 9)
+  current = false
+  grant.resolve({ status: 200, ok: true, body: { data: { state: 'payment', path: '/payment/native#grant.' + 'a'.repeat(43) } } })
+  await expect(payment).rejects.toThrow('Your session changed')
+  expect(opened).toBe(false)
 })
