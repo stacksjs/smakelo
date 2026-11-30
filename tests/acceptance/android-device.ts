@@ -80,7 +80,7 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     await adb('shell', 'input', 'tap', String(Math.round((left + right) / 2)), String(Math.round((top + bottom) / 2)))
   }
 
-  async function findNode(label: string, scroll?: 'up' | 'down', enabled = false) {
+  async function findNode(label: string, scroll?: 'up' | 'down', enabled = false, swipeFraction = 0.5) {
     let remaining = scroll ? 8 : 0
     const matches = matching(label)
     return waitFor(async () => {
@@ -92,7 +92,7 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
       if (scrollBounds && remaining > 0) {
         remaining--
         const [left, top, right, bottom] = scrollBounds
-        const x = String(Math.round((left + right) / 2))
+        const x = String(Math.round(left + (right - left) * swipeFraction))
         const start = String(Math.round(top + (bottom - top) * 0.75))
         const end = String(Math.round(top + (bottom - top) * 0.3))
         await adb('shell', 'input', 'swipe', x, scroll === 'down' ? start : end, x, scroll === 'down' ? end : start, '350')

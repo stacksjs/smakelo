@@ -231,8 +231,9 @@ try {
 
     async function submitCard(number: string, label: string) {
       await fillCard(frame, number)
-      await device.visible('Pay in test mode', 'down', true)
       await dismissCardKeyboard(page, heightBeforeEditing)
+      // Scroll in the page margin so Android never starts the swipe inside Stripe's input frame.
+      await device.visible('Pay in test mode', 'down', true, 0.06)
       await waitFor(() => read<boolean>(page, `(() => {
         const button = document.querySelector(${JSON.stringify(pay)})
         if (!button || !visualViewport) return false
