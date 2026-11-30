@@ -339,6 +339,8 @@ test('the merchant delivery team sees current handoff details only while serving
   expect(initial.headers.get('cache-control')).toBe('private, no-store')
   expect(initial.body.data.active).toMatchObject([{ id: orderId, deliveryHandoff: { address: '12 Main Street', dropoffOption: 'door', instructions: 'Front entrance' } }])
 
+  expect((await post(`${track}/delivery`, { deliveryInstructions: 'Unauthorized edit' }, stranger)).status).toBe(409)
+  assertDatabaseHas('orders', { id: orderId, delivery_instructions: 'Front entrance' })
   expect((await post(`${track}/delivery`, { dropoffOption: 'hand', deliveryInstructions: 'Use the side door', contactPhone: '+1 310 555 0142' }, buyer)).status).toBe(200)
   const added = await upload(`${track}/photos`, await picture(), buyer, 'instruction')
   expect(added.status).toBe(201)

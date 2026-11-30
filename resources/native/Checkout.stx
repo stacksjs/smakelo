@@ -57,11 +57,14 @@ const confirmedAddress = derived(() => {
 })
 const days = derived(() => times()?.days ?? [])
 const slots = derived(() => days().find(day => day.date === scheduleDay())?.slots ?? [])
-const dateLabel = derived(() => scheduledFor() && times()
-  ? scheduledTimeLabel(scheduledFor(), times()!.timeZone, copy.locale)
-  : copy.t('checkout.as_soon_as_possible'))
+const dateLabel = derived(() => scheduleLabel(scheduledFor(), scheduledTimeLabel) || copy.t('checkout.as_soon_as_possible'))
 const reviewing = derived(() => Boolean(pricing() && accepted()))
 const checkoutErrorAliases: Record<string, string> = { order_total_changed: 'total_changed', order_attempt_conflict: 'attempt_conflict' }
+
+function scheduleLabel(instant: string | undefined, format: typeof orderDayLabel): string {
+  const timeZone = times()?.timeZone
+  return instant && timeZone ? format(instant, timeZone, copy.locale) : ''
+}
 
 function checkoutError(error: unknown, fallback: string): string {
   if (!(error instanceof Error))
@@ -437,9 +440,9 @@ onMount(() => {
           <Text :show="!savedAddress() && confirmedAddress()" :text="confirmedAddress()?.label" :class="ui.body" />
           <Button variant="secondary" :show="!confirmingAddress()" :class="ui.secondary" :title="copy.t('native.checkout.other_address')" @click="enterAnotherAddress()" />
           <View :show="confirmingAddress()" class="gap-2">
-            <TextInput :class="ui.input" :placeholder="copy.t('checkout.street_number')" :maxLength="120" x-model="addressLine" testID="native-address-street" />
-            <TextInput :class="ui.input" :placeholder="copy.t('checkout.address_city')" :maxLength="80" x-model="addressCity" />
-            <TextInput :show="requiresPostalCode()" :class="ui.input" :placeholder="copy.t('checkout.address_postal_code')" keyboardType="number-pad" :maxLength="5" x-model="postalCode" />
+            <TextInput :class="ui.input" :accessibilityLabel="copy.t('checkout.street_number')" :placeholder="copy.t('checkout.street_number')" :maxLength="120" x-model="addressLine" testID="native-address-street" />
+            <TextInput :class="ui.input" :accessibilityLabel="copy.t('checkout.address_city')" :placeholder="copy.t('checkout.address_city')" :maxLength="80" x-model="addressCity" testID="native-address-city" />
+            <TextInput :show="requiresPostalCode()" :class="ui.input" :accessibilityLabel="copy.t('checkout.address_postal_code')" :placeholder="copy.t('checkout.address_postal_code')" keyboardType="number-pad" :maxLength="5" x-model="postalCode" testID="native-address-postal-code" />
             <Button variant="secondary" :class="ui.secondary" :disabled="busy() || !canConfirmAddress()" :title="copy.t('checkout.address_check')" @click="verifyAddress()" />
           </View>
         </View>
@@ -457,9 +460,9 @@ onMount(() => {
           <View :show="scheduling()" class="gap-2">
             <Button variant="outline" :show="times()?.state !== 'closed'" :class="ui.chip" :title="copy.t('checkout.as_soon_as_possible')" @click="chooseTime()" />
             <Button variant="outline" :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
-              :title="orderDayLabel(day.slots[0], times()?.timeZone, copy.locale)" @click="scheduleDay.set(day.date)" />
+              :title="scheduleLabel(day.slots[0], orderDayLabel)" @click="scheduleDay.set(day.date)" />
             <Button variant="outline" :for="slot in slots()" :key="slot" :class="ui.chip"
-              :title="orderSlotLabel(slot, times()?.timeZone, copy.locale)" @click="chooseTime(slot)" />
+              :title="scheduleLabel(slot, orderSlotLabel)" @click="chooseTime(slot)" />
           </View>
         </View>
 

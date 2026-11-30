@@ -2,7 +2,7 @@
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { trackOrder } from '../../app/Actions/Order/api'
 import { useBroadcastStream } from '@stacksjs/stx/composables/use-broadcast-stream'
-import { createNativeApi, nativeMoney } from '../functions/native-api'
+import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { announceNativeCopy, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
 import { scheduledTimeLabel } from '../lib/order-time'
@@ -12,23 +12,40 @@ const api = createNativeApi(craft)
 const { copy } = useNativeCopy(craft, 'tracking.track_order', false)
 
 type OrderSnapshot = NonNullable<Awaited<ReturnType<typeof trackOrder>>>
+type TrackingBuyer = Awaited<ReturnType<typeof api.bindSession>>
 interface TrackingView {
   code: string
+  buyer?: TrackingBuyer
   refreshing: boolean
   queued: 'automatic' | 'manual' | null
   missing: boolean
+  deliveryRevision: number
   timer?: ReturnType<typeof setTimeout>
   stream?: ReturnType<typeof useBroadcastStream>
 }
 
 let code = String(craft.route.params?.code || '')
+let wantsDeliveryEdit = craft.route.params?.edit === 'delivery'
 let tracking: TrackingView | null = null
 const order = state<OrderSnapshot | null>(null)
 const loading = state(Boolean(code))
 const error = state(code ? '' : 'native.tracking.missing_code')
+const editingDelivery = state(false)
+const savingDelivery = state(false)
+const deliveryError = state('')
+const dropoff = state<'door' | 'hand'>('door')
+const instructions = state('')
+const phone = state('')
 
 const stages = derived(() => ['PENDING', 'PROCESSING', 'SHIPPED', ...(order()?.orderType === 'DELIVERY' ? ['OUT_FOR_DELIVERY'] : []), 'DELIVERED'])
 const closed = derived(() => ['DELIVERED', 'CANCELLED', 'REFUNDED'].includes(order()?.status ?? ''))
+const delivery = derived(() => order()?.delivery ?? null)
+const handoffAddress = derived(() => {
+  const current = order()
+  if (current?.delivery)
+    return current.deliveryAddress
+  return current?.orderType === 'PICKUP' ? current.business?.address ?? '' : ''
+})
 const arrival = derived(() => {
   const current = order()
   return current?.scheduledFor && current.timeZone
@@ -58,7 +75,30 @@ function stopTracking() {
   tracking = null
   if (view)
     closeUpdates(view)
+  closeDelivery()
+  savingDelivery.set(false)
+  const snapshot = order()
+  if (snapshot?.delivery)
+    order.set({ ...snapshot, delivery: { ...snapshot.delivery, instructions: '', phone: '', editable: false } })
   loading.set(false)
+}
+
+async function currentBuyer(view: TrackingView, buyer: TrackingBuyer): Promise<boolean> {
+  if (tracking !== view)
+    return false
+  const matches = await buyer.current().catch(() => false)
+  if (tracking !== view)
+    return false
+  if (matches)
+    return true
+  if (view.buyer) {
+    stopTracking()
+    startTracking()
+  }
+  else if (!order()) {
+    error.set('native.tracking.load_failed')
+  }
+  return false
 }
 
 function openUpdates(view: TrackingView) {
@@ -89,14 +129,20 @@ async function refresh(view: TrackingView, showLoading = false) {
   }
   clearTimeout(view.timer)
   view.refreshing = true
+  const deliveryRevision = view.deliveryRevision
+  let buyer = view.buyer
   try {
-    const res = await api.send(`/api/orders/track/${encodeURIComponent(view.code)}`)
+    buyer ??= await api.bindSession()
     if (tracking !== view)
+      return
+    const res = await buyer.send(`/api/orders/track/${encodeURIComponent(view.code)}`)
+    if (!await currentBuyer(view, buyer) || view.deliveryRevision !== deliveryRevision)
       return
     if (!res.ok || !res.body?.data) {
       if (res.status === 404) {
         order.set(null)
         view.missing = true
+        wantsDeliveryEdit = false
         error.set('tracking.not_found')
       }
       else if (showLoading || !order()) {
@@ -105,16 +151,20 @@ async function refresh(view: TrackingView, showLoading = false) {
       return
     }
     const previous = order()?.status
+    view.buyer = buyer
     view.missing = false
     error.set('')
     order.set(res.body.data)
+    openRequestedDelivery()
     if (previous && previous !== res.body.data.status)
       announceNativeCopy(craft, stageLabel(res.body.data.status))
     if (!closed())
       openUpdates(view)
   }
   catch {
-    if (tracking === view && (showLoading || !order()))
+    if (buyer && !await currentBuyer(view, buyer))
+      return
+    if (tracking === view && view.deliveryRevision === deliveryRevision && (showLoading || !order()))
       error.set('native.tracking.load_failed')
   }
   finally {
@@ -141,13 +191,90 @@ async function refresh(view: TrackingView, showLoading = false) {
 function startTracking() {
   if (tracking || !code || !craft.navigation.isFocused() || craft.lifecycle.getState() !== 'active')
     return
-  tracking = { code, refreshing: false, queued: null, missing: false }
+  tracking = { code, refreshing: false, queued: null, missing: false, deliveryRevision: 0 }
   void refresh(tracking, true)
 }
 
 function refreshTracking() {
   if (tracking)
     void refresh(tracking, true)
+}
+
+async function openDelivery() {
+  const view = tracking
+  if (!view?.buyer || !delivery()?.editable || editingDelivery() || !await currentBuyer(view, view.buyer))
+    return
+  const details = delivery()
+  if (!details?.editable || editingDelivery())
+    return
+  dropoff.set(details.dropoffOption === 'hand' ? 'hand' : 'door')
+  instructions.set(details.instructions)
+  phone.set(details.phone)
+  editingDelivery.set(true)
+}
+
+function openRequestedDelivery() {
+  if (!wantsDeliveryEdit || !order())
+    return
+  wantsDeliveryEdit = false
+  void openDelivery()
+}
+
+function closeDelivery() {
+  editingDelivery.set(false)
+  deliveryError.set('')
+  instructions.set('')
+  phone.set('')
+}
+
+function reportDeliveryError(key: 'tracking.delivery_locked' | 'tracking.could_not_save') {
+  deliveryError.set(key)
+  announceNativeCopy(craft, copy.t(key))
+}
+
+async function saveDelivery() {
+  const view = tracking
+  const buyer = view?.buyer
+  if (!view || !buyer || !editingDelivery() || !delivery()?.editable || savingDelivery())
+    return
+  savingDelivery.set(true)
+  deliveryError.set('')
+  const details = { dropoffOption: dropoff(), deliveryInstructions: instructions(), contactPhone: phone() }
+  try {
+    if (!await currentBuyer(view, buyer) || !delivery()?.editable)
+      return
+    const res = await buyer.send(`/api/orders/track/${encodeURIComponent(view.code)}/delivery`, 'POST', details)
+    if (!await currentBuyer(view, buyer))
+      return
+    const saved: OrderSnapshot['delivery'] = res.body?.data?.delivery ?? null
+    if (!res.ok || !saved) {
+      reportDeliveryError(res.status === 409 ? 'tracking.delivery_locked' : 'tracking.could_not_save')
+      const snapshot = order()
+      if (res.status === 409 && snapshot?.delivery) {
+        view.deliveryRevision += 1
+        order.set({ ...snapshot, delivery: { ...snapshot.delivery, editable: false } })
+      }
+      if (res.status === 404 || res.status === 409)
+        void refresh(view)
+      return
+    }
+    view.deliveryRevision += 1
+    const snapshot = order()
+    if (snapshot?.delivery) {
+      order.set({ ...snapshot, delivery: { ...saved, editable: snapshot.delivery.editable && saved.editable } })
+    }
+    closeDelivery()
+    announceNativeCopy(craft, copy.t('common.saved'))
+    void refresh(view)
+  }
+  catch {
+    if (await currentBuyer(view, buyer))
+      reportDeliveryError('tracking.could_not_save')
+  }
+  finally {
+    if (tracking === view)
+      savingDelivery.set(false)
+  }
 }
 
 function openPlace() {
@@ -160,10 +287,20 @@ onMount(() => {
   const stopAppear = craft.navigation.onAppear(startTracking)
   const stopDisappear = craft.navigation.onDisappear(stopTracking)
   const stopState = craft.lifecycle.onStateChange(state => state === 'active' ? startTracking() : stopTracking())
+  const stopSession = onNativeSessionChange(craft, () => {
+    stopTracking()
+    startTracking()
+  })
   const stopParams = craft.route.onParams((params) => {
     const next = String(params.code || '')
-    if (next === code)
+    wantsDeliveryEdit = params.edit === 'delivery'
+    if (next === code) {
+      if (delivery()?.editable)
+        openRequestedDelivery()
+      else if (wantsDeliveryEdit && tracking)
+        void refresh(tracking)
       return
+    }
     stopTracking()
     code = next
     order.set(null)
@@ -175,6 +312,7 @@ onMount(() => {
     stopAppear()
     stopDisappear()
     stopState()
+    stopSession()
     stopParams()
     stopTracking()
   }
@@ -198,6 +336,33 @@ onMount(() => {
             class="flex-1 h-2 rounded-full"
             :class="stageIndex(order()?.status) >= stageIndex(step) ? 'bg-accent-solid' : 'bg-surface-sunken'"
           />
+        </View>
+      </View>
+
+      <View :if="delivery() || handoffAddress()" :class="ui.card" class="gap-2 border border-line">
+        <Text :text="copy.t(delivery() ? 'tracking.delivery_details' : 'tracking.pickup_address')" :class="ui.titleStrong" />
+        <Text :show="handoffAddress()" :text="handoffAddress()" :class="ui.body" />
+        <Text :show="delivery() && !editingDelivery()" :text="copy.t(delivery()?.dropoffOption === 'hand' ? 'checkout.dropoff_hand' : 'checkout.dropoff_door')" :class="ui.body" />
+        <Text :show="!editingDelivery() && delivery()?.instructions" :text="delivery()?.instructions ?? ''" :class="ui.subtitle" />
+        <Text :show="!editingDelivery() && delivery()?.phone" :text="delivery()?.phone ?? ''" :class="ui.subtitle" />
+        <View :if="!editingDelivery() && delivery()?.editable">
+          <Button variant="secondary" :class="ui.secondary" :title="copy.t('checkout.instructions_title')" @click="openDelivery()" testID="native-track-edit-delivery" />
+        </View>
+
+        <View :if="editingDelivery()" class="gap-2 mt-1">
+          <View :if="delivery()?.editable" class="gap-2">
+            <Text :text="copy.t('checkout.handoff')" :class="ui.caption" />
+            <Button variant="outline" :class="dropoff() === 'door' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: dropoff() === 'door' }" :title="copy.t('checkout.dropoff_door')" :disabled="savingDelivery()" @click="dropoff.set('door')" />
+            <Button variant="outline" :class="dropoff() === 'hand' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: dropoff() === 'hand' }" :title="copy.t('checkout.dropoff_hand')" :disabled="savingDelivery()" @click="dropoff.set('hand')" testID="native-track-dropoff-hand" />
+            <Text :text="copy.t('checkout.instructions_label')" :class="ui.caption" />
+            <TextInput :class="ui.input" :accessibilityLabel="copy.t('checkout.instructions_label')" :placeholder="copy.t('checkout.instructions_placeholder')" :maxLength="500" :editable="!savingDelivery()" multiline x-model="instructions" testID="native-track-delivery-instructions" />
+            <Text :text="copy.t('checkout.phone_label')" :class="ui.caption" />
+            <TextInput :class="ui.input" :accessibilityLabel="copy.t('checkout.phone_label')" keyboardType="phone-pad" :maxLength="32" :editable="!savingDelivery()" x-model="phone" testID="native-track-delivery-phone" />
+            <Text :show="deliveryError()" :text="deliveryError() ? copy.t(deliveryError()) : ''" :class="ui.danger" />
+            <Button :class="ui.action" :title="copy.t('common.save')" :disabled="savingDelivery()" @click="saveDelivery()" testID="native-track-save-delivery" />
+          </View>
+          <Text :show="!delivery()?.editable" :text="copy.t('tracking.delivery_locked')" :class="ui.danger" />
+          <Button variant="secondary" :class="ui.secondary" :title="copy.t('checkout.cancel')" :disabled="savingDelivery()" @click="closeDelivery()" />
         </View>
       </View>
 

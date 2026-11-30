@@ -396,16 +396,20 @@ async function readTrackedOrder(token: string) {
  * and those were agreed at checkout.
  */
 export async function updateTrackedDelivery(token: string, buyer: { visitorToken: unknown, userId: number | null }, body: any): Promise<{ ok: true, data: NonNullable<Awaited<ReturnType<typeof trackOrder>>> } | { ok: false, status: number, reason: string }> {
-  const tracked = token ? await trackOrder(token, buyer) : null
-  if (!tracked)
+  if (!token)
     return { ok: false, status: 404, reason: 'No order with that tracking code.' }
-  if (!tracked.delivery?.editable)
-    return { ok: false, status: 409, reason: t('tracking.delivery_locked') }
 
   const details = readDeliveryDetails(body)
-  const order = await db.selectFrom('orders').where('tracking_token', '=', token).select(['id']).executeTakeFirst() as { id: number }
+  const result = await db.transaction(async () => {
+    // Read the buyer policy and the current stop under the same write lock.
+    const tracked = await trackOrder(token, buyer)
+    if (!tracked)
+      return { ok: false, status: 404, reason: 'No order with that tracking code.' } as const
+    if (!tracked.delivery?.editable)
+      return { ok: false, status: 409, reason: t('tracking.delivery_locked') } as const
 
-  await db.transaction(async () => {
+    const order = await db.selectFrom('orders').where('tracking_token', '=', token).select(['id']).executeTakeFirst() as { id: number }
+
     await db.updateTable('orders').set({
       dropoff_option: details.dropoffOption,
       delivery_instructions: details.deliveryInstructions,
@@ -418,10 +422,17 @@ export async function updateTrackedDelivery(token: string, buyer: { visitorToken
       recipient_phone: details.contactPhone,
     } as never).where('order_id', '=', Number(order.id)).where('type', '=', 'dropoff')
       .where('status', 'in', ['pending', 'en_route']).execute()
+    return { ok: true, orderId: Number(order.id) } as const
   }, sqliteWriteOptions())
 
-  await publishTrackingChange(Number(order.id))
-  return { ok: true, data: (await trackOrder(token, buyer))! }
+  if (!result.ok)
+    return result
+
+  await publishTrackingChange(result.orderId)
+  const updated = await trackOrder(token, buyer)
+  return updated
+    ? { ok: true, data: updated }
+    : { ok: false, status: 404, reason: 'No order with that tracking code.' }
 }
 
 /** Orders placed as a guest on this browser or linked to the signed-in buyer. */

@@ -201,12 +201,18 @@ test('native checkout asks for a ZIP code only in the market that verifies it', 
       await screen.settle()
       expect(Boolean(postalCode() && postalCode()?.style.display !== 'none')).toBe(market === 'los-angeles')
       expect(button('Confirm address')?.props.disabled).toBe(true)
-      screen.type(field('Street and number')!, street)
-      screen.type(field('City')!, city)
+      const streetField = screen.byTestID('native-address-street')
+      const cityField = screen.byTestID('native-address-city')
+      expect(streetField?.props.accessibilityLabel).toBe('Street and number')
+      expect(cityField?.props.accessibilityLabel).toBe('City')
+      screen.type(streetField!, street)
+      screen.type(cityField!, city)
       await screen.settle()
       if (market === 'los-angeles') {
         expect(button('Confirm address')?.props.disabled).toBe(true)
-        screen.type(postalCode()!, zip)
+        const zipField = screen.byTestID('native-address-postal-code')
+        expect(zipField?.props.accessibilityLabel).toBe('ZIP code')
+        screen.type(zipField!, zip)
         await screen.settle()
       }
       const confirm = button('Confirm address')
@@ -927,6 +933,181 @@ describe('live native order tracking', () => {
       expect(screen.streams).toEqual([])
     }
     finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('edits an owned delivery and keeps saved instructions when an older snapshot arrives', async () => {
+    const old = {
+      orderType: 'DELIVERY', status: 'SHIPPED', totalCents: 2411,
+      deliveryAddress: '10 Market Square, Wuppertal',
+      delivery: { dropoffOption: 'door', instructions: 'Ring at the courtyard gate', phone: '', editable: true },
+    }
+    const updated = { ...old, delivery: { ...old.delivery, dropoffOption: 'hand', instructions: 'Meet me in the courtyard', phone: '+12025550110' } }
+    const stale = Promise.withResolvers<{ data: object }>()
+    const fresh = Promise.withResolvers<{ data: object }>()
+    const locked = Promise.withResolvers<ReturnType<typeof status>>()
+    const writes: unknown[] = []
+    const announced: string[] = []
+    let deferRead = false
+    let readingOld = false
+    let followingReadStarted = false
+    let lockReadStarted = false
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      capabilities: ['eventStream'],
+      craft: { accessibility: { async announce(text: string) { announced.push(text) } } },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get') {
+          if (args[0] === 'tipami.visitor')
+            return 'nativetrackingfixture'
+          if (args[0] === `tipami.session:${origin}`)
+            return 'fixture-buyer-bearer'
+        }
+      },
+      api(path, request) {
+        if (path.endsWith('/delivery')) {
+          expect(path).toBe(`/api/orders/track/${firstCode}/delivery`)
+          expect(request.method).toBe('POST')
+          expect(request.headers?.Authorization).toBe('Bearer fixture-buyer-bearer')
+          writes.push(JSON.parse(String(request.body)))
+          if (writes.length === 3)
+            return status(409)
+          return writes.length === 1 ? status(503) : { data: updated }
+        }
+        if (path.endsWith(nextCode)) {
+          return { data: { ...old, delivery: { ...old.delivery, editable: false, instructions: '', phone: '' } } }
+        }
+        if (deferRead && !readingOld) {
+          readingOld = true
+          return stale.promise
+        }
+        if (writes.length === 3) {
+          lockReadStarted = true
+          return locked.promise
+        }
+        if (writes.length === 2) {
+          followingReadStarted = true
+          return fresh.promise
+        }
+        return { data: old }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes(old.deliveryAddress) && screen.streams[0]?.open === true, 'the buyer sees the delivery summary')
+      expect(screen.texts()).toContain(old.delivery.instructions)
+      expect(screen.byTestID('native-track-edit-delivery')).toBeDefined()
+      screen.background()
+      await screen.waitFor(() => !screen.streams[0]!.open, 'the owner snapshot is no longer active')
+      screen.newParams({ code: firstCode, edit: 'delivery' })
+      screen.resume()
+      await screen.waitFor(() => Boolean(screen.byTestID('native-track-delivery-instructions')), 'the delivery editor opens')
+      screen.press(screen.byTestID('native-track-dropoff-hand')!)
+      screen.type(screen.byTestID('native-track-delivery-instructions')!, updated.delivery.instructions)
+      screen.type(screen.byTestID('native-track-delivery-phone')!, updated.delivery.phone)
+      screen.press(screen.byTestID('native-track-save-delivery')!)
+      await screen.waitFor(() => screen.texts().includes('That could not be saved. Try again.'), 'a failed save leaves editing available')
+
+      deferRead = true
+      screen.streams.find(stream => stream.open)!.write(changed)
+      await screen.waitFor(() => readingOld, 'a tracking read from before the save is pending')
+      screen.press(screen.byTestID('native-track-save-delivery')!)
+      await screen.waitFor(() => screen.texts().includes(updated.delivery.instructions), 'the saved delivery summary is visible')
+      expect(writes).toEqual(Array.from({ length: 2 }, () => ({ dropoffOption: 'hand', deliveryInstructions: updated.delivery.instructions, contactPhone: updated.delivery.phone })))
+
+      stale.resolve({ data: old })
+      await screen.waitFor(() => followingReadStarted, 'the refresh after the stale reply is pending')
+      expect(screen.texts()).toContain(updated.delivery.instructions)
+      expect(screen.texts()).toContain(updated.delivery.phone)
+      expect(screen.texts()).not.toContain(old.delivery.instructions)
+      fresh.resolve({ data: updated })
+      await screen.settle()
+
+      screen.press(screen.byTestID('native-track-edit-delivery')!)
+      await screen.waitFor(() => Boolean(screen.byTestID('native-track-save-delivery')), 'the buyer can reopen the editor')
+      screen.press(screen.byTestID('native-track-save-delivery')!)
+      await screen.waitFor(() => lockReadStarted && screen.texts().includes('These details can no longer be changed for this order.'), 'the delivery locks while the follow-up is pending')
+      expect(screen.byTestID('native-track-save-delivery')).toBeUndefined()
+      expect(announced).toEqual(['That could not be saved. Try again.', 'Saved', 'These details can no longer be changed for this order.'])
+      locked.resolve(status(503))
+      await screen.settle()
+      expect(screen.byTestID('native-track-save-delivery')).toBeUndefined()
+
+      screen.newParams({ code: nextCode, edit: 'delivery' })
+      await screen.waitFor(() => screen.streams.length === 3 && screen.texts().includes(old.deliveryAddress), 'a shared link shows the public delivery summary')
+      expect(screen.byTestID('native-track-edit-delivery')).toBeUndefined()
+      expect(screen.byTestID('native-track-delivery-instructions')).toBeUndefined()
+      expect(screen.texts()).not.toContain(updated.delivery.instructions)
+      expect(screen.texts()).not.toContain(updated.delivery.phone)
+    }
+    finally {
+      stale.resolve({ data: old })
+      fresh.resolve({ data: updated })
+      locked.resolve(status(503))
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('does not submit an old buyer’s delivery draft after the secure session changes', async () => {
+    const sessionKey = `tipami.session:${origin}`
+    const privateDetails = { dropoffOption: 'door', instructions: 'Private handoff instructions', phone: '+12025550110', editable: true }
+    const snapshot = { status: 'PROCESSING', orderType: 'DELIVERY', delivery: privateDetails, deliveryAddress: '10 Market Square' }
+    const publicSnapshot = { ...snapshot, delivery: { ...privateDetails, instructions: '', phone: '', editable: false } }
+    const stale = Promise.withResolvers<{ data: typeof snapshot }>()
+    const mutations: string[] = []
+    let delayOld = false
+    let oldReadStarted = false
+    let newReadStarted = false
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      capabilities: ['eventStream'],
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'initial-tracking-buyer', 'tipami.visitor': 'nativetrackingfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path.endsWith('/delivery')) {
+          mutations.push(request.headers?.Authorization ?? '')
+          return status(409)
+        }
+        if (request.headers?.Authorization !== 'Bearer initial-tracking-buyer') {
+          newReadStarted = true
+          return { data: publicSnapshot }
+        }
+        if (delayOld) {
+          oldReadStarted = true
+          return stale.promise
+        }
+        return { data: snapshot }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes(privateDetails.instructions) && screen.streams[0]?.open === true, 'the buyer owns the delivery')
+      await screen.settle()
+      screen.press(screen.byTestID('native-track-edit-delivery')!)
+      await screen.waitFor(() => Boolean(screen.byTestID('native-track-save-delivery')), 'the buyer has an open editor')
+      delayOld = true
+      screen.streams[0]!.write(changed)
+      await screen.waitFor(() => oldReadStarted, 'the initial buyer has an outstanding read')
+
+      screen.setSessionToken('next-tracking-buyer')
+      screen.press(screen.byTestID('native-track-save-delivery')!)
+      await screen.waitFor(() => newReadStarted && !screen.byTestID('native-track-save-delivery'), 'the new buyer receives the shared tracking view')
+      stale.resolve({ data: snapshot })
+      await screen.settle()
+      expect(mutations).toEqual([])
+      expect(screen.texts()).not.toContain(privateDetails.instructions)
+      expect(screen.texts()).not.toContain(privateDetails.phone)
+      expect(screen.byTestID('native-track-edit-delivery')).toBeUndefined()
+    }
+    finally {
+      stale.resolve({ data: snapshot })
       screen.unmount()
     }
   }, 30_000)
