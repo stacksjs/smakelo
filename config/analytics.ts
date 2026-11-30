@@ -1,22 +1,19 @@
 import type { AnalyticsConfig } from '@stacksjs/types'
+import services from './services'
 
 /**
  * **Analytics Configuration**
  *
- * This configuration defines all of your Analytics options. Because Stacks is fully-typed,
- * you may hover any of the options below and the definitions will be provided. In case
- * you have any questions, feel free to reach out via Discord or GitHub Discussions.
+ * Privacy-first cookieless web and app analytics powered by AnalyticsHQ
+ * (`https://analyticshq.org`). Connect via `./buddy hq:connect analyticshq`.
  */
 export default {
-  driver: 'fathom',
+  driver: 'analyticshq',
+  environments: ['production', 'staging'],
 
   drivers: {
-    googleAnalytics: {
-      trackingId: 'UA-XXXXXXXXX-X',
-    },
-
-    fathom: {
-      siteId: 'WOLZMJDL',
+    analyticshq: {
+      siteId: services.analyticshq.project || '',
     },
   },
 } satisfies AnalyticsConfig

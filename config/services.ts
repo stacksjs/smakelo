@@ -212,4 +212,55 @@ export default {
     secretKey: String(env.STRIPE_SECRET_KEY || ''),
     publicKey: String(env.STRIPE_PUBLISHABLE_KEY || ''),
   },
+
+  /**
+   * Stacks HQ services (BugHQ, LogHQ, AnalyticsHQ, CommsHQ, StatusHQ, HQ.support, ReportsHQ).
+   * Connect via `./buddy hq:connect bughq loghq commshq analyticshq` and inspect with `./buddy hq:status`.
+   */
+  bughq: {
+    url: process.env.BUGHQ_HOST || 'https://bughq.org',
+    key: process.env.BUGHQ_KEY || undefined,
+    readKey: process.env.BUGHQ_READ_KEY || undefined,
+    project: process.env.BUGHQ_PROJECT_ID || undefined,
+  },
+
+  loghq: {
+    url: process.env.LOGHQ_BASE_URL || 'https://loghq.org',
+    key: process.env.LOGHQ_KEY || undefined,
+    readKey: process.env.LOGHQ_READ_KEY || undefined,
+    project: process.env.LOGHQ_PROJECT_ID || undefined,
+  },
+
+  analyticshq: {
+    url: process.env.ANALYTICSHQ_URL || 'https://analyticshq.org',
+    readKey: process.env.ANALYTICSHQ_READ_KEY || undefined,
+    project: process.env.ANALYTICSHQ_SITE_ID || undefined,
+  },
+
+  statushq: {
+    url: process.env.STATUSHQ_URL || 'https://statushq.org',
+    key: process.env.STATUSHQ_KEY || undefined,
+    readKey: process.env.STATUSHQ_READ_KEY || undefined,
+  },
+
+  supporthq: {
+    url: process.env.SUPPORTHQ_URL || 'https://hq.support',
+    key: process.env.SUPPORTHQ_KEY || undefined,
+    readKey: process.env.SUPPORTHQ_READ_KEY || undefined,
+    project: process.env.SUPPORTHQ_PROJECT_ID || undefined,
+    enabled: String(process.env.SUPPORTHQ_ENABLED) === 'true',
+    expose: [],
+    messenger: { enabled: String(process.env.SUPPORTHQ_MESSENGER) === 'true', loaderUrl: 'https://hq.support/support.js', locale: 'en' },
+  },
+
+  commshq: {
+    url: process.env.COMMSHQ_URL || 'https://commshq.org',
+    key: process.env.COMMSHQ_KEY || undefined,
+    readKey: process.env.COMMSHQ_READ_KEY || undefined,
+  },
+
+  reportshq: {
+    url: process.env.REPORTSHQ_URL || 'https://reportshq.org',
+    license: process.env.REPORTSHQ_LICENSE || undefined,
+  },
 } satisfies ServicesConfig
