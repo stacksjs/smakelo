@@ -4,12 +4,28 @@ import { NATIVE_ACTIVE_ORDER_STATES, createNativeApi, nativeMoney, onNativeSessi
 import { nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
 import { openNativePayment } from '../lib/native-checkout'
+import { placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
+
+interface BuyerOrder {
+  id: number
+  businessName: string
+  businessSlug: string
+  status: string
+  orderType?: string
+  totalCents: number
+  currency: string
+  canPay: boolean
+  trackingToken: string
+  placedAt?: unknown
+  scheduledFor?: string | null
+  timeZone?: string
+}
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
 const { copy } = useNativeCopy(craft, 'nav.orders')
 
-const orders = state<any[]>([])
+const orders = state<BuyerOrder[]>([])
 const loading = state(true)
 const error = state('')
 const paying = state<number | null>(null)
@@ -18,8 +34,28 @@ let loadVersion = 0
 let sessionVersion = 0
 let historyBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 
-const liveOrders = derived(() => orders().filter(order => NATIVE_ACTIVE_ORDER_STATES.has(String(order.status || ''))))
-const pastOrders = derived(() => orders().filter(order => !NATIVE_ACTIVE_ORDER_STATES.has(String(order.status || ''))))
+const history = derived(() => orders().map(order => ({ ...order, context: orderContext(order) })))
+const liveOrders = derived(() => history().filter(order => NATIVE_ACTIVE_ORDER_STATES.has(order.status)))
+const pastOrders = derived(() => history().filter(order => !NATIVE_ACTIVE_ORDER_STATES.has(order.status)))
+
+function orderContext(order: BuyerOrder): string {
+  const type = order.orderType === 'TAKEOUT' ? 'PICKUP' : order.orderType
+  const key = 'order.' + (type ?? '').toLowerCase()
+  const method = copy.te(key) ? copy.t(key) : ''
+  const timeZone = order.timeZone
+  if (!timeZone)
+    return method
+
+  if (order.scheduledFor && (type === 'DELIVERY' || type === 'PICKUP')) {
+    const scheduled = scheduledTimeLabel(order.scheduledFor, timeZone, copy.locale)
+    return type === 'DELIVERY'
+      ? `${method} · ${copy.t('checkout.courier_handoff')} ${scheduled}`
+      : `${copy.t('checkout.scheduled_for')} ${scheduled}`
+  }
+
+  const date = placedOrderDate(order.placedAt, timeZone, copy.locale)?.label
+  return [method, date].filter(Boolean).join(' · ')
+}
 
 async function pay(orderId: number) {
   const buyer = historyBuyer
@@ -132,6 +168,7 @@ onMount(() => {
           <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-bold text-[18px] text-fg" />
           <Text :text="order.canPay ? copy.t('native.orders.payment_due') : nativeOrderStatus(copy, order.status, order.orderType)" :class="ui.pillAccent" />
         </View>
+        <Text :if="order.context" :text="order.context" :class="ui.caption" />
         <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
         <Button :show="order.canPay" :disabled="paying() !== null" :class="ui.action" :title="copy.t('orders.resume_payment')" @click="pay(order.id)" />
         <Button
@@ -157,6 +194,7 @@ onMount(() => {
           <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-bold text-[17px] text-fg" />
           <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
         </View>
+        <Text :if="order.context" :text="order.context" :class="ui.caption" />
         <Text :text="nativeOrderStatus(copy, order.status, order.orderType)" :class="ui.caption" />
         <View class="flex-row gap-2 mt-1">
           <Button variant="outline"

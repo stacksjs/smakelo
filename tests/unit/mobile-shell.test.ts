@@ -676,16 +676,33 @@ test('the native language preference drives policies, orders, and tracking annou
       api(path, init) {
         expect(path).toBe('/api/orders/mine')
         expect(init.headers?.['Accept-Language']).toBe('de')
-        return { data: [{ id: 1, businessName: 'Example Kitchen', status: 'SHIPPED', orderType: 'PICKUP', totalCents: 2399, currency: 'eur' }] }
+        const restaurant = { businessName: 'Example Kitchen', totalCents: 2399, currency: 'eur', timeZone: 'Europe/Berlin' }
+        return { data: [
+          { ...restaurant, id: 4, status: 'PENDING', orderType: 'DELIVERY', scheduledFor: '2026-12-01T16:00:00Z' },
+          { ...restaurant, id: 3, status: 'SHIPPED', orderType: 'PICKUP', scheduledFor: '2026-12-01T16:15:00Z' },
+          { ...restaurant, id: 2, status: 'DELIVERED', orderType: 'TAKEOUT' },
+          { ...restaurant, id: 1, status: 'DELIVERED', orderType: 'DINE_IN', placedAt: '2026-07-15 22:30:00' },
+        ] }
       },
     })
     try {
       await history.waitFor(() => history.texts().includes('23,99\u00A0€'), 'German market price formatting')
       expect(history.texts()).toContain('Laufende Bestellungen')
       expect(history.texts()).toContain('Bereit zur Abholung')
+      expect(history.texts()).toContain('Abholung')
+      expect(history.texts()).toEqual(expect.arrayContaining([
+        expect.stringMatching(/^Lieferung · Geplante Übergabe an den Kurier .*17:00/),
+        expect.stringMatching(/^Abholung geplant für .*17:15/),
+      ]))
+      expect(history.texts()).toContain('Vor Ort · 16.07.2026')
       history.keepSnapshot('tipami-language', 'nl')
       await history.waitFor(() => history.texts().includes('Lopende bestellingen'), 'the mounted Orders tab updates to Dutch')
       expect(history.texts()).toContain('Example Kitchen')
+      expect(history.texts()).toContain('Afhalen')
+      expect(history.texts()).toEqual(expect.arrayContaining([
+        expect.stringMatching(/^Bezorgen · Geplande overdracht aan de koerier .*17:00/),
+        expect.stringMatching(/^Afhalen gepland op .*17:15/),
+      ]))
       expect(history.mutationErrors).toEqual([])
     }
     finally {
