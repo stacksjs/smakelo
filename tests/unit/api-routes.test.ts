@@ -765,6 +765,37 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/businesses?q=Bluebird')).body.data.map((row: { slug: string }) => row.slug)).toEqual(['a-shop'])
   })
 
+  test('operations can reach every matching listing when two pages share the same name', async () => {
+    const { marketId } = seedShop()
+    database.seed('businesses', Array.from({ length: 240 }, (_, index) => factory.business({
+      name: 'Bakery',
+      slug: `bakery-${index}`,
+      market_id: marketId,
+    })))
+    const rows = Array.from({ length: 62 }, (_, index) => ({
+      name: 'Café: Linden',
+      slug: `listing-${index}`,
+      market_id: marketId,
+      deleted_at: index === 60 ? '2026-03-01T00:00:00.000Z' : null,
+    }))
+    database.seed('businesses', rows.map(row => factory.business(row)))
+    const operator = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const search = '/admin/listings?q=' + encodeURIComponent('CAFÉ: LINDEN')
+    const first = await get(search, operator)
+
+    expect(first.status).toBe(200)
+    expect(first.body.data.map((row: { slug: string }) => row.slug)).toEqual(rows.slice(0, 60).map(row => row.slug))
+    expect(first.body.nextCursor).toEqual(expect.any(String))
+    const next = search + '&after=' + encodeURIComponent(first.body.nextCursor)
+    const second = await get(next, operator)
+    expect(second.status).toBe(200)
+    expect(second.body.data).toMatchObject([{ slug: 'listing-60', hidden: true }, { slug: 'listing-61', hidden: false }])
+    expect(second.body.nextCursor).toBeNull()
+    expect((await get(next, merchant)).status).toBe(403)
+    expect((await get(search + '&after=invalid', operator)).status).toBe(422)
+  })
+
   test('a merchant publishes timed section and dish menus without changing a shared section for another restaurant', async () => {
     const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
     const [sectionId] = database.seed('categories', [{ name: 'Breakfast', slug: 'breakfast', display_order: 1, is_active: 1 }])

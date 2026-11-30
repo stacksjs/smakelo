@@ -1692,6 +1692,14 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "businesses_name_id_index",
+            "columns": [
+              "name",
+              "id"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -20696,7 +20704,7 @@
       }
     ]
   },
-  "hash": "10dea2ec5dc13377be270044dc3d913107c1c346a043cacc460b2754657ef338",
+  "hash": "d691e452c58c97b1c7a5436e27d2ee019a1fac8fa4edfe1d896eed11de53318b",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-30T00:36:18.994Z"
+  "updatedAt": "2026-11-30T03:03:56.398Z"
 }

@@ -42,7 +42,7 @@ import { cancellationPayments, retryCancellationPayment } from '../app/Actions/O
 import { accountState } from '../app/Actions/Account/session'
 import { linkVisitorToUser } from '../app/Actions/Visitor/identity'
 import { courierCoverage, setCourierMarket } from '../app/Actions/Admin/courier-coverage'
-import { listingDetails, listings, saveListingDetails, setHidden } from '../app/Actions/Admin/curation'
+import { listingCursor, listingDetails, listings, saveListingDetails, setHidden } from '../app/Actions/Admin/curation'
 import { mergeCandidates, mergeListing } from '../app/Actions/Admin/listing-merge'
 import type { Viewer } from '../app/Actions/Account/access'
 import { can, canActOnBusiness, canReadStatement, courierFor, viewerFor } from '../app/Actions/Account/access'
@@ -1827,9 +1827,12 @@ route.get('/admin/listings', async (request: any) => {
   if (!can(viewer, 'listings.curate'))
     return refuse(viewer)
 
-  const data = await listings(String(request?.query?.q ?? ''))
+  const requestedCursor = request?.query?.after
+  const after = listingCursor(requestedCursor)
+  if (requestedCursor !== undefined && !after)
+    return response.json({ message: t('marketplace.invalid_listing_cursor') }, 422)
 
-  return Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
+  return Response.json(await listings(String(request?.query?.q ?? ''), after), { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.get('/admin/listings/{slug}/details', async (request) => {

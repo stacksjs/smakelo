@@ -1,6 +1,7 @@
 @extends('../../../storage/framework/defaults/views/dashboard/layouts/default.stx')
 
 <script server>
+import { buttonVariantClasses } from '@stacksjs/defaults/functions/dashboard-button'
 import { env } from '@stacksjs/env'
 import { farmHoldCopy } from '../../../app/Actions/Locale/farm-holds'
 import { ledgerActivityCopy } from '../../../app/Actions/Locale/ledger'
@@ -64,6 +65,7 @@ export const operationLabels = {
   recordPayout: t('earnings.record_payout'),
   payoutConfirm: t('earnings.payout_confirm', { amount: '{amount}', currency: '{currency}' }),
   entriesShown: t('earnings.entries_shown', { count: '{count}' }),
+  listingPage: t('marketplace.listing_page', { page: '{page}' }),
   loadOlder: t('earnings.load_older'),
   loadingOlder: t('earnings.loading_older'),
   ledgerActivity: ledgerActivityCopy(),
@@ -79,6 +81,7 @@ export const operationLabels = {
 }
 const showListingConnect = env.TIPAMI_STRIPE_CONNECT_ENABLED === true
 const marketplaceLanguage = currentLocale()
+const listingPageButton = `inline-flex gap-1.5 items-center justify-center px-3 min-h-11 font-medium text-[13px] rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 disabled:cursor-not-allowed ${buttonVariantClasses.secondary}`
 defineClientPayload({ operationLabels, showListingConnect })
 </script>
 
@@ -159,6 +162,11 @@ defineClientPayload({ operationLabels, showListingConnect })
       </label>
       <Button type="submit" variant="secondary" :disabled="loading()">{{ t('marketplace.search') }}</Button>
     </form>
+    <nav :if="listingPage() > 1 || nextListingCursor()" aria-label="{{ t('marketplace.listing_pages') }}" class="flex flex-wrap gap-3 items-center mt-4">
+      <button type="button" class="{{ listingPageButton }}" :disabled="loading() || working() || listingPage() === 1" @click="moveListingPage(false)">{{ t('marketplace.previous_listing_page') }}</button>
+      <span role="status" class="text-gray-700 text-sm dark:text-gray-300">{{ labels.listingPage.replace('{page}', String(listingPage())) }}</span>
+      <button type="button" class="{{ listingPageButton }}" :disabled="loading() || working() || Boolean(failure()) || !nextListingCursor()" @click="moveListingPage(true)">{{ t('marketplace.next_listing_page') }}</button>
+    </nav>
     <p :if="!failure() && !loading() && listings().length === 0" class="mt-4 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.no_listings') }}</p>
     <div :if="!failure() && !loading() && listings().length > 0" class="mt-4 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
       <div :for="listing in listings()" x-cloak class="flex flex-wrap gap-3 items-center justify-between py-3">
@@ -718,6 +726,9 @@ const market = derived(() => coverage()?.markets.find(entry => entry.id === mark
 const unstartedPickups = derived(() => (coverage()?.assignments ?? []).filter(assignment => assignment.marketId === marketId()))
 const query = state('')
 const search = state('')
+const listingCursors = state([null])
+const listingPage = derived(() => listingCursors().length)
+const nextListingCursor = state(null)
 const task = state(null)
 const editingListing = state(null)
 const listingDraft = state(null)
@@ -781,6 +792,7 @@ async function load() {
   failure.set(null)
 
   try {
+    const listingAfter = listingCursors().at(-1)
     const endpoints = {
       claims: '/api/claims',
       guards: '/api/admin/guards',
@@ -789,12 +801,12 @@ async function load() {
       deliveryIssues: '/api/admin/delivery-issues',
       paymentReview: '/api/admin/cancellation-payments',
       farmBoxHolds: '/api/admin/farm-box-holds',
-      listings: '/api/admin/listings?q=' + encodeURIComponent(search()),
+      listings: '/api/admin/listings?q=' + encodeURIComponent(search()) + (listingAfter ? '&after=' + encodeURIComponent(listingAfter) : ''),
     }
     const selected = balanceSelection()
     const ledgerPath = selected ? statementPagePath(selected.row, selected.currency) : '/api/money/balances'
     const endpoint = section === 'balances' ? ledgerPath : endpoints[section]
-    const [{ data, canManage }, refunds] = await Promise.all([
+    const [{ data, canManage, nextCursor }, refunds] = await Promise.all([
       dashboardApi(endpoint),
       section === 'paymentReview' ? dashboardApi('/api/admin/dine-refunds') : null,
     ])
@@ -829,8 +841,10 @@ async function load() {
       else
         balances.set(data)
     }
-    else
+    else {
       listings.set(data)
+      nextListingCursor.set(nextCursor ?? null)
+    }
   }
   catch (error) {
     if (request === requestNumber)
@@ -845,6 +859,25 @@ async function load() {
 function searchListings(event) {
   event.preventDefault()
   search.set(query().trim())
+  listingCursors.set([null])
+  nextListingCursor.set(null)
+  notice.set(false)
+  load()
+}
+
+function moveListingPage(forward) {
+  if (loading() || working())
+    return
+
+  const cursors = listingCursors()
+  const next = nextListingCursor()
+  if (forward && next && !failure())
+    listingCursors.set([...cursors, next])
+  else if (!forward && cursors.length > 1)
+    listingCursors.set(cursors.slice(0, -1))
+  else
+    return
+
   notice.set(false)
   load()
 }

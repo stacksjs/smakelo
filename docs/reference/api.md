@@ -135,7 +135,7 @@ All merchant endpoints require a bearer token, the matching role permission, and
 | Method and path | Permission | Purpose |
 | --- | --- | --- |
 | `GET /api/admin/guards` | `guards.read` | Run and return the six automated safety guards |
-| `GET /api/admin/listings` | `listings.curate` | Search all listings for curation |
+| `GET /api/admin/listings` | `listings.curate` | Search listings for curation with `q`. The response returns up to 60 rows in `data` and a `nextCursor`. Pass that cursor as `after` with the same search to get the next page. A null cursor marks the final page. |
 | `GET/POST /api/admin/listings/{slug}/details` | `listings.curate` | Read or edit listing details with revision check |
 | `POST /api/admin/listings/{slug}/{action}` | `listings.curate` | `hide` or `restore` a listing |
 | `GET /api/admin/listings/{slug}/merge` | `listings.curate` | Preview duplicate merge candidates |

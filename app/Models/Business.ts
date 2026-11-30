@@ -35,6 +35,7 @@ export default defineModel({
   table: 'businesses',
   primaryKey: 'id',
   autoIncrement: true,
+  indexes: [{ name: 'businesses_name_id_index', columns: ['name', 'id'] }],
 
   traits: {
     useUuid: true,

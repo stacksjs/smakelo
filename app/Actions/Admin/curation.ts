@@ -32,29 +32,65 @@ export interface CurationRow {
   source: string
 }
 
-export async function listings(query = '', limit = 60): Promise<CurationRow[]> {
-  const rows = await db.selectFrom('businesses')
-    .leftJoin('listing_merges', 'listing_merges.source_business_id', '=', 'businesses.id')
-    .select([
-      'businesses.id as id', 'businesses.slug as slug', 'businesses.name as name', 'businesses.city as city',
-      'businesses.type as type', 'businesses.is_partner as is_partner', 'businesses.is_claimed as is_claimed',
-      'businesses.deleted_at as deleted_at', 'businesses.source as source', 'businesses.team_id as team_id',
-      'businesses.market_id as market_id', 'listing_merges.id as merge_id',
-    ])
-    .orderBy('businesses.name', 'asc')
-    .execute()
+const listingPageSize = 60
+type ListingCursor = { id: number, name: string }
 
+export function listingCursor(value: unknown): ListingCursor | undefined {
+  if (typeof value !== 'string')
+    return undefined
+
+  const separator = value.indexOf(':')
+  const prefix = value.slice(0, separator)
+  const id = Number(prefix)
+  return separator > 0 && /^[1-9]\d{0,15}$/.test(prefix) && Number.isSafeInteger(id)
+    ? { id, name: value.slice(separator + 1) }
+    : undefined
+}
+
+async function listingBatch(limit: number, after?: ListingCursor) {
+  return await db.unsafe(`
+    SELECT businesses.id, businesses.slug, businesses.name, businesses.city, businesses.type,
+      businesses.is_partner, businesses.is_claimed, businesses.deleted_at, businesses.source,
+      businesses.team_id, businesses.market_id, listing_merges.id AS merge_id
+    FROM businesses
+    LEFT JOIN listing_merges ON listing_merges.source_business_id = businesses.id
+    ${after ? 'WHERE (businesses.name, businesses.id) > (?, ?)' : ''}
+    ORDER BY businesses.name, businesses.id
+    LIMIT ?
+  `, after ? [after.name, after.id, limit] : [limit]).execute() as Array<ListingCursor & {
+    slug: string
+    city: string | null
+    type: string
+    is_partner: number
+    is_claimed: number
+    deleted_at: unknown
+    source: string | null
+    team_id: number | null
+    market_id: number | null
+    merge_id: number | null
+  }>
+}
+
+export async function listings(query = '', after?: ListingCursor): Promise<{ data: CurationRow[], nextCursor: string | null }> {
   const term = String(query).trim().toLowerCase()
+  const batchSize = term ? 240 : listingPageSize + 1
+  const matches: Awaited<ReturnType<typeof listingBatch>> = []
+  let cursor = after
 
-  return rows
-    .filter((row) => {
-      if (!term)
-        return true
+  // Keep Unicode case matching while fetching bounded batches in listing order.
+  while (true) {
+    const rows = await listingBatch(batchSize, cursor)
+    matches.push(...rows.filter(row => !term || `${row.name} ${row.city} ${row.slug}`.toLowerCase().includes(term)))
+    if (matches.length > listingPageSize || rows.length < batchSize)
+      break
+    cursor = rows[rows.length - 1]
+  }
 
-      return `${row.name} ${row.city} ${row.slug}`.toLowerCase().includes(term)
-    })
-    .slice(0, limit)
-    .map(row => ({
+  const page = matches.slice(0, listingPageSize)
+  const last = page[page.length - 1]
+
+  return {
+    data: page.map(row => ({
       id: Number(row.id),
       slug: String(row.slug),
       name: String(row.name),
@@ -67,7 +103,9 @@ export async function listings(query = '', limit = 60): Promise<CurationRow[]> {
       mergeEligible: !row.deleted_at && row.merge_id == null && !Number(row.is_partner) && !Number(row.is_claimed)
         && row.team_id == null && row.market_id != null && row.type !== 'home_kitchen',
       source: String(row.source ?? ''),
-    }))
+    })),
+    nextCursor: matches.length > listingPageSize && last ? `${last.id}:${last.name}` : null,
+  }
 }
 
 export async function setHidden(slug: string, hidden: boolean): Promise<{ ok: boolean, reason?: string }> {

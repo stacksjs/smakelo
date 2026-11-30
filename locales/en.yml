@@ -888,6 +888,11 @@ courier_invitation:
   expires: "Expires"
 
 marketplace:
+  listing_pages: Listing pages
+  listing_page: "Page {page}"
+  previous_listing_page: Previous page
+  next_listing_page: Next page
+  invalid_listing_cursor: Open a valid page of listings.
   navigation:
     title: Marketplace
     listings: Business listings
