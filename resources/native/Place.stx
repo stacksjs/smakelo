@@ -264,6 +264,13 @@ function clearShopper() {
   orderError.set('')
 }
 
+function retryLoad() {
+  if (savingBasket())
+    return
+  clearShopper()
+  void load()
+}
+
 onMount(() => {
   const unsubscribe = craft.navigation.onAppear(() => { void load() })
   const unsubscribeSession = onNativeSessionChange(craft, () => {
@@ -286,8 +293,8 @@ onMount(() => {
   <ScrollView :show="!dish()" class="flex-1 pb-10" :refreshing="loading" @refresh="load()" testID="native-place-scroll">
     <ActivityIndicator :show="loading() && !place()" class="my-8" />
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
-    <Button variant="secondary" :show="!loading() && error()" :class="ui.secondary" class="mb-4 mx-4"
-      :title="copy.t('common.retry')" @click="load()" testID="native-retry-place" />
+    <Button variant="secondary" :show="!loading() && error()" :disabled="savingBasket()" :class="ui.secondary" class="mb-4 mx-4"
+      :title="copy.t('common.retry')" @click="retryLoad()" testID="native-retry-place" />
 
     <View :show="place">
       <Image :show="photo(place()?.photo)" :source="{ uri: photo(place()?.photo) }" class="h-56 w-full" resizeMode="cover" />

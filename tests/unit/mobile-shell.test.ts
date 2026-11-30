@@ -397,6 +397,63 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
+  test('Place retries with the current guest when the restaurant load outlives its buyer session', async () => {
+    const slug = 'fixture-kitchen'
+    const previousGuest = 'previousguestfixture'
+    const currentGuest = 'currentguestfixture'
+    const stored: Record<string, string> = {}
+    const secureStorage = {
+      get: (key: string) => stored[key] ?? null,
+      set: (key: string, value: string) => { stored[key] = value },
+    }
+    const host = { secureStorage }
+    const api = createNativeApi(host, origin)
+    for (const guest of [currentGuest, previousGuest]) {
+      stored['tipami.visitor'] = guest
+      await nativeCheckout(api, host, slug).saveBasket([{
+        productId: 1, quantity: 1, modifierIds: [], notes: '', key: guest, name: guest, labels: [], unitCents: 1000,
+      }])
+    }
+    const initialRestaurant = Promise.withResolvers<{ data: object }>()
+    const restaurant = { data: { business: { name: 'Fixture Kitchen', is_partner: true } } }
+    let connected = false
+    let readPreviousGuest = false
+    const screen = mountNativeScreen(await screens(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return secureStorage.get(String(args[0]))
+      },
+      api(path, request) {
+        if (path === '/api/saved') {
+          readPreviousGuest ||= request.headers?.['X-Visitor'] === previousGuest
+          return { data: [] }
+        }
+        if (path.endsWith('/menu'))
+          return { data: { business: { currency: 'usd', offersPickup: true }, sections: [] } }
+        if (path === `/api/businesses/${slug}`)
+          return connected ? restaurant : initialRestaurant.promise
+        return { data: { reviews: [] } }
+      },
+    })
+    try {
+      await screen.waitFor(() => readPreviousGuest, 'the restaurant load bound its original guest')
+      stored['tipami.visitor'] = currentGuest
+      connected = true
+      initialRestaurant.reject(new Error('Connection interrupted'))
+      await screen.waitFor(() => Boolean(visibleButton(screen, 'Try again')), 'the interrupted load offers Retry')
+      screen.press(visibleButton(screen, 'Try again')!)
+      await screen.waitFor(() => screen.texts().includes(`1 × ${currentGuest}`), 'Retry loads the current guest’s basket')
+      expect(screen.texts()).not.toContain(`1 × ${previousGuest}`)
+    }
+    finally {
+      initialRestaurant.resolve(restaurant)
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('Place ignores a delayed favorite response and basket from the previous shopper', async () => {
     const slug = 'fixture-kitchen'
     const previousFavorites = Promise.withResolvers<{ data: { slug: string }[] }>()
