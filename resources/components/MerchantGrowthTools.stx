@@ -158,29 +158,29 @@ effect(() => {
     {{-- Merchant Analytics & 0% Commission Savings --}}
     <section :if="analytics()" aria-labelledby="manage-analytics">
       <h2 id="manage-analytics" class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">Last 30 days performance</h2>
-      <div class="grid grid-cols-2 gap-3 mt-4 sm:grid-cols-4">
+      <div class="grid gap-3 grid-cols-2 sm:grid-cols-4 mt-4">
         <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <p class="text-[22px] font-semibold tabular-nums">{{ analytics().orderCount }}</p>
+          <p class="font-semibold tabular-nums text-[22px]">{{ analytics().orderCount }}</p>
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Orders</p>
         </div>
         <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <p class="text-[22px] font-semibold tabular-nums">{{ money(analytics().grossRevenueCents, currency || 'usd') }}</p>
+          <p class="font-semibold tabular-nums text-[22px]">{{ money(analytics().grossRevenueCents, currency || 'usd') }}</p>
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Gross menu sales</p>
         </div>
         <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <p class="text-[22px] font-semibold tabular-nums">{{ analytics().repeatBuyerRatePercent }}%</p>
+          <p class="font-semibold tabular-nums text-[22px]">{{ analytics().repeatBuyerRatePercent }}%</p>
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Repeat diners</p>
         </div>
         <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <p class="text-[22px] font-semibold tabular-nums" style="color: var(--accent)">{{ money(analytics().estimatedCommissionSavedCents, currency || 'usd') }}</p>
+          <p class="font-semibold tabular-nums text-[22px]" style="color: var(--accent)">{{ money(analytics().estimatedCommissionSavedCents, currency || 'usd') }}</p>
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Saved vs 25% apps</p>
         </div>
       </div>
 
       <div :if="analytics().topDishes?.length > 0" class="mt-4 p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <p class="text-[13px] font-medium mb-3">Top dishes by orders & diner thumbs-up</p>
+        <p class="mb-3 font-medium text-[13px]">Top dishes by orders & diner thumbs-up</p>
         <div class="space-y-2">
-          <div :for="dish in analytics().topDishes.slice(0, 5)" x-cloak class="flex gap-3 justify-between items-center text-[13px]">
+          <div :for="dish in analytics().topDishes.slice(0, 5)" x-cloak class="flex gap-3 items-center justify-between text-[13px]">
             <span class="font-medium">{{ dish.name }}</span>
             <span class="tabular-nums" style="color: var(--ink-soft)">
               {{ dish.unitsSold }} sold
@@ -194,8 +194,8 @@ effect(() => {
     {{-- Paste-Text Menu Importer --}}
     <section aria-labelledby="manage-import" class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
       <div class="flex gap-2 items-center">
-        <i class="w-5 h-5 i-hugeicons-file-import" style="color: var(--accent)" aria-hidden="true"></i>
-        <h2 id="manage-import" class="text-[16px] font-semibold">Quick menu import</h2>
+        <i class="h-5 w-5 i-hugeicons-file-import" style="color: var(--accent)" aria-hidden="true"></i>
+        <h2 id="manage-import" class="font-semibold text-[16px]">Quick menu import</h2>
       </div>
       <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">Paste your menu text below. Tipami extracts sections, prices, dietary tags, and allergens automatically.</p>
 
@@ -204,12 +204,12 @@ effect(() => {
         :value="menuRaw()"
         @input="menuRaw.set($event.target.value)"
         placeholder="## Mains&#10;Margherita Pizza - Fresh mozzarella and basil $16.00&#10;Crispy Tofu Bowl (Vegan, GF) $14.50"
-        class="w-full mt-3 px-4 py-3 text-[13px] rounded-xl font-mono"
+        class="mt-3 px-4 py-3 w-full font-mono text-[13px] rounded-xl"
         style="background: var(--paper); border: 1px solid var(--line)"
       ></textarea>
 
       <div class="flex flex-wrap gap-2 items-center mt-3">
-        <button type="button" @click="runImportPreview()" class="storefront-secondary storefront-cta-small">Preview dishes</button>
+        <button type="button" @click="runImportPreview()" class="storefront-cta-small storefront-secondary">Preview dishes</button>
         <button :if="importPreview()" type="button" :disabled="importing()" @click="confirmMenuImport()" class="storefront-cta storefront-cta-small">
           Import {{ importPreview().totalItems }} items
         </button>
@@ -220,8 +220,8 @@ effect(() => {
     {{-- Real Restaurant & Dish Photography --}}
     <section aria-labelledby="manage-photos" class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
       <div class="flex gap-2 items-center">
-        <i class="w-5 h-5 i-hugeicons-camera-01" style="color: var(--accent)" aria-hidden="true"></i>
-        <h2 id="manage-photos" class="text-[16px] font-semibold">Real restaurant & dish photos</h2>
+        <i class="h-5 w-5 i-hugeicons-camera-01" style="color: var(--accent)" aria-hidden="true"></i>
+        <h2 id="manage-photos" class="font-semibold text-[16px]">Real restaurant & dish photos</h2>
       </div>
       <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">Replace placeholder imagery with real photos from your kitchen. EXIF metadata is stripped automatically.</p>
 
@@ -231,14 +231,14 @@ effect(() => {
           :value="photoCaption()"
           @input="photoCaption.set($event.target.value)"
           placeholder="Caption (e.g. Wood-fired oven)"
-          class="flex-1 min-w-[200px] px-4 py-2 text-[13px] rounded-full"
+          class="flex-1 px-4 py-2 min-w-[200px] text-[13px] rounded-full"
           style="background: var(--paper); border: 1px solid var(--line)"
         >
         <label class="flex gap-1.5 items-center text-[13px]">
           <input type="checkbox" :checked="photoIsHero()" @change="photoIsHero.set($event.target.checked)">
           <span>Set as hero photo</span>
         </label>
-        <label class="storefront-cta storefront-cta-small cursor-pointer">
+        <label class="cursor-pointer storefront-cta storefront-cta-small">
           <span>{{ uploadingPhoto() ? 'Uploading...' : 'Upload photo' }}</span>
           <input type="file" accept="image/*" class="hidden" @change="handlePhotoUpload($event)">
         </label>
@@ -249,53 +249,53 @@ effect(() => {
     {{-- Loyalty Punch Card & Thermal Printer --}}
     <div class="grid gap-6 md:grid-cols-2">
       <section class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <h2 class="text-[16px] font-semibold">Loyalty punch card</h2>
+        <h2 class="font-semibold text-[16px]">Loyalty punch card</h2>
         <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">Reward repeat neighborhood regulars directly without platform markups.</p>
 
-        <div class="grid grid-cols-3 gap-2 mt-4">
+        <div class="grid gap-2 grid-cols-3 mt-4">
           <label class="text-[12px]">
             <span style="color: var(--ink-soft)">Orders needed</span>
-            <input type="number" min="0" max="30" :value="loyaltyStamps()" @input="loyaltyStamps.set(Number($event.target.value))" class="w-full mt-1 px-3 py-2 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+            <input type="number" min="0" max="30" :value="loyaltyStamps()" @input="loyaltyStamps.set(Number($event.target.value))" class="mt-1 px-3 py-2 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           </label>
           <label class="text-[12px]">
             <span style="color: var(--ink-soft)">Reward ($)</span>
-            <input type="number" min="0" max="100" :value="loyaltyRewardDollars()" @input="loyaltyRewardDollars.set(Number($event.target.value))" class="w-full mt-1 px-3 py-2 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+            <input type="number" min="0" max="100" :value="loyaltyRewardDollars()" @input="loyaltyRewardDollars.set(Number($event.target.value))" class="mt-1 px-3 py-2 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           </label>
           <label class="text-[12px]">
             <span style="color: var(--ink-soft)">Min order ($)</span>
-            <input type="number" min="0" max="200" :value="loyaltyMinDollars()" @input="loyaltyMinDollars.set(Number($event.target.value))" class="w-full mt-1 px-3 py-2 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+            <input type="number" min="0" max="200" :value="loyaltyMinDollars()" @input="loyaltyMinDollars.set(Number($event.target.value))" class="mt-1 px-3 py-2 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           </label>
         </div>
 
-        <button type="button" @click="saveLoyalty()" class="mt-4 storefront-secondary storefront-cta-small">Save punch card</button>
+        <button type="button" @click="saveLoyalty()" class="mt-4 storefront-cta-small storefront-secondary">Save punch card</button>
         <p :if="loyaltyNotice()" role="status" class="mt-2 text-[12px]" style="color: var(--accent)">{{ loyaltyNotice() }}</p>
       </section>
 
       <section class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <h2 class="text-[16px] font-semibold">Kitchen ticket printer (ESC/POS)</h2>
+        <h2 class="font-semibold text-[16px]">Kitchen ticket printer (ESC/POS)</h2>
         <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">Auto-print tickets over your local network to any Epson or Star thermal printer.</p>
 
-        <div class="grid grid-cols-3 gap-2 mt-4">
+        <div class="grid gap-2 grid-cols-3 mt-4">
           <label class="col-span-2 text-[12px]">
             <span style="color: var(--ink-soft)">Printer IP / host</span>
-            <input type="text" :value="printerHost()" @input="printerHost.set($event.target.value)" placeholder="192.168.1.50" class="w-full mt-1 px-3 py-2 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+            <input type="text" :value="printerHost()" @input="printerHost.set($event.target.value)" placeholder="192.168.1.50" class="mt-1 px-3 py-2 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           </label>
           <label class="text-[12px]">
             <span style="color: var(--ink-soft)">Port</span>
-            <input type="number" :value="printerPort()" @input="printerPort.set(Number($event.target.value))" class="w-full mt-1 px-3 py-2 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+            <input type="number" :value="printerPort()" @input="printerPort.set(Number($event.target.value))" class="mt-1 px-3 py-2 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           </label>
         </div>
 
-        <button type="button" @click="savePrinter()" class="mt-4 storefront-secondary storefront-cta-small">Save printer</button>
+        <button type="button" @click="savePrinter()" class="mt-4 storefront-cta-small storefront-secondary">Save printer</button>
         <p :if="printerNotice()" role="status" class="mt-2 text-[12px]" style="color: var(--accent)">{{ printerNotice() }}</p>
       </section>
     </div>
 
     {{-- Live Dine-In Waitlist Host Stand --}}
     <section class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-      <div class="flex flex-wrap gap-3 justify-between items-center">
+      <div class="flex flex-wrap gap-3 items-center justify-between">
         <div>
-          <h2 class="text-[16px] font-semibold">Live dine-in waitlist</h2>
+          <h2 class="font-semibold text-[16px]">Live dine-in waitlist</h2>
           <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">Let diners join your line remotely and tap Notify when their table is ready.</p>
         </div>
         <button type="button" @click="toggleWaitlist()" :class="waitlistEnabled() ? 'storefront-cta storefront-cta-small' : 'storefront-secondary storefront-cta-small'">
@@ -305,14 +305,14 @@ effect(() => {
       <p :if="waitlistNotice()" role="status" class="mt-2 text-[12px]" style="color: var(--accent)">{{ waitlistNotice() }}</p>
 
       <div :if="waitlistEntries().length > 0" class="mt-4 space-y-2">
-        <div :for="entry in waitlistEntries()" x-cloak class="flex flex-wrap gap-3 justify-between items-center p-3.5 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+        <div :for="entry in waitlistEntries()" x-cloak class="flex flex-wrap gap-3 items-center justify-between p-3.5 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           <div>
-            <p class="text-[14px] font-semibold">#{{ entry.position }} {{ entry.guestName }} · Party of {{ entry.partySize }}</p>
+            <p class="font-semibold text-[14px]">#{{ entry.position }} {{ entry.guestName }} · Party of {{ entry.partySize }}</p>
             <p class="text-[12px]" style="color: var(--ink-soft)">Quoted {{ entry.quotedWaitMinutes }}m · Status: {{ entry.status }}</p>
           </div>
           <div class="flex gap-2">
             <button :if="entry.status === 'waiting'" type="button" @click="updateParty(entry.uuid, 'notified')" class="storefront-cta storefront-cta-small">Notify ready</button>
-            <button type="button" @click="updateParty(entry.uuid, 'seated')" class="storefront-secondary storefront-cta-small">Seat</button>
+            <button type="button" @click="updateParty(entry.uuid, 'seated')" class="storefront-cta-small storefront-secondary">Seat</button>
             <button type="button" @click="updateParty(entry.uuid, 'cancelled')" class="px-3 py-1.5 text-[12px] rounded-full" style="color: var(--ink-soft)">Remove</button>
           </div>
         </div>

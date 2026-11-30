@@ -73,14 +73,14 @@ loadLoyaltyAndShortcuts()
     {{-- 1-Tap Order Again Strip --}}
     <section :if="shortcuts().length > 0" aria-labelledby="quick-reorder-title">
       <h2 id="quick-reorder-title" class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">Order again in one tap</h2>
-      <div class="grid gap-3 mt-3 sm:grid-cols-2">
-        <div :for="item in shortcuts()" x-cloak class="flex gap-3 justify-between items-center p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+      <div class="grid gap-3 sm:grid-cols-2 mt-3">
+        <div :for="item in shortcuts()" x-cloak class="flex gap-3 items-center justify-between p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
           <div class="min-w-0">
             <p class="font-semibold text-[15px] truncate">{{ item.businessName }}</p>
             <p class="mt-0.5 text-[12px] truncate" style="color: var(--ink-soft)">{{ item.itemSummary }}</p>
           </div>
-          <button type="button" @click="reorderShortcut(item.orderId)" class="storefront-cta storefront-cta-small shrink-0">
-            <i class="w-3.5 h-3.5 mr-1 i-hugeicons-repeat" aria-hidden="true"></i>Reorder
+          <button type="button" @click="reorderShortcut(item.orderId)" class="shrink-0 storefront-cta storefront-cta-small">
+            <i class="mr-1 h-3.5 w-3.5 i-hugeicons-repeat" aria-hidden="true"></i>Reorder
           </button>
         </div>
       </div>
@@ -88,25 +88,25 @@ loadLoyaltyAndShortcuts()
 
     {{-- Wallet Credit, Punch Cards, & Referral Code --}}
     <section :if="overview() && (overview().walletBalanceCents > 0 || overview().cards.length > 0 || overview().referralCode)" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-      <div class="flex flex-wrap gap-4 justify-between items-center">
+      <div class="flex flex-wrap gap-4 items-center justify-between">
         <div>
-          <p class="text-[12px] font-medium tracking-[0.16em] uppercase" style="color: var(--ink-soft)">Tipami wallet & rewards</p>
-          <p class="mt-1 text-[22px] font-semibold tabular-nums">
+          <p class="font-medium text-[12px] tracking-[0.16em] uppercase" style="color: var(--ink-soft)">Tipami wallet & rewards</p>
+          <p class="mt-1 font-semibold tabular-nums text-[22px]">
             {{ money(overview().walletBalanceCents, overview().currency || 'usd') }}
-            <span class="text-[13px] font-normal" style="color: var(--ink-soft)">store credit available</span>
+            <span class="font-normal text-[13px]" style="color: var(--ink-soft)">store credit available</span>
           </p>
         </div>
-        <div :if="overview().referralCode" class="px-3.5 py-2 rounded-xl text-[12px]" style="background: var(--paper); border: 1px solid var(--line)">
+        <div :if="overview().referralCode" class="px-3.5 py-2 text-[12px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           <span style="color: var(--ink-soft)">Give $10, get $10 code: </span>
           <strong class="font-mono tracking-wider" style="color: var(--accent)">{{ overview().referralCode }}</strong>
         </div>
       </div>
 
-      <div :if="overview().cards.length > 0" class="grid gap-3 mt-4 sm:grid-cols-2">
-        <div :for="card in overview().cards" x-cloak class="flex gap-3 justify-between items-center p-3.5 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+      <div :if="overview().cards.length > 0" class="grid gap-3 sm:grid-cols-2 mt-4">
+        <div :for="card in overview().cards" x-cloak class="flex gap-3 items-center justify-between p-3.5 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           <div>
-            <p class="text-[14px] font-medium">{{ card.businessName }}</p>
-            <p class="text-[12px] tabular-nums" style="color: var(--ink-soft)">
+            <p class="font-medium text-[14px]">{{ card.businessName }}</p>
+            <p class="tabular-nums text-[12px]" style="color: var(--ink-soft)">
               {{ card.stamps }} / {{ card.targetStamps }} orders · {{ money(card.rewardCents, overview().currency || 'usd') }} reward
             </p>
           </div>

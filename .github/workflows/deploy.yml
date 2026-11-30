@@ -183,6 +183,22 @@ jobs:
           TIPAMI_OSRM_LA_BIKE_URL: ${{ vars.TIPAMI_OSRM_LA_BIKE_URL }}
           TIPAMI_OSRM_NRW_CAR_URL: ${{ vars.TIPAMI_OSRM_NRW_CAR_URL }}
           TIPAMI_OSRM_NRW_BIKE_URL: ${{ vars.TIPAMI_OSRM_NRW_BIKE_URL }}
+          BUGHQ_KEY: ${{ secrets.BUGHQ_KEY }}
+          BUGHQ_READ_KEY: ${{ secrets.BUGHQ_READ_KEY }}
+          BUGHQ_PROJECT_ID: ${{ secrets.BUGHQ_PROJECT_ID }}
+          LOGHQ_KEY: ${{ secrets.LOGHQ_KEY }}
+          LOGHQ_READ_KEY: ${{ secrets.LOGHQ_READ_KEY }}
+          LOGHQ_PROJECT_ID: ${{ secrets.LOGHQ_PROJECT_ID }}
+          COMMSHQ_KEY: ${{ secrets.COMMSHQ_KEY }}
+          COMMSHQ_READ_KEY: ${{ secrets.COMMSHQ_READ_KEY }}
+          ANALYTICSHQ_READ_KEY: ${{ secrets.ANALYTICSHQ_READ_KEY }}
+          ANALYTICSHQ_SITE_ID: ${{ secrets.ANALYTICSHQ_SITE_ID }}
+          MAIL_MAILER: ${{ vars.MAIL_MAILER || 'stacks-mail' }}
+          MAIL_HOST: ${{ vars.MAIL_HOST || 'mail.stacksjs.com' }}
+          MAIL_PORT: ${{ vars.MAIL_PORT || '587' }}
+          MAIL_FROM_NAME: ${{ vars.MAIL_FROM_NAME || 'Tipami' }}
+          MAIL_FROM_ADDRESS: ${{ vars.MAIL_FROM_ADDRESS || 'hello@tipami.org' }}
+          MAIL_API_KEY: ${{ secrets.MAIL_API_KEY }}
         run: |
           umask 077
           {
@@ -195,7 +211,19 @@ jobs:
             echo "DB_DATABASE=/var/lib/smakelo/smakelo.sqlite"
             echo "DB_DATABASE_PATH=/var/lib/smakelo/smakelo.sqlite"
             echo "STORAGE_ROOT=/var/lib/smakelo/uploads"
+            echo "MAIL_MAILER=$MAIL_MAILER"
+            echo "MAIL_HOST=$MAIL_HOST"
+            echo "MAIL_PORT=$MAIL_PORT"
+            echo "MAIL_FROM_NAME=$MAIL_FROM_NAME"
+            echo "MAIL_FROM_ADDRESS=$MAIL_FROM_ADDRESS"
           } > .env
+
+          for hq_var in BUGHQ_KEY BUGHQ_READ_KEY BUGHQ_PROJECT_ID LOGHQ_KEY LOGHQ_READ_KEY LOGHQ_PROJECT_ID COMMSHQ_KEY COMMSHQ_READ_KEY ANALYTICSHQ_READ_KEY ANALYTICSHQ_SITE_ID MAIL_API_KEY; do
+            val=${!hq_var}
+            if [ -n "$val" ]; then
+              printf '%s=%s\n' "$hq_var" "$val" >> .env
+            fi
+          done
 
           bun .github/scripts/write-social-env.ts
 

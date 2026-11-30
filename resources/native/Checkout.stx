@@ -315,20 +315,18 @@ async function pay() {
     // Prefer native 1-tap Apple Pay / Google Pay PaymentSheet when Craft provides the bridge
     const nativePayments = (craft as unknown as { payments?: { presentPaymentSheet?: (opts: Record<string, unknown>) => Promise<{ status: string }> } }).payments
     if (payment() === 'payment' && typeof nativePayments?.presentPaymentSheet === 'function') {
-      const sheetRes = await owner.send(`/api/orders/${order.orderId}/native-sheet`, {}).catch(() => null)
-      if (sheetRes?.ok) {
-        const sheetJson = await sheetRes.json().catch(() => null) as { data?: Record<string, unknown> } | null
-        if (sheetJson?.data?.clientSecret) {
-          const presented = await nativePayments.presentPaymentSheet(sheetJson.data)
-          if (presented?.status === 'completed') {
-            const refreshed = await nativePaymentFor(owner, order.orderId)
-            if (isCurrent(owner))
-              payment.set(refreshed.state)
-            return
-          }
-          if (presented?.status === 'cancelled')
-            return
+      const sheetRes = await owner.send(`/api/orders/${order.orderId}/native-sheet`, 'POST').catch(() => null)
+      const sheetData = sheetRes?.ok ? (sheetRes.body?.data as Record<string, unknown> | undefined) : undefined
+      if (sheetData?.clientSecret) {
+        const presented = await nativePayments.presentPaymentSheet(sheetData)
+        if (presented?.status === 'completed') {
+          const refreshed = await nativePaymentFor(owner, order.orderId)
+          if (isCurrent(owner))
+            payment.set(refreshed.state)
+          return
         }
+        if (presented?.status === 'cancelled')
+          return
       }
     }
 
