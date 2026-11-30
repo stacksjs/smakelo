@@ -190,6 +190,7 @@ export default defineModel({
 
   dashboard: {
     highlight: true,
+    section: 'commerce',
     roles: ['admin'],
     writes: [],
   },

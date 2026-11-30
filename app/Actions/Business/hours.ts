@@ -33,6 +33,8 @@ export interface OpenStatus {
 
 export const MINUTES_PER_DAY = 1440
 const localClocks = new Map<string, Intl.DateTimeFormat>()
+const localTimeCache = new Map<string, { date: string, dayOfWeek: number, minuteOfDay: number }>()
+const MAX_LOCAL_TIME_CACHE = 256
 
 /** Older merchant edits stored an overnight close as a same-day clock value. */
 export function overnightClose(opensAt: number, closesAt: number): number {
@@ -47,6 +49,12 @@ export function overnightClose(opensAt: number, closesAt: number): number {
  * wrong in the direction that says a restaurant is closed while it is open.
  */
 export function localTime(at: Date, timezone: string): { date: string, dayOfWeek: number, minuteOfDay: number } {
+  const minuteBucket = Math.floor(at.getTime() / 60_000)
+  const cacheKey = `${timezone}:${minuteBucket}`
+  const cached = localTimeCache.get(cacheKey)
+  if (cached)
+    return cached
+
   let clock = localClocks.get(timezone)
   if (!clock) {
     clock = new Intl.DateTimeFormat('en-US', {
@@ -65,11 +73,15 @@ export function localTime(at: Date, timezone: string): { date: string, dayOfWeek
   const parts = clock.formatToParts(at)
   const lookup = (type: string): string => parts.find(part => part.type === type)?.value ?? ''
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-  return {
+  const result = {
     date: `${lookup('year')}-${lookup('month')}-${lookup('day')}`,
     dayOfWeek: days.indexOf(lookup('weekday')),
     minuteOfDay: Number(lookup('hour')) * 60 + Number(lookup('minute')),
   }
+  if (localTimeCache.size >= MAX_LOCAL_TIME_CACHE)
+    localTimeCache.clear()
+  localTimeCache.set(cacheKey, result)
+  return result
 }
 
 /**

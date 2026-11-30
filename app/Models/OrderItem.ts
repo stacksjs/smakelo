@@ -17,4 +17,8 @@ export default extendModel(FrameworkOrderItem, {
       validation: { rule: schema.number().min(-1).max(1) },
     },
   },
+
+  dashboard: {
+    section: 'commerce',
+  },
 })

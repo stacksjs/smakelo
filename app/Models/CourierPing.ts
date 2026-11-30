@@ -109,4 +109,8 @@ export default defineModel({
       factory: () => new Date().toISOString(),
     },
   },
+
+  dashboard: {
+    section: 'commerce',
+  },
 } as const)

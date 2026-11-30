@@ -140,32 +140,35 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
   }
 
   const matchingRows = rows.filter(matchesText)
-  const hoursByBusiness = await loadHours(matchingRows.map(row => Number(row.id)))
-  const marketContexts = await markets()
-  const now = new Date()
-
-  const results: BusinessSearchMatch[] = []
-
+  // Narrow to the exact haversine circle before fetching business_hours so we
+  // never query or evaluate opening hours for out-of-radius box corners.
+  const candidates: Array<{ row: Record<string, unknown>, distanceMeters: number | null }> = []
   for (const row of matchingRows) {
-    const market = marketContexts.get(Number(row.market_id))
-    const ordersPaused = market?.ordersPaused ?? false
-    if (orderableOnly && ordersPaused)
-      continue
-
-    const latitude = Number(row.latitude)
-    const longitude = Number(row.longitude)
-
     let distanceMeters: number | null = null
     if (hasCentre) {
       distanceMeters = Math.round(distanceInMeters(
         { latitude: query.latitude as number, longitude: query.longitude as number },
-        { latitude, longitude },
+        { latitude: Number(row.latitude), longitude: Number(row.longitude) },
       ))
-
-      // The box kept the corners; the circle does not.
       if (distanceMeters > radius)
         continue
     }
+    candidates.push({ row, distanceMeters })
+  }
+
+  const [hoursByBusiness, marketContexts] = await Promise.all([
+    loadHours(candidates.map(({ row }) => Number(row.id))),
+    markets(),
+  ])
+  const now = new Date()
+
+  const results: BusinessSearchMatch[] = []
+
+  for (const { row, distanceMeters } of candidates) {
+    const market = marketContexts.get(Number(row.market_id))
+    const ordersPaused = market?.ordersPaused ?? false
+    if (orderableOnly && ordersPaused)
+      continue
 
     const status = openStatus(hoursByBusiness.get(Number(row.id)) ?? [], market?.timezone ?? marketTimezone(), now)
 
@@ -276,7 +279,23 @@ const FALLBACK_CURRENCY = 'usd'
 
 /** The clock and the money one business keeps. One row, asked for once. */
 async function marketFor(marketId: unknown): Promise<MarketContext> {
-  return (await markets()).get(Number(marketId)) ?? { timezone: marketTimezone(), currency: FALLBACK_CURRENCY, ordersPaused: false }
+  const id = Number(marketId)
+  if (!Number.isFinite(id) || id <= 0)
+    return { timezone: marketTimezone(), currency: FALLBACK_CURRENCY, ordersPaused: false }
+
+  const row = await db.selectFrom('markets')
+    .where('id', '=', id)
+    .select(['id', 'timezone', 'currency', 'orders_paused'])
+    .executeTakeFirst()
+
+  if (!row)
+    return { timezone: marketTimezone(), currency: FALLBACK_CURRENCY, ordersPaused: false }
+
+  return {
+    timezone: marketTimezone(row.timezone),
+    currency: row.currency || FALLBACK_CURRENCY,
+    ordersPaused: Number(row.orders_paused) === 1,
+  }
 }
 
 /** One business with everything its page needs. */
@@ -300,14 +319,24 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
     return null
 
   const businessId = Number(business.id)
-  const hours = (await loadHours([businessId])).get(businessId) ?? []
-  const market = await marketFor(business.market_id)
+  const [hoursMap, market, products, rawCategories, rawReviews] = await Promise.all([
+    loadHours([businessId]),
+    marketFor(business.market_id),
+    menuProducts(businessId),
+    db.selectFrom('categories').selectAll().execute(),
+    db.selectFrom('business_reviews')
+      .where('business_id', '=', businessId)
+      .where('is_published', '=', 1)
+      .orderBy('helpful_count', 'desc')
+      .selectAll()
+      .execute(),
+  ])
+  const categories = rawCategories as Array<Record<string, unknown>>
+  const reviews = rawReviews as Array<Record<string, unknown>>
+
+  const hours = hoursMap.get(businessId) ?? []
   const status = openStatus(hours, market.timezone, now)
-
-  const products = await menuProducts(businessId)
   const availability = await menuAvailability(businessId, localTime(now, market.timezone))
-
-  const categories = await db.selectFrom('categories').selectAll().execute() as Array<Record<string, unknown>>
   const categoryById = new Map(categories.map(c => [Number(c.id), c]))
 
   // Group into the sections the menu was written in, keeping the kitchen's
@@ -339,13 +368,6 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
   const menu = [...sections.entries()]
     .sort((a, b) => a[1].position - b[1].position)
     .map(([section, value]) => ({ section, items: value.items }))
-
-  const reviews = await db.selectFrom('business_reviews')
-    .where('business_id', '=', businessId)
-    .where('is_published', '=', 1)
-    .orderBy('helpful_count', 'desc')
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
 
   return { business, currency: market.currency, ordersPaused: market.ordersPaused, hours, status, menu, reviews }
 }

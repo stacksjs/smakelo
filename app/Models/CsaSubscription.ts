@@ -116,4 +116,8 @@ export default defineModel({
       validation: { rule: schema.float().min(-180).max(180) },
     },
   },
+
+  dashboard: {
+    section: 'commerce',
+  },
 } as const)

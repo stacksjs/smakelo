@@ -29,14 +29,22 @@ import { hidesAddress, publicAddress, publicCoordinates, publicLocation } from '
  * five. Indexed from Sunday to match the rest of the app, which stores day 0
  * as Sunday.
  */
+const weekdayNamesByLocale = new Map<string, string[]>()
+
 function dayNames(locale: string): string[] {
+  const cached = weekdayNamesByLocale.get(locale)
+  if (cached)
+    return cached
+
   // UTC, explicitly. Without it the formatter uses the server's zone, and a
   // box in Los Angeles reads a UTC midnight as the evening before - so every
   // row in the opening-hours table was labelled with the wrong day.
   const formatter = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' })
 
   // 2024-01-07 was a Sunday, so this walks Sunday through Saturday.
-  return Array.from({ length: 7 }, (_, day) => formatter.format(new Date(Date.UTC(2024, 0, 7 + day))))
+  const names = Array.from({ length: 7 }, (_, day) => formatter.format(new Date(Date.UTC(2024, 0, 7 + day))))
+  weekdayNamesByLocale.set(locale, names)
+  return names
 }
 
 export interface PlaceViewModel {

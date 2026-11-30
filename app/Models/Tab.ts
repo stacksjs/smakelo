@@ -117,5 +117,6 @@ export default defineModel({
 
   dashboard: {
     highlight: true,
+    section: 'commerce',
   },
 } as const)

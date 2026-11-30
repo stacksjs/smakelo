@@ -89,4 +89,8 @@ export default defineModel({
       factory: () => 0,
     },
   },
+
+  dashboard: {
+    section: 'commerce',
+  },
 } as const)
