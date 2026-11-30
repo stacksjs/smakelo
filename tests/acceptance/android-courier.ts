@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
 import process from 'node:process'
-import { connect, waitFor } from '@stacksjs/testing/browser'
+import { waitFor } from '@stacksjs/testing/browser'
 import { createAndroidEmulator } from 'craft-native/android'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 
@@ -42,7 +42,6 @@ const emulator = await createAndroidEmulator({
   memoryMb: 3072,
   artifactsDirectory,
 })
-const sessions: Awaited<ReturnType<typeof connect>>[] = []
 
 async function adb(...args: string[]): Promise<string> {
   const child = Bun.spawn([emulator.adb, '-s', emulator.serial, ...args], {
@@ -51,73 +50,124 @@ async function adb(...args: string[]): Promise<string> {
     stderr: 'pipe',
     signal: AbortSignal.timeout(60_000),
   })
-  const [status, stdout, stderr] = await Promise.all([
+  const [code, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ])
-  assert.equal(status, 0, `adb ${args.join(' ')}: ${stderr || stdout}`)
+  const label = args.includes('text') ? 'shell input text' : args.join(' ')
+  assert.equal(code, 0, `adb ${label}: ${stderr || stdout}`)
   return stdout.trim()
 }
 
-async function openWebView() {
-  await adb('shell', 'am', 'start', '-W', '-n', activity)
-  const pid = await waitFor(async () => adb('shell', 'pidof', '-s', packageName).catch(() => ''), 25_000, { label: 'Tipami process' })
-  await adb('forward', 'tcp:47229', `localabstract:webview_devtools_remote_${pid}`)
-  const target = await waitFor(async () => {
-    try {
-      const response = await fetch('http://127.0.0.1:47229/json/list', { signal: AbortSignal.timeout(2_000) })
-      const pages = await response.json() as Array<{ url: string, webSocketDebuggerUrl: string }>
-      return pages.find(page => page.url.startsWith(`${origin}/`))?.webSocketDebuggerUrl
+type Node = Record<string, string>
+const deviceUi = '/data/local/tmp/tipami-courier.xml'
+
+async function uiNodes(): Promise<Node[]> {
+  try {
+    await adb('shell', 'uiautomator', 'dump', deviceUi)
+    const xml = await adb('exec-out', 'cat', deviceUi)
+    return Array.from(xml.matchAll(/<node\s+([^>]+)>/g), ([, attributes]) =>
+      Object.fromEntries(Array.from(attributes!.matchAll(/([\w:-]+)="([^"]*)"/g), match => [match[1]!, match[2]!])))
+  }
+  catch {
+    return []
+  }
+}
+
+function matching(label: string) {
+  return (node: Node) => node.text === label || node['content-desc'] === label || node['resource-id'] === label
+}
+
+function bounds(node: Node): [number, number, number, number] {
+  const points = node.bounds?.match(/\d+/g)?.map(Number)
+  assert(points?.length === 4, 'Expected a visible native control')
+  return [points[0]!, points[1]!, points[2]!, points[3]!]
+}
+
+async function tapNode(node: Node) {
+  const [left, top, right, bottom] = bounds(node)
+  await adb('shell', 'input', 'tap', String(Math.round((left + right) / 2)), String(Math.round((top + bottom) / 2)))
+}
+
+async function visible(label: string) {
+  return waitFor(async () => (await uiNodes()).find(matching(label)), 35_000, { label })
+}
+
+async function press(label: string, scroll?: 'up' | 'down') {
+  let remaining = scroll ? 4 : 0
+  const node = await waitFor(async () => {
+    const nodes = await uiNodes()
+    const target = nodes.find(node => matching(label)(node) && node.enabled === 'true')
+    if (target)
+      return target
+    const area = nodes.find(node => node.scrollable === 'true')
+    if (area && remaining > 0) {
+      remaining--
+      const [left, top, right, bottom] = bounds(area)
+      const x = String(Math.round((left + right) / 2))
+      const start = String(Math.round(top + (bottom - top) * 0.75))
+      const end = String(Math.round(top + (bottom - top) * 0.3))
+      await adb('shell', 'input', 'swipe', x, scroll === 'down' ? start : end, x, scroll === 'down' ? end : start, '350')
     }
-    catch {
-      return undefined
+    return undefined
+  }, 35_000, { label })
+  await tapNode(node)
+}
+
+async function open(path: string) {
+  await adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `tipami://${path}`, '-p', packageName)
+}
+
+async function accountInput(index: number, value: string) {
+  const field = await waitFor(async () => {
+    const fields = (await uiNodes()).filter(node => node.class === 'android.widget.EditText' && node.package === packageName)
+    return fields[index]
+  }, 25_000, { label: index === 0 ? 'Native email field' : 'Native password field' })
+  await tapNode(field)
+  await adb('shell', 'input', 'text', value)
+  const keyboard = await adb('shell', 'dumpsys', 'input_method')
+  if (/m(?:IsInputViewShown|InputShown)=true/.test(keyboard))
+    await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+}
+
+let issuedBearer: string | undefined
+let unavailable = false
+let refusedUploads = 0
+// Keep the app on its normal origin. Inject a temporary outage at the device
+// transport so a pooled connection cannot reach the API during the replay check.
+const upstream = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  async fetch(request) {
+    const incoming = new URL(request.url)
+    if (unavailable) {
+      if (incoming.pathname.endsWith('/pings'))
+        refusedUploads++
+      return new Response(null, { status: 503 })
     }
-  }, 45_000, { label: 'Tipami WebView at the isolated storefront' })
-  const session = await connect(target)
-  sessions.push(session)
-  return session
-}
-
-let web: Awaited<ReturnType<typeof openWebView>>
-const text = (value: string) => waitFor(
-  () => web.evaluate<boolean>(`document.body?.innerText.includes(${JSON.stringify(value)})`),
-  25_000,
-  { label: value },
-)
-async function tap(selector: string, label?: string) {
-  const point = await waitFor(() => web.evaluate<{ x: number, y: number } | null>(`(() => {
-    const label = ${JSON.stringify(label ?? null)}
-    const control = [...document.querySelectorAll(${JSON.stringify(selector)})].find(
-      element => (label === null || element.textContent.trim() === label)
-        && element.getClientRects().length && !element.matches(':disabled, [aria-disabled="true"]'),
-    )
-    if (!control) return null
-    control.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
-    const bounds = control.getBoundingClientRect()
-    const x = bounds.x + bounds.width / 2
-    const y = bounds.y + bounds.height / 2
-    if (!control.contains(document.elementFromPoint(x, y))) return null
-    return { x, y }
-  })()`), 25_000, { label: label ?? selector })
-
-  await web.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
-  await web.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-}
-const press = (label: string, selector = 'button') => tap(selector, label)
-
-async function account() {
-  await tap('a#account-link')
-  await waitFor(() => web.evaluate<boolean>('location.pathname === "/account"'), 25_000, { label: 'Account page' })
-}
+    const headers = new Headers(request.headers)
+    headers.delete('connection')
+    headers.set('accept-encoding', 'identity')
+    const response = await fetch(new URL(incoming.pathname + incoming.search, origin), {
+      method: request.method,
+      headers,
+      body: request.body ? await request.arrayBuffer() : undefined,
+      redirect: 'manual',
+    })
+    if (incoming.pathname === '/login' && request.method === 'POST' && response.ok)
+      issuedBearer = (await response.clone().json()).access_token
+    return response
+  },
+})
 
 async function checkSecureSession() {
-  const storage = await web.evaluate<{ platform: string, visitor: boolean, bearer: boolean }>(`({
-    platform: globalThis.craft?.platform,
-    visitor: Object.keys(localStorage).some(key => /^(?:smakelo|tipami)\\.visitor$/.test(key)),
-    bearer: Object.keys(localStorage).some(key => /^(?:smakelo|tipami)\\.auth$|^secure_tipami\\.session:/.test(key))
-  })`)
-  assert.deepEqual(storage, { platform: 'android', visitor: true, bearer: false })
+  assert(issuedBearer, 'The native Account screen did not receive a session')
+  const encrypted = await adb('exec-out', 'run-as', packageName, 'cat', 'shared_prefs/craft_secure_prefs.xml')
+  assert(encrypted.includes('__androidx_security_crypto_encrypted_prefs_key_keyset__'), 'Missing native encrypted store')
+  assert(!encrypted.includes(issuedBearer), 'Bearer was found in plaintext in the native encrypted store')
+  const preferences = await adb('exec-out', 'run-as', packageName, 'cat', 'shared_prefs/craft-native-storage.xml').catch(() => '')
+  assert(!preferences.includes(issuedBearer), 'Bearer was found in plaintext in native app preferences')
 }
 
 type Fix = { latitude: number, longitude: number, timestamp: number }
@@ -133,109 +183,88 @@ const gps = (lat: number, lon: number) => adb('emu', 'geo', 'fix', String(lon), 
 
 async function recordedFix(lat: number, lon: number) {
   const raw = await adb('exec-out', 'run-as', packageName, 'cat', recordingPath).catch(() => '')
-  return raw.split('\n').filter(Boolean).map(line => JSON.parse(line) as Fix)
-    .find(fix => Math.abs(fix.latitude - lat) < 0.00002 && Math.abs(fix.longitude - lon) < 0.00002)
+  return raw.split('\n').filter(Boolean).map((line) => {
+    try { return JSON.parse(line) as Fix }
+    catch { return undefined }
+  }).find(fix => fix && Math.abs(fix.latitude - lat) < 0.00002 && Math.abs(fix.longitude - lon) < 0.00002)
 }
 
 function countFix(fix: Fix) {
   return matchingFix.get(route, courier, new Date(Math.floor(fix.timestamp)).toISOString(), fix.latitude, fix.longitude)!.count
 }
 
-async function grantLocation() {
-  const deviceUi = '/data/local/tmp/tipami-permission.xml'
-  const button = await waitFor(async () => {
-    await adb('shell', 'uiautomator', 'dump', deviceUi)
-    const ui = await adb('exec-out', 'cat', deviceUi)
-    return ui.match(/resource-id="[^"]*permission_allow_foreground_only_button"[^>]+bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
-  }, 25_000, { label: 'Android foreground location permission prompt' })
-  const [left, top, right, bottom] = button.slice(1).map(Number)
-  assert(left !== undefined && top !== undefined && right !== undefined && bottom !== undefined)
-  await adb('shell', 'input', 'tap', String(Math.round((left + right) / 2)), String(Math.round((top + bottom) / 2)))
-}
-
 try {
-  await adb('reverse', 'tcp:47227', 'tcp:47227')
+  await adb('reverse', 'tcp:47227', `tcp:${upstream.port}`)
   await adb('install', apk)
-  web = await openWebView()
-  await account()
-  for (const [selector, value] of [
-    ['input[type=email]', assignment.email],
-    ['input[type=password]', DEMO_PASSWORD],
-  ] as const) {
-    await tap(selector)
-    await waitFor(() => web.evaluate<boolean>(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`), 10_000, { label: `Focused ${selector}` })
-    await web.send('Input.insertText', { text: value })
-    await waitFor(() => web.evaluate<boolean>(`document.querySelector(${JSON.stringify(selector)}).value.length === ${value.length}`), 10_000, { label: `Filled ${selector}` })
-  }
-  await tap('form:has(input[type=email]) button[type=submit]')
-  await text('Sign out')
+  await open('account')
+  await accountInput(0, assignment.email)
+  await accountInput(1, DEMO_PASSWORD)
+  await press('Sign in')
+  await visible('Sign out')
   await checkSecureSession()
-  web.disconnect()
   await adb('shell', 'am', 'force-stop', packageName)
-  web = await openWebView()
-  await text('Rosa')
-  await account()
-  await text('Sign out')
+  await open('account')
+  await visible('Sign out')
   await checkSecureSession()
-  console.log('Courier sign-in survived a full relaunch without a WebView bearer.')
+  console.log('Native Account restored its encrypted session after a full process relaunch.')
 
-  await press('Courier', 'a')
-  await text('Rosa Delgado')
+  await open('courier')
+  await visible('Rosa Delgado')
   await press('On my way')
-  await text('Picked it up')
   await gps(34.0257, -118.4917)
-  await press('Share position')
-  await grantLocation()
-  await text('Records while the app is in the background and syncs when you return.')
-  await waitFor(() => routePingCount.get(route)!.count > 0, 25_000, { label: 'Foreground delivery-route ping' })
+  await press('Share position', 'down')
+  const permission = await waitFor(async () => (await uiNodes()).find(
+    node => node['resource-id']?.endsWith('permission_allow_foreground_only_button'),
+  ), 30_000, { label: 'Android foreground location permission prompt' })
+  await tapNode(permission)
+  await visible('Stop sharing')
+  await waitFor(() => routePingCount.get(route)!.count > 0, 30_000, { label: 'Foreground delivery-route ping' })
 
-  // Exercise an offline sample so a live watch request cannot stand in for backfill.
-  await web.send('Network.enable')
-  const link = { latency: 0, downloadThroughput: -1, uploadThroughput: -1 }
-  await web.send('Network.emulateNetworkConditions', { ...link, offline: true })
+  unavailable = true
   await adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
-  await waitFor(() => web.evaluate<boolean>('document.visibilityState === "hidden"'), 20_000, { label: 'Backgrounded Tipami app' })
+  await waitFor(async () => {
+    const activities = await adb('shell', 'dumpsys', 'activity', 'activities')
+    const foreground = activities.match(/topResumedActivity=ActivityRecord\{[^\n]+/)?.[0]
+    return Boolean(foreground && !foreground.includes(packageName))
+  }, 20_000, { label: 'Tipami is backgrounded' })
   await gps(34.0265, -118.4898)
-  const background = await waitFor(() => recordedFix(34.0265, -118.4898), 25_000, { label: 'Native background GPS fix' })
+  const background = await waitFor(() => recordedFix(34.0265, -118.4898), 30_000, { label: 'Native background GPS fix' })
   assert.equal(countFix(background), 0)
-  await web.send('Network.emulateNetworkConditions', { ...link, offline: false })
   await adb('shell', 'am', 'start', '-W', '-n', activity)
-  await waitFor(() => countFix(background) === 1, 12_000, { label: 'Original background coordinates and timestamp delivered exactly once on resume' })
-  console.log('The offline background fix reached the active delivery once after resume.')
+  await waitFor(() => refusedUploads > 0, 25_000, { label: 'Foreground upload rejected during the outage' })
+  assert.equal(countFix(background), 0)
+  unavailable = false
+  await waitFor(() => countFix(background) === 1, 25_000, { label: 'Original background fix stored exactly once after the outage' })
+  console.log('The native recording replayed the original background coordinates and timestamp.')
 
-  await press('Stop sharing')
-  await text('Position not shared')
+  await open('courier')
+  await press('Stop sharing', 'down')
+  await visible('Share position')
   await waitFor(async () => {
     const files = await adb('shell', 'run-as', packageName, 'ls', 'files')
     return !files.split('\n').includes('craft-location-recording.jsonl')
-  }, 15_000, { label: 'Acknowledged and cleared native recording' })
+  }, 25_000, { label: 'Acknowledged and cleared the native recording' })
   const stoppedAt = routePingCount.get(route)!.count
   await gps(34.0315, -118.4838)
-  await Bun.sleep(5500)
+  await Bun.sleep(6000)
   assert.equal(routePingCount.get(route)!.count, stoppedAt, 'No GPS reports should arrive after Stop sharing')
-  await press('Picked it up')
+  await press('Picked it up', 'up')
   await press('On my way')
   await press('Handed it over')
   await waitFor(async () => {
     const response = await fetch(`${origin}/api/orders/track/${assignment.tracking_token}`)
     return response.ok && (await response.json()).data.status === 'DELIVERED'
   }, 20_000, { label: 'Delivered status in the buyer tracking API' })
-  console.log('Courier stopped sharing, completed the handoff, and buyer tracking confirmed delivery.')
 
-  const trackingLink = `tipami://track?code=${encodeURIComponent(assignment.tracking_token)}`
-  await adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', trackingLink, packageName)
-  await waitFor(() => web.evaluate<boolean>(`
-    location.pathname === '/track' && new URLSearchParams(location.search).get('code') === ${JSON.stringify(assignment.tracking_token)}
-  `), 20_000, { label: 'Matching order tracking page opened from the Android link' })
-  await text('Delivered')
-  console.log('The Android order link opened the delivered order in Tipami.')
+  await open(`track?code=${encodeURIComponent(assignment.tracking_token)}`)
+  await visible('Delivered')
+  console.log('The native Courier handoff appeared in the buyer’s native tracking screen.')
 }
 catch (error) {
   await Bun.write(resolve(artifactsDirectory, 'device-log.txt'), await adb('logcat', '-d', '-t', '1000').catch(String))
   throw error
 }
 finally {
-  for (const session of sessions)
-    session.disconnect()
+  upstream.stop(true)
   await emulator.dispose()
 }

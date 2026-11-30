@@ -19,6 +19,7 @@ on:
       - public/offline/**
       - resources/components/CourierConsole.stx
       - resources/functions/courier-tracking.ts
+      - resources/functions/courier-recording.ts
       - resources/functions/session.ts
       - resources/functions/native-*.ts
       - resources/lib/native-checkout.ts
@@ -45,6 +46,7 @@ on:
       - public/offline/**
       - resources/components/CourierConsole.stx
       - resources/functions/courier-tracking.ts
+      - resources/functions/courier-recording.ts
       - resources/functions/session.ts
       - resources/functions/native-*.ts
       - resources/lib/native-checkout.ts
