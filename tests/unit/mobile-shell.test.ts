@@ -146,6 +146,36 @@ describe('prepared native tabs', () => {
   }
 })
 
+test('Home displays the public directory without creating a guest session', async () => {
+  const origin = 'https://tipami.example.invalid'
+  const { code } = await compileNativeBundle({
+    screens: { Home: join(process.cwd(), 'resources/native/Home.stx') },
+    initialScreen: 'Home',
+    root: process.cwd(),
+  })
+  const visitorWrites: unknown[] = []
+  const screen = mountNativeScreen(code, 'Home', {
+    appURL: origin,
+    apiBase: origin,
+    native(module, method, args) {
+      if (module === 'SecureStorage' && method === 'set' && args[0] === 'tipami.visitor')
+        visitorWrites.push(args[1])
+    },
+    api(path, request) {
+      expect(path).toStartWith('/api/businesses?')
+      expect(request.headers?.['X-Visitor']).toBeUndefined()
+      return { data: [{ name: 'Fixture Kitchen', slug: 'fixture-kitchen', isPartner: true, type: 'restaurant' }] }
+    },
+  })
+  try {
+    await screen.waitFor(() => screen.texts().includes('Fixture Kitchen'), 'Home displays a public restaurant')
+    expect(visitorWrites).toEqual([])
+  }
+  finally {
+    screen.unmount()
+  }
+}, 30_000)
+
 test('native checkout asks for a ZIP code only in the market that verifies it', async () => {
   const origin = 'https://tipami.example.invalid'
   const compiled = await compileNativeBundle({

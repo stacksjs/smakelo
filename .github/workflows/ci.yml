@@ -82,10 +82,10 @@ jobs:
       - name: Typecheck
         run: bun buddy test:types
 
-      - name: Check restaurant, checkout and Marketplace templates
+      - name: Check native storefront, payment and Marketplace templates
         run: >-
-          bun x --bun stx typecheck resources/native/Place.stx resources/native/Checkout.stx
-          resources/views/payment/native.stx resources/components/BuyerOrderPayment.stx
+          bun x --bun stx typecheck resources/native/Home.stx resources/native/Place.stx
+          resources/native/Checkout.stx resources/views/payment/native.stx resources/components/BuyerOrderPayment.stx
           resources/views/dashboard/marketplace.stx
 
       - name: Check translation keys

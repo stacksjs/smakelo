@@ -95,20 +95,24 @@ async function trackOrder() {
   }
 }
 
+async function loadBuyerOrders() {
+  const buyer = await api.bindExistingSession()
+  return buyer ? { buyer, response: await buyer.send('/api/orders/mine') } : null
+}
+
 async function load() {
   const version = ++loadVersion
   loading.set(true)
   error.set('')
   const current = region()
   try {
-    const buyer = await api.bindSession()
-    if (!active || version !== loadVersion)
-      return
-    const [listRes, ordersRes] = await Promise.all([
-      api.send(`/api/businesses?lat=${current.latitude}&lng=${current.longitude}&radius=${current.radiusMeters}&sort=distance&limit=80`),
-      buyer.send('/api/orders/mine').catch(() => null),
+    const [listRes, buyerOrders] = await Promise.all([
+      api.browseBusinesses(`lat=${current.latitude}&lng=${current.longitude}&radius=${current.radiusMeters}&sort=distance&limit=80`),
+      loadBuyerOrders().catch(() => null),
     ])
-    const ownsOrder = await buyer.current()
+    const buyer = buyerOrders?.buyer ?? null
+    const ordersRes = buyerOrders?.response
+    const ownsOrder = buyer && await buyer.current().catch(() => false)
     if (!active || version !== loadVersion)
       return
     const orders = ownsOrder && ordersRes?.ok && Array.isArray(ordersRes.body?.data) ? ordersRes.body.data : []
