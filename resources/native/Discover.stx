@@ -32,6 +32,7 @@ const places = state<BusinessResult[]>([])
 const total = state<number | null>(null)
 const nextOffset = state<number | null>(null)
 const savedSlugs = state<string[]>([])
+const favoritesReady = state(false)
 const loading = state(true)
 const loadingMore = state(false)
 const loadFailed = state(false)
@@ -39,7 +40,9 @@ const moreFailed = state(false)
 let active = true
 let loadVersion = 0
 let savedVersion = 0
+let savedBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 let routeNeedsSearch = true
+let favoritesNeedLoad = true
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const region = derived(() => regionBySlug(regionSlug()))
@@ -105,21 +108,44 @@ function resetFilters() {
 }
 
 async function toggleSave(place: BusinessResult) {
+  const buyer = savedBuyer
+  if (!buyer)
+    return
   const slug = place.slug
   const was = isSaved(slug)
   const version = savedVersion
   void craft.haptics?.selection?.()
   savedSlugs.set(was ? savedSlugs().filter(s => s !== slug) : [...savedSlugs(), slug])
-  const res = await api.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: !was }).catch(() => null)
+  const res = await buyer.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: !was }).catch(() => null)
   if (active && version === savedVersion && !res?.ok)
     savedSlugs.set(was ? [...savedSlugs(), slug] : savedSlugs().filter(s => s !== slug))
 }
 
 async function loadSaved() {
   const version = ++savedVersion
-  const saved = await api.send('/api/saved').catch(() => null)
-  if (active && version === savedVersion && saved?.ok && Array.isArray(saved.body?.data))
-    savedSlugs.set(saved.body.data.map((entry: { slug: string }) => entry.slug))
+  favoritesNeedLoad = false
+  try {
+    const buyer = await api.bindSession()
+    if (!active || version !== savedVersion)
+      return
+    const saved = await buyer.send('/api/saved').catch(() => null)
+    const current = await buyer.current()
+    if (!active || version !== savedVersion)
+      return
+    savedBuyer = current ? buyer : null
+    favoritesReady.set(current)
+    if (!current)
+      savedSlugs.set([])
+    else if (saved?.ok && Array.isArray(saved.body?.data))
+      savedSlugs.set(saved.body.data.map((entry: { slug: string }) => entry.slug))
+  }
+  catch {
+    if (active && version === savedVersion) {
+      savedBuyer = null
+      favoritesReady.set(false)
+      savedSlugs.set([])
+    }
+  }
 }
 
 async function loadPage(version: number, offset: number) {
@@ -195,7 +221,7 @@ function loadMore() {
 }
 
 function loadOnAppear() {
-  if (loadVersion === 0)
+  if (favoritesNeedLoad)
     void loadSaved()
   if (routeNeedsSearch) {
     routeNeedsSearch = false
@@ -219,8 +245,13 @@ onMount(() => {
   const unsubParams = craft.route.onParams(applyRoute)
   const unsubAppear = craft.navigation.onAppear(loadOnAppear)
   const unsubSession = onNativeSessionChange(craft, () => {
+    savedVersion++
+    savedBuyer = null
     savedSlugs.set([])
-    void loadSaved()
+    favoritesReady.set(false)
+    favoritesNeedLoad = true
+    if (craft.navigation.isFocused())
+      void loadSaved()
   })
   applyRoute(craft.route.params)
   return () => {
@@ -325,6 +356,7 @@ onMount(() => {
         <View class="flex-row justify-end pb-3 px-4">
           <Button variant="outline"
             :class="isSaved(place.slug) ? ui.pillAccent : ui.pill"
+            :disabled="!favoritesReady()"
             :title="copy.t(isSaved(place.slug) ? 'business.saved' : 'business.save')"
             @click="toggleSave(place)"
           />

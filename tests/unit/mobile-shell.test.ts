@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { compileNativeBundle } from '@stacksjs/stx/native'
-import { mountNativeScreen } from '@stacksjs/stx/native/testing'
+import { mountNativeScreen, status } from '@stacksjs/stx/native/testing'
 import mobile from '../../config/mobile'
 import site from '../../config/site'
 import { SESSION_SNAPSHOT, createNativeApi } from '../../resources/functions/native-api'
@@ -121,6 +121,8 @@ describe('prepared native tabs', () => {
         await screen.waitFor(() => Boolean(screen.byTestID(scrollId)), `${name} prepares its hidden view`)
         if (name === 'Discover')
           screen.newParams({ region: 'wuppertal', fulfilment: 'delivery', q: 'Sushi & Ramen' })
+        if (name !== 'Orders')
+          screen.keepSnapshot(SESSION_SNAPSHOT, { signedIn: true })
         await screen.settle()
         expect(screen.requests).toEqual([])
         expect(visitorReads).toBe(0)
@@ -230,6 +232,11 @@ describe('native buyer changes', () => {
       screens: {
         Orders: join(process.cwd(), 'resources/native/Orders.stx'),
         Checkout: join(process.cwd(), 'resources/native/Checkout.stx'),
+        Home: join(process.cwd(), 'resources/native/Home.stx'),
+        Saved: join(process.cwd(), 'resources/native/Saved.stx'),
+        Account: join(process.cwd(), 'resources/native/Account.stx'),
+        Place: join(process.cwd(), 'resources/native/Place.stx'),
+        Discover: join(process.cwd(), 'resources/native/Discover.stx'),
       },
       initialScreen: 'Orders',
       root: process.cwd(),
@@ -237,6 +244,234 @@ describe('native buyer changes', () => {
     })
     return (await bundle).code
   }
+
+  function visibleButton(screen: ReturnType<typeof mountNativeScreen>, label: string) {
+    return screen.ofType('Pressable').find(node => node.style.display !== 'none' && node.children.some(
+      child => typeof child !== 'string' && child.type === 'Text' && child.children.includes(label),
+    ))
+  }
+
+  const buyerViews = [
+    {
+      name: 'Home', scroll: 'native-home-scroll', path: '/api/orders/mine',
+      data: (name: string) => [{ businessName: name, status: 'PENDING', orderType: 'PICKUP', trackingToken: `track-${name}` }],
+    },
+    {
+      name: 'Saved', scroll: 'native-saved-scroll', path: '/api/saved',
+      data: (name: string) => [{ name, slug: name, type: 'restaurant' }],
+    },
+    {
+      name: 'Account', scroll: 'native-account-scroll', path: '/api/me',
+      data: (name: string) => ({ user: { name } }),
+    },
+  ]
+
+  for (const view of buyerViews) {
+    test(`${view.name} removes old buyer data during an account change and ignores late replies`, async () => {
+      const first = 'First synthetic buyer view'
+      const second = 'Second synthetic buyer view'
+      const oldRefresh = Promise.withResolvers<{ data: unknown }>()
+      const newLoad = Promise.withResolvers<{ data: unknown }>()
+      let previousRequests = 0
+      let currentRequests = 0
+      const writes: Array<{ path: string, authorization?: string }> = []
+      const screen = mountNativeScreen(await screens(), view.name, {
+        appURL: origin,
+        apiBase: origin,
+        sessionTokenKey: sessionKey,
+        secureStorage: { [sessionKey]: 'first-fixture', 'tipami.visitor': 'nativebuyerfixture' },
+        native(module, method, args) {
+          if (module === 'SecureStorage' && method === 'get')
+            return screen.secureStorage[String(args[0])] ?? null
+        },
+        api(path, request) {
+          if (path.endsWith('/save') || path === '/logout') {
+            writes.push({ path, authorization: request.headers?.Authorization })
+            return path.endsWith('/save') ? status(503) : { data: {} }
+          }
+          if (path !== view.path)
+            return { data: [] }
+          if (request.headers?.Authorization === 'Bearer first-fixture')
+            return ++previousRequests === 1 ? { data: view.data(first) } : oldRefresh.promise
+          if (!request.headers?.Authorization)
+            return { data: null }
+          expect(request.headers.Authorization).toBe('Bearer second-fixture')
+          currentRequests++
+          return newLoad.promise
+        },
+      })
+
+      try {
+        await screen.waitFor(() => screen.texts().includes(first), 'first buyer data is visible')
+        screen.press(screen.byTestID(view.scroll)!, 'onRefresh')
+        await screen.waitFor(() => previousRequests === 2, 'first buyer refresh is pending')
+
+        screen.setSessionToken('second-fixture')
+        screen.keepSnapshot(SESSION_SNAPSHOT, { signedIn: true })
+        await screen.waitFor(() => currentRequests === 1, 'second buyer request is pending')
+        expect(screen.texts()).not.toContain(first)
+
+        newLoad.resolve({ data: view.data(second) })
+        await screen.waitFor(() => screen.texts().includes(second), 'second buyer data is visible')
+        oldRefresh.resolve({ data: view.data(first) })
+        await screen.settle()
+        expect(screen.texts()).toContain(second)
+        expect(screen.texts()).not.toContain(first)
+
+        if (view.name === 'Home') {
+          const track = screen.byTestID('native-home-active-order')!
+          screen.press(track)
+          await screen.waitFor(() => screen.opened.length === 1, 'active buyer can track their order')
+          screen.setSessionToken('third-fixture')
+          screen.press(track)
+          await screen.settle()
+          expect(screen.opened).toEqual([`/track?code=${encodeURIComponent(`track-${second}`)}`])
+        }
+        if (view.name === 'Saved') {
+          screen.press(visibleButton(screen, 'Remove')!)
+          await screen.waitFor(() => screen.texts().includes('We couldn’t update your saved places. Try again.'), 'unsuccessful removal is explained')
+          expect(screen.texts()).toContain(second)
+          expect(writes).toEqual([{ path: `/api/businesses/${encodeURIComponent(second)}/save`, authorization: 'Bearer second-fixture' }])
+        }
+        if (view.name === 'Account') {
+          const signOut = visibleButton(screen, 'Sign out')!
+          screen.setSessionToken('third-fixture')
+          screen.press(signOut)
+          await screen.settle()
+          expect(writes).toEqual([])
+          expect(screen.secureStorage[sessionKey]).toBe('third-fixture')
+
+          screen.setSessionToken('second-fixture')
+          screen.press(signOut)
+          await screen.waitFor(() => !screen.secureStorage[sessionKey], 'current buyer can sign out')
+          expect(writes).toEqual([{ path: '/logout', authorization: 'Bearer second-fixture' }])
+        }
+      }
+      finally {
+        screen.unmount()
+        oldRefresh.resolve({ data: [] })
+        newLoad.resolve({ data: [] })
+      }
+    }, 30_000)
+  }
+
+  test('Place ignores a delayed favorite response and basket from the previous shopper', async () => {
+    const slug = 'fixture-kitchen'
+    const previousFavorites = Promise.withResolvers<{ data: { slug: string }[] }>()
+    const currentFavorites = Promise.withResolvers<{ data: { slug: string }[] }>()
+    const stored = { 'tipami.visitor': 'nativebuyerfixture' } as Record<string, string>
+    const secureStorage = {
+      get: (key: string) => stored[key] ?? null,
+      set: (key: string, value: string) => { stored[key] = value },
+    }
+    const api = createNativeApi({ secureStorage }, origin)
+    for (const token of ['second-fixture', 'first-fixture']) {
+      await api.saveToken(token)
+      await nativeCheckout(api, { secureStorage }, slug).saveBasket([{
+        productId: 1, quantity: 1, modifierIds: [], notes: '', key: token, name: token, labels: [], unitCents: 1000,
+      }])
+    }
+    let firstLoads = 0
+    let secondLoads = 0
+    const screen = mountNativeScreen(await screens(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug },
+      sessionTokenKey: sessionKey,
+      secureStorage: stored,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path === '/api/saved') {
+          if (request.headers?.Authorization === 'Bearer first-fixture')
+            return ++firstLoads === 1 ? { data: [{ slug }] } : previousFavorites.promise
+          expect(request.headers?.Authorization).toBe('Bearer second-fixture')
+          secondLoads++
+          return currentFavorites.promise
+        }
+        if (path.endsWith('/menu'))
+          return { data: { business: { currency: 'usd', offersPickup: true }, sections: [] } }
+        if (path.endsWith('/reviews'))
+          return { data: { reviews: [] } }
+        return { data: { business: { name: 'Fixture Kitchen', is_partner: true } } }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('1 × first-fixture') && screen.texts().includes('Saved'), 'first buyer sees their saved state and basket')
+      screen.press(screen.byTestID('native-place-scroll')!, 'onRefresh')
+      await screen.waitFor(() => firstLoads === 2, 'first buyer refresh is pending')
+      screen.setSessionToken('second-fixture')
+      screen.keepSnapshot(SESSION_SNAPSHOT, { signedIn: true })
+      await screen.waitFor(() => secondLoads === 1, 'second buyer refresh is pending')
+      expect(screen.texts()).not.toContain('Saved')
+      expect(screen.texts()).not.toContain('1 × first-fixture')
+      expect(visibleButton(screen, 'Save')?.props.disabled).toBe(true)
+      currentFavorites.resolve({ data: [] })
+      await screen.waitFor(() => screen.texts().includes('1 × second-fixture'), 'second buyer sees their basket')
+      previousFavorites.resolve({ data: [{ slug }] })
+      await screen.settle()
+      expect(screen.texts()).toContain('1 × second-fixture')
+      expect(screen.texts()).not.toContain('1 × first-fixture')
+      expect(screen.texts()).not.toContain('Saved')
+      screen.press(visibleButton(screen, 'One fewer')!)
+      await screen.waitFor(() => !screen.texts().includes('1 × second-fixture'), 'second buyer can edit their basket')
+      const currentHost = { secureStorage: { get: (key: string) => screen.secureStorage[key] ?? null } }
+      const currentApi = createNativeApi(currentHost, origin)
+      expect((await nativeCheckout(currentApi, currentHost, slug).read()).basket).toEqual([])
+    }
+    finally {
+      screen.unmount()
+      previousFavorites.resolve({ data: [] })
+      currentFavorites.resolve({ data: [] })
+    }
+  }, 30_000)
+
+  test('Discover keeps a rendered favorite action bound to the shopper who loaded it', async () => {
+    const place = { id: 1, name: 'Fixture Kitchen', slug: 'fixture-kitchen', type: 'restaurant' }
+    const favorites = Promise.withResolvers<{ data: typeof place[] }>()
+    const writes: string[] = []
+    const screen = mountNativeScreen(await screens(), 'Discover', {
+      appURL: origin,
+      apiBase: origin,
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'first-fixture', 'tipami.visitor': 'nativebuyerfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path === '/api/saved')
+          return request.headers?.Authorization === 'Bearer first-fixture' ? { data: [place] } : favorites.promise
+        if (path.endsWith('/save')) {
+          writes.push(request.headers?.Authorization ?? '')
+          return { data: {} }
+        }
+        return { data: [place], total: 1, nextOffset: null }
+      },
+    })
+    const button = (label: string) => visibleButton(screen, label)
+    try {
+      await screen.waitFor(() => Boolean(button('Saved')), 'first buyer sees their saved restaurant')
+      screen.setSessionToken('second-fixture')
+      screen.press(button('Saved')!)
+      await screen.settle()
+      expect(writes).toEqual([])
+
+      screen.keepSnapshot(SESSION_SNAPSHOT, { signedIn: true })
+      await screen.waitFor(() => button('Save')?.props.disabled === true, 'favorite waits for the incoming buyer')
+      favorites.resolve({ data: [] })
+      await screen.waitFor(() => Boolean(button('Save')) && !button('Save')?.props.disabled, 'second buyer can use their own favorite state')
+      screen.press(button('Save')!)
+      await screen.waitFor(() => writes.length === 1, 'second buyer can save normally')
+      expect(writes).toEqual(['Bearer second-fixture'])
+    }
+    finally {
+      screen.unmount()
+      favorites.resolve({ data: [] })
+    }
+  }, 30_000)
 
   test('order history clears at a buyer change and ignores a delayed refresh', async () => {
     const oldOrder = { id: 1, businessName: 'First fixture kitchen', status: 'PENDING', orderType: 'PICKUP', totalCents: 1999, currency: 'usd', trackingToken: 'first-tracking-fixture' }

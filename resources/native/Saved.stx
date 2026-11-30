@@ -17,7 +17,11 @@ const { copy } = useNativeCopy(craft, 'nav.favorites')
 const places = state<any[]>([])
 const loading = state(true)
 const error = state('')
+const removing = state<string[]>([])
 let active = true
+let loadVersion = 0
+let sessionVersion = 0
+let listBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 
 function photo(place: any): string {
   return nativeImageUrl(craft, place?.photo)
@@ -25,38 +29,73 @@ function photo(place: any): string {
 
 async function unsave(place: any) {
   const slug = String(place.slug)
+  const buyer = listBuyer
+  if (!buyer || removing().includes(slug) || !places().some(item => item.slug === slug))
+    return
+  const version = sessionVersion
   void craft.haptics?.selection?.()
-  const before = places()
-  places.set(before.filter(item => item.slug !== slug))
-  const res = await api.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: false }).catch(() => null)
-  if (!res || !res.ok)
-    places.set(before)
+  removing.set([...removing(), slug])
+  error.set('')
+  const res = await buyer.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: false }).catch(() => null)
+  const current = await buyer.current().catch(() => false)
+  if (!active || version !== sessionVersion)
+    return
+  removing.set(removing().filter(item => item !== slug))
+  if (!current)
+    return
+  if (!res?.ok) {
+    error.set('discover.save_failed')
+    return
+  }
+  places.set(places().filter(item => item.slug !== slug))
+  if (loading())
+    void load()
 }
 
 async function load() {
+  const version = ++loadVersion
   loading.set(true)
   error.set('')
   try {
-    const res = await api.send('/api/saved')
-    if (!active)
+    const buyer = await api.bindSession()
+    if (!active || version !== loadVersion)
       return
+    const res = await buyer.send('/api/saved')
+    const current = await buyer.current()
+    if (!active || version !== loadVersion)
+      return
+    if (!current) {
+      listBuyer = null
+      places.set([])
+      return
+    }
     if (!res.ok)
       throw new Error('Saved places are unavailable')
+    listBuyer = buyer
     places.set(Array.isArray(res.body?.data) ? res.body.data : [])
   }
   catch {
-    if (active)
+    if (active && version === loadVersion)
       error.set('native.browse.saved_failed')
   }
   finally {
-    if (active)
+    if (active && version === loadVersion)
       loading.set(false)
   }
 }
 
 onMount(() => {
   const unsubAppear = craft.navigation.onAppear(() => { void load() })
-  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => {
+    loadVersion++
+    sessionVersion++
+    listBuyer = null
+    places.set([])
+    removing.set([])
+    loading.set(true)
+    if (craft.navigation.isFocused())
+      void load()
+  })
   if (craft.navigation.isFocused())
     void load()
   return () => {
@@ -92,7 +131,7 @@ onMount(() => {
           </View>
         </Pressable>
         <View class="flex-row justify-end pb-3 px-4">
-          <Button variant="outline" :class="ui.pill" :title="copy.t('saved.remove')" @click="unsave(place)" />
+          <Button variant="outline" :class="ui.pill" :disabled="removing().includes(place.slug)" :title="copy.t('saved.remove')" @click="unsave(place)" />
         </View>
       </View>
     </View>

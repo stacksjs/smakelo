@@ -21,6 +21,8 @@ const policyError = state(false)
 const languageError = state(false)
 const savingLanguage = state(false)
 let active = true
+let loadVersion = 0
+let accountBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 
 async function changeLanguage(language: NativeLanguage | null) {
   if (savingLanguage())
@@ -94,11 +96,18 @@ async function signIn() {
 }
 
 async function signOut() {
+  const buyer = accountBuyer
+  if (!buyer || busy())
+    return
   busy.set(true)
   error.set('')
   try {
+    if (!await buyer.current())
+      return
     await stopNativeCourierLocationBeforeSignOut(craft, api.origin)
-    await api.send('/logout', 'POST', {}).catch(() => {})
+    await buyer.send('/logout', 'POST', {}).catch(() => {})
+    if (!await buyer.current())
+      return
     await api.clearToken()
     void craft.haptics?.selection?.()
     account.set(null)
@@ -113,31 +122,47 @@ async function signOut() {
 }
 
 async function load() {
+  const version = ++loadVersion
   loading.set(true)
   error.set('')
   try {
-    const [accRes, meRes] = await Promise.all([
-      api.send('/api/account'),
-      api.send('/api/me').catch(() => ({ ok: false, status: 401, body: null })),
-    ])
-    if (!active)
+    const buyer = await api.bindSession()
+    if (!active || version !== loadVersion)
       return
-    account.set(accRes.ok ? accRes.body?.data ?? null : null)
-    surfaces.set(meRes.ok ? meRes.body?.data ?? null : null)
+    const [accRes, meRes] = await Promise.all([
+      buyer.send('/api/account'),
+      buyer.send('/api/me').catch(() => null),
+    ])
+    const current = await buyer.current()
+    if (!active || version !== loadVersion)
+      return
+    account.set(current && accRes.ok ? accRes.body?.data ?? null : null)
+    surfaces.set(current && meRes?.ok ? meRes.body?.data ?? null : null)
+    accountBuyer = surfaces()?.user ? buyer : null
   }
   catch {
-    if (active)
+    if (active && version === loadVersion)
       error.set('native.account.load_failed')
   }
   finally {
-    if (active)
+    if (active && version === loadVersion)
       loading.set(false)
   }
 }
 
 onMount(() => {
   const unsubAppear = craft.navigation.onAppear(() => { void load() })
-  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => {
+    loadVersion++
+    accountBuyer = null
+    account.set(null)
+    surfaces.set(null)
+    email.set('')
+    password.set('')
+    loading.set(true)
+    if (craft.navigation.isFocused())
+      void load()
+  })
   if (craft.navigation.isFocused())
     void load()
   return () => {

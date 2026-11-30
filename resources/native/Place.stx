@@ -22,6 +22,7 @@ const { copy } = useNativeCopy(craft)
 
 const slug = String(craft.route.params?.slug || '')
 let checkout = nativeCheckout(api, craft, slug)
+const checkoutReady = state(false)
 const place = state<any>(null)
 const menu = state<Menu | null>(null)
 const reviews = state<any[]>([])
@@ -37,6 +38,9 @@ const orderError = state('')
 const loading = state(true)
 const error = state('')
 let active = true
+let loadVersion = 0
+let basketVersion = 0
+let favoriteVersion = 0
 
 const cartCount = derived(() => cart().reduce((sum, line) => sum + line.quantity, 0))
 const currency = derived(() => (menu()?.business.currency ?? place()?.currency) === 'eur' ? '€' : '$')
@@ -64,6 +68,8 @@ function qtyOf(itemId: number): number {
 }
 
 function openDish(item: MenuItem) {
+  if (!checkoutReady())
+    return
   choices.set(defaultChoices(item))
   dishNote.set('')
   orderError.set('')
@@ -78,20 +84,26 @@ function chooseOption(group: MenuGroup, optionId: number) {
 }
 
 async function changeBasket(lines: NativeBasketLine[]) {
-  if (savingBasket() || pendingOrder())
+  if (!checkoutReady() || savingBasket() || pendingOrder())
     return
+  const buyer = checkout
+  basketVersion++
   savingBasket.set(true)
   orderError.set('')
   try {
-    await checkout.saveBasket(lines)
-    cart.set(lines)
-    dish.set(null)
+    await buyer.saveBasket(lines)
+    if (await buyer.current() && active && buyer === checkout) {
+      cart.set(lines)
+      dish.set(null)
+    }
   }
   catch {
-    orderError.set('native.basket.save_failed')
+    if (active && buyer === checkout)
+      orderError.set('native.basket.save_failed')
   }
   finally {
-    savingBasket.set(false)
+    if (active && buyer === checkout)
+      savingBasket.set(false)
   }
 }
 
@@ -119,20 +131,32 @@ function removeDish(key: string) {
   void changeBasket(lines)
 }
 
-function openCheckout() {
+async function openCheckout() {
+  const buyer = checkout
+  if (!checkoutReady() || (!cartCount() && !pendingOrder()))
+    return
   const table = craft.route.params?.table
   const suffix = typeof table === 'string' && table ? '?table=' + encodeURIComponent(table) : ''
-  void craft.navigation.open('/checkout/' + encodeURIComponent(slug) + suffix)
+  try {
+    if (await buyer.current() && active && buyer === checkout)
+      await craft.navigation.open('/checkout/' + encodeURIComponent(slug) + suffix)
+  }
+  catch {
+    if (active && buyer === checkout)
+      orderError.set('native.basket.place_failed')
+  }
 }
 
 async function toggleSave() {
-  if (!slug)
+  if (!slug || !checkoutReady())
     return
+  const buyer = checkout
+  const version = ++favoriteVersion
   const next = !saved()
   void craft.haptics?.selection?.()
   saved.set(next)
-  const res = await api.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: next }).catch(() => null)
-  if (!res || !res.ok)
+  const res = await buyer.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: next }).catch(() => null)
+  if (active && buyer === checkout && version === favoriteVersion && !res?.ok)
     saved.set(!next)
 }
 
@@ -147,6 +171,11 @@ async function sharePlace() {
 }
 
 async function load() {
+  const version = ++loadVersion
+  const buyer = checkout
+  const basket = basketVersion
+  const favorite = favoriteVersion
+  const readBasket = !savingBasket()
   if (!slug) {
     error.set('native.basket.missing_place')
     loading.set(false)
@@ -159,10 +188,11 @@ async function load() {
       api.send(`/api/businesses/${encodeURIComponent(slug)}`),
       api.send(`/api/businesses/${encodeURIComponent(slug)}/menu`).catch(() => ({ ok: false, status: 0, body: null })),
       api.send(`/api/businesses/${encodeURIComponent(slug)}/reviews`).catch(() => ({ ok: false, status: 0, body: null })),
-      api.send('/api/saved').catch(() => ({ ok: false, status: 0, body: null })),
-      checkout.read(),
+      buyer.send('/api/saved').catch(() => null),
+      buyer.read(),
     ])
-    if (!active)
+    const current = await buyer.current()
+    if (!active || version !== loadVersion || buyer !== checkout)
       return
     const detail = placeRes.body?.data
     if (!placeRes.ok || !detail?.business)
@@ -187,30 +217,52 @@ async function load() {
     place.set(p)
     craft.navigation.setOptions({ title: p.name, largeTitle: false })
     menu.set(catalogue)
-    cart.set(stored.basket)
-    pendingOrder.set(Boolean(stored.placement || stored.receipt))
     reviews.set(Array.isArray(reviewsRes.body?.data?.reviews) ? reviewsRes.body.data.reviews : [])
-    const savedList = Array.isArray(savedRes.body?.data) ? savedRes.body.data : []
-    saved.set(savedList.some((entry: any) => entry.slug === slug))
+    if (!current) {
+      clearShopper()
+      return
+    }
+    checkoutReady.set(true)
+    if (readBasket && basket === basketVersion) {
+      cart.set(stored.basket)
+      pendingOrder.set(Boolean(stored.placement || stored.receipt))
+    }
+    if (favorite === favoriteVersion) {
+      const savedList = Array.isArray(savedRes?.body?.data) ? savedRes.body.data : []
+      saved.set(savedList.some((entry: { slug: string }) => entry.slug === slug))
+    }
   }
   catch {
-    if (active)
+    if (active && version === loadVersion)
       error.set('native.basket.place_failed')
   }
   finally {
-    if (active)
+    if (active && version === loadVersion)
       loading.set(false)
   }
+}
+
+function clearShopper() {
+  checkout = nativeCheckout(api, craft, slug)
+  checkoutReady.set(false)
+  saved.set(false)
+  cart.set([])
+  pendingOrder.set(false)
+  dish.set(null)
+  dishNote.set('')
+  choices.set({})
+  savingBasket.set(false)
+  orderError.set('')
 }
 
 onMount(() => {
   const unsubscribe = craft.navigation.onAppear(() => { void load() })
   const unsubscribeSession = onNativeSessionChange(craft, () => {
-    checkout = nativeCheckout(api, craft, slug)
-    cart.set([])
-    pendingOrder.set(false)
-    dish.set(null)
-    void load()
+    loadVersion++
+    clearShopper()
+    loading.set(true)
+    if (craft.navigation.isFocused())
+      void load()
   })
   void load()
   return () => {
@@ -239,7 +291,7 @@ onMount(() => {
         <Text :show="place()?.description" :text="place()?.description" :class="ui.body" class="mt-1" />
 
         <View class="flex-row gap-2 mt-2">
-          <Button variant="outline" :class="saved() ? ui.chipActive : ui.chip" :title="copy.t(saved() ? 'business.saved' : 'business.save')" @click="toggleSave()" />
+          <Button variant="outline" :class="saved() ? ui.chipActive : ui.chip" :disabled="!checkoutReady()" :title="copy.t(saved() ? 'business.saved' : 'business.save')" @click="toggleSave()" />
           <Button variant="outline" :class="ui.chip" :title="copy.t('native.basket.share')" @click="sharePlace()" />
         </View>
       </View>
@@ -269,7 +321,7 @@ onMount(() => {
             </View>
             <View :show="canOrder() && !pendingOrder()" class="flex-row gap-1.5 items-center">
               <Text :show="qtyOf(item.id) > 0" :text="String(qtyOf(item.id))" class="px-1.5 font-bold text-[15px] text-fg" />
-              <Button variant="outline" :class="ui.pillAccent" :title="copy.t(item.groups.length ? 'native.basket.options' : 'cart.add')" @click="openDish(item)" />
+              <Button variant="outline" :class="ui.pillAccent" :disabled="!checkoutReady()" :title="copy.t(item.groups.length ? 'native.basket.options' : 'cart.add')" @click="openDish(item)" />
             </View>
           </View>
         </View>

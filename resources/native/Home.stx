@@ -26,6 +26,7 @@ const loading = state(true)
 const error = state('')
 const places = state<any[]>([])
 const activeOrder = state<any>(null)
+let orderBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 let active = true
 let loadVersion = 0
 
@@ -74,24 +75,48 @@ function switchRegion(slug: string) {
   void load()
 }
 
+function showOrder(order: any, buyer: typeof orderBuyer = null) {
+  orderBuyer = buyer
+  activeOrder.set(order)
+}
+
+async function trackOrder() {
+  const order = activeOrder()
+  const buyer = orderBuyer
+  if (!order || !buyer)
+    return
+  try {
+    if (await buyer.current() && active && buyer === orderBuyer)
+      await craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))
+  }
+  catch {
+    if (active && buyer === orderBuyer)
+      error.set('native.tracking.load_failed')
+  }
+}
+
 async function load() {
   const version = ++loadVersion
   loading.set(true)
   error.set('')
   const current = region()
   try {
-    const [listRes, ordersRes] = await Promise.all([
-      api.send(`/api/businesses?lat=${current.latitude}&lng=${current.longitude}&radius=${current.radiusMeters}&sort=distance&limit=80`),
-      api.send('/api/orders/mine').catch(() => ({ ok: false, status: 0, body: null })),
-    ])
+    const buyer = await api.bindSession()
     if (!active || version !== loadVersion)
       return
+    const [listRes, ordersRes] = await Promise.all([
+      api.send(`/api/businesses?lat=${current.latitude}&lng=${current.longitude}&radius=${current.radiusMeters}&sort=distance&limit=80`),
+      buyer.send('/api/orders/mine').catch(() => null),
+    ])
+    const ownsOrder = await buyer.current()
+    if (!active || version !== loadVersion)
+      return
+    const orders = ownsOrder && ordersRes?.ok && Array.isArray(ordersRes.body?.data) ? ordersRes.body.data : []
+    const live = orders.find((o: any) => NATIVE_ACTIVE_ORDER_STATES.has(String(o.status || '')) && o.trackingToken)
+    showOrder(live ?? null, live ? buyer : null)
     if (!listRes.ok)
       throw new Error('Nearby places are unavailable')
     places.set(Array.isArray(listRes.body?.data) ? listRes.body.data : [])
-    const orders = Array.isArray(ordersRes.body?.data) ? ordersRes.body.data : []
-    const live = orders.find((o: any) => NATIVE_ACTIVE_ORDER_STATES.has(String(o.status || '')) && o.trackingToken)
-    activeOrder.set(live ?? null)
   }
   catch {
     if (active && version === loadVersion)
@@ -106,7 +131,13 @@ async function load() {
 onMount(() => {
   craft.navigation.setOptions({ title: 'Tipami', largeTitle: true })
   const unsubAppear = craft.navigation.onAppear(() => { void load() })
-  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => {
+    loadVersion++
+    showOrder(null)
+    loading.set(true)
+    if (craft.navigation.isFocused())
+      void load()
+  })
   if (craft.navigation.isFocused())
     void load()
   return () => {
@@ -123,7 +154,7 @@ onMount(() => {
       :show="activeOrder"
       testID="native-home-active-order"
       class="mt-4 mx-4 p-4 bg-accent-soft border border-accent rounded-panel"
-      @click="craft.navigation.open('/track?code=' + encodeURIComponent(activeOrder().trackingToken))"
+      @click="trackOrder()"
     >
       <Text class="font-bold text-[12px] text-accent uppercase" :text="copy.t('tracking.active_order')" />
       <Text :text="activeOrder()?.businessName || copy.t('cart.your_order')" class="mt-1 font-bold text-[18px] text-fg" />
