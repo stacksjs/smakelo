@@ -63,10 +63,10 @@ export async function openNativePayment(
   return await nativePaymentFor(api, orderId)
 }
 
-export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindBuyer'>, host: NativeApiHost, slug: string) {
-  let bound: ReturnType<NativeApi['bindBuyer']> | undefined
+export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, host: NativeApiHost, slug: string) {
+  let bound: ReturnType<NativeApi['bindSession']> | undefined
   const buyer = async () => {
-    const session = await (bound ??= api.bindBuyer())
+    const session = await (bound ??= api.bindSession())
     if (!await session.current())
       throw new Error('Your session changed. Open checkout again.')
     return session

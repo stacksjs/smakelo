@@ -1,6 +1,7 @@
 import type { NativeApi } from '../../resources/functions/native-api'
 import type { NativePlacement, NativeReceipt } from '../../resources/lib/native-checkout'
 import { expect, test } from 'bun:test'
+import { createNativeApi } from '../../resources/functions/native-api'
 import { nativeCheckout, openNativePayment } from '../../resources/lib/native-checkout'
 
 const draft = {
@@ -11,7 +12,7 @@ const draft = {
   lines: [{ productId: 3, quantity: 2, modifierIds: [6], notes: 'No onions' }],
 }
 
-function bind(send: NativeApi['send'], scope = 'guest:buyer', current = async () => true): NativeApi['bindBuyer'] {
+function bind(send: NativeApi['send'], scope = 'guest:buyer', current = async () => true): NativeApi['bindSession'] {
   return async () => ({ scope, current, send })
 }
 
@@ -32,7 +33,7 @@ test('a lost placement response can be recovered after rebuilding the native scr
   let committed: NativePlacement | undefined
   const api = {
     origin: 'https://tipami.example',
-    bindBuyer: bind(async (path, method, body) => {
+    bindSession: bind(async (path, method, body) => {
       if (path === '/api/orders' && method === 'POST') {
         expect(body).toMatchObject({ ...draft, expectedTotalCents: 2600 })
         expect((await nativeCheckout(api, host, 'a-shop').read()).placement).toEqual(body as NativePlacement)
@@ -55,7 +56,7 @@ test('loads a fresh quote when the API rejects a changed total without losing th
   const reviewed = { totalCents: 2900 }
   const api = {
     origin: 'https://tipami.example',
-    bindBuyer: bind(async path => path === '/api/orders/quote'
+    bindSession: bind(async path => path === '/api/orders/quote'
       ? { status: 200, ok: true, body: { data: reviewed } }
       : { status: 422, ok: false, body: { message: 'Review the new total.' } }),
   }
@@ -74,7 +75,7 @@ test('a checkout from the previous buyer cannot submit its stored attempt after 
   let submissions = 0
   const api = {
     origin: 'https://tipami.example',
-    bindBuyer: async () => {
+    bindSession: async () => {
       const scope = currentScope
       return {
         scope,
@@ -93,6 +94,37 @@ test('a checkout from the previous buyer cannot submit its stored attempt after 
   const second = nativeCheckout(api, host, 'a-shop')
   expect(await second.read()).toEqual({ basket: [], placement: null, receipt: null })
   expect(submissions).toBe(1)
+})
+
+test('opaque native sign-ins preserve the basket across relaunch and isolate an account change', async () => {
+  const host = hostFixture()
+  const api = createNativeApi(host)
+  const token = 'a'.repeat(40)
+  const basket = [{ ...draft.lines[0]!, key: 'line', labels: [], name: 'Lunch', unitCents: 1000 }]
+
+  await api.saveToken(token)
+  const session = await api.bindSession()
+  expect(session.scope).toMatch(/^session:sha256:[a-f\d]{64}$/)
+  expect(session.scope).not.toContain(token)
+  await nativeCheckout(api, host, 'a-shop').saveBasket(basket)
+
+  const reopened = createNativeApi(host)
+  expect((await reopened.bindSession()).scope).toBe(session.scope)
+  expect((await nativeCheckout(reopened, host, 'a-shop').read()).basket).toEqual(basket)
+
+  await reopened.saveToken('b'.repeat(40))
+  expect(await session.current()).toBe(false)
+  expect((await nativeCheckout(reopened, host, 'a-shop').read()).basket).toEqual([])
+
+  await reopened.saveToken('legacy-secret:encrypted-id')
+  expect((await reopened.bindSession()).scope).toBe('session:encrypted-id')
+})
+
+test('native sign-in reports a secure storage write that did not persist', async () => {
+  const host = hostFixture()
+  const api = createNativeApi({ ...host, secureStorage: { ...host.secureStorage, set: () => false } })
+  await expect(api.saveToken('a'.repeat(40))).rejects.toThrow('Could not save your sign-in securely')
+  expect(await api.readToken()).toBe('')
 })
 
 test('the native app checks payment with the server after the system browser returns', async () => {

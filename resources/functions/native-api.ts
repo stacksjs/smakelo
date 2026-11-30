@@ -1,3 +1,6 @@
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+
 /**
  * Native API client and marketplace helpers for Tipami's STX + Craft mobile screens.
  *
@@ -131,7 +134,7 @@ export interface NativeApi {
   saveToken: (token: string, user?: unknown) => Promise<void>
   clearToken: () => Promise<void>
   send: (path: string, method?: string, body?: unknown) => Promise<NativeResponse>
-  bindBuyer: () => Promise<{ scope: string, current: () => Promise<boolean>, send: NativeApi['send'] }>
+  bindSession: () => Promise<{ scope: string, current: () => Promise<boolean>, send: NativeApi['send'] }>
 }
 
 export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(host)): NativeApi {
@@ -168,6 +171,8 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
 
   const saveToken = async (token: string, user?: unknown): Promise<void> => {
     await Promise.resolve(host.secureStorage?.set?.(sessionKey, token))
+    if (await readToken() !== token)
+      throw new Error('Could not save your sign-in securely. Try again.')
     host.snapshots?.set?.(SESSION_SNAPSHOT, { signedIn: Boolean(token), user: user ?? null, at: Date.now() })
   }
 
@@ -216,24 +221,24 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
     return await sendWithBuyer(token, visitor, path, method, body)
   }
 
-  async function bindBuyer() {
+  async function bindSession() {
     const [token, visitor] = await Promise.all([readToken(), readVisitor()])
-    // Stacks tokens have a secret followed by an encrypted token identifier.
-    // Only the identifier names this device's private storage, never the secret.
+    // Preserve the checkout storage key for existing identifier-bearing sessions.
     const separator = token.indexOf(':')
-    if (token && (separator < 1 || separator === token.length - 1))
-      throw new Error('Sign in again to open your checkout.')
-    const scope = token ? `session:${token.slice(separator + 1)}` : `guest:${visitor}`
+    const sessionId = separator > 0 && separator < token.length - 1
+      ? token.slice(separator + 1)
+      : token && `sha256:${bytesToHex(sha256(utf8ToBytes(token)))}`
+    const scope = sessionId ? `session:${sessionId}` : `guest:${visitor}`
     const current = async () => await readToken() === token && (Boolean(token) || await readVisitor() === visitor)
     const boundSend: NativeApi['send'] = async (path, method, body) => {
       if (!await current())
-        throw new Error('Your session changed. Open checkout again.')
+        throw new Error('Your session changed. Open this screen again.')
       return await sendWithBuyer(token, visitor, path, method, body)
     }
     return { scope, current, send: boundSend }
   }
 
-  return { origin, readToken, saveToken, clearToken, send, bindBuyer }
+  return { origin, readToken, saveToken, clearToken, send, bindSession }
 }
 
 export function onNativeSessionChange(host: NativeApiHost, callback: () => void): () => void {
