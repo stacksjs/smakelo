@@ -9,26 +9,35 @@ on:
       - buddy
       - bun.lock
       - package.json
+      - config/crosswind.ts
       - config/deps.ts
       - config/mobile.ts
       - config/site.ts
       - locales/*.yml
+      - app/Actions/Business/**
       - app/Actions/Courier/**
+      - app/Actions/Customer/**
       - app/Actions/Delivery/**
+      - app/Actions/Order/**
+      - app/Actions/Payment/**
+      - app/Commands/Seed.ts
+      - database/data/**
       - database/migrations/**
       - public/images/logos/**
       - public/offline/**
       - resources/components/CourierConsole.stx
+      - resources/functions/cart.ts
       - resources/functions/courier-tracking.ts
       - resources/functions/courier-recording.ts
       - resources/functions/session.ts
       - resources/functions/native-*.ts
       - resources/lib/native-checkout.ts
       - resources/lib/order-payment.ts
+      - resources/lib/order-time.ts
       - resources/mobile-app.ts
       - resources/native/**
       - routes/api.ts
-      - tests/acceptance/android-courier.ts
+      - tests/acceptance/android-*.ts
   pull_request:
     branches: [main]
     paths:
@@ -37,26 +46,35 @@ on:
       - buddy
       - bun.lock
       - package.json
+      - config/crosswind.ts
       - config/deps.ts
       - config/mobile.ts
       - config/site.ts
       - locales/*.yml
+      - app/Actions/Business/**
       - app/Actions/Courier/**
+      - app/Actions/Customer/**
       - app/Actions/Delivery/**
+      - app/Actions/Order/**
+      - app/Actions/Payment/**
+      - app/Commands/Seed.ts
+      - database/data/**
       - database/migrations/**
       - public/images/logos/**
       - public/offline/**
       - resources/components/CourierConsole.stx
+      - resources/functions/cart.ts
       - resources/functions/courier-tracking.ts
       - resources/functions/courier-recording.ts
       - resources/functions/session.ts
       - resources/functions/native-*.ts
       - resources/lib/native-checkout.ts
       - resources/lib/order-payment.ts
+      - resources/lib/order-time.ts
       - resources/mobile-app.ts
       - resources/native/**
       - routes/api.ts
-      - tests/acceptance/android-courier.ts
+      - tests/acceptance/android-*.ts
   workflow_dispatch:
 
 permissions:
@@ -90,7 +108,7 @@ jobs:
           CODE_SIGNING_ALLOWED=NO
 
   android:
-    name: Build Android and verify the courier journey
+    name: Build the Android APKs
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -119,7 +137,48 @@ jobs:
           APP_URL: http://localhost:47227
           ANDROID_OUTPUT: ${{ runner.temp }}/tipami-android-test
         run: ./buddy build:android
-      - name: Run the Android courier journey
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tipami-android-test
+          path: ${{ runner.temp }}/tipami-android-test/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  android-acceptance:
+    name: Verify the Android ${{ matrix.journey }} journey
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - journey: buyer
+            artifacts: tipami-android-buyer-acceptance
+            readiness_path: /api/businesses/zur-schwebenden-laterne/menu
+            readiness_status: '200'
+          - journey: courier
+            artifacts: tipami-android-acceptance
+            readiness_path: /api/courier/1/console
+            readiness_status: '401'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: tipami-android-test
+          path: ${{ runner.temp }}/tipami-android-apk
+      - name: Run the installed app journey
         env:
           APP_URL: http://localhost:47227
           APP_ENV: development
@@ -127,9 +186,13 @@ jobs:
           PORT_API: '47228'
           DB_CONNECTION: sqlite
           DB_DATABASE_PATH: ${{ runner.temp }}/tipami-android-test.sqlite
+          JOURNEY: ${{ matrix.journey }}
+          ARTIFACTS: ${{ matrix.artifacts }}
+          READINESS_PATH: ${{ matrix.readiness_path }}
+          READINESS_STATUS: ${{ matrix.readiness_status }}
         run: |
           set -euo pipefail
-          logs="$RUNNER_TEMP/tipami-android-acceptance"
+          logs="$RUNNER_TEMP/$ARTIFACTS"
           mkdir -p "$logs"
           sudo chown "$(id -u):$(id -g)" /dev/kvm
           cp .env.example .env
@@ -144,7 +207,7 @@ jobs:
           ready=false
           for attempt in $(seq 1 45); do
             if curl -fsS --max-time 3 "$APP_URL/account" -o /dev/null &&
-               [ "$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "$APP_URL/api/courier/1/console")" = '401' ]; then
+               [ "$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "$APP_URL$READINESS_PATH")" = "$READINESS_STATUS" ]; then
               ready=true
               break
             fi
@@ -154,13 +217,13 @@ jobs:
             tail -n 30 "$logs/api.log" "$logs/web.log"
             exit 1
           fi
-          bun tests/acceptance/android-courier.ts \
-            "$RUNNER_TEMP/tipami-android-test/app/build/outputs/apk/debug/app-debug.apk" \
+          bun "tests/acceptance/android-$JOURNEY.ts" \
+            "$RUNNER_TEMP/tipami-android-apk/app-debug.apk" \
             "$DB_DATABASE_PATH" "$logs"
       - name: Upload Android acceptance logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tipami-android-acceptance
-          path: ${{ runner.temp }}/tipami-android-acceptance
+          name: ${{ matrix.artifacts }}
+          path: ${{ runner.temp }}/${{ matrix.artifacts }}
           retention-days: 7

@@ -3,15 +3,14 @@ import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { waitFor } from '@stacksjs/testing/browser'
-import { createAndroidEmulator } from 'craft-native/android'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
+import { packageName, startAndroidDevice } from './android-device'
 
 const [apk, databasePath, artifactsDirectory] = Bun.argv.slice(2)
 const sdk = process.env.ANDROID_HOME
 assert(apk && databasePath && artifactsDirectory && sdk, 'Supply the QA APK, seeded database, artifact directory, and Android SDK')
 
 const origin = 'http://localhost:47227'
-const packageName = 'org.tipami.app'
 const activity = `${packageName}/.MainActivity`
 const recordingPath = 'files/craft-location-recording.jsonl'
 
@@ -32,120 +31,13 @@ const assignment = database.query<{
 `).get()
 assert(assignment, 'The seeded courier must have a delivery to pick up')
 
-const emulator = await createAndroidEmulator({
-  sdkRoot: sdk,
-  sdkmanager: resolve(sdk, 'cmdline-tools/latest/bin/sdkmanager'),
-  avdmanager: resolve(sdk, 'cmdline-tools/latest/bin/avdmanager'),
-  image: 'system-images;android-35;google_apis;x86_64',
-  acceleration: 'hardware',
-  virtualCpus: 3,
-  memoryMb: 3072,
-  artifactsDirectory,
-})
-
-async function adb(...args: string[]): Promise<string> {
-  const child = Bun.spawn([emulator.adb, '-s', emulator.serial, ...args], {
-    env: emulator.env,
-    stdout: 'pipe',
-    stderr: 'pipe',
-    signal: AbortSignal.timeout(60_000),
-  })
-  const [code, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ])
-  const failure = args.includes('text') ? 'shell input text failed' : `${args.join(' ')}: ${stderr || stdout}`
-  assert.equal(code, 0, `adb ${failure}`)
-  return stdout.trim()
-}
-
-type Node = Record<string, string>
-const deviceUi = '/data/local/tmp/tipami-courier.xml'
-
-async function uiNodes(): Promise<Node[]> {
-  try {
-    await adb('shell', 'uiautomator', 'dump', deviceUi)
-    const xml = await adb('exec-out', 'cat', deviceUi)
-    return Array.from(xml.matchAll(/<node\s+([^>]+)>/g), ([, attributes]) =>
-      Object.fromEntries(Array.from(attributes!.matchAll(/([\w:-]+)="([^"]*)"/g), match => [match[1]!, match[2]!])))
-  }
-  catch {
-    return []
-  }
-}
-
-function matching(label: string) {
-  return (node: Node) => node.text === label || node['content-desc'] === label || node['resource-id'] === label
-}
-
-function bounds(node: Node): [number, number, number, number] {
-  const points = node.bounds?.match(/\d+/g)?.map(Number)
-  assert(points?.length === 4, 'Expected a visible native control')
-  return [points[0]!, points[1]!, points[2]!, points[3]!]
-}
-
-async function tapNode(node: Node) {
-  const [left, top, right, bottom] = bounds(node)
-  await adb('shell', 'input', 'tap', String(Math.round((left + right) / 2)), String(Math.round((top + bottom) / 2)))
-}
-
-async function visible(label: string) {
-  return waitFor(async () => (await uiNodes()).find(matching(label)), 35_000, { label })
-}
+const { adb, uiNodes, tapNode, visible, press, enterText, open, dispose } = await startAndroidDevice(sdk, artifactsDirectory)
 
 async function answerLocationPermission(button: string) {
   const choice = await waitFor(async () => (await uiNodes()).find(node =>
     node['resource-id']?.endsWith(`:id/permission_${button}_button`),
   ), 30_000, { label: `Android location permission ${button} button` })
   await tapNode(choice)
-}
-
-async function press(label: string, scroll?: 'up' | 'down') {
-  let remaining = scroll ? 4 : 0
-  const node = await waitFor(async () => {
-    const nodes = await uiNodes()
-    const target = nodes.find(node => matching(label)(node) && node.enabled === 'true')
-    if (target)
-      return target
-    const area = nodes.find(node => node.scrollable === 'true')
-    if (area && remaining > 0) {
-      remaining--
-      const [left, top, right, bottom] = bounds(area)
-      const x = String(Math.round((left + right) / 2))
-      const start = String(Math.round(top + (bottom - top) * 0.75))
-      const end = String(Math.round(top + (bottom - top) * 0.3))
-      await adb('shell', 'input', 'swipe', x, scroll === 'down' ? start : end, x, scroll === 'down' ? end : start, '350')
-    }
-    return undefined
-  }, 35_000, { label })
-  await tapNode(node)
-}
-
-async function open(path: string) {
-  await adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `tipami://${path}`, '-p', packageName)
-}
-
-async function accountInput(id: 'native-account-email' | 'native-account-password', value: string) {
-  const matchesField = (node: Node) => node.class === 'android.widget.EditText' && node.package === packageName
-    && node['resource-id'] === id && node.enabled === 'true'
-  const field = await waitFor(async () => (await uiNodes()).find(matchesField), 25_000, { label: id })
-  await tapNode(field)
-  await waitFor(async () => (await uiNodes()).find(node => matchesField(node) && node.focused === 'true'),
-    15_000, { label: `${id} has keyboard focus` })
-  // Android timestamps an entire input text command at once. Send each key
-  // separately so the platform receives a fresh timestamp for each edit.
-  for (const character of value) {
-    const key = character === ' ' ? '%s' : character
-    await adb('shell', 'input', 'text', `'${key.replaceAll("'", "'\\''")}'`)
-  }
-  if (id === 'native-account-email') {
-    await waitFor(async () => (await uiNodes()).find(node => matchesField(node) && node.text === value),
-      15_000, { label: 'Native email field contains the fixture address' })
-  }
-  const keyboard = await adb('shell', 'dumpsys', 'input_method')
-  if (/m(?:IsInputViewShown|InputShown)=true/.test(keyboard))
-    await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 }
 
 type LoginInputMatch = { emailMatchesFixture: boolean, passwordMatchesFixture: boolean }
@@ -243,8 +135,8 @@ try {
   await adb('reverse', 'tcp:47227', `tcp:${upstream.port}`)
   await adb('install', apk)
   await open('account')
-  await accountInput('native-account-email', assignment.email)
-  await accountInput('native-account-password', DEMO_PASSWORD)
+  await enterText('native-account-email', assignment.email)
+  await enterText('native-account-password', DEMO_PASSWORD, false)
   await press('Sign in')
   await waitFor(() => loginStatus, 30_000, { label: 'Native sign-in response from the storefront' })
   assert(loginInput?.emailMatchesFixture, 'Native Account submitted an email different from the courier fixture')
@@ -362,5 +254,5 @@ catch (error) {
 }
 finally {
   upstream.stop(true)
-  await emulator.dispose()
+  await dispose()
 }
