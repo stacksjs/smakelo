@@ -169,6 +169,21 @@ try {
   await device.adb('reverse', 'tcp:47227', `tcp:${proxy.port}`)
   await device.adb('install', apk)
 
+  for (const launch of ['cold', 'warm']) {
+    await device.open(`places/${slug}`)
+    await device.visible('native-place-scroll')
+    await device.visible(restaurant)
+    await device.press('Back')
+    await device.visible('native-home-scroll')
+    console.log(`One Back returned to Home after a ${launch} restaurant link.`)
+  }
+
+  await device.open('t/00000000000000000000000000000000')
+  await device.visible('Your table')
+  await device.visible('Could not open this table.')
+  await device.press('Back')
+  await device.visible('native-home-scroll')
+
   const schedule = await buyerSchedule(origin)
   const { slot } = schedule
   const pickupQuote = await review('pickup', schedule)

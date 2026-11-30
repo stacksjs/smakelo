@@ -42,27 +42,26 @@ test('both Craft shells render native STX screens with shared tabs and offline a
   expect(String(mobile.android.versionCode)).toBe(mobile.ios.buildNumber)
 })
 
-test('Craft routes cold and warm table links without navigating away from payment on return', async () => {
-  const paths: string[] = []
-  let emit: (link: unknown) => void = () => {}
+test('the app entrypoint leaves registered deep links with the native shell', async () => {
+  const calls: string[] = []
   const host = {
     app: { url: 'https://tipami.org/' },
-    navigation: { open(path: string) { paths.push(path); return path } },
+    navigation: { open(path: string) { calls.push(path); return path } },
     deepLinks: {
-      getInitialURL: async () => 'tipami://places/a-shop',
-      onLink(callback: (link: unknown) => void) {
-        emit = callback
+      async getInitialURL() {
+        calls.push('read launch link')
+        return 'tipami://places/a-shop'
+      },
+      onLink() {
+        calls.push('listen for links')
         return () => {}
       },
     },
   } as unknown as NativeCraft
   const stop = launchTipami(host)
   await Promise.resolve()
-  emit({ url: 'https://tipami.org/t/table-fixture' })
-  emit({ url: 'https://example.invalid/places/ignored' })
-  emit('tipami://payment-return')
   stop()
-  expect(paths).toEqual(['/places/a-shop', '/t/table-fixture'])
+  expect(calls).toEqual([])
 })
 
 test('all Tipami native STX screens compile into valid Craft bundles', async () => {
