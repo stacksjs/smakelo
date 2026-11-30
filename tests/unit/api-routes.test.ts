@@ -128,6 +128,99 @@ describe('finding places', () => {
     expect((await get('/businesses?limit=1')).body.data.length).toBe(1)
   })
 
+  test('directory pages apply order and availability filters before slicing results', async () => {
+    const [pausedMarket] = database.seed('markets', [factory.market({ orders_paused: 1 })])
+    database.seed('businesses', [
+      factory.business({ name: 'Pickup only', slug: 'pickup-only', is_partner: 1, offers_pickup: 1 }),
+      factory.business({ name: 'Paused', slug: 'paused', is_partner: 1, offers_delivery: 1, market_id: pausedMarket }),
+      factory.business({ name: 'First delivery', slug: 'first-delivery', is_partner: 1, offers_delivery: 1, rating_average: 5 }),
+      factory.business({ name: 'Second delivery', slug: 'second-delivery', is_partner: 1, offers_delivery: 1, rating_average: 4 }),
+    ])
+
+    const path = '/businesses?fulfilment=delivery&sort=rating&limit=1'
+    expect((await get(path)).body).toMatchObject({ data: [{ slug: 'first-delivery' }], count: 1, total: 2, nextOffset: 1 })
+    expect((await get(`${path}&offset=1`)).body).toMatchObject({ data: [{ slug: 'second-delivery' }], count: 1, total: 2, nextOffset: null })
+    expect((await get(`${path}&open_now=1`)).body.total).toBe(2)
+    expect((await get(`${path}&open_now=confirmed`)).body).toMatchObject({ data: [], total: 0, nextOffset: null })
+  })
+
+  test('native Discover loads more and can find a listing beyond the first 200 results', async () => {
+    database.seed('businesses', [
+      ...Array.from({ length: 201 }, (_, index) => factory.business({
+        name: `Local Place ${String(index + 1).padStart(3, '0')}`,
+        slug: `local-place-${index + 1}`,
+      })),
+      factory.business({ name: 'Rose Garden Sushi', slug: 'rose-garden-sushi', latitude: 34.11 }),
+      factory.business({ name: 'Wupper Cafe', slug: 'wupper-cafe', latitude: 51.2562, longitude: 7.1508 }),
+    ])
+    const compiled = await compileNativeBundle({
+      screens: { Discover: resolve('resources/native/Discover.stx') },
+      initialScreen: 'Discover',
+      root: process.cwd(),
+      minify: true,
+    })
+    const origin = 'https://tipami.example.invalid'
+    const olderSearchReady = Promise.withResolvers<void>()
+    const delayedSearch = Promise.withResolvers<void>()
+    let failNextPage = true
+    const screen = mountNativeScreen(compiled.code, 'Discover', {
+      appURL: origin,
+      apiBase: origin,
+      viewportWidth: 320,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativedirectoryfixture'
+      },
+      async api(path, init) {
+        if (path.includes('offset=20') && failNextPage) {
+          failNextPage = false
+          return nativeStatus(503, {})
+        }
+        const result = await get(path.replace(/^\/api(?=\/)/, ''), init.headers)
+        if (path.includes('q=Local')) {
+          olderSearchReady.resolve()
+          await delayedSearch.promise
+        }
+        return nativeStatus(result.status, result.body)
+      },
+    })
+    const button = (label: string) => screen.ofType('Pressable').find(node => node.children.some(
+      child => typeof child !== 'string' && child.type === 'Text' && child.children.includes(label),
+    ))
+    try {
+      await screen.waitFor(() => screen.texts().includes('Local Place 020'), 'the first directory page loads')
+      expect(screen.texts()).toContain('202 places')
+      expect(screen.texts()).not.toContain('Local Place 021')
+      screen.press(screen.byTestID('native-discover-more')!)
+      await screen.waitFor(() => Boolean(button('Try again') && !button('Try again')?.props.disabled), 'a page error offers a retry')
+      expect(screen.texts()).toContain('Local Place 001')
+      screen.press(screen.byTestID('native-discover-more')!)
+      await screen.waitFor(() => screen.texts().includes('Local Place 021'), 'the second directory page appends')
+      expect(screen.texts()).toContain('Local Place 001')
+
+      const typeQuery = (query: string) => screen.type(screen.byTestID('native-discover-search')!, query)
+      typeQuery('Rose Garden')
+      await screen.waitFor(() => screen.texts().includes('Rose Garden Sushi'), 'search finds the listing beyond the old cutoff')
+      expect(screen.texts()).toContain('1 place')
+      expect(screen.texts()).not.toContain('Local Place 001')
+
+      typeQuery('Local')
+      await olderSearchReady.promise
+      screen.press(button('Wuppertal')!)
+      typeQuery('')
+      await screen.waitFor(() => screen.texts().includes('Wupper Cafe'), 'the new market loads')
+      delayedSearch.resolve()
+      await screen.settle()
+      expect(screen.texts()).toContain('Wupper Cafe')
+      expect(screen.texts()).not.toContain('Local Place 001')
+      expect(screen.mutationErrors).toEqual([])
+    }
+    finally {
+      delayedSearch.resolve()
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('a nonsense number in the query does not become a filter', async () => {
     // `Number('abc')` is NaN, and a NaN radius passed into the search would
     // exclude everything rather than being ignored.

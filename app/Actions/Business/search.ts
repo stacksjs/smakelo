@@ -1,4 +1,5 @@
 import type { OpeningInterval, OpenState } from './hours'
+import type { BusinessVisual } from './identity'
 import { db } from '@stacksjs/database'
 import { menuProducts } from '../Order/menu'
 import { menuAvailability } from '../Order/menu-availability'
@@ -30,14 +31,16 @@ export interface BusinessSearchQuery {
   /** Free text over name, cuisine and description. */
   q?: string
   type?: string
-  openNow?: boolean
+  openNow?: boolean | 'confirmed'
   /** Only businesses that can actually take an order. */
   partnersOnly?: boolean
+  fulfilment?: 'delivery' | 'pickup' | 'dinein'
   sort?: 'distance' | 'rating' | 'name'
   limit?: number
+  offset?: number
 }
 
-export interface BusinessResult {
+interface BusinessSearchMatch {
   id: number
   name: string
   slug: string
@@ -64,38 +67,30 @@ export interface BusinessResult {
   openState: OpenState
   closesInMinutes?: number
   opensInMinutes?: number
-  /** The photograph, at the three sizes a card or a page needs. */
-  photoId: string
-  /** Smallest variant, for `src`. */
-  photo: string
-  /** Every variant, for `srcset`. */
-  photoSrcset: string
-  /** SplatHash, base64 - decoded in the browser to fill the frame. */
-  photoBlur: string
-  photoWidth: number
-  photoHeight: number
-  /** The colour behind it, and the fallback when it does not load. */
-  hue: number
-  hueEnd: number
-  icon: string
-  monogram: string
 }
 
+export type BusinessResult = BusinessSearchMatch & BusinessVisual
+
 const DEFAULT_RADIUS_METERS = 5000
-/*
- * A bound on how much one search can return, not a business rule.
- *
- * It was 200, which was under the number of seeded listings, so eighty real
- * places were in the database and reachable by nothing: not the discover page,
- * not the search box, not the API. A cap below the size of the data is not a
- * guard, it is a silent truncation.
- */
 const MAX_LIMIT = 400
+const FULFILMENT_COLUMNS = { delivery: 'offers_delivery', pickup: 'offers_pickup', dinein: 'offers_dine_in' } as const
+
+export interface BusinessSearchPage {
+  data: BusinessResult[]
+  total: number
+  nextOffset: number | null
+}
 
 export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise<BusinessResult[]> {
+  return (await searchBusinessPage(query)).data
+}
+
+export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promise<BusinessSearchPage> {
   const hasCentre = typeof query.latitude === 'number' && typeof query.longitude === 'number'
   const radius = query.radiusMeters ?? DEFAULT_RADIUS_METERS
-  const limit = Math.min(query.limit ?? 60, MAX_LIMIT)
+  const limit = Math.max(1, Math.min(Math.trunc(query.limit ?? 60), MAX_LIMIT))
+  const offset = Math.max(0, Math.trunc(query.offset ?? 0))
+  const orderableOnly = query.partnersOnly || Boolean(query.fulfilment)
 
   /*
    * A hidden listing is hidden everywhere.
@@ -119,17 +114,20 @@ export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise
   if (query.type)
     builder = builder.where('type', '=', query.type)
 
-  if (query.partnersOnly)
+  if (orderableOnly)
     builder = builder.where('is_partner', '=', 1)
+
+  if (query.fulfilment)
+    builder = builder.where(FULFILMENT_COLUMNS[query.fulfilment], '=', 1)
 
   const rows = await builder.execute() as Array<Record<string, unknown>>
 
   // Text is matched here rather than in SQL because the same words should hit
   // a name, a cuisine and a description, and three ORed LIKEs read worse than
   // one pass over rows a bounding box has already narrowed to a neighbourhood.
-  const needle = (query.q ?? '').trim().toLowerCase()
+  const words = (query.q ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
   const matchesText = (row: Record<string, unknown>): boolean => {
-    if (!needle)
+    if (!words.length)
       return true
 
     const haystack = [row.name, row.cuisine, row.description, row.city]
@@ -138,22 +136,20 @@ export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise
 
     // Every word must appear somewhere: "venice coffee" should not return
     // every coffee shop in the county.
-    return needle.split(/\s+/).every(word => haystack.includes(word))
+    return words.every(word => haystack.includes(word))
   }
 
-  const hoursByBusiness = await loadHours(rows.map(row => Number(row.id)))
+  const matchingRows = rows.filter(matchesText)
+  const hoursByBusiness = await loadHours(matchingRows.map(row => Number(row.id)))
   const marketContexts = await markets()
   const now = new Date()
 
-  const results: BusinessResult[] = []
+  const results: BusinessSearchMatch[] = []
 
-  for (const row of rows) {
-    if (!matchesText(row))
-      continue
-
+  for (const row of matchingRows) {
     const market = marketContexts.get(Number(row.market_id))
     const ordersPaused = market?.ordersPaused ?? false
-    if (query.partnersOnly && ordersPaused)
+    if (orderableOnly && ordersPaused)
       continue
 
     const latitude = Number(row.latitude)
@@ -177,6 +173,8 @@ export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise
     // nobody recorded is not a closed business, and dropping it would quietly
     // hide most of the imported data behind a filter people leave on.
     if (query.openNow && status.state === 'closed')
+      continue
+    if (query.openNow === 'confirmed' && status.state !== 'open')
       continue
 
     /*
@@ -217,18 +215,19 @@ export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise
       openState: status.state,
       closesInMinutes: status.closesInMinutes,
       opensInMinutes: status.opensInMinutes,
-      ...visualFor({ name: row.name, slug: row.slug, type: row.type, cuisine: row.cuisine }),
     })
   }
 
   sortResults(results, query.sort ?? (hasCentre ? 'distance' : 'rating'))
 
-  return results.slice(0, limit)
+  const data = results.slice(offset, offset + limit).map(place => ({ ...place, ...visualFor(place) }))
+  const next = offset + data.length
+  return { data, total: results.length, nextOffset: data.length > 0 && next < results.length ? next : null }
 }
 
-function sortResults(results: BusinessResult[], sort: 'distance' | 'rating' | 'name'): void {
+function sortResults(results: BusinessSearchMatch[], sort: 'distance' | 'rating' | 'name'): void {
   if (sort === 'name') {
-    results.sort((a, b) => a.name.localeCompare(b.name))
+    results.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
     return
   }
 
@@ -238,11 +237,12 @@ function sortResults(results: BusinessResult[], sort: 'distance' | 'rating' | 'n
       b.ratingAverage - a.ratingAverage
       || b.ratingCount - a.ratingCount
       || Number(b.isPartner && !b.ordersPaused) - Number(a.isPartner && !a.ordersPaused)
-      || a.name.localeCompare(b.name))
+      || a.name.localeCompare(b.name)
+      || a.id - b.id)
     return
   }
 
-  results.sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity) || a.name.localeCompare(b.name))
+  results.sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity) || a.name.localeCompare(b.name) || a.id - b.id)
 }
 
 /**

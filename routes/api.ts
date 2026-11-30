@@ -2,7 +2,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { createCsrfCookie, csrfCookieToken } from '@stacksjs/defaults/app/Middleware/Csrf.ts'
 import { response, route } from '@stacksjs/router'
 import { toSvg } from 'ts-qr-codes'
-import { businessBySlug, searchBusinesses } from '../app/Actions/Business/search'
+import { businessBySlug, searchBusinessPage } from '../app/Actions/Business/search'
 import { mergedListingSlug } from '../app/Actions/Business/listing-redirect'
 import { menuAvailabilityEditor, saveMenuAvailability } from '../app/Actions/Merchant/menu-availability'
 import { menuFor } from '../app/Actions/Order/menu'
@@ -92,7 +92,7 @@ route.get('/csrf', async (request: Request) => {
   })
 })
 
-/** `GET /api/businesses?lat=&lng=&radius=&q=&type=&open_now=&partners_only=&sort=` */
+/** `GET /api/businesses?lat=&lng=&radius=&q=&type=&open_now=&partners_only=&fulfilment=&sort=&limit=&offset=` */
 route.get('/businesses', async (request: any) => {
   const number = (value: unknown): number | undefined => {
     const parsed = Number(value)
@@ -100,20 +100,24 @@ route.get('/businesses', async (request: any) => {
   }
 
   const flag = (value: unknown): boolean => value === '1' || value === 'true'
+  const fulfilment = request?.query?.fulfilment
+  const openNow = request?.query?.open_now
 
-  const results = await searchBusinesses({
+  const page = await searchBusinessPage({
     latitude: number(request?.query?.lat),
     longitude: number(request?.query?.lng),
     radiusMeters: number(request?.query?.radius),
     q: request?.query?.q ? String(request.query.q) : undefined,
     type: request?.query?.type ? String(request.query.type) : undefined,
-    openNow: flag(request?.query?.open_now),
+    openNow: openNow === 'confirmed' ? openNow : flag(openNow),
     partnersOnly: flag(request?.query?.partners_only),
+    fulfilment: fulfilment === 'delivery' || fulfilment === 'pickup' || fulfilment === 'dinein' ? fulfilment : undefined,
     sort: request?.query?.sort as 'distance' | 'rating' | 'name' | undefined,
     limit: number(request?.query?.limit),
+    offset: number(request?.query?.offset),
   })
 
-  return response.json({ data: results, count: results.length })
+  return response.json({ ...page, count: page.data.length })
 })
 
 /** `GET /api/businesses/{slug}` - one business with hours, menu and reviews. */

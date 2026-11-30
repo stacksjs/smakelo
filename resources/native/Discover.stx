@@ -1,5 +1,6 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
+import type { BusinessResult, BusinessSearchPage } from '../../app/Actions/Business/search'
 import {
   NATIVE_CATEGORIES,
   NATIVE_REGIONS,
@@ -28,52 +29,31 @@ const fulfilment = state(String(params.fulfilment || ''))
 const openOnly = state(params.when === 'open')
 const partnersOnly = state(params.partners === '1')
 const sortBy = state<'distance' | 'rating' | 'name'>('distance')
-const places = state<any[]>([])
+const places = state<BusinessResult[]>([])
+const total = state<number | null>(null)
+const nextOffset = state<number | null>(null)
 const savedSlugs = state<string[]>([])
 const loading = state(true)
-const error = state('')
+const loadingMore = state(false)
+const loadFailed = state(false)
+const moreFailed = state(false)
 let active = true
 let loadVersion = 0
+let savedVersion = 0
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const region = derived(() => regionBySlug(regionSlug()))
+const filtersActive = derived(() => Boolean(query().trim() || category() || fulfilment() || openOnly() || partnersOnly()))
 
-const filtered = derived(() => {
-  const words = query().trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const list = places().filter((place) => {
-    if (category() && place.type !== category())
-      return false
-    if (openOnly() && place.openState !== 'open')
-      return false
-    if (partnersOnly() && !(place.isPartner && !place.ordersPaused))
-      return false
-    if (fulfilment() === 'delivery' && !place.offersDelivery)
-      return false
-    if (fulfilment() === 'pickup' && !place.offersPickup)
-      return false
-    if (fulfilment() === 'dinein' && !place.offersDineIn)
-      return false
-    if (words.length) {
-      const hay = `${place.name} ${place.cuisine || ''} ${place.city || ''} ${place.description || ''}`.toLowerCase()
-      if (!words.every(word => hay.includes(word)))
-        return false
-    }
-    return true
-  })
-
-  return [...list].sort((a, b) => {
-    if (sortBy() === 'rating')
-      return Number(b.ratingAverage || 0) - Number(a.ratingAverage || 0)
-    if (sortBy() === 'name')
-      return String(a.name || '').localeCompare(String(b.name || ''), copy.locale)
-    return Number(a.distanceMeters ?? 1e9) - Number(b.distanceMeters ?? 1e9)
-  })
-})
-
-function eventText(event: { text?: unknown }): string {
-  return event?.text == null ? '' : String(event.text)
+function onSearchInput(value: string | { text?: string }) {
+  const text = typeof value === 'string' ? value : value.text ?? ''
+  if (text === query())
+    return
+  query.set(text)
+  search(true)
 }
 
-function photo(place: any): string {
+function photo(place: BusinessResult): string {
   return nativeImageUrl(craft, place?.photo)
 }
 
@@ -81,11 +61,11 @@ function isSaved(slug: string): boolean {
   return savedSlugs().includes(slug)
 }
 
-function placeLine(place: any): string {
+function placeLine(place: BusinessResult): string {
   return [place.cuisine || nativeBusinessType(copy, place.type), nativePriceTier(place.priceTier, region().currency), place.city].filter(Boolean).join(' · ')
 }
 
-function deliveryLine(place: any): string {
+function deliveryLine(place: BusinessResult): string {
   if (!place.isPartner || place.ordersPaused)
     return ''
   const parts: string[] = []
@@ -104,6 +84,7 @@ function cycleSort() {
   const order: Array<'distance' | 'rating' | 'name'> = ['distance', 'rating', 'name']
   const next = order[(order.indexOf(sortBy()) + 1) % order.length]!
   sortBy.set(next)
+  search()
 }
 
 function sortLabel(): string {
@@ -120,58 +101,116 @@ function resetFilters() {
   fulfilment.set('')
   openOnly.set(false)
   partnersOnly.set(false)
+  search()
 }
 
-async function toggleSave(place: any) {
-  const slug = String(place.slug)
+async function toggleSave(place: BusinessResult) {
+  const slug = place.slug
   const was = isSaved(slug)
+  const version = savedVersion
   void craft.haptics?.selection?.()
   savedSlugs.set(was ? savedSlugs().filter(s => s !== slug) : [...savedSlugs(), slug])
   const res = await api.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: !was }).catch(() => null)
-  if (!res || !res.ok)
+  if (active && version === savedVersion && !res?.ok)
     savedSlugs.set(was ? [...savedSlugs(), slug] : savedSlugs().filter(s => s !== slug))
 }
 
-async function load() {
-  const version = ++loadVersion
-  loading.set(true)
-  error.set('')
-  const current = region()
+async function loadSaved() {
+  const version = ++savedVersion
+  const saved = await api.send('/api/saved').catch(() => null)
+  if (active && version === savedVersion && saved?.ok && Array.isArray(saved.body?.data))
+    savedSlugs.set(saved.body.data.map((entry: { slug: string }) => entry.slug))
+}
+
+async function loadPage(version: number, offset: number) {
+  const appending = offset > 0
+  const { latitude, longitude, radiusMeters } = region()
+  const params = {
+    lat: String(latitude),
+    lng: String(longitude),
+    radius: String(radiusMeters),
+    sort: sortBy(),
+    limit: '20',
+    offset: String(offset),
+    q: query().trim(),
+    type: category(),
+    fulfilment: fulfilment(),
+    open_now: openOnly() ? 'confirmed' : '',
+    partners_only: partnersOnly() ? '1' : '',
+  }
+  const queryString = Object.entries(params).filter(([, value]) => value)
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')
   try {
-    const [listRes, savedRes] = await Promise.all([
-      api.send(`/api/businesses?lat=${current.latitude}&lng=${current.longitude}&radius=${current.radiusMeters}&sort=distance&limit=200`),
-      api.send('/api/saved').catch(() => ({ ok: false, status: 0, body: null })),
-    ])
+    const res = await api.send(`/api/businesses?${queryString}`)
     if (!active || version !== loadVersion)
       return
-    if (!listRes.ok)
+    const page = res.body as BusinessSearchPage | null
+    if (!res.ok || !page || !Array.isArray(page.data) || typeof page.total !== 'number')
       throw new Error('Listings are unavailable')
-    places.set(Array.isArray(listRes.body?.data) ? listRes.body.data : [])
-    const saved = Array.isArray(savedRes.body?.data) ? savedRes.body.data : []
-    savedSlugs.set(saved.map((entry: any) => String(entry.slug)))
+    if (appending) {
+      const visible = new Set(places().map(place => place.id))
+      places.set([...places(), ...page.data.filter(place => !visible.has(place.id))])
+    }
+    else {
+      places.set(page.data)
+    }
+    total.set(page.total)
+    nextOffset.set(page.nextOffset)
   }
   catch {
     if (active && version === loadVersion)
-      error.set('native.browse.load_failed')
+      (appending ? moreFailed : loadFailed).set(true)
   }
   finally {
-    if (active && version === loadVersion)
+    if (active && version === loadVersion) {
       loading.set(false)
+      loadingMore.set(false)
+    }
   }
 }
 
+function search(debounce = false) {
+  clearTimeout(searchTimer)
+  const version = ++loadVersion
+  places.set([])
+  total.set(null)
+  nextOffset.set(null)
+  loadFailed.set(false)
+  moreFailed.set(false)
+  loading.set(true)
+  loadingMore.set(false)
+  if (debounce)
+    searchTimer = setTimeout(() => { void loadPage(version, 0) }, 250)
+  else
+    void loadPage(version, 0)
+}
+
+function loadMore() {
+  const offset = nextOffset()
+  if (offset === null || loadingMore())
+    return
+  loadingMore.set(true)
+  moreFailed.set(false)
+  void loadPage(loadVersion, offset)
+}
+
 onMount(() => {
-  const unsubSession = onNativeSessionChange(craft, () => { void load() })
-  void load()
+  const unsubSession = onNativeSessionChange(craft, () => {
+    savedSlugs.set([])
+    void loadSaved()
+  })
+  search()
+  void loadSaved()
   return () => {
     active = false
+    clearTimeout(searchTimer)
     unsubSession()
   }
 })
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-discover-scroll">
+  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="search(); loadSaved()" testID="native-discover-scroll">
     <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
         <Button variant="outline"
@@ -179,7 +218,7 @@ onMount(() => {
           :key="entry.slug"
           :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
           :title="entry.name"
-          @click="regionSlug.set(entry.slug); load()"
+          @click="regionSlug.set(entry.slug); search()"
         />
       </View>
     </ScrollView>
@@ -190,7 +229,7 @@ onMount(() => {
         :class="ui.input"
         :placeholder="copy.t('search.placeholder')"
         :value="query"
-        @change="query.set(eventText($event))"
+        @input="onSearchInput($event)"
       />
     </View>
 
@@ -201,44 +240,45 @@ onMount(() => {
           :key="cat || 'all'"
           :class="category() === cat ? ui.chipActive : ui.chip"
           :title="copy.t(cat ? 'types.' + cat : 'search.all_types')"
-          @click="category.set(cat)"
+          @click="category.set(cat); search()"
         />
       </View>
     </ScrollView>
 
     <ScrollView horizontal class="mt-2.5 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
-        <Button variant="outline" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" :title="copy.t('order.delivery')" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery')" />
-        <Button variant="outline" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" :title="copy.t('order.pickup')" @click="fulfilment.set(fulfilment() === 'pickup' ? '' : 'pickup')" />
-        <Button variant="outline" :class="fulfilment() === 'dinein' ? ui.chipActive : ui.chip" :title="copy.t('order.dine_in')" @click="fulfilment.set(fulfilment() === 'dinein' ? '' : 'dinein')" />
-        <Button variant="outline" :class="openOnly() ? ui.chipActive : ui.chip" :title="copy.t('search.open_now')" @click="openOnly.set(!openOnly())" />
-        <Button variant="outline" :class="partnersOnly() ? ui.chipActive : ui.chip" :title="copy.t('home.demo_kitchens')" @click="partnersOnly.set(!partnersOnly())" />
+        <Button variant="outline" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" :title="copy.t('order.delivery')" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery'); search()" />
+        <Button variant="outline" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" :title="copy.t('order.pickup')" @click="fulfilment.set(fulfilment() === 'pickup' ? '' : 'pickup'); search()" />
+        <Button variant="outline" :class="fulfilment() === 'dinein' ? ui.chipActive : ui.chip" :title="copy.t('order.dine_in')" @click="fulfilment.set(fulfilment() === 'dinein' ? '' : 'dinein'); search()" />
+        <Button variant="outline" :class="openOnly() ? ui.chipActive : ui.chip" :title="copy.t('search.open_now')" @click="openOnly.set(!openOnly()); search()" />
+        <Button variant="outline" :class="partnersOnly() ? ui.chipActive : ui.chip" :title="copy.t('home.demo_kitchens')" @click="partnersOnly.set(!partnersOnly()); search()" />
         <Button variant="outline" :class="ui.pill" :title="sortLabel()" @click="cycleSort()" />
       </View>
     </ScrollView>
 
-    <View class="flex-row items-center justify-between mb-2 mt-4 mx-4">
-      <Text :text="copy.tc('native.browse.results', filtered().length)" class="font-bold text-[16px] text-fg" />
+    <View :show="total() !== null" class="flex-row items-center justify-between mb-2 mt-4 mx-4">
+      <Text :text="copy.tc('native.browse.results', total() ?? 0)" class="font-bold text-[16px] text-fg" />
       <Button
-        :show="query() || category() || fulfilment() || openOnly() || partnersOnly()"
+        variant="ghost"
+        :show="filtersActive() && (total() ?? 0) > 0"
         class="font-semibold text-[14px] text-accent"
         :title="copy.t('native.browse.reset_filters')"
         @click="resetFilters()"
       />
     </View>
 
-    <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="mx-4 my-2" />
+    <Text :show="loadFailed" :text="copy.t('native.browse.load_failed')" :class="ui.danger" class="mx-4 my-2" />
     <ActivityIndicator :show="loading() && !places().length" class="my-6" />
 
-    <View :show="!loading() && !filtered().length" :class="ui.card" class="gap-3 items-center mt-2">
+    <View :show="total() === 0" :class="ui.card" class="gap-3 items-center mt-2">
       <Text class="font-bold text-[17px] text-fg" :text="copy.t('search.no_results')" />
       <Text :class="ui.subtitle" class="text-center" :text="copy.t('discover.no_matches')" />
-      <Button :class="ui.action" :title="copy.t('native.browse.reset_filters')" @click="resetFilters()" />
+      <Button :show="filtersActive" :class="ui.action" :title="copy.t('native.browse.reset_filters')" @click="resetFilters()" />
     </View>
 
     <View class="gap-4">
       <View
-        :for="place in filtered().slice(0, 40)"
+        :for="place in places()"
         :key="place.slug"
         :class="ui.listingCard"
         testID="native-discover-card"
@@ -266,6 +306,19 @@ onMount(() => {
           />
         </View>
       </View>
+    </View>
+
+    <View :show="nextOffset() !== null" class="gap-2 mt-4 mx-4">
+      <Text :show="moreFailed" :text="copy.t('native.browse.more_failed')" :class="ui.danger" />
+      <Button
+        testID="native-discover-more"
+        variant="outline"
+        :class="ui.secondary"
+        :disabled="loadingMore"
+        :loading="loadingMore"
+        :title="copy.t(moreFailed() ? 'common.retry' : 'discover.load_more')"
+        @click="loadMore()"
+      />
     </View>
   </ScrollView>
 </View>
