@@ -2806,6 +2806,20 @@ describe('native CSRF token exchange', () => {
 
     expect(quote).toMatchObject({ status: 200, body: { data: { subtotalCents: 2000 } } })
   })
+
+  test('marks the cookie Secure when the HTTPS storefront forwards through an HTTP listener', async () => {
+    const originalOrigin = config.app.url
+    try {
+      config.app.url = 'https://tipami.example.invalid'
+      const result = await route.handleRequest(new Request('http://localhost/csrf'))
+
+      expect(result.status).toBe(204)
+      expect(result.headers.get('set-cookie')).toMatch(/; Secure$/)
+    }
+    finally {
+      config.app.url = originalOrigin
+    }
+  })
 })
 
 describe('a POST from somewhere else', () => {
