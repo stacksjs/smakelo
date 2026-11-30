@@ -55,8 +55,8 @@ async function adb(...args: string[]): Promise<string> {
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ])
-  const label = args.includes('text') ? 'shell input text' : args.join(' ')
-  assert.equal(code, 0, `adb ${label}: ${stderr || stdout}`)
+  const failure = args.includes('text') ? 'shell input text failed' : `${args.join(' ')}: ${stderr || stdout}`
+  assert.equal(code, 0, `adb ${failure}`)
   return stdout.trim()
 }
 
@@ -133,7 +133,12 @@ async function accountInput(id: 'native-account-email' | 'native-account-passwor
   await tapNode(field)
   await waitFor(async () => (await uiNodes()).find(node => matchesField(node) && node.focused === 'true'),
     15_000, { label: `${id} has keyboard focus` })
-  await adb('shell', 'input', 'text', value)
+  // Android timestamps an entire input text command at once. Send each key
+  // separately so the platform receives a fresh timestamp for each edit.
+  for (const character of value) {
+    const key = character === ' ' ? '%s' : character
+    await adb('shell', 'input', 'text', `'${key.replaceAll("'", "'\\''")}'`)
+  }
   if (id === 'native-account-email') {
     await waitFor(async () => (await uiNodes()).find(node => matchesField(node) && node.text === value),
       15_000, { label: 'Native email field contains the fixture address' })
