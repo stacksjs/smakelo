@@ -716,6 +716,222 @@ test('the native language preference drives policies, orders, and tracking annou
   }
 }, 90_000)
 
+describe('live native order tracking', () => {
+  const origin = 'https://tipami.example.invalid'
+  const firstCode = '111111111111111111111111'
+  const nextCode = '222222222222222222222222'
+  const eventsPath = '/api/orders/tracking/events'
+  const changed = 'data: {"channel":"private-order.1.tracking","event":"order:changed"}\n\n'
+  let bundle: ReturnType<typeof compileNativeBundle> | undefined
+
+  async function trackingScreen() {
+    bundle ??= compileNativeBundle({
+      screens: { Track: join(process.cwd(), 'resources/native/Track.stx') },
+      initialScreen: 'Track',
+      root: process.cwd(),
+      minify: true,
+    })
+    return (await bundle).code
+  }
+
+  test('refreshes after private order events and reconnects only while tracking is visible', async () => {
+    let orderStatus = 'PENDING'
+    const announced: string[] = []
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      capabilities: ['eventStream'],
+      craft: { accessibility: { async announce(text: string) { announced.push(text) } } },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativetrackingfixture'
+      },
+      api: () => ({ data: { status: orderStatus, orderType: 'DELIVERY', business: { name: 'Fixture Kitchen' } } }),
+    })
+    const snapshotPath = `GET /api/orders/track/${firstCode}`
+    const snapshotCount = () => screen.requests.filter(request => request === snapshotPath).length
+    try {
+      await screen.waitFor(() => screen.texts().includes('Order received'), 'an initial authorized snapshot loads')
+      await screen.waitFor(() => screen.streams.some(stream => stream.open), 'native tracking opens the private order stream')
+      await screen.settle()
+      const current = screen.streams[0]!
+      expect(current.path).toBe(eventsPath)
+      expect(screen.headers.find(headers => headers['x-tracking-code'])).toMatchObject({ 'x-tracking-code': firstCode, Accept: 'text/event-stream' })
+
+      const before = snapshotCount()
+      current.write('data: {"channel":"private-order.1.tracking","event":"ignored"}\n\n')
+      await screen.settle()
+      expect(snapshotCount()).toBe(before)
+      orderStatus = 'PROCESSING'
+      current.write(changed)
+      await screen.waitFor(() => screen.texts().includes('Being prepared'), 'an order event refreshes the visible status')
+
+      orderStatus = 'OUT_FOR_DELIVERY'
+      current.end()
+      await screen.waitFor(() => screen.streams.length === 2 && screen.texts().includes('On the way'), 'reconnect reads through a missed change')
+      screen.background()
+      await screen.waitFor(() => !screen.streams.some(stream => stream.open), 'backgrounding tracking closes its stream')
+      screen.resume()
+      await screen.waitFor(() => screen.streams.length === 3 && screen.streams[2]!.open, 'foregrounding tracking reconnects once')
+
+      screen.disappear()
+      await screen.waitFor(() => !screen.streams.some(stream => stream.open), 'leaving tracking closes its stream')
+      screen.appear()
+      await screen.waitFor(() => screen.streams.length === 4 && screen.streams[3]!.open, 'reopening tracking reconnects once')
+      orderStatus = 'DELIVERED'
+      screen.streams[3]!.write(changed)
+      await screen.waitFor(() => screen.texts().includes('Delivered') && !screen.streams.some(stream => stream.open), 'delivery ends the subscription')
+      expect(announced).toEqual(['Being prepared', 'On the way', 'Delivered'])
+      expect(screen.mutationErrors).toEqual([])
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('discards delayed snapshots from a previous tracking code', async () => {
+    const stale = Promise.withResolvers<{ data: object }>()
+    const first = { business: { name: 'Previous fixture kitchen' }, status: 'PENDING', orderType: 'DELIVERY' }
+    const next = { ...first, business: { name: 'Current fixture kitchen' } }
+    let delayFirst = false
+    let firstStarted = false
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      capabilities: ['eventStream'],
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativetrackingfixture'
+      },
+      api(path) {
+        if (path.endsWith(firstCode)) {
+          if (delayFirst) {
+            firstStarted = true
+            return stale.promise
+          }
+          return { data: first }
+        }
+        expect(path).toBe(`/api/orders/track/${nextCode}`)
+        return { data: next }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes(first.business.name) && screen.streams.length === 1, 'the first tracking link is visible and subscribed')
+      await screen.settle()
+      delayFirst = true
+      screen.streams[0]!.write(changed)
+      await screen.waitFor(() => firstStarted, 'the old snapshot is still in flight')
+      screen.newParams({ code: nextCode })
+      await screen.waitFor(() => screen.texts().includes(next.business.name) && screen.streams.length === 2, 'the replacement link is visible and subscribed')
+      expect(screen.streams[0]!.open).toBe(false)
+      expect(screen.headers.filter(headers => headers['x-tracking-code']).map(headers => headers['x-tracking-code'])).toEqual([firstCode, nextCode])
+
+      stale.resolve({ data: first })
+      await screen.settle()
+      expect(screen.texts()).toContain(next.business.name)
+      expect(screen.texts()).not.toContain(first.business.name)
+      expect(screen.streams[1]!.open).toBe(true)
+    }
+    finally {
+      stale.resolve({ data: first })
+      screen.unmount()
+    }
+    expect(screen.streams.some(stream => stream.open)).toBe(false)
+  }, 30_000)
+
+  test('shows a pull-to-refresh failure when an automatic update is already in flight', async () => {
+    const pending = Promise.withResolvers<{ data: object }>()
+    const snapshot = { data: { status: 'PENDING', orderType: 'PICKUP', business: { name: 'Fixture Kitchen' } } }
+    let automaticStarted = false
+    let pauseAutomatic = false
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      capabilities: ['eventStream'],
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativetrackingfixture'
+      },
+      api() {
+        if (!pauseAutomatic)
+          return snapshot
+        if (automaticStarted)
+          return status(503)
+        automaticStarted = true
+        return pending.promise
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Fixture Kitchen') && screen.streams[0]?.open === true, 'the tracker is visible and subscribed')
+      await screen.settle()
+      pauseAutomatic = true
+      screen.streams[0]!.write(changed)
+      await screen.waitFor(() => automaticStarted, 'an automatic snapshot is pending')
+      screen.press(screen.byTestID('native-track-scroll')!, 'onRefresh')
+      await screen.settle()
+      pending.resolve(snapshot)
+      await screen.waitFor(() => screen.texts().includes('Could not load tracking details.'), 'the manual refresh failure is visible')
+      expect(screen.texts()).toContain('Fixture Kitchen')
+    }
+    finally {
+      pending.resolve(snapshot)
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('checks for order changes while the screen is visible on a host without streaming', async () => {
+    const timerId = -1
+    let poll: (() => void) | undefined
+    let orderStatus = 'PENDING'
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      capabilities: ['fetch'],
+      globals: {
+        setTimeout(handler: () => void, delay: number) {
+          if (delay !== 15_000)
+            return setTimeout(handler, delay)
+          poll = handler
+          return timerId
+        },
+        clearTimeout(timer: ReturnType<typeof setTimeout> | typeof timerId) {
+          if (timer === timerId)
+            poll = undefined
+          else
+            clearTimeout(timer)
+        },
+      },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativetrackingfixture'
+      },
+      api: () => ({ data: { status: orderStatus, orderType: 'DELIVERY' } }),
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Order received') && Boolean(poll), 'tracking schedules a snapshot check')
+      orderStatus = 'PROCESSING'
+      poll!()
+      await screen.waitFor(() => screen.texts().includes('Being prepared') && Boolean(poll), 'the scheduled check updates the visible status')
+      screen.background()
+      await screen.waitFor(() => !poll, 'backgrounding cancels the scheduled check')
+
+      screen.resume()
+      await screen.waitFor(() => Boolean(poll), 'foregrounding schedules the next check')
+      orderStatus = 'DELIVERED'
+      poll!()
+      await screen.waitFor(() => screen.texts().includes('Delivered') && !poll, 'a completed order stops the scheduled checks')
+      expect(screen.streams).toEqual([])
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+})
+
 test('tracking and account actions keep readable button labels in both native themes', async () => {
   const origin = 'https://tipami.example.invalid'
   const { code } = await compileNativeBundle({

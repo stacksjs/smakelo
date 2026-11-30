@@ -1,5 +1,7 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
+import type { trackOrder } from '../../app/Actions/Order/api'
+import { useBroadcastStream } from '@stacksjs/stx/composables/use-broadcast-stream'
 import { createNativeApi, nativeMoney } from '../functions/native-api'
 import { announceNativeCopy, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
@@ -9,12 +11,21 @@ const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
 const { copy } = useNativeCopy(craft, 'tracking.track_order', false)
 
-const code = String(craft.route.params?.code || '')
-const order = state<any>(null)
-const loading = state(true)
-const error = state('')
-let active = true
-let pollTimer: ReturnType<typeof setInterval> | undefined
+type OrderSnapshot = NonNullable<Awaited<ReturnType<typeof trackOrder>>>
+interface TrackingView {
+  code: string
+  refreshing: boolean
+  queued: 'automatic' | 'manual' | null
+  missing: boolean
+  timer?: ReturnType<typeof setTimeout>
+  stream?: ReturnType<typeof useBroadcastStream>
+}
+
+let code = String(craft.route.params?.code || '')
+let tracking: TrackingView | null = null
+const order = state<OrderSnapshot | null>(null)
+const loading = state(Boolean(code))
+const error = state(code ? '' : 'native.tracking.missing_code')
 
 const stages = derived(() => ['PENDING', 'PROCESSING', 'SHIPPED', ...(order()?.orderType === 'DELIVERY' ? ['OUT_FOR_DELIVERY'] : []), 'DELIVERED'])
 const closed = derived(() => ['DELIVERED', 'CANCELLED', 'REFUNDED'].includes(order()?.status))
@@ -22,63 +33,153 @@ const arrival = derived(() => order()?.scheduledFor
   ? scheduledTimeLabel(order().scheduledFor, order().timeZone, copy.locale)
   : '')
 
-function stageIndex(status: string): number {
-  return stages().indexOf(status)
+function stageIndex(status?: string): number {
+  return stages().indexOf(status ?? '')
 }
 
-function stageLabel(status: string): string {
+function stageLabel(status?: string): string {
   if (status === 'DELIVERED' && order()?.orderType === 'PICKUP')
     return copy.t('tracking.picked_up')
   return nativeOrderStatus(copy, status, order()?.orderType)
 }
 
-async function load() {
-  if (!code) {
-    error.set('native.tracking.missing_code')
-    loading.set(false)
+function closeUpdates(view: TrackingView) {
+  clearTimeout(view.timer)
+  view.stream?.close()
+  view.stream = undefined
+  view.queued = null
+}
+
+function stopTracking() {
+  const view = tracking
+  tracking = null
+  if (view)
+    closeUpdates(view)
+  loading.set(false)
+}
+
+function openUpdates(view: TrackingView) {
+  if (view.stream || !craft.capabilities.eventStream || !/^[a-f0-9]{24}$/.test(view.code))
+    return
+  view.stream = useBroadcastStream({
+    endpoint: `${api.origin}/api/orders/tracking/events`,
+    request: (url, init) => fetch(url, { ...init, headers: { ...init?.headers, 'x-tracking-code': view.code } }),
+    onConnected: () => { void refresh(view) },
+    onMessage: (frame) => {
+      if (frame.event === 'order:changed')
+        void refresh(view)
+    },
+  })
+}
+
+async function refresh(view: TrackingView, showLoading = false) {
+  if (tracking !== view)
+    return
+  if (showLoading) {
+    loading.set(true)
+    error.set('')
+  }
+  if (view.refreshing) {
+    if (showLoading || !view.queued)
+      view.queued = showLoading ? 'manual' : 'automatic'
     return
   }
-  loading.set(true)
-  error.set('')
+  clearTimeout(view.timer)
+  view.refreshing = true
   try {
-    const res = await api.send(`/api/orders/track/${encodeURIComponent(code)}`)
-    if (!active)
+    const res = await api.send(`/api/orders/track/${encodeURIComponent(view.code)}`)
+    if (tracking !== view)
       return
     if (!res.ok || !res.body?.data) {
-      error.set(res.status === 404 ? 'tracking.not_found' : 'native.tracking.load_failed')
+      if (res.status === 404) {
+        order.set(null)
+        view.missing = true
+        error.set('tracking.not_found')
+      }
+      else if (showLoading || !order()) {
+        error.set('native.tracking.load_failed')
+      }
       return
     }
     const previous = order()?.status
+    view.missing = false
+    error.set('')
     order.set(res.body.data)
     if (previous && previous !== res.body.data.status)
       announceNativeCopy(craft, stageLabel(res.body.data.status))
+    if (!closed())
+      openUpdates(view)
   }
   catch {
-    if (active)
+    if (tracking === view && (showLoading || !order()))
       error.set('native.tracking.load_failed')
   }
   finally {
-    if (active)
-      loading.set(false)
+    if (tracking === view) {
+      view.refreshing = false
+      const queued = view.queued
+      view.queued = null
+      if (queued !== 'manual' || view.missing || closed())
+        loading.set(false)
+      if (view.missing || closed()) {
+        closeUpdates(view)
+      }
+      else if (queued) {
+        void refresh(view, queued === 'manual')
+      }
+      else {
+        // A worker outside the broadcasting process can still change the order.
+        view.timer = setTimeout(() => { void refresh(view) }, 15_000)
+      }
+    }
   }
 }
 
+function startTracking() {
+  if (tracking || !code || !craft.navigation.isFocused() || craft.lifecycle.getState() !== 'active')
+    return
+  tracking = { code, refreshing: false, queued: null, missing: false }
+  void refresh(tracking, true)
+}
+
+function refreshTracking() {
+  if (tracking)
+    void refresh(tracking, true)
+}
+
+function openPlace() {
+  const slug = order()?.business?.slug
+  if (slug)
+    craft.navigation.open('/places/' + encodeURIComponent(slug))
+}
+
 onMount(() => {
-  void load()
-  pollTimer = setInterval(() => {
-    if (!closed() && !loading())
-      void load()
-  }, 15_000)
+  const stopAppear = craft.navigation.onAppear(startTracking)
+  const stopDisappear = craft.navigation.onDisappear(stopTracking)
+  const stopState = craft.lifecycle.onStateChange(state => state === 'active' ? startTracking() : stopTracking())
+  const stopParams = craft.route.onParams((params) => {
+    const next = String(params.code || '')
+    if (next === code)
+      return
+    stopTracking()
+    code = next
+    order.set(null)
+    error.set(code ? '' : 'native.tracking.missing_code')
+    startTracking()
+  })
+  startTracking()
   return () => {
-    active = false
-    if (pollTimer)
-      clearInterval(pollTimer)
+    stopAppear()
+    stopDisappear()
+    stopState()
+    stopParams()
+    stopTracking()
   }
 })
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-track-scroll">
+  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="refreshTracking()" testID="native-track-scroll">
     <ActivityIndicator :show="loading() && !order()" class="my-8" />
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
 
@@ -120,7 +221,7 @@ onMount(() => {
         class="mx-4"
         :class="ui.secondary"
         :title="copy.t('tracking.order_more')"
-        @click="craft.navigation.open('/places/' + encodeURIComponent(order().business.slug))"
+        @click="openPlace()"
       />
     </View>
   </ScrollView>
