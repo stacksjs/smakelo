@@ -82,6 +82,8 @@ Testers are the addresses in `ios.testFlightTesters` (`config/mobile.ts`). Every
 
 That sends Apple's team invitation with the Customer Support role and access to Tipami only. Run `bun run release:testers` again once they accept.
 
+Apple only lets an API key with the Admin role send that invitation. With any other key the command says so and sends nothing: invite the person in App Store Connect under Users and Access (Customer Support, access to Tipami only), then run `bun run release:testers`.
+
 ## Desktop Apps via Craft
 
 Stacks and STX include Craft desktop packaging (`./buddy dev:desktop`, `./buddy build:desktop`, and desktop port `config/ports.ts` -> `PORT_DESKTOP`), allowing the same Tipami storefront, kitchen order board, or operations workspace to run as a native desktop window with zero duplicated frontend code.
