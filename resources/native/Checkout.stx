@@ -466,7 +466,7 @@ onMount(() => {
           </View>
         </View>
 
-        <TextInput :class="ui.input" :placeholder="copy.t('cart.order_note')" x-model="notes" />
+        <TextInput :class="ui.input" :placeholder="copy.t('cart.order_note')" :accessibilityLabel="copy.t('cart.order_note')" x-model="notes" testID="native-order-note" />
         <Button :class="ui.action" :disabled="busy()" :title="copy.t('native.checkout.review_total')" @click="review()" testID="native-quote-order" />
       </View>
 

@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { OrderTimes } from '../../app/Actions/Order/order-times'
 import { Database } from 'bun:sqlite'
 import { strict as assert } from 'node:assert'
 import { Buffer } from 'node:buffer'
@@ -7,7 +6,7 @@ import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { nativeMoney } from '../../resources/functions/native-api'
-import { orderDayLabel, orderSlotLabel } from '../../resources/lib/order-time'
+import { buyerSchedule, city, confirmation, dish, restaurant, reviewBuyerCheckout, slug, street } from './android-checkout'
 import { packageName, startAndroidDevice } from './android-device'
 
 const [apk, databasePath, artifactsDirectory] = Bun.argv.slice(2)
@@ -15,14 +14,6 @@ const sdk = process.env.ANDROID_HOME
 assert(apk && databasePath && artifactsDirectory && sdk, 'Supply the QA APK, seeded database, artifact directory, and Android SDK')
 
 const origin = 'http://localhost:47227'
-const slug = 'zur-schwebenden-laterne'
-const restaurant = 'Zur Schwebenden Laterne'
-const dish = 'Bergische Kartoffelsuppe'
-const street = 'Neumarkt 10'
-const city = 'Wuppertal'
-const confirmation = `${street}, ${city}`
-const storefront = `/api/businesses/${slug}`
-
 const environment = await fetch(`${origin}/api/payment/notice`, { signal: AbortSignal.timeout(20_000) })
 assert.equal(environment.status, 200)
 assert.equal((await environment.json()).data?.sandbox, false, 'Use the isolated demo storefront for this acceptance run')
@@ -148,44 +139,10 @@ const transport = createServer((request, reply) => {
   })
 })
 
-async function schedule() {
-  const response = await fetch(`${origin}${storefront}/order-times`, { signal: AbortSignal.timeout(20_000) })
-  assert.equal(response.status, 200)
-  const times: OrderTimes = (await response.json()).data
-  const slot = times.days.flatMap(day => day.slots).find(time => Date.parse(time) > Date.now() + 24 * 60 * 60_000)
-  assert(slot, 'The demo restaurant must have a scheduled slot at least one day away')
-  return { slot, timeZone: times.timeZone }
-}
-
-async function review(fulfilment: Fulfilment, slot: string, timeZone: string) {
-  await device.open(`places/${slug}`)
-  await device.visible('native-place-scroll')
-  await device.visible(restaurant)
-  const search = await device.visible('native-menu-search', 'down')
-  if (search.text !== dish)
-    await device.enterText('native-menu-search', dish)
-  await device.visible(dish, 'down')
-  await device.press('Add', 'down')
-  await device.press('Add to basket', 'down')
-  await device.press('native-review-checkout')
-  await device.visible('native-checkout-scroll')
-  await device.press(fulfilment === 'pickup' ? 'Pickup' : 'Delivery', 'down')
-
-  if (fulfilment === 'delivery') {
-    await device.press('Use another address', 'down')
-    await device.visible('native-address-street', 'down')
-    await device.enterText('native-address-street', street)
-    await device.enterText('native-address-city', city)
-    await device.press('Confirm address', 'down')
-    await device.visible(confirmation, 'up')
+async function review(fulfilment: Fulfilment, schedule: Awaited<ReturnType<typeof buyerSchedule>>) {
+  await reviewBuyerCheckout(device, fulfilment, schedule)
+  if (fulfilment === 'delivery')
     assert.equal(confirmedDeliveryAddress, true, 'The registry confirmed the address on the device')
-  }
-
-  await device.press('Schedule', 'down')
-  await device.press(orderDayLabel(slot, timeZone, 'en'), 'down')
-  await device.press(orderSlotLabel(slot, timeZone, 'en'), 'down')
-  await device.press('native-quote-order', 'down')
-  await device.visible('Review your order', 'up')
   const quote = quotes.at(-1)
   assert(quote && quote.fulfilment === fulfilment && quote.totalCents > 0)
   await device.visible(`Total · ${amount(quote.totalCents)}`, 'down')
@@ -212,8 +169,9 @@ try {
   await device.adb('reverse', 'tcp:47227', `tcp:${proxy.port}`)
   await device.adb('install', apk)
 
-  const { slot, timeZone } = await schedule()
-  const pickupQuote = await review('pickup', slot, timeZone)
+  const schedule = await buyerSchedule(origin)
+  const { slot } = schedule
+  const pickupQuote = await review('pickup', schedule)
   await device.press('native-place-order', 'down')
   await device.visible('Track order')
   const [pickup] = ownOrders()
@@ -224,7 +182,7 @@ try {
   await track(pickup)
   console.log('Android reviewed, placed and tracked the scheduled pickup.')
 
-  const deliveryQuote = await review('delivery', slot, timeZone)
+  const deliveryQuote = await review('delivery', schedule)
   assert(deliveryQuote.deliveryFeeCents > 0, 'The delivery quote includes delivery')
   dropDeliveryReply = true
   await device.press('native-place-order', 'down')

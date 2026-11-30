@@ -52,7 +52,15 @@ APP_URL=https://tipami.org ./buddy build:android
 ```
 
 - Output directories can be overridden via `IOS_OUTPUT` and `ANDROID_OUTPUT`.
-- `.github/workflows/mobile-build.yml` compiles the iOS simulator app on `macos-15`, builds the Android debug APK on `ubuntu-latest`, and runs the native Android courier journey against an isolated Tipami instance.
+- `.github/workflows/mobile-build.yml` compiles the iOS simulator app on `macos-15`, builds the Android debug APK on `ubuntu-latest`, and runs the native Android buyer and courier journeys against isolated Tipami instances.
+
+For a hosted Android checkout run, dispatch the mobile workflow from `main` after the storefront deploys:
+
+```bash
+gh workflow run mobile-build.yml --ref main -f hosted_android_payment=true
+```
+
+The hosted job uses the installed APK and Chrome to exercise a declined Stripe test card, a successful retry, and the return to native delivery tracking. It checks the demo kitchen before and after payment, then cancels and refunds the sandbox order.
 
 ## Releasing to TestFlight
 

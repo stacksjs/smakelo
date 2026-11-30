@@ -24,10 +24,9 @@ function bounds(node: AndroidNode): [number, number, number, number] {
   return [points[0]!, points[1]!, points[2]!, points[3]!]
 }
 
-export async function startAndroidDevice(sdk: string, artifactsDirectory: string) {
-  const image = process.arch === 'arm64'
-    ? 'system-images;android-35;default;arm64-v8a'
-    : 'system-images;android-35;google_apis;x86_64'
+export async function startAndroidDevice(sdk: string, artifactsDirectory: string, image = process.arch === 'arm64'
+  ? 'system-images;android-35;default;arm64-v8a'
+  : 'system-images;android-35;google_apis;x86_64') {
   const emulator = await createAndroidEmulator({
     sdkRoot: sdk,
     sdkmanager: resolve(sdk, 'cmdline-tools/latest/bin/sdkmanager'),

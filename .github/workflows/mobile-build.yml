@@ -76,6 +76,11 @@ on:
       - routes/api.ts
       - tests/acceptance/android-*.ts
   workflow_dispatch:
+    inputs:
+      hosted_android_payment:
+        description: Run an Android card checkout against the hosted Stripe sandbox
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -226,4 +231,45 @@ jobs:
         with:
           name: ${{ matrix.artifacts }}
           path: ${{ runner.temp }}/${{ matrix.artifacts }}
+          retention-days: 7
+
+  android-hosted-payment:
+    name: Verify hosted Stripe payment and Android return
+    if: github.event_name == 'workflow_dispatch' && inputs.hosted_android_payment && github.ref == 'refs/heads/main'
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    concurrency:
+      group: tipami-hosted-android-payment
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: tipami-android-debug
+          path: ${{ runner.temp }}/tipami-hosted-android-apk
+      - name: Pay and track a sandbox delivery in the installed app
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tipami-hosted-payment"
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          bun tests/acceptance/android-payment.ts \
+            "$RUNNER_TEMP/tipami-hosted-android-apk/app-debug.apk" \
+            "$RUNNER_TEMP/tipami-hosted-payment"
+      - name: Upload hosted payment device logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tipami-hosted-android-payment
+          path: ${{ runner.temp }}/tipami-hosted-payment
           retention-days: 7

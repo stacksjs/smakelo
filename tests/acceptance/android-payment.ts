@@ -1,0 +1,260 @@
+import type { Cdp } from '@stacksjs/testing/browser'
+import type { BoardOrder, MerchantBoard } from '../../app/Actions/Merchant/board'
+import { strict as assert } from 'node:assert'
+import process from 'node:process'
+import { connect, waitFor } from '@stacksjs/testing/browser'
+import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
+import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
+import { buyerSchedule, confirmation, dish, restaurant, reviewBuyerCheckout, slug } from './android-checkout'
+import { startAndroidDevice } from './android-device'
+
+const [apk, artifactsDirectory] = Bun.argv.slice(2)
+const sdk = process.env.ANDROID_HOME
+assert(apk && artifactsDirectory && sdk, 'Supply the hosted APK, artifact directory, and Android SDK')
+
+const origin = 'https://tipami.org'
+const total = 1_103
+const amount = nativeMoney(total, '€', 'en')
+const note = `Android checkout QA ${crypto.randomUUID().slice(0, 8)}`
+const schedule = await buyerSchedule(origin)
+const notice = await fetch(`${origin}/api/payment/notice`, { redirect: 'error', signal: AbortSignal.timeout(20_000) })
+assert.equal(notice.status, 200)
+assert.equal((await notice.json()).data?.sandbox, true, 'This journey must run against the hosted Stripe sandbox')
+
+const storage = new Map<string, string>()
+const merchant = createNativeApi({
+  crypto: { randomUUID: async () => crypto.randomUUID() },
+  secureStorage: {
+    get: key => storage.get(key),
+    set: (key, value) => { storage.set(key, value) },
+  },
+}, origin)
+const login = await merchant.send('/login', 'POST', { email: 'laterne@tipami.test', password: DEMO_PASSWORD })
+assert(login.ok && typeof login.body?.access_token === 'string', 'The demo kitchen can sign in')
+await merchant.saveToken(login.body.access_token)
+
+async function fixtureOrder(): Promise<BoardOrder | undefined> {
+  const response = await merchant.send(`/api/merchant/${slug}/board`)
+  assert.equal(response.status, 200, 'The demo kitchen can open its own board')
+  const board: MerchantBoard = response.body.data
+  assert.equal(board.business.slug, slug)
+  const orders = [...board.active, ...board.completed].filter(order => order.note === note)
+  assert(orders.length <= 1, 'The kitchen has at most one order for this journey')
+  return orders[0]
+}
+
+assert.equal(await fixtureOrder(), undefined, 'This acceptance order does not already exist')
+const device = await startAndroidDevice(sdk, artifactsDirectory, 'system-images;android-35;google_apis_playstore;x86_64')
+
+interface Target {
+  id: string
+  targetId: string
+  type: string
+  url: string
+}
+
+async function read<T>(page: Cdp, expression: string): Promise<T> {
+  const result = await page.send('Runtime.evaluate', { expression, returnByValue: true })
+  assert(!result.exceptionDetails, 'The browser could evaluate the checkout control')
+  return result.result.value as T
+}
+
+async function tap(page: Cdp, selector: string) {
+  const point = await read<{ x: number, y: number } | null>(page, `(() => {
+    const element = document.querySelector(${JSON.stringify(selector)})
+    if (!element || element.disabled || !element.getClientRects().length) return null
+    element.scrollIntoView({ block: 'center' })
+    const rect = element.getBoundingClientRect()
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+  })()`)
+  assert(point, 'The expected checkout control is visible')
+  await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+  await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+async function fillCard(frame: Cdp, number: string) {
+  const expiry = `12${String(new Date().getUTCFullYear() + 3).slice(-2)}`
+  const country = await read<string>(frame, 'document.querySelector(\'select[name="country"]\')?.value || "DE"')
+  const fields = { number, expiry, cvc: '123', postalCode: country === 'DE' ? '42103' : '10001' }
+
+  for (const [name, value] of Object.entries(fields)) {
+    const selector = JSON.stringify(`input[name="${name}"]`)
+    const focused = await read<boolean>(frame, `(() => {
+      const field = document.querySelector(${selector})
+      if (!field) return false
+      field.focus()
+      field.select()
+      return true
+    })()`)
+    if (!focused) {
+      assert.equal(name, 'postalCode', 'Stripe shows all required card fields')
+      continue
+    }
+    await frame.send('Input.insertText', { text: value })
+    const populated = await read<boolean>(frame,
+      `document.querySelector(${selector}).value.replaceAll(/[^0-9]/g, '') === ${JSON.stringify(value)}`)
+    assert(populated, `Stripe accepted the synthetic ${name} input`)
+  }
+}
+
+let submitted = false
+let orderId: number | undefined
+let confirmedPayment = false
+try {
+  assert.match(await device.adb('shell', 'pm', 'path', 'com.android.chrome'), /^package:/)
+  await device.adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW',
+    '-d', `${origin}/api/payment/notice`, '-p', 'com.android.chrome')
+  const port = Number(await device.adb('forward', 'tcp:0', 'localabstract:chrome_devtools_remote'))
+  assert(Number.isInteger(port) && port > 0, 'Android forwarded its Chrome debugger')
+  const targets = async (): Promise<Target[]> => {
+    const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2_000) })
+    return await response.json()
+  }
+  const attach = (id: string) => connect(`ws://127.0.0.1:${port}/devtools/page/${id}`, { connectTimeoutMs: 4_000 })
+
+  await waitFor(async () => {
+    const pages = await targets().catch(() => [])
+    if (pages.some(page => page.type === 'page' && page.url === `${origin}/api/payment/notice`))
+      return true
+    const prompt = (await device.uiNodes()).find(node => node.package === 'com.android.chrome'
+      && ['Use without an account', 'No thanks', 'No, thanks'].includes(node.text ?? '') && node.enabled === 'true')
+    if (prompt)
+      await device.tapNode(prompt)
+    return undefined
+  }, 90_000, { label: 'Chrome completed first-run setup and opened the hosted site' })
+  console.log('Chrome on the Android device can reach the hosted sandbox.')
+
+  await device.adb('install', apk)
+  await reviewBuyerCheckout(device, 'delivery', schedule, note)
+  await device.visible(`Total · ${amount}`, 'down')
+  console.log(`Submitting sandbox fixture with note "${note}".`)
+  submitted = true
+  await device.press('native-place-order', 'down')
+  await device.visible('Payment due')
+  await device.visible(amount)
+
+  const order = await waitFor(fixtureOrder, 25_000, { label: 'The scheduled delivery appears in the demo kitchen' })
+  orderId = order.id
+  assert(order.awaitingPayment && order.status === 'PENDING' && order.orderType === 'DELIVERY' && order.canCancel)
+  assert.equal(order.totalCents, total)
+  assert.equal(Date.parse(order.scheduledFor ?? ''), Date.parse(schedule.slot))
+  assert.deepEqual(order.items.map(({ name, quantity }) => ({ name, quantity })), [{ name: dish, quantity: 1 }])
+  console.log(`Android placed one scheduled delivery, order ${orderId}, for ${amount}. The kitchen is waiting for payment.`)
+
+  await device.press('native-pay-order')
+  const target = await waitFor(async () => (await targets().catch(() => [])).find((tab) => {
+    if (tab.type !== 'page' || !URL.canParse(tab.url))
+      return false
+    const url = new URL(tab.url)
+    return url.origin === origin && url.pathname === '/payment/native'
+  }), 35_000, { label: 'Pay securely opened the hosted checkout in Android Chrome' })
+  const page = await attach(target.id)
+  const confirmStatuses: number[] = []
+  page.on('Network.responseReceived', ({ response }) => {
+    if (URL.canParse(response.url)) {
+      const url = new URL(response.url)
+      if (url.origin === origin && url.pathname === '/api/payment/native/confirm')
+        confirmStatuses.push(response.status)
+    }
+  })
+  try {
+    await page.send('Network.enable')
+    await waitFor(async () => await read(page, `document.body?.innerText.includes('Stripe test mode') || undefined`),
+      35_000, { label: 'The browser payment form identifies Stripe test mode' })
+    assert(await read(page, `(() => {
+      const encoded = sessionStorage.getItem('tipami.native-payment')?.split('.')[0]
+      return encoded && JSON.parse(atob(encoded.replaceAll('-', '+').replaceAll('_', '/'))).orderId === ${orderId}
+    })()`), 'The hosted form belongs to the native receipt')
+
+    const frame = await waitFor(async () => {
+      const { targetInfos } = await page.send('Target.getTargets')
+      for (const target of targetInfos as Target[]) {
+        if (target.type !== 'iframe' || !URL.canParse(target.url) || new URL(target.url).origin !== 'https://js.stripe.com')
+          continue
+        const child = await attach(target.targetId).catch(() => undefined)
+        if (!child)
+          continue
+        if (await read(child, `Boolean(document.querySelector('input[name="number"]'))`).catch(() => false))
+          return child
+        child.disconnect()
+      }
+    }, 35_000, { label: 'The live Stripe card frame is ready on the Android device' })
+
+    const pay = 'section[data-payment-order] button.storefront-cta:not([disabled])'
+    try {
+      // Stripe's documented test cards exercise the actual card element.
+      await fillCard(frame, '4000000000000002')
+      await tap(page, pay)
+      await waitFor(async () => await read(page, `/declined/i.test(document.querySelector('[role="alert"]')?.textContent || '') || undefined`),
+        45_000, { label: 'The browser displays the Stripe card decline' })
+      const pending = await fixtureOrder()
+      assert(pending?.id === orderId && pending.awaitingPayment, 'A declined card keeps the original kitchen order unpaid')
+      console.log('Stripe declined the first test card and kept the same order payable.')
+
+      await fillCard(frame, '4242424242424242')
+      await tap(page, pay)
+      await waitFor(async () => await read(page, `/paid, in test mode/i.test(document.querySelector('section[data-payment-order] [role="status"]')?.textContent || '') || undefined`),
+        70_000, { label: 'The browser confirms a successful Stripe sandbox payment' })
+      confirmedPayment = true
+    }
+    finally {
+      frame.disconnect()
+    }
+
+    await tap(page, 'a[href="tipami://payment-return"]')
+    console.log('The system browser confirmed the charge and opened Return to Tipami.')
+  }
+  finally {
+    console.log('Native payment confirmation HTTP statuses', confirmStatuses)
+    page.disconnect()
+  }
+
+  await device.visible('Track order')
+  await device.visible(amount)
+  await device.press('Track order', 'down')
+  await device.visible('native-track-scroll')
+  await device.visible('Order received')
+  await device.visible(restaurant)
+  await device.visible(confirmation, 'down')
+  await device.visible(`1 × ${dish}`, 'down')
+  await device.visible(amount, 'down')
+
+  const paid = await fixtureOrder()
+  assert(paid?.id === orderId && !paid.awaitingPayment && paid.status === 'PENDING', 'The same order reached the kitchen after payment')
+  console.log(`The native app resumed the paid receipt and opened tracking for order ${orderId}.`)
+}
+finally {
+  try {
+    if (submitted) {
+      let order = await fixtureOrder()
+      if (!order && !orderId) {
+        // The device might have sent the request before the receipt became visible.
+        const deadline = Date.now() + 15_000
+        while (!order && Date.now() < deadline) {
+          await Bun.sleep(500)
+          order = await fixtureOrder()
+        }
+      }
+      assert(!orderId || order?.id === orderId, `The demo kitchen must still contain acceptance order ${orderId}`)
+      if (order) {
+        assert(order.canCancel || order.status === 'CANCELLED', `The demo kitchen cannot cancel acceptance order ${order.id}`)
+        assert.equal(order.orderType, 'DELIVERY')
+        if (order.canCancel) {
+          console.log(`Cancelling sandbox fixture order ${order.id} through the demo kitchen.`)
+          const cancelled = await merchant.send(`/api/merchant/orders/${order.id}/status`, 'POST', { status: 'CANCELLED' })
+          assert.equal(cancelled.status, 200, `Sandbox fixture order ${order.id} must be cancelled`)
+        }
+        const settled = await waitFor(async () => {
+          const current = await fixtureOrder()
+          if (current?.id === order.id && current.status === 'CANCELLED'
+            && (current.cancellationPayment === 'refunded' || (!confirmedPayment && current.cancellationPayment === 'none')))
+            return current
+        }, 35_000, { label: `sandbox fixture order ${order.id} to be cancelled and refunded if paid` })
+        console.log(`Sandbox fixture order ${settled.id} is cancelled. Test payment outcome ${settled.cancellationPayment ?? 'none'}.`)
+      }
+    }
+  }
+  finally {
+    await device.dispose()
+  }
+}
