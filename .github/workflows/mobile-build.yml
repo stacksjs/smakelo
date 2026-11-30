@@ -25,6 +25,7 @@ on:
       - database/migrations/**
       - public/images/logos/**
       - public/offline/**
+      - resources/components/BuyerOrderPayment.stx
       - resources/components/CourierConsole.stx
       - resources/functions/cart.ts
       - resources/functions/courier-tracking.ts
@@ -36,6 +37,7 @@ on:
       - resources/lib/order-time.ts
       - resources/mobile-app.ts
       - resources/native/**
+      - resources/views/payment/native.stx
       - routes/api.ts
       - tests/acceptance/android-*.ts
   pull_request:
@@ -62,6 +64,7 @@ on:
       - database/migrations/**
       - public/images/logos/**
       - public/offline/**
+      - resources/components/BuyerOrderPayment.stx
       - resources/components/CourierConsole.stx
       - resources/functions/cart.ts
       - resources/functions/courier-tracking.ts
@@ -73,6 +76,7 @@ on:
       - resources/lib/order-time.ts
       - resources/mobile-app.ts
       - resources/native/**
+      - resources/views/payment/native.stx
       - routes/api.ts
       - tests/acceptance/android-*.ts
   workflow_dispatch:
@@ -90,6 +94,7 @@ env:
 
 jobs:
   ios:
+    if: github.event_name != 'workflow_dispatch' || !inputs.hosted_android_payment
     name: Build the iOS simulator app
     runs-on: macos-15
     timeout-minutes: 25
@@ -138,11 +143,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Build the isolated Android test app
+        if: github.event_name != 'workflow_dispatch' || !inputs.hosted_android_payment
         env:
           APP_URL: http://localhost:47227
           ANDROID_OUTPUT: ${{ runner.temp }}/tipami-android-test
         run: ./buddy build:android
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'workflow_dispatch' || !inputs.hosted_android_payment
         with:
           name: tipami-android-test
           path: ${{ runner.temp }}/tipami-android-test/app/build/outputs/apk/debug/app-debug.apk
@@ -150,6 +157,7 @@ jobs:
           retention-days: 1
 
   android-acceptance:
+    if: github.event_name != 'workflow_dispatch' || !inputs.hosted_android_payment
     name: Verify the Android ${{ matrix.journey }} journey
     needs: android
     runs-on: ubuntu-latest

@@ -26,6 +26,7 @@ import { t } from '../../app/Actions/Locale/translate'
 </section>
 
 <script client>
+import type { PaymentSetup } from '../../app/Actions/Payment/checkout'
 import { loadOrderPayment, mountOrderPayment } from '../lib/order-payment'
 
 const orderId = useReactiveProp('orderId', 0)
@@ -45,14 +46,14 @@ function subject() {
   return changeId() ? { trackingCode: trackingCode(), changeId: changeId() } : orderId()
 }
 
-const payment = state(null)
+const payment = state<PaymentSetup | null>(null)
 const loading = state(true)
 const ready = state(false)
 const paying = state(false)
 const failed = state(false)
 const message = state('')
 const paymentElement = useRef('paymentElement')
-let form = null
+let form: Awaited<ReturnType<typeof mountOrderPayment>> = null
 let mountVersion = 0
 
 function releaseForm() {
@@ -61,9 +62,9 @@ function releaseForm() {
   previous?.destroy()
 }
 
-function markPaid() {
+function markPaid(setup: PaymentSetup) {
   releaseForm()
-  payment.set({ ...payment(), paid: true, reason: '' })
+  payment.set({ ...setup, paid: true, reason: '' })
   emit('paid')
 }
 
@@ -85,7 +86,7 @@ async function load() {
 
     payment.set(setup)
     if (setup.paid) {
-      markPaid()
+      markPaid(setup)
     }
     else if (setup.configured) {
       const target = paymentElement.current
@@ -109,7 +110,8 @@ async function load() {
 }
 
 async function pay() {
-  if (!form || !ready() || paying() || payment()?.paid)
+  const setup = payment()
+  if (!form || !setup || !ready() || paying() || setup.paid)
     return
 
   const version = mountVersion
@@ -121,7 +123,7 @@ async function pay() {
       return
 
     if (result.paid)
-      markPaid()
+      markPaid(setup)
     else if (result.refresh || !result.providerError)
       failed.set(true)
     else

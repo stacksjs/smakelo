@@ -82,6 +82,11 @@ jobs:
       - name: Typecheck
         run: bun buddy test:types
 
+      - name: Check buyer payment templates
+        run: >-
+          bun x --bun stx typecheck resources/native/Checkout.stx
+          resources/views/payment/native.stx resources/components/BuyerOrderPayment.stx
+
       - name: Check translation keys
         run: ./buddy lang:check --strict
 
