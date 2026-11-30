@@ -1,5 +1,5 @@
 import type { NativeCraft } from '@stacksjs/stx/native'
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { compileNativeBundle } from '@stacksjs/stx/native'
@@ -81,6 +81,66 @@ test('all Tipami native STX screens compile into valid Craft bundles', async () 
   expect(compiled.code.length).toBeGreaterThan(500)
   expect(compiled.diagnostics.filter(d => !d.message.startsWith('dropped-subtree:'))).toEqual([])
 }, 75_000)
+
+describe('prepared native tabs', () => {
+  const tabs = [
+    ['Home', 'native-home-scroll', '/api/businesses?'],
+    ['Discover', 'native-discover-scroll', '/api/businesses?'],
+    ['Saved', 'native-saved-scroll', '/api/saved'],
+    ['Orders', 'native-orders-scroll', '/api/orders/mine'],
+    ['Account', 'native-account-scroll', '/api/account'],
+  ] as const
+  const origin = 'https://tipami.example.invalid'
+  let bundle: ReturnType<typeof compileNativeBundle> | undefined
+
+  for (const [name, scrollId, expectedPath] of tabs) {
+    test(`${name} loads its data when it comes into view`, async () => {
+      bundle ??= compileNativeBundle({
+        screens: Object.fromEntries(tabs.map(([tab]) => [tab, join(process.cwd(), 'resources/native', `${tab}.stx`)])),
+        initialScreen: 'Home',
+        root: process.cwd(),
+        minify: true,
+      })
+      let visitorReads = 0
+      const { code } = await bundle
+      const screen = mountNativeScreen(code, name, {
+        appURL: origin,
+        apiBase: origin,
+        globals: { __stxNativeFocused: false },
+        native(module, method, args) {
+          if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor') {
+            visitorReads++
+            return 'preparedtabfixture'
+          }
+        },
+        api: () => ({ data: [], total: 0, nextOffset: null }),
+      })
+      try {
+        await screen.waitFor(() => Boolean(screen.byTestID(scrollId)), `${name} prepares its hidden view`)
+        if (name === 'Discover')
+          screen.newParams({ region: 'wuppertal', fulfilment: 'delivery', q: 'Sushi & Ramen' })
+        await screen.settle()
+        expect(screen.requests).toEqual([])
+        expect(visitorReads).toBe(0)
+        screen.appear()
+        await screen.waitFor(() => screen.requests.some(request => request.startsWith(`GET ${expectedPath}`)), `${name} loads on appearance`)
+        expect(visitorReads).toBeGreaterThan(0)
+        if (name === 'Discover') {
+          const firstSearch = screen.requests.find(request => request.startsWith('GET /api/businesses?'))
+          expect(firstSearch).toContain('lat=51.2562')
+          expect(firstSearch).toContain('fulfilment=delivery')
+          expect(firstSearch).toContain('q=Sushi%20%26%20Ramen')
+          screen.newParams({ region: 'gescher', fulfilment: 'pickup' })
+          await screen.waitFor(() => screen.requests.some(request => request.includes('lat=51.9557')
+            && request.includes('fulfilment=pickup') && !request.includes('&q=')), 'the open Discover tab applies a new route')
+        }
+      }
+      finally {
+        screen.unmount()
+      }
+    }, 75_000)
+  }
+})
 
 test('the native language preference drives policies, orders, and tracking announcements', async () => {
   const origin = 'https://tipami.example.invalid'

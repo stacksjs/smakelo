@@ -21,13 +21,12 @@ const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
 const { copy } = useNativeCopy(craft, 'nav.discover')
 
-const params = craft.route.params || {}
-const regionSlug = state(String(params.region || 'los-angeles'))
-const query = state(String(params.q || ''))
-const category = state(String(params.type || ''))
-const fulfilment = state(String(params.fulfilment || ''))
-const openOnly = state(params.when === 'open')
-const partnersOnly = state(params.partners === '1')
+const regionSlug = state('los-angeles')
+const query = state('')
+const category = state('')
+const fulfilment = state('')
+const openOnly = state(false)
+const partnersOnly = state(false)
 const sortBy = state<'distance' | 'rating' | 'name'>('distance')
 const places = state<BusinessResult[]>([])
 const total = state<number | null>(null)
@@ -40,6 +39,7 @@ const moreFailed = state(false)
 let active = true
 let loadVersion = 0
 let savedVersion = 0
+let routeNeedsSearch = true
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const region = derived(() => regionBySlug(regionSlug()))
@@ -194,16 +194,40 @@ function loadMore() {
   void loadPage(loadVersion, offset)
 }
 
+function loadOnAppear() {
+  if (loadVersion === 0)
+    void loadSaved()
+  if (routeNeedsSearch) {
+    routeNeedsSearch = false
+    search()
+  }
+}
+
+function applyRoute(params: Record<string, unknown>) {
+  regionSlug.set(String(params.region || 'los-angeles'))
+  query.set(String(params.q || ''))
+  category.set(String(params.type || ''))
+  fulfilment.set(String(params.fulfilment || ''))
+  openOnly.set(params.when === 'open')
+  partnersOnly.set(params.partners === '1')
+  routeNeedsSearch = true
+  if (craft.navigation.isFocused())
+    loadOnAppear()
+}
+
 onMount(() => {
+  const unsubParams = craft.route.onParams(applyRoute)
+  const unsubAppear = craft.navigation.onAppear(loadOnAppear)
   const unsubSession = onNativeSessionChange(craft, () => {
     savedSlugs.set([])
     void loadSaved()
   })
-  search()
-  void loadSaved()
+  applyRoute(craft.route.params)
   return () => {
     active = false
     clearTimeout(searchTimer)
+    unsubParams()
+    unsubAppear()
     unsubSession()
   }
 })

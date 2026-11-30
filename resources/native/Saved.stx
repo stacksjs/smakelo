@@ -57,7 +57,8 @@ async function load() {
 onMount(() => {
   const unsubAppear = craft.navigation.onAppear(() => { void load() })
   const unsubSession = onNativeSessionChange(craft, () => { void load() })
-  void load()
+  if (craft.navigation.isFocused())
+    void load()
   return () => {
     active = false
     unsubAppear()
