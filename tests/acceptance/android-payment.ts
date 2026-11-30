@@ -91,7 +91,14 @@ async function fillCard(frame: Cdp, number: string) {
       assert.equal(name, 'postalCode', 'Stripe shows all required card fields')
       continue
     }
-    await frame.send('Input.insertText', { text: value })
+    // Clear the previous card through keyboard input so Stripe sees the edit before new digits arrive.
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await frame.send('Input.dispatchKeyEvent', {
+        type, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8,
+      })
+    }
+    for (const character of value)
+      await frame.send('Input.insertText', { text: character })
     const populated = await read<boolean>(frame,
       `document.querySelector(${selector}).value.replaceAll(/[^0-9]/g, '') === ${JSON.stringify(value)}`)
     assert(populated, `Stripe accepted the synthetic ${name} input`)
