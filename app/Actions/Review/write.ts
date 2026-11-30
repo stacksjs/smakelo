@@ -1,4 +1,6 @@
 import { db } from '@stacksjs/database'
+import type { Viewer } from '../Account/access'
+import { canActOnBusiness } from '../Account/access'
 import { t } from '../Locale/translate'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
 import { storedTags } from './rating-tags'
@@ -290,7 +292,10 @@ export async function voteOnReview(reviewId: number, visitorToken: unknown, help
  * That is stated plainly instead of dressed up: a real deployment gates this
  * on the team that owns the business, and the shape of the call does not change.
  */
-export async function respondToReview(reviewId: number, businessSlug: string, text: string): Promise<{ ok: boolean, reason?: string }> {
+export async function respondToReview(reviewId: number, businessSlug: string, text: string, viewer?: Viewer): Promise<{ ok: boolean, reason?: string }> {
+  if (viewer && !await canActOnBusiness(viewer, String(businessSlug), 'business.board'))
+    return { ok: false, reason: 'You do not have permission to reply for this business.' }
+
   const review = await db.selectFrom('business_reviews')
     .where('id', '=', Number(reviewId))
     .select(['id', 'business_id'])
