@@ -122,9 +122,15 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
       await waitFor(async () => (await uiNodes()).find(node => matchesField(node) && node.text === value),
         15_000, { label: `${id} contains the fixture text` })
     }
-    const keyboard = await adb('shell', 'dumpsys', 'input_method')
-    if (/m(?:IsInputViewShown|InputShown)=true/.test(keyboard))
+    async function keyboardIsVisible() {
+      const displays = await adb('shell', 'dumpsys', 'window', 'displays')
+      return /\btype=ime\b[^\r\n]*\bvisible=true\b/.test(displays)
+    }
+
+    if (await keyboardIsVisible()) {
       await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+      await waitFor(async () => !await keyboardIsVisible(), 12_000, { label: 'Android dismissed the keyboard' })
+    }
   }
 
   async function open(path: string) {
