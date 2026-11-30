@@ -13,7 +13,9 @@ import { viewerFor } from '../../app/Actions/Account/access'
 import type { MerchantConnectProvider } from '../../app/Actions/Payment/merchant-connect'
 import { merchantConnectAccess, merchantConnectStatus, startMerchantConnect } from '../../app/Actions/Payment/merchant-connect'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
+import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
 import { nativeCourierLocation, runNativeCourierLocation, stopNativeCourierLocationBeforeSignOut } from '../../resources/functions/native-courier-location'
+import { nativeCheckout } from '../../resources/lib/native-checkout'
 
 /**
  * The HTTP layer.
@@ -1294,6 +1296,91 @@ describe('what a signed-in stranger still may not do', () => {
       .query<{ delivery_route_id: number }, [number]>('SELECT delivery_route_id FROM delivery_stops WHERE id = ?').get(accepted.data.current.stopId)!
     return { headers, trackingPath, businessId, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff, routeId, offerId: body.data.offer.id }
   }
+
+  test('native checkout recovers the original stored order after its placement reply is lost', async () => {
+    const { productId } = shopWithADish()
+    const token = await signIn(['customer'])
+    const origin = 'https://tipami.example.invalid'
+    const credentials: Record<string, string> = { 'tipami.visitor': 'nativecheckoutbuyer1' }
+    const host = {
+      secureStorage: {
+        get: (key: string) => credentials[key] ?? null,
+        set: (key: string, value: string) => { credentials[key] = value },
+      },
+    }
+    const api = createNativeApi(host, origin)
+    await api.saveToken(token)
+    await nativeCheckout(api, host, 'a-shop').saveBasket([{
+      productId, quantity: 1, modifierIds: [], notes: '', key: 'dish', name: 'A Dish', labels: [], unitCents: 1000,
+    }])
+    const compiled = await compileNativeBundle({
+      screens: { Checkout: resolve('resources/native/Checkout.stx') },
+      initialScreen: 'Checkout',
+      root: process.cwd(),
+      minify: true,
+    })
+    let quotedTotal: number | undefined
+    let placed: { orderId: number, trackingToken: string } | undefined
+    let placements = 0
+    const mount = () => mountNativeScreen(compiled.code, 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'a-shop' },
+      secureStorage: credentials,
+      capabilities: ['crypto'],
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return host.secureStorage.get(String(args[0]))
+        if (module === 'SecureStorage' && method === 'set')
+          host.secureStorage.set(String(args[0]), String(args[1]))
+        if (module === 'Crypto' && method === 'randomUUID')
+          return crypto.randomUUID()
+      },
+      async api(path, init) {
+        const result = await route.handleRequest(new Request(`http://localhost${path.replace(/^\/api(?=\/)/, '')}`, {
+          method: init.method, body: init.body, headers: init.headers,
+        }))
+        const body = await result.json()
+        if (path === '/api/orders/quote' && result.ok)
+          quotedTotal = body.data.totalCents
+        if (path === '/api/orders' && init.method === 'POST') {
+          placements++
+          expect(result.status).toBe(201)
+          placed = body.data
+          throw new Error('Connection closed before checkout received its receipt')
+        }
+        return nativeStatus(result.status, body)
+      },
+    })
+    let screen = mount()
+    const button = (label: string) => screen.ofType('Pressable').find(node => !node.props.disabled && node.children.some(
+      child => typeof child !== 'string' && child.type === 'Text' && child.children.includes(label),
+    ))
+    try {
+      await screen.waitFor(() => screen.texts().includes('A Shop') && Boolean(button('Review total')), 'pickup checkout loads', 4_000)
+      screen.press(screen.byTestID('native-quote-order')!)
+      await screen.waitFor(() => quotedTotal !== undefined && Boolean(button('Place order'))
+        && screen.texts().includes(`Total · ${nativeMoney(quotedTotal)}`), 'pickup quote arrives', 4_000)
+      screen.press(screen.byTestID('native-place-order')!)
+      await screen.waitFor(() => Boolean(placed && button('Check submitted order')), 'receipt recovery after lost reply', 4_000)
+      screen.unmount()
+      screen = mount()
+      await screen.waitFor(() => Boolean(button('Check submitted order')), 'reopened checkout has a recoverable receipt', 4_000)
+      screen.press(button('Check submitted order')!)
+      await screen.waitFor(() => screen.requests.includes(`POST /api/payment/${placed!.orderId}/native`), 'original receipt is checked for payment', 4_000)
+      await screen.settle()
+      expect(placements).toBe(1)
+      const restored = await nativeCheckout(api, host, 'a-shop').read()
+      expect(restored).toMatchObject({ placement: null, basket: [], receipt: placed })
+      expect((await get(`/orders/track/${placed!.trackingToken}`)).status).toBe(200)
+      assertDatabaseCount('orders', 1)
+      assertDatabaseCount('order_idempotency', 1)
+      expect(screen.mutationErrors).toEqual([])
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
 
   test('native courier goes online, accepts an offer, and completes both stops through the router', async () => {
     const { courierId, trackingToken, token } = await courierDeliveryFixture('offline')
