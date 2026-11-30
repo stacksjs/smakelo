@@ -61,17 +61,15 @@ async function read<T>(page: Cdp, expression: string): Promise<T> {
   return result.result.value as T
 }
 
-async function dismissCardKeyboard(page: Cdp) {
-  async function keyboardIsVisible() {
-    const keyboard = await device.adb('shell', 'dumpsys', 'input_method')
-    // Chrome on Android resizes the visual viewport when the keyboard covers the page.
-    const pageIsCovered = await read<boolean>(page, `Boolean(visualViewport && innerHeight - visualViewport.height > 1)`)
-    return /m(?:IsInputViewShown|InputShown)=true/.test(keyboard) || pageIsCovered
-  }
+function viewportHeight(page: Cdp) {
+  return read<number>(page, 'Math.round(visualViewport.height)')
+}
 
-  if (await keyboardIsVisible())
+async function dismissCardKeyboard(page: Cdp, heightBeforeEditing: number) {
+  // Android Chrome shrinks the visible page when the keyboard opens.
+  if (await viewportHeight(page) < heightBeforeEditing)
     await device.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-  await waitFor(async () => !await keyboardIsVisible(), 12_000, { label: 'Android Chrome closed its card keyboard' })
+  await waitFor(async () => await viewportHeight(page) >= heightBeforeEditing, 12_000, { label: 'Android Chrome restored its viewport after card entry' })
 }
 
 async function fillCard(frame: Cdp, number: string) {
@@ -221,6 +219,7 @@ try {
 
     const pay = 'section[data-payment-order] button.storefront-cta:not([disabled])'
     const alert = 'section[data-payment-order] [role="alert"]'
+    const heightBeforeEditing = await viewportHeight(page)
     page.on('Runtime.bindingCalled', ({ name, payload }) => {
       if (name !== 'recordTipamiCheckoutInput')
         return
@@ -232,7 +231,7 @@ try {
 
     async function submitCard(number: string, label: string) {
       await fillCard(frame, number)
-      await dismissCardKeyboard(page)
+      await dismissCardKeyboard(page, heightBeforeEditing)
       const before = trustedPayClicks
       await device.visible('Pay in test mode', 'down', true)
       await waitFor(() => read<boolean>(page, `(() => {
@@ -300,7 +299,7 @@ try {
           incomplete: /incomplete|invalid|enter your/i.test(message),
         }
       })()`).catch(() => null)
-      console.log('Browser payment state after failure', { paymentState, payBounds, checkoutInput })
+      console.log('Browser payment state after failure', { paymentState, heightBeforeEditing, payBounds, checkoutInput })
       throw error
     }
     finally {
