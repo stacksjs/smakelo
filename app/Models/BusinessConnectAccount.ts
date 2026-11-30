@@ -16,6 +16,7 @@ export default defineModel({
     businessId: { required: true, validation: { rule: schema.number().min(1) } },
     country: { required: true, validation: { rule: schema.enum(['US', 'DE']) } },
     stripeAccountId: { nullable: true, validation: { rule: schema.string().max(255) } },
+    onboardingContactEmail: { nullable: true, hidden: true, validation: { rule: schema.string().email() } },
   },
   dashboard: { enabled: false },
 } as const)

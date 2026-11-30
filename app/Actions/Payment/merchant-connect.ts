@@ -18,6 +18,7 @@ interface Merchant {
   country: Country
   canOnboard: boolean
   viewerId: number
+  contactEmail: string
 }
 
 interface Association {
@@ -25,6 +26,7 @@ interface Association {
   country: Country
   id: number
   stripe_account_id: string | null
+  onboarding_contact_email: string | null
   created_at: string
 }
 
@@ -74,7 +76,7 @@ export async function merchantConnectAccess(viewer: Viewer | null, slug: string)
   if (!country || (!canOnboard && !can(viewer, 'earnings.read.all')))
     return null
 
-  return { id: business.id, uuid: business.uuid, slug, country, canOnboard, viewerId: viewer.id }
+  return { id: business.id, uuid: business.uuid, slug, country, canOnboard, viewerId: viewer.id, contactEmail: viewer.email }
 }
 
 function connectCountry(market: string): Country | null {
@@ -106,7 +108,7 @@ export async function destinationIsReady(businessId: number, associationId: numb
 async function associationFor(businessId: number): Promise<Association | undefined> {
   return await db.selectFrom('business_connect_accounts')
     .where('business_id', '=', businessId)
-    .select(['id', 'uuid', 'country', 'stripe_account_id', 'created_at'])
+    .select(['id', 'uuid', 'country', 'stripe_account_id', 'onboarding_contact_email', 'created_at'])
     .executeTakeFirst() as Association | undefined
 }
 
@@ -172,7 +174,7 @@ function onboardingReturn(origin: string, slug: string, action: 'return' | 'refr
 function trustedAccountLink(link: AccountLink, accountId: string): boolean {
   const url = URL.parse(link.url)
   return link.livemode === false && link.account === accountId
-    && url?.protocol === 'https:' && url.hostname === 'accounts.stripe.com'
+    && url?.protocol === 'https:' && (url.hostname === 'accounts.stripe.com' || url.hostname === 'connect.stripe.com')
     && !url.port && !url.username && !url.password
 }
 
@@ -187,17 +189,27 @@ export async function startMerchantConnect(merchant: Merchant, resumeOnly: boole
 
   const association = await db.transaction(async () => {
     const existing = await associationFor(merchant.id)
-    if (existing || resumeOnly)
+    if (resumeOnly || existing?.stripe_account_id || existing?.onboarding_contact_email)
       return existing
 
-    await db.insertInto('business_connect_accounts').values({
-      uuid: crypto.randomUUID(), country: merchant.country, business_id: merchant.id,
-    }).execute()
+    if (existing) {
+      if (existing.country !== merchant.country || !creationIsRecoverable(existing))
+        return existing
+      await db.updateTable('business_connect_accounts').set({ onboarding_contact_email: merchant.contactEmail })
+        .where('id', '=', existing.id).execute()
+    }
+    else {
+      await db.insertInto('business_connect_accounts').values({
+        uuid: crypto.randomUUID(), country: merchant.country, business_id: merchant.id,
+        onboarding_contact_email: merchant.contactEmail,
+      }).execute()
+    }
     return await associationFor(merchant.id)
   }, sqliteWriteOptions())
   if (!association || (resumeOnly && !association.stripe_account_id))
     return { reason: 'missing' } as const
-  if (association.country !== merchant.country || (!association.stripe_account_id && !creationIsRecoverable(association)))
+  if (association.country !== merchant.country
+    || (!association.stripe_account_id && (!creationIsRecoverable(association) || !association.onboarding_contact_email)))
     return { reason: 'review' } as const
 
   try {
@@ -205,6 +217,7 @@ export async function startMerchantConnect(merchant: Merchant, resumeOnly: boole
       ? await provider.retrieve(association.stripe_account_id)
       : await provider.create({
           dashboard: 'express',
+          contact_email: association.onboarding_contact_email ?? undefined,
           identity: { country: association.country.toLowerCase() },
           defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' } },
           configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
@@ -216,7 +229,7 @@ export async function startMerchantConnect(merchant: Merchant, resumeOnly: boole
       return { reason: 'review' } as const
 
     if (!association.stripe_account_id) {
-      await db.updateTable('business_connect_accounts').set({ stripe_account_id: account.id })
+      await db.updateTable('business_connect_accounts').set({ stripe_account_id: account.id, onboarding_contact_email: null })
         .where('business_id', '=', merchant.id).where('uuid', '=', association.uuid)
         .where('stripe_account_id', 'is', null).execute()
       if ((await associationFor(merchant.id))?.stripe_account_id !== account.id)

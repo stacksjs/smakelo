@@ -710,6 +710,7 @@ describe('what a signed-in stranger still may not do', () => {
       let account: Account | undefined
       const accountKeys: string[] = []
       const links: Parameters<MerchantConnectProvider['onboardingLink']>[0][] = []
+      let rejectCreate = true
       let rejectLink = true
       let linkUrl = 'https://accounts.stripe.com/r/fixture'
       const provider: MerchantConnectProvider = {
@@ -717,11 +718,14 @@ describe('what a signed-in stranger still may not do', () => {
           accountKeys.push(key)
           expect(params).toMatchObject({
             dashboard: 'express',
+            contact_email: 'connect-owner@example.invalid',
             identity: { country: 'us' },
             defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' } },
             configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
             metadata: { tipamiBusiness: uuid, tipamiConnect: key },
           })
+          if (rejectCreate)
+            throw new Error('Provider did not return the created account')
           account = {
             id: 'acct_tipamifixture1', livemode: false, closed: false, identity: { country: 'US' },
             metadata: { tipamiBusiness: uuid, tipamiConnect: key },
@@ -734,7 +738,11 @@ describe('what a signed-in stranger still may not do', () => {
         },
         onboardingLink: async (params) => {
           links.push(params)
-          assertDatabaseHas('business_connect_accounts', { business_id: businessId, stripe_account_id: account!.id })
+          assertDatabaseHas('business_connect_accounts', {
+            business_id: businessId,
+            stripe_account_id: account!.id,
+            onboarding_contact_email: null,
+          })
           if (rejectLink)
             throw new Error('Provider did not return a link')
           return { url: linkUrl, account: account!.id, livemode: false }
@@ -746,13 +754,19 @@ describe('what a signed-in stranger still may not do', () => {
       assertDatabaseCount('business_connect_accounts', 0)
       expect(await startMerchantConnect(merchant, false, loadProvider)).toEqual({ reason: 'unavailable' })
       assertDatabaseCount('business_connect_accounts', 1)
+      assertDatabaseHas('business_connect_accounts', { business_id: businessId, onboarding_contact_email: 'connect-owner@example.invalid' })
+      database.connection().query('UPDATE users SET email = ? WHERE id = ?').run('renamed-owner@example.invalid', merchant.viewerId)
+      const renamedOwner = await merchantConnectAccess(await viewerFor(merchant.viewerId), 'a-shop')
+      expect(renamedOwner?.contactEmail).toBe('renamed-owner@example.invalid')
+      rejectCreate = false
+      expect(await startMerchantConnect(renamedOwner!, false, loadProvider)).toEqual({ reason: 'unavailable' })
       expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'onboarding', connected: true })
 
       rejectLink = false
       expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({
         data: { state: 'onboarding', url: 'https://accounts.stripe.com/r/fixture' },
       })
-      expect(accountKeys).toHaveLength(1)
+      expect(accountKeys).toEqual([accountKeys[0]!, accountKeys[0]!])
       expect(links).toEqual([links[0]!, links[0]!])
       expect(links[0]).toMatchObject({
         account: account!.id,
@@ -764,8 +778,12 @@ describe('what a signed-in stranger still may not do', () => {
           },
         },
       })
-      linkUrl = 'https://accounts.stripe.com.example.invalid/r/fixture'
-      expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({ reason: 'review' })
+      linkUrl = 'https://connect.stripe.com/setup/c/fixture'
+      expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({ data: { state: 'onboarding', url: linkUrl } })
+      for (const host of ['accounts.stripe.com', 'connect.stripe.com']) {
+        linkUrl = `https://${host}.example.invalid/r/fixture`
+        expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({ reason: 'review' })
+      }
       account = { ...account!, livemode: true }
       expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'review', connected: false })
       expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({ reason: 'review' })
@@ -784,7 +802,7 @@ describe('what a signed-in stranger still may not do', () => {
       }
       expect(await merchantConnectStatus(merchant, loadProvider)).toMatchObject({ state: 'review', connected: false })
       expect(await startMerchantConnect(merchant, true, loadProvider)).toEqual({ reason: 'review' })
-      expect(links).toHaveLength(3)
+      expect(links).toHaveLength(5)
     }
     finally {
       config.app.url = originalOrigin

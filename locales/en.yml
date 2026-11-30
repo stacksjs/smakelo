@@ -896,6 +896,7 @@ menu_availability:
 merchant_connect:
   title: Stripe sandbox setup
   new: No Stripe sandbox account is linked.
+  contact_email: Stripe uses your Tipami account email for sandbox onboarding.
   onboarding: Stripe needs more information before it enables test transfers.
   ready: Stripe has enabled this account to receive test transfers.
   open: Continue with Stripe

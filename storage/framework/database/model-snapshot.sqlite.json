@@ -19636,6 +19636,14 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "onboarding_contact_email",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -20712,7 +20720,7 @@
       }
     ]
   },
-  "hash": "b6419e8aab62dd91f9922684622994cd1730e69876c7012c051bf2d54b8c9998",
+  "hash": "4252541eb8587c9563be22f8a282ca446ac6560a76067960a5cb9cff243aa73d",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-30T03:47:23.581Z"
+  "updatedAt": "2026-11-30T18:53:59.052Z"
 }

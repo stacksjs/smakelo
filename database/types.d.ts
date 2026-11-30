@@ -186,6 +186,7 @@ declare module '@stacksjs/database' {
       business_id: number
       country: "US" | "DE"
       stripe_account_id: string | null
+      onboarding_contact_email: string | null
     }
     business_hours: {
       // columns

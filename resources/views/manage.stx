@@ -446,17 +446,18 @@ const canonicalPath = '/manage'
               </article>
             </div>
           </section>
-          <section :if="connect() && connect().state !== 'disabled'" id="stripe-connect" class="mt-10 p-5 rounded-2xl scroll-mt-24"
+          <section :if="connect() && connect()?.state !== 'disabled'" id="stripe-connect" class="mt-10 p-5 rounded-2xl scroll-mt-24"
             aria-labelledby="stripe-connect-title" style="background: var(--paper-raised); border: 1px solid var(--line)">
             <h2 id="stripe-connect-title" class="font-semibold text-[20px]">{{ t('merchant_connect.title') }}</h2>
             <p role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ connectStatus() }}</p>
+            <p :if="connect()?.canOnboard && !connect()?.connected" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('merchant_connect.contact_email') }}</p>
             <p :if="connectError()" role="alert" class="mt-2 text-[14px]" style="color: var(--accent)">{{ connectError() }}</p>
             <div class="flex gap-3 mt-4">
-              <button :if="connect().canOnboard && (connect().state === 'new' || connect().state === 'onboarding')"
+              <button :if="connect()?.canOnboard && (connect()?.state === 'new' || connect()?.state === 'onboarding')"
                 type="button" :disabled="connectWorking()" @click="openStripe(false)" class="storefront-secondary">
                 {{ t('merchant_connect.open') }}
               </button>
-              <button :if="connect().state === 'unavailable'" type="button" :disabled="connectWorking()"
+              <button :if="connect()?.state === 'unavailable'" type="button" :disabled="connectWorking()"
                 @click="loadConnect()" class="storefront-secondary">{{ t('merchant_connect.check_again') }}</button>
             </div>
           </section>
@@ -465,6 +466,7 @@ const canonicalPath = '/manage'
     </main>
 
     <script client>
+      import type { merchantConnectStatus } from '../../app/Actions/Payment/merchant-connect'
       import { say } from '../functions/i18n'
       import { ledgerAmount } from '../functions/ledger'
       import { apiGet, authToken, may, me, money, send } from '../functions/session'
@@ -521,7 +523,7 @@ const canonicalPath = '/manage'
       }
 
       const loading = state(true)
-      const connect = state(null)
+      const connect = state<Awaited<ReturnType<typeof merchantConnectStatus>> | null>(null)
       const connectError = state('')
       const connectWorking = state(false)
       const connectStatus = derived(() => say('merchant_connect.' + connect()?.state, ''))
@@ -775,18 +777,20 @@ const canonicalPath = '/manage'
             connect.set((await response.json()).data)
         }
         catch {
-          if (connect())
-            connect.set({ ...connect(), state: 'unavailable' })
+          const status = connect()
+          if (status)
+            connect.set({ ...status, state: 'unavailable' })
         }
         finally {
           connectWorking.set(false)
         }
 
-        if (resume && connect()?.connected && connect().canOnboard && connect().state === 'onboarding')
+        const status = connect()
+        if (resume && status?.connected && status.canOnboard && status.state === 'onboarding')
           await openStripe(true)
       }
 
-      async function openStripe(resume) {
+      async function openStripe(resume: boolean) {
         if (connectWorking())
           return
 
@@ -801,8 +805,11 @@ const canonicalPath = '/manage'
           }
           if (payload.data.url)
             globalThis.location.assign(payload.data.url)
-          else
-            connect.set({ ...connect(), state: payload.data.state })
+          else {
+            const status = connect()
+            if (status)
+              connect.set({ ...status, state: payload.data.state })
+          }
         }
         catch {
           connectError.set(say('merchant_connect.unavailable', 'Stripe connection status is temporarily unavailable.'))
