@@ -56,13 +56,13 @@ onMount(() => {
   <ScrollView class="flex-1 pb-8">
     <ActivityIndicator :show="loading()" class="my-6" />
     <Text :show="error()" :text="error()" :class="ui.danger" class="mx-4 my-2" />
-    <Button :show="!loading() && !session()" :class="ui.secondary" class="mx-4" title="Try again" @click="load()" />
+    <Button variant="secondary" :show="!loading() && !session()" :class="ui.secondary" class="mx-4" title="Try again" @click="load()" />
     <View :show="session()" :class="ui.card" class="gap-3 mt-4">
       <Text :text="session()?.business.name" :class="ui.titleStrong" />
       <Text :text="session()?.table.label" :class="ui.body" />
       <Text :show="session()?.tab.totalCents" :text="'Table total · ' + nativeMoney(session()?.tab.totalCents ?? 0, session()?.business.currency === 'eur' ? '€' : '$')" :class="ui.caption" />
       <Button :show="session()?.tab.status === 'open'" :class="ui.action" title="Browse menu" @click="openMenu()" />
-      <Button :class="ui.secondary" title="Open table bill" @click="openBill()" />
+      <Button variant="secondary" :class="ui.secondary" title="Open table bill" @click="openBill()" />
     </View>
   </ScrollView>
 </View>

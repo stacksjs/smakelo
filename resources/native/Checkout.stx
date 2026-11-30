@@ -305,7 +305,7 @@ onMount(() => {
     <Text :show="shop()" :text="shop()?.name" :class="ui.sectionHeader" />
     <ActivityIndicator :show="busy()" class="my-4" />
     <Text :show="error()" :text="error()" :class="ui.danger" class="mx-4 my-2" />
-    <Button :show="!busy() && !shop() && !receipt() && !paymentPending()" :class="ui.secondary" class="mx-4" title="Try again" @click="load()" />
+    <Button variant="secondary" :show="!busy() && !shop() && !receipt() && !paymentPending()" :class="ui.secondary" class="mx-4" title="Try again" @click="load()" />
 
     <View :show="receipt()" :class="ui.card" class="gap-3 mt-4">
       <Text :text="payment() === 'payment' ? 'Payment due' : 'Order received'" :class="ui.titleStrong" />
@@ -313,7 +313,7 @@ onMount(() => {
       <Text :show="payment() === 'payment'" :class="ui.caption">The kitchen will start after payment is confirmed.</Text>
       <Button :show="payment() === 'payment' || !payment()" :class="ui.action" :disabled="busy()" :title="payment() === 'payment' ? 'Pay securely' : 'Check payment'" @click="pay()" testID="native-pay-order" />
       <Button :show="payment() === 'complete' || payment() === 'closed'" :class="ui.action" title="Track order" @click="track()" />
-      <Button :show="receipt()?.fulfilment === 'dine_in' && (table() || tableCode())" :class="ui.secondary" title="Open table bill" @click="openTableBill()" />
+      <Button variant="secondary" :show="receipt()?.fulfilment === 'dine_in' && (table() || tableCode())" :class="ui.secondary" title="Open table bill" @click="openTableBill()" />
     </View>
 
     <View :show="paymentPending() && !receipt()" :class="ui.card" class="gap-3 mt-4">
@@ -326,23 +326,23 @@ onMount(() => {
       <View :show="!reviewing() && !busy()" class="gap-3">
         <Text :class="ui.titleStrong">How would you like your order?</Text>
         <View class="flex-row gap-2">
-          <Button :show="shop()?.offersPickup" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" title="Pickup" @click="chooseFulfilment('pickup')" />
-          <Button :show="shop()?.offersDelivery" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" title="Delivery" @click="chooseFulfilment('delivery')" />
-          <Button :show="shop()?.offersDineIn" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip" title="Dine in" @click="chooseFulfilment('dine_in')" />
+          <Button variant="outline" :show="shop()?.offersPickup" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" title="Pickup" @click="chooseFulfilment('pickup')" />
+          <Button variant="outline" :show="shop()?.offersDelivery" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" title="Delivery" @click="chooseFulfilment('delivery')" />
+          <Button variant="outline" :show="shop()?.offersDineIn" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip" title="Dine in" @click="chooseFulfilment('dine_in')" />
         </View>
 
         <View :show="fulfilment() === 'delivery'" class="gap-2">
           <Text :class="ui.titleStrong">Delivery address</Text>
-          <Button :for="address in addresses()" :key="address.id"
+          <Button variant="outline" :for="address in addresses()" :key="address.id"
             :class="savedAddress()?.id === address.id ? ui.chipActive : ui.chip"
             :title="address.label + ' · ' + address.line" @click="savedAddress.set(address)" />
           <Text :show="!savedAddress() && confirmedAddress()" :text="confirmedAddress()?.label" :class="ui.body" />
-          <Button :show="!confirmingAddress()" :class="ui.secondary" title="Use another address" @click="enterAnotherAddress()" />
+          <Button variant="secondary" :show="!confirmingAddress()" :class="ui.secondary" title="Use another address" @click="enterAnotherAddress()" />
           <View :show="confirmingAddress()" class="gap-2">
             <TextInput :class="ui.input" placeholder="Street and number" x-model="addressLine" testID="native-address-street" />
             <TextInput :class="ui.input" placeholder="City" x-model="addressCity" />
             <TextInput :class="ui.input" placeholder="Postal code" x-model="postalCode" />
-            <Button :class="ui.secondary" :disabled="busy()" title="Confirm address" @click="verifyAddress()" />
+            <Button variant="secondary" :class="ui.secondary" :disabled="busy()" title="Confirm address" @click="verifyAddress()" />
           </View>
         </View>
 
@@ -355,12 +355,12 @@ onMount(() => {
         <View :show="fulfilment() !== 'dine_in' && times()" class="gap-2">
           <Text :class="ui.titleStrong">When</Text>
           <Text :show="times()?.state !== 'closed' || scheduledFor()" :text="dateLabel()" :class="ui.body" />
-          <Button :show="!scheduling() && days().length" :class="ui.secondary" title="Schedule an order" @click="scheduling.set(true)" />
+          <Button variant="secondary" :show="!scheduling() && days().length" :class="ui.secondary" title="Schedule an order" @click="scheduling.set(true)" />
           <View :show="scheduling()" class="gap-2">
-            <Button :show="times()?.state !== 'closed'" :class="ui.chip" title="As soon as possible" @click="chooseTime()" />
-            <Button :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
+            <Button variant="outline" :show="times()?.state !== 'closed'" :class="ui.chip" title="As soon as possible" @click="chooseTime()" />
+            <Button variant="outline" :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
               :title="orderDayLabel(day.slots[0], times()?.timeZone)" @click="scheduleDay.set(day.date)" />
-            <Button :for="slot in slots()" :key="slot" :class="ui.chip"
+            <Button variant="outline" :for="slot in slots()" :key="slot" :class="ui.chip"
               :title="orderSlotLabel(slot, times()?.timeZone)" @click="chooseTime(slot)" />
           </View>
         </View>
@@ -380,7 +380,7 @@ onMount(() => {
         <Text :show="pricing()?.taxCents" :text="(pricing()?.taxMode === 'inclusive' ? 'Tax included · ' : 'Tax · ') + format(pricing()?.taxCents ?? 0)" :class="ui.body" />
         <Text :text="'Total · ' + format(pricing()?.totalCents ?? 0)" :class="ui.titleStrong" />
         <Button :class="ui.action" :disabled="busy()" title="Place order" @click="place()" testID="native-place-order" />
-        <Button :class="ui.secondary" :disabled="busy()" title="Edit details" @click="edit()" />
+        <Button variant="secondary" :class="ui.secondary" :disabled="busy()" title="Edit details" @click="edit()" />
       </View>
     </View>
   </ScrollView>

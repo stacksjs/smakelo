@@ -236,8 +236,8 @@ onMount(() => {
         <Text :show="place()?.description" :text="place()?.description" :class="ui.body" class="mt-1" />
 
         <View class="flex-row gap-2 mt-2">
-          <Button :class="saved() ? ui.chipActive : ui.chip" :title="saved() ? 'Saved' : 'Save'" @click="toggleSave()" />
-          <Button :class="ui.chip" title="Share" @click="sharePlace()" />
+          <Button variant="outline" :class="saved() ? ui.chipActive : ui.chip" :title="saved() ? 'Saved' : 'Save'" @click="toggleSave()" />
+          <Button variant="outline" :class="ui.chip" title="Share" @click="sharePlace()" />
         </View>
       </View>
 
@@ -266,7 +266,7 @@ onMount(() => {
             </View>
             <View :show="canOrder() && !pendingOrder()" class="flex-row gap-1.5 items-center">
               <Text :show="qtyOf(item.id) > 0" :text="String(qtyOf(item.id))" class="px-1.5 font-bold text-[15px] text-fg" />
-              <Button :class="ui.pillAccent" :title="item.groups.length ? 'Options' : 'Add'" @click="openDish(item)" />
+              <Button variant="outline" :class="ui.pillAccent" :title="item.groups.length ? 'Options' : 'Add'" @click="openDish(item)" />
             </View>
           </View>
         </View>
@@ -280,7 +280,7 @@ onMount(() => {
             <Text :show="line.labels.length" :text="line.labels.join(', ')" :class="ui.caption" />
           </View>
           <Text :text="nativeMoney(line.unitCents * line.quantity, currency())" :class="ui.titleStrong" />
-          <Button :show="!pendingOrder()" :disabled="savingBasket()" :class="ui.pill" title="Remove one" @click="removeDish(line.key)" />
+          <Button variant="secondary" :show="!pendingOrder()" :disabled="savingBasket()" :class="ui.pill" title="Remove one" @click="removeDish(line.key)" />
         </View>
 
       </View>
@@ -317,7 +317,7 @@ onMount(() => {
       </View>
       <TextInput :class="ui.input" placeholder="Note for this item" x-model="dishNote" />
       <Button :class="ui.action" :disabled="savingBasket() || Boolean(dish() && unansweredGroup(dish(), choices()))" title="Add to basket" @click="addDish()" />
-      <Button :class="ui.secondary" title="Cancel" @click="dish.set(null)" />
+      <Button variant="secondary" :class="ui.secondary" title="Cancel" @click="dish.set(null)" />
     </View>
     <Text :show="orderError" :text="orderError" :class="ui.danger" class="mx-4" />
   </ScrollView>
