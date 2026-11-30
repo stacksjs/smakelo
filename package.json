@@ -108,6 +108,7 @@
     "commit-msg": "bun x gitlint --edit \"$1\""
   },
   "devDependencies": {
+    "@expo-google-fonts/geist": "0.4.2",
     "@stacksjs/ts-svg": "0.1.3",
     "better-dx": "^0.2.40",
     "csv-parse": "^7.0.3",

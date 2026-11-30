@@ -14,41 +14,47 @@ import type { ImagesConfig } from '@stacksjs/types'
  * source icon.
  */
 export default {
-  // Cards and screenshots draw real glyphs rather than relying on a system
-  // font stack, so a face has to be a file the project ships or depends on.
-  // Point at a `.ttf`; OpenType/CFF and WOFF2 are different outline formats
-  // and will not load.
-  //
-  // fonts: {
-  //   title: '@expo-google-fonts/inter/Inter_700Bold.ttf',
-  //   body: '@expo-google-fonts/inter/Inter_400Regular.ttf',
-  // },
+  // Geist, the face the site is set in, as files the generator can read.
+  fonts: {
+    title: '@expo-google-fonts/geist/800ExtraBold/Geist_800ExtraBold.ttf',
+    body: '@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf',
+  },
 
-  // Shared palette. Positions are fractions of the canvas, so one definition
-  // renders correctly at every size the generators produce.
-  //
-  // background: {
-  //   color: '#0b0b0f',
-  //   gradient: { angle: 165, stops: [
-  //     { offset: 0, color: '#0b0b0f' },
-  //     { offset: 1, color: '#14141c' },
-  //   ] },
-  //   glows: [{ x: 0.84, y: 0.08, radius: 0.6, color: '#6366f138' }],
-  // },
-  // color: '#f5f5f7',
-  // accent: '#6366f1',
+  // The site's own paper, ink and clay (resources/partials/head.stx), so a
+  // link preview looks like the page it opens. See docs/reference/brand.md.
+  background: {
+    color: '#faf9f7',
+    glows: [{ x: 0.92, y: 0.06, radius: 0.55, color: '#ab381c1f' }],
+  },
+  color: '#14110f',
+  mutedColor: '#5c534c',
+  accent: '#ab381c',
+  brand: 'Tipami',
+  // The tile carries its own clay, so it needs no plate drawn behind it.
+  mark: 'public/images/logos/tipami.svg',
+  markPlate: false,
 
+  // What a Tipami link looks like in a chat, which is where most of them are
+  // read: "send someone a good find" is half of what this site is for.
   social: {
-    enabled: false,
+    enabled: true,
     outputDir: 'public/social',
     publicPath: '/social',
-    // The `og` preset is the primary card and keeps the bare filename. The
-    // others exist because some consumers reserve a taller slot than 1.91:1
-    // and letterbox a wide card into it.
-    presets: ['og', 'square', 'portrait'],
-    // pages: [
-    //   { path: '/', title: 'Your headline here.', subtitle: 'One supporting line.' },
-    // ],
+    // `og` is the wide card. `square` is for the apps that reserve a taller
+    // slot and would letterbox the wide one into it.
+    presets: ['og', 'square'],
+    format: 'jpeg',
+    quality: 88,
+    // Seen at a third of this size in a thread: few words, set large.
+    text: { titleSize: 104, subtitleSize: 40, eyebrowSize: 30 },
+    pages: [
+      {
+        path: '/',
+        eyebrow: 'Restaurants, cafés and farms near you',
+        title: 'I know a place.',
+        subtitle: 'Order in, pick up, or take a weekly box straight from the grower.',
+      },
+    ],
   },
 
   appStore: {

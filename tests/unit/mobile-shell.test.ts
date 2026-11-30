@@ -10,7 +10,7 @@ import site from '../../config/site'
 import { SESSION_SNAPSHOT, createNativeApi } from '../../resources/functions/native-api'
 import { nativeCheckout } from '../../resources/lib/native-checkout'
 import launchTipami from '../../resources/mobile-app'
-import { mobileAppIcon, mobileFallbackPage, renderMobileAppIcon, renderMobileFallback } from '../../scripts/build-mobile-assets'
+import { mobileAppIcon, mobileFallbackPage, renderMobileAppIcon, renderMobileFallback, touchIcon } from '../../scripts/build-mobile-assets'
 
 test('both Craft shells render native STX screens with shared tabs and offline assets', () => {
   for (const shell of [mobile.ios, mobile.android]) {
@@ -1282,4 +1282,18 @@ test('the offline fallback contains its stylesheet and each language without ext
 test('the platform icon uses the shared Tipami artwork', async () => {
   const icon = await renderMobileAppIcon()
   expect(icon.equals(await Bun.file(mobileAppIcon).bytes())).toBe(true)
+  // The website's home screen icon is the same artwork, at the size iOS asks for.
+  expect((await renderMobileAppIcon(180)).equals(await Bun.file(touchIcon).bytes())).toBe(true)
+})
+
+test('the mark is one shape in every file that carries it', async () => {
+  const files = ['tipami.svg', 'tipami-mark.svg', 'tipami-app.svg']
+  const shapes = await Promise.all(files.map(async (file) => {
+    const svg = await Bun.file(new URL(`../../public/images/logos/${file}`, import.meta.url)).text()
+    return /fill-rule="evenodd" d="([^"]+)"/.exec(svg)?.[1]
+  }))
+
+  // Redrawn in one and not the others, the app, the tab and the header would stop matching.
+  expect(shapes[0]).toBeTruthy()
+  expect(new Set(shapes).size).toBe(1)
 })

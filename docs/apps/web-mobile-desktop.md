@@ -18,7 +18,7 @@ Tipami uses STX for the web and for the native iOS and Android screens. Craft pa
 | App Name | `Tipami` (from `config/site.ts`) |
 | Default Target URL | `APP_URL` (defaults to `https://tipami.org/`) |
 | Offline Fallback | `public/offline` (generated from `resources/components/MobileOffline.stx`) |
-| App Icon | `public/images/logos/tipami-app.png` (1024x1024 rendered from `tipami.svg`) |
+| App Icon | `public/images/logos/tipami-app.png` (1024x1024 rendered from `tipami-app.svg`, the full-bleed artwork; see [Brand](/reference/brand)) |
 | Splash Logo | `public/images/logos/tipami.svg` |
 | iOS Deployment Target | iOS `16.0` (iPhone, portrait) |
 | Android Target | Android SDK `36` (`build-tools;36.0.0`) |

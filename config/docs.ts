@@ -107,6 +107,7 @@ const config: BunPressOptions = {
             { text: 'HTTP API Reference', link: '/reference/api' },
             { text: 'CLI Commands and Background Jobs', link: '/reference/cli-and-jobs' },
             { text: 'Deployment and Environment', link: '/reference/deployment-and-env' },
+            { text: 'Brand', link: '/reference/brand' },
           ],
         },
         {

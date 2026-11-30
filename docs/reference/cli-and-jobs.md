@@ -20,7 +20,7 @@ Tipami extends the Stacks `./buddy` CLI with eight custom application commands (
 | Script | Command | Purpose |
 | --- | --- | --- |
 | `bun run dev` | `./buddy dev` | Start storefront views server and `/api` server |
-| `bun run build:mobile-assets` | `bun scripts/build-mobile-assets.ts` | Regenerate `public/offline/index.html` and `public/images/logos/tipami-app.png` |
+| `bun run build:mobile-assets` | `bun scripts/build-mobile-assets.ts` | Regenerate `public/offline/index.html`, `public/images/logos/tipami-app.png` and `public/apple-touch-icon.png` |
 | `bun run sync:map-css` | `bun scripts/sync-map-css.ts` | Sync `ts-maps` CSS stylesheet into `resources/assets/styles/ts-maps.css` |
 | `bun run lint` / `lint:fix` | `./buddy lint` / `./buddy lint:fix` | Run Pickier linter |
 | `bun run typecheck` | `tsc --noEmit -p tsconfig.json` | Typecheck application code with TypeScript 7 |

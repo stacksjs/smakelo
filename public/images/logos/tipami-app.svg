@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!--
+    The Tipami mark: a map pin with a sprout growing in it.
+    A place somebody tipped you off to, and where its food comes from.
+    One shape, cut from one colour. See docs/reference/brand.md.
+  -->
+  <defs><linearGradient id="clay" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bd4a28"/><stop offset="1" stop-color="#a23219"/></linearGradient></defs>
+  <rect width="48" height="48" fill="url(#clay)"/>
+  <g transform="translate(24 24.4) scale(.84) translate(-24 -24.25)">
+    <path fill="#fff" fill-rule="evenodd" d="M24 41.5C24 41.5 11.3 31.5 11.3 19.7a12.7 12.7 0 0 1 25.4 0C36.7 31.5 24 41.5 24 41.5ZM22.7 29.3V22.7C19.2 22.1 16.2 19.3 16.2 13.7C20.7 13.7 23.5 15.9 24 19.4C24.4 15.2 27.2 12.1 31.8 12.1C31.8 17.4 29.2 20.7 25.3 21.5V29.3a1.3 1.3 0 0 1-2.6 0Z"/>
+  </g>
+</svg>

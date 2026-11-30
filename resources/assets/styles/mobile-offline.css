@@ -50,9 +50,20 @@ p {
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--accent);
-  font-size: 0.9375rem;
-  font-weight: 650;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+/* The mark, drawn into the page: nothing here may be fetched. */
+.brand svg {
+  flex: none;
+  inline-size: 28px;
+  block-size: 28px;
 }
 
 nav {
