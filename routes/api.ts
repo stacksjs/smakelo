@@ -69,6 +69,7 @@ import { orderRating, pendingRatePath, rateOrder } from '../app/Actions/Review/o
 import { respondToReview, reviewsFor, statsFor, submitReview, voteOnReview } from '../app/Actions/Review/write'
 import type { PartyType } from '../app/Actions/Money/statements'
 import { ledgerCurrency, outstandingBalances, recordPayout, statementCursor, statementFor } from '../app/Actions/Money/statements'
+import { registerPlatformExtensionRoutes } from './platform-extensions'
 
 /**
  * Tipami's JSON API, mounted under `/api` and answered by the API process.
@@ -100,6 +101,12 @@ route.get('/businesses', async (request: any) => {
   }
 
   const flag = (value: unknown): boolean => value === '1' || value === 'true'
+  const csv = (value: unknown): string[] | undefined => {
+    const raw = String(value ?? '').trim()
+    if (!raw)
+      return undefined
+    return raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+  }
   const fulfilment = request?.query?.fulfilment
   const openNow = request?.query?.open_now
 
@@ -112,7 +119,13 @@ route.get('/businesses', async (request: any) => {
     openNow: openNow === 'confirmed' ? openNow : flag(openNow),
     partnersOnly: flag(request?.query?.partners_only),
     fulfilment: fulfilment === 'delivery' || fulfilment === 'pickup' || fulfilment === 'dinein' ? fulfilment : undefined,
-    sort: request?.query?.sort as 'distance' | 'rating' | 'name' | undefined,
+    dietary: csv(request?.query?.dietary),
+    excludeAllergens: csv(request?.query?.exclude_allergens),
+    maxPriceTier: number(request?.query?.max_price_tier),
+    minRating: number(request?.query?.min_rating),
+    maxEtaMinutes: number(request?.query?.max_eta),
+    hasPromo: flag(request?.query?.has_promo) || undefined,
+    sort: request?.query?.sort as 'distance' | 'rating' | 'name' | 'recommended' | undefined,
     limit: number(request?.query?.limit),
     offset: number(request?.query?.offset),
   })
@@ -2404,3 +2417,11 @@ async function userIdFromBearer(header: string): Promise<number | null> {
 
   return Number(token.userId)
 }
+
+registerPlatformExtensionRoutes({
+  visitorOf,
+  signedInUserId,
+  viewerOf,
+  refuse,
+  isThisCourier,
+})

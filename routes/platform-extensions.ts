@@ -1,0 +1,646 @@
+import { response, route } from '@stacksjs/router'
+import type { Viewer } from '../app/Actions/Account/access'
+import { can, canActOnBusiness, courierFor } from '../app/Actions/Account/access'
+import { courierConnectStatus, startCourierConnectOnboarding } from '../app/Actions/Courier/connect'
+import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
+import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode } from '../app/Actions/Loyalty/rewards'
+import { readMediaPhoto, uploadBusinessPhoto, uploadReviewPhoto } from '../app/Actions/Media/photos'
+import { kitchenStatusFor, kitchenTicketForOrder, merchantAnalytics, saveKitchenPrinter, setKitchenBusyMode } from '../app/Actions/Merchant/kitchen-ops'
+import { applyMenuImport, previewMenuImport } from '../app/Actions/Merchant/menu-import'
+import { registerPushDevice } from '../app/Actions/Notify/dispatch'
+import { enableGroupSplitPay, groupSplitSummary, markGroupSharePaid } from '../app/Actions/Order/group-split'
+import { decideAdminOrderIssue, listOrderIssues, openAdminOrderIssues, reportOrderIssue } from '../app/Actions/Order/issues'
+import { buyerKitchenThread, merchantKitchenThread, sendBuyerKitchenMessage, sendMerchantKitchenMessage } from '../app/Actions/Order/merchant-messages'
+import { buildReorderCart, recentReorderShortcuts } from '../app/Actions/Order/reorder'
+import { proposeSubstitution, respondToSubstitution } from '../app/Actions/Order/substitutions'
+import { prepareNativePaymentSheet } from '../app/Actions/Payment/native-wallet'
+import { decideReviewFlag, flagReview, pendingReviewFlags } from '../app/Actions/Review/moderation'
+import { addBusinessToList, createCuratedList, followedTasterRecommendations, followTaster, publicCuratedList, unfollowTaster, userCuratedLists } from '../app/Actions/Social/lists'
+import { customerForBuyer } from '../app/Actions/Visitor/identity'
+
+export interface RouteHelpers {
+  visitorOf: (request: any) => string
+  signedInUserId: (request: Pick<Request, 'headers'>) => Promise<number | null>
+  viewerOf: (request: any) => Promise<Viewer | null>
+  refuse: (viewer: Viewer | null) => Response
+  isThisCourier: (viewer: Viewer | null, courierId: number) => Promise<boolean>
+}
+
+async function readJsonBody(request: any): Promise<Record<string, any>> {
+  if (typeof request?.all === 'function')
+    return (await request.all()) ?? {}
+  if (typeof request?.json === 'function')
+    return (await request.json().catch(() => ({}))) ?? {}
+  return request?.body ?? {}
+}
+
+async function readUploadBytes(request: any): Promise<{ bytes: Uint8Array, fields: Record<string, string> } | null> {
+  const ct = String(request?.headers?.get?.('content-type') ?? '').toLowerCase()
+  if (ct.includes('multipart/form-data') && typeof request?.formData === 'function') {
+    const form = await request.formData()
+    const file = form.get('photo') ?? form.get('file')
+    const fields: Record<string, string> = {}
+    for (const [k, v] of form.entries()) {
+      if (typeof v === 'string')
+        fields[k] = v
+    }
+    if (file && typeof (file as Blob).arrayBuffer === 'function')
+      return { bytes: new Uint8Array(await (file as Blob).arrayBuffer()), fields }
+    return null
+  }
+  if (typeof request?.arrayBuffer === 'function') {
+    const buf = new Uint8Array(await request.arrayBuffer())
+    if (buf.length > 0)
+      return { bytes: buf, fields: {} }
+  }
+  return null
+}
+
+export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
+  const { visitorOf, signedInUserId, viewerOf, refuse, isThisCourier } = helpers
+
+  // ── Push notification device registration ──
+  route.post('/push/register', async (request: any) => {
+    const body = await readJsonBody(request)
+    const viewer = await viewerOf(request)
+    const userId = viewer?.id ?? null
+    const visitor = visitorOf(request)
+    const customerId = await customerForBuyer(visitor, userId)
+    const courier = viewer ? await courierFor(viewer) : null
+
+    const res = await registerPushDevice({
+      userId,
+      customerId,
+      courierId: courier?.id ?? null,
+      businessId: body.businessId ? Number(body.businessId) : null,
+      platform: body.platform === 'android' || body.platform === 'web' ? body.platform : 'ios',
+      token: String(body.token ?? ''),
+      locale: body.locale ? String(body.locale) : 'en',
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, 422)
+    return response.json({ data: { ok: true } })
+  })
+
+  // ── Courier Stripe Connect onboarding ──
+  route.get('/courier/{id}/connect', async (request: any) => {
+    const courierId = Number(request?.getParam?.('id') ?? 0)
+    const viewer = await viewerOf(request)
+    if (!viewer || !(await isThisCourier(viewer, courierId) || can(viewer, 'couriers.manage')))
+      return refuse(viewer)
+    return response.json({ data: await courierConnectStatus(courierId) })
+  })
+
+  route.post('/courier/{id}/connect', async (request: any) => {
+    const courierId = Number(request?.getParam?.('id') ?? 0)
+    const viewer = await viewerOf(request)
+    if (!viewer || !(await isThisCourier(viewer, courierId) || can(viewer, 'couriers.manage')))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await startCourierConnectOnboarding(courierId, viewer.email, body.country === 'DE' ? 'DE' : 'US')
+    if (!res.ok)
+      return response.json({ message: res.reason }, 422)
+    return response.json({ data: res })
+  })
+
+  // ── 1-Tap Reorder & Native PaymentSheet ──
+  route.get('/orders/reorder-shortcuts', async (request: any) => {
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    return response.json({ data: await recentReorderShortcuts(buyer) })
+  })
+
+  route.post('/orders/{id}/reorder', async (request: any) => {
+    const orderId = Number(request?.getParam?.('id') ?? 0)
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await buildReorderCart(orderId, buyer)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
+  route.post('/orders/{id}/native-sheet', async (request: any) => {
+    const orderId = Number(request?.getParam?.('id') ?? 0)
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await prepareNativePaymentSheet(orderId, buyer)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.sheet })
+  })
+
+  // ── Self-Serve Partial Refunds & Issue Resolution ──
+  route.get('/orders/{token}/issues', async (request: any) => {
+    const token = String(request?.getParam?.('token') ?? '')
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await listOrderIssues(token, buyer)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.issues })
+  })
+
+  route.post('/orders/{token}/issues', async (request: any) => {
+    const token = String(request?.getParam?.('token') ?? '')
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const res = await reportOrderIssue(token, buyer, {
+      category: body.category,
+      affectedItems: Array.isArray(body.affectedItems) ? body.affectedItems : undefined,
+      description: body.description ? String(body.description) : undefined,
+      photoUuid: body.photoUuid ? String(body.photoUuid) : null,
+      preferCredit: Boolean(body.preferCredit),
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.issue }, 201)
+  })
+
+  route.get('/admin/issues', async (request: any) => {
+    const viewer = await viewerOf(request)
+    if (!viewer || !can(viewer, 'payments.review'))
+      return refuse(viewer)
+    return response.json({ data: await openAdminOrderIssues() })
+  })
+
+  route.post('/admin/issues/{id}/decide', async (request: any) => {
+    const viewer = await viewerOf(request)
+    if (!viewer || !can(viewer, 'payments.review'))
+      return refuse(viewer)
+    const issueId = Number(request?.getParam?.('id') ?? 0)
+    const body = await readJsonBody(request)
+    const res = await decideAdminOrderIssue(issueId, body.decision)
+    if (!res.ok)
+      return response.json({ message: res.reason }, 422)
+    return response.json({ data: res.issue })
+  })
+
+  // ── Kitchen Out-of-Stock Substitutions & Buyer-Kitchen Chat ──
+  route.post('/merchant/{slug}/orders/{id}/substitutions', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const orderId = Number(request?.getParam?.('id') ?? 0)
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await proposeSubstitution({
+      businessSlug: slug,
+      orderId,
+      orderItemId: Number(body.orderItemId ?? 0),
+      replacementProductId: body.replacementProductId ? Number(body.replacementProductId) : null,
+      note: body.note ? String(body.note) : undefined,
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.substitution }, 201)
+  })
+
+  route.post('/orders/{token}/substitutions/{uuid}/respond', async (request: any) => {
+    const token = String(request?.getParam?.('token') ?? '')
+    const uuid = String(request?.getParam?.('uuid') ?? '')
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const res = await respondToSubstitution(token, buyer, uuid, Boolean(body.accept))
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
+  route.get('/orders/{token}/kitchen-messages', async (request: any) => {
+    const token = String(request?.getParam?.('token') ?? '')
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await buyerKitchenThread(token, buyer)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.data })
+  })
+
+  route.post('/orders/{token}/kitchen-messages', async (request: any) => {
+    const token = String(request?.getParam?.('token') ?? '')
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const res = await sendBuyerKitchenMessage(token, buyer, body.body)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.data })
+  })
+
+  route.get('/merchant/{slug}/orders/{id}/kitchen-messages', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const orderId = Number(request?.getParam?.('id') ?? 0)
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const res = await merchantKitchenThread(slug, orderId)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.data })
+  })
+
+  route.post('/merchant/{slug}/orders/{id}/kitchen-messages', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const orderId = Number(request?.getParam?.('id') ?? 0)
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await sendMerchantKitchenMessage(slug, orderId, body.body)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.data })
+  })
+
+  // ── Kitchen Busy Mode, Thermal Printer, Analytics, Menu Import ──
+  route.get('/merchant/{slug}/kitchen-status', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const status = await kitchenStatusFor(slug)
+    if (!status)
+      return response.json({ message: 'Business not found.' }, 404)
+    return response.json({ data: status })
+  })
+
+  route.post('/merchant/{slug}/busy-mode', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await setKitchenBusyMode(slug, {
+      pauseMinutes: body.pauseMinutes !== undefined ? Number(body.pauseMinutes) : undefined,
+      pauseRestOfDay: Boolean(body.pauseRestOfDay),
+      busyPrepBumpMinutes: body.busyPrepBumpMinutes !== undefined ? Number(body.busyPrepBumpMinutes) : undefined,
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.status })
+  })
+
+  route.post('/merchant/{slug}/printer', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await saveKitchenPrinter(slug, { host: String(body.host ?? ''), port: body.port ? Number(body.port) : 9100 })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
+  route.get('/merchant/{slug}/orders/{id}/ticket', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const orderId = Number(request?.getParam?.('id') ?? 0)
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const res = await kitchenTicketForOrder(slug, orderId)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.ticket })
+  })
+
+  route.get('/merchant/{slug}/analytics', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const days = Number(request?.query?.days ?? 30)
+    const report = await merchantAnalytics(slug, Number.isFinite(days) ? days : 30)
+    if (!report)
+      return response.json({ message: 'Business not found.' }, 404)
+    return response.json({ data: report })
+  })
+
+  route.post('/merchant/{slug}/menu/import-preview', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    return response.json({ data: previewMenuImport(String(body.rawText ?? '')) })
+  })
+
+  route.post('/merchant/{slug}/menu/import-apply', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await applyMenuImport(slug, Array.isArray(body.sections) ? body.sections : [])
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
+  // ── Real Merchant & Review Photo Uploads + Serving ──
+  route.post('/merchant/{slug}/photos', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const upload = await readUploadBytes(request)
+    if (!upload)
+      return response.json({ message: 'Attach an image file.' }, 422)
+    const res = await uploadBusinessPhoto(slug, upload.bytes, {
+      caption: upload.fields.caption,
+      alt: upload.fields.alt,
+      productId: upload.fields.productId ? Number(upload.fields.productId) : null,
+      isHero: upload.fields.isHero === '1' || upload.fields.isHero === 'true',
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.photo }, 201)
+  })
+
+  route.post('/reviews/{id}/photos', async (request: any) => {
+    const reviewId = Number(request?.getParam?.('id') ?? 0)
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const upload = await readUploadBytes(request)
+    if (!upload)
+      return response.json({ message: 'Attach an image file.' }, 422)
+    const res = await uploadReviewPhoto(reviewId, buyer, upload.bytes, {
+      alt: upload.fields.alt,
+      productId: upload.fields.productId ? Number(upload.fields.productId) : null,
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.photo }, 201)
+  })
+
+  route.get('/media/{kind}/{uuid}', async (request: any) => {
+    const kind = String(request?.getParam?.('kind') ?? '')
+    const uuid = String(request?.getParam?.('uuid') ?? '')
+    if (kind !== 'businesses' && kind !== 'reviews')
+      return response.json({ message: 'Not found.' }, 404)
+    const photo = await readMediaPhoto(kind, uuid)
+    if (!photo.ok)
+      return response.json({ message: 'Not found.' }, 404)
+    return new Response(Buffer.from(photo.bytes), {
+      status: 200,
+      headers: {
+        'Content-Type': photo.mime,
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      },
+    })
+  })
+
+  // ── Review Moderation ──
+  route.post('/reviews/{id}/flag', async (request: any) => {
+    const reviewId = Number(request?.getParam?.('id') ?? 0)
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const res = await flagReview(reviewId, buyer, { reason: body.reason, details: body.details })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res }, 201)
+  })
+
+  route.get('/admin/review-flags', async (request: any) => {
+    const viewer = await viewerOf(request)
+    if (!viewer || !can(viewer, 'listings.curate'))
+      return refuse(viewer)
+    return response.json({ data: await pendingReviewFlags() })
+  })
+
+  route.post('/admin/review-flags/{id}/decide', async (request: any) => {
+    const viewer = await viewerOf(request)
+    if (!viewer || !can(viewer, 'listings.curate'))
+      return refuse(viewer)
+    const flagId = Number(request?.getParam?.('id') ?? 0)
+    const body = await readJsonBody(request)
+    const res = await decideReviewFlag(flagId, body.decision === 'hide_review' ? 'hide_review' : 'dismiss')
+    if (!res.ok)
+      return response.json({ message: res.reason }, 422)
+    return response.json({ data: res })
+  })
+
+  // ── Local Taster Social Graph & Curated Food Lists ──
+  route.post('/tasters/{id}/follow', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const targetId = Number(request?.getParam?.('id') ?? 0)
+    const res = await followTaster(userId, targetId)
+    if (!res.ok)
+      return response.json({ message: res.reason }, 422)
+    return response.json({ data: res })
+  })
+
+  route.delete('/tasters/{id}/follow', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const targetId = Number(request?.getParam?.('id') ?? 0)
+    return response.json({ data: await unfollowTaster(userId, targetId) })
+  })
+
+  route.get('/tasters/feed', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    return response.json({ data: await followedTasterRecommendations(userId) })
+  })
+
+  route.get('/lists/mine', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    return response.json({ data: await userCuratedLists(userId) })
+  })
+
+  route.post('/lists', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const body = await readJsonBody(request)
+    const res = await createCuratedList(userId, {
+      title: String(body.title ?? ''),
+      description: body.description ? String(body.description) : undefined,
+      city: body.city ? String(body.city) : undefined,
+      isPublic: body.isPublic !== false,
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.list }, 201)
+  })
+
+  route.get('/lists/{slug}', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const userId = await signedInUserId(request)
+    const list = await publicCuratedList(slug, userId)
+    if (!list)
+      return response.json({ message: 'List not found.' }, 404)
+    return response.json({ data: list })
+  })
+
+  route.post('/lists/{slug}/items', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const body = await readJsonBody(request)
+    const res = await addBusinessToList(userId, slug, String(body.businessSlug ?? ''), {
+      note: body.note ? String(body.note) : undefined,
+      recommendedDish: body.recommendedDish ? String(body.recommendedDish) : undefined,
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.list })
+  })
+
+  // ── Live Dine-In Waitlist ──
+  route.get('/businesses/{slug}/waitlist', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const res = await businessWaitlist(slug)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
+  route.post('/businesses/{slug}/waitlist', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const res = await joinWaitlist(slug, buyer, {
+      guestName: String(body.guestName ?? ''),
+      partySize: Number(body.partySize ?? 2),
+      contactPhone: body.contactPhone ? String(body.contactPhone) : undefined,
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.entry }, 201)
+  })
+
+  route.post('/merchant/{slug}/waitlist/toggle', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await setWaitlistEnabled(slug, Boolean(body.enabled))
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
+  route.post('/merchant/{slug}/waitlist/{uuid}/status', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const uuid = String(request?.getParam?.('uuid') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await advanceWaitlistEntry(slug, uuid, body.status)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.entry })
+  })
+
+  // ── Split-Pay Group Delivery ──
+  route.post('/groups/{code}/split', async (request: any) => {
+    const code = String(request?.getParam?.('code') ?? '')
+    const host = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const res = await enableGroupSplitPay(code, host, {
+      deliveryFeeCents: Number(body.deliveryFeeCents ?? 0),
+      serviceFeeCents: Number(body.serviceFeeCents ?? 0),
+      taxCents: Number(body.taxCents ?? 0),
+      tipCents: Number(body.tipCents ?? 0),
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.summary })
+  })
+
+  route.get('/groups/{code}/split', async (request: any) => {
+    const code = String(request?.getParam?.('code') ?? '')
+    const summary = await groupSplitSummary(code)
+    if (!summary)
+      return response.json({ message: 'Group order not found.' }, 404)
+    return response.json({ data: summary })
+  })
+
+  route.post('/groups/{code}/split/{uuid}/paid', async (request: any) => {
+    const code = String(request?.getParam?.('code') ?? '')
+    const uuid = String(request?.getParam?.('uuid') ?? '')
+    const body = await readJsonBody(request)
+    const res = await markGroupSharePaid(code, uuid, body.paymentIntentId ? String(body.paymentIntentId) : undefined)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.summary })
+  })
+
+  // ── Loyalty Punch Cards, Store Credit Wallet, Co-op Pass, Referrals, Bundles ──
+  route.post('/merchant/{slug}/loyalty', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await configureLoyaltyProgram(slug, {
+      targetStamps: Number(body.targetStamps ?? 0),
+      rewardCents: Number(body.rewardCents ?? 0),
+      minOrderCents: Number(body.minOrderCents ?? 0),
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
+  route.get('/loyalty', async (request: any) => {
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const currency = String(request?.query?.currency ?? 'usd')
+    return response.json({ data: await buyerLoyaltyOverview(buyer, currency) })
+  })
+
+  route.post('/loyalty/{slug}/redeem', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await redeemLoyaltyCard(slug, buyer)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
+  route.post('/membership/activate', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const body = await readJsonBody(request)
+    return response.json({ data: await activateMembershipPass(userId, String(body.currency ?? 'usd')) })
+  })
+
+  route.post('/membership/cancel', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    return response.json({ data: await cancelMembershipPass(userId) })
+  })
+
+  route.get('/referrals/code', async (request: any) => {
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await getOrCreateReferralCode(buyer, String(request?.query?.currency ?? 'usd'))
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
+  route.post('/referrals/redeem', async (request: any) => {
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const res = await redeemReferralCode(String(body.code ?? ''), buyer, Number(body.orderId ?? 0), Number(body.orderSubtotalCents ?? 0))
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
+  route.post('/orders/{id}/bundle', async (request: any) => {
+    const parentOrderId = Number(request?.getParam?.('id') ?? 0)
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const res = await linkBundleAddOnOrder(parentOrderId, Number(body.addOnOrderId ?? 0), buyer)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+}
