@@ -3,6 +3,8 @@ import { storeJob } from '@stacksjs/queue/utils'
 import { distanceInMeters } from '../Business/geo'
 import { isCourierVehicleType } from '../Courier/vehicle-type'
 import { courierEligibleForRetry, currentInterruptedStop, currentRetry, dispatchableOrders, retryRoundExhausted, marketplaceDeliveryOrder } from './issues'
+import { appendStopsToActiveRoute, richOfferForCourier } from './predictive-dispatch'
+import type { RichCourierOffer } from './predictive-dispatch'
 
 const OFFER_DURATION_SECONDS = 60
 
@@ -13,14 +15,11 @@ interface DeliveryOfferRow {
   delivery_retry_id: number | null
   status: string
   expires_at: number
+  peak_incentive_cents?: number
+  is_batched?: number
 }
 
-export interface CourierOffer {
-  id: number
-  businessName: string
-  pickupAddress: string
-  expiresAt: number
-}
+export type CourierOffer = RichCourierOffer
 
 export interface DispatchResult {
   ok: boolean
@@ -145,30 +144,7 @@ export async function dispatchReadyDeliveries(): Promise<void> {
 }
 
 export async function offerForCourier(courierId: number): Promise<CourierOffer | null> {
-  const [offer] = await db.unsafe(`
-    WITH dispatchable AS (${dispatchableOrders})
-    SELECT delivery_offers.id, businesses.name, businesses.address, delivery_offers.expires_at
-    FROM delivery_offers
-    JOIN dispatchable ON dispatchable.order_id = delivery_offers.order_id
-      AND dispatchable.retry_id IS delivery_offers.delivery_retry_id
-    JOIN orders ON orders.id = delivery_offers.order_id
-    JOIN businesses ON businesses.id = orders.business_id
-    JOIN couriers ON couriers.id = delivery_offers.courier_id
-    JOIN markets ON markets.id = businesses.market_id AND markets.is_active = 1
-    JOIN courier_markets ON courier_markets.courier_id = couriers.id
-      AND courier_markets.market_id = markets.id
-    WHERE delivery_offers.courier_id = ?
-      AND delivery_offers.status = 'pending'
-      AND delivery_offers.expires_at > ?
-      AND couriers.status = 'active'
-      AND couriers.user_id IS NOT NULL
-      AND orders.status = 'SHIPPED'
-      AND ${marketplaceDeliveryOrder}
-  `, [courierId, unixSeconds()]).execute() as Array<{ id: number, name: string, address: string, expires_at: number }>
-
-  return offer
-    ? { id: offer.id, businessName: offer.name, pickupAddress: offer.address, expiresAt: offer.expires_at }
-    : null
+  return await richOfferForCourier(courierId)
 }
 
 async function closeOffer(offer: DeliveryOfferRow, status: 'accepted' | 'declined' | 'expired' | 'withdrawn'): Promise<void> {
@@ -260,7 +236,7 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
     const order = await db.selectFrom('orders')
       .where('id', '=', offer.order_id)
       .where('order_type', '=', 'DELIVERY')
-      .where('status', '=', 'SHIPPED')
+      .where('status', 'in', ['PROCESSING', 'SHIPPED'])
       .selectAll()
       .executeTakeFirst()
     const savedBusiness = order
@@ -273,13 +249,15 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
       JOIN courier_markets ON courier_markets.courier_id = couriers.id
       JOIN markets ON markets.id = courier_markets.market_id AND markets.is_active = 1
       WHERE couriers.id = ? AND courier_markets.market_id = ?
-        AND couriers.status = 'active' AND couriers.user_id IS NOT NULL
+        AND couriers.status IN ('active', 'on_delivery') AND couriers.user_id IS NOT NULL
     `, [courierId, business.market_id]).execute() as Array<Record<string, unknown>> | undefined
     const courier = couriers?.[0]
-    const [available] = await db.unsafe(`
-      WITH dispatchable AS (${dispatchableOrders})
-      SELECT order_id FROM dispatchable WHERE order_id = ? AND retry_id IS ?
-    `, [offer.order_id, offer.delivery_retry_id]).execute()
+    const [available] = order?.status === 'PROCESSING'
+      ? [{ order_id: offer.order_id }]
+      : await db.unsafe(`
+          WITH dispatchable AS (${dispatchableOrders})
+          SELECT order_id FROM dispatchable WHERE order_id = ? AND retry_id IS ?
+        `, [offer.order_id, offer.delivery_retry_id]).execute()
 
     if (!order || !business || !courier || !available) {
       await closeOffer(offer, 'withdrawn')
@@ -287,12 +265,30 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
       return unavailable
     }
 
-    const result = await createRoute(order, business, courier)
+    const batched = courier.status === 'on_delivery'
+      ? await appendStopsToActiveRoute(courierId, order as Record<string, unknown>, business as Record<string, unknown>)
+      : null
+    const result = batched
+      ? { ok: true, routeId: batched.routeId, courierId, courierName: String(courier.name) }
+      : await createRoute(order, business, courier)
     if (offer.delivery_retry_id !== null) {
       await db.updateTable('delivery_retries')
         .set({ delivery_route_id: result.routeId, updated_at: new Date().toISOString() })
         .where('id', '=', offer.delivery_retry_id)
         .execute()
+    }
+    if (Number(offer.peak_incentive_cents ?? 0) > 0) {
+      await db.insertInto('ledger_entries').values({
+        uuid: crypto.randomUUID(),
+        order_id: offer.order_id,
+        party_type: 'courier',
+        party_id: courierId,
+        kind: 'delivery_fee',
+        amount_cents: Number(offer.peak_incentive_cents),
+        currency: String(order.currency ?? 'usd'),
+        description: 'Peak demand courier bonus',
+        external_reference: `peak-incentive:offer:${offer.id}`,
+      } as never).executeTakeFirst()
     }
     await closeOffer(offer, 'accepted')
     await offerReadyDeliveries()

@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { fetchWithBudget } from '@stacksjs/http'
 import { projectPath } from '@stacksjs/path'
+import { GeocoderChain, NominatimGeocoder, PhotonGeocoder } from 'ts-maps/services'
 
 export interface DeliveryAddress {
   line: string
@@ -19,6 +20,20 @@ interface AddressInput {
 const countyAddressPoints = 'https://rpgis.isd.lacounty.gov/arcgis/rest/services/GISNET/GISNET_Public/MapServer/402/query'
 const nrwAddressPoints = 'https://ogc-api.nrw.de/gebref/v1/collections/gebref/items'
 let venturaIndex: Database | undefined
+let globalGeocoder: GeocoderChain | undefined
+
+function openGeocoder(): GeocoderChain {
+  globalGeocoder ??= new GeocoderChain([
+    new PhotonGeocoder({
+      baseUrl: process.env.TIPAMI_PHOTON_URL || 'https://photon.komoot.io',
+    }),
+    new NominatimGeocoder({
+      baseUrl: process.env.TIPAMI_NOMINATIM_URL || 'https://nominatim.openstreetmap.org',
+      userAgent: 'Tipami/1.0 (https://tipami.org)',
+    }),
+  ], { fallThroughOnEmpty: true })
+  return globalGeocoder
+}
 
 const streetAbbreviations: Record<string, string> = {
   avenue: 'ave',
@@ -45,6 +60,38 @@ export async function addressFromRegistry(market: string, address: AddressInput)
     return await losAngelesAddress(address)
   if (market === 'nordrhein-westfalen')
     return await nrwAddress(address)
+  if (market && process.env.TIPAMI_ENABLE_OPEN_GEOCODER === 'true')
+    return await openCityAddress(address)
+  return null
+}
+
+/**
+ * Multi-city fallback backed by `ts-maps`'s zero-dependency `GeocoderChain`
+ * (Photon + Nominatim) so new markets work without custom county SQLite files.
+ */
+export async function openCityAddress(address: AddressInput): Promise<DeliveryAddress | null> {
+  const query = [address.line.trim(), address.city.trim(), address.postalCode.trim()].filter(Boolean).join(', ')
+  if (!query)
+    return null
+  const results = await openGeocoder().search(query, { limit: 3 })
+  const houseMatch = /^(\d{1,8}[a-z]?)\s+|\s+(\d{1,8}[a-z]?)$/i.exec(address.line.trim())
+  const wantedHouse = (houseMatch?.[1] ?? houseMatch?.[2] ?? '').toLowerCase()
+
+  for (const candidate of results) {
+    const props = (candidate.properties ?? {}) as Record<string, unknown>
+    const house = String(props.house_number ?? props.housenumber ?? '').toLowerCase()
+    if (wantedHouse && house && house !== wantedHouse)
+      continue
+    const verified: DeliveryAddress = {
+      line: address.line.trim(),
+      city: String(props.city ?? props.town ?? props.village ?? address.city).trim(),
+      postalCode: String(props.postcode ?? address.postalCode).trim(),
+      latitude: candidate.center.lat,
+      longitude: candidate.center.lng,
+    }
+    if (validAddressPoint(verified))
+      return verified
+  }
   return null
 }
 

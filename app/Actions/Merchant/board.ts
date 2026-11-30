@@ -4,6 +4,7 @@ import { marketTimezone } from '../Business/business-hours'
 import { MINUTE_MS, preparationMinutes, scheduledHandoff } from '../Order/order-times'
 import type { DispatchProgress } from '../Delivery/dispatch'
 import { dispatchProgressFor, offerReadyDeliveries } from '../Delivery/dispatch'
+import { schedulePredictiveDispatch } from '../Delivery/predictive-dispatch'
 import type { CancellationPaymentState } from '../Order/cancel'
 import { findCancellation, recordOrderCancellation } from '../Order/cancel'
 import { recordCsaBoxHandoff } from '../Csa/boxes'
@@ -93,40 +94,123 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
   if (!business)
     return null
 
-  const market = await db.selectFrom('markets')
-    .where('id', '=', Number(business.market_id))
-    .select(['currency', 'timezone'])
-    .executeTakeFirst() as { currency?: string, timezone?: string } | undefined
-
   const statusParams = KITCHEN_ACTIVE_STATUSES.map(() => '?').join(', ')
-  const orders = await db.unsafe(`
-    WITH active AS (
-      SELECT id FROM orders WHERE business_id = ? AND status IN (${statusParams})
-    ), history AS (
-      SELECT id FROM orders WHERE business_id = ? AND (status IS NULL OR status NOT IN (${statusParams}))
-      ORDER BY julianday(created_at) DESC, id DESC LIMIT 20
-    ), visible AS (
-      SELECT id FROM active UNION ALL SELECT id FROM history
-    )
-    SELECT orders.*, tabs.status AS tab_status, tabs.paid_cents AS tab_paid, cancellation.payment_state AS cancellation_payment,
-      ${AWAITING_PAYMENT} AS awaiting_payment,
-      box.plan_name AS csa_plan_name, box.feeds AS csa_feeds, box.packing_date AS csa_packing_date
-    FROM visible JOIN orders ON orders.id = visible.id
-    LEFT JOIN tabs ON tabs.id = orders.tab_id
-    LEFT JOIN delivery_cancellations AS cancellation ON cancellation.order_id = orders.id
-    LEFT JOIN csa_boxes AS box ON box.order_id = orders.id
-    LEFT JOIN order_connect_payments AS destination ON destination.order_id = orders.id
-    ORDER BY julianday(orders.created_at), orders.id
-  `, [business.id, ...KITCHEN_ACTIVE_STATUSES, business.id, ...KITCHEN_ACTIVE_STATUSES]).execute() as Array<Record<string, unknown>>
+  // A local day can be 25 hours at the fall timezone change.
+  const since = new Date(now.getTime() - 26 * 60 * 60 * 1000).toISOString()
 
-  const dispatch = new Map((await dispatchProgressFor(Number(business.id))).map(row => [row.id, row.progress]))
+  const [rawMarket, rawOrders, dispatchRows, rawRecent] = await Promise.all([
+    db.selectFrom('markets')
+      .where('id', '=', Number(business.market_id))
+      .select(['currency', 'timezone'])
+      .executeTakeFirst(),
+    db.unsafe(`
+      WITH active AS (
+        SELECT id FROM orders WHERE business_id = ? AND status IN (${statusParams})
+      ), history AS (
+        SELECT id FROM orders WHERE business_id = ? AND (status IS NULL OR status NOT IN (${statusParams}))
+        ORDER BY julianday(created_at) DESC, id DESC LIMIT 20
+      ), visible AS (
+        SELECT id FROM active UNION ALL SELECT id FROM history
+      )
+      SELECT orders.*, tabs.status AS tab_status, tabs.paid_cents AS tab_paid, cancellation.payment_state AS cancellation_payment,
+        ${AWAITING_PAYMENT} AS awaiting_payment,
+        box.plan_name AS csa_plan_name, box.feeds AS csa_feeds, box.packing_date AS csa_packing_date
+      FROM visible JOIN orders ON orders.id = visible.id
+      LEFT JOIN tabs ON tabs.id = orders.tab_id
+      LEFT JOIN delivery_cancellations AS cancellation ON cancellation.order_id = orders.id
+      LEFT JOIN csa_boxes AS box ON box.order_id = orders.id
+      LEFT JOIN order_connect_payments AS destination ON destination.order_id = orders.id
+      ORDER BY julianday(orders.created_at), orders.id
+    `, [business.id, ...KITCHEN_ACTIVE_STATUSES, business.id, ...KITCHEN_ACTIVE_STATUSES]).execute(),
+    dispatchProgressFor(Number(business.id)),
+    db.unsafe(`
+      SELECT orders.status, orders.total_amount, orders.service_fee_cents, ${AWAITING_PAYMENT} AS awaiting_payment,
+        strftime('%Y-%m-%dT%H:%M:%SZ', orders.created_at) AS placed_at,
+        (SELECT SUM(amount_cents) FROM ledger_entries
+          WHERE order_id = orders.id AND party_type = 'business' AND party_id = orders.business_id
+            AND (kind IN ('order_revenue', 'tax_withheld')
+              OR (orders.merchant_delivery = 1 AND kind IN ('delivery_fee', 'tip')))) AS merchant_net
+      FROM orders LEFT JOIN order_connect_payments AS destination ON destination.order_id = orders.id
+      WHERE orders.business_id = ? AND julianday(orders.created_at) >= julianday(?) AND julianday(orders.created_at) <= julianday(?)
+    `, [business.id, since, now.toISOString()]).execute(),
+  ])
+
+  const market = rawMarket as { currency?: string, timezone?: string } | undefined
+  const orders = rawOrders as Array<Record<string, unknown>>
+  const dispatch = new Map(dispatchRows.map(row => [row.id, row.progress]))
+  const recent = rawRecent as Array<{
+    status: string, total_amount: number | null, service_fee_cents: number | null, placed_at: string, merchant_net: number | null, awaiting_payment: number | null
+  }>
+
+  // Batch-load order items, item modifiers, and table labels for all visible
+  // orders instead of running per-order and per-item N+1 queries.
+  const orderIds = orders.map(order => Number(order.id))
+  const tableIds = [...new Set(orders.map(order => order.table_id ? Number(order.table_id) : 0).filter(id => id > 0))]
+
+  const [rawItems, rawTables] = await Promise.all([
+    orderIds.length > 0
+      ? db.selectFrom('order_items')
+          .leftJoin('products', 'products.id', '=', 'order_items.product_id')
+          .where('order_items.order_id', 'in', orderIds)
+          .orderBy('order_items.id')
+          .select(['order_items.id', 'order_items.order_id', 'order_items.quantity', 'order_items.special_instructions', 'order_items.product_name', 'products.name as catalog_name'])
+          .execute()
+      : Promise.resolve([]),
+    tableIds.length > 0
+      ? db.selectFrom('tables')
+          .where('id', 'in', tableIds)
+          .select(['id', 'label'])
+          .execute()
+      : Promise.resolve([]),
+  ])
+
+  const allItems = rawItems as Array<Record<string, unknown>>
+  const itemIds = allItems.map(item => Number(item.id))
+  const allModifiers = itemIds.length > 0
+    ? await db.selectFrom('order_item_modifiers')
+        .where('order_item_id', 'in', itemIds)
+        .select(['order_item_id', 'group_name', 'name'])
+        .execute() as Array<{ order_item_id: number, group_name: string, name: string }>
+    : []
+
+  const itemsByOrder = new Map<number, Array<Record<string, unknown>>>()
+  for (const item of allItems) {
+    const orderId = Number(item.order_id)
+    const list = itemsByOrder.get(orderId) ?? []
+    list.push(item)
+    itemsByOrder.set(orderId, list)
+  }
+
+  const modifiersByItem = new Map<number, string[]>()
+  for (const modifier of allModifiers) {
+    const itemId = Number(modifier.order_item_id)
+    const list = modifiersByItem.get(itemId) ?? []
+    list.push(`${modifier.group_name}: ${modifier.name}`)
+    modifiersByItem.set(itemId, list)
+  }
+
+  const tableLabels = new Map<number, string>()
+  for (const table of rawTables as Array<{ id: number, label?: string }>) {
+    if (table.label)
+      tableLabels.set(Number(table.id), String(table.label))
+  }
+
+  const shapedOrders = await Promise.all(orders.map(order =>
+    shapeOrder(
+      order,
+      dispatch.get(Number(order.id)) ?? null,
+      now,
+      business,
+      itemsByOrder.get(Number(order.id)) ?? [],
+      modifiersByItem,
+      order.table_id ? (tableLabels.get(Number(order.table_id)) ?? null) : null,
+    )))
+
   const active: BoardOrder[] = []
   const completed: BoardOrder[] = []
 
-  for (const order of orders) {
-    const shaped = await shapeOrder(order, dispatch.get(Number(order.id)) ?? null, now, business)
-
-    if (KITCHEN_ACTIVE_STATUSES.includes(String(order.status)))
+  for (const shaped of shapedOrders) {
+    if (KITCHEN_ACTIVE_STATUSES.includes(shaped.status))
       active.push(shaped)
     else
       completed.push(shaped)
@@ -139,20 +223,6 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
     || (a.nextActionAt ?? '').localeCompare(b.nextActionAt ?? ''))
 
   const localDate = farmDate(now, market?.timezone).date
-  // A local day can be 25 hours at the fall timezone change.
-  const since = new Date(now.getTime() - 26 * 60 * 60 * 1000).toISOString()
-  const recent = await db.unsafe(`
-    SELECT orders.status, orders.total_amount, orders.service_fee_cents, ${AWAITING_PAYMENT} AS awaiting_payment,
-      strftime('%Y-%m-%dT%H:%M:%SZ', orders.created_at) AS placed_at,
-      (SELECT SUM(amount_cents) FROM ledger_entries
-        WHERE order_id = orders.id AND party_type = 'business' AND party_id = orders.business_id
-          AND (kind IN ('order_revenue', 'tax_withheld')
-            OR (orders.merchant_delivery = 1 AND kind IN ('delivery_fee', 'tip')))) AS merchant_net
-    FROM orders LEFT JOIN order_connect_payments AS destination ON destination.order_id = orders.id
-    WHERE orders.business_id = ? AND julianday(orders.created_at) >= julianday(?) AND julianday(orders.created_at) <= julianday(?)
-  `, [business.id, since, now.toISOString()]).execute() as Array<{
-    status: string, total_amount: number | null, service_fee_cents: number | null, placed_at: string, merchant_net: number | null, awaiting_payment: number | null
-  }>
   const today = recent.filter(order => farmDate(new Date(order.placed_at), market?.timezone).date === localDate)
   const billable = today.filter(order => !REVERSED_STATUSES.includes(order.status) && order.awaiting_payment !== 1)
   const grossCents = billable.reduce((sum, order) => sum + (order.total_amount ?? 0), 0)
@@ -174,44 +244,25 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
   }
 }
 
-async function shapeOrder(order: Record<string, unknown>, dispatchProgress: DispatchProgress | null, now: Date, business: Record<string, unknown>): Promise<BoardOrder> {
-  const items = await db.selectFrom('order_items')
-    .leftJoin('products', 'products.id', '=', 'order_items.product_id')
-    .where('order_items.order_id', '=', Number(order.id))
-    .orderBy('order_items.id')
-    .select(['order_items.id', 'order_items.quantity', 'order_items.special_instructions', 'order_items.product_name', 'products.name as catalog_name'])
-    .execute() as Array<Record<string, unknown>>
-
-  const lines = []
+async function shapeOrder(
+  order: Record<string, unknown>,
+  dispatchProgress: DispatchProgress | null,
+  now: Date,
+  business: Record<string, unknown>,
+  items: Array<Record<string, unknown>>,
+  modifiersByItem: Map<number, string[]>,
+  tableLabel: string | null,
+): Promise<BoardOrder> {
   // A group order's dishes each belong to somebody. See `groupNamesForOrder`.
   const people = order.group_order_id ? await groupNamesForOrder(order.group_order_id) : []
-
-  for (const [index, item] of items.entries()) {
-    const modifiers = await db.selectFrom('order_item_modifiers')
-      .where('order_item_id', '=', Number(item.id))
-      .select(['group_name', 'name'])
-      .execute() as Array<{ group_name: string, name: string }>
-
-    lines.push({
-      name: String(item.product_name ?? item.catalog_name ?? 'Item'),
-      quantity: Number(item.quantity ?? 1),
-      // The cook reads "Protein: Carnitas", not a modifier id.
-      modifiers: modifiers.map(modifier => `${modifier.group_name}: ${modifier.name}`),
-      notes: String(item.special_instructions ?? ''),
-      person: people[index] ?? '',
-    })
-  }
-
-  let tableLabel: string | null = null
-
-  if (order.table_id) {
-    const table = await db.selectFrom('tables')
-      .where('id', '=', Number(order.table_id))
-      .select(['label'])
-      .executeTakeFirst() as { label?: string } | undefined
-
-    tableLabel = table?.label ? String(table.label) : null
-  }
+  const lines = items.map((item, index) => ({
+    name: String(item.product_name ?? item.catalog_name ?? 'Item'),
+    quantity: Number(item.quantity ?? 1),
+    // The cook reads "Protein: Carnitas", not a modifier id.
+    modifiers: modifiersByItem.get(Number(item.id)) ?? [],
+    notes: String(item.special_instructions ?? ''),
+    person: people[index] ?? '',
+  }))
 
   const placedAt = order.created_at
   const scheduledFor = order.csa_packing_date ? null : scheduledHandoff(order.scheduled_for, order.order_type)
@@ -333,11 +384,16 @@ export async function advanceOrder(
       return { ok: false, reason: t('kitchen.waiting_payment') }
 
     await db.updateTable('orders')
-      .set({ status: to } as never)
+      .set({
+        status: to,
+        ...(to === 'PROCESSING' ? { kitchen_acknowledged_at: (now ?? new Date()).toISOString() } : {}),
+      } as never)
       .where('id', '=', orderId)
       .where('status', '=', order.status)
       .execute()
 
+    if (to === 'PROCESSING' && order.order_type === 'DELIVERY' && Number(order.merchant_delivery) === 0)
+      await schedulePredictiveDispatch(orderId)
     if (to === 'SHIPPED' && order.order_type === 'DELIVERY')
       await offerReadyDeliveries()
     if (to === 'DELIVERED') {

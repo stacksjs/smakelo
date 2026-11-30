@@ -145,7 +145,15 @@ describe('ready delivery offers', () => {
     expect(await setShift(courierId, true)).toEqual({ ok: true, status: 'active' })
 
     const offer = (await consoleFor(courierId))!.offer!
-    expect(offer).toEqual({ id: expect.any(Number), businessName: 'A Shop', pickupAddress: '1 Example St', expiresAt: expect.any(Number) })
+    expect(offer).toMatchObject({
+      businessName: 'A Shop',
+      pickupAddress: '1 Example St',
+      dropoffArea: 'Somewhere Ave',
+      basePayCents: 400,
+      tipCents: 300,
+      guaranteedPayCents: 700,
+    })
+    expect(typeof offer.id).toBe('number')
     expect(offer.expiresAt).toBeGreaterThan(Math.floor(Date.now() / 1000))
     assertDatabaseHas('delivery_offers', { id: offer.id, order_id: first.orderId, courier_id: courierId, status: 'pending' })
     assertDatabaseHas('jobs', { queue: 'delivery-offers', available_at: offer.expiresAt })
