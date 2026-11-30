@@ -1,0 +1,48 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+</script>
+
+<template>
+<div :if="visiblePhotos().length" class="order-photos">
+  <p class="text-[13px]" style="color: var(--ink-soft)">{{ t('order_photos.from_customer') }}</p>
+  <ul class="order-photos-list mt-2">
+    <li :for="photo in visiblePhotos()" x-cloak>
+      <a :href="photo.src" target="_blank" rel="noopener" aria-label="{{ t('order_photos.open') }}">
+        <img :src="photo.src" alt="" width="96" height="96" decoding="async">
+      </a>
+      <span :if="photo.guide" class="order-photos-tag">{{ t('order_photos.guide_tag') }}</span>
+    </li>
+  </ul>
+</div>
+</template>
+
+<script client>
+import { photoSources } from '../lib/order-photos'
+
+const photos = useReactiveProp('photos', [])
+const guide = useReactiveProp('guide', '')
+const loaded = state([])
+const requested = derived(() => [
+  ...(guide() ? [{ id: 'guide', url: guide(), kind: 'dropoff', guide: true }] : []),
+  ...(photos() ?? []),
+])
+const visiblePhotos = derived(() => loaded().filter(photo => requested().some(current => current.url === photo.url)))
+let requestedKey = ''
+let version = 0
+
+effect(() => {
+  const list = requested()
+  const key = list.map(photo => photo.url).join(' ')
+  if (key === requestedKey)
+    return
+  requestedKey = key
+  const request = ++version
+  void photoSources(list).then((ready) => {
+    if (request === version) {
+      if (ready.length < list.length)
+        requestedKey = ''
+      loaded.set(ready)
+    }
+  })
+})
+</script>

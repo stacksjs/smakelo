@@ -82,6 +82,7 @@ export const actions = {
   'Actions/Order/ledger-shares': '../../../app/Actions/Order/ledger-shares.ts',
   'Actions/Order/menu-availability': '../../../app/Actions/Order/menu-availability.ts',
   'Actions/Order/menu': '../../../app/Actions/Order/menu.ts',
+  'Actions/Order/merchant-delivery': '../../../app/Actions/Order/merchant-delivery.ts',
   'Actions/Order/messages': '../../../app/Actions/Order/messages.ts',
   'Actions/Order/order-times': '../../../app/Actions/Order/order-times.ts',
   'Actions/Order/photos': '../../../app/Actions/Order/photos.ts',

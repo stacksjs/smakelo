@@ -17,6 +17,7 @@ Backed by `GET /api/merchant/{slug}/board` and `POST /api/merchant/orders/{id}/s
 
 - Lists incoming and active orders oldest-first across delivery, pickup, scheduled handoffs, dine-in rounds, and farm boxes.
 - Advances orders through the kitchen lifecycle; marking a platform delivery order ready (`SHIPPED`) triggers courier dispatch offers immediately and pushes real-time tracking updates to buyers.
+- Shows the confirmed destination, current handoff instructions, call action, and customer photos on active deliveries fulfilled by the business. The board refreshes as the buyer edits the handoff. Finished orders omit these details.
 - Surfaces customer reviews awaiting a merchant response (`POST /api/reviews/{id}/respond`).
 
 ### Menu, Hours, Fulfilment, and Tabs (`/manage`)

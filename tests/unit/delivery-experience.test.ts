@@ -292,6 +292,84 @@ describe('the buyer shows the courier the door', () => {
   })
 })
 
+test('the merchant delivery team sees current handoff details only while serving that delivery', async () => {
+  const marketplace = await delivery('carrying')
+  const [teamId, otherTeamId] = database.seed('teams', [
+    { name: 'A Shop', uuid: crypto.randomUUID() },
+    { name: 'Another Shop', uuid: crypto.randomUUID() },
+  ])
+  const kitchen = await signIn(['merchant'])
+  const elsewhere = await signIn(['merchant'])
+  const merchant = { authorization: `Bearer ${kitchen.token}` }
+  const otherMerchant = { authorization: `Bearer ${elsewhere.token}` }
+  database.seed('team_members', [
+    { team_id: teamId, user_id: kitchen.userId, role: 'member' },
+    { team_id: otherTeamId, user_id: elsewhere.userId, role: 'owner' },
+  ])
+  database.connection().query('UPDATE businesses SET team_id = ? WHERE id = ?').run(teamId!, marketplace.businessId)
+  database.connection().query('UPDATE orders SET merchant_delivery = 0 WHERE id = ?').run(marketplace.orderId)
+  const boardPath = '/merchant/a-shop/board'
+  const marketplacePhoto = await upload(`${marketplace.track}/photos`, await picture(), buyer, 'instruction')
+  expect(marketplacePhoto.status).toBe(201)
+  expect((await get(`/orders/photos/${marketplacePhoto.body.data.id}`, merchant)).status).toBe(404)
+  expect((await get(`/orders/photos/${marketplacePhoto.body.data.id}`, marketplace.courier)).status).toBe(200)
+  expect((await get(boardPath, merchant)).body.data.active).toMatchObject([{ id: marketplace.orderId, deliveryHandoff: null }])
+
+  database.seed('addresses', [{
+    customer_id: marketplace.customerId, label: 'Back House', line: '12 Main Street', city: 'Santa Monica', postal_code: '90405',
+    latitude: 34.02, longitude: -118.49,
+  }])
+  const proof = await upload(`/courier/${marketplace.courierId}/stops/${marketplace.dropoffStopId}/photo`, await picture(), marketplace.courier)
+  expect(proof.status).toBe(201)
+  expect((await post(`${marketplace.dropoff}/complete`, {}, marketplace.courier)).status).toBe(200)
+  expect((await post(`${marketplace.track}/guide-photo`, { save: true }, buyer)).body.data).toEqual({ saved: true })
+
+  const code = crypto.randomUUID().replace(/-/g, '').slice(0, 24)
+  const [orderId] = database.seed('orders', [{
+    uuid: crypto.randomUUID(), tracking_token: code, business_id: marketplace.businessId, customer_id: marketplace.customerId,
+    status: 'SHIPPED', order_type: 'DELIVERY', merchant_delivery: 1, total_amount: 2000, currency: 'eur',
+    delivery_address: '12 Main Street', delivery_latitude: 34.02, delivery_longitude: -118.49,
+    dropoff_option: 'door', delivery_instructions: 'Front entrance',
+  }])
+  const track = `/orders/track/${code}`
+  expect((await get(boardPath)).status).toBe(401)
+  expect((await get(boardPath, buyer)).status).toBe(401)
+  expect((await get(boardPath, otherMerchant)).status).toBe(403)
+  const initial = await get(boardPath, merchant)
+  expect(initial.headers.get('cache-control')).toBe('private, no-store')
+  expect(initial.body.data.active).toMatchObject([{ id: orderId, deliveryHandoff: { address: '12 Main Street', dropoffOption: 'door', instructions: 'Front entrance' } }])
+
+  expect((await post(`${track}/delivery`, { dropoffOption: 'hand', deliveryInstructions: 'Use the side door', contactPhone: '+1 310 555 0142' }, buyer)).status).toBe(200)
+  const added = await upload(`${track}/photos`, await picture(), buyer, 'instruction')
+  expect(added.status).toBe(201)
+  const photoPath = `/orders/photos/${added.body.data.id}`
+  const guidePath = `/orders/photos/${proof.body.data.id}?delivery=${orderId}`
+  expect((await get(boardPath, merchant)).body.data.active).toMatchObject([{ id: orderId, deliveryHandoff: {
+    address: '12 Main Street', dropoffOption: 'hand', instructions: 'Use the side door', phone: '+1 310 555 0142',
+    instructionPhotos: [added.body.data], guidePhoto: `/api${guidePath}`,
+  } }])
+  for (const path of [photoPath, guidePath]) {
+    const allowed = await get(path, merchant)
+    expect(allowed.status).toBe(200)
+    expect(allowed.headers.get('cache-control')).toBe('private, no-store')
+    expect((await get(path, otherMerchant)).status).toBe(404)
+    expect((await get(path, stranger)).status).toBe(404)
+    expect((await get(path, marketplace.courier)).status).toBe(404)
+  }
+  expect((await get(guidePath.split('?')[0]!, merchant)).status).toBe(404)
+  expect((await get(`${photoPath}?delivery=${marketplace.orderId}`, merchant)).status).toBe(200)
+  expect((await get(`/orders/photos/${marketplacePhoto.body.data.id}?delivery=${orderId}`, merchant)).status).toBe(404)
+
+  const status = `/merchant/orders/${orderId}/status`
+  expect((await post(status, { status: 'OUT_FOR_DELIVERY' }, merchant)).status).toBe(200)
+  expect((await get(photoPath, merchant)).status).toBe(200)
+  expect((await post(status, { status: 'DELIVERED' }, merchant)).status).toBe(200)
+  expect((await get(boardPath, merchant)).body.data.completed).toEqual(expect.arrayContaining([expect.objectContaining({ id: orderId, deliveryHandoff: null })]))
+  expect((await get(photoPath, merchant)).status).toBe(404)
+  expect((await get(guidePath, merchant)).status).toBe(404)
+  expect((await get(photoPath, buyer)).status).toBe(200)
+})
+
 describe('the courier shows where they left it', () => {
   test('to the buyer, with one photograph that a newer one replaces', async () => {
     const { track, courier, courierId, dropoffStopId, pickup } = await delivery('carrying')

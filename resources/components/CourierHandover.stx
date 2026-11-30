@@ -21,18 +21,7 @@ const clientStrings = JSON.stringify(courierHandoverStrings())
   <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
   <div :if="serving()" class="mt-4 pt-4 border-t" style="border-color: var(--line)">
-    {{-- Which door. --}}
-    <div :if="doorPhotos().length" class="order-photos">
-      <p class="text-[13px]" style="color: var(--ink-soft)">{{ t('order_photos.from_customer') }}</p>
-      <ul class="order-photos-list mt-2">
-        <li :for="photo in doorPhotos()" x-cloak>
-          <a :href="photo.src" target="_blank" rel="noopener" aria-label="{{ t('order_photos.open') }}">
-            <img :src="photo.src" alt="" width="96" height="96" decoding="async">
-          </a>
-          <span :if="photo.guide" class="order-photos-tag">{{ t('order_photos.guide_tag') }}</span>
-        </li>
-      </ul>
-    </div>
+    <DeliveryInstructionPhotos :photos="stop().instructionPhotos" :guide="stop().guidePhoto" />
 
     {{-- Where it was left. Asked for when nobody will be there to take it. --}}
     <div :if="wantsProof()" class="mt-4">
@@ -83,7 +72,7 @@ const clientStrings = JSON.stringify(courierHandoverStrings())
 <script client>
 import { say } from '../functions/i18n'
 import { apiGet, send } from '../functions/session'
-import { photoSource, photoSources, uploadPhoto } from '../lib/order-photos'
+import { photoSource, uploadPhoto } from '../lib/order-photos'
 
 const courierId = useReactiveProp('courierId', 0)
 const stop = useReactiveProp('stop', null)
@@ -94,7 +83,6 @@ const serving = derived(() => stop()?.type === 'dropoff')
 const wantsProof = derived(() => serving() && stop().dropoffOption === 'door' && stop().status !== 'pending')
 const unread = derived(() => Number(stop()?.unreadMessages ?? 0))
 
-const doorPhotos = state([])
 const proof = state('')
 const sending = state(false)
 const photoError = state('')
@@ -104,30 +92,6 @@ const threadList = useRef('threadList')
 function patchThread(fields) {
   thread.set({ ...thread(), ...fields })
 }
-
-/* What the buyer sent, and the one they kept from an earlier delivery to the
-   same address. Fetched as the courier, so shown from memory (order-photos.ts). */
-let photosVersion = 0
-let photosKey = ''
-
-effect(() => {
-  const current = serving() ? stop() : null
-  const list = [
-    ...(current?.guidePhoto ? [{ id: 'guide', url: current.guidePhoto, kind: 'dropoff', guide: true }] : []),
-    ...(current?.instructionPhotos ?? []),
-  ]
-  // The console reads its state every few seconds; the pictures only change
-  // when the list does.
-  const key = list.map(photo => photo.url).join(' ')
-  if (key === photosKey)
-    return
-  photosKey = key
-  const version = ++photosVersion
-  void photoSources(list).then((ready) => {
-    if (version === photosVersion)
-      doorPhotos.set(ready)
-  })
-})
 
 let proofVersion = 0
 

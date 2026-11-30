@@ -1,9 +1,12 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { Storage } from '@stacksjs/storage'
 import { decode, encode, resize } from 'ts-images'
+import type { Viewer } from '../Account/access'
+import { canActOnBusiness } from '../Account/access'
 import { openCourierStops } from '../Courier/console'
 import { t } from '../Locale/translate'
 import { customerIdsForBuyer } from '../Visitor/identity'
+import { isMerchantDelivery, KITCHEN_ACTIVE_STATUSES } from './merchant-delivery'
 import { publishTrackingChange } from './tracking-stream'
 
 /**
@@ -14,8 +17,8 @@ import { publishTrackingChange } from './tracking-stream'
  *   - `dropoff` is the courier's picture of where they left it. It is for the
  *     buyer, and for a later courier when the buyer kept it as a guide to the
  *     door (see `guidePhotoFor`).
- *   - `instruction` is the buyer showing the courier which door. It is for the
- *     buyer and for the courier carrying that order, and nobody after.
+ *   - `instruction` is the buyer showing the delivery team which door. It is for
+ *     the buyer and for the team carrying that order, and nobody after.
  *   - `dish` is the buyer's picture of the food. It is theirs until a review
  *     of that order is published, and public from then on.
  *
@@ -325,6 +328,12 @@ export async function guidePhotoFor(orderId: number): Promise<string> {
   return photo ? address.guide_photo : ''
 }
 
+export async function deliveryInstructionPhotos(orderId: number): Promise<PhotoRef[]> {
+  const rows = await db.selectFrom('order_photos').where('order_id', '=', orderId).where('kind', '=', 'instruction')
+    .orderBy('id').select(['uuid', 'kind']).execute()
+  return rows.map(refFor)
+}
+
 export interface OrderPhotos {
   dropoff: PhotoRef | null
   instruction: PhotoRef[]
@@ -384,6 +393,8 @@ export async function setGuidePhoto(token: string, buyer: Buyer, save: unknown):
 export interface PhotoViewer extends Buyer {
   /** The courier the signed-in account is, when it is one. */
   courierId: number | null
+  merchant?: Viewer | null
+  deliveryOrderId?: number
 }
 
 export type ServedPhoto = { ok: true, bytes: Uint8Array, mime: string, public: boolean } | { ok: false, status: 403 | 404 }
@@ -422,7 +433,11 @@ export async function readOrderPhoto(uuid: string, viewer: PhotoViewer): Promise
 async function mayView(photo: { kind: PhotoKind, order_id: number, customer_id: number | null }, uuid: string, viewer: PhotoViewer): Promise<boolean> {
   if (photo.customer_id != null && (await customerIdsForBuyer(viewer.visitorToken, viewer.userId)).includes(Number(photo.customer_id)))
     return true
-  if (!viewer.courierId || photo.kind === 'dish')
+  if (photo.kind === 'dish')
+    return false
+  if (viewer.merchant && await mayViewMerchantPhoto(photo, uuid, viewer.merchant, viewer.deliveryOrderId))
+    return true
+  if (!viewer.courierId)
     return false
 
   // A courier sees what belongs to a stop they are serving right now: the
@@ -440,4 +455,18 @@ async function mayView(photo: { kind: PhotoKind, order_id: number, customer_id: 
       return true
   }
   return false
+}
+
+async function mayViewMerchantPhoto(photo: { kind: PhotoKind, order_id: number }, uuid: string, viewer: Viewer, deliveryOrderId?: number): Promise<boolean> {
+  const orderId = photo.kind === 'instruction' ? Number(photo.order_id) : deliveryOrderId
+  if (!orderId || !Number.isSafeInteger(orderId) || orderId <= 0)
+    return false
+
+  const order = await db.selectFrom('orders').innerJoin('businesses', 'businesses.id', '=', 'orders.business_id')
+    .where('orders.id', '=', orderId).where('orders.status', 'in', KITCHEN_ACTIVE_STATUSES)
+    .select(['orders.order_type', 'orders.merchant_delivery', 'businesses.self_delivery', 'businesses.slug']).executeTakeFirst()
+  if (!order || !isMerchantDelivery(order, order.self_delivery) || !await canActOnBusiness(viewer, String(order.slug), 'business.board'))
+    return false
+
+  return photo.kind === 'instruction' || await guidePhotoFor(orderId) === uuid
 }

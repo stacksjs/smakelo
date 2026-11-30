@@ -423,6 +423,8 @@ route.get('/orders/photos/{uuid}', async (request: any) => {
   const photo = await readOrderPhoto(String(request.getParam('uuid') ?? ''), {
     ...buyerOf(request, viewer?.id ?? null),
     courierId: courier?.id ?? null,
+    merchant: can(viewer, 'business.board') ? viewer : null,
+    deliveryOrderId: Number(request.query?.delivery),
   })
 
   if (!photo.ok)
@@ -716,7 +718,7 @@ route.get('/merchant/{slug}/board', async (request: any) => {
   if (!board)
     return response.json({ message: `No business with slug "${slug}".` }, 404)
 
-  return response.json({ data: board })
+  return Response.json({ data: board }, { headers: privateOrderHeaders })
 })
 
 /**

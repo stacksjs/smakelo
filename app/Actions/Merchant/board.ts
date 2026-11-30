@@ -11,6 +11,9 @@ import { farmDate } from '../Csa/calendar'
 import { t } from '../Locale/translate'
 import { stampDelivered } from '../Order/handoff'
 import { orderConnectPayment } from '../Payment/order-connect'
+import { isMerchantDelivery, KITCHEN_ACTIVE_STATUSES } from '../Order/merchant-delivery'
+import type { PhotoRef } from '../Order/photos'
+import { deliveryInstructionPhotos, guidePhotoFor } from '../Order/photos'
 
 /**
  * What a kitchen and a merchant need to see.
@@ -26,6 +29,14 @@ export interface BoardOrder {
   status: string
   orderType: string
   selfDelivery: boolean
+  deliveryHandoff: {
+    address: string
+    dropoffOption: 'door' | 'hand'
+    instructions: string
+    phone: string
+    instructionPhotos: PhotoRef[]
+    guidePhoto: string
+  } | null
   placedAt: unknown
   minutesAgo: number
   scheduledFor: string | null
@@ -57,7 +68,6 @@ export interface MerchantBoard {
   }
 }
 
-const ACTIVE_STATUSES = ['PENDING', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY']
 const REVERSED_STATUSES = ['CANCELLED', 'REFUNDED']
 
 function canCancelInKitchen(status: unknown, orderType: unknown): boolean {
@@ -83,7 +93,7 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
     .select(['currency', 'timezone'])
     .executeTakeFirst() as { currency?: string, timezone?: string } | undefined
 
-  const statusParams = ACTIVE_STATUSES.map(() => '?').join(', ')
+  const statusParams = KITCHEN_ACTIVE_STATUSES.map(() => '?').join(', ')
   const orders = await db.unsafe(`
     WITH active AS (
       SELECT id FROM orders WHERE business_id = ? AND status IN (${statusParams})
@@ -102,7 +112,7 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
     LEFT JOIN csa_boxes AS box ON box.order_id = orders.id
     LEFT JOIN order_connect_payments AS destination ON destination.order_id = orders.id
     ORDER BY julianday(orders.created_at), orders.id
-  `, [business.id, ...ACTIVE_STATUSES, business.id, ...ACTIVE_STATUSES]).execute() as Array<Record<string, unknown>>
+  `, [business.id, ...KITCHEN_ACTIVE_STATUSES, business.id, ...KITCHEN_ACTIVE_STATUSES]).execute() as Array<Record<string, unknown>>
 
   const dispatch = new Map((await dispatchProgressFor(Number(business.id))).map(row => [row.id, row.progress]))
   const active: BoardOrder[] = []
@@ -111,7 +121,7 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
   for (const order of orders) {
     const shaped = await shapeOrder(order, dispatch.get(Number(order.id)) ?? null, now, business)
 
-    if (ACTIVE_STATUSES.includes(String(order.status)))
+    if (KITCHEN_ACTIVE_STATUSES.includes(String(order.status)))
       active.push(shaped)
     else
       completed.push(shaped)
@@ -203,12 +213,27 @@ async function shapeOrder(order: Record<string, unknown>, dispatchProgress: Disp
   const minutesAgo = placedAt
     ? Math.max(0, Math.round((Date.now() - new Date(String(placedAt).replace(' ', 'T') + (String(placedAt).endsWith('Z') ? '' : 'Z')).getTime()) / 60000))
     : 0
+  const orderId = Number(order.id)
+  const selfDelivery = isMerchantDelivery(order, business.self_delivery)
+  let deliveryHandoff: BoardOrder['deliveryHandoff'] = null
+  if (selfDelivery && KITCHEN_ACTIVE_STATUSES.includes(String(order.status))) {
+    const [instructionPhotos, guide] = await Promise.all([deliveryInstructionPhotos(orderId), guidePhotoFor(orderId)])
+    deliveryHandoff = {
+      address: String(order.delivery_address ?? ''),
+      dropoffOption: order.dropoff_option === 'hand' ? 'hand' : 'door',
+      instructions: String(order.delivery_instructions ?? ''),
+      phone: String(order.contact_phone ?? ''),
+      instructionPhotos,
+      guidePhoto: guide ? `/api/orders/photos/${guide}?delivery=${orderId}` : '',
+    }
+  }
 
   return {
-    id: Number(order.id),
+    id: orderId,
     status: String(order.status),
     orderType: String(order.order_type),
-    selfDelivery: order.order_type === 'DELIVERY' && Number(order.merchant_delivery ?? business.self_delivery) === 1,
+    selfDelivery,
+    deliveryHandoff,
     placedAt: placedAt ?? null,
     minutesAgo,
     scheduledFor,
