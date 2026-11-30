@@ -82,7 +82,7 @@ async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
       },
       ...(plan
         ? {
-            payment_method_types: ['card'],
+            allowed_payment_method_types: ['card'],
             ...destinationPaymentIntentParams(plan.total_cents, { destination: plan.stripe_account_id, feeCents: connectFee(plan) }),
           }
         : { automatic_payment_methods: { enabled: true } }),
