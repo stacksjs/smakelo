@@ -55,7 +55,7 @@ Designed for phones (and packaged into the native Craft iOS/Android app), backed
 - **Vehicle profile:** Switch between `bicycle` and `motor_vehicle` (`POST /api/courier/{id}/vehicle`), which determines the OSRM routing profile on future assignments.
 - **Incoming offers:** Displays pending 60-second delivery offers with accept/decline controls (`POST /api/delivery-offers/{id}/respond`).
 - **Active stops:** Shows the pickup stop followed by the dropoff stop with `start`, `complete`, and `fail` actions (`POST /api/courier/stops/{id}/{action}`).
-- **GPS location streaming:** Posts live fixes to `POST /api/courier/{id}/ping` and flushes offline queues to `POST /api/courier/{id}/pings`.
+- **GPS location streaming:** The web console posts live fixes to `POST /api/courier/{id}/ping` and flushes offline fixes to `POST /api/courier/{id}/pings`. In the native app, Share position starts the Craft recorder after permission is granted. The app uploads batches in the foreground with the original timestamps. Stop sharing ends the recording, and the same courier can sync unsent fixes after reconnecting.
 
 ## Earnings and Statements (`/earnings`)
 

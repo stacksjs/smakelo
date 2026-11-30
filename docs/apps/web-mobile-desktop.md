@@ -1,18 +1,16 @@
 # Web, Mobile, and Desktop Apps
 
-Tipami ships across **web**, **iOS**, **Android**, and **desktop** from one codebase. STX renders the storefront and operator portals once, and Craft (`@stacksjs/mobile` and `@stacksjs/stx/craft`) packages that same interface into native app shells with device capabilities.
+Tipami uses STX for the web and for the native iOS and Android screens. Craft packages the mobile screens and exposes device capabilities. Desktop packaging uses the web storefront and operator portals.
 
 ## Shared Architecture
 
-Instead of maintaining separate UI rewrites per platform:
-
-- **One STX UI:** Every storefront page (`/`, `/discover`, `/places/[slug]`, `/orders`, `/saved`, `/shares`, `/track`, `/account`) and operator surface (`/kitchen`, `/manage`, `/courier`, `/earnings`, `/admin`, `/claims`) lives in `resources/views/` and `resources/components/`.
-- **One JSON API:** Web pages, iOS/Android shells, and desktop windows all talk to `/api/*` backed by the same actions in `app/Actions/`.
-- **One Theme and i18n Layer:** Light (`#faf9f7`) and dark (`#0c0b0a`) backgrounds and `en` / `de` / `nl` translations work identically everywhere.
+- The storefront and operator portals use `resources/views/` and `resources/components/`. Native screens live in `resources/native/`, with the shared mobile entry point in `resources/mobile-app.ts`.
+- Web, mobile, and desktop use `/api/*` and the same actions in `app/Actions/`.
+- Web and mobile share light and dark brand colors. The web storefront supports English, German, and Dutch. The native screen translations are tracked in [Tipami issue #91](https://github.com/stacksjs/tipami/issues/91).
 
 ## Native Mobile Apps (iOS and Android via Craft)
 
-Mobile shells are declared in `config/mobile.ts` using `@stacksjs/mobile` (Craft web renderer):
+`config/mobile.ts` declares both shells with Craft's native renderer. `APP_URL` sets the origin for API requests and hosted pages. The app bundles its native screens during the build.
 
 | Setting | Value |
 | --- | --- |
@@ -27,13 +25,14 @@ Mobile shells are declared in `config/mobile.ts` using `@stacksjs/mobile` (Craft
 
 ### Enabled Craft Native Capabilities
 
-`config/mobile.ts` enables six native bridges shared by customers and couriers:
+`config/mobile.ts` enables native capabilities for customers and couriers.
 
-- **`geolocation` and `backgroundLocation`:** Lets couriers stream GPS fixes while delivering, including in the background when the courier console is active. iOS declares both `NSLocationWhenInUseUsageDescription` and `NSLocationAlwaysAndWhenInUseUsageDescription`.
-- **`secureStorage`:** Persists native sign-in bearer tokens in the device's OS keychain/keystore rather than relying solely on browser storage.
-- **`keepAwake`:** Keeps the screen awake during active courier runs and kitchen board use.
-- **`pushNotifications`:** Enabled on iOS and enabled automatically on Android when `ANDROID_GOOGLE_SERVICES_FILE` points to a Firebase `google-services.json` file.
-- **`haptics`:** Native tactile feedback for order actions and stop confirmations.
+- **`geolocation` and `backgroundLocation`** let couriers choose Share position and grant location access. Craft can continue recording in the background while sharing is on. Tipami syncs the recorded fixes when the app is in the foreground with a connection.
+- **`secureStorage`** stores native sign-in tokens and buyer checkout state in the device's secure store.
+- **`pushNotifications`** is enabled on iOS and on Android when `ANDROID_GOOGLE_SERVICES_FILE` points to a Firebase `google-services.json` file.
+- **`haptics`** provides tactile feedback for native controls.
+
+Account opens the published terms and privacy policy in the system browser. Card checkout uses the same browser to open Stripe test checkout, then asks the Tipami API for the order's payment status on return.
 
 ### Building Mobile Assets and Binaries
 
@@ -53,7 +52,7 @@ APP_URL=https://tipami.org ./buddy build:android
 ```
 
 - Output directories can be overridden via `IOS_OUTPUT` and `ANDROID_OUTPUT`.
-- `.github/workflows/mobile-build.yml` compiles the iOS simulator Xcode project (`storage/framework/mobile/ios/Tipami.xcodeproj`, scheme `Tipami`) on `macos-15` and builds the Android debug APK (`app-debug.apk`) on `ubuntu-latest` whenever mobile config, assets, or dependencies change.
+- `.github/workflows/mobile-build.yml` compiles the iOS simulator app on `macos-15`, builds the Android debug APK on `ubuntu-latest`, and runs the native Android courier journey against an isolated Tipami instance.
 
 ## Releasing to TestFlight
 
@@ -65,7 +64,7 @@ bun run release:ios             # a new build of the current version
 bun run release:ios --bump minor
 ```
 
-`bun run release:ios` is `./buddy release:ios` with `APP_URL=https://tipami.org`, so the shell opens the hosted storefront whatever a local `.env` says. A build that would open a local address is refused before anything is tagged. The command:
+`bun run release:ios` is `./buddy release:ios` with `APP_URL=https://tipami.org`. The build points to the hosted storefront for its API and hosted pages. The release command rejects local origins before tagging. It performs these steps.
 
 1. Takes the next build number, one above what App Store Connect and the `v<version>-build.*` tags have used.
 2. Generates the Craft project, archives it and exports a signed IPA. Signing uses the Apple Distribution certificate in the keychain and an App Store profile per bundle id, which it finds or creates through the App Store Connect API (the app and its `org.tipami.app.liveactivity` widget extension).
