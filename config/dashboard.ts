@@ -37,14 +37,15 @@ export default {
   nav: [
     {
       title: 'Marketplace',
+      titleKey: 'marketplace.navigation.title',
       items: [
-        { label: 'Operations', href: '/marketplace', icon: 'activity', roles: operatorRoles },
-        { label: 'Orders', href: '/models/order', icon: 'orders', roles: operatorRoles },
-        { label: 'Business listings', href: '/marketplace?section=listings', icon: 'cart', roles: operatorRoles },
-        { label: 'Claims', href: '/marketplace?section=claims', icon: 'document', roles: operatorRoles },
-        { label: 'Markets', href: '/marketplace?section=markets', icon: 'globe', roles: operatorRoles },
-        { label: 'Couriers', href: '/models/courier', icon: 'user', roles: operatorRoles },
-        { label: 'Delivery routes', href: '/models/delivery-route', icon: 'truck', roles: operatorRoles },
+        { label: 'Operations', labelKey: 'admin.title', href: '/marketplace', icon: 'activity', roles: operatorRoles },
+        { label: 'Orders', labelKey: 'nav.orders', href: '/models/order', icon: 'orders', roles: operatorRoles },
+        { label: 'Business listings', labelKey: 'marketplace.navigation.listings', href: '/marketplace?section=listings', icon: 'cart', roles: operatorRoles },
+        { label: 'Claims', labelKey: 'claims.title', href: '/marketplace?section=claims', icon: 'document', roles: operatorRoles },
+        { label: 'Markets', labelKey: 'marketplace.markets', href: '/marketplace?section=markets', icon: 'globe', roles: operatorRoles },
+        { label: 'Couriers', labelKey: 'marketplace.navigation.couriers', href: '/models/courier', icon: 'user', roles: operatorRoles },
+        { label: 'Delivery routes', labelKey: 'marketplace.navigation.delivery_routes', href: '/models/delivery-route', icon: 'truck', roles: operatorRoles },
       ],
     },
   ],
