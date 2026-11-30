@@ -36,9 +36,12 @@ const orderId = useReactiveProp('orderId', 0)
  */
 const trackingCode = useReactiveProp('trackingCode', '')
 const changeId = useReactiveProp('changeId', '')
+const nativeToken = useReactiveProp('nativeToken', '')
 const emit = defineEmits(['paid'])
 
 function subject() {
+  if (nativeToken())
+    return { nativeToken: nativeToken() }
   return changeId() ? { trackingCode: trackingCode(), changeId: changeId() } : orderId()
 }
 

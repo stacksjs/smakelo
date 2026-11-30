@@ -44,6 +44,7 @@ export function placementFingerprint(input: PlaceOrderInput): string {
     ...(input.pins ? { pins: input.pins } : {}),
     ...(input.paymentPreference === 'wallet' ? { paymentPreference: 'wallet' } : {}),
     ...(input.groupCode ? { groupCode: input.groupCode } : {}),
+    ...(input.expectedTotalCents === undefined ? {} : { expectedTotalCents: input.expectedTotalCents }),
   })).digest('hex')
 }
 
@@ -51,7 +52,7 @@ export async function placementAttempt(key: string, buyer: Buyer, fingerprint?: 
   const row = await db.selectFrom('order_idempotency')
     .innerJoin('orders', 'orders.id', '=', 'order_idempotency.order_id')
     .where('idempotency_key', '=', KEY_PREFIX + key)
-    .select(['orders.id', 'orders.customer_id', 'orders.tracking_token', 'order_idempotency.request_fingerprint', 'order_idempotency.receipt'])
+    .select(['orders.id', 'orders.customer_id', 'orders.tracking_token', 'orders.currency', 'order_idempotency.request_fingerprint', 'order_idempotency.receipt'])
     .executeTakeFirst()
 
   if (!row)
@@ -64,7 +65,7 @@ export async function placementAttempt(key: string, buyer: Buyer, fingerprint?: 
     return 'conflict'
 
   const receipt = JSON.parse(row.receipt) as Receipt
-  return { ...receipt, ok: true, orderId: Number(row.id), trackingToken: row.tracking_token, replayed: true }
+  return { ...receipt, ok: true, orderId: Number(row.id), trackingToken: row.tracking_token, currency: String(row.currency ?? 'usd'), replayed: true }
 }
 
 /** Call from the same write transaction as the order, lines and ledger. */

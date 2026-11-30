@@ -19,6 +19,8 @@ test('both Craft shells render native STX screens with shared tabs and offline a
       '/': 'Home',
       '/discover': 'Discover',
       '/places/:slug': 'Place',
+      '/checkout/:slug': 'Checkout',
+      '/t/:token': 'Table',
       '/saved': 'Saved',
       '/orders': 'Orders',
       '/track': 'Track',

@@ -1,0 +1,387 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import type { AddressRow } from '../../app/Actions/Customer/addresses'
+import type { TableSession } from '../../app/Actions/Dine/tables'
+import type { Menu } from '../../app/Actions/Order/menu'
+import type { OrderTimes } from '../../app/Actions/Order/order-times'
+import type { Pricing } from '../../app/Actions/Order/pricing'
+import type { NativeBasketLine, NativeOrderDraft, NativeReceipt } from '../lib/native-checkout'
+import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { nativeUi as ui } from '../functions/native-ui'
+import { nativeCheckout, nativePaymentFor, nativeTableCode, openNativePayment } from '../lib/native-checkout'
+import { orderDayLabel, orderSlotLabel, scheduledTimeLabel } from '../lib/order-time'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const slug = String(craft.route.params?.slug ?? '')
+let checkout = nativeCheckout(api, craft, slug)
+const fulfilment = state<NativeOrderDraft['fulfilment']>('pickup')
+const shop = state<Menu['business'] | null>(null)
+const basket = state<NativeBasketLine[]>([])
+const times = state<OrderTimes | null>(null)
+const scheduleDay = state<string | null>(null)
+const scheduledFor = state('')
+const scheduling = state(false)
+const addresses = state<AddressRow[]>([])
+const savedAddress = state<AddressRow | null>(null)
+const confirmingAddress = state(false)
+const addressLine = state('')
+const addressCity = state('')
+const postalCode = state('')
+const verification = state<{ input: string, token: string, label: string } | null>(null)
+const tableCode = state(String(craft.route.params?.table ?? ''))
+const table = state<{ code: string, session: TableSession } | null>(null)
+const notes = state('')
+const paymentPending = state(false)
+const pricing = state<Pricing | null>(null)
+const accepted = state<{ draft: NativeOrderDraft, handoff: string, when: string } | null>(null)
+const receipt = state<NativeReceipt | null>(null)
+const payment = state<'complete' | 'closed' | 'payment' | null>(null)
+const busy = state(true)
+const error = state('')
+
+const currency = derived(() => (receipt()?.currency ?? shop()?.currency) === 'eur' ? '€' : '$')
+const addressInput = derived(() => JSON.stringify([addressLine().trim(), addressCity().trim(), postalCode().trim()]))
+const confirmedAddress = derived(() => {
+  const match = verification()
+  return match?.input === addressInput() ? match : null
+})
+const days = derived(() => times()?.days ?? [])
+const slots = derived(() => days().find(day => day.date === scheduleDay())?.slots ?? [])
+const dateLabel = derived(() => scheduledFor() && times()
+  ? scheduledTimeLabel(scheduledFor(), times()!.timeZone)
+  : 'As soon as possible')
+const reviewing = derived(() => Boolean(pricing() && accepted()))
+
+async function load() {
+  error.set('')
+  busy.set(true)
+  try {
+    const stored = await checkout.read()
+    basket.set(stored.basket)
+    receipt.set(stored.receipt)
+    paymentPending.set(Boolean(stored.placement))
+    if (stored.receipt) {
+      payment.set((await nativePaymentFor(api, stored.receipt.orderId)).state)
+      return
+    }
+    if (stored.placement)
+      return
+
+    const path = '/api/businesses/' + encodeURIComponent(slug)
+    const [menu, schedule, savedAddresses] = await Promise.all([
+      api.send(path + '/menu'), api.send(path + '/order-times'), api.send('/api/addresses').catch(() => null),
+    ])
+    if (!menu.ok || !menu.body?.data?.business)
+      throw new Error('This kitchen is unavailable.')
+    const business: Menu['business'] = menu.body.data.business
+    shop.set(business)
+    fulfilment.set(tableCode() && business.offersDineIn
+      ? 'dine_in'
+      : business.offersPickup ? 'pickup' : business.offersDelivery ? 'delivery' : 'dine_in')
+    if (schedule.ok)
+      times.set(schedule.body?.data ?? null)
+    if (savedAddresses?.ok)
+      addresses.set((savedAddresses.body?.data ?? []).filter((address: AddressRow) => address.verifiedMarket === business.market))
+  }
+  catch (cause) {
+    error.set(cause instanceof Error ? cause.message : 'Could not load checkout.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+function chooseFulfilment(value: NativeOrderDraft['fulfilment']) {
+  fulfilment.set(value)
+  scheduling.set(false)
+}
+
+function chooseTime(value = '') {
+  scheduledFor.set(value)
+  scheduling.set(false)
+}
+
+function enterAnotherAddress() {
+  savedAddress.set(null)
+  verification.set(null)
+  confirmingAddress.set(true)
+}
+
+async function refreshTimes() {
+  const schedule = await api.send('/api/businesses/' + encodeURIComponent(slug) + '/order-times')
+  if (schedule.ok) {
+    times.set(schedule.body?.data ?? null)
+    if (!times()?.days.some(day => day.slots.includes(scheduledFor())))
+      scheduledFor.set('')
+  }
+}
+
+function format(cents: number): string {
+  return nativeMoney(cents, currency())
+}
+
+async function verifyAddress() {
+  error.set('')
+  busy.set(true)
+  const input = addressInput()
+  try {
+    const result = await api.send('/api/addresses/confirm', 'POST', {
+      businessSlug: slug, line: addressLine().trim(), city: addressCity().trim(), postalCode: postalCode().trim(),
+    })
+    const data = result.body?.data
+    if (!result.ok || !data?.confirmationToken)
+      throw new Error(result.body?.message || 'Could not confirm that address.')
+    verification.set({ input, token: data.confirmationToken, label: data.line + ', ' + data.city + ' ' + data.postalCode })
+    savedAddress.set(null)
+    confirmingAddress.set(false)
+  }
+  catch (cause) {
+    error.set(cause instanceof Error ? cause.message : 'Could not confirm that address.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function resolveTable(code: string): Promise<TableSession> {
+  if (!code)
+    throw new Error('Enter the code from your table.')
+  const answer = await api.send('/api/table-sessions/' + encodeURIComponent(code))
+  const session = answer.body?.data as TableSession | undefined
+  if (!answer.ok || session?.business.slug !== slug)
+    throw new Error('That code does not match a table at this kitchen.')
+  table.set({ code, session })
+  return session
+}
+
+async function review() {
+  if (busy())
+    return
+  busy.set(true)
+  error.set('')
+  const activeCheckout = checkout
+  try {
+    const draft: NativeOrderDraft = {
+      businessSlug: slug,
+      fulfilment: fulfilment(),
+      lines: basket().map(({ productId, quantity, modifierIds, notes }) => ({ productId, quantity, modifierIds, notes })),
+      notes: notes().trim(),
+      scheduledFor: fulfilment() === 'dine_in' ? null : scheduledFor() || null,
+    }
+    let handoff = 'Pickup'
+    const when = draft.fulfilment === 'dine_in' ? '' : dateLabel()
+    if (draft.fulfilment === 'delivery') {
+      const address = savedAddress()
+      const confirmed = confirmedAddress()
+      if (address) {
+        draft.deliveryAddressId = address.id
+        handoff = address.line + ', ' + address.city + ' ' + address.postalCode
+      }
+      else if (confirmed) {
+        draft.deliveryAddressToken = confirmed.token
+        handoff = confirmed.label
+      }
+      else
+        throw new Error('Choose a saved address or confirm a delivery address.')
+    }
+    if (draft.fulfilment === 'dine_in') {
+      const code = nativeTableCode(tableCode(), api.origin)
+      const session = await resolveTable(code)
+      if (session.tab.status !== 'open')
+        throw new Error('This table is settling its bill. Ask the kitchen before placing another round.')
+      draft.tableCode = code
+      draft.tabId = session.tab.id
+      handoff = session.table.label
+    }
+    const quote = await activeCheckout.quote(draft)
+    if (activeCheckout === checkout) {
+      pricing.set(quote)
+      accepted.set({ draft, handoff, when })
+    }
+  }
+  catch (cause) {
+    if (cause instanceof Error && 'code' in cause
+      && (cause.code === 'order_closed' || cause.code === 'order_time_unavailable'))
+      await refreshTimes().catch(() => {})
+    error.set(cause instanceof Error ? cause.message : 'Could not review your order.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+function edit() {
+  accepted.set(null)
+  pricing.set(null)
+  error.set('')
+}
+
+async function place() {
+  if (busy())
+    return
+  busy.set(true)
+  error.set('')
+  const activeCheckout = checkout
+  try {
+    const order = await activeCheckout.place(accepted()?.draft, pricing()?.totalCents)
+    if (activeCheckout !== checkout)
+      return
+    receipt.set(order)
+    basket.set([])
+    paymentPending.set(false)
+    payment.set((await nativePaymentFor(api, order.orderId)).state)
+  }
+  catch (cause) {
+    if (activeCheckout !== checkout)
+      return
+    edit()
+    paymentPending.set(Boolean((await checkout.read().catch(() => null))?.placement))
+    if (cause instanceof Error && 'code' in cause
+      && (cause.code === 'order_closed' || cause.code === 'order_time_unavailable'))
+      await refreshTimes().catch(() => {})
+    error.set(cause instanceof Error ? cause.message : 'Could not place your order.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function pay() {
+  const order = receipt()
+  if (!order || busy())
+    return
+  error.set('')
+  busy.set(true)
+  try {
+    const status = payment() === 'payment'
+      ? await openNativePayment(api, craft.browser, order.orderId)
+      : await nativePaymentFor(api, order.orderId)
+    payment.set(status.state)
+  }
+  catch (cause) {
+    error.set(cause instanceof Error ? cause.message : 'Could not check payment.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function openTableBill() {
+  const code = table()?.code || nativeTableCode(tableCode(), api.origin)
+  if (code && craft.browser)
+    await craft.browser.open(api.origin + '/t/' + encodeURIComponent(code), { mode: 'safari' })
+}
+
+async function track() {
+  const order = receipt()
+  if (!order)
+    return
+  await craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))
+  await checkout.finish()
+}
+
+onMount(() => {
+  craft.navigation.setOptions({ title: 'Checkout', largeTitle: false })
+  void load()
+  return onNativeSessionChange(craft, () => {
+    checkout = nativeCheckout(api, craft, slug)
+    shop.set(null)
+    basket.set([])
+    receipt.set(null)
+    payment.set(null)
+    paymentPending.set(false)
+    savedAddress.set(null)
+    verification.set(null)
+    addresses.set([])
+    edit()
+    void load()
+  })
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" testID="native-checkout-scroll">
+    <Text :show="shop()" :text="shop()?.name" :class="ui.sectionHeader" />
+    <ActivityIndicator :show="busy()" class="my-4" />
+    <Text :show="error()" :text="error()" :class="ui.danger" class="mx-4 my-2" />
+    <Button :show="!busy() && !shop() && !receipt() && !paymentPending()" :class="ui.secondary" class="mx-4" title="Try again" @click="load()" />
+
+    <View :show="receipt()" :class="ui.card" class="gap-3 mt-4">
+      <Text :text="payment() === 'payment' ? 'Payment due' : 'Order received'" :class="ui.titleStrong" />
+      <Text :text="format(receipt()?.pricing.totalCents ?? 0)" :class="ui.body" />
+      <Text :show="payment() === 'payment'" :class="ui.caption">The kitchen will start after payment is confirmed.</Text>
+      <Button :show="payment() === 'payment' || !payment()" :class="ui.action" :disabled="busy()" :title="payment() === 'payment' ? 'Pay securely' : 'Check payment'" @click="pay()" testID="native-pay-order" />
+      <Button :show="payment() === 'complete' || payment() === 'closed'" :class="ui.action" title="Track order" @click="track()" />
+      <Button :show="receipt()?.fulfilment === 'dine_in' && (table() || tableCode())" :class="ui.secondary" title="Open table bill" @click="openTableBill()" />
+    </View>
+
+    <View :show="paymentPending() && !receipt()" :class="ui.card" class="gap-3 mt-4">
+      <Text :class="ui.titleStrong">Check your order</Text>
+      <Text :class="ui.caption">We’ll check whether the kitchen received your order before retrying.</Text>
+      <Button :class="ui.action" :disabled="busy()" title="Check submitted order" @click="place()" />
+    </View>
+
+    <View :show="shop() && basket().length && !paymentPending() && !receipt()" :class="ui.card" class="gap-4">
+      <View :show="!reviewing() && !busy()" class="gap-3">
+        <Text :class="ui.titleStrong">How would you like your order?</Text>
+        <View class="flex-row gap-2">
+          <Button :show="shop()?.offersPickup" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" title="Pickup" @click="chooseFulfilment('pickup')" />
+          <Button :show="shop()?.offersDelivery" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" title="Delivery" @click="chooseFulfilment('delivery')" />
+          <Button :show="shop()?.offersDineIn" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip" title="Dine in" @click="chooseFulfilment('dine_in')" />
+        </View>
+
+        <View :show="fulfilment() === 'delivery'" class="gap-2">
+          <Text :class="ui.titleStrong">Delivery address</Text>
+          <Button :for="address in addresses()" :key="address.id"
+            :class="savedAddress()?.id === address.id ? ui.chipActive : ui.chip"
+            :title="address.label + ' · ' + address.line" @click="savedAddress.set(address)" />
+          <Text :show="!savedAddress() && confirmedAddress()" :text="confirmedAddress()?.label" :class="ui.body" />
+          <Button :show="!confirmingAddress()" :class="ui.secondary" title="Use another address" @click="enterAnotherAddress()" />
+          <View :show="confirmingAddress()" class="gap-2">
+            <TextInput :class="ui.input" placeholder="Street and number" x-model="addressLine" testID="native-address-street" />
+            <TextInput :class="ui.input" placeholder="City" x-model="addressCity" />
+            <TextInput :class="ui.input" placeholder="Postal code" x-model="postalCode" />
+            <Button :class="ui.secondary" :disabled="busy()" title="Confirm address" @click="verifyAddress()" />
+          </View>
+        </View>
+
+        <View :show="fulfilment() === 'dine_in'" class="gap-2">
+          <Text :class="ui.titleStrong">Your table</Text>
+          <TextInput :class="ui.input" placeholder="Table code or link" x-model="tableCode" />
+          <Text :class="ui.caption">This order will be added to your table bill.</Text>
+        </View>
+
+        <View :show="fulfilment() !== 'dine_in' && times()" class="gap-2">
+          <Text :class="ui.titleStrong">When</Text>
+          <Text :show="times()?.state !== 'closed' || scheduledFor()" :text="dateLabel()" :class="ui.body" />
+          <Button :show="!scheduling() && days().length" :class="ui.secondary" title="Schedule an order" @click="scheduling.set(true)" />
+          <View :show="scheduling()" class="gap-2">
+            <Button :show="times()?.state !== 'closed'" :class="ui.chip" title="As soon as possible" @click="chooseTime()" />
+            <Button :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
+              :title="orderDayLabel(day.slots[0], times()?.timeZone)" @click="scheduleDay.set(day.date)" />
+            <Button :for="slot in slots()" :key="slot" :class="ui.chip"
+              :title="orderSlotLabel(slot, times()?.timeZone)" @click="chooseTime(slot)" />
+          </View>
+        </View>
+
+        <TextInput :class="ui.input" placeholder="Note for the kitchen" x-model="notes" />
+        <Button :class="ui.action" :disabled="busy()" title="Review total" @click="review()" testID="native-quote-order" />
+      </View>
+
+      <View :show="reviewing()" class="gap-3">
+        <Text :class="ui.titleStrong">Review your order</Text>
+        <Text :text="accepted()?.handoff" :class="ui.body" />
+        <Text :show="accepted()?.when" :text="accepted()?.when" :class="ui.caption" />
+        <Text :for="line in basket()" :key="line.key" :text="line.quantity + ' × ' + line.name + (line.labels.length ? ' · ' + line.labels.join(', ') : '')" :class="ui.body" />
+        <Text :text="'Items · ' + format(pricing()?.subtotalCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.deliveryFeeCents" :text="'Delivery · ' + format(pricing()?.deliveryFeeCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.serviceFeeCents" :text="'Service fee · ' + format(pricing()?.serviceFeeCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.taxCents" :text="(pricing()?.taxMode === 'inclusive' ? 'Tax included · ' : 'Tax · ') + format(pricing()?.taxCents ?? 0)" :class="ui.body" />
+        <Text :text="'Total · ' + format(pricing()?.totalCents ?? 0)" :class="ui.titleStrong" />
+        <Button :class="ui.action" :disabled="busy()" title="Place order" @click="place()" testID="native-place-order" />
+        <Button :class="ui.secondary" :disabled="busy()" title="Edit details" @click="edit()" />
+      </View>
+    </View>
+  </ScrollView>
+</View>

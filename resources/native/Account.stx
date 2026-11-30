@@ -30,10 +30,11 @@ async function signIn() {
   error.set('')
   try {
     const res = await api.send('/login', 'POST', { email: email().trim(), password: password() })
-    const token = res.body?.token || res.body?.data?.token || res.body?.accessToken
+    const token = res.body?.access_token
     if (!res.ok || !token)
       throw new Error(res.body?.message || 'Sign in failed. Check your credentials.')
     await api.saveToken(String(token), res.body?.user ?? res.body?.data?.user)
+    await api.send('/api/account/link', 'POST')
     void craft.haptics?.notification?.('success')
     password.set('')
     await load()

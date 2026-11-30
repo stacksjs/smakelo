@@ -54,6 +54,7 @@ export interface PlaceOrderInput {
   tipCents?: number
   visitorToken?: unknown
   placementKey?: string
+  expectedTotalCents?: number
   /** Provided by the API after verifying the buyer's bearer token. */
   userId?: number | null
   scheduledFor?: string | null
@@ -90,13 +91,14 @@ export interface PlacedOrder {
   replayed?: true
   scheduledFor: string | null
   timeZone: string | null
+  currency: string
   pricing: ReturnType<typeof priceOrder>
 }
 
 export interface RejectedOrder {
   ok: false
   reason: string
-  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'menu_item_time_unavailable' | 'promo_invalid' | 'group_unavailable'
+  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'order_total_changed' | 'menu_item_time_unavailable' | 'promo_invalid' | 'group_unavailable'
 }
 
 interface PreparedOrder {
@@ -158,6 +160,9 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
       return prepared
 
     const { business, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo, requested, groupId } = prepared
+
+    if (input.expectedTotalCents !== undefined && input.expectedTotalCents !== pricing.totalCents)
+      return { ok: false, reason: t('checkout.total_changed'), code: 'order_total_changed' }
 
     const customerId = await customerForBuyer(input.visitorToken, input.userId, input.customerName)
     if ((key || (cardCheckout && pricing.totalCents > 0)) && customerId === null)
@@ -226,7 +231,7 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
     if (cardCheckout && pricing.totalCents > 0)
       await saveOrderConnectPayment(orderId, Number(business.id), currency, pricing)
 
-    const placed: PlacedOrder = { ok: true, orderId, trackingToken, fulfilment: input.fulfilment, pricing, scheduledFor, timeZone }
+    const placed: PlacedOrder = { ok: true, orderId, trackingToken, fulfilment: input.fulfilment, pricing, currency, scheduledFor, timeZone }
     if (key && fingerprint)
       await savePlacementAttempt(key, fingerprint, placed)
     return placed

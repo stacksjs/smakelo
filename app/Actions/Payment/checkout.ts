@@ -39,8 +39,15 @@ export interface PaymentSetup {
 
 
 type Buyer = { visitorToken: string, userId: number | null }
+export interface NativePaymentGrant {
+  orderId: number
+  customerId: number
+  uuid: string
+}
+type CheckoutBuyer = Buyer | NativePaymentGrant
 type CheckoutOrder = {
   id: number, uuid: string, customer_id: number, business_id: number | null, total_amount: number, currency: string, status: string, tab_id: number | null, payment_preference: string | null
+  order_type: string, requires_checkout_payment: number | null
   /** How many times the total was changed before anybody paid. See `unpaidRevision`. */
   revision?: number
 }
@@ -88,9 +95,18 @@ async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
   }
 }
 
-async function buyerOrder(orderId: number, buyer: Buyer): Promise<CheckoutOrder | undefined> {
+async function buyerOrder(orderId: number, buyer: CheckoutBuyer): Promise<CheckoutOrder | undefined> {
   if (!Number.isSafeInteger(orderId) || orderId < 1)
     return
+
+  if ('orderId' in buyer) {
+    if (buyer.orderId !== orderId)
+      return
+    const order = await db.selectFrom('orders').where('id', '=', orderId)
+      .where('uuid', '=', buyer.uuid).where('customer_id', '=', buyer.customerId)
+      .select(checkoutOrderFields).executeTakeFirst() as CheckoutOrder | undefined
+    return order && await ownCharge(order)
+  }
 
   const customerIds = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
   if (customerIds.length === 0)
@@ -119,7 +135,7 @@ async function ownCharge(order: CheckoutOrder): Promise<CheckoutOrder> {
   }
 }
 
-const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_amount', 'currency', 'status', 'tab_id', 'payment_preference'] as const
+const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_amount', 'currency', 'status', 'tab_id', 'payment_preference', 'order_type', 'requires_checkout_payment'] as const
 
 function intentMatches(intent: CheckoutIntent, order: CheckoutOrder, plan: OrderConnectPayment | undefined): boolean {
   return intent.livemode === false && intent.metadata.orderId === String(order.id) && intent.metadata.orderUuid === order.uuid
@@ -160,13 +176,36 @@ function paymentBlock(order: { tab_id: unknown, status: unknown, total_amount: u
     return 'This order has no payable amount.'
 }
 
+/** Describe an owned order before opening an external browser, without calling Stripe. */
+export async function nativeOrderPayment(orderId: number, buyer: Buyer): Promise<{ state: 'complete' | 'closed' } | { state: 'payment', grant: NativePaymentGrant } | null> {
+  const order = await buyerOrder(orderId, buyer)
+  if (!order)
+    return null
+  if (order.status === 'CANCELLED' || order.status === 'REFUNDED')
+    return { state: 'closed' }
+  if (paymentBlock(order) || order.requires_checkout_payment === 0
+    || (order.order_type !== 'PICKUP' && order.order_type !== 'DELIVERY'))
+    return { state: 'complete' }
+
+  const payment = await db.selectFrom('payments').where('order_id', '=', order.id)
+    .where('payment_provider', '=', 'stripe').select('status').executeTakeFirst()
+  if (payment?.status === 'succeeded' || payment?.status === 'completed')
+    return { state: 'complete' }
+  if (payment && refunded(String(payment.status)))
+    return { state: 'closed' }
+  if (order.requires_checkout_payment == null && 'reason' in sandboxKeys())
+    return { state: 'complete' }
+
+  return { state: 'payment', grant: { orderId, customerId: order.customer_id, uuid: order.uuid } }
+}
+
 /** History offers the payment form only for eligible orders with unsettled Stripe payments. */
 export async function resumableOrderPayments(orders: Array<Record<string, unknown>>): Promise<Set<number>> {
   const available = new Set<number>()
   if ('reason' in sandboxKeys())
     return available
 
-  const ids = orders.filter(order => (order.order_type === 'PICKUP' || order.order_type === 'DELIVERY') && !paymentBlock({
+  const ids = orders.filter(order => order.requires_checkout_payment !== 0 && (order.order_type === 'PICKUP' || order.order_type === 'DELIVERY') && !paymentBlock({
     tab_id: order.tab_id,
     status: order.status,
     total_amount: order.total_amount,
@@ -195,7 +234,7 @@ export async function resumableOrderPayments(orders: Array<Record<string, unknow
 /** Reuse the stored Stripe intent when a buyer returns to their checkout. */
 export async function preparePayment(
   orderId: number,
-  buyer: Buyer,
+  buyer: CheckoutBuyer,
   loadProvider = stripeSandbox,
 ): Promise<PaymentSetup | null> {
   const order = await buyerOrder(orderId, buyer)
@@ -366,7 +405,7 @@ async function savePayment(
 /** Confirm only the sandbox intent already recorded for this buyer's order. */
 export async function confirmPayment(
   transactionId: string,
-  buyer: Buyer,
+  buyer: CheckoutBuyer,
   loadProvider = stripeSandbox,
 ): Promise<Confirmation> {
   const missing: Confirmation = { ok: false, status: 404, reason: 'No such payment.' }

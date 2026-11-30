@@ -50,14 +50,18 @@ export interface OrderChangePayment {
 }
 
 /** What a payment form is for: an order, by its id, or a change to one. */
-export type PaymentSubject = number | OrderChangePayment
+export type PaymentSubject = number | OrderChangePayment | { nativeToken: string }
 
 function changePath(change: OrderChangePayment): string {
   return `/api/orders/track/${encodeURIComponent(change.trackingCode)}/adjustments/${encodeURIComponent(change.changeId)}`
 }
 
 export async function loadOrderPayment(subject: PaymentSubject): Promise<PaymentSetup> {
-  const response = await send(typeof subject === 'number' ? `/api/payment/${subject}/intent` : `${changePath(subject)}/pay`)
+  const response = typeof subject === 'number'
+    ? await send(`/api/payment/${subject}/intent`)
+    : 'nativeToken' in subject
+      ? await send('/api/payment/native/intent', { token: subject.nativeToken })
+      : await send(`${changePath(subject)}/pay`)
   const { data } = await response.json()
   if (!response.ok || !data)
     throw new Error('Order payment is unavailable')
@@ -70,11 +74,31 @@ function returnUrl(subject: PaymentSubject): string {
   // A change comes back to the page it was made on, which is the tracking page.
   const path = typeof subject === 'number'
     ? `/orders?pay=${subject}`
-    : `/track?code=${encodeURIComponent(subject.trackingCode)}&change=${encodeURIComponent(subject.changeId)}`
+    : 'nativeToken' in subject
+      ? '/payment/native'
+      : `/track?code=${encodeURIComponent(subject.trackingCode)}&change=${encodeURIComponent(subject.changeId)}`
   return new URL(prefix + path, globalThis.location.origin).href
 }
 
 const PROVIDER_RETURN_KEYS = ['payment_intent', 'payment_intent_client_secret', 'redirect_status']
+
+export function takeNativePaymentToken(): string {
+  const url = new URL(globalThis.location.href)
+  const token = url.hash.slice(1)
+  const storageKey = 'tipami.native-payment'
+  const valid = /^[\w-]{1,468}\.[\w-]{43}$/
+  if (valid.test(token))
+    globalThis.sessionStorage.setItem(storageKey, token)
+  if (url.hash || PROVIDER_RETURN_KEYS.some(key => url.searchParams.has(key))) {
+    url.hash = ''
+    for (const key of PROVIDER_RETURN_KEYS)
+      url.searchParams.delete(key)
+    globalThis.history.replaceState(globalThis.history.state, '', url)
+  }
+  if (token)
+    return valid.test(token) ? token : ''
+  return globalThis.sessionStorage.getItem(storageKey) ?? ''
+}
 
 /** Recover the change a provider redirect was paying for, and leave the address bar as it was. */
 export function takeChangeReturn(): string | null {
@@ -157,7 +181,9 @@ export async function mountOrderPayment(
 
       const paid = typeof subject === 'number'
         ? (await send('/api/payment/confirm', { transactionId: result.paymentIntent.id })).ok
-        : await confirmOrderChange(subject)
+        : 'nativeToken' in subject
+          ? (await send('/api/payment/native/confirm', { token: subject.nativeToken, transactionId: result.paymentIntent.id })).ok
+          : await confirmOrderChange(subject)
       return { paid, refresh: !paid }
     },
   }

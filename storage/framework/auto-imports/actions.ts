@@ -96,6 +96,7 @@ export const actions = {
   'Actions/Payment/adjustment-charge': '../../../app/Actions/Payment/adjustment-charge.ts',
   'Actions/Payment/checkout': '../../../app/Actions/Payment/checkout.ts',
   'Actions/Payment/merchant-connect': '../../../app/Actions/Payment/merchant-connect.ts',
+  'Actions/Payment/native-handoff': '../../../app/Actions/Payment/native-handoff.ts',
   'Actions/Payment/order-connect': '../../../app/Actions/Payment/order-connect.ts',
   'Actions/Payment/order-payment-state': '../../../app/Actions/Payment/order-payment-state.ts',
   'Actions/Payment/order-webhook': '../../../app/Actions/Payment/order-webhook.ts',

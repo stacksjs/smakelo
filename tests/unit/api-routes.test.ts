@@ -191,6 +191,32 @@ describe('placing an order over HTTP', () => {
     expect(orders!.n).toBe(0)
   })
 
+  test('requires a fresh review when the order total changes before placement', async () => {
+    const { productId } = shopWithADish()
+    const buyer = { 'x-visitor': 'quotedtotalguest1234567' }
+    const draft = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
+    const quote = await post('/orders/quote', draft, buyer)
+    const expectedTotalCents = quote.body.data.totalCents
+
+    database.connection().query('UPDATE products SET price = 1200 WHERE id = ?').run(productId)
+    const placementKey = crypto.randomUUID()
+    expect(await post('/orders', { ...draft, placementKey, expectedTotalCents }, buyer))
+      .toMatchObject({ status: 422, body: { code: 'order_total_changed' } })
+    assertDatabaseCount('orders', 0)
+    assertDatabaseCount('order_idempotency', 0)
+    assertDatabaseCount('ledger_entries', 0)
+
+    const current = await post('/orders/quote', draft, buyer)
+    const reviewed = { ...draft, placementKey, expectedTotalCents: current.body.data.totalCents }
+    const placed = await post('/orders', reviewed, buyer)
+    expect(placed.status).toBe(201)
+    expect(placed.body.data.pricing.totalCents).toBe(reviewed.expectedTotalCents)
+    expect(await post('/orders', reviewed, buyer)).toEqual({ status: 200, body: placed.body })
+    expect(await post('/orders', { ...reviewed, expectedTotalCents }, buyer))
+      .toMatchObject({ status: 409, body: { code: 'order_attempt_conflict' } })
+    assertDatabaseCount('orders', 1)
+  })
+
   test('concurrent placement and retries after closing recover one private, original receipt', async () => {
     const { businessId, productId } = shopWithADish()
     const owner = { 'x-visitor': 'placementowner123456789' }
@@ -2379,6 +2405,45 @@ describe('what a signed-in stranger still may not do', () => {
     }
     finally {
       Object.assign(stripe, previous)
+    }
+  })
+
+  test('native browser payment grants authorize one order without sharing the buyer session', async () => {
+    const { productId } = shopWithADish()
+    const buyer = { 'x-visitor': 'nativepaymentbuyer1234' }
+    const stranger = { 'x-visitor': 'nativepaymentother1234' }
+    const order = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
+    const originalStripe = config.payment.stripe
+    const originalKey = config.app.key
+    config.payment.stripe = { ...originalStripe, secretKey: 'sk_test_nativefixture', publishableKey: 'pk_test_nativefixture' }
+    config.app.key = 'native-payment-test-signing-key'
+    try {
+      const first = (await post('/orders', order, buyer)).body.data.orderId
+      const second = (await post('/orders', order, buyer)).body.data.orderId
+      const path = `/payment/${first}/native`
+      expect(await post(path, {}, stranger)).toMatchObject({ status: 404 })
+      const issued = await post(path, {}, buyer)
+      expect(issued).toMatchObject({ status: 200, body: { data: { state: 'payment' } } })
+      const token: string = issued.body.data.path.split('#')[1]
+      expect(token).toBeTruthy()
+      expect(Buffer.from(token.split('.')[0]!, 'base64url').toString()).not.toContain(buyer['x-visitor'])
+
+      // Drop the provider keys so we can observe authorization without a Stripe request.
+      config.payment.stripe = { ...originalStripe, secretKey: '', publishableKey: '' }
+      expect(await post('/payment/native/intent', { token })).toMatchObject({
+        status: 200, body: { data: { configured: false, reason: 'No payment provider is configured.' } },
+      })
+      expect(await post('/payment/native/intent', { token: 'wrong' + token })).toMatchObject({ status: 404 })
+      const transactionId = 'pi_nativesecond'
+      database.seed('payments', [{ order_id: second, transaction_id: transactionId, payment_provider: 'stripe', status: 'pending', amount: 1100, method: 'creditCard' }])
+      expect(await post('/payment/native/confirm', { token, transactionId })).toMatchObject({ status: 404 })
+
+      const demo = (await post('/orders', order, buyer)).body.data.orderId
+      expect(await post(`/payment/${demo}/native`, {}, buyer)).toMatchObject({ status: 200, body: { data: { state: 'complete' } } })
+    }
+    finally {
+      config.payment.stripe = originalStripe
+      config.app.key = originalKey
     }
   })
 

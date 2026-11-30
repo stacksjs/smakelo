@@ -1,0 +1,46 @@
+<script server>
+import { currentLocale, t } from '../../../app/Actions/Locale/translate'
+
+const pageTitle = t('checkout.payment')
+const pageDescription = t('checkout.native_payment_body')
+const canonicalPath = '/payment/native'
+</script>
+
+<!doctype html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    <meta name="referrer" content="no-referrer">
+    @include('head')
+  </head>
+  <body>
+    <main class="mx-auto max-w-lg px-4 pt-10 pb-16 sm:px-8" data-stx-content>
+      <img src="/images/logos/tipami.svg" alt="Tipami" width="36" height="36">
+      <h1 class="storefront-heading mt-5">{{ t('checkout.native_payment_title') }}</h1>
+      <p class="mt-3 text-[15px]" style="color: var(--ink-soft)">{{ t('checkout.native_payment_body') }}</p>
+      <p :if="!loading() && !token()" class="mt-5 text-[15px]" role="status">{{ t('checkout.native_payment_reopen') }}</p>
+      <div :if="token()">
+        <BuyerOrderPayment :nativeToken="token()" />
+      </div>
+      <a href="tipami://payment-return" class="storefront-secondary mt-5">{{ t('checkout.native_payment_return') }}</a>
+    </main>
+  </body>
+</html>
+
+<script client>
+import { takeNativePaymentToken } from '../../lib/order-payment'
+
+const token = state('')
+const loading = state(true)
+
+onMount(() => {
+  try {
+    token.set(takeNativePaymentToken())
+  }
+  catch {
+    token.set('')
+  }
+  finally {
+    loading.set(false)
+  }
+})
+</script>

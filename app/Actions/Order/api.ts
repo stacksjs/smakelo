@@ -120,7 +120,11 @@ export async function createOrder(body: any, userId: number | null = null) {
   if ('reason' in input)
     return { ok: false as const, ...input }
 
-  return await placeOrder({ ...input, userId, placementKey: placementKey ?? undefined })
+  const expectedTotalCents = body?.expectedTotalCents
+  if (expectedTotalCents !== undefined && (!Number.isSafeInteger(expectedTotalCents) || expectedTotalCents < 0))
+    return { ok: false as const, reason: t('checkout.total_changed'), code: 'order_total_changed' as const }
+
+  return await placeOrder({ ...input, userId, placementKey: placementKey ?? undefined, expectedTotalCents })
 }
 
 /**

@@ -1,0 +1,68 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import type { TableSession } from '../../app/Actions/Dine/tables'
+import { createNativeApi, nativeMoney } from '../functions/native-api'
+import { nativeUi as ui } from '../functions/native-ui'
+import { nativeTableCode } from '../lib/native-checkout'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const token = nativeTableCode(String(craft.route.params?.token ?? ''), api.origin)
+const session = state<TableSession | null>(null)
+const loading = state(true)
+const error = state('')
+
+async function load() {
+  error.set('')
+  loading.set(true)
+  try {
+    if (!token)
+      throw new Error('That table code is incomplete.')
+    const result = await api.send('/api/table-sessions/' + encodeURIComponent(token))
+    if (!result.ok || !result.body?.data)
+      throw new Error(result.body?.message || 'Could not open this table.')
+    session.set(result.body.data)
+  }
+  catch (cause) {
+    error.set(cause instanceof Error ? cause.message : 'Could not open this table.')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+function openMenu() {
+  const current = session()
+  if (current)
+    void craft.navigation.open('/places/' + encodeURIComponent(current.business.slug) + '?table=' + encodeURIComponent(token))
+}
+
+async function openBill() {
+  if (!craft.browser) {
+    error.set('The table bill could not open on this device.')
+    return
+  }
+  await craft.browser.open(api.origin + '/t/' + encodeURIComponent(token), { mode: 'safari' })
+  await load()
+}
+
+onMount(() => {
+  craft.navigation.setOptions({ title: 'Your table', largeTitle: false })
+  void load()
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8">
+    <ActivityIndicator :show="loading()" class="my-6" />
+    <Text :show="error()" :text="error()" :class="ui.danger" class="mx-4 my-2" />
+    <Button :show="!loading() && !session()" :class="ui.secondary" class="mx-4" title="Try again" @click="load()" />
+    <View :show="session()" :class="ui.card" class="gap-3 mt-4">
+      <Text :text="session()?.business.name" :class="ui.titleStrong" />
+      <Text :text="session()?.table.label" :class="ui.body" />
+      <Text :show="session()?.tab.totalCents" :text="'Table total · ' + nativeMoney(session()?.tab.totalCents ?? 0, session()?.business.currency === 'eur' ? '€' : '$')" :class="ui.caption" />
+      <Button :show="session()?.tab.status === 'open'" :class="ui.action" title="Browse menu" @click="openMenu()" />
+      <Button :class="ui.secondary" title="Open table bill" @click="openBill()" />
+    </View>
+  </ScrollView>
+</View>

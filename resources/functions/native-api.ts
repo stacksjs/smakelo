@@ -42,6 +42,7 @@ export interface NativeResponse {
 }
 
 export interface NativeApiHost {
+  crypto?: { randomUUID: () => Promise<string> }
   secureStorage?: {
     get: (key: string) => unknown
     set?: (key: string, value: string) => unknown
@@ -124,27 +125,19 @@ export function regionBySlug(slug: string | undefined): NativeRegion {
   return NATIVE_REGIONS.find(entry => entry.slug === slug) ?? NATIVE_REGIONS[0]!
 }
 
-function randomVisitorToken(): string {
-  const bytes = new Uint8Array(16)
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function')
-    crypto.getRandomValues(bytes)
-  else
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256)
-  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
-}
-
 export interface NativeApi {
   origin: string
   readToken: () => Promise<string>
   saveToken: (token: string, user?: unknown) => Promise<void>
   clearToken: () => Promise<void>
   send: (path: string, method?: string, body?: unknown) => Promise<NativeResponse>
+  bindBuyer: () => Promise<{ scope: string, current: () => Promise<boolean>, send: NativeApi['send'] }>
 }
 
 export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(host)): NativeApi {
   const sessionKey = `tipami.session:${origin}`
   const visitorKey = 'tipami.visitor'
-  let cachedVisitor = ''
+  let visitorRead: Promise<string> | undefined
 
   const readToken = async (): Promise<string> => {
     try {
@@ -156,24 +149,21 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
     }
   }
 
-  const readVisitor = async (): Promise<string> => {
-    if (cachedVisitor)
-      return cachedVisitor
-    try {
+  const readVisitor = (): Promise<string> => {
+    visitorRead ??= (async () => {
       const stored = await Promise.resolve(host.secureStorage?.get(visitorKey))
-      if (typeof stored === 'string' && stored.length >= 16) {
-        cachedVisitor = stored
-        return stored
-      }
-      const fresh = randomVisitorToken()
-      cachedVisitor = fresh
-      await Promise.resolve(host.secureStorage?.set?.(visitorKey, fresh))
+      if (typeof stored === 'string' && /^[a-z\d]{16,64}$/i.test(stored))
+        return stored.toLowerCase()
+      const uuid = await host.crypto?.randomUUID()
+      if (!uuid || !host.secureStorage?.set)
+        throw new Error('Could not start a secure guest session.')
+      const fresh = uuid.replaceAll('-', '')
+      await host.secureStorage.set(visitorKey, fresh)
       return fresh
-    }
-    catch {
-      cachedVisitor = cachedVisitor || randomVisitorToken()
-      return cachedVisitor
-    }
+    })().finally(() => {
+      visitorRead = undefined
+    })
+    return visitorRead
   }
 
   const saveToken = async (token: string, user?: unknown): Promise<void> => {
@@ -183,6 +173,8 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
 
   const clearToken = async (): Promise<void> => {
     await Promise.resolve(host.secureStorage?.delete?.(sessionKey))
+    await Promise.resolve(host.secureStorage?.delete?.(visitorKey))
+    visitorRead = undefined
     host.snapshots?.set?.(SESSION_SNAPSHOT, { signedIn: false, user: null, at: Date.now() })
   }
 
@@ -195,8 +187,7 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
     return { 'X-CSRF-Token': match[1], 'Cookie': `X-CSRF-Token=${match[1]}` }
   }
 
-  const send = async (path: string, method = 'GET', body?: unknown): Promise<NativeResponse> => {
-    const [token, visitor] = await Promise.all([readToken(), readVisitor()])
+  const sendWithBuyer = async (token: string, visitor: string, path: string, method = 'GET', body?: unknown): Promise<NativeResponse> => {
     const upper = method.toUpperCase()
     const headers: Record<string, string> = {
       'Accept': 'application/json',
@@ -220,7 +211,29 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
     return { ok: res.ok, status: res.status, body: payload }
   }
 
-  return { origin, readToken, saveToken, clearToken, send }
+  const send: NativeApi['send'] = async (path, method, body) => {
+    const [token, visitor] = await Promise.all([readToken(), readVisitor()])
+    return await sendWithBuyer(token, visitor, path, method, body)
+  }
+
+  async function bindBuyer() {
+    const [token, visitor] = await Promise.all([readToken(), readVisitor()])
+    // Stacks tokens have a secret followed by an encrypted token identifier.
+    // Only the identifier names this device's private storage, never the secret.
+    const separator = token.indexOf(':')
+    if (token && (separator < 1 || separator === token.length - 1))
+      throw new Error('Sign in again to open your checkout.')
+    const scope = token ? `session:${token.slice(separator + 1)}` : `guest:${visitor}`
+    const current = async () => await readToken() === token && (Boolean(token) || await readVisitor() === visitor)
+    const boundSend: NativeApi['send'] = async (path, method, body) => {
+      if (!await current())
+        throw new Error('Your session changed. Open checkout again.')
+      return await sendWithBuyer(token, visitor, path, method, body)
+    }
+    return { scope, current, send: boundSend }
+  }
+
+  return { origin, readToken, saveToken, clearToken, send, bindBuyer }
 }
 
 export function onNativeSessionChange(host: NativeApiHost, callback: () => void): () => void {

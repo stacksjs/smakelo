@@ -1,0 +1,119 @@
+import type { NativeApi } from '../../resources/functions/native-api'
+import type { NativePlacement, NativeReceipt } from '../../resources/lib/native-checkout'
+import { expect, test } from 'bun:test'
+import { nativeCheckout, openNativePayment } from '../../resources/lib/native-checkout'
+
+const draft = {
+  businessSlug: 'a-shop',
+  fulfilment: 'delivery' as const,
+  deliveryAddressToken: 'verified-address-fixture',
+  scheduledFor: '2026-12-01T19:30:00.000Z',
+  lines: [{ productId: 3, quantity: 2, modifierIds: [6], notes: 'No onions' }],
+}
+
+function bind(send: NativeApi['send'], scope = 'guest:buyer', current = async () => true): NativeApi['bindBuyer'] {
+  return async () => ({ scope, current, send })
+}
+
+function hostFixture() {
+  const saved = new Map<string, string>()
+  return {
+    secureStorage: {
+      get: (key: string) => saved.get(key),
+      set: (key: string, value: string) => saved.set(key, value),
+    },
+    crypto: { randomUUID: async () => '11111111-2222-4333-8444-555555555555' },
+  }
+}
+
+test('a lost placement response can be recovered after rebuilding the native screen', async () => {
+  const host = hostFixture()
+  const receipt = { orderId: 9, trackingToken: 'native-order-fixture', fulfilment: 'delivery' } as NativeReceipt
+  let committed: NativePlacement | undefined
+  const api = {
+    origin: 'https://tipami.example',
+    bindBuyer: bind(async (path, method, body) => {
+      if (path === '/api/orders' && method === 'POST') {
+        expect(body).toMatchObject({ ...draft, expectedTotalCents: 2600 })
+        expect((await nativeCheckout(api, host, 'a-shop').read()).placement).toEqual(body as NativePlacement)
+        committed = body as NativePlacement
+        throw new Error('Connection closed before the receipt arrived')
+      }
+      expect(path).toBe('/api/orders/attempts/' + committed?.placementKey)
+      return { status: 200, ok: true, body: { data: receipt } }
+    }),
+  }
+  const checkout = nativeCheckout(api, host, 'a-shop')
+  await expect(checkout.place(draft, 2600)).rejects.toThrow('Connection closed')
+  const reopened = nativeCheckout(api, host, 'a-shop')
+  expect(await reopened.place()).toEqual(receipt)
+  expect(await reopened.read()).toEqual({ basket: [], placement: null, receipt })
+})
+
+test('loads a fresh quote when the API rejects a changed total without losing the basket', async () => {
+  const host = hostFixture()
+  const reviewed = { totalCents: 2900 }
+  const api = {
+    origin: 'https://tipami.example',
+    bindBuyer: bind(async path => path === '/api/orders/quote'
+      ? { status: 200, ok: true, body: { data: reviewed } }
+      : { status: 422, ok: false, body: { message: 'Review the new total.' } }),
+  }
+  const checkout = nativeCheckout(api, host, 'a-shop')
+  const basket = [{ ...draft.lines[0]!, key: 'line', labels: ['Extra topping'], name: 'Lunch', unitCents: 1000 }]
+  await checkout.saveBasket(basket)
+
+  await expect(checkout.place(draft, 2600)).rejects.toThrow('Review the new total.')
+  expect(await checkout.read()).toEqual({ basket, placement: null, receipt: null })
+  expect(await checkout.quote(draft)).toMatchObject(reviewed)
+})
+
+test('a checkout from the previous buyer cannot submit its stored attempt after account changes', async () => {
+  const host = hostFixture()
+  let currentScope = 'session:first'
+  let submissions = 0
+  const api = {
+    origin: 'https://tipami.example',
+    bindBuyer: async () => {
+      const scope = currentScope
+      return {
+        scope,
+        current: async () => scope === currentScope,
+        send: async () => {
+          submissions++
+          throw new Error('Connection closed')
+        },
+      }
+    },
+  }
+  const first = nativeCheckout(api, host, 'a-shop')
+  await expect(first.place(draft, 2600)).rejects.toThrow('Connection closed')
+  currentScope = 'session:second'
+  await expect(first.place()).rejects.toThrow('Your session changed')
+  const second = nativeCheckout(api, host, 'a-shop')
+  expect(await second.read()).toEqual({ basket: [], placement: null, receipt: null })
+  expect(submissions).toBe(1)
+})
+
+test('the native app checks payment with the server after the system browser returns', async () => {
+  const path = '/payment/native#grant.' + 'a'.repeat(43)
+  const calls: string[] = []
+  const api = {
+    origin: 'https://tipami.example',
+    async send(url: string, method?: string) {
+      expect([url, method]).toEqual(['/api/payment/9/native', 'POST'])
+      calls.push('status')
+      return { status: 200, ok: true, body: { data: calls.length === 1 ? { state: 'payment', path } : { state: 'complete' } } }
+    },
+  }
+  const browser = {
+    async open(url: string, options: unknown) {
+      calls.push('browser')
+      expect(url).toBe(api.origin + path)
+      expect(options).toEqual({ mode: 'auth', callbackScheme: 'tipami' })
+      return { cancelled: true }
+    },
+  }
+  expect(await openNativePayment(api, browser, 9)).toEqual({ state: 'complete' })
+  expect(calls).toEqual(['status', 'browser', 'status'])
+})

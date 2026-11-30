@@ -20,6 +20,11 @@ on:
       - resources/components/CourierConsole.stx
       - resources/functions/courier-tracking.ts
       - resources/functions/session.ts
+      - resources/functions/native-*.ts
+      - resources/lib/native-checkout.ts
+      - resources/lib/order-payment.ts
+      - resources/mobile-app.ts
+      - resources/native/**
       - routes/api.ts
       - tests/acceptance/android-courier.ts
   pull_request:
@@ -41,6 +46,11 @@ on:
       - resources/components/CourierConsole.stx
       - resources/functions/courier-tracking.ts
       - resources/functions/session.ts
+      - resources/functions/native-*.ts
+      - resources/lib/native-checkout.ts
+      - resources/lib/order-payment.ts
+      - resources/mobile-app.ts
+      - resources/native/**
       - routes/api.ts
       - tests/acceptance/android-courier.ts
   workflow_dispatch:

@@ -1582,6 +1582,7 @@ declare module '@stacksjs/database' {
       tip_amount: number
       order_type: string
       merchant_delivery: number | null
+      requires_checkout_payment: number | null
       delivery_address: string
       special_instructions: string
       estimated_delivery_time: string

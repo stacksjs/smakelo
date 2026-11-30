@@ -1,0 +1,137 @@
+import type { OrderRequestLine, PlaceOrderInput, PlacedOrder } from '../../app/Actions/Order/place'
+import type { Pricing } from '../../app/Actions/Order/pricing'
+import type { NativeApi, NativeApiHost, NativeResponse } from '../functions/native-api'
+
+export interface NativeBasketLine extends Required<OrderRequestLine> {
+  key: string
+  name: string
+  labels: string[]
+  unitCents: number
+}
+
+export type NativeOrderDraft = Pick<PlaceOrderInput, 'businessSlug' | 'fulfilment' | 'lines' | 'notes'
+  | 'deliveryAddressId' | 'deliveryAddressToken' | 'scheduledFor' | 'tableCode' | 'tabId'>
+export type NativeReceipt = Pick<PlacedOrder, 'orderId' | 'trackingToken' | 'fulfilment' | 'pricing' | 'scheduledFor' | 'timeZone' | 'currency'>
+export type NativePlacement = NativeOrderDraft & { placementKey: string, expectedTotalCents: number }
+type NativePayment = { state: 'complete' | 'closed' } | { state: 'payment', path: string }
+
+export function nativeTableCode(input: string, origin: string): string {
+  const value = input.trim()
+  if (/^[a-f0-9]{32}$/i.test(value))
+    return value
+  try {
+    const url = new URL(value)
+    const match = url.origin === origin
+      ? /^\/t\/([a-f0-9]{32})\/?$/i.exec(url.pathname)
+      : /^tipami:\/\/t\/([a-f0-9]{32})\/?$/i.exec(value)
+    return match?.[1] ?? ''
+  }
+  catch {
+    return ''
+  }
+}
+
+interface Storage {
+  basket: NativeBasketLine[]
+  placement: NativePlacement | null
+  receipt: NativeReceipt | null
+}
+
+function data<T>(result: NativeResponse, fallback: string): T {
+  if (!result.ok || !result.body?.data)
+    throw Object.assign(new Error(result.body?.message || fallback), { code: result.body?.code })
+  return result.body.data as T
+}
+
+export async function nativePaymentFor(api: Pick<NativeApi, 'send'>, orderId: number): Promise<NativePayment> {
+  return data(await api.send(`/api/payment/${orderId}/native`, 'POST'), 'Could not check payment. Try again.')
+}
+
+export async function openNativePayment(
+  api: Pick<NativeApi, 'origin' | 'send'>,
+  browser: { open: (url: string, options: { mode: 'auth', callbackScheme: string }) => Promise<{ cancelled: boolean, error?: string }> } | undefined,
+  orderId: number,
+): Promise<NativePayment> {
+  const payment = await nativePaymentFor(api, orderId)
+  if (payment.state !== 'payment')
+    return payment
+  if (!browser || !/^\/payment\/native#[\w-]+\.[\w-]{43}$/.test(payment.path))
+    throw new Error('Secure payment could not open on this device.')
+  const result = await browser.open(api.origin + payment.path, { mode: 'auth', callbackScheme: 'tipami' })
+  if (result.error)
+    throw new Error('Secure payment could not open. Try again.')
+  return await nativePaymentFor(api, orderId)
+}
+
+export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindBuyer'>, host: NativeApiHost, slug: string) {
+  let bound: ReturnType<NativeApi['bindBuyer']> | undefined
+  const buyer = async () => {
+    const session = await (bound ??= api.bindBuyer())
+    if (!await session.current())
+      throw new Error('Your session changed. Open checkout again.')
+    return session
+  }
+  const key = async () => `tipami.checkout:${api.origin}:${(await buyer()).scope}:${slug}`
+  const storage = host.secureStorage
+  const read = async (): Promise<Storage> => {
+    const raw = await storage?.get(await key())
+    if (typeof raw !== 'string')
+      return { basket: [], placement: null, receipt: null }
+    return JSON.parse(raw) as Storage
+  }
+  const write = async (checkout: Storage): Promise<void> => {
+    if (!storage?.set)
+      throw new Error('This device could not save checkout. Try again before placing an order.')
+    await storage.set(await key(), JSON.stringify(checkout))
+  }
+
+  async function saveBasket(basket: NativeBasketLine[]): Promise<void> {
+    const stored = await read()
+    if (stored.placement)
+      throw new Error('Check your submitted order before changing the basket.')
+    await write({ ...stored, basket })
+  }
+
+  async function quote(draft: NativeOrderDraft): Promise<Pricing> {
+    const session = await buyer()
+    return data(await session.send('/api/orders/quote', 'POST', draft), 'Could not review this order.')
+  }
+
+  async function place(draft?: NativeOrderDraft, expectedTotalCents?: number): Promise<NativeReceipt> {
+    const session = await buyer()
+    const stored = await read()
+    let placement = stored.placement
+    if (placement) {
+      const recovered = await session.send(`/api/orders/attempts/${placement.placementKey}`)
+      if (recovered.status !== 404) {
+        const receipt = data<NativeReceipt>(recovered, 'Could not check your submitted order.')
+        await write({ basket: [], placement: null, receipt })
+        return receipt
+      }
+    }
+    else {
+      if (!draft || expectedTotalCents === undefined)
+        throw new Error('Review your order before placing it.')
+      const placementKey = await host.crypto?.randomUUID()
+      if (!placementKey)
+        throw new Error('This device could not start a secure checkout.')
+      placement = { ...draft, expectedTotalCents, placementKey }
+      await write({ ...stored, placement })
+    }
+
+    const result = await session.send('/api/orders', 'POST', placement)
+    if (result.status === 422)
+      await write({ ...stored, placement: null })
+    const receipt = data<NativeReceipt>(result, 'Could not check whether your order was placed. Try again.')
+    await write({ basket: [], placement: null, receipt })
+    return receipt
+  }
+
+  async function finish(): Promise<void> {
+    const stored = await read()
+    if (stored.receipt)
+      await write({ ...stored, receipt: null })
+  }
+
+  return { read, saveBasket, quote, place, finish }
+}

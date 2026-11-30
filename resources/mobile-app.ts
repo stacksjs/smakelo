@@ -35,7 +35,7 @@ export default function app(host: NativeCraft): () => void {
   if (deepLinks && typeof deepLinks.onUrl === 'function') {
     const stop = deepLinks.onUrl((url: string) => {
       const path = resolveDeepLink(url)
-      if (path)
+      if (path && path !== '/payment-return')
         void host.navigation.open(path)
     })
     if (typeof stop === 'function')

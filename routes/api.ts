@@ -53,7 +53,8 @@ import { storefrontOrigin } from '../app/Actions/Request/context'
 import { claims, decideClaim, submitClaim } from '../app/Actions/Claim/claims'
 import { confirmDeliveryAddress } from '../app/Actions/Customer/address-confirmation'
 import { addressesFor, removeAddress, saveAddress } from '../app/Actions/Customer/addresses'
-import { confirmPayment, paymentNotice, preparePayment } from '../app/Actions/Payment/checkout'
+import { confirmPayment, nativeOrderPayment, paymentNotice, preparePayment } from '../app/Actions/Payment/checkout'
+import { readNativePayment, signNativePayment } from '../app/Actions/Payment/native-handoff'
 import { receiveOrderPaymentWebhook } from '../app/Actions/Payment/order-webhook'
 import { merchantConnectAccess, merchantConnectStatus, startMerchantConnect } from '../app/Actions/Payment/merchant-connect'
 import { beginShareCheckout, receiveShareBillingWebhook, shareBillingConfigured, shareCheckoutStatus } from '../app/Actions/Csa/billing'
@@ -227,8 +228,8 @@ route.post('/groups/{code}/status', async (request: any) => {
   return groupReply(await setGroupStatus(request.getParam('code'), await groupViewer(request), wanted))
 })
 
-function orderReceipt({ orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing, replayed }: PlacedOrder): Response {
-  return Response.json({ data: { orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing } }, {
+function orderReceipt({ orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing, currency, replayed }: PlacedOrder): Response {
+  return Response.json({ data: { orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing, currency } }, {
     status: replayed ? 200 : 201,
     headers: privateOrderHeaders,
   })
@@ -1267,6 +1268,41 @@ route.get('/payment/notice', async () => {
 })
 
 const privatePaymentHeaders = { 'Cache-Control': 'private, no-store' }
+
+route.post('/payment/{orderId}/native', async (request) => {
+  const payment = await nativeOrderPayment(Number(request.getParam('orderId')), {
+    visitorToken: visitorOf(request),
+    userId: await signedInUserId(request),
+  })
+  if (!payment)
+    return Response.json({ message: 'No such payment.' }, { status: 404, headers: privatePaymentHeaders })
+  if (payment.state !== 'payment')
+    return Response.json({ data: { state: payment.state } }, { headers: privatePaymentHeaders })
+  const token = signNativePayment(payment.grant)
+  return token
+    ? Response.json({ data: { state: 'payment', path: `/payment/native#${token}` } }, { headers: privatePaymentHeaders })
+    : Response.json({ message: 'Payment is temporarily unavailable.' }, { status: 503, headers: privatePaymentHeaders })
+})
+
+route.post('/payment/native/intent', async (request) => {
+  const grant = readNativePayment((await request.all())?.token)
+  const setup = grant && await preparePayment(grant.orderId, grant)
+  return setup
+    ? Response.json({ data: setup }, { headers: privatePaymentHeaders })
+    : Response.json({ message: 'Open payment from the Tipami app again.' }, { status: 404, headers: privatePaymentHeaders })
+})
+
+route.post('/payment/native/confirm', async (request) => {
+  const body = await request.all()
+  const grant = readNativePayment(body?.token)
+  if (!grant)
+    return Response.json({ message: 'Open payment from the Tipami app again.' }, { status: 404, headers: privatePaymentHeaders })
+
+  const result = await confirmPayment(typeof body?.transactionId === 'string' ? body.transactionId : '', grant)
+  return result.ok
+    ? Response.json({ data: { ok: true } }, { headers: privatePaymentHeaders })
+    : Response.json({ message: result.reason }, { status: result.status, headers: privatePaymentHeaders })
+})
 
 route.post('/payment/{orderId}/intent', async (request: any) => {
   const setup = await preparePayment(Number(request?.getParam?.('orderId') ?? 0), {

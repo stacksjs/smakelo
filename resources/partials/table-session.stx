@@ -105,6 +105,7 @@ const canonicalPath = '/t'
         <div :if="session() && !bill()">
           <p class="text-[13px]" style="color: var(--ink-soft)">{{ session().business.name }}</p>
           <h1 class="mt-1 font-semibold text-[clamp(2rem,4.5vw,3rem)] tracking-[-0.035em]">{{ t('kitchen.table') }} {{ session().table.label }}</h1>
+          <a :href="'tipami://t/' + encodeURIComponent(token())" class="mt-2 inline-flex min-h-11 items-center text-sm underline md:hidden">{{ t('checkout.native_payment_return') }}</a>
           <p class="mt-3 text-[15px]" style="color: var(--ink-soft)">
             {{ t('table.tab_open_lede') }}
           </p>
