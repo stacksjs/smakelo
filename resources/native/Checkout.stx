@@ -44,7 +44,11 @@ const busy = state(true)
 const error = state('')
 
 const currency = derived(() => (receipt()?.currency ?? shop()?.currency) === 'eur' ? '€' : '$')
-const addressInput = derived(() => JSON.stringify([addressLine().trim(), addressCity().trim(), postalCode().trim()]))
+const requiresPostalCode = derived(() => shop()?.market === 'los-angeles')
+const deliveryPostalCode = derived(() => requiresPostalCode() ? postalCode().trim() : '')
+const addressInput = derived(() => JSON.stringify([addressLine().trim(), addressCity().trim(), deliveryPostalCode()]))
+const canConfirmAddress = derived(() => addressLine().trim().length >= 3 && addressCity().trim().length > 0
+  && (!requiresPostalCode() || /^\d{5}$/.test(deliveryPostalCode())))
 const confirmedAddress = derived(() => {
   const match = verification()
   return match?.input === addressInput() ? match : null
@@ -138,17 +142,19 @@ function format(cents: number): string {
 }
 
 async function verifyAddress() {
+  if (busy() || !canConfirmAddress())
+    return
   error.set('')
   busy.set(true)
   const input = addressInput()
   try {
     const result = await api.send('/api/addresses/confirm', 'POST', {
-      businessSlug: slug, line: addressLine().trim(), city: addressCity().trim(), postalCode: postalCode().trim(),
+      businessSlug: slug, line: addressLine().trim(), city: addressCity().trim(), postalCode: deliveryPostalCode(),
     })
     const data = result.body?.data
     if (!result.ok || !data?.confirmationToken)
       throw Object.assign(new Error('Address confirmation failed'), { code: result.body?.code })
-    verification.set({ input, token: data.confirmationToken, label: data.line + ', ' + data.city + ' ' + data.postalCode })
+    verification.set({ input, token: data.confirmationToken, label: data.line + ', ' + [data.city, data.postalCode].filter(Boolean).join(' ') })
     savedAddress.set(null)
     confirmingAddress.set(false)
   }
@@ -191,7 +197,7 @@ async function review() {
       const confirmed = confirmedAddress()
       if (address) {
         draft.deliveryAddressId = address.id
-        handoff = address.line + ', ' + address.city + ' ' + address.postalCode
+        handoff = address.line + ', ' + [address.city, address.postalCode].filter(Boolean).join(' ')
       }
       else if (confirmed) {
         draft.deliveryAddressToken = confirmed.token
@@ -361,10 +367,10 @@ onMount(() => {
           <Text :show="!savedAddress() && confirmedAddress()" :text="confirmedAddress()?.label" :class="ui.body" />
           <Button variant="secondary" :show="!confirmingAddress()" :class="ui.secondary" :title="copy.t('native.checkout.other_address')" @click="enterAnotherAddress()" />
           <View :show="confirmingAddress()" class="gap-2">
-            <TextInput :class="ui.input" :placeholder="copy.t('checkout.street_number')" x-model="addressLine" testID="native-address-street" />
-            <TextInput :class="ui.input" :placeholder="copy.t('checkout.address_city')" x-model="addressCity" />
-            <TextInput :class="ui.input" :placeholder="copy.t('native.checkout.postal_code')" x-model="postalCode" />
-            <Button variant="secondary" :class="ui.secondary" :disabled="busy()" :title="copy.t('checkout.address_check')" @click="verifyAddress()" />
+            <TextInput :class="ui.input" :placeholder="copy.t('checkout.street_number')" :maxLength="120" x-model="addressLine" testID="native-address-street" />
+            <TextInput :class="ui.input" :placeholder="copy.t('checkout.address_city')" :maxLength="80" x-model="addressCity" />
+            <TextInput :show="requiresPostalCode()" :class="ui.input" :placeholder="copy.t('checkout.address_postal_code')" keyboardType="number-pad" :maxLength="5" x-model="postalCode" />
+            <Button variant="secondary" :class="ui.secondary" :disabled="busy() || !canConfirmAddress()" :title="copy.t('checkout.address_check')" @click="verifyAddress()" />
           </View>
         </View>
 

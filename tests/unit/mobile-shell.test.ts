@@ -6,6 +6,8 @@ import { compileNativeBundle } from '@stacksjs/stx/native'
 import { mountNativeScreen } from '@stacksjs/stx/native/testing'
 import mobile from '../../config/mobile'
 import site from '../../config/site'
+import { createNativeApi } from '../../resources/functions/native-api'
+import { nativeCheckout } from '../../resources/lib/native-checkout'
 import launchTipami from '../../resources/mobile-app'
 import { mobileAppIcon, mobileFallbackPage, renderMobileAppIcon, renderMobileFallback } from '../../scripts/build-mobile-assets'
 
@@ -141,6 +143,82 @@ describe('prepared native tabs', () => {
     }, 75_000)
   }
 })
+
+test('native checkout asks for a ZIP code only in the market that verifies it', async () => {
+  const origin = 'https://tipami.example.invalid'
+  const compiled = await compileNativeBundle({
+    screens: { Checkout: join(process.cwd(), 'resources/native/Checkout.stx') },
+    initialScreen: 'Checkout',
+    root: process.cwd(),
+    minify: true,
+  })
+
+  for (const { market, street, city, zip, verifiedLine } of [
+    { market: 'nordrhein-westfalen', street: 'Neumarkt 5', city: 'Wuppertal', zip: '', verifiedLine: 'Neumarkt 5' },
+    { market: 'los-angeles', street: '1453 7th Street', city: 'Santa Monica', zip: '90401', verifiedLine: '1453 7th St' },
+  ]) {
+    const stored: Record<string, string> = { 'tipami.visitor': 'nativeaddressfixture' }
+    const secureStorage = {
+      get: (key: string) => stored[key] ?? null,
+      set: (key: string, value: string) => { stored[key] = value },
+    }
+    const api = createNativeApi({ secureStorage }, origin)
+    await api.saveToken('address-fixture-token')
+    await nativeCheckout(api, { secureStorage }, 'a-shop').saveBasket([{
+      productId: 1, quantity: 1, modifierIds: [], notes: '', key: 'dish', name: 'A Dish', labels: [], unitCents: 1000,
+    }])
+    let sentAddress: unknown
+    const screen = mountNativeScreen(compiled.code, 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'a-shop' },
+      secureStorage: stored,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return secureStorage.get(String(args[0]))
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return { data: { business: { name: 'A Shop', offersDelivery: true, market } } }
+        if (path === '/api/addresses/confirm') {
+          sentAddress = JSON.parse(String(request.body))
+          return { data: { line: verifiedLine, city, postalCode: zip, confirmationToken: 'address-confirmation' } }
+        }
+        return { data: [] }
+      },
+    })
+    const button = (label: string) => screen.ofType('Pressable').find(node => node.children.some(
+      child => typeof child !== 'string' && child.type === 'Text' && child.children.includes(label),
+    ))
+    const field = (placeholder: string) => screen.ofType('TextInput').find(node => node.props.placeholder === placeholder)
+    const postalCode = () => field('ZIP code') ?? field('Postal code')
+    try {
+      await screen.waitFor(() => screen.texts().includes('A Shop') && Boolean(button('Use another address')), 'delivery checkout loads')
+      screen.press(button('Use another address')!)
+      await screen.settle()
+      expect(Boolean(postalCode() && postalCode()?.style.display !== 'none')).toBe(market === 'los-angeles')
+      expect(button('Confirm address')?.props.disabled).toBe(true)
+      screen.type(field('Street and number')!, street)
+      screen.type(field('City')!, city)
+      await screen.settle()
+      if (market === 'los-angeles') {
+        expect(button('Confirm address')?.props.disabled).toBe(true)
+        screen.type(postalCode()!, zip)
+        await screen.settle()
+      }
+      const confirm = button('Confirm address')
+      expect(confirm).toBeDefined()
+      expect(Boolean(confirm!.props.disabled)).toBe(false)
+      screen.press(confirm!)
+      const label = `${verifiedLine}, ${city}${zip ? ` ${zip}` : ''}`
+      await screen.waitFor(() => screen.texts().includes(label), 'the confirmed address uses the registry result')
+      expect(sentAddress).toEqual({ businessSlug: 'a-shop', line: street, city, postalCode: zip })
+    }
+    finally {
+      screen.unmount()
+    }
+  }
+}, 45_000)
 
 test('the native language preference drives policies, orders, and tracking announcements', async () => {
   const origin = 'https://tipami.example.invalid'
