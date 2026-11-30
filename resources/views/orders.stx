@@ -1,4 +1,5 @@
 <script server>
+import { orderProgressStrings } from '../../app/Actions/Locale/order-strings'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 import { Drawer } from '@stacksjs/components'
 
@@ -6,6 +7,16 @@ const pageTitle = t('meta.orders_title')
 const pageDescription = t('meta.orders_description')
 const canonicalPath = '/orders'
 const paymentDrawerTitle = t('orders.resume_payment')
+const historyLocale = currentLocale()
+const historyLabels = {
+  ...orderProgressStrings(),
+  'status.refunded': t('status.refunded'),
+  'status.unavailable': t('status.unavailable'),
+  'order.delivery': t('order.delivery'),
+  'order.pickup': t('order.pickup'),
+  'order.dine_in': t('order.dine_in'),
+}
+defineClientPayload({ historyLabels, historyLocale })
 </script>
 
 <!DOCTYPE html>
@@ -58,7 +69,10 @@ const paymentDrawerTitle = t('orders.resume_payment')
                   </div>
                   <div class="min-w-0">
                     <a :href="'/places/' + order.businessSlug" class="text-[16px] font-semibold transition-opacity duration-500 hover:opacity-70">{{ order.businessName }}</a>
-                    <p class="mt-1 text-xs" style="color: var(--ink-soft)">{{ t('checkout.order') }} #{{ order.id }}</p>
+                    <p class="flex flex-wrap gap-x-2 mt-1 text-xs" style="color: var(--ink-soft)">
+                      <span>{{ t('checkout.order') }} #{{ order.id }}</span>
+                      <time :if="order.placedDate" :datetime="order.placedDate?.datetime">{{ order.placedDate?.label }}</time>
+                    </p>
                   </div>
                 </div>
                 <span :if="!order.csaBox" class="text-[15px] tabular-nums">{{ money(order.totalCents, order.currency) }}</span>
@@ -76,14 +90,18 @@ const paymentDrawerTitle = t('orders.resume_payment')
                 <span
                   class="px-2.5 py-1 text-[11px] rounded-full"
                   :style="isLive(order) ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-                >{{ readable(order.status) }}</span>
+                >{{ order.statusLabel }}</span>
 
-                <span class="text-[12px]" style="color: var(--ink-soft)">{{ readable(order.orderType) }}</span>
+                <span :if="order.typeLabel" class="text-[12px]" style="color: var(--ink-soft)">{{ order.typeLabel }}</span>
 
-                <button :if="order.canPay" type="button" @click="openPayment(order)" class="min-h-11 text-sm font-medium underline underline-offset-4">{{ t('orders.resume_payment') }}</button>
-                <a :if="isLive(order) && order.trackingToken" :href="'/track?code=' + order.trackingToken" class="ml-auto text-[13px] underline underline-offset-4">{{ t('orders.track') }}</a>
-                <a :if="!isLive(order) && order.ratePath" :href="order.ratePath" class="ml-auto text-[13px] underline underline-offset-4">{{ t('rating.rate_order') }}</a>
-                <a :if="!isLive(order) && !order.ratePath" :href="'/places/' + order.businessSlug" class="ml-auto text-[13px] underline underline-offset-4">{{ t('orders.write_review') }}</a>
+                <div :if="order.canPay || order.detailsPath || order.ratePath" class="flex flex-wrap gap-x-4 items-center ml-auto">
+                  <button :if="order.canPay" type="button" @click="openPayment(order)" class="min-h-11 font-medium text-sm underline underline-offset-4">{{ t('orders.resume_payment') }}</button>
+                  <a :if="order.detailsPath" :href="order.detailsPath" class="inline-flex items-center min-h-11 text-[13px] underline underline-offset-4">
+                    <span :if="isLive(order)">{{ t('orders.track') }}</span>
+                    <span :if="!isLive(order)">{{ t('tracking.order_details') }}</span>
+                  </a>
+                  <a :if="order.ratePath" :href="order.ratePath" class="inline-flex items-center min-h-11 text-[13px] underline underline-offset-4">{{ t('rating.rate_order') }}</a>
+                </div>
               </div>
             </div>
           </article>
@@ -101,7 +119,8 @@ const paymentDrawerTitle = t('orders.resume_payment')
 
     <script client>
       import { takePaymentReturn } from '../lib/order-payment'
-      import { scheduledTimeLabel } from '../lib/order-time'
+      import { LIVE_STATUSES, orderHistoryStatus } from '../lib/order-progress'
+      import { placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
       import { ACCOUNT_CHANGED, apiGet, authToken, money } from '../functions/session'
 
       const signedIn = state(Boolean(authToken()))
@@ -133,16 +152,12 @@ const paymentDrawerTitle = t('orders.resume_payment')
         orders.set(orders().map(order => order.id === orderId ? { ...order, canPay: false } : order))
       }
 
-      // An order is finished when it has been handed over. Anything else is
-      // still worth a tracking link.
-      const LIVE = ['PENDING', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY']
-
       function isLive(order) {
-        return LIVE.includes(order.status)
+        return LIVE_STATUSES.includes(order.status)
       }
 
-      function readable(value) {
-        return String(value ?? '').toLowerCase().replace(/_/g, ' ')
+      function historyLabel(key, fallback) {
+        return historyLabels[key] ?? fallback
       }
 
       async function load() {
@@ -165,8 +180,16 @@ const paymentDrawerTitle = t('orders.resume_payment')
           const { data } = await response.json()
           if (version !== loadVersion)
             return
-          orders.set(data)
-          const returning = data.find(order => order.id === returningOrderId && order.canPay)
+          const history = data.map(order => ({
+            ...order,
+            detailsPath: order.trackingToken ? `/${historyLocale}/track?code=${encodeURIComponent(order.trackingToken)}` : null,
+            ratePath: order.ratePath ? `/${historyLocale}${order.ratePath}` : null,
+            placedDate: placedOrderDate(order.placedAt, order.timeZone, historyLocale),
+            statusLabel: orderHistoryStatus(order, historyLabel),
+            typeLabel: historyLabel('order.' + String(order.orderType ?? '').toLowerCase(), ''),
+          }))
+          orders.set(history)
+          const returning = history.find(order => order.id === returningOrderId && order.canPay)
           returningOrderId = null
           if (returning)
             openPayment(returning)

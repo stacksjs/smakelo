@@ -46,7 +46,7 @@ export function firstEstimateMinutes(prepMinutes: number, fulfilment: string, sp
 const LIVE_SPREAD = { before: 3 * MINUTE, after: 7 * MINUTE }
 const SCHEDULED_SPREAD = 30 * MINUTE
 
-function instant(value: unknown): number | null {
+export function orderInstant(value: unknown): number | null {
   if (value == null || value === '')
     return null
   const text = String(value)
@@ -67,15 +67,15 @@ export function arrivalWindow(input: ArrivalInput): ArrivalWindow | null {
     return { earliest: new Date(earliest + shift).toISOString(), latest: new Date(latest + shift).toISOString() }
   }
 
-  const eta = instant(input.etaAt)
+  const eta = orderInstant(input.etaAt)
   if (eta !== null)
     return window(eta - LIVE_SPREAD.before, eta + LIVE_SPREAD.after)
 
-  const scheduled = instant(input.scheduledFor)
+  const scheduled = orderInstant(input.scheduledFor)
   if (scheduled !== null)
     return window(scheduled, scheduled + SCHEDULED_SPREAD)
 
-  const placed = instant(input.placedAt)
+  const placed = orderInstant(input.placedAt)
   if (placed === null || !(input.estimatedMinutes > 0))
     return null
 

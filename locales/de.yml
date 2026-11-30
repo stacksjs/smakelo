@@ -270,6 +270,8 @@ status:
   out_for_delivery: Unterwegs
   delivered: Geliefert
   cancelled: Storniert
+  refunded: Erstattet
+  unavailable: Status nicht verfügbar
   shipped: Übergeben
 
 tracking:
@@ -361,7 +363,6 @@ orders:
   empty_cta: Einen Ort zum Bestellen finden
   track: Verfolgen
   ordered_nothing: Du hast noch nichts bestellt.
-  write_review: Bewertung schreiben
 
 table_management:
   title: "Tische einrichten"

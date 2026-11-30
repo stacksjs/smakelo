@@ -270,6 +270,8 @@ status:
   out_for_delivery: Onderweg
   delivered: Bezorgd
   cancelled: Geannuleerd
+  refunded: Terugbetaald
+  unavailable: Status niet beschikbaar
   shipped: Overgedragen
 
 tracking:
@@ -361,7 +363,6 @@ orders:
   empty_cta: Een zaak zoeken om te bestellen
   track: Volgen
   ordered_nothing: Je hebt nog niets besteld.
-  write_review: Review schrijven
 
 table_management:
   title: "Tafels instellen"

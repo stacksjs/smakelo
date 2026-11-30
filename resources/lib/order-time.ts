@@ -1,5 +1,18 @@
+import { orderInstant } from '../../app/Actions/Order/arrival-window'
+
 function orderTimeLocale(): string {
   return globalThis.document?.documentElement?.lang || 'en'
+}
+
+export function placedOrderDate(value: unknown, timeZone: string, locale = orderTimeLocale()): { datetime: string, label: string } | null {
+  const instant = orderInstant(value)
+  if (instant === null)
+    return null
+
+  return {
+    datetime: new Date(instant).toISOString(),
+    label: new Intl.DateTimeFormat(locale, { timeZone, dateStyle: 'medium' }).format(instant),
+  }
 }
 
 export function scheduledTimeLabel(instant: string, timeZone: string): string {

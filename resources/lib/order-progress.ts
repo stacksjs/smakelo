@@ -55,6 +55,12 @@ export interface OrderProgress {
 type Say = (key: string, english: string) => string
 
 const CLOSED = ['CANCELLED', 'REFUNDED']
+type OrderStageInput = Pick<TrackedOrder, 'status' | 'orderType'>
+
+function stageStatus(order: OrderStageInput): string {
+  // A shipped table order is still with the kitchen until it is served.
+  return order.orderType === 'DINE_IN' && order.status === 'SHIPPED' ? 'PROCESSING' : order.status
+}
 
 function stagesFor(orderType: string, say: Say): OrderStage[] {
   const received = { status: 'PENDING', label: say('status.pending', 'Order received'), headline: say('status.pending', 'Order received') }
@@ -80,6 +86,16 @@ function stagesFor(orderType: string, say: Say): OrderStage[] {
     { status: 'OUT_FOR_DELIVERY', label: say('status.out_for_delivery', 'On the way'), headline: say('tracking.heading_your_way', 'Heading your way') },
     { status: 'DELIVERED', label: say('status.delivered', 'Delivered'), headline: say('status.delivered', 'Delivered') },
   ]
+}
+
+export function orderHistoryStatus(order: OrderStageInput, say: Say): string {
+  if (order.status === 'REFUNDED')
+    return say('status.refunded', 'Refunded')
+  if (order.status === 'CANCELLED')
+    return say('status.cancelled', 'Cancelled')
+
+  return stagesFor(order.orderType, say).find(stage => stage.status === stageStatus(order))?.label
+    ?? say('status.unavailable', 'Status unavailable')
 }
 
 /**
@@ -120,8 +136,7 @@ function minutesUntil(instant: string, now: number): number {
 export function orderProgress(order: TrackedOrder, say: Say, now = Date.now(), locale?: string): OrderProgress {
   const cancelled = CLOSED.includes(order.status)
   const stages = stagesFor(order.orderType, say)
-  // A table order is brought out, not handed over a counter: 'SHIPPED' there is still the kitchen's.
-  const status = order.orderType === 'DINE_IN' && order.status === 'SHIPPED' ? 'PROCESSING' : order.status
+  const status = stageStatus(order)
   const reached = stages.findIndex(stage => stage.status === status)
   const finished = cancelled || status === 'DELIVERED'
   const here = order.stop?.type === 'dropoff' && order.stop.status === 'arrived' && !order.deliveryIssue

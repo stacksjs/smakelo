@@ -271,6 +271,8 @@ status:
   out_for_delivery: On the way
   delivered: Delivered
   cancelled: Cancelled
+  refunded: Refunded
+  unavailable: Status unavailable
   shipped: Handed over
 
 tracking:
@@ -362,7 +364,6 @@ orders:
   empty_cta: Find somewhere to order from
   track: Track
   ordered_nothing: You have not ordered anything yet.
-  write_review: Write a review
 
 table_management:
   title: "Table setup"

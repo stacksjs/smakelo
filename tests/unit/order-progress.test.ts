@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { orderActivity, orderActivityEnd, trackingLink } from '../../resources/lib/order-activity'
-import { orderProgress } from '../../resources/lib/order-progress'
+import { orderHistoryStatus, orderProgress } from '../../resources/lib/order-progress'
+import { placedOrderDate } from '../../resources/lib/order-time'
 
 /** English, as a page with no strings would say it. */
 const say = (_key: string, english: string) => english
@@ -76,6 +77,26 @@ describe('where an order is', () => {
     expect(done).toMatchObject({ finished: true, headline: 'Delivered', arrival: '' })
     expect(done.stages.every(stage => stage.done && !stage.current)).toBe(true)
     expect(cancelled).toMatchObject({ finished: true, cancelled: true, headline: 'Order cancelled', step: 0 })
+  })
+})
+
+describe('a buyer looking through order history', () => {
+  test('shows the right short status for the fulfilment mode', () => {
+    expect(orderHistoryStatus({ status: 'SHIPPED', orderType: 'PICKUP' }, say)).toBe('Ready for pickup')
+    expect(orderHistoryStatus({ status: 'SHIPPED', orderType: 'DELIVERY' }, say)).toBe('Ready for the courier')
+    expect(orderHistoryStatus({ status: 'SHIPPED', orderType: 'DINE_IN' }, say)).toBe('Being prepared')
+    expect(orderHistoryStatus({ status: 'DELIVERED', orderType: 'PICKUP' }, say)).toBe('Picked up')
+    expect(orderHistoryStatus({ status: 'DELIVERED', orderType: 'DINE_IN' }, say)).toBe('Served')
+    expect(orderHistoryStatus({ status: 'CANCELLED', orderType: 'DELIVERY' }, say)).toBe('Cancelled')
+    expect(orderHistoryStatus({ status: 'REFUNDED', orderType: 'DELIVERY' }, say)).toBe('Refunded')
+    expect(orderHistoryStatus({ status: 'unknown', orderType: 'DELIVERY' }, say)).toBe('Status unavailable')
+  })
+
+  test('uses the order market’s date for existing UTC timestamps', () => {
+    const date = { datetime: '2026-11-30T02:05:00.000Z', label: 'Nov 29, 2026' }
+    expect(placedOrderDate('2026-11-30 02:05:00', 'America/Los_Angeles', 'en-US')).toEqual(date)
+    expect(placedOrderDate('2026-11-30T02:05:00Z', 'America/Los_Angeles', 'en-US')).toEqual(date)
+    expect(placedOrderDate(null, 'America/Los_Angeles', 'en-US')).toBeNull()
   })
 })
 
