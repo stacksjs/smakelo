@@ -141,6 +141,7 @@ async function accountInput(index: number, value: string) {
 let issuedBearer: string | undefined
 let unavailable = false
 let refusedUploads = 0
+const courierTraffic: Array<{ time: string, path: string, status: number, accepted?: number, rejected?: number }> = []
 // Keep the app on its normal origin. Inject a temporary outage at the device
 // transport so a pooled connection cannot reach the API during the replay check.
 const upstream = Bun.serve({
@@ -162,6 +163,10 @@ const upstream = Bun.serve({
       body: request.body ? await request.arrayBuffer() : undefined,
       redirect: 'manual',
     })
+    if (incoming.pathname === '/api/me' || incoming.pathname.endsWith('/pings')) {
+      const receipt = incoming.pathname.endsWith('/pings') ? (await response.clone().json().catch(() => null))?.data : undefined
+      courierTraffic.push({ time: new Date().toISOString(), path: incoming.pathname, status: response.status, accepted: receipt?.accepted, rejected: receipt?.rejected })
+    }
     if (incoming.pathname === '/login' && request.method === 'POST' && response.ok)
       issuedBearer = (await response.clone().json()).access_token
     return response
@@ -219,7 +224,6 @@ try {
   await visible('Rosa Delgado')
   await press('On my way')
   await visible('Picked it up')
-  await gps(34.0257, -118.4917)
   await press('Share position', 'down')
   await answerLocationPermission('deny')
   await visible('Allow location access to share your position.')
@@ -227,7 +231,10 @@ try {
   await press('Share position', 'down')
   await answerLocationPermission('allow_foreground_only')
   await visible('Stop sharing')
-  await waitFor(() => routePingCount.get(route)!.count > 0, 30_000, { label: 'Foreground delivery-route ping' })
+  await gps(34.0257, -118.4917)
+  const foreground = await waitFor(() => recordedFix(34.0257, -118.4917), 30_000, { label: 'Native foreground GPS fix' })
+  await waitFor(() => countFix(foreground) === 1, 30_000, { label: 'Original foreground fix stored on the delivery route' })
+  console.log('The native recorder uploaded the foreground fix to the active delivery route.')
 
   unavailable = true
   await adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
@@ -273,6 +280,7 @@ catch (error) {
   const [log, nodes] = await Promise.all([adb('logcat', '-d', '-t', '1000').catch(String), uiNodes()])
   await Promise.all([
     Bun.write(resolve(artifactsDirectory, 'device-log.txt'), log),
+    Bun.write(resolve(artifactsDirectory, 'courier-traffic.json'), JSON.stringify(courierTraffic, null, 2)),
     Bun.write(resolve(artifactsDirectory, 'device-ui.json'), JSON.stringify(nodes.map(node => ({
       packageName: node.package,
       id: node['resource-id'],
