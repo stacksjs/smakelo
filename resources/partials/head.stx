@@ -9,6 +9,7 @@
  * from the page, because those are the page's to decide.
  */
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
+import { storefrontOrigin } from '../../app/Actions/Request/context'
 </script>
 
 {{-- Shared <head> for every Tipami page.
@@ -21,6 +22,24 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
 <meta name="description" content="{{ pageDescription }}">
 <title>{{ pageTitle }}</title>
 <link rel="icon" href="/images/logos/tipami.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
+{{-- What a link to this page looks like when it is pasted into a chat. Most
+  Tipami links are read there before they are opened, so the preview says
+  whose link it is and what the page is. One card for every page, drawn by
+  `buddy generate:og` from config/images.ts: a page names itself in the title
+  and description, and the picture is the brand's. Not being indexed and
+  having a preview are different things; a preview is fetched by the app the
+  link was sent in, on behalf of the person it was sent to. --}}
+<meta property="og:site_name" content="Tipami">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ pageTitle }}">
+<meta property="og:description" content="{{ pageDescription }}">
+<meta property="og:image" content="{{ storefrontOrigin() }}/social/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ t('meta.social_alt') }}">
+<meta name="twitter:card" content="summary_large_image">
 
 {{-- Nothing here may be indexed. The listings name real Los Angeles businesses
   and sit beside invented reviews, menus and prices; a search result putting
@@ -71,6 +90,12 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
     --info: #2f6f6b;
     --info-soft: #e2f0ee;
 
+    /* Field green means one thing on this site: it came from a grower. A farm,
+       a farm box, the leaf beside either. Clay stays the brand and the only
+       colour a button is; this never becomes a second one. */
+    --field: #3d6b33;
+    --field-soft: #e8f0e2;
+
     /* The rating green. A separate hue from the accent on purpose: a rating is
        a fact about a place, and painting it in the brand colour makes it read
        as something the site is claiming rather than something it is
@@ -96,6 +121,9 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
       --info: #7fc9c2;
       --info-soft: rgba(127, 201, 194, 0.14);
+
+      --field: #9fc98c;
+      --field-soft: rgba(140, 190, 120, 0.16);
 
       /* The chip keeps its light ground in the dark: it is a small bright
          token, and inverting it turns the one green thing on the card into
@@ -537,6 +565,9 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
     height: 15px;
     color: var(--ink-soft);
   }
+
+  /* The leaf beside anything that came from a grower is the field's own green. */
+  .rail-head > i.i-hugeicons-leaf-01 { color: var(--field); }
 
   /* A meta row: a small icon and a value, repeated. Used on the cards for the
      time and the fee, where two bare numbers separated by a dot needed reading

@@ -124,6 +124,7 @@ native:
     delivery_count: "{count} completed delivery | {count} completed deliveries"
 
 nav:
+  farms: "Farms"
   home: Home
   discover: Discover
   orders: Orders
@@ -190,6 +191,8 @@ business:
 home:
   title: "I know a place."
   lede: "Find a restaurant, café or bakery nearby. Share a good find, or order for pickup, delivery or the table."
+  lede_farms: "Restaurants, cafés and farms nearby. Order pickup, delivery or the table, or a weekly box from the grower."
+  from_farm: "From the farm"
   stat_listed: places listed
   stat_open: open right now
   stat_orders: take orders
@@ -202,8 +205,11 @@ home:
   browse_everything: Browse everything
   farms_lead: Straight
   farms_rest: from the farm
-  farms_body: A weekly box from a grower nearby. Most are an hour out rather than round the corner, which is why each one tells you how far it came.
+  farms_body: "Growers sell here beside the restaurants. Most are an hour out rather than round the corner, which is why each one tells you how far it came."
   farms_cta: See the farms
+  farms_fact_box: "A weekly box of what was picked that week"
+  farms_fact_pause: "Pause it for a holiday, with no box wasted"
+  farms_fact_handover: "Delivered to your door, or collected at the farm"
   how_lead: How
   how_rest: it works
   how_find_title: "Find a place for tonight"
@@ -329,6 +335,7 @@ place:
   review_post: Post it
 
 meta:
+  social_alt: "Tipami: restaurants, cafés and farms near you."
   home_title: "Tipami - I know a place"
   home_description: "Find restaurants, cafés, bakeries and farms around {region}. Check menus and hours, save your favorites, and share a good find."
   discover_title: Discover - Tipami

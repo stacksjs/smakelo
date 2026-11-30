@@ -123,6 +123,7 @@ native:
     delivery_count: "{count} voltooide bezorging | {count} voltooide bezorgingen"
 
 nav:
+  farms: "Boerderijen"
   home: Home
   discover: Ontdekken
   orders: Bestellingen
@@ -189,6 +190,8 @@ business:
 home:
   title: "Ik weet wel een plek."
   lede: "Ontdek restaurants, cafés en bakkers in de buurt. Deel een vondst of bestel om af te halen, te laten bezorgen of aan tafel."
+  lede_farms: "Restaurants, cafés en boerderijen in de buurt. Bestel om af te halen, te laten bezorgen of aan tafel, of een wekelijks pakket van de teler."
+  from_farm: "Van de boerderij"
   stat_listed: zaken vermeld
   stat_open: nu open
   stat_orders: nemen bestellingen
@@ -201,8 +204,11 @@ home:
   browse_everything: Alles bekijken
   farms_lead: Rechtstreeks
   farms_rest: van de boerderij
-  farms_body: Een wekelijks pakket van een teler in de buurt. De meeste liggen een uur verderop in plaats van om de hoek, daarom staat er bij elk hoe ver het kwam.
+  farms_body: "Telers verkopen hier naast de restaurants. De meeste liggen een uur verderop in plaats van om de hoek, daarom staat er bij elk hoe ver het kwam."
   farms_cta: Boerderijen bekijken
+  farms_fact_box: "Elke week een pakket met wat die week is geoogst"
+  farms_fact_pause: "Pauzeer het tijdens je vakantie, zodat er geen pakket verloren gaat"
+  farms_fact_handover: "Thuisbezorgd, of opgehaald bij de boerderij"
   how_lead: Hoe
   how_rest: het werkt
   how_find_title: "Vind een plek voor vanavond"
@@ -328,6 +334,7 @@ place:
   review_post: Plaatsen
 
 meta:
+  social_alt: "Tipami: restaurants, cafés en boerderijen bij jou in de buurt."
   home_title: "Tipami - Ik weet wel een plek"
   home_description: "Ontdek restaurants, cafés, bakkers en boerderijen rond {region}. Bekijk menu’s en openingstijden, bewaar favorieten en deel je vondsten."
   discover_title: Ontdekken - Tipami

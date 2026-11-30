@@ -80,7 +80,18 @@ body :where(a, button, select, input, summary):focus-visible {
   letter-spacing: -.045em;
 }
 
-.storefront-mark { background: var(--action); color: var(--action-ink); }
+/*
+ * The mark: a pin with a sprout in it, on its own clay tile. It is a picture
+ * and never an icon font glyph in a circle, so it reads the same in the tab,
+ * on the home screen and here. The shadow is the clay's own, to seat the tile
+ * on the paper without a grey smudge under it.
+ */
+.storefront-mark {
+  display: block;
+  flex: none;
+  border-radius: 27%;
+  box-shadow: 0 1px 1px rgb(116 39 20 / .18), 0 4px 10px -4px rgb(116 39 20 / .45);
+}
 
 .storefront-nav-links {
   grid-area: links;
@@ -301,7 +312,7 @@ body :where(a, button, select, input, summary):focus-visible {
 .home-search-shortcuts {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 .95rem;
+  gap: .4rem .45rem;
 }
 
 .home-search-shortcuts .storefront-link { font-size: .8125rem; }
@@ -1261,8 +1272,9 @@ body :where(a, button, select, input, summary):focus-visible {
     padding-block: .55rem .35rem;
   }
 
-  .storefront-nav-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .storefront-nav-links a { padding-inline: .2rem; font-size: .8rem; }
+  /* Four ways in, on one line: the longest label ("Boerderijen") sets the size. */
+  .storefront-nav-links { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 0; }
+  .storefront-nav-links a { gap: .3rem; padding-inline: .3rem; font-size: .8rem; white-space: nowrap; }
   .home-categories li { flex-basis: 7rem; }
 
   .home-listings {
@@ -2050,7 +2062,7 @@ html::view-transition-group(stx-content) {
   align-items: center;
   gap: .4rem;
   min-height: 2.25rem;
-  padding: .35rem .75rem;
+  padding: .35rem .6rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--paper-raised);
@@ -2230,4 +2242,54 @@ html::view-transition-group(stx-content) {
 @media (prefers-reduced-motion: reduce) {
   .storefront-listing { transition: none; transform: none; }
   .place-dish-card { transition: none; }
+}
+
+/*
+ * From the farm.
+ *
+ * Field green is used for one meaning and nothing else: this came from a
+ * grower. It marks the way in from the hero, the navigation and the category
+ * tiles, and the panel that says what a farm box is. Buttons stay clay.
+ */
+.home-mode-chip-farm i,
+.storefront-nav-links .storefront-nav-farm i { color: var(--field); }
+
+.home-mode-chip-farm:hover {
+  border-color: var(--field);
+  background: var(--field-soft);
+  color: var(--field);
+}
+
+.home-category[data-type='farm'] .home-category-icon {
+  background: var(--field-soft);
+  color: var(--field);
+}
+
+.home-farms {
+  background:
+    radial-gradient(120% 90% at 0% 0%, var(--field-soft), transparent 62%),
+    var(--paper-raised);
+  box-shadow: 0 1px 2px rgb(20 17 15 / .04), 0 18px 36px -28px rgb(20 17 15 / .16);
+}
+
+.home-farms .rail-head > i { width: 1.35rem; height: 1.35rem; }
+
+/* What a farm box is, in three plain lines under the paragraph. */
+.home-farm-facts {
+  display: grid;
+  gap: .55rem;
+  margin-top: 1.1rem;
+  font-size: .9375rem;
+}
+
+.home-farm-facts li {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+}
+
+.home-farm-facts i {
+  flex: none;
+  margin-top: .2rem;
+  color: var(--field);
 }

@@ -1,5 +1,16 @@
 <script server>
-import { t } from '../../app/Actions/Locale/translate'
+import { regionHasFarms } from '../../app/Actions/Business/farm-regions'
+import { resolveRegion } from '../../app/Actions/Business/regions'
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+import { requestQuery } from '../../app/Actions/Request/context'
+
+/*
+ * "Farms" is offered where the region being served has one, and goes straight
+ * to them. Read from memory, never the database: see farm-regions.ts.
+ */
+const navRegion = resolveRegion(requestQuery().region, currentLocale())
+const navFarms = regionHasFarms(navRegion.slug)
+const navFarmsHref = '/discover?region=' + navRegion.slug + '&type=farm'
 </script>
 
 <div class="storefront-chrome">
@@ -7,9 +18,7 @@ import { t } from '../../app/Actions/Locale/translate'
   <a href="#main-content" class="storefront-skip">{{ t('nav.skip') }}</a>
   <nav class="mx-auto px-4 sm:px-8 max-w-7xl storefront-nav" aria-label="{{ t('nav.primary') }}">
     <a href="/" class="inline-flex gap-2.5 items-center storefront-brand" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
-      <span class="inline-flex items-center justify-center h-9 w-9 rounded-full storefront-mark">
-        <i class="h-4 w-4 i-hugeicons-location-01" aria-hidden="true"></i>
-      </span>
+      <img src="/images/logos/tipami.svg" alt="" width="36" height="36" class="storefront-mark">
       <span>Tipami</span>
     </a>
 
@@ -18,6 +27,12 @@ import { t } from '../../app/Actions/Locale/translate'
         <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
         {{ t('nav.discover') }}
       </a>
+      @if (navFarms)
+        <a href="{{ navFarmsHref }}" class="storefront-nav-farm">
+          <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
+          {{ t('nav.farms') }}
+        </a>
+      @endif
       <a href="/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
         <i class="h-4 w-4 i-hugeicons-favourite" aria-hidden="true"></i>
         {{ t('nav.favorites') }}

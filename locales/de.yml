@@ -123,6 +123,7 @@ native:
     delivery_count: "{count} abgeschlossene Lieferung | {count} abgeschlossene Lieferungen"
 
 nav:
+  farms: "Höfe"
   home: Start
   discover: Entdecken
   orders: Bestellungen
@@ -189,6 +190,8 @@ business:
 home:
   title: "Ich kenne da ein Lokal."
   lede: "Entdecke Restaurants, Cafés und Bäckereien in deiner Nähe. Teile deinen Fund oder bestelle zur Abholung, Lieferung oder an den Tisch."
+  lede_farms: "Restaurants, Cafés und Höfe in deiner Nähe. Bestelle zur Abholung, Lieferung oder an den Tisch, oder die wöchentliche Kiste direkt vom Hof."
+  from_farm: "Direkt vom Hof"
   stat_listed: Orte gelistet
   stat_open: gerade geöffnet
   stat_orders: nehmen Bestellungen
@@ -201,8 +204,11 @@ home:
   browse_everything: Alles durchsehen
   farms_lead: Direkt
   farms_rest: vom Hof
-  farms_body: Eine wöchentliche Kiste von einem Hof in der Nähe. Die meisten liegen eine Stunde außerhalb statt um die Ecke, deshalb steht bei jedem, wie weit es war.
+  farms_body: "Höfe verkaufen hier neben den Restaurants. Die meisten liegen eine Stunde außerhalb statt um die Ecke, deshalb steht bei jedem, wie weit es war."
   farms_cta: Höfe ansehen
+  farms_fact_box: "Jede Woche eine Kiste mit dem, was gerade geerntet wurde"
+  farms_fact_pause: "Pausiere sie im Urlaub, damit keine Kiste verfällt"
+  farms_fact_handover: "An die Tür geliefert oder am Hof abgeholt"
   how_lead: So
   how_rest: funktioniert es
   how_find_title: "Finde einen Ort für heute Abend"
@@ -328,6 +334,7 @@ place:
   review_post: Abschicken
 
 meta:
+  social_alt: "Tipami: Restaurants, Cafés und Höfe in deiner Nähe."
   home_title: "Tipami - Ich kenne da ein Lokal"
   home_description: "Entdecke Restaurants, Cafés, Bäckereien und Höfe rund um {region}. Sieh dir Speisekarten und Öffnungszeiten an, merke Orte und teile deine Funde."
   discover_title: Entdecken - Tipami
