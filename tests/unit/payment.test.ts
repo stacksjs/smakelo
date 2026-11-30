@@ -568,8 +568,15 @@ describe('Stripe destination checkout', () => {
     expect(database.connection().query("SELECT count(*) AS count FROM ledger_entries WHERE kind = 'payout'").get()).toEqual({ count: 1 })
   })
 
-  test('waits for both EUR reversals even after Stripe has refunded the buyer', async () => {
-    const { orderId, businessId, intent, funds } = await connectedOrder('eur')
+  test('reconciles an EUR checkout with a converted USD transfer and waits for both reversals', async () => {
+    const { orderId, businessId, intent, funds: original } = await connectedOrder('eur')
+    const convertedCents = Math.round(intent.amount * 1.08839)
+    const balance = { amount: convertedCents, currency: 'usd', exchange_rate: 1.08839, source: chargeId }
+    const funds = {
+      ...original,
+      charge: { ...original.charge, balance_transaction: balance },
+      transfer: { ...original.transfer!, currency: 'usd', amount: convertedCents },
+    }
     const load = async (): Promise<CheckoutProvider> => ({
       publishableKey: 'pk_test_orderfixture', create: async () => intent, retrieve: async () => intent,
       destinationReady: async () => true, connectFunds: async () => funds,
@@ -578,7 +585,15 @@ describe('Stripe destination checkout', () => {
     intent.status = 'succeeded'
     intent.amount_received = intent.amount
     intent.latest_charge = chargeId
+    funds.transfer.amount++
+    expect(await settleOrderPaymentEvent(intent.id, intent.metadata, load)).toBe(false)
+    funds.transfer.amount--
+    balance.source = 'ch_otherfixture'
+    expect(await settleOrderPaymentEvent(intent.id, intent.metadata, load)).toBe(false)
+    balance.source = chargeId
     expect(await confirmPayment(intent.id, buyer, load)).toEqual({ ok: true })
+    assertDatabaseHas('payments', { order_id: orderId, status: 'succeeded' })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'payout', amount_cents: -981, currency: 'eur' })
     const cancellation = await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())
 
     const refundIntent = { ...intent, latest_charge: chargeId, transfer_data: intent.transfer_data!, application_fee_amount: intent.application_fee_amount! }

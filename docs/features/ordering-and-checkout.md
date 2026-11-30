@@ -83,6 +83,7 @@ Tipami supports two sandbox payment flows (never live keys):
 - **Stripe Connect destination charges:** When `TIPAMI_STRIPE_CONNECT_ENABLED=true` and `STRIPE_ORDER_WEBHOOK_SECRET` are also configured and the partner merchant has linked a Connect account in Manage, new pickup and delivery orders save an `order_connect_payments` allocation row inside the same write transaction as the order.
   - Stripe receives the merchant destination account and an `application_fee_amount` equal to `platform_cents + courier_cents + tax_cents`.
   - The webhook at `POST /api/payment/order-webhook` listens for `payment_intent.succeeded`, `payment_intent.canceled`, and `charge.updated`, verifying that the Stripe charge, transfer, and application fee match the saved allocation before marking the merchant's ledger balance `available`.
+  - When Stripe settles a transfer in another currency, Tipami verifies its amount against the original charge's Stripe balance transaction. The order, tax, ledger, and buyer refund use the checkout currency.
   - Cancelling a paid order verifies both the transfer reversal and application fee refund before settling.
 
 ## Group Orders

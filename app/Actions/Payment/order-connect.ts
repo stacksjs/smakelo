@@ -11,10 +11,12 @@ export type OrderConnectPayment = NonNullable<Awaited<ReturnType<typeof orderCon
 type IntentFields = Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount'>>
 type MatchedFunds = { state: 'matched', chargeId: string, transferId: string, feeId: string | null, credited: boolean, reversed: boolean }
 type ConnectFunds = MatchedFunds | { state: 'waiting' | 'review' }
+type ChargeBalanceTransaction = Pick<Stripe.BalanceTransaction, 'amount' | 'currency' | 'exchange_rate' | 'source'>
 
 export type ReadConnectFunds = (chargeId: string) => Promise<{
   charge: Pick<Stripe.Charge, 'id' | 'livemode' | 'payment_intent' | 'currency' | 'amount' | 'amount_captured' | 'amount_refunded'
     | 'paid' | 'captured' | 'transfer_data' | 'transfer' | 'application_fee' | 'application_fee_amount'>
+    & { balance_transaction?: ChargeBalanceTransaction | string | null }
   transfer: Pick<Stripe.Transfer, 'id' | 'livemode' | 'destination' | 'source_transaction' | 'currency' | 'amount' | 'reversed' | 'amount_reversed'> | null
   fee: Pick<Stripe.ApplicationFee, 'id' | 'livemode' | 'account' | 'currency' | 'amount' | 'amount_refunded'
     | 'originating_transaction' | 'charge' | 'refunded'> | null
@@ -95,7 +97,7 @@ function objectId(object: { id: string } | string | null | undefined): string | 
 
 export async function readStripeConnectFunds(chargeId: string) {
   const { stripe } = await import('@stacksjs/payments')
-  const charge = await stripe.charges.retrieve(chargeId)
+  const charge = await stripe.charges.retrieve(chargeId, { expand: ['balance_transaction'] })
   const transferId = objectId(charge.transfer)
   const feeId = objectId(charge.application_fee)
   const [transfer, fee] = await Promise.all([
@@ -126,11 +128,25 @@ export async function verifyConnectFunds(
 
   if (transfer.id !== objectId(charge.transfer) || transfer.livemode !== false
     || objectId(transfer.destination) !== plan.stripe_account_id || objectId(transfer.source_transaction) !== chargeId
-    || transfer.currency !== plan.currency || transfer.amount !== plan.total_cents
     || (fee && (fee.id !== objectId(charge.application_fee) || fee.livemode !== false
       || objectId(fee.account) !== plan.stripe_account_id || fee.currency !== plan.currency || fee.amount !== feeCents
       || (objectId(fee.originating_transaction) ?? objectId(fee.charge)) !== chargeId)))
     return { state: 'review' }
+
+  if (transfer.currency === plan.currency) {
+    if (transfer.amount !== plan.total_cents)
+      return { state: 'review' }
+  }
+  else {
+    // Stripe settles some destination transfers in the platform balance currency.
+    const balance = charge.balance_transaction
+    if (!balance || typeof balance === 'string')
+      return { state: 'waiting' }
+    if (objectId(balance.source) !== chargeId || balance.currency !== transfer.currency || balance.amount !== transfer.amount
+      || !Number.isSafeInteger(balance.amount) || balance.amount < 1 || typeof balance.exchange_rate !== 'number'
+      || !Number.isFinite(balance.exchange_rate) || balance.exchange_rate <= 0)
+      return { state: 'review' }
+  }
 
   const reversed = charge.amount_refunded === plan.total_cents && transfer.reversed === true
     && transfer.amount_reversed === transfer.amount && (!fee || (fee.refunded && fee.amount_refunded === feeCents))
