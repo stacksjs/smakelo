@@ -13,10 +13,12 @@ import {
   onNativeSessionChange,
   regionBySlug,
 } from '../functions/native-api'
+import { nativeBusinessType, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'nav.discover')
 
 const params = craft.route.params || {}
 const regionSlug = state(String(params.region || 'los-angeles'))
@@ -62,7 +64,7 @@ const filtered = derived(() => {
     if (sortBy() === 'rating')
       return Number(b.ratingAverage || 0) - Number(a.ratingAverage || 0)
     if (sortBy() === 'name')
-      return String(a.name || '').localeCompare(String(b.name || ''))
+      return String(a.name || '').localeCompare(String(b.name || ''), copy.locale)
     return Number(a.distanceMeters ?? 1e9) - Number(b.distanceMeters ?? 1e9)
   })
 })
@@ -80,7 +82,7 @@ function isSaved(slug: string): boolean {
 }
 
 function placeLine(place: any): string {
-  return [place.cuisine || place.type, nativePriceTier(place.priceTier, region().currency), place.city].filter(Boolean).join(' · ')
+  return [place.cuisine || nativeBusinessType(copy, place.type), nativePriceTier(place.priceTier, region().currency), place.city].filter(Boolean).join(' · ')
 }
 
 function deliveryLine(place: any): string {
@@ -89,11 +91,11 @@ function deliveryLine(place: any): string {
   const parts: string[] = []
   const eta = nativeEta(place)
   if (place.offersDelivery)
-    parts.push(eta ? `${eta} · ${nativeDeliveryFee(place.distanceMeters, region().currency)}` : 'Delivery')
+    parts.push(eta ? [copy.t('tracking.minutes_range', eta), nativeDeliveryFee(place.distanceMeters, region().currency, copy.locale)].join(' · ') : copy.t('order.delivery'))
   if (place.offersPickup)
-    parts.push('Pickup')
+    parts.push(copy.t('order.pickup'))
   if (place.offersDineIn)
-    parts.push('Dine in')
+    parts.push(copy.t('order.dine_in'))
   return parts.join(' · ')
 }
 
@@ -106,10 +108,10 @@ function cycleSort() {
 
 function sortLabel(): string {
   if (sortBy() === 'rating')
-    return 'Sort: Best rated'
+    return copy.t('search.sort_rating')
   if (sortBy() === 'name')
-    return 'Sort: A to Z'
-  return 'Sort: Closest'
+    return copy.t('search.sort_name')
+  return copy.t('search.sort_distance')
 }
 
 function resetFilters() {
@@ -143,14 +145,14 @@ async function load() {
     if (!active || version !== loadVersion)
       return
     if (!listRes.ok)
-      throw new Error('Could not load listings. Pull down to retry.')
+      throw new Error('Listings are unavailable')
     places.set(Array.isArray(listRes.body?.data) ? listRes.body.data : [])
     const saved = Array.isArray(savedRes.body?.data) ? savedRes.body.data : []
     savedSlugs.set(saved.map((entry: any) => String(entry.slug)))
   }
-  catch (cause) {
+  catch {
     if (active && version === loadVersion)
-      error.set(cause instanceof Error ? cause.message : 'Could not load listings.')
+      error.set('native.browse.load_failed')
   }
   finally {
     if (active && version === loadVersion)
@@ -159,7 +161,6 @@ async function load() {
 }
 
 onMount(() => {
-  craft.navigation.setOptions({ title: 'Discover', largeTitle: true })
   const unsubSession = onNativeSessionChange(craft, () => { void load() })
   void load()
   return () => {
@@ -171,21 +172,23 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-discover-scroll">
-    <View class="flex-row gap-2 mt-3 mx-4">
-      <Button
-        :for="entry in NATIVE_REGIONS"
-        :key="entry.slug"
-        :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
-        :title="entry.name"
-        @click="regionSlug.set(entry.slug); load()"
-      />
-    </View>
+    <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-2">
+        <Button
+          :for="entry in NATIVE_REGIONS"
+          :key="entry.slug"
+          :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
+          :title="entry.name"
+          @click="regionSlug.set(entry.slug); load()"
+        />
+      </View>
+    </ScrollView>
 
     <View class="mt-3 mx-4">
       <TextInput
         testID="native-discover-search"
         :class="ui.input"
-        placeholder="Search tacos, coffee, Italian, sushi..."
+        :placeholder="copy.t('search.placeholder')"
         :value="query"
         @change="query.set(eventText($event))"
       />
@@ -195,42 +198,42 @@ onMount(() => {
       <View class="flex-row gap-2">
         <Button
           :for="cat in NATIVE_CATEGORIES"
-          :key="cat.type || 'all'"
-          :class="category() === cat.type ? ui.chipActive : ui.chip"
-          :title="cat.label"
-          @click="category.set(cat.type)"
+          :key="cat || 'all'"
+          :class="category() === cat ? ui.chipActive : ui.chip"
+          :title="copy.t(cat ? 'types.' + cat : 'search.all_types')"
+          @click="category.set(cat)"
         />
       </View>
     </ScrollView>
 
     <ScrollView horizontal class="mt-2.5 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
-        <Button :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" title="Delivery" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery')" />
-        <Button :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" title="Pickup" @click="fulfilment.set(fulfilment() === 'pickup' ? '' : 'pickup')" />
-        <Button :class="fulfilment() === 'dinein' ? ui.chipActive : ui.chip" title="Dine in" @click="fulfilment.set(fulfilment() === 'dinein' ? '' : 'dinein')" />
-        <Button :class="openOnly() ? ui.chipActive : ui.chip" title="Open now" @click="openOnly.set(!openOnly())" />
-        <Button :class="partnersOnly() ? ui.chipActive : ui.chip" title="Order online" @click="partnersOnly.set(!partnersOnly())" />
+        <Button :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" :title="copy.t('order.delivery')" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery')" />
+        <Button :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" :title="copy.t('order.pickup')" @click="fulfilment.set(fulfilment() === 'pickup' ? '' : 'pickup')" />
+        <Button :class="fulfilment() === 'dinein' ? ui.chipActive : ui.chip" :title="copy.t('order.dine_in')" @click="fulfilment.set(fulfilment() === 'dinein' ? '' : 'dinein')" />
+        <Button :class="openOnly() ? ui.chipActive : ui.chip" :title="copy.t('search.open_now')" @click="openOnly.set(!openOnly())" />
+        <Button :class="partnersOnly() ? ui.chipActive : ui.chip" :title="copy.t('home.demo_kitchens')" @click="partnersOnly.set(!partnersOnly())" />
         <Button :class="ui.pill" :title="sortLabel()" @click="cycleSort()" />
       </View>
     </ScrollView>
 
     <View class="flex-row items-center justify-between mb-2 mt-4 mx-4">
-      <Text :text="filtered().length + (filtered().length === 1 ? ' place' : ' places')" class="font-bold text-[16px] text-fg" />
+      <Text :text="copy.tc('native.browse.results', filtered().length)" class="font-bold text-[16px] text-fg" />
       <Button
         :show="query() || category() || fulfilment() || openOnly() || partnersOnly()"
         class="font-semibold text-[14px] text-accent"
-        title="Reset filters"
+        :title="copy.t('native.browse.reset_filters')"
         @click="resetFilters()"
       />
     </View>
 
-    <Text :show="error" :text="error" :class="ui.danger" class="mx-4 my-2" />
+    <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="mx-4 my-2" />
     <ActivityIndicator :show="loading() && !places().length" class="my-6" />
 
     <View :show="!loading() && !filtered().length" :class="ui.card" class="gap-3 items-center mt-2">
-      <Text class="font-bold text-[17px] text-fg">No places match</Text>
-      <Text :class="ui.subtitle" class="text-center">Try clearing a filter or searching another dish.</Text>
-      <Button :class="ui.action" title="Clear filters" @click="resetFilters()" />
+      <Text class="font-bold text-[17px] text-fg" :text="copy.t('search.no_results')" />
+      <Text :class="ui.subtitle" class="text-center" :text="copy.t('discover.no_matches')" />
+      <Button :class="ui.action" :title="copy.t('native.browse.reset_filters')" @click="resetFilters()" />
     </View>
 
     <View class="gap-4">
@@ -249,8 +252,8 @@ onMount(() => {
             </View>
             <Text :text="placeLine(place)" :class="ui.subtitle" />
             <View class="flex-row gap-3 items-center mt-0.5">
-              <Text :text="nativeOpenLabel(place)" :class="place.openState === 'open' ? ui.openBadge : ui.closedBadge" />
-              <Text :show="nativeDistance(place.distanceMeters)" :text="nativeDistance(place.distanceMeters)" :class="ui.caption" />
+              <Text :text="nativeOpenLabel(place, copy.t)" :class="place.openState === 'open' ? ui.openBadge : ui.closedBadge" />
+              <Text :show="nativeDistance(place.distanceMeters, region().currency, copy.locale)" :text="nativeDistance(place.distanceMeters, region().currency, copy.locale)" :class="ui.caption" />
             </View>
             <Text :show="deliveryLine(place)" :text="deliveryLine(place)" class="mt-0.5 font-semibold text-[13px] text-fg" />
           </View>
@@ -258,7 +261,7 @@ onMount(() => {
         <View class="flex-row justify-end pb-3 px-4">
           <Button
             :class="isSaved(place.slug) ? ui.pillAccent : ui.pill"
-            :title="isSaved(place.slug) ? 'Saved' : 'Save'"
+            :title="copy.t(isSaved(place.slug) ? 'business.saved' : 'business.save')"
             @click="toggleSave(place)"
           />
         </View>

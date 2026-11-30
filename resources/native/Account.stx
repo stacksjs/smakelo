@@ -1,11 +1,14 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
 import { createNativeApi, onNativeSessionChange } from '../functions/native-api'
+import { announceNativeCopy, useNativeCopy } from '../functions/native-copy'
 import { stopNativeCourierLocationBeforeSignOut } from '../functions/native-courier-location'
+import { NATIVE_LANGUAGE_PREFERENCE, nativeLanguageOptions, nativeLocalizedPath, type NativeLanguage } from '../functions/native-language'
 import { nativeUi as ui } from '../functions/native-ui'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
+const { copy, refresh } = useNativeCopy(craft, 'nav.account')
 
 const account = state<any>(null)
 const surfaces = state<any>(null)
@@ -14,19 +17,43 @@ const password = state('')
 const busy = state(false)
 const loading = state(true)
 const error = state('')
-const policyError = state('')
+const policyError = state(false)
+const languageError = state(false)
+const savingLanguage = state(false)
 let active = true
 
-async function openPolicy(path: '/terms' | '/privacy') {
-  policyError.set('')
+async function changeLanguage(language: NativeLanguage | null) {
+  if (savingLanguage())
+    return
+  savingLanguage.set(true)
+  languageError.set(false)
   try {
-    if (!craft.browser)
-      throw new Error('Browser unavailable')
-    await craft.browser.open(api.origin + path, { mode: 'safari' })
+    await craft.snapshots.set(NATIVE_LANGUAGE_PREFERENCE, language)
+    refresh()
+    announceNativeCopy(craft, copy.t('footer.language'))
   }
   catch {
     if (active)
-      policyError.set('Could not open this policy. Try again.')
+      languageError.set(true)
+  }
+  finally {
+    if (active)
+      savingLanguage.set(false)
+  }
+}
+
+async function openPolicy(path: '/terms' | '/privacy') {
+  policyError.set(false)
+  try {
+    if (!craft.browser)
+      throw new Error('Browser unavailable')
+    const result = await craft.browser.open(api.origin + nativeLocalizedPath(path, copy.locale), { mode: 'safari' })
+    if (result.error)
+      throw new Error(result.error)
+  }
+  catch {
+    if (active)
+      policyError.set(true)
   }
 }
 
@@ -34,7 +61,7 @@ async function signIn() {
   if (busy())
     return
   if (!email().trim() || !password()) {
-    error.set('Enter your email and password.')
+    error.set('native.account.credentials_required')
     return
   }
   busy.set(true)
@@ -43,15 +70,15 @@ async function signIn() {
     const res = await api.send('/login', 'POST', { email: email().trim(), password: password() })
     const token = res.body?.access_token
     if (!res.ok || !token)
-      throw new Error(res.body?.message || 'Sign in failed. Check your credentials.')
+      throw new Error('Sign in failed')
     await api.saveToken(String(token), res.body?.user ?? res.body?.data?.user)
     await api.send('/api/account/link', 'POST')
     void craft.haptics?.notification?.('success')
     password.set('')
     await load()
   }
-  catch (cause) {
-    error.set(cause instanceof Error ? cause.message : 'Sign in failed.')
+  catch {
+    error.set('native.account.sign_in_failed')
   }
   finally {
     busy.set(false)
@@ -69,8 +96,8 @@ async function signOut() {
     account.set(null)
     surfaces.set(null)
   }
-  catch (cause) {
-    error.set(cause instanceof Error ? cause.message : 'Could not sign out. Try again.')
+  catch {
+    error.set('account.sign_out_failed')
   }
   finally {
     busy.set(false)
@@ -90,9 +117,9 @@ async function load() {
     account.set(accRes.ok ? accRes.body?.data ?? null : null)
     surfaces.set(meRes.ok ? meRes.body?.data ?? null : null)
   }
-  catch (cause) {
+  catch {
     if (active)
-      error.set(cause instanceof Error ? cause.message : 'Could not load account.')
+      error.set('native.account.load_failed')
   }
   finally {
     if (active)
@@ -101,7 +128,6 @@ async function load() {
 }
 
 onMount(() => {
-  craft.navigation.setOptions({ title: 'Account', largeTitle: true })
   const unsubAppear = craft.navigation.onAppear(() => { void load() })
   const unsubSession = onNativeSessionChange(craft, () => { void load() })
   void load()
@@ -116,19 +142,20 @@ onMount(() => {
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-account-scroll">
     <ActivityIndicator :show="loading() && !account()" class="my-8" />
+    <Text :show="error() && surfaces()?.user" :text="error() && copy.t(error())" :class="ui.danger" class="mt-3 mx-4" />
 
     <View :show="surfaces()?.user" :class="ui.card" class="gap-2 mt-4 border border-line">
-      <Text :text="surfaces()?.user?.name || 'Signed in'" class="font-bold text-[22px] text-fg" />
+      <Text :text="surfaces()?.user?.name || copy.t('native.account.signed_in')" class="font-bold text-[22px] text-fg" />
       <Text :text="surfaces()?.user?.email || ''" :class="ui.subtitle" />
-      <Button class="mt-3" :class="ui.secondary" :disabled="busy" title="Sign out" @click="signOut()" />
+      <Button class="mt-3" :class="ui.secondary" :disabled="busy" :title="copy.t('nav.sign_out')" @click="signOut()" />
     </View>
 
     <View :show="!loading() && !surfaces()?.user" :class="ui.card" class="gap-3 mt-4 border border-line">
-      <Text class="font-bold text-[20px] text-fg">Sign in to Tipami</Text>
-      <Text :class="ui.subtitle">Keep your saved places, delivery addresses, and orders synced across web and phone.</Text>
+      <Text class="font-bold text-[20px] text-fg" :text="copy.t('native.account.sign_in_title')" />
+      <Text :class="ui.subtitle" :text="copy.t('native.account.sign_in_intro')" />
       <TextInput
         :class="ui.input"
-        placeholder="Email address"
+        :placeholder="copy.t('home.subscribe_label')"
         keyboardType="email-address"
         autoCapitalize="none"
         x-model="email"
@@ -136,37 +163,56 @@ onMount(() => {
       />
       <TextInput
         :class="ui.input"
-        placeholder="Password"
+        :placeholder="copy.t('account.password')"
         secureTextEntry="true"
         x-model="password"
         testID="native-account-password"
       />
-      <Text :show="error" :text="error" :class="ui.danger" />
-      <Button :class="ui.action" :disabled="busy" :title="busy() ? 'Signing in...' : 'Sign in'" @click="signIn()" />
+      <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" />
+      <Button :class="ui.action" :disabled="busy" :title="copy.t(busy() ? 'account.one_moment' : 'account.sign_in')" @click="signIn()" />
     </View>
 
-    <Text :class="ui.header">Quick links</Text>
+    <Text :class="ui.header" :text="copy.t('native.account.quick_links')" />
     <View :class="ui.group">
       <Pressable :class="ui.row" class="border-b border-line" @click="craft.navigation.open('/saved')">
-        <Text class="flex-1" :class="ui.title">Saved places</Text>
+        <Text class="flex-1" :class="ui.title" :text="copy.t('saved.title')" />
       </Pressable>
       <Pressable :class="ui.row" class="border-b border-line" @click="craft.navigation.open('/orders')">
-        <Text class="flex-1" :class="ui.title">Your orders</Text>
+        <Text class="flex-1" :class="ui.title" :text="copy.t('orders.title')" />
       </Pressable>
       <Pressable :show="surfaces()?.courier" :class="ui.row" @click="craft.navigation.open('/courier')">
-        <Text class="flex-1" :class="ui.title">Courier console</Text>
+        <Text class="flex-1" :class="ui.title" :text="copy.t('account.surface_courier')" />
       </Pressable>
     </View>
 
-    <Text :class="ui.header">Legal</Text>
+    <Text :class="ui.header" :text="copy.t('footer.language')" />
+    <View :class="ui.card" class="gap-2 border border-line">
+      <View class="flex-row flex-wrap gap-2">
+        <Button
+          :for="language in nativeLanguageOptions"
+          :key="language.code"
+          :class="copy.locale === language.code ? ui.chipActive : ui.chip"
+          :disabled="savingLanguage"
+          :title="language.label"
+          :accessibilityLabel="copy.locale === language.code ? copy.t('native.account.language_selected', { language: language.label }) : language.label"
+          :accessibilityState="{ selected: copy.locale === language.code }"
+          :testID="'native-language-' + language.code"
+          @click="changeLanguage(language.code)"
+        />
+      </View>
+      <Button :class="ui.secondary" :disabled="savingLanguage" :title="copy.t('native.account.device_language')" @click="changeLanguage(null)" />
+      <Text :show="languageError" :text="copy.t('native.account.language_failed')" :class="ui.danger" />
+    </View>
+
+    <Text :class="ui.header" :text="copy.t('native.account.legal')" />
     <View :class="ui.group">
       <Pressable :class="ui.row" class="border-b border-line" @click="openPolicy('/terms')" testID="native-account-terms">
-        <Text class="flex-1" :class="ui.title">Terms of service</Text>
+        <Text class="flex-1" :class="ui.title" :text="copy.t('legal.terms.title')" />
       </Pressable>
       <Pressable :class="ui.row" @click="openPolicy('/privacy')" testID="native-account-privacy">
-        <Text class="flex-1" :class="ui.title">Privacy policy</Text>
+        <Text class="flex-1" :class="ui.title" :text="copy.t('legal.privacy.title')" />
       </Pressable>
-      <Text :show="policyError" :text="policyError" :class="ui.danger" class="pb-3 px-4" />
+      <Text :show="policyError" :text="copy.t('native.account.policy_failed')" :class="ui.danger" class="pb-3 px-4" />
     </View>
   </ScrollView>
 </View>

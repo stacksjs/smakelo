@@ -12,10 +12,13 @@ import {
   nativePriceTier,
   onNativeSessionChange,
 } from '../functions/native-api'
+import { nativeBusinessType, useNativeCopy } from '../functions/native-copy'
+import { nativeLocalizedPath } from '../functions/native-language'
 import { nativeUi as ui } from '../functions/native-ui'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft)
 
 const slug = String(craft.route.params?.slug || '')
 let checkout = nativeCheckout(api, craft, slug)
@@ -84,8 +87,8 @@ async function changeBasket(lines: NativeBasketLine[]) {
     cart.set(lines)
     dish.set(null)
   }
-  catch (cause) {
-    orderError.set(cause instanceof Error ? cause.message : 'Could not save the basket.')
+  catch {
+    orderError.set('native.basket.save_failed')
   }
   finally {
     savingBasket.set(false)
@@ -100,7 +103,7 @@ function addDish() {
   const key = JSON.stringify([line.productId, line.modifierIds, line.notes])
   const existing = cart().find(entry => entry.key === key)
   if (existing && existing.quantity >= 50) {
-    orderError.set('You can order up to 50 of this item.')
+    orderError.set('native.basket.quantity_limit')
     return
   }
   const lines = existing
@@ -139,13 +142,13 @@ async function sharePlace() {
     return
   await (craft as any).share?.share?.({
     title: current.name,
-    url: `${api.origin}/places/${encodeURIComponent(slug)}`,
+    url: api.origin + nativeLocalizedPath(`/places/${encodeURIComponent(slug)}`, copy.locale),
   })
 }
 
 async function load() {
   if (!slug) {
-    error.set('Place not specified.')
+    error.set('native.basket.missing_place')
     loading.set(false)
     return
   }
@@ -163,7 +166,7 @@ async function load() {
       return
     const detail = placeRes.body?.data
     if (!placeRes.ok || !detail?.business)
-      throw new Error('This place could not be found.')
+      throw new Error('Place is unavailable')
     const business = detail.business
     const catalogue: Menu | null = menuRes.ok ? menuRes.body?.data ?? null : null
     const p = {
@@ -190,9 +193,9 @@ async function load() {
     const savedList = Array.isArray(savedRes.body?.data) ? savedRes.body.data : []
     saved.set(savedList.some((entry: any) => entry.slug === slug))
   }
-  catch (cause) {
+  catch {
     if (active)
-      error.set(cause instanceof Error ? cause.message : 'Could not load this place.')
+      error.set('native.basket.place_failed')
   }
   finally {
     if (active)
@@ -221,7 +224,7 @@ onMount(() => {
 <View :class="ui.screen">
   <ScrollView :show="!dish()" class="flex-1 pb-10" :refreshing="loading" @refresh="load()" testID="native-place-scroll">
     <ActivityIndicator :show="loading() && !place()" class="my-8" />
-    <Text :show="error" :text="error" :class="ui.danger" class="m-4" />
+    <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
 
     <View :show="place">
       <Image :show="photo(place()?.photo)" :source="{ uri: photo(place()?.photo) }" class="h-56 w-full" resizeMode="cover" />
@@ -231,20 +234,20 @@ onMount(() => {
           <Text :text="place()?.name || ''" class="flex-1 font-bold text-[26px] text-fg" />
           <Text :show="Number(place()?.ratingCount || 0) > 0" :text="'★ ' + place()?.ratingAverage + ' (' + place()?.ratingCount + ')'" :class="ui.ratingBadge" />
         </View>
-        <Text :text="[place()?.cuisine || place()?.type, nativePriceTier(place()?.priceTier), nativeOpenLabel(place())].filter(Boolean).join(' · ')" :class="ui.subtitle" />
+        <Text :text="[place()?.cuisine || nativeBusinessType(copy, place()?.type), nativePriceTier(place()?.priceTier), nativeOpenLabel(place(), copy.t)].filter(Boolean).join(' · ')" :class="ui.subtitle" />
         <Text :show="place()?.address || place()?.city" :text="[place()?.address, place()?.city].filter(Boolean).join(', ')" :class="ui.caption" />
         <Text :show="place()?.description" :text="place()?.description" :class="ui.body" class="mt-1" />
 
         <View class="flex-row gap-2 mt-2">
-          <Button variant="outline" :class="saved() ? ui.chipActive : ui.chip" :title="saved() ? 'Saved' : 'Save'" @click="toggleSave()" />
-          <Button variant="outline" :class="ui.chip" title="Share" @click="sharePlace()" />
+          <Button variant="outline" :class="saved() ? ui.chipActive : ui.chip" :title="copy.t(saved() ? 'business.saved' : 'business.save')" @click="toggleSave()" />
+          <Button variant="outline" :class="ui.chip" :title="copy.t('native.basket.share')" @click="sharePlace()" />
         </View>
       </View>
 
       <View :show="menu()?.sections.length" class="gap-3 mt-5 px-4">
         <TextInput
           :class="ui.input"
-          placeholder="Search the menu"
+          :placeholder="copy.t('native.basket.search_menu')"
           x-model="menuQuery"
           testID="native-menu-search"
         />
@@ -262,39 +265,39 @@ onMount(() => {
             <View class="flex-1 gap-1">
               <Text :text="item.name" :class="ui.titleStrong" />
               <Text :show="item.description" :text="item.description" :class="ui.caption" />
-              <Text :text="nativeMoney(item.priceCents, currency())" class="font-semibold text-[15px] text-fg" />
+              <Text :text="nativeMoney(item.priceCents, currency(), copy.locale)" class="font-semibold text-[15px] text-fg" />
             </View>
             <View :show="canOrder() && !pendingOrder()" class="flex-row gap-1.5 items-center">
               <Text :show="qtyOf(item.id) > 0" :text="String(qtyOf(item.id))" class="px-1.5 font-bold text-[15px] text-fg" />
-              <Button variant="outline" :class="ui.pillAccent" :title="item.groups.length ? 'Options' : 'Add'" @click="openDish(item)" />
+              <Button variant="outline" :class="ui.pillAccent" :title="copy.t(item.groups.length ? 'native.basket.options' : 'cart.add')" @click="openDish(item)" />
             </View>
           </View>
         </View>
       </View>
 
       <View :show="cartCount() > 0 || pendingOrder()" :class="ui.card" class="gap-3 mt-5 border border-line">
-        <Text class="font-bold text-[18px] text-fg">Your basket</Text>
-        <View :for="line in cart()" :key="line.key" class="flex-row items-center justify-between gap-2">
+        <Text class="font-bold text-[18px] text-fg" :text="copy.t('native.basket.title')" />
+        <View :for="line in cart()" :key="line.key" class="flex-row gap-2 items-center justify-between">
           <View class="flex-1 gap-1">
             <Text :text="line.quantity + ' × ' + line.name" :class="ui.body" />
             <Text :show="line.labels.length" :text="line.labels.join(', ')" :class="ui.caption" />
           </View>
-          <Text :text="nativeMoney(line.unitCents * line.quantity, currency())" :class="ui.titleStrong" />
-          <Button variant="secondary" :show="!pendingOrder()" :disabled="savingBasket()" :class="ui.pill" title="Remove one" @click="removeDish(line.key)" />
+          <Text :text="nativeMoney(line.unitCents * line.quantity, currency(), copy.locale)" :class="ui.titleStrong" />
+          <Button variant="secondary" :show="!pendingOrder()" :disabled="savingBasket()" :class="ui.pill" :title="copy.t('cart.remove_one')" @click="removeDish(line.key)" />
         </View>
 
       </View>
-      <Text :show="orderError" :text="orderError" :class="ui.danger" class="mx-4" />
+      <Text :show="orderError" :text="orderError() && copy.t(orderError())" :class="ui.danger" class="mx-4" />
 
-      <Text :class="ui.sectionHeader">Reviews</Text>
-      <Text :show="!reviews().length" :class="ui.subtitle" class="mx-4">No reviews written yet.</Text>
+      <Text :class="ui.sectionHeader" :text="copy.t('business.reviews')" />
+      <Text :show="!reviews().length" :class="ui.subtitle" class="mx-4" :text="copy.t('business.no_reviews')" />
       <View :show="reviews().length" class="gap-3">
         <View :for="review in reviews()" :key="review.id" :class="ui.card" class="gap-1.5 border border-line">
           <View class="flex-row items-center justify-between">
             <Text :text="review.title || review.authorName" :class="ui.titleStrong" />
             <Text :text="'★ ' + review.rating" :class="ui.ratingBadge" />
           </View>
-          <Text :text="review.authorName + (review.verified ? ' · Verified order' : '')" :class="ui.caption" />
+          <Text :text="review.authorName + (review.verified ? ' · ' + copy.t('native.basket.verified_order') : '')" :class="ui.caption" />
           <Text :show="review.body" :text="review.body" :class="ui.body" class="mt-1" />
         </View>
       </View>
@@ -304,25 +307,25 @@ onMount(() => {
   <ScrollView :show="dish()" class="flex-1 pb-8">
     <View :class="ui.card" class="gap-3 mt-5 border border-line">
       <Text :text="dish()?.name" :class="ui.titleStrong" />
-      <Text :show="dish()?.allergens.length" :text="'Contains ' + (dish()?.allergens ?? []).join(', ')" :class="ui.caption" />
+      <Text :show="dish()?.allergens.length" :text="copy.t('native.basket.contains', { allergens: (dish()?.allergens ?? []).join(', ') })" :class="ui.caption" />
       <View :for="group in dish()?.groups ?? []" :key="group.id" class="gap-2">
-        <Text :text="group.name + (group.min ? ' · Required' : ' · Optional')" :class="ui.titleStrong" />
+        <Text :text="group.name + ' · ' + copy.t(group.min ? 'native.basket.required' : 'native.basket.optional')" :class="ui.titleStrong" />
         <View :for="option in group.options" :key="option.id">
           <Button
             :class="choices()[group.id]?.includes(option.id) ? ui.chipActive : ui.chip"
-            :title="option.name + (option.priceDeltaCents ? ' · ' + nativeMoney(option.priceDeltaCents, currency()) : '') + (choices()[group.id]?.includes(option.id) ? ' · Selected' : '')"
+            :title="option.name + (option.priceDeltaCents ? ' · ' + nativeMoney(option.priceDeltaCents, currency(), copy.locale) : '') + (choices()[group.id]?.includes(option.id) ? ' · ' + copy.t('native.basket.selected') : '')"
             @click="chooseOption(group, option.id)"
           />
         </View>
       </View>
-      <TextInput :class="ui.input" placeholder="Note for this item" x-model="dishNote" />
-      <Button :class="ui.action" :disabled="savingBasket() || Boolean(dish() && unansweredGroup(dish(), choices()))" title="Add to basket" @click="addDish()" />
-      <Button variant="secondary" :class="ui.secondary" title="Cancel" @click="dish.set(null)" />
+      <TextInput :class="ui.input" :placeholder="copy.t('native.basket.item_note')" x-model="dishNote" />
+      <Button :class="ui.action" :disabled="savingBasket() || Boolean(dish() && unansweredGroup(dish(), choices()))" :title="copy.t('native.basket.add')" @click="addDish()" />
+      <Button variant="secondary" :class="ui.secondary" :title="copy.t('common.cancel')" @click="dish.set(null)" />
     </View>
-    <Text :show="orderError" :text="orderError" :class="ui.danger" class="mx-4" />
+    <Text :show="orderError" :text="orderError() && copy.t(orderError())" :class="ui.danger" class="mx-4" />
   </ScrollView>
 
-  <View :show="!dish() && (cartCount() > 0 || pendingOrder())" class="px-4 py-3 bg-panel border-t border-line">
-    <Button :class="ui.action" :disabled="savingBasket()" :title="pendingOrder() ? 'Continue order' : 'View basket · ' + cartCount()" @click="openCheckout()" testID="native-review-checkout" />
+  <View :show="!dish() && (cartCount() > 0 || pendingOrder())" class="px-4 py-3 bg-panel border-line border-t">
+    <Button :class="ui.action" :disabled="savingBasket()" :title="pendingOrder() ? copy.t('native.basket.continue_order') : copy.t('native.basket.view', { count: cartCount() })" @click="openCheckout()" testID="native-review-checkout" />
   </View>
 </View>

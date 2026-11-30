@@ -1,11 +1,13 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
 import { createNativeApi, nativeMoney } from '../functions/native-api'
+import { announceNativeCopy, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
 import { scheduledTimeLabel } from '../lib/order-time'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'tracking.track_order', false)
 
 const code = String(craft.route.params?.code || '')
 const order = state<any>(null)
@@ -17,7 +19,7 @@ let pollTimer: ReturnType<typeof setInterval> | undefined
 const stages = derived(() => ['PENDING', 'PROCESSING', 'SHIPPED', ...(order()?.orderType === 'DELIVERY' ? ['OUT_FOR_DELIVERY'] : []), 'DELIVERED'])
 const closed = derived(() => ['DELIVERED', 'CANCELLED', 'REFUNDED'].includes(order()?.status))
 const arrival = derived(() => order()?.scheduledFor
-  ? scheduledTimeLabel(order().scheduledFor, order().timeZone)
+  ? scheduledTimeLabel(order().scheduledFor, order().timeZone, copy.locale)
   : '')
 
 function stageIndex(status: string): number {
@@ -25,21 +27,16 @@ function stageIndex(status: string): number {
 }
 
 function stageLabel(status: string): string {
-  const map: Record<string, string> = {
-    PENDING: 'Order received',
-    PROCESSING: 'Preparing your food',
-    SHIPPED: order()?.orderType === 'PICKUP' ? 'Ready for pickup' : 'Ready for handoff',
-    OUT_FOR_DELIVERY: 'On the way to you',
-    DELIVERED: order()?.orderType === 'PICKUP' ? 'Collected' : 'Delivered',
-    CANCELLED: 'Cancelled',
-    REFUNDED: 'Refunded',
-  }
-  return map[status] || 'In progress'
+  if (status === 'SHIPPED')
+    return copy.t(order()?.orderType === 'PICKUP' ? 'tracking.pickup_ready' : 'native.tracking.ready_for_handoff')
+  if (status === 'DELIVERED' && order()?.orderType === 'PICKUP')
+    return copy.t('tracking.picked_up')
+  return nativeOrderStatus(copy, status)
 }
 
 async function load() {
   if (!code) {
-    error.set('Missing tracking code.')
+    error.set('native.tracking.missing_code')
     loading.set(false)
     return
   }
@@ -49,13 +46,18 @@ async function load() {
     const res = await api.send(`/api/orders/track/${encodeURIComponent(code)}`)
     if (!active)
       return
-    if (!res.ok || !res.body?.data)
-      throw new Error('Could not load tracking details.')
+    if (!res.ok || !res.body?.data) {
+      error.set(res.status === 404 ? 'tracking.not_found' : 'native.tracking.load_failed')
+      return
+    }
+    const previous = order()?.status
     order.set(res.body.data)
+    if (previous && previous !== res.body.data.status)
+      announceNativeCopy(craft, stageLabel(res.body.data.status))
   }
-  catch (cause) {
+  catch {
     if (active)
-      error.set(cause instanceof Error ? cause.message : 'Could not load tracking details.')
+      error.set('native.tracking.load_failed')
   }
   finally {
     if (active)
@@ -64,7 +66,6 @@ async function load() {
 }
 
 onMount(() => {
-  craft.navigation.setOptions({ title: 'Track order', largeTitle: false })
   void load()
   pollTimer = setInterval(() => {
     if (!closed() && !loading())
@@ -81,13 +82,13 @@ onMount(() => {
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-track-scroll">
     <ActivityIndicator :show="loading() && !order()" class="my-8" />
-    <Text :show="error" :text="error" :class="ui.danger" class="m-4" />
+    <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
 
     <View :show="order" class="gap-4 mt-4">
       <View :class="ui.card" class="gap-2 border border-accent">
-        <Text :text="order()?.business?.name || 'Your order'" :class="ui.caption" />
+        <Text :text="order()?.business?.name || copy.t('cart.your_order')" :class="ui.caption" />
         <Text :text="stageLabel(order()?.status)" class="font-bold text-[24px] text-fg" />
-        <Text :show="arrival() && !closed()" :text="'Scheduled · ' + arrival()" class="font-semibold text-[15px] text-accent" />
+        <Text :show="arrival() && !closed()" :text="copy.t('native.tracking.scheduled', { time: arrival() })" class="font-semibold text-[15px] text-accent" />
         <View :show="stageIndex(order()?.status) >= 0" class="flex-row gap-1.5 mt-2">
           <View
             :for="step in stages()"
@@ -99,19 +100,19 @@ onMount(() => {
       </View>
 
       <View :show="order()?.courier" :class="ui.card" class="gap-1 border border-line">
-        <Text class="font-semibold text-[13px] text-fg-soft uppercase">Courier</Text>
-        <Text :text="order()?.courier?.name || 'Assigned courier'" :class="ui.titleStrong" />
+        <Text class="font-semibold text-[13px] text-fg-soft uppercase" :text="copy.t('tracking.courier')" />
+        <Text :text="order()?.courier?.name || copy.t('native.tracking.assigned_courier')" :class="ui.titleStrong" />
         <Text :show="order()?.handoff?.courier?.vehicle" :text="order()?.handoff?.courier?.vehicle" :class="ui.caption" />
       </View>
 
       <View :class="ui.card" class="gap-2 border border-line">
-        <Text class="font-bold text-[16px] text-fg">Items</Text>
+        <Text class="font-bold text-[16px] text-fg" :text="copy.t('native.tracking.items')" />
         <View :for="(item, index) in order()?.items ?? []" :key="index" class="py-1">
           <Text :text="item.quantity + ' × ' + item.name" :class="ui.body" />
         </View>
         <View class="flex-row items-center justify-between mt-2 pt-2 border-line border-t">
-          <Text class="font-bold text-[16px] text-fg">Total</Text>
-          <Text :text="nativeMoney(order()?.totalCents, order()?.currency === 'eur' ? '€' : '$')" class="font-bold text-[17px] text-fg" />
+          <Text class="font-bold text-[16px] text-fg" :text="copy.t('order.total')" />
+          <Text :text="nativeMoney(order()?.totalCents, order()?.currency === 'eur' ? '€' : '$', copy.locale)" class="font-bold text-[17px] text-fg" />
         </View>
       </View>
 
@@ -119,7 +120,7 @@ onMount(() => {
         :show="order()?.business?.slug"
         class="mx-4"
         :class="ui.secondary"
-        title="Order more from this kitchen"
+        :title="copy.t('tracking.order_more')"
         @click="craft.navigation.open('/places/' + encodeURIComponent(order().business.slug))"
       />
     </View>

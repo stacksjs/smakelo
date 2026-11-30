@@ -12,6 +12,7 @@ on:
       - config/deps.ts
       - config/mobile.ts
       - config/site.ts
+      - locales/*.yml
       - app/Actions/Courier/**
       - app/Actions/Delivery/**
       - database/migrations/**
@@ -39,6 +40,7 @@ on:
       - config/deps.ts
       - config/mobile.ts
       - config/site.ts
+      - locales/*.yml
       - app/Actions/Courier/**
       - app/Actions/Delivery/**
       - database/migrations/**

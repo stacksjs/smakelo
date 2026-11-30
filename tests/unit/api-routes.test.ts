@@ -1297,7 +1297,7 @@ describe('what a signed-in stranger still may not do', () => {
     return { headers, trackingPath, businessId, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff, routeId, offerId: body.data.offer.id }
   }
 
-  test('native checkout recovers the original stored order after its placement reply is lost', async () => {
+  test('German native checkout recovers the original order after its placement reply is lost', async () => {
     const { productId } = shopWithADish()
     const token = await signIn(['customer'])
     const origin = 'https://tipami.example.invalid'
@@ -1326,6 +1326,7 @@ describe('what a signed-in stranger still may not do', () => {
       appURL: origin,
       apiBase: origin,
       params: { slug: 'a-shop' },
+      snapshots: { 'tipami-language': 'de' },
       secureStorage: credentials,
       capabilities: ['crypto'],
       native(module, method, args) {
@@ -1357,16 +1358,16 @@ describe('what a signed-in stranger still may not do', () => {
       child => typeof child !== 'string' && child.type === 'Text' && child.children.includes(label),
     ))
     try {
-      await screen.waitFor(() => screen.texts().includes('A Shop') && Boolean(button('Review total')), 'pickup checkout loads', 4_000)
+      await screen.waitFor(() => screen.texts().includes('A Shop') && Boolean(button('Gesamtbetrag prüfen')), 'German pickup checkout loads', 4_000)
       screen.press(screen.byTestID('native-quote-order')!)
-      await screen.waitFor(() => quotedTotal !== undefined && Boolean(button('Place order'))
-        && screen.texts().includes(`Total · ${nativeMoney(quotedTotal)}`), 'pickup quote arrives', 4_000)
+      await screen.waitFor(() => quotedTotal !== undefined && Boolean(button('Bestellung aufgeben'))
+        && screen.texts().includes(`Gesamt · ${nativeMoney(quotedTotal, '$', 'de')}`), 'pickup quote retains the market currency', 4_000)
       screen.press(screen.byTestID('native-place-order')!)
-      await screen.waitFor(() => Boolean(placed && button('Check submitted order')), 'receipt recovery after lost reply', 4_000)
+      await screen.waitFor(() => Boolean(placed && button('Bestellung prüfen')), 'receipt recovery after lost reply', 4_000)
       screen.unmount()
       screen = mount()
-      await screen.waitFor(() => Boolean(button('Check submitted order')), 'reopened checkout has a recoverable receipt', 4_000)
-      screen.press(button('Check submitted order')!)
+      await screen.waitFor(() => Boolean(button('Bestellung prüfen')), 'reopened checkout has a recoverable receipt', 4_000)
+      screen.press(button('Bestellung prüfen')!)
       await screen.waitFor(() => screen.requests.includes(`POST /api/payment/${placed!.orderId}/native`), 'original receipt is checked for payment', 4_000)
       await screen.settle()
       expect(placements).toBe(1)

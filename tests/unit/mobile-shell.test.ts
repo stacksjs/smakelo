@@ -80,12 +80,16 @@ test('all Tipami native STX screens compile into valid Craft bundles', async () 
   })
   expect(compiled.code.length).toBeGreaterThan(500)
   expect(compiled.diagnostics.filter(d => !d.message.startsWith('dropped-subtree:'))).toEqual([])
-}, 30_000)
+}, 75_000)
 
-test('native Account opens the published policies from the configured storefront', async () => {
+test('the native language preference drives policies, orders, and tracking announcements', async () => {
   const origin = 'https://tipami.example.invalid'
   const compiled = await compileNativeBundle({
-    screens: { Account: join(process.cwd(), 'resources/native/Account.stx') },
+    screens: {
+      Account: join(process.cwd(), 'resources/native/Account.stx'),
+      Orders: join(process.cwd(), 'resources/native/Orders.stx'),
+      Track: join(process.cwd(), 'resources/native/Track.stx'),
+    },
     initialScreen: 'Account',
     root: process.cwd(),
     minify: true,
@@ -93,6 +97,8 @@ test('native Account opens the published policies from the configured storefront
   const opened: unknown[] = []
   const account = mountNativeScreen(compiled.code, 'Account', {
     appURL: origin,
+    viewportWidth: 320,
+    globals: { navigator: { languages: ['fr-CA', 'nl-NL'], language: 'fr-CA' } },
     capabilities: ['browser'],
     api: () => ({ data: null }),
     native(module, method, args) {
@@ -103,18 +109,77 @@ test('native Account opens the published policies from the configured storefront
     },
   })
   try {
-    await account.waitFor(() => account.texts().includes('Terms of service'), 'Account terms')
+    await account.waitFor(() => account.texts().includes('Gebruiksvoorwaarden'), 'Dutch from the device preference')
     account.press(account.byTestID('native-account-terms')!)
     await account.waitFor(() => opened.length === 1, 'Terms opened in the browser')
+    account.press(account.byTestID('native-language-de')!)
+    await account.waitFor(() => account.texts().includes('Datenschutzerklärung'), 'German after selecting it in Account')
     account.press(account.byTestID('native-account-privacy')!)
     await account.waitFor(() => opened.length === 2, 'Privacy policy opened in the browser')
-    expect(opened).toEqual([`${origin}/terms`, `${origin}/privacy`])
+    expect(opened).toEqual([`${origin}/nl/terms`, `${origin}/de/privacy`])
+    const saved = mountNativeScreen(compiled.code, 'Account', { appURL: origin, snapshots: account.snapshots })
+    try {
+      await saved.waitFor(() => saved.texts().includes('Datenschutzerklärung'), 'German on relaunch')
+    }
+    finally {
+      saved.unmount()
+    }
+    const history = mountNativeScreen(compiled.code, 'Orders', {
+      appURL: origin,
+      apiBase: origin,
+      viewportWidth: 320,
+      snapshots: account.snapshots,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'mobilelanguagefixture'
+      },
+      api(path, init) {
+        expect(path).toBe('/api/orders/mine')
+        expect(init.headers?.['Accept-Language']).toBe('de')
+        return { data: [{ id: 1, businessName: 'Example Kitchen', status: 'PENDING', totalCents: 2399, currency: 'eur' }] }
+      },
+    })
+    try {
+      await history.waitFor(() => history.texts().includes('23,99\u00A0€'), 'German market price formatting')
+      expect(history.texts()).toContain('Laufende Bestellungen')
+      history.keepSnapshot('tipami-language', 'nl')
+      await history.waitFor(() => history.texts().includes('Lopende bestellingen'), 'the mounted Orders tab updates to Dutch')
+      expect(history.texts()).toContain('Example Kitchen')
+      expect(history.mutationErrors).toEqual([])
+    }
+    finally {
+      history.unmount()
+    }
+    const announced: string[] = []
+    let orderStatus = 'PENDING'
+    const tracking = mountNativeScreen(compiled.code, 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: 'a-test-order' },
+      snapshots: history.snapshots,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'mobilelanguagefixture'
+      },
+      craft: { accessibility: { async announce(text: string) { announced.push(text) } } },
+      api: () => ({ data: { status: orderStatus, orderType: 'DELIVERY' } }),
+    })
+    try {
+      await tracking.waitFor(() => tracking.texts().includes('Bestelling ontvangen'), 'Dutch buyer tracking')
+      orderStatus = 'DELIVERED'
+      tracking.press(tracking.byTestID('native-track-scroll')!, 'onRefresh')
+      await tracking.waitFor(() => announced.length === 1, 'a tracking change is announced in Dutch')
+      expect(announced).toEqual(['Bezorgd'])
+    }
+    finally {
+      tracking.unmount()
+    }
     expect(account.mutationErrors).toEqual([])
   }
   finally {
     account.unmount()
   }
-}, 15_000)
+}, 90_000)
 
 test('mobile builds use the configured app URL and default to the hosted storefront', () => {
   const cases = [

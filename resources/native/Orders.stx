@@ -1,29 +1,22 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
-import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { NATIVE_ACTIVE_ORDER_STATES, createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
 import { openNativePayment } from '../lib/native-checkout'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'nav.orders')
 
-const LIVE = new Set(['PENDING', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY'])
 const orders = state<any[]>([])
 const loading = state(true)
 const error = state('')
 const paying = state<number | null>(null)
 let active = true
 
-const liveOrders = derived(() => orders().filter(order => LIVE.has(String(order.status || ''))))
-const pastOrders = derived(() => orders().filter(order => !LIVE.has(String(order.status || ''))))
-
-function statusText(status: string): string {
-  const statuses: Record<string, string> = {
-    PENDING: 'Received', PROCESSING: 'Preparing', SHIPPED: 'Ready', OUT_FOR_DELIVERY: 'On the way',
-    DELIVERED: 'Delivered', CANCELLED: 'Cancelled', REFUNDED: 'Refunded',
-  }
-  return statuses[status] ?? 'Status unavailable'
-}
+const liveOrders = derived(() => orders().filter(order => NATIVE_ACTIVE_ORDER_STATES.has(String(order.status || ''))))
+const pastOrders = derived(() => orders().filter(order => !NATIVE_ACTIVE_ORDER_STATES.has(String(order.status || ''))))
 
 async function pay(orderId: number) {
   if (paying() !== null)
@@ -31,11 +24,11 @@ async function pay(orderId: number) {
   paying.set(orderId)
   error.set('')
   try {
-    await openNativePayment(api, craft.browser, orderId)
+    await openNativePayment(api, craft.browser, orderId, copy.locale)
     await load()
   }
-  catch (cause) {
-    error.set(cause instanceof Error ? cause.message : 'Could not check payment.')
+  catch {
+    error.set('native.orders.payment_failed')
   }
   finally {
     paying.set(null)
@@ -50,12 +43,12 @@ async function load() {
     if (!active)
       return
     if (!res.ok)
-      throw new Error('Could not load your orders.')
+      throw new Error('Order history is unavailable')
     orders.set(Array.isArray(res.body?.data) ? res.body.data : [])
   }
-  catch (cause) {
+  catch {
     if (active)
-      error.set(cause instanceof Error ? cause.message : 'Could not load your orders.')
+      error.set('native.orders.load_failed')
   }
   finally {
     if (active)
@@ -64,7 +57,6 @@ async function load() {
 }
 
 onMount(() => {
-  craft.navigation.setOptions({ title: 'Orders', largeTitle: true })
   const unsubAppear = craft.navigation.onAppear(() => { void load() })
   const unsubSession = onNativeSessionChange(craft, () => { void load() })
   void load()
@@ -78,52 +70,52 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-orders-scroll">
-    <Text :show="error" :text="error" :class="ui.danger" class="m-4" />
+    <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
     <ActivityIndicator :show="loading() && !orders().length" class="my-8" />
 
     <View :show="!loading() && !orders().length" :class="ui.card" class="gap-3 items-center mt-4">
-      <Text class="font-bold text-[18px] text-fg">No orders yet</Text>
-      <Text :class="ui.subtitle" class="text-center">Pick a partner kitchen in Discover to try delivery, pickup, or table ordering.</Text>
-      <Button :class="ui.action" title="Find somewhere to order" @click="craft.navigation.open('/discover?partners=1')" />
+      <Text class="font-bold text-[18px] text-fg" :text="copy.t('orders.ordered_nothing')" />
+      <Text :class="ui.subtitle" class="text-center" :text="copy.t('native.orders.empty_help')" />
+      <Button :class="ui.action" :title="copy.t('orders.empty_cta')" @click="craft.navigation.open('/discover?partners=1')" />
     </View>
 
-    <Text :show="liveOrders().length" :class="ui.sectionHeader">In progress</Text>
+    <Text :show="liveOrders().length" :class="ui.sectionHeader" :text="copy.t('native.orders.in_progress')" />
     <View class="gap-3">
       <View :for="order in liveOrders()" :key="order.id" :class="ui.card" class="gap-2 border border-accent">
         <View class="flex-row gap-2 items-center justify-between">
-          <Text :text="order.businessName || 'Order #' + order.id" class="flex-1 font-bold text-[18px] text-fg" />
-          <Text :text="order.canPay ? 'Payment due' : statusText(order.status)" :class="ui.pillAccent" />
+          <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-bold text-[18px] text-fg" />
+          <Text :text="order.canPay ? copy.t('native.orders.payment_due') : nativeOrderStatus(copy, order.status)" :class="ui.pillAccent" />
         </View>
-        <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$')" class="font-semibold text-[15px] text-fg" />
-        <Button :show="order.canPay" :disabled="paying() !== null" :class="ui.action" title="Resume payment" @click="pay(order.id)" />
+        <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
+        <Button :show="order.canPay" :disabled="paying() !== null" :class="ui.action" :title="copy.t('orders.resume_payment')" @click="pay(order.id)" />
         <Button
           :show="order.trackingToken"
           :class="order.canPay ? ui.secondary : ui.action"
-          title="Track live"
+          :title="copy.t('tracking.track_order')"
           @click="craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))"
         />
       </View>
     </View>
 
-    <Text :show="pastOrders().length" :class="ui.sectionHeader">Past orders</Text>
+    <Text :show="pastOrders().length" :class="ui.sectionHeader" :text="copy.t('native.orders.past')" />
     <View class="gap-3">
       <View :for="order in pastOrders()" :key="order.id" :class="ui.card" class="gap-2 border border-line">
         <View class="flex-row gap-2 items-center justify-between">
-          <Text :text="order.businessName || 'Order #' + order.id" class="flex-1 font-bold text-[17px] text-fg" />
-          <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$')" class="font-semibold text-[15px] text-fg" />
+          <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-bold text-[17px] text-fg" />
+          <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
         </View>
-        <Text :text="statusText(order.status)" :class="ui.caption" />
+        <Text :text="nativeOrderStatus(copy, order.status)" :class="ui.caption" />
         <View class="flex-row gap-2 mt-1">
           <Button
             :show="order.businessSlug"
             :class="ui.pillAccent"
-            title="Order again"
+            :title="copy.t('native.orders.order_again')"
             @click="craft.navigation.open('/places/' + encodeURIComponent(order.businessSlug))"
           />
           <Button
             :show="order.trackingToken"
             :class="ui.pill"
-            title="Receipt"
+            :title="copy.t('native.orders.receipt')"
             @click="craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))"
           />
         </View>

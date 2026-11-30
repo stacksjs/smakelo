@@ -1,6 +1,7 @@
 import type { OrderRequestLine, PlaceOrderInput, PlacedOrder } from '../../app/Actions/Order/place'
 import type { Pricing } from '../../app/Actions/Order/pricing'
 import type { NativeApi, NativeApiHost, NativeResponse } from '../functions/native-api'
+import { nativeLanguageOptions, nativeLocalizedPath } from '../functions/native-language'
 
 export interface NativeBasketLine extends Required<OrderRequestLine> {
   key: string
@@ -21,8 +22,10 @@ export function nativeTableCode(input: string, origin: string): string {
     return value
   try {
     const url = new URL(value)
+    const language = nativeLanguageOptions.find(({ code }) => url.pathname.startsWith(`/${code}/`))
+    const pathname = language ? url.pathname.slice(language.code.length + 1) : url.pathname
     const match = url.origin === origin
-      ? /^\/t\/([a-f0-9]{32})\/?$/i.exec(url.pathname)
+      ? /^\/t\/([a-f0-9]{32})\/?$/i.exec(pathname)
       : /^tipami:\/\/t\/([a-f0-9]{32})\/?$/i.exec(value)
     return match?.[1] ?? ''
   }
@@ -51,13 +54,14 @@ export async function openNativePayment(
   api: Pick<NativeApi, 'origin' | 'send'>,
   browser: { open: (url: string, options: { mode: 'auth', callbackScheme: string }) => Promise<{ cancelled: boolean, error?: string }> } | undefined,
   orderId: number,
+  language = 'en',
 ): Promise<NativePayment> {
   const payment = await nativePaymentFor(api, orderId)
   if (payment.state !== 'payment')
     return payment
   if (!browser || !/^\/payment\/native#[\w-]+\.[\w-]{43}$/.test(payment.path))
     throw new Error('Secure payment could not open on this device.')
-  const result = await browser.open(api.origin + payment.path, { mode: 'auth', callbackScheme: 'tipami' })
+  const result = await browser.open(api.origin + nativeLocalizedPath(payment.path as `/${string}`, language), { mode: 'auth', callbackScheme: 'tipami' })
   if (result.error)
     throw new Error('Secure payment could not open. Try again.')
   return await nativePaymentFor(api, orderId)

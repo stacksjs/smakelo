@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+import { nativeLanguage } from './native-language'
 
 /**
  * Native API client and marketplace helpers for Tipami's STX + Craft mobile screens.
@@ -28,15 +29,10 @@ export const NATIVE_REGIONS: NativeRegion[] = [
 ]
 
 export const NATIVE_CATEGORIES = [
-  { type: '', label: 'All' },
-  { type: 'restaurant', label: 'Restaurants' },
-  { type: 'cafe', label: 'Coffee' },
-  { type: 'bakery', label: 'Bakeries' },
-  { type: 'farm', label: 'Farms' },
-  { type: 'home_kitchen', label: 'Home kitchens' },
-  { type: 'grocery', label: 'Grocers' },
-  { type: 'bar', label: 'Bars' },
+  '', 'restaurant', 'cafe', 'bakery', 'farm', 'home_kitchen', 'grocery', 'bar',
 ] as const
+
+export const NATIVE_ACTIVE_ORDER_STATES = new Set(['PENDING', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY'])
 
 export interface NativeResponse {
   ok: boolean
@@ -72,9 +68,9 @@ export function nativeImageUrl(host: Pick<NativeApiHost, 'app'> | undefined, url
   return value
 }
 
-export function nativeMoney(cents: number, currency = '$'): string {
-  const amount = (Number(cents || 0) / 100).toFixed(2)
-  return `${currency}${amount}`
+export function nativeMoney(cents: number, currency = '$', language = 'en'): string {
+  const code = currency === '€' ? 'EUR' : 'USD'
+  return new Intl.NumberFormat(language, { style: 'currency', currency: code }).format(Number(cents || 0) / 100)
 }
 
 export function nativePriceTier(tier: unknown, currency = '$'): string {
@@ -82,46 +78,45 @@ export function nativePriceTier(tier: unknown, currency = '$'): string {
   return currency.repeat(count)
 }
 
-export function nativeEta(business: any): string {
+export function nativeEta(business: any): { from: number, to: number } | null {
   if (!business?.isPartner || business?.ordersPaused || !business?.offersDelivery)
-    return ''
+    return null
   const prep = Number(business.prepTimeMinutes)
   if (!Number.isFinite(prep) || prep <= 0)
-    return ''
+    return null
   const dist = Number(business.distanceMeters ?? 0)
   const ride = Math.round((Math.max(0, dist) / 22_000) * 60)
   const low = Math.max(10, Math.round((prep + ride) / 5) * 5)
-  return `${low}-${low + 15} min`
+  return { from: low, to: low + 15 }
 }
 
-export function nativeDistance(meters: unknown): string {
+export function nativeDistance(meters: unknown, currency: string, language: string): string {
   const value = Number(meters)
   if (!Number.isFinite(value) || value <= 0)
     return ''
-  if (value < 1000)
-    return `${Math.round(value)} m`
-  const miles = value / 1609.34
-  return `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi`
+  const unit = value < 1000 ? 'meter' : currency === '€' ? 'kilometer' : 'mile'
+  const distance = unit === 'meter' ? value : value / (unit === 'kilometer' ? 1000 : 1609.34)
+  return new Intl.NumberFormat(language, { style: 'unit', unit, maximumFractionDigits: unit === 'meter' || distance >= 10 ? 0 : 1 }).format(distance)
 }
 
-export function nativeDeliveryFee(meters: unknown, currency = '$'): string {
+export function nativeDeliveryFee(meters: unknown, currency: string, language: string): string {
   const value = Math.max(0, Number(meters) || 0)
   const km = value / 1000
   const cents = Math.round(299 + Math.min(km, 15) * 65)
-  return `${currency}${(cents / 100).toFixed(2)}`
+  return nativeMoney(cents, currency, language)
 }
 
-export function nativeOpenLabel(business: any): string {
+export function nativeOpenLabel(business: any, t: (key: string, values?: Record<string, number>) => string): string {
   if (!business)
     return ''
   if (business.openState === 'open') {
     if (typeof business.closesInMinutes === 'number' && business.closesInMinutes < 60)
-      return `Closes in ${business.closesInMinutes} min`
-    return 'Open now'
+      return t('discover.closing_in', { minutes: business.closesInMinutes })
+    return t('search.open_now')
   }
   if (business.openState === 'closed')
-    return 'Closed'
-  return 'Hours unavailable'
+    return t('business.closed')
+  return t('business.hours_unknown')
 }
 
 export function regionBySlug(slug: string | undefined): NativeRegion {
@@ -196,6 +191,7 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
     const upper = method.toUpperCase()
     const headers: Record<string, string> = {
       'Accept': 'application/json',
+      'Accept-Language': nativeLanguage(host),
       'X-Visitor': visitor,
     }
     if (token)

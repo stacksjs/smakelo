@@ -141,11 +141,11 @@ test('the native app checks payment with the server after the system browser ret
   const browser = {
     async open(url: string, options: unknown) {
       calls.push('browser')
-      expect(url).toBe(api.origin + path)
+      expect(url).toBe(api.origin + '/nl' + path)
       expect(options).toEqual({ mode: 'auth', callbackScheme: 'tipami' })
       return { cancelled: true }
     },
   }
-  expect(await openNativePayment(api, browser, 9)).toEqual({ state: 'complete' })
+  expect(await openNativePayment(api, browser, 9, 'nl')).toEqual({ state: 'complete' })
   expect(calls).toEqual(['status', 'browser', 'status'])
 })

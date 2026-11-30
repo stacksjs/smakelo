@@ -8,6 +8,117 @@
 # Ontbreekt hier een sleutel, dan valt hij terug op het Engels uit en.yml.
 # `buddy lang:check` zegt welke dat zijn.
 
+native:
+  account:
+    sign_in_title: Inloggen bij Tipami
+    sign_in_intro: Bekijk je opgeslagen plekken, bezorgadressen en bestellingen op de website en in de app.
+    credentials_required: Vul je e-mailadres en wachtwoord in.
+    sign_in_failed: Inloggen is niet gelukt. Controleer je e-mailadres en wachtwoord of probeer het opnieuw.
+    load_failed: Je account kon niet worden geladen.
+    signed_in: Ingelogd
+    quick_links: Snel naar
+    legal: Juridisch
+    device_language: Taal van apparaat gebruiken
+    language_selected: "{language}, geselecteerd"
+    language_failed: De taal kon niet worden opgeslagen. Probeer het opnieuw.
+    policy_failed: Deze pagina kon niet worden geopend. Probeer het opnieuw.
+  browse:
+    categories: Bladeren per categorie
+    delivery_cost: "{cost} bezorgkosten"
+    explore: Ontdek alle plekken in de buurt
+    load_failed: Plekken in de buurt konden niet worden geladen. Veeg omlaag om het opnieuw te proberen.
+    reset_filters: Filters wissen
+    results: "{count} plek | {count} plekken"
+    saved_failed: Je opgeslagen plekken konden niet worden geladen.
+    saved_help: Tik bij een restaurant, café of boerderij op Opslaan. Je vindt die plek dan hier.
+  orders:
+    load_failed: Je bestellingen konden niet worden geladen.
+    empty_help: Kies bij Ontdekken een keuken waar je kunt laten bezorgen, afhalen of aan tafel bestellen.
+    in_progress: Lopende bestellingen
+    past: Eerdere bestellingen
+    payment_due: Betaling open
+    payment_failed: De betaling kon niet worden gecontroleerd. Probeer het opnieuw.
+    order_again: Opnieuw bestellen
+    receipt: Bon
+  table:
+    title: Jouw tafel
+    incomplete: De tafelcode is niet volledig.
+    load_failed: Deze tafel kon niet worden geopend.
+    menu: Menu bekijken
+    bill: Tafelrekening openen
+  tracking:
+    ready_for_handoff: Klaar voor overdracht
+    missing_code: De volgcode ontbreekt.
+    load_failed: De bestelstatus kon niet worden geladen.
+    scheduled: "Gepland voor {time}"
+    assigned_courier: Toegewezen bezorger
+    items: Artikelen
+  basket:
+    title: "Je winkelmandje"
+    save_failed: "Je winkelmandje kon niet worden opgeslagen. Probeer het opnieuw."
+    quantity_limit: "Je kunt maximaal 50 stuks van dit artikel bestellen."
+    missing_place: "Kies eerst een plek."
+    place_failed: "Deze plek kon niet worden geladen."
+    share: "Delen"
+    search_menu: "Menu doorzoeken"
+    options: "Opties"
+    verified_order: "Geverifieerde bestelling"
+    contains: "Bevat {allergens}"
+    required: "Verplicht"
+    optional: "Optioneel"
+    selected: "Geselecteerd"
+    item_note: "Opmerking bij dit artikel"
+    add: "In winkelmandje"
+    continue_order: "Verder met je bestelling"
+    view: "Winkelmandje bekijken · {count}"
+  checkout:
+    load_failed: "Afrekenen kon niet worden geladen. Probeer het opnieuw."
+    address_failed: "Dit adres kon niet worden bevestigd."
+    wrong_table: "Deze code hoort niet bij een tafel in dit restaurant."
+    table_settling: "Deze tafel is aan het afrekenen. Vraag het restaurant voordat je opnieuw bestelt."
+    review_failed: "Je bestelling kon niet worden gecontroleerd. Probeer het opnieuw."
+    kitchen_waits: "De keuken begint zodra de betaling is bevestigd."
+    pay: "Veilig betalen"
+    check_payment: "Betaling controleren"
+    recovery_help: "We controleren eerst of de keuken je bestelling heeft ontvangen."
+    check_order: "Verzonden bestelling controleren"
+    other_address: "Ander adres gebruiken"
+    postal_code: "Postcode"
+    table_code: "Tafelcode of link"
+    table_bill_help: "Deze bestelling komt op je tafelrekening."
+    review_total: "Totaal controleren"
+    review_title: "Controleer je bestelling"
+    included_tax: "Inclusief btw"
+    edit: "Gegevens aanpassen"
+  courier:
+    load_failed: "Het koeriersscherm kon niet worden geladen. Probeer het opnieuw."
+    location_denied: "Geef toegang tot je locatie om je positie te delen."
+    shift_failed: "Je dienst kon niet worden bijgewerkt. Probeer het opnieuw."
+    report_failed: "Het probleem bij deze stop kon niet worden gemeld. Probeer het opnieuw."
+    directions_failed: "De routebeschrijving kon niet worden geopend."
+    refresh: "Vernieuwen"
+    access: "Koeriersaccount nodig"
+    sign_in: "Log in met een koeriersaccount om bezorgingen aan te nemen."
+    on_delivery: "Bezig met een bezorging"
+    online: "Online en beschikbaar voor bezorgingen"
+    off_shift: "Niet in dienst"
+    end_shift: "Dienst beëindigen"
+    directions: "Route"
+    reason_title: "Wat is er gebeurd?"
+    location: "Locatie delen"
+    location_active: "Je locatie wordt gedeeld. Opgeslagen locaties worden gesynchroniseerd zodra je in Tipami weer online bent."
+    location_checking: "We controleren het delen van je locatie. Je kunt de opname hier stoppen."
+    location_saved: "Het delen is gestopt. Opgeslagen locaties worden gesynchroniseerd zodra je in Tipami weer online bent."
+    location_intro: "Deel je locatie zodat de klant de bezorging kan volgen."
+    location_unavailable: "Deze appversie kan je locatie niet op de achtergrond vastleggen."
+    waiting: "Wachten op een bezorging"
+    ready: "Klaar om te beginnen"
+    waiting_help: "Nieuwe bezorgaanbiedingen verschijnen hier."
+    ready_help: "Ga online om bezorgaanbiedingen in de buurt te ontvangen."
+    up_next: "Hierna"
+    dropoff: "Afleveren"
+    delivery_count: "{count} voltooide bezorging | {count} voltooide bezorgingen"
+
 nav:
   home: Home
   discover: Ontdekken

@@ -6,7 +6,7 @@ Tipami uses STX for the web and for the native iOS and Android screens. Craft pa
 
 - The storefront and operator portals use `resources/views/` and `resources/components/`. Native screens live in `resources/native/`, with the shared mobile entry point in `resources/mobile-app.ts`.
 - Web, mobile, and desktop use `/api/*` and the same actions in `app/Actions/`.
-- Web and mobile share light and dark brand colors. The web storefront supports English, German, and Dutch. The native screen translations are tracked in [Tipami issue #91](https://github.com/stacksjs/tipami/issues/91).
+- Web and mobile share light and dark brand colors and the English, German, and Dutch translation catalogs. In the app, choose a language in Account or follow the device language. The selected market still determines the currency and local fulfilment times. Native device acceptance is tracked in [Tipami issue #91](https://github.com/stacksjs/tipami/issues/91).
 
 ## Native Mobile Apps (iOS and Android via Craft)
 

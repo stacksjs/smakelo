@@ -8,6 +8,117 @@
 # Fehlt hier ein Schlüssel, greift der englische Text aus en.yml.
 # `buddy lang:check` sagt, welche das sind.
 
+native:
+  account:
+    sign_in_title: Bei Tipami anmelden
+    sign_in_intro: Deine gespeicherten Orte, Lieferadressen und Bestellungen sind im Web und in der App verfügbar.
+    credentials_required: Gib deine E-Mail-Adresse und dein Passwort ein.
+    sign_in_failed: Anmeldung fehlgeschlagen. Prüfe deine E-Mail-Adresse und dein Passwort oder versuche es erneut.
+    load_failed: Dein Konto konnte nicht geladen werden.
+    signed_in: Angemeldet
+    quick_links: Schnellzugriff
+    legal: Rechtliches
+    device_language: Gerätesprache verwenden
+    language_selected: "{language}, ausgewählt"
+    language_failed: Die Sprache konnte nicht gespeichert werden. Versuche es erneut.
+    policy_failed: Die Seite konnte nicht geöffnet werden. Versuche es erneut.
+  browse:
+    categories: Nach Kategorien stöbern
+    delivery_cost: "{cost} Liefergebühr"
+    explore: Alle Orte in der Nähe entdecken
+    load_failed: Orte in der Nähe konnten nicht geladen werden. Ziehe nach unten, um es erneut zu versuchen.
+    reset_filters: Filter zurücksetzen
+    results: "{count} Ort | {count} Orte"
+    saved_failed: Gespeicherte Orte konnten nicht geladen werden.
+    saved_help: Tippe bei einem Restaurant, Café oder Hof auf Speichern. Du findest den Ort dann hier.
+  orders:
+    load_failed: Deine Bestellungen konnten nicht geladen werden.
+    empty_help: Wähle unter Entdecken eine Partnerküche für Lieferung, Abholung oder eine Bestellung am Tisch.
+    in_progress: Laufende Bestellungen
+    past: Frühere Bestellungen
+    payment_due: Zahlung offen
+    payment_failed: Die Zahlung konnte nicht geprüft werden. Versuche es erneut.
+    order_again: Erneut bestellen
+    receipt: Beleg
+  table:
+    title: Dein Tisch
+    incomplete: Der Tischcode ist unvollständig.
+    load_failed: Dieser Tisch konnte nicht geöffnet werden.
+    menu: Speisekarte öffnen
+    bill: Tischrechnung öffnen
+  tracking:
+    ready_for_handoff: Bereit zur Übergabe
+    missing_code: Der Trackingcode fehlt.
+    load_failed: Die Bestellverfolgung konnte nicht geladen werden.
+    scheduled: "Geplant für {time}"
+    assigned_courier: Zugewiesener Kurier
+    items: Artikel
+  basket:
+    title: "Dein Warenkorb"
+    save_failed: "Der Warenkorb konnte nicht gespeichert werden. Versuche es erneut."
+    quantity_limit: "Du kannst höchstens 50 Stück von diesem Artikel bestellen."
+    missing_place: "Wähle zuerst einen Ort."
+    place_failed: "Dieser Ort konnte nicht geladen werden."
+    share: "Teilen"
+    search_menu: "Speisekarte durchsuchen"
+    options: "Optionen"
+    verified_order: "Bestätigte Bestellung"
+    contains: "Enthält {allergens}"
+    required: "Erforderlich"
+    optional: "Optional"
+    selected: "Ausgewählt"
+    item_note: "Hinweis zu diesem Artikel"
+    add: "In den Warenkorb"
+    continue_order: "Bestellung fortsetzen"
+    view: "Warenkorb ansehen · {count}"
+  checkout:
+    load_failed: "Die Kasse konnte nicht geladen werden. Versuche es erneut."
+    address_failed: "Diese Adresse konnte nicht bestätigt werden."
+    wrong_table: "Dieser Code gehört zu keinem Tisch in diesem Restaurant."
+    table_settling: "Die Rechnung für diesen Tisch wird gerade beglichen. Frage im Restaurant nach, bevor du erneut bestellst."
+    review_failed: "Deine Bestellung konnte nicht geprüft werden. Versuche es erneut."
+    kitchen_waits: "Die Küche beginnt nach der Zahlungsbestätigung."
+    pay: "Sicher bezahlen"
+    check_payment: "Zahlung prüfen"
+    recovery_help: "Wir prüfen vor einem erneuten Versuch, ob die Küche deine Bestellung erhalten hat."
+    check_order: "Bestellung prüfen"
+    other_address: "Andere Adresse verwenden"
+    postal_code: "Postleitzahl"
+    table_code: "Tischcode oder Link"
+    table_bill_help: "Diese Bestellung wird deiner Tischrechnung hinzugefügt."
+    review_total: "Gesamtbetrag prüfen"
+    review_title: "Bestellung prüfen"
+    included_tax: "Steuern enthalten"
+    edit: "Angaben bearbeiten"
+  courier:
+    load_failed: "Die Kurieransicht konnte nicht geladen werden. Versuche es erneut."
+    location_denied: "Erlaube den Standortzugriff, um deinen Standort zu teilen."
+    shift_failed: "Deine Schicht konnte nicht aktualisiert werden. Versuche es erneut."
+    report_failed: "Das Problem an diesem Stopp konnte nicht gemeldet werden. Versuche es erneut."
+    directions_failed: "Die Wegbeschreibung konnte nicht geöffnet werden."
+    refresh: "Aktualisieren"
+    access: "Kurierkonto erforderlich"
+    sign_in: "Melde dich mit einem Kurierkonto an, um Lieferungen anzunehmen."
+    on_delivery: "Unterwegs auf einer Lieferung"
+    online: "Online und bereit für Aufträge"
+    off_shift: "Nicht im Dienst"
+    end_shift: "Schicht beenden"
+    directions: "Route"
+    reason_title: "Was ist passiert?"
+    location: "Standort teilen"
+    location_active: "Dein Standort wird geteilt. Gespeicherte Positionen werden synchronisiert, sobald du in Tipami wieder online bist."
+    location_checking: "Die Standortfreigabe wird geprüft. Du kannst die Aufzeichnung hier beenden."
+    location_saved: "Dein Standort wird nicht mehr geteilt. Gespeicherte Positionen werden synchronisiert, sobald du in Tipami wieder online bist."
+    location_intro: "Teile deinen Standort, damit der Kunde die Lieferung verfolgen kann."
+    location_unavailable: "Diese App-Version kann den Standort im Hintergrund nicht aufzeichnen."
+    waiting: "Warte auf eine Lieferung"
+    ready: "Bereit, wenn du es bist"
+    waiting_help: "Neue Aufträge erscheinen hier."
+    ready_help: "Gehe online, um Lieferaufträge in der Nähe zu erhalten."
+    up_next: "Als Nächstes"
+    dropoff: "Übergabe"
+    delivery_count: "{count} abgeschlossene Lieferung | {count} abgeschlossene Lieferungen"
+
 nav:
   home: Start
   discover: Entdecken

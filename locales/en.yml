@@ -9,6 +9,117 @@
 # serves it, and machine-translating a menu is how a demonstration starts
 # lying about what a kitchen cooks.
 
+native:
+  account:
+    sign_in_title: Sign in to Tipami
+    sign_in_intro: Keep your saved places, delivery addresses, and orders synced across web and phone.
+    credentials_required: Enter your email and password.
+    sign_in_failed: Could not sign in. Check your email and password or try again.
+    load_failed: Could not load your account.
+    signed_in: Signed in
+    quick_links: Quick links
+    legal: Legal
+    device_language: Use device language
+    language_selected: "{language}, selected"
+    language_failed: Could not save the language. Try again.
+    policy_failed: Could not open this policy. Try again.
+  browse:
+    categories: Browse by category
+    delivery_cost: "{cost} delivery"
+    explore: Explore all nearby places
+    load_failed: Could not load nearby places. Pull down to try again.
+    reset_filters: Reset filters
+    results: "{count} place | {count} places"
+    saved_failed: Could not load saved places.
+    saved_help: Tap Save on any restaurant, café, or farm to keep it here.
+  orders:
+    load_failed: Could not load your orders.
+    empty_help: Pick a partner kitchen in Discover to try delivery, pickup, or table ordering.
+    in_progress: In progress
+    past: Past orders
+    payment_due: Payment due
+    payment_failed: Could not check payment. Try again.
+    order_again: Order again
+    receipt: Receipt
+  table:
+    title: Your table
+    incomplete: That table code is incomplete.
+    load_failed: Could not open this table.
+    menu: Browse menu
+    bill: Open table bill
+  tracking:
+    ready_for_handoff: Ready for handoff
+    missing_code: Missing tracking code.
+    load_failed: Could not load tracking details.
+    scheduled: "Scheduled for {time}"
+    assigned_courier: Assigned courier
+    items: Items
+  basket:
+    title: "Your basket"
+    save_failed: "Could not save the basket. Try again."
+    quantity_limit: "You can order up to 50 of this item."
+    missing_place: "Choose a place first."
+    place_failed: "Could not load this place."
+    share: "Share"
+    search_menu: "Search the menu"
+    options: "Options"
+    verified_order: "Verified order"
+    contains: "Contains {allergens}"
+    required: "Required"
+    optional: "Optional"
+    selected: "Selected"
+    item_note: "Note for this item"
+    add: "Add to basket"
+    continue_order: "Continue order"
+    view: "View basket · {count}"
+  checkout:
+    load_failed: "Could not load checkout. Try again."
+    address_failed: "Could not confirm that address."
+    wrong_table: "That code does not match a table at this kitchen."
+    table_settling: "This table is settling its bill. Ask the kitchen before placing another round."
+    review_failed: "Could not review your order. Try again."
+    kitchen_waits: "The kitchen will start after payment is confirmed."
+    pay: "Pay securely"
+    check_payment: "Check payment"
+    recovery_help: "We’ll check whether the kitchen received your order before retrying."
+    check_order: "Check submitted order"
+    other_address: "Use another address"
+    postal_code: "Postal code"
+    table_code: "Table code or link"
+    table_bill_help: "This order will be added to your table bill."
+    review_total: "Review total"
+    review_title: "Review your order"
+    included_tax: "Tax included"
+    edit: "Edit details"
+  courier:
+    load_failed: "Could not load the courier console. Try again."
+    location_denied: "Allow location access to share your position."
+    shift_failed: "Could not update your shift. Try again."
+    report_failed: "Could not report this stop. Try again."
+    directions_failed: "Could not open directions."
+    refresh: "Refresh"
+    access: "Courier access required"
+    sign_in: "Sign in with a courier account to accept deliveries."
+    on_delivery: "On a delivery"
+    online: "Online and accepting offers"
+    off_shift: "Off shift"
+    end_shift: "End shift"
+    directions: "Directions"
+    reason_title: "Tell us what happened"
+    location: "Location sharing"
+    location_active: "Your position is being shared. Offline updates sync when you reconnect in Tipami."
+    location_checking: "Checking location sharing. You can stop the recording here."
+    location_saved: "Sharing is off. Saved positions will sync when you reconnect in Tipami."
+    location_intro: "Share your position so the customer can follow their delivery."
+    location_unavailable: "Background location is unavailable in this app build."
+    waiting: "Waiting for a delivery"
+    ready: "Ready when you are"
+    waiting_help: "New offers will appear here."
+    ready_help: "Go online to receive nearby delivery offers."
+    up_next: "Up next"
+    dropoff: "Drop-off"
+    delivery_count: "{count} completed delivery | {count} completed deliveries"
+
 nav:
   home: Home
   discover: Discover

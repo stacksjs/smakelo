@@ -7,12 +7,15 @@ import type { OrderTimes } from '../../app/Actions/Order/order-times'
 import type { Pricing } from '../../app/Actions/Order/pricing'
 import type { NativeBasketLine, NativeOrderDraft, NativeReceipt } from '../lib/native-checkout'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { nativeLocalizedPath } from '../functions/native-language'
 import { nativeUi as ui } from '../functions/native-ui'
 import { nativeCheckout, nativePaymentFor, nativeTableCode, openNativePayment } from '../lib/native-checkout'
 import { orderDayLabel, orderSlotLabel, scheduledTimeLabel } from '../lib/order-time'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'checkout.title', false)
 const slug = String(craft.route.params?.slug ?? '')
 let checkout = nativeCheckout(api, craft, slug)
 const fulfilment = state<NativeOrderDraft['fulfilment']>('pickup')
@@ -34,7 +37,7 @@ const table = state<{ code: string, session: TableSession } | null>(null)
 const notes = state('')
 const paymentPending = state(false)
 const pricing = state<Pricing | null>(null)
-const accepted = state<{ draft: NativeOrderDraft, handoff: string, when: string } | null>(null)
+const accepted = state<{ draft: NativeOrderDraft, handoff: string } | null>(null)
 const receipt = state<NativeReceipt | null>(null)
 const payment = state<'complete' | 'closed' | 'payment' | null>(null)
 const busy = state(true)
@@ -49,9 +52,22 @@ const confirmedAddress = derived(() => {
 const days = derived(() => times()?.days ?? [])
 const slots = derived(() => days().find(day => day.date === scheduleDay())?.slots ?? [])
 const dateLabel = derived(() => scheduledFor() && times()
-  ? scheduledTimeLabel(scheduledFor(), times()!.timeZone)
-  : 'As soon as possible')
+  ? scheduledTimeLabel(scheduledFor(), times()!.timeZone, copy.locale)
+  : copy.t('checkout.as_soon_as_possible'))
 const reviewing = derived(() => Boolean(pricing() && accepted()))
+const checkoutErrorAliases: Record<string, string> = { order_total_changed: 'total_changed', order_attempt_conflict: 'attempt_conflict' }
+
+function checkoutError(error: unknown, fallback: string): string {
+  if (!(error instanceof Error))
+    return fallback
+  if (copy.te(error.message))
+    return error.message
+  if (!('code' in error) || typeof error.code !== 'string')
+    return fallback
+  const code = checkoutErrorAliases[error.code] ?? error.code
+  const key = 'checkout.' + code
+  return copy.te(key) ? key : fallback
+}
 
 async function load() {
   error.set('')
@@ -73,7 +89,7 @@ async function load() {
       api.send(path + '/menu'), api.send(path + '/order-times'), api.send('/api/addresses').catch(() => null),
     ])
     if (!menu.ok || !menu.body?.data?.business)
-      throw new Error('This kitchen is unavailable.')
+      throw new Error('checkout.unavailable')
     const business: Menu['business'] = menu.body.data.business
     shop.set(business)
     fulfilment.set(tableCode() && business.offersDineIn
@@ -85,7 +101,7 @@ async function load() {
       addresses.set((savedAddresses.body?.data ?? []).filter((address: AddressRow) => address.verifiedMarket === business.market))
   }
   catch (cause) {
-    error.set(cause instanceof Error ? cause.message : 'Could not load checkout.')
+    error.set(checkoutError(cause, 'native.checkout.load_failed'))
   }
   finally {
     busy.set(false)
@@ -118,7 +134,7 @@ async function refreshTimes() {
 }
 
 function format(cents: number): string {
-  return nativeMoney(cents, currency())
+  return nativeMoney(cents, currency(), copy.locale)
 }
 
 async function verifyAddress() {
@@ -131,13 +147,13 @@ async function verifyAddress() {
     })
     const data = result.body?.data
     if (!result.ok || !data?.confirmationToken)
-      throw new Error(result.body?.message || 'Could not confirm that address.')
+      throw Object.assign(new Error('Address confirmation failed'), { code: result.body?.code })
     verification.set({ input, token: data.confirmationToken, label: data.line + ', ' + data.city + ' ' + data.postalCode })
     savedAddress.set(null)
     confirmingAddress.set(false)
   }
   catch (cause) {
-    error.set(cause instanceof Error ? cause.message : 'Could not confirm that address.')
+    error.set(checkoutError(cause, 'native.checkout.address_failed'))
   }
   finally {
     busy.set(false)
@@ -146,11 +162,11 @@ async function verifyAddress() {
 
 async function resolveTable(code: string): Promise<TableSession> {
   if (!code)
-    throw new Error('Enter the code from your table.')
+    throw new Error('native.table.incomplete')
   const answer = await api.send('/api/table-sessions/' + encodeURIComponent(code))
   const session = answer.body?.data as TableSession | undefined
   if (!answer.ok || session?.business.slug !== slug)
-    throw new Error('That code does not match a table at this kitchen.')
+    throw new Error('native.checkout.wrong_table')
   table.set({ code, session })
   return session
 }
@@ -169,8 +185,7 @@ async function review() {
       notes: notes().trim(),
       scheduledFor: fulfilment() === 'dine_in' ? null : scheduledFor() || null,
     }
-    let handoff = 'Pickup'
-    const when = draft.fulfilment === 'dine_in' ? '' : dateLabel()
+    let handoff = ''
     if (draft.fulfilment === 'delivery') {
       const address = savedAddress()
       const confirmed = confirmedAddress()
@@ -183,13 +198,13 @@ async function review() {
         handoff = confirmed.label
       }
       else
-        throw new Error('Choose a saved address or confirm a delivery address.')
+        throw new Error('checkout.address_unconfirmed')
     }
     if (draft.fulfilment === 'dine_in') {
       const code = nativeTableCode(tableCode(), api.origin)
       const session = await resolveTable(code)
       if (session.tab.status !== 'open')
-        throw new Error('This table is settling its bill. Ask the kitchen before placing another round.')
+        throw new Error('native.checkout.table_settling')
       draft.tableCode = code
       draft.tabId = session.tab.id
       handoff = session.table.label
@@ -197,14 +212,14 @@ async function review() {
     const quote = await activeCheckout.quote(draft)
     if (activeCheckout === checkout) {
       pricing.set(quote)
-      accepted.set({ draft, handoff, when })
+      accepted.set({ draft, handoff })
     }
   }
   catch (cause) {
     if (cause instanceof Error && 'code' in cause
       && (cause.code === 'order_closed' || cause.code === 'order_time_unavailable'))
       await refreshTimes().catch(() => {})
-    error.set(cause instanceof Error ? cause.message : 'Could not review your order.')
+    error.set(checkoutError(cause, 'native.checkout.review_failed'))
   }
   finally {
     busy.set(false)
@@ -240,7 +255,7 @@ async function place() {
     if (cause instanceof Error && 'code' in cause
       && (cause.code === 'order_closed' || cause.code === 'order_time_unavailable'))
       await refreshTimes().catch(() => {})
-    error.set(cause instanceof Error ? cause.message : 'Could not place your order.')
+    error.set(checkoutError(cause, 'checkout.could_not_place'))
   }
   finally {
     busy.set(false)
@@ -255,12 +270,12 @@ async function pay() {
   busy.set(true)
   try {
     const status = payment() === 'payment'
-      ? await openNativePayment(api, craft.browser, order.orderId)
+      ? await openNativePayment(api, craft.browser, order.orderId, copy.locale)
       : await nativePaymentFor(api, order.orderId)
     payment.set(status.state)
   }
   catch (cause) {
-    error.set(cause instanceof Error ? cause.message : 'Could not check payment.')
+    error.set(checkoutError(cause, 'checkout.payment_retry_message'))
   }
   finally {
     busy.set(false)
@@ -269,8 +284,16 @@ async function pay() {
 
 async function openTableBill() {
   const code = table()?.code || nativeTableCode(tableCode(), api.origin)
-  if (code && craft.browser)
-    await craft.browser.open(api.origin + '/t/' + encodeURIComponent(code), { mode: 'safari' })
+  try {
+    if (!code || !craft.browser)
+      throw new Error('Table bill unavailable')
+    const result = await craft.browser.open(api.origin + nativeLocalizedPath(`/t/${encodeURIComponent(code)}`, copy.locale), { mode: 'safari' })
+    if (result.error)
+      throw new Error(result.error)
+  }
+  catch {
+    error.set('table.bill_error')
+  }
 }
 
 async function track() {
@@ -282,7 +305,6 @@ async function track() {
 }
 
 onMount(() => {
-  craft.navigation.setOptions({ title: 'Checkout', largeTitle: false })
   void load()
   return onNativeSessionChange(craft, () => {
     checkout = nativeCheckout(api, craft, slug)
@@ -304,83 +326,83 @@ onMount(() => {
   <ScrollView class="flex-1 pb-8" testID="native-checkout-scroll">
     <Text :show="shop()" :text="shop()?.name" :class="ui.sectionHeader" />
     <ActivityIndicator :show="busy()" class="my-4" />
-    <Text :show="error()" :text="error()" :class="ui.danger" class="mx-4 my-2" />
-    <Button variant="secondary" :show="!busy() && !shop() && !receipt() && !paymentPending()" :class="ui.secondary" class="mx-4" title="Try again" @click="load()" />
+    <Text :show="error()" :text="error() && copy.t(error(), { business: shop()?.name ?? '' })" :class="ui.danger" class="mx-4 my-2" />
+    <Button variant="secondary" :show="!busy() && !shop() && !receipt() && !paymentPending()" :class="ui.secondary" class="mx-4" :title="copy.t('common.retry')" @click="load()" />
 
     <View :show="receipt()" :class="ui.card" class="gap-3 mt-4">
-      <Text :text="payment() === 'payment' ? 'Payment due' : 'Order received'" :class="ui.titleStrong" />
+      <Text :text="copy.t(payment() === 'payment' ? 'native.orders.payment_due' : 'status.pending')" :class="ui.titleStrong" />
       <Text :text="format(receipt()?.pricing.totalCents ?? 0)" :class="ui.body" />
-      <Text :show="payment() === 'payment'" :class="ui.caption">The kitchen will start after payment is confirmed.</Text>
-      <Button :show="payment() === 'payment' || !payment()" :class="ui.action" :disabled="busy()" :title="payment() === 'payment' ? 'Pay securely' : 'Check payment'" @click="pay()" testID="native-pay-order" />
-      <Button :show="payment() === 'complete' || payment() === 'closed'" :class="ui.action" title="Track order" @click="track()" />
-      <Button variant="secondary" :show="receipt()?.fulfilment === 'dine_in' && (table() || tableCode())" :class="ui.secondary" title="Open table bill" @click="openTableBill()" />
+      <Text :show="payment() === 'payment'" :class="ui.caption" :text="copy.t('native.checkout.kitchen_waits')" />
+      <Button :show="payment() === 'payment' || !payment()" :class="ui.action" :disabled="busy()" :title="copy.t(payment() === 'payment' ? 'native.checkout.pay' : 'native.checkout.check_payment')" @click="pay()" testID="native-pay-order" />
+      <Button :show="payment() === 'complete' || payment() === 'closed'" :class="ui.action" :title="copy.t('tracking.track_order')" @click="track()" />
+      <Button variant="secondary" :show="receipt()?.fulfilment === 'dine_in' && (table() || tableCode())" :class="ui.secondary" :title="copy.t('native.table.bill')" @click="openTableBill()" />
     </View>
 
     <View :show="paymentPending() && !receipt()" :class="ui.card" class="gap-3 mt-4">
-      <Text :class="ui.titleStrong">Check your order</Text>
-      <Text :class="ui.caption">We’ll check whether the kitchen received your order before retrying.</Text>
-      <Button :class="ui.action" :disabled="busy()" title="Check submitted order" @click="place()" />
+      <Text :class="ui.titleStrong" :text="copy.t('checkout.attempt_heading')" />
+      <Text :class="ui.caption" :text="copy.t('native.checkout.recovery_help')" />
+      <Button :class="ui.action" :disabled="busy()" :title="copy.t('native.checkout.check_order')" @click="place()" />
     </View>
 
     <View :show="shop() && basket().length && !paymentPending() && !receipt()" :class="ui.card" class="gap-4">
       <View :show="!reviewing() && !busy()" class="gap-3">
-        <Text :class="ui.titleStrong">How would you like your order?</Text>
+        <Text :class="ui.titleStrong" :text="copy.t('discover.fulfilment_label')" />
         <View class="flex-row gap-2">
-          <Button variant="outline" :show="shop()?.offersPickup" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" title="Pickup" @click="chooseFulfilment('pickup')" />
-          <Button variant="outline" :show="shop()?.offersDelivery" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" title="Delivery" @click="chooseFulfilment('delivery')" />
-          <Button variant="outline" :show="shop()?.offersDineIn" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip" title="Dine in" @click="chooseFulfilment('dine_in')" />
+          <Button variant="outline" :show="shop()?.offersPickup" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" :title="copy.t('order.pickup')" @click="chooseFulfilment('pickup')" />
+          <Button variant="outline" :show="shop()?.offersDelivery" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" :title="copy.t('order.delivery')" @click="chooseFulfilment('delivery')" />
+          <Button variant="outline" :show="shop()?.offersDineIn" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip" :title="copy.t('order.dine_in')" @click="chooseFulfilment('dine_in')" />
         </View>
 
         <View :show="fulfilment() === 'delivery'" class="gap-2">
-          <Text :class="ui.titleStrong">Delivery address</Text>
+          <Text :class="ui.titleStrong" :text="copy.t('order.address')" />
           <Button variant="outline" :for="address in addresses()" :key="address.id"
             :class="savedAddress()?.id === address.id ? ui.chipActive : ui.chip"
             :title="address.label + ' · ' + address.line" @click="savedAddress.set(address)" />
           <Text :show="!savedAddress() && confirmedAddress()" :text="confirmedAddress()?.label" :class="ui.body" />
-          <Button variant="secondary" :show="!confirmingAddress()" :class="ui.secondary" title="Use another address" @click="enterAnotherAddress()" />
+          <Button variant="secondary" :show="!confirmingAddress()" :class="ui.secondary" :title="copy.t('native.checkout.other_address')" @click="enterAnotherAddress()" />
           <View :show="confirmingAddress()" class="gap-2">
-            <TextInput :class="ui.input" placeholder="Street and number" x-model="addressLine" testID="native-address-street" />
-            <TextInput :class="ui.input" placeholder="City" x-model="addressCity" />
-            <TextInput :class="ui.input" placeholder="Postal code" x-model="postalCode" />
-            <Button variant="secondary" :class="ui.secondary" :disabled="busy()" title="Confirm address" @click="verifyAddress()" />
+            <TextInput :class="ui.input" :placeholder="copy.t('checkout.street_number')" x-model="addressLine" testID="native-address-street" />
+            <TextInput :class="ui.input" :placeholder="copy.t('checkout.address_city')" x-model="addressCity" />
+            <TextInput :class="ui.input" :placeholder="copy.t('native.checkout.postal_code')" x-model="postalCode" />
+            <Button variant="secondary" :class="ui.secondary" :disabled="busy()" :title="copy.t('checkout.address_check')" @click="verifyAddress()" />
           </View>
         </View>
 
         <View :show="fulfilment() === 'dine_in'" class="gap-2">
-          <Text :class="ui.titleStrong">Your table</Text>
-          <TextInput :class="ui.input" placeholder="Table code or link" x-model="tableCode" />
-          <Text :class="ui.caption">This order will be added to your table bill.</Text>
+          <Text :class="ui.titleStrong" :text="copy.t('native.table.title')" />
+          <TextInput :class="ui.input" :placeholder="copy.t('native.checkout.table_code')" x-model="tableCode" />
+          <Text :class="ui.caption" :text="copy.t('native.checkout.table_bill_help')" />
         </View>
 
         <View :show="fulfilment() !== 'dine_in' && times()" class="gap-2">
-          <Text :class="ui.titleStrong">When</Text>
+          <Text :class="ui.titleStrong" :text="copy.t('discover.when_label')" />
           <Text :show="times()?.state !== 'closed' || scheduledFor()" :text="dateLabel()" :class="ui.body" />
-          <Button variant="secondary" :show="!scheduling() && days().length" :class="ui.secondary" title="Schedule an order" @click="scheduling.set(true)" />
+          <Button variant="secondary" :show="!scheduling() && days().length" :class="ui.secondary" :title="copy.t('checkout.schedule')" @click="scheduling.set(true)" />
           <View :show="scheduling()" class="gap-2">
-            <Button variant="outline" :show="times()?.state !== 'closed'" :class="ui.chip" title="As soon as possible" @click="chooseTime()" />
+            <Button variant="outline" :show="times()?.state !== 'closed'" :class="ui.chip" :title="copy.t('checkout.as_soon_as_possible')" @click="chooseTime()" />
             <Button variant="outline" :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
-              :title="orderDayLabel(day.slots[0], times()?.timeZone)" @click="scheduleDay.set(day.date)" />
+              :title="orderDayLabel(day.slots[0], times()?.timeZone, copy.locale)" @click="scheduleDay.set(day.date)" />
             <Button variant="outline" :for="slot in slots()" :key="slot" :class="ui.chip"
-              :title="orderSlotLabel(slot, times()?.timeZone)" @click="chooseTime(slot)" />
+              :title="orderSlotLabel(slot, times()?.timeZone, copy.locale)" @click="chooseTime(slot)" />
           </View>
         </View>
 
-        <TextInput :class="ui.input" placeholder="Note for the kitchen" x-model="notes" />
-        <Button :class="ui.action" :disabled="busy()" title="Review total" @click="review()" testID="native-quote-order" />
+        <TextInput :class="ui.input" :placeholder="copy.t('cart.order_note')" x-model="notes" />
+        <Button :class="ui.action" :disabled="busy()" :title="copy.t('native.checkout.review_total')" @click="review()" testID="native-quote-order" />
       </View>
 
       <View :show="reviewing()" class="gap-3">
-        <Text :class="ui.titleStrong">Review your order</Text>
-        <Text :text="accepted()?.handoff" :class="ui.body" />
-        <Text :show="accepted()?.when" :text="accepted()?.when" :class="ui.caption" />
+        <Text :class="ui.titleStrong" :text="copy.t('native.checkout.review_title')" />
+        <Text :text="accepted()?.handoff || copy.t('order.pickup')" :class="ui.body" />
+        <Text :show="accepted()?.draft.fulfilment !== 'dine_in'" :text="dateLabel()" :class="ui.caption" />
         <Text :for="line in basket()" :key="line.key" :text="line.quantity + ' × ' + line.name + (line.labels.length ? ' · ' + line.labels.join(', ') : '')" :class="ui.body" />
-        <Text :text="'Items · ' + format(pricing()?.subtotalCents ?? 0)" :class="ui.body" />
-        <Text :show="pricing()?.deliveryFeeCents" :text="'Delivery · ' + format(pricing()?.deliveryFeeCents ?? 0)" :class="ui.body" />
-        <Text :show="pricing()?.serviceFeeCents" :text="'Service fee · ' + format(pricing()?.serviceFeeCents ?? 0)" :class="ui.body" />
-        <Text :show="pricing()?.taxCents" :text="(pricing()?.taxMode === 'inclusive' ? 'Tax included · ' : 'Tax · ') + format(pricing()?.taxCents ?? 0)" :class="ui.body" />
-        <Text :text="'Total · ' + format(pricing()?.totalCents ?? 0)" :class="ui.titleStrong" />
-        <Button :class="ui.action" :disabled="busy()" title="Place order" @click="place()" testID="native-place-order" />
-        <Button variant="secondary" :class="ui.secondary" :disabled="busy()" title="Edit details" @click="edit()" />
+        <Text :text="copy.t('native.tracking.items') + ' · ' + format(pricing()?.subtotalCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.deliveryFeeCents" :text="copy.t('order.delivery_fee') + ' · ' + format(pricing()?.deliveryFeeCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.serviceFeeCents" :text="copy.t('order.service_fee') + ' · ' + format(pricing()?.serviceFeeCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.taxCents" :text="copy.t(pricing()?.taxMode === 'inclusive' ? 'native.checkout.included_tax' : 'order.tax') + ' · ' + format(pricing()?.taxCents ?? 0)" :class="ui.body" />
+        <Text :text="copy.t('order.total') + ' · ' + format(pricing()?.totalCents ?? 0)" :class="ui.titleStrong" />
+        <Button :class="ui.action" :disabled="busy()" :title="copy.t('order.place_order')" @click="place()" testID="native-place-order" />
+        <Button variant="secondary" :class="ui.secondary" :disabled="busy()" :title="copy.t('native.checkout.edit')" @click="edit()" />
       </View>
     </View>
   </ScrollView>

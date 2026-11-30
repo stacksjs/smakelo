@@ -2,11 +2,13 @@
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { CourierConsole, CourierRun } from '../../app/Actions/Courier/console'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
 import { nativeCourierLocation } from '../functions/native-courier-location'
 import { nativeUi as ui } from '../functions/native-ui'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'tracking.courier')
 const locationSharing = nativeCourierLocation(craft, api.origin)
 
 const view = state<CourierConsole | null>(null)
@@ -75,7 +77,7 @@ async function load(clearError = true, refresh = false) {
   }
   catch {
     if (active && version === revision && !refresh)
-      error.set('Could not load the courier console. Try again.')
+      error.set('native.courier.load_failed')
   }
   finally {
     if (active && version === revision) {
@@ -97,6 +99,14 @@ async function refreshLocation() {
   catch { /* The next refresh can read the durable state again. */ }
 }
 
+function locationStatus(): string {
+  if (recording()?.phase === 'active')
+    return 'native.courier.location_active'
+  if (recording())
+    return 'native.courier.location_checking'
+  return waitingToSync() ? 'native.courier.location_saved' : 'native.courier.location_intro'
+}
+
 async function toggleLocation() {
   const courierId = view()?.courier.id
   const session = courierSession
@@ -116,9 +126,9 @@ async function toggleLocation() {
   catch (cause) {
     if (active && view()?.courier.id === courierId) {
       if (cause instanceof Error && 'code' in cause && cause.code === 'PERMISSION_DENIED')
-        locationError.set(cause.message)
+        locationError.set('native.courier.location_denied')
       else
-        locationError.set(recording() ? 'Could not confirm that sharing stopped. Try again.' : 'Could not start sharing. Check your location permissions.')
+        locationError.set(recording() ? 'courier.location_stop_error' : 'courier.location_start_error')
     }
   }
   finally {
@@ -142,7 +152,7 @@ async function update(path: string, data: unknown, retry: string) {
     if (!active || courierSession !== session)
       return
     if (!response.ok) {
-      error.set(response.body?.message || retry)
+      error.set(retry)
       await load(false)
       return
     }
@@ -169,20 +179,20 @@ function refresh() {
 function toggleShift() {
   const courier = view()?.courier
   if (courier)
-    return update(`/api/courier/${courier.id}/shift`, { online: !online() }, 'Could not update your shift. Try again.')
+    return update(`/api/courier/${courier.id}/shift`, { online: !online() }, 'native.courier.shift_failed')
 }
 
 function respond(accept: boolean) {
   const pending = offer()
   if (pending)
-    return update(`/api/delivery-offers/${pending.id}/respond`, { accept }, 'Could not respond to the delivery offer. Try again.')
+    return update(`/api/delivery-offers/${pending.id}/respond`, { accept }, 'courier.offer_retry')
 }
 
 function advance() {
   const stop = current()
   if (stop) {
     const action = stop.status === 'pending' ? 'start' : 'complete'
-    return update(`/api/courier/stops/${stop.stopId}/${action}`, {}, 'Could not update this stop. Try again.')
+    return update(`/api/courier/stops/${stop.stopId}/${action}`, {}, 'courier.stop_retry')
   }
 }
 
@@ -195,13 +205,13 @@ function submitReport() {
   const stop = current()
   const detail = reason().trim()
   if (stop && reportStopId() === stop.stopId && detail && detail.length <= 240)
-    return update(`/api/courier/stops/${stop.stopId}/fail`, { reason: detail }, 'Could not report this stop. Try again.')
+    return update(`/api/courier/stops/${stop.stopId}/fail`, { reason: detail }, 'native.courier.report_failed')
 }
 
 function stopAction(stop: CourierRun | null) {
   if (stop?.status === 'pending')
-    return 'On my way'
-  return stop?.type === 'pickup' ? 'Picked it up' : 'Handed it over'
+    return copy.t('courier.on_my_way')
+  return copy.t(stop?.type === 'pickup' ? 'courier.picked_it_up' : 'courier.handed_it_over')
 }
 
 function destination(stop: CourierRun | null) {
@@ -215,19 +225,18 @@ async function openDirections() {
   const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${stop.latitude},${stop.longitude}`)}`
   try {
     if (!await craft.linking?.openURL(url))
-      error.set('Could not open directions.')
+      error.set('native.courier.directions_failed')
   }
   catch {
-    error.set('Could not open directions.')
+    error.set('native.courier.directions_failed')
   }
 }
 
 function total(amount: CourierConsole['earnings']['amounts'][number]) {
-  return nativeMoney(amount.feeCents + amount.tipCents, amount.currency === 'eur' ? '€' : '$')
+  return nativeMoney(amount.feeCents + amount.tipCents, amount.currency === 'eur' ? '€' : '$', copy.locale)
 }
 
 onMount(() => {
-  craft.navigation.setOptions({ title: 'Courier', largeTitle: true })
   const stopSession = onNativeSessionChange(craft, () => {
     courierSession = null
     view.set(null)
@@ -267,75 +276,75 @@ onMount(() => {
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="refresh()" testID="native-courier-scroll">
     <View :show="error" :class="ui.card" class="gap-2 mt-4">
-      <Text :text="error" :class="ui.danger" />
-      <Button variant="secondary" title="Refresh" :disabled="loading || working" @click="refresh()" />
+      <Text :text="error() && copy.t(error())" :class="ui.danger" />
+      <Button variant="secondary" :title="copy.t('native.courier.refresh')" :disabled="loading || working" @click="refresh()" />
     </View>
     <ActivityIndicator :show="loading() && !view()" class="my-8" />
 
     <View :show="unavailable() && !loading()" :class="ui.card" class="gap-3 mt-4">
-      <Text :class="ui.titleStrong">Courier access required</Text>
-      <Text :class="ui.subtitle">Sign in with a courier account to accept deliveries.</Text>
-      <Button :class="ui.action" title="Open Account" @click="craft.navigation.open('/account')" />
+      <Text :class="ui.titleStrong" :text="copy.t('native.courier.access')" />
+      <Text :class="ui.subtitle" :text="copy.t('native.courier.sign_in')" />
+      <Button :class="ui.action" :title="copy.t('nav.account')" @click="craft.navigation.open('/account')" />
     </View>
 
     <View :show="view" class="gap-4 mt-4">
       <View :class="ui.card" class="gap-2 border border-line">
         <Text :text="view()?.courier.name" :class="ui.titleStrong" testID="native-courier-name" />
-        <Text :text="view()?.courier.status === 'on_delivery' ? 'On a delivery' : (online() ? 'Online and accepting offers' : 'Off shift')" :class="online() ? ui.openBadge : ui.closedBadge" />
-        <Button variant="secondary" :disabled="working || loading || view()?.courier.status === 'on_delivery'" :title="online() ? 'End shift' : 'Go online'" @click="toggleShift()" testID="native-courier-shift" />
+        <Text :text="copy.t(view()?.courier.status === 'on_delivery' ? 'native.courier.on_delivery' : (online() ? 'native.courier.online' : 'native.courier.off_shift'))" :class="online() ? ui.openBadge : ui.closedBadge" />
+        <Button variant="secondary" :disabled="working || loading || view()?.courier.status === 'on_delivery'" :title="copy.t(online() ? 'native.courier.end_shift' : 'courier.shift_start')" @click="toggleShift()" testID="native-courier-shift" />
       </View>
 
       <View :show="current" :class="ui.card" class="gap-3 border border-line">
-        <Text :class="ui.subtitle" :text="current()?.type === 'pickup' ? 'Collect the order' : 'Deliver the order'" />
+        <Text :class="ui.subtitle" :text="copy.t(current()?.type === 'pickup' ? 'courier.collect_order' : 'courier.deliver_order')" />
         <Text :class="ui.titleStrong" :text="destination(current())" />
         <Text class="text-[16px] text-fg" :text="current()?.address" />
-        <Text :show="current()?.type === 'dropoff'" :class="ui.subtitle" :text="current()?.dropoffOption === 'hand' ? 'Hand it to the customer' : 'Leave it at the door'" />
+        <Text :show="current()?.type === 'dropoff'" :class="ui.subtitle" :text="copy.t(current()?.dropoffOption === 'hand' ? 'courier.hand_to_customer' : 'courier.leave_at_door')" />
         <Text :show="current()?.instructions" class="text-[15px] text-fg" :text="current()?.instructions" />
         <Button :show="!reporting()" :class="ui.action" :disabled="working || loading" :title="stopAction(current())" @click="advance()" testID="native-courier-advance" />
-        <Button :show="!reporting() && current()?.latitude != null && current()?.longitude != null" variant="secondary" title="Directions" @click="openDirections()" />
-        <Button :show="!reporting()" variant="outline" :disabled="working || loading" :title="current()?.type === 'pickup' ? 'Can’t pick up' : 'Can’t complete drop-off'" @click="beginReport()" />
+        <Button :show="!reporting() && current()?.latitude != null && current()?.longitude != null" variant="secondary" :title="copy.t('native.courier.directions')" @click="openDirections()" />
+        <Button :show="!reporting()" variant="outline" :disabled="working || loading" :title="copy.t(current()?.type === 'pickup' ? 'courier.cannot_pick_up' : 'courier.cannot_drop_off')" @click="beginReport()" />
         <View :show="reporting" class="gap-2">
-          <Text :class="ui.titleStrong">Tell us what happened</Text>
-          <TextInput :class="ui.input" placeholder="Reason for the issue" x-model="reason" maxLength="240" />
-          <Button :class="ui.action" :disabled="working() || loading() || !reason().trim() || reason().trim().length > 240" title="Report issue" @click="submitReport()" />
-          <Button variant="secondary" :disabled="working" title="Cancel" @click="reportStopId.set(null)" />
+          <Text :class="ui.titleStrong" :text="copy.t('native.courier.reason_title')" />
+          <TextInput :class="ui.input" :placeholder="copy.t('courier.stop_reason')" x-model="reason" maxLength="240" />
+          <Button :class="ui.action" :disabled="working() || loading() || !reason().trim() || reason().trim().length > 240" :title="copy.t('courier.report_stop')" @click="submitReport()" />
+          <Button variant="secondary" :disabled="working" :title="copy.t('common.cancel')" @click="reportStopId.set(null)" />
         </View>
       </View>
 
       <View :class="ui.card" class="gap-2 border border-line">
-        <Text :class="ui.titleStrong">Location sharing</Text>
-        <Text :class="ui.subtitle" :text="recording()?.phase === 'active' ? 'Your position is being shared. Offline updates sync when you reconnect in Tipami.' : (recording() ? 'Checking location sharing. You can stop the recording here.' : (waitingToSync() ? 'Sharing is off. Saved positions will sync when you reconnect in Tipami.' : 'Share your position so the customer can follow their delivery.'))" testID="native-courier-location-status" />
-        <Text :show="locationError" :text="locationError" :class="ui.danger" />
-        <Text :show="!locationSharing.supported" :class="ui.subtitle">Background location is unavailable in this app build.</Text>
-        <Button :show="locationSharing.supported" variant="secondary" :disabled="locationPending || loading" :title="recording() ? 'Stop sharing' : 'Share position'" @click="toggleLocation()" testID="native-courier-location-toggle" />
+        <Text :class="ui.titleStrong" :text="copy.t('native.courier.location')" />
+        <Text :class="ui.subtitle" :text="copy.t(locationStatus())" testID="native-courier-location-status" />
+        <Text :show="locationError" :text="locationError() && copy.t(locationError())" :class="ui.danger" />
+        <Text :show="!locationSharing.supported" :class="ui.subtitle" :text="copy.t('native.courier.location_unavailable')" />
+        <Button :show="locationSharing.supported" variant="secondary" :disabled="locationPending || loading" :title="copy.t(recording() ? 'courier.stop_sharing' : 'courier.share_position')" @click="toggleLocation()" testID="native-courier-location-toggle" />
       </View>
 
       <View :show="offer" :class="ui.card" class="gap-3 border border-accent">
-        <Text :class="ui.subtitle">Delivery offer</Text>
+        <Text :class="ui.subtitle" :text="copy.t('courier.offer_title')" />
         <Text :text="offer()?.businessName" :class="ui.titleStrong" />
         <Text :text="offer()?.pickupAddress" :class="ui.subtitle" />
         <View class="flex-row gap-2">
-          <Button class="flex-1" :class="ui.action" :disabled="working || loading" title="Accept" @click="respond(true)" testID="native-courier-accept" />
-          <Button class="flex-1" variant="secondary" :disabled="working || loading" title="Decline" @click="respond(false)" testID="native-courier-decline" />
+          <Button class="flex-1" :class="ui.action" :disabled="working || loading" :title="copy.t('courier.offer_accept')" @click="respond(true)" testID="native-courier-accept" />
+          <Button class="flex-1" variant="secondary" :disabled="working || loading" :title="copy.t('courier.offer_decline')" @click="respond(false)" testID="native-courier-decline" />
         </View>
       </View>
 
       <View :show="view() && !current() && !offer()" :class="ui.card" class="gap-1">
-        <Text :class="ui.titleStrong" :text="online() ? 'Waiting for a delivery' : 'Ready when you are'" />
-        <Text :class="ui.subtitle" :text="online() ? 'New offers will appear here.' : 'Go online to receive nearby delivery offers.'" />
+        <Text :class="ui.titleStrong" :text="copy.t(online() ? 'native.courier.waiting' : 'native.courier.ready')" />
+        <Text :class="ui.subtitle" :text="copy.t(online() ? 'native.courier.waiting_help' : 'native.courier.ready_help')" />
       </View>
 
       <View :show="(view()?.remaining.length ?? 0) > 0" :class="ui.card" class="gap-3">
-        <Text :class="ui.titleStrong">Up next</Text>
+        <Text :class="ui.titleStrong" :text="copy.t('native.courier.up_next')" />
         <View :for="stop in view()?.remaining ?? []" :key="stop.stopId" class="gap-1">
-          <Text class="font-semibold text-fg" :text="stop.type === 'pickup' ? 'Pickup' : 'Drop-off'" />
+          <Text class="font-semibold text-fg" :text="copy.t(stop.type === 'pickup' ? 'order.pickup' : 'native.courier.dropoff')" />
           <Text :class="ui.subtitle" :text="stop.address" />
         </View>
       </View>
 
       <View :class="ui.card" class="gap-2">
-        <Text :class="ui.titleStrong">Earnings</Text>
-        <Text :class="ui.subtitle" :text="deliveries() === 1 ? '1 completed delivery' : deliveries() + ' completed deliveries'" />
+        <Text :class="ui.titleStrong" :text="copy.t('footer.earnings')" />
+        <Text :class="ui.subtitle" :text="copy.tc('native.courier.delivery_count', deliveries())" />
         <Text :for="amount in view()?.earnings.amounts ?? []" :key="amount.currency" class="font-semibold text-[16px] text-fg" :text="total(amount)" />
       </View>
     </View>

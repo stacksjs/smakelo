@@ -15,8 +15,8 @@ export function placedOrderDate(value: unknown, timeZone: string, locale = order
   }
 }
 
-export function scheduledTimeLabel(instant: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(orderTimeLocale(), {
+export function scheduledTimeLabel(instant: string, timeZone: string, locale = orderTimeLocale()): string {
+  return new Intl.DateTimeFormat(locale, {
     timeZone,
     weekday: 'short',
     month: 'short',
@@ -27,8 +27,8 @@ export function scheduledTimeLabel(instant: string, timeZone: string): string {
   }).format(new Date(instant))
 }
 
-export function orderDayLabel(instant: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(orderTimeLocale(), {
+export function orderDayLabel(instant: string, timeZone: string, locale = orderTimeLocale()): string {
+  return new Intl.DateTimeFormat(locale, {
     timeZone,
     weekday: 'long',
     month: 'short',
@@ -36,8 +36,8 @@ export function orderDayLabel(instant: string, timeZone: string): string {
   }).format(new Date(instant))
 }
 
-export function orderSlotLabel(instant: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(orderTimeLocale(), {
+export function orderSlotLabel(instant: string, timeZone: string, locale = orderTimeLocale()): string {
+  return new Intl.DateTimeFormat(locale, {
     timeZone,
     hour: 'numeric',
     minute: '2-digit',
