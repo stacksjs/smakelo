@@ -71,9 +71,6 @@ export function nativeCourierLocation(host: NativeCraft, origin: string) {
       throw new Error('This app build does not support background location sharing.')
     if (!session.scope.startsWith('session:') || !await session.current())
       throw new Error('Sign in as a courier before sharing your location.')
-    if (host.platform === 'android' && await host.permissions?.request('location') !== 'granted')
-      throw new Error('Allow location access to share your position.')
-
     const id = await host.crypto.randomUUID()
     const entry: Recording = { id, courierId, scope: session.scope, phase: 'starting', cursor: 0 }
     const reserved = await write(list => list.every(recording => recording.phase === 'stopped') ? [...list, entry] : undefined)
@@ -91,6 +88,10 @@ export function nativeCourierLocation(host: NativeCraft, origin: string) {
         state = await location.startRecording({ recordingId: id, enableHighAccuracy: true })
       }
       catch (cause) {
+        if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'PERMISSION_DENIED') {
+          await replace(id, () => null)
+          throw new Error('Allow location access to share your position.')
+        }
         // A timed-out call may still have started the recorder. Keep the
         // intent unless the host confirms it has no recording with this ID.
         try {

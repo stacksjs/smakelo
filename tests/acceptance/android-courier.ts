@@ -94,6 +94,13 @@ async function visible(label: string) {
   return waitFor(async () => (await uiNodes()).find(matching(label)), 35_000, { label })
 }
 
+async function answerLocationPermission(button: string) {
+  const choice = await waitFor(async () => (await uiNodes()).find(node =>
+    node['resource-id']?.endsWith(`:id/permission_${button}_button`),
+  ), 30_000, { label: `Android location permission ${button} button` })
+  await tapNode(choice)
+}
+
 async function press(label: string, scroll?: 'up' | 'down') {
   let remaining = scroll ? 4 : 0
   const node = await waitFor(async () => {
@@ -211,12 +218,14 @@ try {
   await open('courier')
   await visible('Rosa Delgado')
   await press('On my way')
+  await visible('Picked it up')
   await gps(34.0257, -118.4917)
   await press('Share position', 'down')
-  const permission = await waitFor(async () => (await uiNodes()).find(
-    node => node['resource-id']?.endsWith('permission_allow_foreground_only_button'),
-  ), 30_000, { label: 'Android foreground location permission prompt' })
-  await tapNode(permission)
+  await answerLocationPermission('deny')
+  await visible('Allow location access to share your position.')
+  assert.equal(routePingCount.get(route)!.count, 0)
+  await press('Share position', 'down')
+  await answerLocationPermission('allow_foreground_only')
   await visible('Stop sharing')
   await waitFor(() => routePingCount.get(route)!.count > 0, 30_000, { label: 'Foreground delivery-route ping' })
 
@@ -261,7 +270,20 @@ try {
   console.log('The native Courier handoff appeared in the buyer’s native tracking screen.')
 }
 catch (error) {
-  await Bun.write(resolve(artifactsDirectory, 'device-log.txt'), await adb('logcat', '-d', '-t', '1000').catch(String))
+  const [log, nodes] = await Promise.all([adb('logcat', '-d', '-t', '1000').catch(String), uiNodes()])
+  await Promise.all([
+    Bun.write(resolve(artifactsDirectory, 'device-log.txt'), log),
+    Bun.write(resolve(artifactsDirectory, 'device-ui.json'), JSON.stringify(nodes.map(node => ({
+      packageName: node.package,
+      id: node['resource-id'],
+      className: node.class,
+      enabled: node.enabled,
+      bounds: node.bounds,
+      ...(node.package === packageName && node.class !== 'android.widget.EditText'
+        ? { label: node.text || node['content-desc'] }
+        : {}),
+    })), null, 2)),
+  ])
   throw error
 }
 finally {

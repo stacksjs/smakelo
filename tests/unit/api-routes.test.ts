@@ -1374,6 +1374,7 @@ describe('what a signed-in stranger still may not do', () => {
     let activeRecording = ''
     let appState = 'background'
     let onState = (_state: string) => {}
+    let locationAllowed = false
     let online = false
     let loseReply = true
     let otherResolved = false
@@ -1383,7 +1384,6 @@ describe('what a signed-in stranger still may not do', () => {
       platform: 'android',
       capabilities: { locationRecordingOwnership: true, locationRecordingIntentIdentity: true, storageCompareAndSet: true, storageSetIfAbsent: true },
       crypto: { randomUUID: async () => crypto.randomUUID() },
-      permissions: { request: async () => 'granted' },
       storage: {
         get: async (key: string) => keychain.get(key) ?? null,
         setIfAbsent: async (key: string, value: unknown) => {
@@ -1408,6 +1408,8 @@ describe('what a signed-in stranger still may not do', () => {
       },
       location: {
         async startRecording({ recordingId }: { recordingId: string }) {
+          if (!locationAllowed)
+            throw Object.assign(new Error('Location is not allowed'), { code: 'PERMISSION_DENIED' })
           activeRecording = recordingId
           return { id: recordingId, active: true }
         },
@@ -1467,6 +1469,9 @@ describe('what a signed-in stranger still may not do', () => {
       appState = 'active'
       onState(appState)
     }
+    await expect(journal.start(courierId, await api.bindSession())).rejects.toThrow('Allow location access to share your position.')
+    expect(activeRecording).toBe('')
+    locationAllowed = true
     await journal.start(courierId, await api.bindSession())
     const id = activeRecording
     const dispose = runNativeCourierLocation(host, api)
