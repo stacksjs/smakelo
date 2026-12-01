@@ -43,10 +43,8 @@ defineClientPayload({ historyLabels, historyLocale })
 
         <BuyerLoyaltyStrip />
 
-        <div :if="loading()" x-no-cloak class="mt-10 space-y-3" role="status" aria-label="{{ t('common.loading') }}">
-          <div class="skeleton h-[8rem] rounded-[1.5rem]"></div>
-          <div class="skeleton h-[8rem] rounded-[1.5rem]"></div>
-          <div class="skeleton h-[8rem] rounded-[1.5rem]"></div>
+        <div :if="loading()" x-no-cloak class="mt-8">
+          <LoadingScreen variant="list" compact="true" label="{{ t('common.loading') }}" />
         </div>
 
         <div :if="failed()" class="mt-10">
@@ -54,10 +52,14 @@ defineClientPayload({ historyLabels, historyLocale })
           <button type="button" @click="load()" class="mt-4 text-[14px] underline underline-offset-4">{{ t('common.retry') }}</button>
         </div>
 
-        <div :if="!loading() && !failed() && orders().length === 0" class="storefront-empty settle mt-8">
-          <i class="w-8 h-8 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
-          <p>{{ t('orders.ordered_nothing') }}</p>
-          <a href="/discover" class="storefront-cta">{{ t('orders.empty_cta') }}</a>
+        <div :if="!loading() && !failed() && orders().length === 0">
+          <EmptyStateCard
+            icon="i-hugeicons-delivery-truck-01"
+            symbol="bag"
+            title="{{ t('orders.ordered_nothing') }}"
+            actionLabel="{{ t('orders.empty_cta') }}"
+            actionHref="/discover"
+          />
         </div>
 
         <div class="mt-10 space-y-3">

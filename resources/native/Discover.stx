@@ -323,12 +323,20 @@ onMount(() => {
     </View>
 
     <Text :show="loadFailed" :text="copy.t('native.browse.load_failed')" :class="ui.danger" class="mx-4 my-2" />
-    <ActivityIndicator :show="loading() && !places().length" class="my-6" />
+    <View :show="loading() && !places().length">
+      <LoadingScreen variant="cards" />
+    </View>
 
-    <View :show="total() === 0" :class="ui.card" class="gap-3 items-center mt-2">
-      <Text class="font-bold text-[17px] text-fg" :text="copy.t('search.no_results')" />
-      <Text :class="ui.subtitle" class="text-center" :text="copy.t('discover.no_matches')" />
-      <Button :show="filtersActive" :class="ui.action" :title="copy.t('native.browse.reset_filters')" @click="resetFilters()" />
+    <View :show="total() === 0">
+      <EmptyStateCard
+        symbol="magnifyingglass"
+        icon="i-hugeicons-search-01"
+        :title="copy.t('search.no_results')"
+        :description="copy.t('discover.no_matches')"
+        :actionLabel="copy.t('native.browse.reset_filters')"
+        :actionShow="filtersActive()"
+        @action="resetFilters()"
+      />
     </View>
 
     <View class="gap-4">

@@ -153,21 +153,19 @@ onMount(() => {
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-orders-scroll">
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
-    <View :show="loading() && !orders().length" class="gap-3 mt-4">
-      <View :class="ui.card" class="gap-2.5 border border-line">
-        <View pulse="true" :class="ui.skeleton" class="h-5 w-44" />
-        <View pulse="true" :class="ui.skeleton" class="h-4 w-32" />
-        <View pulse="true" :class="ui.skeleton" class="h-11 w-full mt-1" />
-      </View>
+    <View :show="loading() && !orders().length">
+      <LoadingScreen variant="list" />
     </View>
 
-    <View :show="!loading() && !orders().length" :class="ui.card" class="gap-3 items-center mt-4 py-8 border border-line">
-      <View :class="ui.emptyIconWrap">
-        <Icon symbol="bag" class="h-6 w-6 text-fg-soft" />
-      </View>
-      <Text class="font-bold text-[18px] text-fg" :text="copy.t('orders.ordered_nothing')" />
-      <Text :class="ui.subtitle" class="text-center" :text="copy.t('native.orders.empty_help')" />
-      <Button :class="ui.action" :title="copy.t('orders.empty_cta')" @click="craft.navigation.open('/discover?partners=1')" />
+    <View :show="!loading() && !orders().length">
+      <EmptyStateCard
+        symbol="bag"
+        icon="i-hugeicons-delivery-truck-01"
+        :title="copy.t('orders.ordered_nothing')"
+        :description="copy.t('native.orders.empty_help')"
+        :actionLabel="copy.t('orders.empty_cta')"
+        @action="craft.navigation.open('/discover?partners=1')"
+      />
     </View>
 
     <Text :show="liveOrders().length" :class="ui.sectionHeader" :text="copy.t('native.orders.in_progress')" />

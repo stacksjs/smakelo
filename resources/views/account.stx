@@ -94,7 +94,7 @@ const canonicalPath = '/account'
       <div hidden data-i18n-strings="{{ clientStrings }}"></div>
       <div class="pt-8 pb-24 sm:pt-14 sm:pb-40">
         <div :if="accountLoading()">
-          <LoadingScreen variant="table" compact="true" label="{{ t('common.loading') }}" />
+          <LoadingScreen variant="account" compact="true" label="{{ t('common.loading') }}" />
         </div>
 
         {{-- Signed in. --}}
@@ -273,26 +273,25 @@ const canonicalPath = '/account'
             </div>
 
             <div :if="providers().length" class="mt-6 social-auth-stack">
-              <div :for="provider in providers()" x-cloak>
-                <a
-                  :if="provider.configured"
-                  :href="socialSignInUrl(provider.name)"
-                  @click="rememberSocialInvitation(invitationChallenge)"
-                  :class="'social-auth-btn ' + (provider.name === 'apple' ? 'social-auth-btn-apple' : 'social-auth-btn-google')"
-                >
-                  <i class="w-5 h-5" :class="provider.icon" aria-hidden="true"></i>
-                  <span>{{ say('account.continue_' + provider.name, provider.label) }}</span>
-                </a>
-                <button
-                  :if="!provider.configured"
-                  type="button"
-                  disabled
-                  :class="'social-auth-btn social-auth-btn-disabled ' + (provider.name === 'apple' ? 'social-auth-btn-apple' : 'social-auth-btn-google')"
-                >
-                  <i class="w-5 h-5" :class="provider.icon" aria-hidden="true"></i>
-                  <span>{{ say('account.continue_' + provider.name, provider.label) }}</span>
-                  <span class="social-auth-badge">{{ say('account.provider_setup_needed', 'Setup needed') }}</span>
-                </button>
+              <div :if="appleProvider()" x-cloak>
+                <SocialAuthButton
+                  provider="apple"
+                  :label="say('account.continue_apple', appleProvider()?.label || 'Continue with Apple')"
+                  :href="socialSignInUrl('apple')"
+                  :configured="Boolean(appleProvider()?.configured)"
+                  :setupLabel="say('account.provider_setup_needed', 'Setup needed')"
+                  @press="rememberSocialInvitation(invitationChallenge)"
+                />
+              </div>
+              <div :if="googleProvider()" x-cloak>
+                <SocialAuthButton
+                  provider="google"
+                  :label="say('account.continue_google', googleProvider()?.label || 'Continue with Google')"
+                  :href="socialSignInUrl('google')"
+                  :configured="Boolean(googleProvider()?.configured)"
+                  :setupLabel="say('account.provider_setup_needed', 'Setup needed')"
+                  @press="rememberSocialInvitation(invitationChallenge)"
+                />
               </div>
             </div>
 
@@ -412,6 +411,8 @@ const canonicalPath = '/account'
       const addressBusy = state(false)
       const addressSaveFailed = state(false)
       const providers = state([])
+      const appleProvider = derived(() => providers().find(p => p.name === 'apple') ?? null)
+      const googleProvider = derived(() => providers().find(p => p.name === 'google') ?? null)
       const carries = state({ saved: 0, orders: 0, reviews: 0, shares: 0 })
 
       /* What this account runs, and the accounts anybody may try. */

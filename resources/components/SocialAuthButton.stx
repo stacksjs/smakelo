@@ -1,0 +1,76 @@
+<script server>
+export const provider = $props.provider === 'apple' ? 'apple' : 'google'
+export const label = $props.label || (provider === 'apple' ? 'Continue with Apple' : 'Continue with Google')
+export const href = $props.href || ''
+export const configured = $props.configured === undefined ? true : Boolean($props.configured)
+export const disabled = Boolean($props.disabled)
+export const setupLabel = $props.setupLabel || 'Setup needed'
+export const testID = $props.testID || ''
+
+export const isApple = provider === 'apple'
+export const webIcon = isApple ? 'i-hugeicons-apple' : 'i-hugeicons-google'
+export const webVariantClass = isApple ? 'social-auth-btn-apple' : 'social-auth-btn-google'
+export const nativeSymbol = isApple ? 'apple.logo' : 'globe'
+export const nativeIconClass = isApple ? 'h-4 w-4 text-page' : 'h-4 w-4 text-fg'
+export const nativeButtonClass = isApple
+  ? 'flex-row items-center justify-center gap-2.5 min-h-[48px] px-4 rounded-control bg-fg'
+  : 'flex-row items-center justify-center gap-2.5 min-h-[48px] px-4 rounded-control bg-panel border border-line'
+export const nativeTextClass = isApple
+  ? 'font-semibold text-[15px] text-page'
+  : 'font-semibold text-[15px] text-fg'
+</script>
+
+<script client>
+const emit = defineEmits(['press'])
+const buttonLabel = useReactiveProp('label', {{ label }})
+const buttonHref = useReactiveProp('href', {{ href }})
+const isConfigured = useReactiveProp('configured', {{ configured }})
+const isDisabled = useReactiveProp('disabled', {{ disabled }})
+const badgeText = useReactiveProp('setupLabel', {{ setupLabel }})
+
+function handlePress() {
+  if (!isConfigured() || isDisabled())
+    return
+  const hostCraft = (globalThis as { craft?: { haptics?: { selection?: () => void } } }).craft
+  void hostCraft?.haptics?.selection?.()
+  emit('press')
+}
+</script>
+
+@if ($native)
+  <div
+    data-native="Pressable"
+    :disabled="!isConfigured() || isDisabled()"
+    class="{{ nativeButtonClass }}"
+    :class="isConfigured() ? '' : 'opacity-60'"
+    @if(testID)testID="{{ testID }}"@endif
+    @click="handlePress()"
+  >
+    <span data-native="Icon" symbol="{{ nativeSymbol }}" class="{{ nativeIconClass }}"></span>
+    <span data-native="Text" class="{{ nativeTextClass }}" :text="buttonLabel()"></span>
+  </div>
+@else
+  <div>
+    <a
+      :if="isConfigured()"
+      :href="buttonHref()"
+      @click="emit('press')"
+      class="social-auth-btn {{ webVariantClass }}"
+      @if(testID)data-testid="{{ testID }}"@endif
+    >
+      <i class="w-5 h-5 {{ webIcon }}" aria-hidden="true"></i>
+      <span :text="buttonLabel()">{{ label }}</span>
+    </a>
+    <button
+      :if="!isConfigured()"
+      type="button"
+      disabled
+      class="social-auth-btn social-auth-btn-disabled {{ webVariantClass }}"
+      @if(testID)data-testid="{{ testID }}"@endif
+    >
+      <i class="w-5 h-5 {{ webIcon }}" aria-hidden="true"></i>
+      <span :text="buttonLabel()">{{ label }}</span>
+      <span class="social-auth-badge" :text="badgeText()">{{ setupLabel }}</span>
+    </button>
+  </div>
+@endif

@@ -10,6 +10,9 @@ on:
       - resources/views/**
       - resources/components/**
       - resources/partials/**
+      - resources/native/**
+      - public/assets/styles/**
+      - public/images/logos/**
       - config/screenshots.ts
       - config/stories.ts
 

@@ -109,23 +109,19 @@ onMount(() => {
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-saved-scroll">
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
-    <View :show="loading() && !places().length" class="gap-4 mt-4">
-      <View :class="ui.skeletonCard">
-        <View pulse="true" class="h-40 w-full bg-surface-sunken" />
-        <View class="gap-2 p-4">
-          <View pulse="true" :class="ui.skeleton" class="h-5 w-44" />
-          <View pulse="true" :class="ui.skeleton" class="h-4 w-32" />
-        </View>
-      </View>
+    <View :show="loading() && !places().length">
+      <LoadingScreen variant="cards" />
     </View>
 
-    <View :show="!loading() && !places().length" :class="ui.card" class="gap-3 items-center mt-4 py-8 border border-line">
-      <View :class="ui.emptyIconWrap">
-        <Icon symbol="heart" class="h-6 w-6 text-fg-soft" />
-      </View>
-      <Text class="font-bold text-[18px] text-fg" :text="copy.t('saved.empty')" />
-      <Text :class="ui.subtitle" class="text-center" :text="copy.t('native.browse.saved_help')" />
-      <Button :class="ui.action" :title="copy.t('saved.empty_cta')" @click="craft.navigation.open('/discover')" />
+    <View :show="!loading() && !places().length">
+      <EmptyStateCard
+        symbol="heart"
+        icon="i-hugeicons-favourite"
+        :title="copy.t('saved.empty')"
+        :description="copy.t('native.browse.saved_help')"
+        :actionLabel="copy.t('saved.empty_cta')"
+        @action="craft.navigation.open('/discover')"
+      />
     </View>
 
     <View class="gap-4 mt-4">

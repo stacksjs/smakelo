@@ -217,28 +217,28 @@ function typeIcon(type) {
         the reason this person opened the app. Nothing is rendered, and no
         space is held, for everybody without one. --}}
       <div hidden data-i18n-strings="{{ orderStrings }}"></div>
-      <section :if="activeOrder()" class="order-card home-order" aria-labelledby="home-order-heading">
-        <div class="flex gap-4 items-start justify-between">
-          <div class="min-w-0">
-            <p class="text-[13px]" style="color: var(--ink-soft)">{{ activeOrder().order.business ? activeOrder().order.business.name : '' }}</p>
-            <h2 id="home-order-heading" class="mt-0.5 font-semibold leading-tight text-[22px] tracking-[-0.025em]" aria-live="polite">{{ activeOrder().progress.headline }}</h2>
-            <p :if="activeOrder().progress.arrival" class="mt-0.5 tabular-nums text-[15px]" style="color: var(--ink-soft)">{{ activeOrder().progress.arrival }}</p>
+      <div :if="activeOrder()">
+        <ActiveOrderBanner
+          headingId="home-order-heading"
+          :eyebrow="activeOrder().order.business ? activeOrder().order.business.name : ''"
+          :title="activeOrder().progress.headline"
+          :subtitle="activeOrder().progress.arrival || ''"
+          ctaLabel="{{ t('tracking.track_order') }}"
+          :href="'/track?code=' + activeOrder().code"
+        >
+          <ol class="order-progress" aria-label="{{ t('tracking.active_order') }}">
+            <li :for="step in activeOrder().progress.stages" x-cloak :aria-current="step.current ? 'step' : undefined" :data-done="step.done" :data-current="step.current">
+              <span class="sr-only">{{ step.label }}</span>
+            </li>
+          </ol>
+
+          <div class="order-actions">
+            <a :if="activeOrder().order.business" :href="'/places/' + activeOrder().order.business.slug" class="pill"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
+            <a :if="activeOrder().order.delivery && activeOrder().order.delivery.editable" :href="'/track?code=' + activeOrder().code + '&edit=delivery'" class="pill"><i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</a>
+            <a href="{{ homePathPrefix }}/orders" class="pill"><i class="h-4 w-4 i-hugeicons-invoice-03" aria-hidden="true"></i>{{ t('orders.title') }}</a>
           </div>
-          <a :href="'/track?code=' + activeOrder().code" class="flex-none storefront-cta storefront-cta-small">{{ t('tracking.track_order') }}</a>
-        </div>
-
-        <ol class="order-progress" aria-label="{{ t('tracking.active_order') }}">
-          <li :for="step in activeOrder().progress.stages" x-cloak :aria-current="step.current ? 'step' : undefined" :data-done="step.done" :data-current="step.current">
-            <span class="sr-only">{{ step.label }}</span>
-          </li>
-        </ol>
-
-        <div class="order-actions">
-          <a :if="activeOrder().order.business" :href="'/places/' + activeOrder().order.business.slug" class="pill"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
-          <a :if="activeOrder().order.delivery && activeOrder().order.delivery.editable" :href="'/track?code=' + activeOrder().code + '&edit=delivery'" class="pill"><i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</a>
-          <a href="{{ homePathPrefix }}/orders" class="pill"><i class="h-4 w-4 i-hugeicons-invoice-03" aria-hidden="true"></i>{{ t('orders.title') }}</a>
-        </div>
-      </section>
+        </ActiveOrderBanner>
+      </div>
 
       <section class="home-hero">
         <div class="home-hero-copy">
@@ -316,7 +316,7 @@ function typeIcon(type) {
               src="/images/editorial/hero-feast.jpg"
               alt="{{ t('home.hero_alt') }}"
               width="1279" height="714" fetchpriority="high" decoding="async"
-              class="aspect-[16/10] object-cover h-full w-full"
+              class="object-cover h-full w-full"
             >
             <div class="home-hero-overlay">
               <div class="flex flex-wrap gap-3 items-center text-[13px] font-semibold">

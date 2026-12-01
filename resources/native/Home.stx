@@ -154,22 +154,15 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-home-scroll">
-    <Pressable
-      :show="activeOrder"
-      testID="native-home-active-order"
-      class="flex-row gap-3 items-center mt-4 mx-4 p-4 bg-accent-soft border border-accent rounded-panel"
-      @click="trackOrder()"
-    >
-      <View class="items-center justify-center h-11 w-11 rounded-full bg-accent-solid">
-        <Icon symbol="bicycle" class="h-5 w-5 text-accent-ink" />
-      </View>
-      <View class="flex-1 gap-0.5">
-        <Text class="font-bold text-[12px] text-accent uppercase" :text="copy.t('tracking.active_order')" />
-        <Text :text="activeOrder()?.businessName || copy.t('cart.your_order')" class="font-bold text-[18px] text-fg" />
-        <Text :text="nativeOrderStatus(copy, activeOrder()?.status, activeOrder()?.orderType) + ' · ' + copy.t('tracking.track_order')" class="text-[14px] text-fg-muted" />
-      </View>
-      <Icon symbol="chevron.right" :class="ui.chevron" />
-    </Pressable>
+    <View :show="activeOrder">
+      <ActiveOrderBanner
+        testID="native-home-active-order"
+        :eyebrow="copy.t('tracking.active_order')"
+        :title="activeOrder()?.businessName || copy.t('cart.your_order')"
+        :subtitle="nativeOrderStatus(copy, activeOrder()?.status, activeOrder()?.orderType) + ' · ' + copy.t('tracking.track_order')"
+        @open="trackOrder()"
+      />
+    </View>
 
     <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
@@ -216,22 +209,8 @@ onMount(() => {
     </ScrollView>
 
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="mt-4 mx-4" testID="native-home-error" />
-    <View :show="loading() && !places().length" class="gap-4 mt-5" testID="native-home-loading">
-      <View :class="ui.skeletonCard">
-        <View pulse="true" class="h-44 w-full bg-surface-sunken" />
-        <View class="gap-2.5 p-4">
-          <View pulse="true" :class="ui.skeleton" class="h-5 w-48" />
-          <View pulse="true" :class="ui.skeleton" class="h-4 w-36" />
-          <View pulse="true" :class="ui.skeletonPill" class="h-4 w-28" />
-        </View>
-      </View>
-      <View :class="ui.skeletonCard">
-        <View pulse="true" class="h-44 w-full bg-surface-sunken" />
-        <View class="gap-2.5 p-4">
-          <View pulse="true" :class="ui.skeleton" class="h-5 w-40" />
-          <View pulse="true" :class="ui.skeleton" class="h-4 w-32" />
-        </View>
-      </View>
+    <View :show="loading() && !places().length" testID="native-home-loading">
+      <LoadingScreen variant="cards" />
     </View>
 
     <Text :show="partners().length" :class="ui.sectionHeader" :text="copy.t('home.orders_heading')" />

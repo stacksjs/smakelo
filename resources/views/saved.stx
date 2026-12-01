@@ -49,13 +49,8 @@ const canonicalPath = '/saved'
         {{-- What this page's own script writes, already translated. --}}
         <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
-        {{-- While the list is on its way: rows of the size the answer will be,
-          so it replaces them in place. Everything below that is not true yet
-          is cloaked until the script says otherwise. --}}
-        <div :if="loading()" x-no-cloak class="mt-10 space-y-3" role="status" aria-label="{{ t('common.loading') }}">
-          <div class="skeleton h-[6.75rem] rounded-[1.5rem]"></div>
-          <div class="skeleton h-[6.75rem] rounded-[1.5rem]"></div>
-          <div class="skeleton h-[6.75rem] rounded-[1.5rem]"></div>
+        <div :if="loading()" x-no-cloak class="mt-8">
+          <LoadingScreen variant="list" compact="true" label="{{ t('common.loading') }}" />
         </div>
 
         <div :if="failed()" x-cloak class="mt-10">
@@ -64,10 +59,14 @@ const canonicalPath = '/saved'
         </div>
         <p :if="removeFailed()" x-cloak role="alert" class="mt-5 text-[15px]" style="color: var(--accent)">{{ t('common.error') }}</p>
 
-        <div :if="!loading() && !failed() && places().length === 0" x-cloak class="storefront-empty settle mt-8">
-          <i class="w-8 h-8 i-hugeicons-favourite" aria-hidden="true"></i>
-          <p>{{ t('saved.empty') }}</p>
-          <a href="/discover" class="storefront-cta">{{ t('saved.empty_cta') }}</a>
+        <div :if="!loading() && !failed() && places().length === 0" x-cloak>
+          <EmptyStateCard
+            icon="i-hugeicons-favourite"
+            symbol="heart"
+            title="{{ t('saved.empty') }}"
+            actionLabel="{{ t('saved.empty_cta') }}"
+            actionHref="/discover"
+          />
         </div>
 
         <div class="mt-10 space-y-3">

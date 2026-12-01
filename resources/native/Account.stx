@@ -38,6 +38,8 @@ const socialProviders = derived(() => {
   const list = account()?.providers
   return Array.isArray(list) ? list : []
 })
+const appleProvider = derived(() => socialProviders().find((p: { name: string }) => p.name === 'apple') ?? null)
+const googleProvider = derived(() => socialProviders().find((p: { name: string }) => p.name === 'google') ?? null)
 
 async function signInWithProvider(provider: { name: string, configured?: boolean }) {
   if (!provider.configured || busy())
@@ -210,14 +212,8 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-account-scroll">
-    <View :show="loading() && !account()" :class="ui.card" class="gap-3 mt-4 border border-line">
-      <View class="flex-row gap-3 items-center">
-        <View pulse="true" class="h-14 w-14 rounded-full bg-surface-sunken" />
-        <View class="flex-1 gap-2">
-          <View pulse="true" :class="ui.skeleton" class="h-5 w-40" />
-          <View pulse="true" :class="ui.skeleton" class="h-4 w-52" />
-        </View>
-      </View>
+    <View :show="loading() && !account()">
+      <LoadingScreen variant="account" />
     </View>
     <Text :show="error() && surfaces()?.user" :text="error() && copy.t(error())" :class="ui.danger" class="mt-3 mx-4" />
 
@@ -239,20 +235,26 @@ onMount(() => {
       <Text :class="ui.subtitle" :text="copy.t('native.account.sign_in_intro')" />
 
       <View :show="socialProviders().length" class="gap-2.5 mt-1">
-        <Pressable
-          :for="provider in socialProviders()"
-          :key="provider.name"
-          :disabled="!provider.configured || busy()"
-          :class="(provider.name === 'apple' ? ui.socialApple : ui.socialGoogle) + (provider.configured ? '' : ' opacity-60')"
-          :testID="'native-social-' + provider.name"
-          @click="signInWithProvider(provider)"
-        >
-          <Icon :symbol="provider.name === 'apple' ? 'apple.logo' : 'globe'" :class="provider.name === 'apple' ? 'h-4 w-4 text-page' : 'h-4 w-4 text-fg'" />
-          <Text
-            :class="provider.name === 'apple' ? ui.socialAppleText : ui.socialGoogleText"
-            :text="copy.t('account.continue_' + provider.name)"
+        <View :show="appleProvider()">
+          <SocialAuthButton
+            provider="apple"
+            testID="native-social-apple"
+            :label="copy.t('account.continue_apple')"
+            :configured="Boolean(appleProvider()?.configured)"
+            :disabled="busy()"
+            @press="appleProvider() && signInWithProvider(appleProvider())"
           />
-        </Pressable>
+        </View>
+        <View :show="googleProvider()">
+          <SocialAuthButton
+            provider="google"
+            testID="native-social-google"
+            :label="copy.t('account.continue_google')"
+            :configured="Boolean(googleProvider()?.configured)"
+            :disabled="busy()"
+            @press="googleProvider() && signInWithProvider(googleProvider())"
+          />
+        </View>
       </View>
 
       <TextInput

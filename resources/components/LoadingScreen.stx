@@ -1,104 +1,169 @@
 <script server>
 import { t } from '../../app/Actions/Locale/translate'
 
-const label = $props.label || t('common.loading')
-const detail = $props.detail || ''
-const variant = $props.variant || 'screen'
-const compact = Boolean($props.compact)
+export const label = $props.label || ($native ? 'Loading' : t('common.loading'))
+export const detail = $props.detail || ''
+export const variant = $props.variant || 'screen'
+export const compact = Boolean($props.compact)
+export const testID = $props.testID || ''
+export const className = $props.className || ''
 </script>
 
-<div class="tipami-loading-shell {{ compact ? 'tipami-loading-compact' : '' }}" role="status" aria-live="polite" aria-busy="true">
-  <div class="tipami-loading-brand">
-    <span class="tipami-loading-halo" aria-hidden="true">
-      <img src="/images/logos/tipami.svg" alt="" width="44" height="44" class="tipami-loading-mark">
-    </span>
-    <p class="tipami-loading-title">{{ label }}</p>
-    @if (detail)
-      <p class="tipami-loading-detail">{{ detail }}</p>
-    @endif
-    <div class="tipami-loading-track" aria-hidden="true">
-      <span class="tipami-loading-bar"></span>
-    </div>
-  </div>
-
+@if ($native)
   @if (variant === 'cards')
-    <div class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 mt-8 w-full" aria-hidden="true">
-      <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <div class="h-32 rounded-xl skeleton"></div>
-        <div class="mt-4 h-4 w-3/4 rounded-full skeleton"></div>
-        <div class="mt-2.5 h-3 w-1/2 rounded-full skeleton"></div>
+    <div data-native="View" class="gap-4 mt-4 {{ className }}" @if(testID)testID="{{ testID }}"@endif>
+      <div data-native="View" class="overflow-hidden mx-4 bg-panel border border-line rounded-panel">
+        <div data-native="View" pulse="true" class="h-44 w-full bg-surface-sunken"></div>
+        <div data-native="View" class="gap-2.5 p-4">
+          <div data-native="View" pulse="true" class="h-5 w-48 bg-surface-sunken rounded-control"></div>
+          <div data-native="View" pulse="true" class="h-4 w-36 bg-surface-sunken rounded-control"></div>
+          <div data-native="View" pulse="true" class="h-4 w-28 bg-surface-sunken rounded-full"></div>
+        </div>
       </div>
-      <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <div class="h-32 rounded-xl skeleton"></div>
-        <div class="mt-4 h-4 w-2/3 rounded-full skeleton"></div>
-        <div class="mt-2.5 h-3 w-1/2 rounded-full skeleton"></div>
-      </div>
-      <div class="hidden lg:block p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <div class="h-32 rounded-xl skeleton"></div>
-        <div class="mt-4 h-4 w-4/5 rounded-full skeleton"></div>
-        <div class="mt-2.5 h-3 w-2/5 rounded-full skeleton"></div>
+      <div data-native="View" class="overflow-hidden mx-4 bg-panel border border-line rounded-panel">
+        <div data-native="View" pulse="true" class="h-44 w-full bg-surface-sunken"></div>
+        <div data-native="View" class="gap-2.5 p-4">
+          <div data-native="View" pulse="true" class="h-5 w-40 bg-surface-sunken rounded-control"></div>
+          <div data-native="View" pulse="true" class="h-4 w-32 bg-surface-sunken rounded-control"></div>
+        </div>
       </div>
     </div>
-  @elseif (variant === 'board')
-    <div class="grid gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 mt-8 w-full" aria-hidden="true">
-      <div class="p-5 rounded-[1.5rem] space-y-3" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <div class="flex justify-between gap-4">
-          <div class="h-4 w-28 rounded-full skeleton"></div>
-          <div class="h-4 w-12 rounded-full skeleton"></div>
+  @elseif (variant === 'account')
+    <div data-native="View" class="gap-3 mt-4 mx-4 p-4 bg-panel border border-line rounded-panel {{ className }}" @if(testID)testID="{{ testID }}"@endif>
+      <div data-native="View" class="flex-row gap-3 items-center">
+        <div data-native="View" pulse="true" class="h-14 w-14 rounded-full bg-surface-sunken"></div>
+        <div data-native="View" class="flex-1 gap-2">
+          <div data-native="View" pulse="true" class="h-5 w-40 bg-surface-sunken rounded-control"></div>
+          <div data-native="View" pulse="true" class="h-4 w-52 bg-surface-sunken rounded-control"></div>
         </div>
-        <div class="h-3.5 w-3/4 rounded-full skeleton"></div>
-        <div class="h-3.5 w-1/2 rounded-full skeleton"></div>
-        <div class="pt-3 h-10 w-32 rounded-xl skeleton"></div>
       </div>
-      <div class="p-5 rounded-[1.5rem] space-y-3" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <div class="flex justify-between gap-4">
-          <div class="h-4 w-24 rounded-full skeleton"></div>
-          <div class="h-4 w-14 rounded-full skeleton"></div>
-        </div>
-        <div class="h-3.5 w-4/5 rounded-full skeleton"></div>
-        <div class="h-3.5 w-2/3 rounded-full skeleton"></div>
-        <div class="pt-3 h-10 w-28 rounded-xl skeleton"></div>
+    </div>
+  @elseif (variant === 'list')
+    <div data-native="View" class="gap-3 mt-4 {{ className }}" @if(testID)testID="{{ testID }}"@endif>
+      <div data-native="View" class="gap-2.5 mx-4 p-4 bg-panel border border-line rounded-panel">
+        <div data-native="View" pulse="true" class="h-5 w-44 bg-surface-sunken rounded-control"></div>
+        <div data-native="View" pulse="true" class="h-4 w-32 bg-surface-sunken rounded-control"></div>
+        <div data-native="View" pulse="true" class="h-11 w-full mt-1 bg-surface-sunken rounded-control"></div>
       </div>
-      <div class="hidden xl:block p-5 rounded-[1.5rem] space-y-3" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <div class="flex justify-between gap-4">
-          <div class="h-4 w-32 rounded-full skeleton"></div>
-          <div class="h-4 w-10 rounded-full skeleton"></div>
-        </div>
-        <div class="h-3.5 w-2/3 rounded-full skeleton"></div>
-        <div class="h-3.5 w-1/2 rounded-full skeleton"></div>
-        <div class="pt-3 h-10 w-32 rounded-xl skeleton"></div>
+      <div data-native="View" class="gap-2.5 mx-4 p-4 bg-panel border border-line rounded-panel">
+        <div data-native="View" pulse="true" class="h-5 w-40 bg-surface-sunken rounded-control"></div>
+        <div data-native="View" pulse="true" class="h-4 w-28 bg-surface-sunken rounded-control"></div>
       </div>
     </div>
   @elseif (variant === 'table')
-    <div class="mt-8 w-full max-w-xl mx-auto p-6 rounded-[1.5rem] space-y-4" style="background: var(--paper-raised); border: 1px solid var(--line)" aria-hidden="true">
-      <div class="h-4 w-36 rounded-full skeleton"></div>
-      <div class="h-8 w-52 rounded-xl skeleton"></div>
-      <div class="h-3.5 w-full rounded-full skeleton"></div>
-      <div class="h-12 w-44 rounded-xl skeleton"></div>
+    <div data-native="View" class="gap-3 mt-4 mx-4 p-4 bg-panel border border-line rounded-panel {{ className }}" @if(testID)testID="{{ testID }}"@endif>
+      <div data-native="View" pulse="true" class="h-5 w-40 bg-surface-sunken rounded-control"></div>
+      <div data-native="View" pulse="true" class="h-8 w-28 bg-surface-sunken rounded-control"></div>
+      <div data-native="View" pulse="true" class="h-12 w-full mt-2 bg-surface-sunken rounded-control"></div>
     </div>
-  @elseif (variant === 'list')
-    <div class="mt-6 w-full space-y-2.5" aria-hidden="true">
-      <div class="flex items-center justify-between gap-4 p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <div class="space-y-2 flex-1">
-          <div class="h-4 w-48 rounded-full skeleton"></div>
-          <div class="h-3 w-32 rounded-full skeleton"></div>
-        </div>
-        <div class="h-9 w-24 rounded-xl skeleton"></div>
-      </div>
-      <div class="flex items-center justify-between gap-4 p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <div class="space-y-2 flex-1">
-          <div class="h-4 w-40 rounded-full skeleton"></div>
-          <div class="h-3 w-28 rounded-full skeleton"></div>
-        </div>
-        <div class="h-9 w-24 rounded-xl skeleton"></div>
-      </div>
-      <div class="flex items-center justify-between gap-4 p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-        <div class="space-y-2 flex-1">
-          <div class="h-4 w-56 rounded-full skeleton"></div>
-          <div class="h-3 w-36 rounded-full skeleton"></div>
-        </div>
-        <div class="h-9 w-24 rounded-xl skeleton"></div>
-      </div>
+  @else
+    <div data-native="View" class="gap-3 items-center justify-center my-8 mx-4 p-6 bg-panel border border-line rounded-panel {{ className }}" @if(testID)testID="{{ testID }}"@endif>
+      <div data-native="ActivityIndicator" role="status"></div>
+      <span data-native="Text" class="font-semibold text-[15px] text-fg-muted" text="{{ label }}"></span>
     </div>
   @endif
-</div>
+@else
+  <div class="tipami-loading-shell {{ compact ? 'tipami-loading-compact' : '' }} {{ className }}" role="status" aria-live="polite" aria-busy="true" @if(testID)data-testid="{{ testID }}"@endif>
+    <div class="tipami-loading-brand">
+      <span class="tipami-loading-halo" aria-hidden="true">
+        <img src="/images/logos/tipami.svg" alt="" width="44" height="44" class="tipami-loading-mark">
+      </span>
+      <p class="tipami-loading-title">{{ label }}</p>
+      @if (detail)
+        <p class="tipami-loading-detail">{{ detail }}</p>
+      @endif
+      <div class="tipami-loading-track" aria-hidden="true">
+        <span class="tipami-loading-bar"></span>
+      </div>
+    </div>
+
+    @if (variant === 'cards')
+      <div class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 mt-8 w-full" aria-hidden="true">
+        <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="h-32 rounded-xl skeleton"></div>
+          <div class="mt-4 h-4 w-3/4 rounded-full skeleton"></div>
+          <div class="mt-2.5 h-3 w-1/2 rounded-full skeleton"></div>
+        </div>
+        <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="h-32 rounded-xl skeleton"></div>
+          <div class="mt-4 h-4 w-2/3 rounded-full skeleton"></div>
+          <div class="mt-2.5 h-3 w-1/2 rounded-full skeleton"></div>
+        </div>
+        <div class="hidden lg:block p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="h-32 rounded-xl skeleton"></div>
+          <div class="mt-4 h-4 w-4/5 rounded-full skeleton"></div>
+          <div class="mt-2.5 h-3 w-2/5 rounded-full skeleton"></div>
+        </div>
+      </div>
+    @elseif (variant === 'board')
+      <div class="grid gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 mt-8 w-full" aria-hidden="true">
+        <div class="p-5 rounded-[1.5rem] space-y-3" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="flex justify-between gap-4">
+            <div class="h-4 w-28 rounded-full skeleton"></div>
+            <div class="h-4 w-12 rounded-full skeleton"></div>
+          </div>
+          <div class="h-3.5 w-3/4 rounded-full skeleton"></div>
+          <div class="h-3.5 w-1/2 rounded-full skeleton"></div>
+          <div class="pt-3 h-10 w-32 rounded-xl skeleton"></div>
+        </div>
+        <div class="p-5 rounded-[1.5rem] space-y-3" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="flex justify-between gap-4">
+            <div class="h-4 w-24 rounded-full skeleton"></div>
+            <div class="h-4 w-14 rounded-full skeleton"></div>
+          </div>
+          <div class="h-3.5 w-4/5 rounded-full skeleton"></div>
+          <div class="h-3.5 w-2/3 rounded-full skeleton"></div>
+          <div class="pt-3 h-10 w-28 rounded-xl skeleton"></div>
+        </div>
+        <div class="hidden xl:block p-5 rounded-[1.5rem] space-y-3" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="flex justify-between gap-4">
+            <div class="h-4 w-32 rounded-full skeleton"></div>
+            <div class="h-4 w-10 rounded-full skeleton"></div>
+          </div>
+          <div class="h-3.5 w-2/3 rounded-full skeleton"></div>
+          <div class="h-3.5 w-1/2 rounded-full skeleton"></div>
+          <div class="pt-3 h-10 w-32 rounded-xl skeleton"></div>
+        </div>
+      </div>
+    @elseif (variant === 'account')
+      <div class="mt-8 w-full max-w-xl mx-auto p-6 rounded-[1.5rem] flex items-center gap-4" style="background: var(--paper-raised); border: 1px solid var(--line)" aria-hidden="true">
+        <div class="h-14 w-14 rounded-full skeleton shrink-0"></div>
+        <div class="flex-1 space-y-2.5">
+          <div class="h-4 w-44 rounded-full skeleton"></div>
+          <div class="h-3.5 w-60 rounded-full skeleton"></div>
+        </div>
+      </div>
+    @elseif (variant === 'table')
+      <div class="mt-8 w-full max-w-xl mx-auto p-6 rounded-[1.5rem] space-y-4" style="background: var(--paper-raised); border: 1px solid var(--line)" aria-hidden="true">
+        <div class="h-4 w-36 rounded-full skeleton"></div>
+        <div class="h-8 w-52 rounded-xl skeleton"></div>
+        <div class="h-3.5 w-full rounded-full skeleton"></div>
+        <div class="h-12 w-44 rounded-xl skeleton"></div>
+      </div>
+    @elseif (variant === 'list')
+      <div class="mt-6 w-full space-y-2.5" aria-hidden="true">
+        <div class="flex items-center justify-between gap-4 p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="space-y-2 flex-1">
+            <div class="h-4 w-48 rounded-full skeleton"></div>
+            <div class="h-3 w-32 rounded-full skeleton"></div>
+          </div>
+          <div class="h-9 w-24 rounded-xl skeleton"></div>
+        </div>
+        <div class="flex items-center justify-between gap-4 p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="space-y-2 flex-1">
+            <div class="h-4 w-40 rounded-full skeleton"></div>
+            <div class="h-3 w-28 rounded-full skeleton"></div>
+          </div>
+          <div class="h-9 w-24 rounded-xl skeleton"></div>
+        </div>
+        <div class="flex items-center justify-between gap-4 p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="space-y-2 flex-1">
+            <div class="h-4 w-56 rounded-full skeleton"></div>
+            <div class="h-3 w-36 rounded-full skeleton"></div>
+          </div>
+          <div class="h-9 w-24 rounded-xl skeleton"></div>
+        </div>
+      </div>
+    @endif
+  </div>
+@endif

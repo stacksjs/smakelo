@@ -1,0 +1,54 @@
+<script server>
+export const title = $props.title || ''
+export const description = $props.description || ''
+export const actionLabel = $props.actionLabel || ''
+export const actionHref = $props.actionHref || ''
+export const actionShow = $props.actionShow === undefined ? true : Boolean($props.actionShow)
+export const icon = $props.icon || 'i-hugeicons-store-01'
+export const symbol = $props.symbol || 'tray'
+export const testID = $props.testID || ''
+export const className = $props.className || ''
+</script>
+
+<script client>
+const emit = defineEmits(['action'])
+const heading = useReactiveProp('title', {{ title }})
+const body = useReactiveProp('description', {{ description }})
+const cta = useReactiveProp('actionLabel', {{ actionLabel }})
+const showCta = useReactiveProp('actionShow', {{ actionShow }})
+
+function triggerAction() {
+  const hostCraft = (globalThis as { craft?: { haptics?: { selection?: () => void } } }).craft
+  void hostCraft?.haptics?.selection?.()
+  emit('action')
+}
+</script>
+
+@if ($native)
+  <div data-native="View" class="gap-3 items-center mt-4 mx-4 px-5 py-8 bg-panel border border-line rounded-panel {{ className }}" @if(testID)testID="{{ testID }}"@endif>
+    <div data-native="View" class="items-center justify-center h-14 w-14 rounded-full bg-surface-sunken">
+      <span data-native="Icon" symbol="{{ symbol }}" class="h-6 w-6 text-fg-soft"></span>
+    </div>
+    <span data-native="Text" class="font-bold text-[18px] text-fg text-center" :text="heading()"></span>
+    <span data-native="Text" :show="body()" class="text-[14px] text-fg-muted text-center" :text="body()"></span>
+    <button
+      data-native="Button"
+      type="button"
+      :show="showCta() && cta()"
+      class="items-center justify-center min-h-[48px] px-4 rounded-control bg-accent-solid font-semibold text-[16px] text-accent-ink"
+      :title="cta()"
+      @click="triggerAction()"
+    ></button>
+  </div>
+@else
+  <div class="storefront-empty settle mt-8 {{ className }}" @if(testID)data-testid="{{ testID }}"@endif>
+    <i class="w-8 h-8 {{ icon }}" aria-hidden="true"></i>
+    <p :text="heading()">{{ title }}</p>
+    <p :if="body()" class="text-[14px] max-w-md" style="color: var(--ink-soft)" :text="body()">{{ description }}</p>
+    @if (actionHref)
+      <a :if="showCta() && cta()" href="{{ actionHref }}" class="storefront-cta" :text="cta()">{{ actionLabel }}</a>
+    @else
+      <button :if="showCta() && cta()" type="button" @click="triggerAction()" class="storefront-cta" :text="cta()">{{ actionLabel }}</button>
+    @endif
+  </div>
+@endif

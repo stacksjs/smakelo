@@ -63,10 +63,8 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()">
-    <View :show="loading()" :class="ui.card" class="gap-3 mt-4 border border-line">
-      <View pulse="true" :class="ui.skeleton" class="h-5 w-40" />
-      <View pulse="true" :class="ui.skeleton" class="h-8 w-28" />
-      <View pulse="true" :class="ui.skeleton" class="h-12 w-full mt-2" />
+    <View :show="loading()">
+      <LoadingScreen variant="table" />
     </View>
     <Text :show="error()" :text="error() && copy.t(error())" :class="ui.danger" class="mx-4 my-3" />
     <Button variant="secondary" :show="!loading() && !session()" :class="ui.secondary" class="mx-4" :title="copy.t('common.retry')" @click="load()" />

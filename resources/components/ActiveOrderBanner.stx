@@ -1,0 +1,55 @@
+<script server>
+export const eyebrow = $props.eyebrow || ''
+export const title = $props.title || ''
+export const subtitle = $props.subtitle || ''
+export const ctaLabel = $props.ctaLabel || ''
+export const href = $props.href || ''
+export const testID = $props.testID || ''
+export const headingId = $props.headingId || 'active-order-heading'
+</script>
+
+<script client>
+const emit = defineEmits(['open'])
+const eyebrowText = useReactiveProp('eyebrow', {{ eyebrow }})
+const titleText = useReactiveProp('title', {{ title }})
+const subtitleText = useReactiveProp('subtitle', {{ subtitle }})
+const actionText = useReactiveProp('ctaLabel', {{ ctaLabel }})
+const linkHref = useReactiveProp('href', {{ href }})
+
+function openOrder() {
+  const hostCraft = (globalThis as { craft?: { haptics?: { selection?: () => void } } }).craft
+  void hostCraft?.haptics?.selection?.()
+  emit('open')
+}
+</script>
+
+@if ($native)
+  <div
+    data-native="Pressable"
+    class="flex-row gap-3 items-center mt-4 mx-4 p-4 bg-accent-soft border border-accent rounded-panel"
+    @if(testID)testID="{{ testID }}"@endif
+    @click="openOrder()"
+  >
+    <div data-native="View" class="items-center justify-center h-11 w-11 rounded-full bg-accent-solid">
+      <span data-native="Icon" symbol="bicycle" class="h-5 w-5 text-accent-ink"></span>
+    </div>
+    <div data-native="View" class="flex-1 gap-0.5">
+      <span data-native="Text" class="font-bold text-[12px] text-accent uppercase" :text="eyebrowText()"></span>
+      <span data-native="Text" class="font-bold text-[18px] text-fg" :text="titleText()"></span>
+      <span data-native="Text" class="text-[14px] text-fg-muted" :text="subtitleText()"></span>
+    </div>
+    <span data-native="Icon" symbol="chevron.right" class="h-3.5 w-3.5 text-fg-soft"></span>
+  </div>
+@else
+  <section class="order-card home-order" aria-labelledby="{{ headingId }}" @if(testID)data-testid="{{ testID }}"@endif>
+    <div class="flex gap-4 items-start justify-between">
+      <div class="min-w-0">
+        <p :if="eyebrowText()" class="text-[13px]" style="color: var(--ink-soft)" :text="eyebrowText()">{{ eyebrow }}</p>
+        <h2 id="{{ headingId }}" class="mt-0.5 font-semibold leading-tight text-[22px] tracking-[-0.025em]" aria-live="polite" :text="titleText()">{{ title }}</h2>
+        <p :if="subtitleText()" class="mt-0.5 tabular-nums text-[15px]" style="color: var(--ink-soft)" :text="subtitleText()">{{ subtitle }}</p>
+      </div>
+      <a :if="linkHref()" :href="linkHref()" class="flex-none storefront-cta storefront-cta-small" :text="actionText()">{{ ctaLabel }}</a>
+    </div>
+    <slot />
+  </section>
+@endif
