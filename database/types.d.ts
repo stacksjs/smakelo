@@ -2476,6 +2476,11 @@ declare module '@stacksjs/database' {
       qr_token: string
       seats: number
       is_active: number
+      zone: string
+      shape: "round" | "square" | "rectangle" | "booth" | "bar"
+      pos_x: number
+      pos_y: number
+      notes: string
       business_id: number
     }
     tabs: {

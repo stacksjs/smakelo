@@ -1,6 +1,14 @@
 import type { ServicesConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
 
+function socialCallbackUrl(provider: 'github' | 'google' | 'apple' | 'facebook' | 'twitter'): string {
+  const raw = String(env.APP_URL || '').trim()
+  if (!raw)
+    return `http://localhost:3000/auth/${provider}/callback`
+  const origin = raw.includes('://') ? raw.replace(/\/+$/, '') : `https://${raw.replace(/\/+$/, '')}`
+  return `${origin}/auth/${provider}/callback`
+}
+
 /**
  * **Services**
  *
@@ -31,7 +39,7 @@ export default {
   google: {
     clientId: String(env.GOOGLE_CLIENT_ID || ''),
     clientSecret: String(env.GOOGLE_CLIENT_SECRET || ''),
-    redirectUrl: String(env.GOOGLE_REDIRECT_URL || 'http://localhost:3000/auth/google/callback'),
+    redirectUrl: String(env.GOOGLE_REDIRECT_URL || socialCallbackUrl('google')),
     scopes: ['profile', 'email'],
   },
 
@@ -43,7 +51,7 @@ export default {
     teamId: String(env.APPLE_TEAM_ID || ''),
     keyId: String(env.APPLE_KEY_ID || ''),
     privateKey: String(env.APPLE_PRIVATE_KEY || ''), // literal \n newlines allowed
-    redirectUrl: String(env.APPLE_REDIRECT_URL || 'http://localhost:3000/auth/apple/callback'),
+    redirectUrl: String(env.APPLE_REDIRECT_URL || socialCallbackUrl('apple')),
     scopes: ['name', 'email'],
   },
 

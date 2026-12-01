@@ -80,8 +80,26 @@ const canonicalPath = '/admin'
     @include('chrome')
 
     <main class="mx-auto px-4 sm:px-8 max-w-4xl" data-stx-content>
-      <div class="pt-12 pb-24 sm:pb-40">
-        <h1 class="text-[clamp(2rem,4.5vw,3rem)] font-semibold tracking-[-0.035em]">{{ t('admin.title') }}</h1>
+      <div class="pt-10 pb-24 sm:pb-40">
+        <div class="console-hero">
+          <div class="flex flex-wrap gap-4 items-start justify-between">
+            <div>
+              <p class="text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)">Tipami</p>
+              <h1 class="mt-1 text-[clamp(2rem,4vw,2.75rem)] font-bold tracking-[-0.035em]">{{ t('admin.title') }}</h1>
+              <p :if="allowed()" class="mt-2 max-w-xl text-[14px] leading-relaxed" style="color: var(--ink-soft)">
+                {{ t('admin.guards_lede') }}
+              </p>
+            </div>
+            <span
+              :if="allowed() && guards().length"
+              class="inline-flex gap-1.5 items-center px-3.5 py-1.5 text-[13px] font-semibold rounded-full"
+              :style="allPassed() ? 'background: var(--mint); color: var(--mint-ink)' : 'background: var(--accent-soft); color: var(--action)'"
+            >
+              <i class="h-4 w-4" :class="allPassed() ? 'i-hugeicons-checkmark-circle-02' : 'i-hugeicons-alert-02'" aria-hidden="true"></i>
+              {{ allPassed() ? say('admin.all_holding', 'All holding') : say('admin.something_wrong', 'Something is wrong') }}
+            </span>
+          </div>
+        </div>
 
         {{-- What this page's own script writes, already translated. --}}
         <div hidden data-i18n-strings="{{ clientStrings }}"></div>
@@ -90,19 +108,17 @@ const canonicalPath = '/admin'
           @include('operator-empty')
         </div>
 
-        <p :if="allowed()" class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
-          {{ t('admin.guards_lede') }}
-        </p>
-
-        <section :if="allowed()" class="mt-10">
+        <section :if="allowed()" class="mt-8 console-section-card">
           <div class="flex flex-wrap gap-4 justify-between items-baseline">
-            <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('admin.guards') }}</h2>
-            <p :if="guards()" class="text-[13px]" :style="allPassed() ? 'color: var(--ink-soft)' : 'color: var(--accent); font-weight: 600'">
+            <h2 class="text-[12px] font-semibold tracking-[0.16em] uppercase" style="color: var(--ink-soft)">{{ t('admin.guards') }}</h2>
+            <p :if="guards()" class="text-[13px] font-medium" :style="allPassed() ? 'color: var(--mint-ink)' : 'color: var(--accent)'">
               {{ allPassed() ? say('admin.all_holding', 'All holding') : say('admin.something_wrong', 'Something is wrong') }}
             </p>
           </div>
 
-          <p :if="loading()" class="mt-4 text-[15px]" style="color: var(--ink-soft)">{{ t('admin.checking') }}</p>
+          <div :if="loading()" class="mt-4">
+            <LoadingScreen variant="list" compact="true" label="{{ t('admin.checking') }}" />
+          </div>
 
           <div class="mt-4 space-y-2">
             <div :for="guard in guards()" x-cloak class="p-1.5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">

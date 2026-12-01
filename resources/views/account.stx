@@ -37,6 +37,9 @@ const clientStrings = JSON.stringify({
   'account.no_account_yet': t('account.no_account_yet'),
   'account.continue_google': t('account.continue_google'),
   'account.continue_apple': t('account.continue_apple'),
+  'account.provider_setup_needed': t('account.provider_setup_needed'),
+  'account.show_password': t('account.show_password'),
+  'account.hide_password': t('account.hide_password'),
   'account.did_not_work': t('account.did_not_work'),
   'account.social_sign_in_failed': t('account.social_sign_in_failed'),
   'account.carries_none': t('account.carries_none'),
@@ -86,12 +89,16 @@ const canonicalPath = '/account'
   <body>
     @include('chrome')
 
-    <main class="mx-auto px-4 sm:px-8 max-w-lg" data-stx-content>
+    <main class="mx-auto px-4 sm:px-8 max-w-4xl" data-stx-content>
       {{-- What this page's own script writes, already translated. --}}
       <div hidden data-i18n-strings="{{ clientStrings }}"></div>
       <div class="pt-8 pb-24 sm:pt-14 sm:pb-40">
+        <div :if="accountLoading()">
+          <LoadingScreen variant="table" compact="true" label="{{ t('common.loading') }}" />
+        </div>
+
         {{-- Signed in. --}}
-        <div :if="user()">
+        <div :if="!accountLoading() && user()" class="mx-auto max-w-2xl">
           <div class="cover flex justify-center items-center mb-8 w-20 h-20 rounded-full" style="--h: 24; --h2: 62">
             <span class="cover-mark text-[24px] font-semibold">{{ initials() }}</span>
           </div>
@@ -200,96 +207,171 @@ const canonicalPath = '/account'
         </div>
 
         {{-- Signed out. --}}
-        <div :if="!user()" class="account-entry">
-          <h1 class="text-[clamp(1.9rem,4vw,2.5rem)] font-semibold tracking-[-0.03em]">
-            {{ mode() === 'register' ? say('account.make_the_account', 'Create account') : say('account.sign_in', 'Sign in') }}
-          </h1>
+        <div :if="!accountLoading() && !user()" class="account-split">
+          <aside class="account-aside-card">
+            <div class="flex gap-3 items-center">
+              <img src="/images/logos/tipami.svg" alt="" width="44" height="44" class="storefront-mark">
+              <div>
+                <p class="font-extrabold text-[18px] tracking-[-0.04em]">Tipami</p>
+                <p class="text-[12px]" style="color: var(--ink-soft)">{{ t('account.benefits_heading') }}</p>
+              </div>
+            </div>
 
-          <p :if="invitationChallenge" class="mt-3 leading-relaxed text-[15px]" style="color: var(--ink-soft)">{{ t('courier_invitation.sign_in') }}</p>
-          <p :if="!invitationChallenge" class="mt-3 text-[15px] leading-relaxed" style="color: var(--ink-soft)">
-            {{ t('account.intro_head') }}{{ carriesLine() }}.
-            {{ t('account.intro_tail') }}
-          </p>
+            <h2 class="mt-6 font-bold text-[clamp(1.4rem,2.6vw,1.85rem)] tracking-[-0.03em] leading-[1.12]">
+              {{ t('account.home_join_title') }}
+            </h2>
 
-          <div :if="providers().length" class="mt-8 space-y-2">
-            <a
-              :for="provider in providers()" x-cloak
-              :href="socialSignInUrl(provider.name)"
-              @click="rememberSocialInvitation(invitationChallenge)"
-              class="storefront-secondary w-full"
-            >
-              <i class="w-5 h-5" :class="provider.icon" aria-hidden="true"></i>
-              {{ say('account.continue_' + provider.name, provider.label) }}
-            </a>
+            <p :if="invitationChallenge" class="mt-3 leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ t('courier_invitation.sign_in') }}</p>
+            <p :if="!invitationChallenge" class="mt-3 text-[14px] leading-relaxed" style="color: var(--ink-soft)">
+              {{ t('account.intro_head') }}{{ carriesLine() }}.
+              {{ t('account.intro_tail') }}
+            </p>
+
+            <ul class="account-benefit-list">
+              <li class="account-benefit-item">
+                <span class="account-benefit-icon"><i class="h-4 w-4 i-hugeicons-bookmark-02" aria-hidden="true"></i></span>
+                <span>{{ t('account.benefit_sync') }}</span>
+              </li>
+              <li class="account-benefit-item">
+                <span class="account-benefit-icon"><i class="h-4 w-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i></span>
+                <span>{{ t('account.benefit_orders') }}</span>
+              </li>
+              <li class="account-benefit-item">
+                <span class="account-benefit-icon"><i class="h-4 w-4 i-hugeicons-restaurant-01" aria-hidden="true"></i></span>
+                <span>{{ t('account.benefit_tables') }}</span>
+              </li>
+              <li class="account-benefit-item">
+                <span class="account-benefit-icon"><i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i></span>
+                <span>{{ t('account.benefit_operators') }}</span>
+              </li>
+            </ul>
+          </aside>
+
+          <div class="account-entry">
+            <div class="flex gap-2 items-center justify-between">
+              <h1 class="text-[clamp(1.65rem,3vw,2.1rem)] font-bold tracking-[-0.03em]">
+                {{ mode() === 'register' ? say('account.make_the_account', 'Create account') : say('account.sign_in', 'Sign in') }}
+              </h1>
+              <div class="inline-flex p-1 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="mode() === 'login'"
+                  @click="mode.set('login'); error.set('')"
+                  class="px-3 py-1.5 text-[12px] font-semibold rounded-lg transition-colors"
+                  :style="mode() === 'login' ? 'background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(20,17,15,0.08)' : 'color: var(--ink-soft)'"
+                >{{ t('account.sign_in') }}</button>
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="mode() === 'register'"
+                  @click="mode.set('register'); error.set('')"
+                  class="px-3 py-1.5 text-[12px] font-semibold rounded-lg transition-colors"
+                  :style="mode() === 'register' ? 'background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(20,17,15,0.08)' : 'color: var(--ink-soft)'"
+                >{{ t('account.make_the_account') }}</button>
+              </div>
+            </div>
+
+            <div :if="providers().length" class="mt-6 social-auth-stack">
+              <div :for="provider in providers()" x-cloak>
+                <a
+                  :if="provider.configured"
+                  :href="socialSignInUrl(provider.name)"
+                  @click="rememberSocialInvitation(invitationChallenge)"
+                  :class="'social-auth-btn ' + (provider.name === 'apple' ? 'social-auth-btn-apple' : 'social-auth-btn-google')"
+                >
+                  <i class="w-5 h-5" :class="provider.icon" aria-hidden="true"></i>
+                  <span>{{ say('account.continue_' + provider.name, provider.label) }}</span>
+                </a>
+                <button
+                  :if="!provider.configured"
+                  type="button"
+                  disabled
+                  :class="'social-auth-btn social-auth-btn-disabled ' + (provider.name === 'apple' ? 'social-auth-btn-apple' : 'social-auth-btn-google')"
+                >
+                  <i class="w-5 h-5" :class="provider.icon" aria-hidden="true"></i>
+                  <span>{{ say('account.continue_' + provider.name, provider.label) }}</span>
+                  <span class="social-auth-badge">{{ say('account.provider_setup_needed', 'Setup needed') }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div :if="providers().length" class="flex gap-4 items-center my-6">
+              <span class="flex-1 h-px" style="background: var(--line)"></span>
+              <span class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('account.or_with_email') }}</span>
+              <span class="flex-1 h-px" style="background: var(--line)"></span>
+            </div>
+
+            <form @submit="submit($event)" class="mt-4 space-y-3.5">
+              <label :if="mode() === 'register'" class="block">
+                <span class="text-[12px] font-semibold" style="color: var(--ink-soft)">{{ t('account.your_name') }}</span>
+                <input
+                  :value="name()"
+                  @input="name.set($event.target.value)"
+                  autocomplete="name"
+                  maxlength="120"
+                  class="account-input"
+                >
+              </label>
+
+              <label class="block">
+                <span class="text-[12px] font-semibold" style="color: var(--ink-soft)">{{ t('account.email') }}</span>
+                <input
+                  type="email"
+                  autocomplete="email"
+                  required
+                  :value="email()"
+                  @input="email.set($event.target.value)"
+                  maxlength="200"
+                  class="account-input"
+                >
+              </label>
+
+              <label class="block">
+                <span class="flex items-center justify-between text-[12px] font-semibold" style="color: var(--ink-soft)">
+                  <span>{{ t('account.password') }}</span>
+                  <button
+                    type="button"
+                    @click="showPassword.set(!showPassword())"
+                    class="text-[12px] font-medium underline underline-offset-4"
+                    style="color: var(--ink-soft)"
+                  >{{ showPassword() ? say('account.hide_password', 'Hide password') : say('account.show_password', 'Show password') }}</button>
+                </span>
+                <input
+                  :type="showPassword() ? 'text' : 'password'"
+                  :autocomplete="mode() === 'register' ? 'new-password' : 'current-password'"
+                  enterkeyhint="go"
+                  required
+                  :value="password()"
+                  @input="password.set($event.target.value)"
+                  maxlength="200"
+                  class="account-input"
+                >
+              </label>
+
+              <p :if="error()" role="alert" class="mt-4 text-[14px] font-medium" style="color: var(--accent)">{{ error() }}</p>
+
+              <button
+                type="submit"
+                :disabled="busy()"
+                class="storefront-cta mt-5 w-full"
+              >
+                {{ busy() ? say('account.one_moment', 'One moment…') : (mode() === 'register' ? say('account.make_the_account', 'Create account') : say('account.sign_in', 'Sign in')) }}
+              </button>
+            </form>
+
+            <p class="mt-5 text-[14px] text-center" style="color: var(--ink-soft)">
+              {{ mode() === 'register' ? say('account.already_have', 'Already have one?') : say('account.no_account_yet', 'No account yet?') }}
+              <button @click="toggleMode()" class="storefront-link underline underline-offset-4">
+                {{ mode() === 'register' ? say('account.sign_in', 'Sign in') : say('account.make_the_account', 'Create account') }}
+              </button>
+            </p>
+
+            <p class="mt-6 text-[12px] leading-relaxed" style="color: var(--ink-soft)">
+              {{ t('account.agree_prefix') }} <a href="/terms" class="underline underline-offset-4">{{ t('account.terms') }}</a>{{ t('account.agree_middle') }}
+              <a href="/privacy" class="underline underline-offset-4">{{ t('account.privacy') }}</a>{{ t('account.agree_suffix') }}
+            </p>
           </div>
-
-          <div :if="providers().length" class="flex gap-4 items-center my-8">
-            <span class="flex-1 h-px" style="background: var(--line)"></span>
-            <span class="text-[12px]" style="color: var(--ink-soft)">{{ t('account.or_with_email') }}</span>
-            <span class="flex-1 h-px" style="background: var(--line)"></span>
-          </div>
-
-          <form @submit="submit($event)" class="mt-6 space-y-3">
-            <label :if="mode() === 'register'" class="block">
-              <span class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('account.your_name') }}</span>
-              <input
-                :value="name()"
-                @input="name.set($event.target.value)"
-                autocomplete="name"
-                maxlength="120"
-                class="account-input"
-              >
-            </label>
-
-            <label class="block">
-              <span class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('account.email') }}</span>
-              <input
-                type="email"
-                autocomplete="email"
-                required
-                :value="email()"
-                @input="email.set($event.target.value)"
-                maxlength="200"
-                class="account-input"
-              >
-            </label>
-
-            <label class="block">
-              <span class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('account.password') }}</span>
-              <input
-                type="password"
-                :autocomplete="mode() === 'register' ? 'new-password' : 'current-password'"
-                enterkeyhint="go"
-                required
-                :value="password()"
-                @input="password.set($event.target.value)"
-                maxlength="200"
-                class="account-input"
-              >
-            </label>
-
-            <p :if="error()" role="alert" class="mt-4 text-[14px]" style="color: var(--accent)">{{ error() }}</p>
-
-            <button
-              type="submit"
-              :disabled="busy()"
-              class="storefront-cta mt-6 w-full"
-            >
-              {{ busy() ? say('account.one_moment', 'One moment…') : (mode() === 'register' ? say('account.make_the_account', 'Create account') : say('account.sign_in', 'Sign in')) }}
-            </button>
-          </form>
-
-          <p class="mt-5 text-[14px] text-center" style="color: var(--ink-soft)">
-            {{ mode() === 'register' ? say('account.already_have', 'Already have one?') : say('account.no_account_yet', 'No account yet?') }}
-            <button @click="toggleMode()" class="storefront-link underline underline-offset-4">
-              {{ mode() === 'register' ? say('account.sign_in', 'Sign in') : say('account.make_the_account', 'Create account') }}
-            </button>
-          </p>
-
-          <p class="mt-8 text-[12px] leading-relaxed" style="color: var(--ink-soft)">
-            {{ t('account.agree_prefix') }} <a href="/terms" class="underline underline-offset-4">{{ t('account.terms') }}</a>{{ t('account.agree_middle') }}
-            <a href="/privacy" class="underline underline-offset-4">{{ t('account.privacy') }}</a>{{ t('account.agree_suffix') }}
-          </p>
         </div>
       </div>
     </main>
@@ -313,6 +395,8 @@ const canonicalPath = '/account'
       }
 
       const user = state(null)
+      const accountLoading = state(true)
+      const showPassword = state(false)
       const socialReturn = takeSocialSignInReturn()
       const invitationChallenge = courierInvitationChallenge()
       const invitation = state(null)
@@ -453,29 +537,34 @@ const canonicalPath = '/account'
       }
 
       async function load() {
-        const headers = { 'x-visitor': visitorToken() }
-        const token = await loadAuthToken()
+        try {
+          const headers = { 'x-visitor': visitorToken() }
+          const token = await loadAuthToken()
 
-        if (token)
-          headers.Authorization = `Bearer ${token}`
+          if (token)
+            headers.Authorization = `Bearer ${token}`
 
-        const response = await fetch('/api/account', { headers })
+          const response = await fetch('/api/account', { headers })
 
-        if (!response.ok)
-          return
+          if (!response.ok)
+            return
 
-        const { data } = await response.json()
-        const loadedAccount = data.user ? await me() : null
+          const { data } = await response.json()
+          const loadedAccount = data.user ? await me() : null
 
-        if (authToken() !== token)
-          return
+          if (authToken() !== token)
+            return
 
-        user.set(data.user)
-        providers.set(data.providers.filter(provider => provider.configured))
-        carries.set(data.carries)
-        account.set(loadedAccount)
-        if (data.user)
-          await Promise.all([loadAddresses(), reviewInvitation()])
+          user.set(data.user)
+          providers.set(Array.isArray(data.providers) ? data.providers : [])
+          carries.set(data.carries)
+          account.set(loadedAccount)
+          if (data.user)
+            await Promise.all([loadAddresses(), reviewInvitation()])
+        }
+        finally {
+          accountLoading.set(false)
+        }
       }
 
       async function reviewInvitation(accept = false) {

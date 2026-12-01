@@ -22,7 +22,7 @@ import { freezeDineBill, tableBill } from '../app/Actions/Dine/bill'
 import { beginDinePayment, dineBillingConfigured, dinePaymentStatus, receiveDinePaymentWebhook } from '../app/Actions/Dine/billing'
 import { marketplaceDineRefunds, recheckDineRefund, requestDineRefund, restaurantDinePayments } from '../app/Actions/Dine/refunds'
 import { sessionForToken, tableCodesFor } from '../app/Actions/Dine/tables'
-import { addManagedTable, changeManagedTable, managedTables } from '../app/Actions/Dine/manage-tables'
+import { addManagedTable, bulkAddManagedTables, changeManagedTable, managedTables, saveManagedTableLayout } from '../app/Actions/Dine/manage-tables'
 import { closeEmptyMerchantTab, merchantTabs } from '../app/Actions/Dine/merchant-tabs'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { updateHours } from '../app/Actions/Merchant/hours'
@@ -1575,7 +1575,7 @@ route.post('/manage/{slug}/stripe-connect/onboarding', async (request) => {
   })
 }).rateLimit(5, 'minute')
 
-function tableManagementReply(result: { data?: { id: number }, reason?: string }, success: 200 | 201 = 200) {
+function tableManagementReply(result: { data?: Record<string, unknown>, reason?: string }, success: 200 | 201 = 200) {
   if (!result.reason)
     return response.json(result, success)
 
@@ -1591,6 +1591,24 @@ route.post('/manage/{slug}/tables', async (request) => {
     return refuse(viewer)
 
   return tableManagementReply(await addManagedTable(slug, await request.all()), 201)
+})
+
+route.post('/manage/{slug}/tables/bulk', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  return tableManagementReply(await bulkAddManagedTables(slug, await request.all()), 201)
+})
+
+route.post('/manage/{slug}/tables/layout', async (request) => {
+  const slug = String(request.getParam('slug') ?? '')
+  const viewer = await viewerOf(request)
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  return tableManagementReply(await saveManagedTableLayout(slug, await request.all()))
 })
 
 route.post('/manage/{slug}/tables/{id}', async (request) => {

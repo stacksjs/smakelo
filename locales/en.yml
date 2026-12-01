@@ -532,6 +532,37 @@ table_management:
   conflict: "The table changed. Review the latest details and try again."
   open_bill: "Close the bill before retiring this table or replacing its code."
   inactive: "Return this table to service before replacing its code."
+  zone: "Area"
+  all_zones: "All areas"
+  shape: "Table shape"
+  shape_round: "Round"
+  shape_square: "Square"
+  shape_rectangle: "Rectangle"
+  shape_booth: "Booth"
+  shape_bar: "Bar"
+  notes: "Notes"
+  notes_hint: "Window corner, patio shade, step-free access"
+  view_floor: "Floor plan"
+  view_list: "List"
+  quick_setup: "Quick room setup"
+  quick_setup_desc: "Generate a set of tables for a room or area in one step."
+  prefix: "Name prefix"
+  start_number: "Start at"
+  count: "Number of tables"
+  generate_tables: "Create tables"
+  save_layout: "Save floor layout"
+  layout_saved: "Floor layout saved."
+  drag_hint: "Drag tables on the floor plan or click any table to edit its seats, area, and QR code."
+  total_tables: "Tables"
+  total_seats: "Total seats"
+  open_bills: "Open bills"
+  in_service: "In service"
+  preset_bistro: "Bistro starter (8 tables)"
+  preset_patio: "Add 4 patio tables"
+  preset_bar: "Add 6 bar seats"
+  copy_qr_link: "Copy table link"
+  copied_link: "Link copied"
+  print_codes: "Print QR cards"
 
 table:
   back_to_tab: Back to your tab
@@ -1267,6 +1298,17 @@ account:
   privacy: privacy policy
   continue_google: Continue with Google
   continue_apple: Continue with Apple
+  provider_setup_needed: Setup needed
+  show_password: Show password
+  hide_password: Hide password
+  benefits_heading: One account across web, iPhone, and Android
+  benefit_sync: Keep saved restaurants, cafes, and farms synced on every device.
+  benefit_orders: Track live deliveries, pickup times, and past receipts in one place.
+  benefit_tables: Split dine-in table tabs faster and keep your dining history.
+  benefit_operators: Restaurant owners, farms, and couriers open their tools right from their account.
+  home_join_title: Keep your favorite places and live orders in sync
+  home_join_body: Browse without an account, or sign in with Google, Apple, or email so saved places, farm boxes, and receipts follow you everywhere.
+  home_join_cta: Sign in or create account
   did_not_work: That did not work.
   social_sign_in_failed: Sign-in could not be completed. Try again or sign in with email.
   agree_prefix: By continuing, you agree to the

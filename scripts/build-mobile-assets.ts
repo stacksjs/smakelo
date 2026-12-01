@@ -11,7 +11,7 @@ export const touchIcon = new URL('../public/apple-touch-icon.png', import.meta.u
 // and a home screen each cut the corners their own way.
 const appArtwork = new URL('../public/images/logos/tipami-app.svg', import.meta.url)
 /** The clay the artwork ends on, behind any pixel the renderer leaves open. */
-const CLAY = '#a23219'
+const CLAY = '#9e2f16'
 // The pin alone, which the offline page draws into itself.
 const markPath = new URL('../public/images/logos/tipami-mark.svg', import.meta.url)
 const templatePath = new URL('../resources/components/MobileOffline.stx', import.meta.url)

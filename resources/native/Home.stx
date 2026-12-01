@@ -157,12 +157,18 @@ onMount(() => {
     <Pressable
       :show="activeOrder"
       testID="native-home-active-order"
-      class="mt-4 mx-4 p-4 bg-accent-soft border border-accent rounded-panel"
+      class="flex-row gap-3 items-center mt-4 mx-4 p-4 bg-accent-soft border border-accent rounded-panel"
       @click="trackOrder()"
     >
-      <Text class="font-bold text-[12px] text-accent uppercase" :text="copy.t('tracking.active_order')" />
-      <Text :text="activeOrder()?.businessName || copy.t('cart.your_order')" class="mt-1 font-bold text-[18px] text-fg" />
-      <Text :text="nativeOrderStatus(copy, activeOrder()?.status, activeOrder()?.orderType) + ' · ' + copy.t('tracking.track_order')" class="mt-1 text-[14px] text-fg-muted" />
+      <View class="items-center justify-center h-11 w-11 rounded-full bg-accent-solid">
+        <Icon symbol="bicycle" class="h-5 w-5 text-accent-ink" />
+      </View>
+      <View class="flex-1 gap-0.5">
+        <Text class="font-bold text-[12px] text-accent uppercase" :text="copy.t('tracking.active_order')" />
+        <Text :text="activeOrder()?.businessName || copy.t('cart.your_order')" class="font-bold text-[18px] text-fg" />
+        <Text :text="nativeOrderStatus(copy, activeOrder()?.status, activeOrder()?.orderType) + ' · ' + copy.t('tracking.track_order')" class="text-[14px] text-fg-muted" />
+      </View>
+      <Icon symbol="chevron.right" :class="ui.chevron" />
     </Pressable>
 
     <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
@@ -179,10 +185,11 @@ onMount(() => {
 
     <Pressable
       testID="native-home-search"
-      class="mt-3 mx-4 px-4 py-3.5 bg-panel border border-line rounded-panel"
+      :class="ui.searchRow"
       @click="openDiscover()"
     >
-      <Text class="text-[16px] text-fg-soft" :text="copy.t('search.placeholder')" />
+      <Icon symbol="magnifyingglass" class="h-4 w-4 text-fg-soft" />
+      <Text class="flex-1 text-[16px] text-fg-soft" :text="copy.t('search.placeholder')" />
     </Pressable>
 
     <ScrollView horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false">
@@ -209,7 +216,23 @@ onMount(() => {
     </ScrollView>
 
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="mt-4 mx-4" testID="native-home-error" />
-    <ActivityIndicator :show="loading() && !places().length" class="my-6" testID="native-home-loading" />
+    <View :show="loading() && !places().length" class="gap-4 mt-5" testID="native-home-loading">
+      <View :class="ui.skeletonCard">
+        <View pulse="true" class="h-44 w-full bg-surface-sunken" />
+        <View class="gap-2.5 p-4">
+          <View pulse="true" :class="ui.skeleton" class="h-5 w-48" />
+          <View pulse="true" :class="ui.skeleton" class="h-4 w-36" />
+          <View pulse="true" :class="ui.skeletonPill" class="h-4 w-28" />
+        </View>
+      </View>
+      <View :class="ui.skeletonCard">
+        <View pulse="true" class="h-44 w-full bg-surface-sunken" />
+        <View class="gap-2.5 p-4">
+          <View pulse="true" :class="ui.skeleton" class="h-5 w-40" />
+          <View pulse="true" :class="ui.skeleton" class="h-4 w-32" />
+        </View>
+      </View>
+    </View>
 
     <Text :show="partners().length" :class="ui.sectionHeader" :text="copy.t('home.orders_heading')" />
     <View class="gap-4">
@@ -250,7 +273,10 @@ onMount(() => {
           <Text :text="subtitle(place)" :class="ui.caption" />
           <Text :text="nativeDistance(place.distanceMeters, region().currency, copy.locale) || copy.t('search.open_now')" :class="ui.openBadge" />
         </View>
-        <Text :text="'★ ' + place.ratingAverage" :class="ui.ratingBadge" />
+        <View class="flex-row gap-2 items-center">
+          <Text :text="'★ ' + place.ratingAverage" :class="ui.ratingBadge" />
+          <Icon symbol="chevron.right" :class="ui.chevron" />
+        </View>
       </Pressable>
     </View>
 

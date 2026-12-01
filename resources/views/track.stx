@@ -50,7 +50,9 @@ const canonicalPath = '/track'
         {{-- What this page's own script writes, already translated. --}}
         <div hidden ref="trackingCopy" data-i18n-strings="{{ clientStrings }}"></div>
 
-        <p :if="loading()" class="text-[15px]" style="color: var(--ink-soft)">{{ t('tracking.looking') }}</p>
+        <div :if="loading()">
+          <LoadingScreen variant="table" label="{{ t('tracking.looking') }}" />
+        </div>
 
         <p :if="!loading() && !code()" class="text-[15px]">
           {{ t('tracking.no_code_prefix') }} <a class="underline underline-offset-4" href="/discover">{{ t('nav.discover') }}</a> {{ t('tracking.no_code_suffix') }}

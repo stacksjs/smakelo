@@ -125,51 +125,70 @@ export const operationLabels = {
 const showListingConnect = merchantConnectEnabled()
 const marketplaceLanguage = currentLocale()
 const listingPageButton = `inline-flex gap-1.5 items-center justify-center px-3 min-h-11 font-medium text-[13px] rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 disabled:cursor-not-allowed ${buttonVariantClasses.secondary}`
-const queueButton = 'px-2 min-w-11 min-h-11 font-medium text-gray-700 text-sm dark:text-gray-200 border border-gray-300 rounded-lg dark:border-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 dark:focus-visible:outline-gray-100 marketplace-tab'
+const queueButton = 'inline-flex gap-1.5 items-center px-3.5 min-h-10 font-semibold text-gray-700 text-xs sm:text-sm dark:text-gray-200 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-2xs transition-all hover:border-gray-300 dark:hover:border-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 marketplace-tab'
 defineClientPayload({ operationLabels, showListingConnect })
 </script>
 
 @section('content')
 @title('Marketplace operations')
 @meta('robots', 'noindex, nofollow, noarchive, noimageindex')
-<section class="mx-auto px-4 py-6 sm:px-6 lg:px-8 max-w-5xl w-full" aria-labelledby="marketplace-title" lang="{{ marketplaceLanguage }}">
-  <div class="flex flex-wrap gap-x-6 gap-y-3 items-center justify-between">
-    <h1 id="marketplace-title" class="font-semibold text-2xl text-gray-900 tracking-tight dark:text-white">{{ t('marketplace.operations') }}</h1>
-    <nav class="flex flex-wrap gap-1" aria-label="{{ t('footer.language') }}">
-      @foreach (dashboardLanguages as language)
-        <a
-          :href="'/marketplace?section=' + active() + '&locale={{ language.code }}'"
-          lang="{{ language.code }}"
-          hreflang="{{ language.code }}"
-          @if (marketplaceLanguage === language.code) aria-current="true" @endif
-          data-stx-no-router
-          class="inline-flex items-center px-3 min-h-11 font-medium text-gray-700 text-sm dark:text-gray-200 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 marketplace-language"
-        >{{ language.name }}</a>
-      @endforeach
-    </nav>
-  </div>
+<section class="mx-auto px-4 py-6 sm:px-6 lg:px-8 max-w-6xl w-full marketplace-shell" aria-labelledby="marketplace-title" lang="{{ marketplaceLanguage }}">
+  <header class="p-5 sm:p-6 bg-white dark:bg-gray-900/90 border border-gray-200/90 dark:border-gray-800 rounded-2xl shadow-xs">
+    <div class="flex flex-wrap gap-x-6 gap-y-4 items-center justify-between">
+      <div class="flex gap-3.5 items-center">
+        <img src="/images/logos/tipami.svg" alt="" width="40" height="40" class="rounded-[11px] shadow-xs">
+        <div>
+          <p class="font-semibold text-[11px] text-gray-500 tracking-[0.14em] uppercase dark:text-gray-400">Tipami</p>
+          <h1 id="marketplace-title" class="font-bold text-2xl text-gray-900 tracking-tight dark:text-white">{{ t('marketplace.operations') }}</h1>
+        </div>
+      </div>
+      <nav class="inline-flex gap-1 p-1 bg-gray-100/90 dark:bg-gray-950/70 border border-gray-200/80 dark:border-gray-800 rounded-xl" aria-label="{{ t('footer.language') }}">
+        @foreach (dashboardLanguages as language)
+          <a
+            :href="'/marketplace?section=' + active() + '&locale={{ language.code }}'"
+            lang="{{ language.code }}"
+            hreflang="{{ language.code }}"
+            @if (marketplaceLanguage === language.code) aria-current="true" @endif
+            data-stx-no-router
+            class="inline-flex items-center px-3 min-h-9 font-semibold text-gray-600 text-xs dark:text-gray-300 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 marketplace-language"
+          >{{ language.name }}</a>
+        @endforeach
+      </nav>
+    </div>
 
-  <div class="flex flex-wrap gap-2 mt-5" role="group" aria-label="{{ t('marketplace.operations') }}">
-    <button type="button" :aria-pressed="active() === 'claims'" @click="select('claims')" class="{{ queueButton }}">{{ t('claims.title') }}</button>
-    <button type="button" :aria-pressed="active() === 'listings'" @click="select('listings')" class="{{ queueButton }}">{{ t('admin.listings') }}</button>
-    <button type="button" :aria-pressed="active() === 'reviewFlags'" @click="select('reviewFlags')" class="{{ queueButton }}">{{ t('review_flag.queue') }}</button>
-    <button type="button" :aria-pressed="active() === 'orderSupport'" @click="select('orderSupport')" class="{{ queueButton }}">{{ t('support_queue.title') }}</button>
-    <button type="button" :aria-pressed="active() === 'markets'" @click="select('markets')" class="{{ queueButton }}">{{ t('marketplace.markets') }}</button>
-    <button type="button" :aria-pressed="active() === 'coverage'" @click="select('coverage')" class="{{ queueButton }}">{{ t('marketplace.coverage_title') }}</button>
-    <button type="button" :aria-pressed="active() === 'deliveryIssues'" @click="select('deliveryIssues')" class="{{ queueButton }}">{{ t('marketplace.delivery_issues') }}</button>
-    <button type="button" :aria-pressed="active() === 'farmBoxHolds'" @click="select('farmBoxHolds')" class="{{ queueButton }}">{{ t('farm_holds.title') }}</button>
-    <button type="button" :aria-pressed="active() === 'paymentReview'" @click="select('paymentReview')" class="{{ queueButton }}">{{ t('marketplace.payment_review_title') }}</button>
-    <button type="button" :aria-pressed="active() === 'balances'" @click="select('balances')" class="{{ queueButton }}">{{ t('earnings.balances') }}</button>
-    <button type="button" :aria-pressed="active() === 'guards'" @click="select('guards')" class="{{ queueButton }}">{{ t('marketplace.demo_checks') }}</button>
-  </div>
+    <div class="flex flex-wrap gap-2 mt-5 pt-5 border-t border-gray-100 dark:border-gray-800" role="group" aria-label="{{ t('marketplace.operations') }}">
+      <button type="button" :aria-pressed="active() === 'claims'" @click="select('claims')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-legal-document-01" aria-hidden="true"></i>{{ t('claims.title') }}</button>
+      <button type="button" :aria-pressed="active() === 'listings'" @click="select('listings')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>{{ t('admin.listings') }}</button>
+      <button type="button" :aria-pressed="active() === 'reviewFlags'" @click="select('reviewFlags')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-flag-01" aria-hidden="true"></i>{{ t('review_flag.queue') }}</button>
+      <button type="button" :aria-pressed="active() === 'orderSupport'" @click="select('orderSupport')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-customer-support" aria-hidden="true"></i>{{ t('support_queue.title') }}</button>
+      <button type="button" :aria-pressed="active() === 'markets'" @click="select('markets')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-location-01" aria-hidden="true"></i>{{ t('marketplace.markets') }}</button>
+      <button type="button" :aria-pressed="active() === 'coverage'" @click="select('coverage')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-bicycle-01" aria-hidden="true"></i>{{ t('marketplace.coverage_title') }}</button>
+      <button type="button" :aria-pressed="active() === 'deliveryIssues'" @click="select('deliveryIssues')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-alert-02" aria-hidden="true"></i>{{ t('marketplace.delivery_issues') }}</button>
+      <button type="button" :aria-pressed="active() === 'farmBoxHolds'" @click="select('farmBoxHolds')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-plant-01" aria-hidden="true"></i>{{ t('farm_holds.title') }}</button>
+      <button type="button" :aria-pressed="active() === 'paymentReview'" @click="select('paymentReview')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-credit-card" aria-hidden="true"></i>{{ t('marketplace.payment_review_title') }}</button>
+      <button type="button" :aria-pressed="active() === 'balances'" @click="select('balances')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-coins-01" aria-hidden="true"></i>{{ t('earnings.balances') }}</button>
+      <button type="button" :aria-pressed="active() === 'guards'" @click="select('guards')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-shield-01" aria-hidden="true"></i>{{ t('marketplace.demo_checks') }}</button>
+    </div>
+  </header>
 
-  <div :if="failure()" class="flex flex-wrap gap-3 items-center mt-6" role="alert">
-    <p class="text-gray-700 text-sm dark:text-gray-300">{{ failure()?.message }}</p>
-    <a :if="failure()?.status === 401" href="/login" class="font-medium text-blue-700 text-sm underline dark:text-blue-300">{{ t('nav.sign_in') }}</a>
+  <div :if="failure()" class="flex flex-wrap gap-3 items-center mt-5 p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 rounded-2xl" role="alert">
+    <p class="text-red-800 text-sm dark:text-red-200">{{ failure()?.message }}</p>
+    <a :if="failure()?.status === 401" href="/login" class="font-semibold text-red-900 text-sm underline dark:text-red-100">{{ t('nav.sign_in') }}</a>
     <Button :if="failure()?.status !== 401 && failure()?.status !== 403" variant="secondary" @click="load">{{ t('common.retry') }}</Button>
   </div>
-  <p :if="loading()" class="mt-6 text-gray-600 text-sm dark:text-gray-400" role="status">{{ t('common.loading') }}</p>
-  <p :if="notice()" class="mt-6 text-gray-700 text-sm dark:text-gray-300" role="status">{{ t('common.saved') }}</p>
+  <div :if="loading()" class="mt-6 p-8 bg-white dark:bg-gray-900/80 border border-gray-200/90 dark:border-gray-800 rounded-2xl shadow-xs flex flex-col items-center text-center" role="status">
+    <img src="/images/logos/tipami.svg" alt="" width="40" height="40" class="rounded-[11px] motion-safe:animate-pulse">
+    <p class="mt-3 font-semibold text-gray-900 text-sm dark:text-gray-100">{{ t('common.loading') }}</p>
+    <div class="grid gap-3 grid-cols-1 sm:grid-cols-3 mt-6 w-full" aria-hidden="true">
+      <div class="h-20 rounded-xl bg-gray-100 dark:bg-gray-800/80 motion-safe:animate-pulse"></div>
+      <div class="h-20 rounded-xl bg-gray-100 dark:bg-gray-800/80 motion-safe:animate-pulse"></div>
+      <div class="h-20 rounded-xl bg-gray-100 dark:bg-gray-800/80 motion-safe:animate-pulse"></div>
+    </div>
+  </div>
+  <p :if="notice()" class="inline-flex gap-2 items-center mt-5 px-4 py-2 font-semibold text-emerald-800 text-sm dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 rounded-full" role="status">
+    <i class="h-4 w-4 i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+    {{ t('common.saved') }}
+  </p>
 
   <section :if="active() === 'claims' && !failure() && !loading()" class="mt-7" aria-labelledby="pending-claims">
     <h2 id="pending-claims" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('claims.waiting') }}</h2>
@@ -841,13 +860,34 @@ defineClientPayload({ operationLabels, showListingConnect })
 </section>
 
 <style>
+.marketplace-shell > section[aria-labelledby] {
+  padding: 1.5rem;
+  border-radius: 1rem;
+  background: white;
+  border: 1px solid rgba(20, 17, 15, 0.08);
+  box-shadow: 0 1px 2px rgba(20, 17, 15, 0.04), 0 14px 28px -24px rgba(20, 17, 15, 0.14);
+}
+.dark .marketplace-shell > section[aria-labelledby] {
+  background: rgba(17, 24, 39, 0.85);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.marketplace-shell dl > div {
+  padding: .85rem 1rem;
+  border-radius: .85rem;
+  background: #faf9f7;
+  border: 1px solid rgba(20, 17, 15, 0.07);
+}
+.dark .marketplace-shell dl > div {
+  background: rgba(3, 7, 18, 0.45);
+  border-color: rgba(255, 255, 255, 0.07);
+}
 .marketplace-field {
   min-width: 0;
   min-height: 2.75rem;
   width: 100%;
   padding: .5rem .75rem;
   border: 1px solid var(--color-gray-300, #d1d5db);
-  border-radius: .5rem;
+  border-radius: .65rem;
   background: white;
 }
 .dark .marketplace-field {
@@ -857,16 +897,17 @@ defineClientPayload({ operationLabels, showListingConnect })
 .marketplace-tab[aria-pressed="true"],
 .marketplace-language[aria-current="true"],
 .marketplace-primary {
-  background: var(--color-gray-900, #111827);
-  border-color: var(--color-gray-900, #111827);
+  background: #ab381c;
+  border-color: #ab381c;
   color: white;
+  box-shadow: 0 2px 6px rgba(171, 56, 28, 0.28);
 }
 .dark .marketplace-tab[aria-pressed="true"],
 .dark .marketplace-language[aria-current="true"],
 .dark .marketplace-primary {
-  background: var(--color-gray-100, #f3f4f6);
-  border-color: var(--color-gray-100, #f3f4f6);
-  color: var(--color-gray-900, #111827);
+  background: #ff956e;
+  border-color: #ff956e;
+  color: #1f0e08;
 }
 </style>
 

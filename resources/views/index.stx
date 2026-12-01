@@ -318,6 +318,29 @@ function typeIcon(type) {
               width="1279" height="714" fetchpriority="high" decoding="async"
               class="aspect-[16/10] object-cover h-full w-full"
             >
+            <div class="home-hero-overlay">
+              <div class="flex flex-wrap gap-3 items-center text-[13px] font-semibold">
+                <span class="inline-flex gap-1.5 items-center" style="color: var(--mint-ink)">
+                  <span class="status-dot" aria-hidden="true"></span>
+                  <span class="tabular-nums">{{ openNow.length }}</span> {{ t('search.open_now') }}
+                </span>
+                @if (partners.length > 0)
+                  <span class="inline-flex gap-1.5 items-center" style="color: var(--ink)">
+                    <i class="h-4 w-4 i-hugeicons-store-01" style="color: var(--action)" aria-hidden="true"></i>
+                    <span class="tabular-nums">{{ partners.length }}</span> {{ t('home.demo_kitchens') }}
+                  </span>
+                @endif
+                @if (farmCards.length > 0)
+                  <span class="inline-flex gap-1.5 items-center" style="color: var(--field)">
+                    <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
+                    {{ t('nav.farms') }}
+                  </span>
+                @endif
+              </div>
+              <a href="{{ openHref }}" class="text-[12px] font-semibold underline underline-offset-4" style="color: var(--action)">
+                {{ t('nav.discover') }}
+              </a>
+            </div>
           </div>
         </div>
       </section>
@@ -582,6 +605,32 @@ function typeIcon(type) {
         </div>
       </section>
 
+      <section :if="!signedInUser()" class="home-section" aria-labelledby="home-join-heading">
+        <div class="home-join-strip">
+          <div class="flex gap-4 items-start max-w-2xl">
+            <img src="/images/logos/tipami.svg" alt="" width="44" height="44" class="flex-none storefront-mark">
+            <div>
+              <h2 id="home-join-heading" class="font-bold text-[clamp(1.25rem,2.4vw,1.6rem)] tracking-[-0.03em] leading-tight">
+                {{ t('account.home_join_title') }}
+              </h2>
+              <p class="mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
+                {{ t('account.home_join_body') }}
+              </p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2.5 items-center">
+            <a href="{{ homePathPrefix }}/account" class="storefront-cta">
+              <i class="h-4 w-4 i-hugeicons-user-circle" aria-hidden="true"></i>
+              {{ t('account.home_join_cta') }}
+            </a>
+            <a href="{{ homePathPrefix }}/partner" class="storefront-secondary">
+              <i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>
+              {{ t('footer.for_business') }}
+            </a>
+          </div>
+        </div>
+      </section>
+
       {{-- The one thing this site asks for.
 
         Placed at the bottom rather than as a bar over the results, because a
@@ -648,10 +697,13 @@ function typeIcon(type) {
     @include('footer')
 
     <script client>
-      import { apiGet, send } from '../functions/session'
+      import { apiGet, me, send } from '../functions/session'
       import { say } from '../functions/i18n'
       import { finishOrderActivity, orderActivity, orderActivityEnd, settleOrderActivities, syncOrderActivity } from '../lib/order-activity'
       import { LIVE_STATUSES, orderProgress } from '../lib/order-progress'
+
+      const signedInUser = state(false)
+      void me().then(account => signedInUser.set(Boolean(account?.user)))
 
       /*
        * The order that is on its way, if there is one.

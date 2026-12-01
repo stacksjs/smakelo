@@ -27,6 +27,7 @@ const tableMessages = {
   open_bill: t('table_management.open_bill'),
   inactive: t('table_management.inactive'),
   error: t('common.error'),
+  layout_saved: t('table_management.layout_saved'),
 }
 defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness), tableMessages })
 </script>
@@ -62,7 +63,7 @@ defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness), tableMe
 
     <script client>
       import { codeSheet } from '../../functions/code-sheet'
-      import { apiGet, loadAuthToken, send } from '../../functions/session'
+      import { createTableManager } from '../../functions/table-manager'
 
       const sheet = state([])
       const loading = state(true)
@@ -83,96 +84,65 @@ defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness), tableMe
       }
 
       const { load } = codeSheet(codePageSlug, { sheet, loading, signedIn, denied, slug })
-      const tablesPath = '/api/manage/' + encodeURIComponent(codePageSlug) + '/tables'
       const tableSetup = state(null)
       const tableDraft = state(null)
       const tableConfirmation = state(null)
+      const tableBulkOpen = state(false)
+      const tableBulkDraft = state(null)
       const tableError = state('')
       const tableSaved = state(false)
+      const tableSavedMessage = state('')
       const tableWorking = state(false)
-      const tableOverlay = derived(() => Boolean(tableDraft() || tableConfirmation()))
+      const tableViewMode = state('floor')
+      const tableZoneFilter = state('all')
+      const tableDirtyLayout = state(false)
+      const copiedTableId = state(0)
+      const tableOverlay = derived(() => Boolean(tableDraft() || tableConfirmation() || tableBulkOpen()))
+      const visibleTables = derived(() => {
+        const list = tableSetup()?.tables ?? []
+        const zone = tableZoneFilter()
+        return zone === 'all' ? list : list.filter(table => table.zone === zone)
+      })
 
-      async function loadTableSetup() {
-        if (!await loadAuthToken())
-          return
-
-        const response = await apiGet(tablesPath)
-        if (response.ok)
-          tableSetup.set((await response.json()).data)
-      }
-
-      function beginTableDraft(table) {
-        tableSaved.set(false)
-        tableError.set('')
-        tableDraft.set(table ? { ...table } : { label: '', seats: 2 })
-      }
-
-      function changeTableDraft(field, value) {
-        tableDraft.set({ ...tableDraft(), [field]: value })
-      }
-
-      function confirmTableChange(table, action) {
-        tableSaved.set(false)
-        tableError.set('')
-        tableConfirmation.set({
-          table, action,
-          label: tableMessages[action],
-          description: tableMessages[action + '_details'],
-        })
-      }
-
-      function closeTableDialog() {
-        if (tableWorking())
-          return
-
-        tableDraft.set(null)
-        tableConfirmation.set(null)
-      }
-
-      async function submitTable(path, body) {
-        if (tableWorking())
-          return
-
-        tableWorking.set(true)
-        tableError.set('')
-        try {
-          const response = await send(path, body)
-          const payload = await response.json()
-          if (!response.ok) {
-            tableError.set(tableMessages[payload.code] ?? payload.message ?? tableMessages.error)
-            if (response.status === 409)
-              await loadTableSetup().catch(() => {})
-            return
-          }
-
-          tableDraft.set(null)
-          tableConfirmation.set(null)
-          tableSaved.set(true)
-          await Promise.all([load(), loadTableSetup()])
-        }
-        catch {
-          tableError.set(tableMessages.error)
-        }
-        finally {
-          tableWorking.set(false)
-        }
-      }
-
-      async function saveTable() {
-        const table = tableDraft()
-        if (!table)
-          return
-
-        await submitTable(table.id ? tablesPath + '/' + table.id : tablesPath, {
-          action: 'save', label: table.label, seats: Number(table.seats), revision: table.revision,
-        })
-      }
-
-      async function applyTableChange() {
-        const choice = tableConfirmation()
-        if (choice)
-          await submitTable(tablesPath + '/' + choice.table.id, { action: choice.action, revision: choice.table.revision })
-      }
+      const {
+        loadTableSetup,
+        beginTableDraft,
+        changeTableDraft,
+        openBulkSetup,
+        changeBulkDraft,
+        confirmTableChange,
+        closeTableDialog,
+        saveTable,
+        applyTableChange,
+        applyRoomPreset,
+        generateBulkTables,
+        startTableDrag,
+        moveTableDrag,
+        endTableDrag,
+        nudgeDraft,
+        saveFloorLayout,
+        copyTableLink,
+        formatOpenBill,
+      } = createTableManager({
+        getSlug: () => codePageSlug,
+        messages: tableMessages,
+        onAfterMutate: () => load(),
+        signals: {
+          tableSetup,
+          tableDraft,
+          tableConfirmation,
+          tableBulkOpen,
+          tableBulkDraft,
+          tableError,
+          tableSaved,
+          tableSavedMessage,
+          tableWorking,
+          tableViewMode,
+          tableZoneFilter,
+          tableDirtyLayout,
+          copiedTableId,
+        },
+      })
 
       if (hasCodeSheet) {
         void load()

@@ -76,6 +76,50 @@ export default defineModel({
       validation: { rule: schema.boolean() },
       factory: () => true,
     },
+
+    /** Room area such as Main Dining, Patio, Bar, or Private Room. */
+    zone: {
+      order: 5,
+      required: false,
+      fillable: true,
+      default: 'Main Dining',
+      validation: { rule: schema.string().max(40) },
+      factory: () => 'Main Dining',
+    },
+
+    /** Physical shape rendered on the restaurant floor plan. */
+    shape: {
+      order: 6,
+      required: false,
+      fillable: true,
+      default: 'square',
+      validation: { rule: schema.enum(['round', 'square', 'rectangle', 'booth', 'bar']) },
+      factory: () => 'square',
+    },
+
+    /** Horizontal percentage position (5-95) on the floor plan canvas. */
+    posX: {
+      order: 7,
+      required: false,
+      fillable: true,
+      validation: { rule: schema.number().min(5).max(95) },
+    },
+
+    /** Vertical percentage position (10-90) on the floor plan canvas. */
+    posY: {
+      order: 8,
+      required: false,
+      fillable: true,
+      validation: { rule: schema.number().min(10).max(90) },
+    },
+
+    /** Optional staff notes such as window corner or step-free access. */
+    notes: {
+      order: 9,
+      required: false,
+      fillable: true,
+      validation: { rule: schema.string().max(160) },
+    },
   },
 
   dashboard: {

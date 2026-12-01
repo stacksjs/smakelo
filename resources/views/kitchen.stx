@@ -73,37 +73,57 @@ const canonicalPath = '/kitchen'
           does on the customer's tracking page. --}}
         <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
-        <p :if="loading()" class="text-[15px]" style="color: var(--ink-soft)">{{ t('kitchen.loading_board') }}</p>
+        <div :if="loading()">
+          <LoadingScreen variant="board" label="{{ t('kitchen.loading_board') }}" />
+        </div>
 
         @include('operator-empty')
 
         <p :if="!loading() && slug() && !denied() && !board()" class="text-[15px]">{{ t('kitchen.no_board') }}</p>
 
         <div :if="board()">
-          <div class="flex flex-wrap gap-4 justify-between items-baseline">
-            <div>
-              <p class="text-[13px]" style="color: var(--ink-soft)">{{ board().business.name }}</p>
-              <h1 class="mt-1 font-semibold text-[clamp(1.9rem,4vw,2.75rem)] tracking-[-0.03em]">
-                <span :if="board().business.isFarm">{{ t('manage.orders_and_boxes') }}</span>
-                <span :if="!board().business.isFarm">{{ t('kitchen.orders') }}</span>
-              </h1>
+          <div class="console-hero">
+            <div class="flex flex-wrap gap-4 justify-between items-start">
+              <div>
+                <p class="text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ board().business.name }}</p>
+                <h1 class="mt-1 font-bold text-[clamp(1.9rem,4vw,2.6rem)] tracking-[-0.03em]">
+                  <span :if="board().business.isFarm">{{ t('manage.orders_and_boxes') }}</span>
+                  <span :if="!board().business.isFarm">{{ t('kitchen.orders') }}</span>
+                </h1>
 
-              {{-- Only when there is something to switch to. --}}
-              <div :if="mine().length > 1" class="flex flex-wrap gap-1.5 mt-3">
-                <a
-                  :for="place in mine()" x-cloak
-                  :href="'/kitchen?business=' + place.slug"
-                  class="px-3 py-1.5 text-[12px] rounded-full transition-all duration-500"
-                  :style="place.slug === slug() ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-                >{{ place.name }}</a>
+                {{-- Only when there is something to switch to. --}}
+                <div :if="mine().length > 1" class="flex flex-wrap gap-1.5 mt-3">
+                  <a
+                    :for="place in mine()" x-cloak
+                    :href="'/kitchen?business=' + place.slug"
+                    class="px-3 py-1.5 text-[12px] font-semibold rounded-full transition-all duration-300"
+                    :style="place.slug === slug() ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+                  >{{ place.name }}</a>
+                </div>
               </div>
+
+              <a :href="'/manage?business=' + encodeURIComponent(board().business.slug)" class="storefront-cta-small storefront-secondary">
+                <i class="h-4 w-4 i-hugeicons-settings-02" aria-hidden="true"></i>
+                {{ t('manage.title') }}
+              </a>
             </div>
 
-            <div :if="!board().business.isFarm || board().today.grossCents > 0" class="flex flex-wrap gap-6 text-[13px]" style="color: var(--ink-soft)">
-              <span><strong style="color: var(--ink)">{{ board().today.orders }}</strong> {{ t('kitchen.orders_word') }}</span>
-              <span><strong style="color: var(--ink)">{{ money(board().today.grossCents, board().business.currency) }}</strong> {{ t('kitchen.gross') }}</span>
-              <a :href="'/earnings?party=business:' + board().business.id" class="transition-opacity duration-500 hover:opacity-70">
-                <strong style="color: var(--ink)">{{ money(board().today.netCents, board().business.currency) }}</strong> {{ t('kitchen.yours') }}
+            <div :if="!board().business.isFarm || board().today.grossCents > 0" class="console-stat-grid mt-6">
+              <div class="console-stat-card">
+                <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('kitchen.cooking_now') }}</p>
+                <p class="mt-1 text-[24px] font-bold tabular-nums" :style="board().active.length > 0 ? 'color: var(--action)' : ''">{{ board().active.length }}</p>
+              </div>
+              <div class="console-stat-card">
+                <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('kitchen.orders_word') }}</p>
+                <p class="mt-1 text-[24px] font-bold tabular-nums">{{ board().today.orders }}</p>
+              </div>
+              <div class="console-stat-card">
+                <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('kitchen.gross') }}</p>
+                <p class="mt-1 text-[24px] font-bold tabular-nums">{{ money(board().today.grossCents, board().business.currency) }}</p>
+              </div>
+              <a :href="'/earnings?party=business:' + board().business.id" class="console-stat-card transition-colors hover:border-current">
+                <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('kitchen.yours') }}</p>
+                <p class="mt-1 text-[24px] font-bold tabular-nums" style="color: var(--mint-ink)">{{ money(board().today.netCents, board().business.currency) }}</p>
               </a>
             </div>
           </div>

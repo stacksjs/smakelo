@@ -531,6 +531,37 @@ table_management:
   conflict: "De tafel is gewijzigd. Bekijk de nieuwste gegevens en probeer het opnieuw."
   open_bill: "Sluit de rekening voordat je de tafel buiten gebruik stelt of de code vervangt."
   inactive: "Neem de tafel weer in gebruik voordat je de code vervangt."
+  zone: "Ruimte"
+  all_zones: "Alle ruimtes"
+  shape: "Tafelvorm"
+  shape_round: "Rond"
+  shape_square: "Vierkant"
+  shape_rectangle: "Rechthoekig"
+  shape_booth: "Bank"
+  shape_bar: "Bar"
+  notes: "Notities"
+  notes_hint: "Bij het raam, terras, rolstoeltoegankelijk"
+  view_floor: "Plattegrond"
+  view_list: "Lijst"
+  quick_setup: "Ruimte snel instellen"
+  quick_setup_desc: "Maak meerdere tafels voor een ruimte in een stap aan."
+  prefix: "Voorvoegsel"
+  start_number: "Startnummer"
+  count: "Aantal tafels"
+  generate_tables: "Tafels aanmaken"
+  save_layout: "Plattegrond opslaan"
+  layout_saved: "Plattegrond opgeslagen."
+  drag_hint: "Sleep tafels op de plattegrond of klik op een tafel om plaatsen, ruimte en QR-code te bewerken."
+  total_tables: "Tafels"
+  total_seats: "Zitplaatsen totaal"
+  open_bills: "Open rekeningen"
+  in_service: "In gebruik"
+  preset_bistro: "Bistro-start (8 tafels)"
+  preset_patio: "4 terrastafels"
+  preset_bar: "6 barplaatsen"
+  copy_qr_link: "Tafellink kopieren"
+  copied_link: "Link gekopieerd"
+  print_codes: "QR-kaarten printen"
 
 table:
   back_to_tab: Terug naar je tafelrekening
@@ -1266,6 +1297,17 @@ account:
   privacy: privacyverklaring
   continue_google: Doorgaan met Google
   continue_apple: Doorgaan met Apple
+  provider_setup_needed: Instellen nodig
+  show_password: Wachtwoord tonen
+  hide_password: Wachtwoord verbergen
+  benefits_heading: Een account voor web, iPhone en Android
+  benefit_sync: Houd opgeslagen restaurants, cafes en boerderijen gesynchroniseerd op elk apparaat.
+  benefit_orders: Volg live bezorgingen, afhaaltijden en bonnetjes op een plek.
+  benefit_tables: Splits tafelrekeningen sneller en bewaar je eerdere bezoeken.
+  benefit_operators: Restaurants, boerderijen en bezorgers openen hun tools direct vanuit hun account.
+  home_join_title: Houd je favoriete plekken en bestellingen synchroon
+  home_join_body: Bekijk alles zonder account, of log in met Google, Apple of e-mail zodat opgeslagen plekken, boerderijboxen en bonnetjes overal meereizen.
+  home_join_cta: Inloggen of account maken
   did_not_work: Dat is niet gelukt.
   social_sign_in_failed: Inloggen is niet gelukt. Probeer het opnieuw of log in met je e-mailadres.
   agree_prefix: Door verder te gaan ga je akkoord met de

@@ -19,6 +19,7 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
 </script>
 
 <div class="storefront-chrome">
+<div :if="navigating()" class="tipami-route-progress" aria-hidden="true"><span class="tipami-route-progress-bar"></span></div>
 <header class="storefront-header">
   <a href="#main-content" class="storefront-skip">{{ t('nav.skip') }}</a>
   <nav class="mx-auto px-4 sm:px-8 max-w-7xl storefront-nav storefront-nav-rich" aria-label="{{ t('nav.primary') }}">
@@ -124,11 +125,21 @@ import { say } from '../functions/i18n'
 import { ACCOUNT_CHANGED, me } from '../functions/session'
 
 const accountName = state('')
+const navigating = state(false)
 const route = useRoute()
 const pathname = state(route.path)
+let navTimer
 
 function syncPathname() {
+  clearTimeout(navTimer)
+  navigating.set(false)
   pathname.set(route.path)
+}
+
+function startNavigating() {
+  clearTimeout(navTimer)
+  navigating.set(true)
+  navTimer = setTimeout(() => navigating.set(false), 2600)
 }
 
 function currentPage(path) {
@@ -136,8 +147,10 @@ function currentPage(path) {
   return current === path ? 'page' : 'false'
 }
 
+useEventListener('stx:navigate:start', startNavigating)
 useEventListener('stx:navigate', syncPathname)
 useEventListener('popstate', syncPathname)
+onDestroy(() => clearTimeout(navTimer))
 
 async function loadAccountName() {
   const account = await me()

@@ -61,7 +61,9 @@ const canonicalPath = '/t'
         {{-- What this page's own script writes, already translated. --}}
         <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
-        <p :if="loading()" class="text-[15px]" role="status" style="color: var(--ink-soft)">{{ t('common.loading') }}</p>
+        <div :if="loading()">
+          <LoadingScreen variant="table" label="{{ t('common.loading') }}" />
+        </div>
         <p :if="!loading() && !token() && !receiptReference()" class="text-[15px]">{{ t('table.scan_to_start') }}</p>
         <p :if="!loading() && token() && !session()" class="text-[15px]">{{ t('table.code_no_match') }}</p>
         <p :if="billError()" role="alert" class="mb-5 text-[14px]" style="color: var(--accent)">{{ billError() }}</p>
