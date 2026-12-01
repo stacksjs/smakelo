@@ -14,6 +14,7 @@ import { reconcileOrderIssueRefund } from '../../app/Actions/Order/issue-refund'
 import type { IssueRefundProvider } from '../../app/Actions/Order/issue-refund'
 import { placeDemoOrder, placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
+import { readSupportRefundSettlement } from '../../app/Actions/Order/support-refund-settlement'
 import { expireWalletCheckout } from '../../app/Actions/Order/wallet-checkout'
 import { assessKeys, confirmPayment, nativeOrderPayment, preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
 import { connectTransferBalance } from '../../app/Actions/Payment/connect-transfer-balance'
@@ -1310,6 +1311,28 @@ describe('Stripe destination checkout', () => {
     await db.updateTable('delivery_cancellations').set({ payment_state: 'pending' }).where('id', '=', cancellationId!).execute()
     await reconcileOrderCancellation(cancellationId!, 0, provider)
     assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'review' })
+    expect(providerCalls).toBe(0)
+
+    const balance = { id: 'txn_returned', type: 'refund_failure' as const, amount: 440, fee: 0, net: 440,
+      currency: 'usd', exchange_rate: 1.1, status: 'pending' as const, source: refundId }
+    const evidence = { id: refundId, status: 'failed', amount: 400, currency: 'eur', payment_intent: intent.id,
+      metadata: { tipamiOrderIssue: issueUuid },
+      charge: { amount_captured: intent.amount, currency: 'eur', paid: true, livemode: false, payment_intent: intent.id, metadata: intent.metadata },
+      balance_transaction: { ...balance, id: 'txn_original', type: 'refund' as const, amount: -420, net: -420, exchange_rate: 1.05 },
+      failure_balance_transaction: balance,
+    }
+    expect(await readSupportRefundSettlement(issueId!, async id => {
+      expect(id).toBe(refundId)
+      return evidence
+    })).toEqual({ state: 'pending', cardCents: 400, walletCents: 0, currency: 'eur',
+      balance: { amountCents: 440, netCents: 440, feeCents: 0, currency: 'usd' } })
+    expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: { ...balance, status: 'available' } })))
+      .toMatchObject({ state: 'available' })
+    expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: { ...balance, source: 're_different' } })))
+      .toMatchObject({ state: 'mismatch' })
+    expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: null })))
+      .toMatchObject({ state: 'awaiting_return' })
+    expect(await readSupportRefundSettlement(anotherIssue!, provider)).toBeNull()
     expect(providerCalls).toBe(0)
   })
 

@@ -2083,6 +2083,16 @@ support_queue:
   destination_review: Kartenerstattungen für Bestellungen mit Stripe Connect müssen in der Abrechnung geprüft werden.
   settlement_review: Laut Stripe ist eine bereits bestätigte Kartenerstattung fehlgeschlagen. Prüfe die ursprüngliche Erstattung und Abrechnung vor einer weiteren Zahlung.
   refund_reference: Stripe-Erstattungsreferenz
+  check_balance: Stripe-Guthaben prüfen
+  checking_balance: Stripe-Guthaben wird geprüft…
+  settlement_awaiting: Stripe hat die Rückbuchung noch nicht erfasst.
+  settlement_available: Der zurückgebuchte Betrag ist bei Stripe verfügbar.
+  settlement_mismatch: Die Stripe-Daten konnten dieser Erstattung nicht zugeordnet werden.
+  settlement_pending: Stripe hat den Betrag dem ausstehenden Guthaben gutgeschrieben.
+  settlement_unavailable: Das Stripe-Guthaben konnte nicht geprüft werden. Versuch es erneut.
+  card_portion: Fehlgeschlagene Kartenerstattung
+  returned_balance: Nettogutschrift
+  balance_fee: Stripe-Gebühr
 
 storefront_refresh:
   local_count: "{count} Orte in {region}"

@@ -2085,6 +2085,16 @@ support_queue:
   destination_review: Card refunds for Stripe Connect orders require settlement review.
   settlement_review: Stripe reported that a confirmed card refund failed. Review the original refund and its settlement before sending more money.
   refund_reference: Stripe refund reference
+  check_balance: Check Stripe balance
+  checking_balance: Checking the Stripe balance…
+  settlement_awaiting: Stripe has yet to record the returned funds.
+  settlement_available: The returned funds are available in Stripe.
+  settlement_mismatch: Stripe’s records could not be matched to this refund.
+  settlement_pending: Stripe returned the funds to the pending balance.
+  settlement_unavailable: The Stripe balance could not be checked. Try again.
+  card_portion: Failed card refund
+  returned_balance: Net balance credit
+  balance_fee: Stripe fee
 
 storefront_refresh:
   local_count: "{count} places in {region}"

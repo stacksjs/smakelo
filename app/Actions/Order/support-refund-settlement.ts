@@ -1,0 +1,98 @@
+import type { Stripe } from '@stacksjs/payments'
+import { db } from '@stacksjs/database/runtime'
+import { paymentNotice } from '../Payment/checkout'
+
+type ProviderReference = string | { id: string } | null
+type RefundBalance = Pick<Stripe.BalanceTransaction, 'amount' | 'currency' | 'exchange_rate' | 'fee' | 'id' | 'net' | 'source' | 'status' | 'type'>
+type RefundCharge = Pick<Stripe.Charge, 'amount_captured' | 'currency' | 'livemode' | 'metadata' | 'paid' | 'payment_intent'>
+type RefundEvidence = Pick<Stripe.Refund, 'amount' | 'currency' | 'id' | 'metadata' | 'payment_intent' | 'status'> & {
+  charge: string | RefundCharge | null
+  balance_transaction: string | RefundBalance | null
+  failure_balance_transaction?: string | RefundBalance | null
+}
+
+type ReadRefund = (id: string) => Promise<RefundEvidence | null>
+
+export interface SupportRefundSettlement {
+  state: 'awaiting_return' | 'available' | 'mismatch' | 'pending' | 'unavailable'
+  cardCents: number
+  walletCents: number
+  currency: string
+  balance?: { amountCents: number, feeCents: number, netCents: number, currency: string }
+}
+
+async function readStripeRefund(id: string): Promise<RefundEvidence | null> {
+  if (!paymentNotice().sandbox)
+    return null
+  const { stripe } = await import('@stacksjs/payments')
+  return await stripe.refunds.retrieve(id, {
+    expand: ['charge', 'balance_transaction', 'failure_balance_transaction'],
+  }, { timeout: 5_000, maxNetworkRetries: 0 })
+}
+
+function reference(value: ProviderReference): string | undefined {
+  return typeof value === 'string' ? value : value?.id
+}
+
+function matchesBalance(row: RefundBalance, refund: RefundEvidence, direction: 1 | -1): boolean {
+  const rate = row.currency === refund.currency ? 1 : row.exchange_rate
+  return reference(row.source) === refund.id && ['usd', 'eur'].includes(row.currency)
+    && typeof rate === 'number' && Number.isFinite(rate) && rate > 0
+    && Number.isSafeInteger(row.amount) && Number.isSafeInteger(row.net) && Number.isSafeInteger(row.fee)
+    && row.amount * direction === Math.round(refund.amount * rate) && row.net === row.amount - row.fee
+}
+
+export async function readSupportRefundSettlement(id: number, readRefund: ReadRefund = readStripeRefund): Promise<SupportRefundSettlement | null> {
+  const [issue] = await db.unsafe(`
+    SELECT issue.uuid, issue.order_id, issue.stripe_refund_id, issue.approved_cents,
+      orders.uuid AS order_uuid, orders.currency,
+      COALESCE((SELECT SUM(restoration.amount_cents) FROM order_wallet_restorations AS restoration
+        WHERE restoration.order_issue_id = issue.id), 0) AS wallet_cents
+    FROM order_issues AS issue
+    JOIN orders ON orders.id = issue.order_id
+    WHERE issue.id = ? AND issue.status = 'refund_settlement_review' AND issue.resolution_type = 'refund'
+  `, [id]).execute() as Array<{
+    uuid: string, order_id: number, stripe_refund_id: string | null, approved_cents: number, order_uuid: string,
+    currency: string, wallet_cents: number,
+  }>
+  if (!issue?.stripe_refund_id)
+    return null
+
+  const currency = issue.currency.toLowerCase()
+  const cardCents = issue.approved_cents - issue.wallet_cents
+  const summary = { cardCents, walletCents: issue.wallet_cents, currency }
+  const refund = await readRefund(issue.stripe_refund_id).catch(() => null)
+  if (!refund)
+    return { ...summary, state: 'unavailable' }
+
+  const intent = reference(refund.payment_intent)
+  const charge = refund.charge
+  if (refund.id !== issue.stripe_refund_id || refund.status !== 'failed' || refund.amount !== cardCents
+    || refund.currency !== currency || refund.metadata?.tipamiOrderIssue !== issue.uuid
+    || !intent || !Number.isSafeInteger(cardCents) || cardCents < 1
+    || !charge || typeof charge === 'string' || charge.livemode !== false || charge.paid !== true
+    || reference(charge.payment_intent) !== intent
+    || charge.amount_captured < cardCents || charge.currency !== currency || charge.metadata.orderAdjustment
+    || charge.metadata.orderId !== String(issue.order_id) || charge.metadata.orderUuid !== issue.order_uuid)
+    return { ...summary, state: 'mismatch' }
+
+  const payment = await db.selectFrom('payments').where('order_id', '=', issue.order_id)
+    .where('payment_provider', '=', 'stripe').where('transaction_id', '=', intent)
+    .select(['amount', 'currency']).executeTakeFirst()
+  if (!payment || charge.amount_captured !== payment.amount || payment.currency.toLowerCase() !== currency)
+    return { ...summary, state: 'mismatch' }
+
+  const returned = refund.failure_balance_transaction
+  if (!returned)
+    return { ...summary, state: 'awaiting_return' }
+
+  const original = refund.balance_transaction
+  if (typeof returned === 'string' || !original || typeof original === 'string' || original.id === returned.id
+    || original.type !== 'refund' || returned.type !== 'refund_failure'
+    || !matchesBalance(original, refund, -1) || !matchesBalance(returned, refund, 1) || returned.net <= 0
+    || !['available', 'pending'].includes(returned.status))
+    return { ...summary, state: 'mismatch' }
+
+  return { ...summary, state: returned.status === 'available' ? 'available' : 'pending',
+    balance: { amountCents: returned.amount, feeCents: returned.fee, netCents: returned.net, currency: returned.currency } }
+}

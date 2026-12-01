@@ -14,6 +14,7 @@ import { decideAdminOrderIssue, listOrderIssues, openAdminOrderIssues, reportOrd
 import { buyerKitchenThread, merchantKitchenThread, sendBuyerKitchenMessage, sendMerchantKitchenMessage } from '../app/Actions/Order/merchant-messages'
 import { buildReorderCart, recentReorderShortcuts } from '../app/Actions/Order/reorder'
 import { proposeSubstitution, respondToSubstitution } from '../app/Actions/Order/substitutions'
+import { readSupportRefundSettlement } from '../app/Actions/Order/support-refund-settlement'
 import { prepareNativePaymentSheet } from '../app/Actions/Payment/native-wallet'
 import { decideReviewFlag, flagReview, pendingReviewFlags } from '../app/Actions/Review/moderation'
 import { addBusinessToList, createCuratedList, followedTasterRecommendations, followTaster, publicCuratedList, unfollowTaster, userCuratedLists } from '../app/Actions/Social/lists'
@@ -164,6 +165,18 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
       return refuse(viewer)
     const includeResolved = new URL(request.url).searchParams.get('includeResolved') === '1'
     return Response.json({ data: await openAdminOrderIssues(includeResolved) }, { headers: { 'Cache-Control': 'private, no-store' } })
+  })
+
+  route.get('/admin/issues/{id}/settlement', async (request: any) => {
+    const viewer = await viewerOf(request)
+    if (!viewer || !can(viewer, 'payments.review'))
+      return refuse(viewer)
+    const id = Number(request.getParam('id'))
+    const data = Number.isSafeInteger(id) && id > 0 ? await readSupportRefundSettlement(id) : null
+    return Response.json(data ? { data } : { data: null }, {
+      status: data ? 200 : 404,
+      headers: { 'Cache-Control': 'private, no-store' },
+    })
   })
 
   route.post('/admin/issues/{id}/decide', async (request: any) => {

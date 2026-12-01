@@ -2083,6 +2083,16 @@ support_queue:
   destination_review: Kaartterugbetalingen voor bestellingen via Stripe Connect vereisen controle van de afrekening.
   settlement_review: Stripe meldt dat een bevestigde kaartterugbetaling is mislukt. Controleer de oorspronkelijke terugbetaling en afrekening voordat je opnieuw betaalt.
   refund_reference: Stripe-referentie van de terugbetaling
+  check_balance: Stripe-saldo controleren
+  checking_balance: Stripe-saldo wordt gecontroleerd…
+  settlement_awaiting: Stripe heeft het teruggestorte bedrag nog niet geboekt.
+  settlement_available: Het teruggestorte bedrag is beschikbaar bij Stripe.
+  settlement_mismatch: De Stripe-gegevens konden niet aan deze terugbetaling worden gekoppeld.
+  settlement_pending: Stripe heeft het bedrag toegevoegd aan het saldo in behandeling.
+  settlement_unavailable: Het Stripe-saldo kon niet worden gecontroleerd. Probeer het opnieuw.
+  card_portion: Mislukte kaartterugbetaling
+  returned_balance: Netto bijschrijving
+  balance_fee: Stripe-kosten
 
 storefront_refresh:
   local_count: "{count} plekken in {region}"
