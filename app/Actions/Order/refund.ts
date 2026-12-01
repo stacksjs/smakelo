@@ -254,7 +254,7 @@ export async function reconcileOrderCancellation(
     return
 
   const support = await db.selectFrom('order_issues').where('order_id', '=', order.order_id)
-    .where('status', 'in', ['refund_processing', 'refund_uncertain']).select('status').execute()
+    .where('status', 'in', ['refund_processing', 'refund_uncertain', 'refund_settlement_review']).select('status').execute()
   if (support.length) {
     const delay = recheckDelays[attempt]
     if (delay !== undefined && support.every(issue => issue.status === 'refund_processing'))

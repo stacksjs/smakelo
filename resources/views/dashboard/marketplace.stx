@@ -50,6 +50,7 @@ export const operationLabels = {
     credited: t('order_support.credit_issued'),
     rejected: t('order_support.rejected'),
     destinationReview: t('support_queue.destination_review'),
+    settlementReview: t('support_queue.settlement_review'),
   },
   cancel: t('common.cancel'),
   recheckTransfer: t('marketplace.transfer_recheck'),
@@ -621,6 +622,8 @@ defineClientPayload({ operationLabels, showListingConnect })
               {{ supportOrder(issue) }}<time :if="issue.createdAt" :datetime="issue.createdAt"> · {{ issueTime(issue.createdAt) }}</time>
             </p>
             <p class="mt-1 font-medium text-gray-700 text-sm dark:text-gray-200">{{ supportStatus(issue) }}</p>
+            <p :if="issue.settlementReviewRefundId" class="mt-1 break-all text-gray-600 text-sm dark:text-gray-400"><span>{{ t('support_queue.refund_reference') }}</span> <code>{{ issue.settlementReviewRefundId }}</code></p>
+            <p :if="issue.settlementReviewRefundId && issue.walletRestoredCents > 0" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.wallet_restored') }} <span class="tabular-nums">{{ amount(issue.walletRestoredCents, issue.currency) }}</span></p>
           </div>
           <p class="font-semibold tabular-nums text-gray-900 dark:text-white">{{ amount(issue.requestedCents, issue.currency) }}</p>
         </div>
@@ -1243,6 +1246,8 @@ function supportStatus(issue: SupportIssue): string {
     return labels.orderSupport.manualReview
   if (issue.status === 'refund_failed')
     return labels.orderSupport.failed
+  if (issue.status === 'refund_settlement_review')
+    return labels.orderSupport.settlementReview
   if (issue.connectedPayment && (issue.status === 'refund_review' || issue.status === 'refund_uncertain'))
     return labels.orderSupport.destinationReview
   return issue.status === 'refund_review' || issue.status === 'refund_uncertain'

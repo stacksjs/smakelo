@@ -9,6 +9,7 @@ import { captureOrderWalletCredit, reserveOrderWalletCredit } from '../../app/Ac
 import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
 import { recordPayout, statementFor } from '../../app/Actions/Money/statements'
 import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
+import { openAdminOrderIssues } from '../../app/Actions/Order/issues'
 import { reconcileOrderIssueRefund } from '../../app/Actions/Order/issue-refund'
 import type { IssueRefundProvider } from '../../app/Actions/Order/issue-refund'
 import { placeDemoOrder, placeOrder, previewOrder } from '../../app/Actions/Order/place'
@@ -1260,6 +1261,56 @@ describe('Stripe destination checkout', () => {
     })
     expect(created).toBe(false)
     expect((await orderConnectPayment(orderId))?.intent_started_at).toBe(expired)
+  })
+
+  test('reopens a confirmed support refund when Stripe reports a matching late failure', async () => {
+    const { orderId, intent } = await connectedOrder('eur')
+    const order = await db.selectFrom('orders').where('id', '=', orderId).select(['customer_id', 'business_id']).executeTakeFirstOrThrow()
+    const issueUuid = crypto.randomUUID()
+    const refundId = 're_latesupportfailure'
+    database.seed('payments', [{ uuid: crypto.randomUUID(), order_id: orderId, transaction_id: intent.id,
+      payment_provider: 'stripe', method: 'creditCard', amount: intent.amount, currency: 'EUR', status: 'succeeded' }])
+    const [issueId] = database.seed('order_issues', [{ uuid: issueUuid, order_id: orderId, customer_id: order.customer_id,
+      category: 'missing_item', status: 'refunded', resolution_type: 'refund', approved_cents: 400, requested_cents: 400,
+      stripe_refund_id: refundId, resolved_at: new Date().toISOString() }])
+    const [entryId] = database.seed('ledger_entries', [{ uuid: crypto.randomUUID(), order_id: orderId, party_type: 'business',
+      party_id: order.business_id, amount_cents: -400, currency: 'eur', kind: 'refund', external_reference: `support-refund:${issueUuid}:business` }])
+    const [cancellationId] = database.seed('delivery_cancellations', [{ uuid: crypto.randomUUID(), order_id: orderId, source: 'kitchen', payment_state: 'refunded' }])
+    const { stripe } = await import('@stacksjs/payments')
+    const deliver = async (fields: Record<string, unknown> = {}) => {
+      const payload = JSON.stringify({ id: 'evt_latesupportfailure', type: 'refund.failed', livemode: false,
+        data: { object: { id: refundId, payment_intent: intent.id, amount: 400, currency: 'eur', status: 'failed',
+          metadata: { tipamiOrderIssue: issueUuid }, ...fields } } })
+      const signature = await stripe.webhooks.generateTestHeaderStringAsync({ payload, secret: webhookSecret })
+      return await receiveOrderPaymentWebhook(new Request('https://tipami.example.invalid/api/payment/order-webhook', {
+        method: 'POST', body: payload, headers: { 'stripe-signature': signature },
+      }))
+    }
+
+    expect((await deliver({ payment_intent: 'pi_otherorder' })).status).toBe(200)
+    expect((await deliver({ amount: 401 })).status).toBe(200)
+    assertDatabaseHas('order_issues', { id: issueId, status: 'refunded' })
+    expect((await deliver()).status).toBe(200)
+    expect((await deliver()).status).toBe(200)
+    expect((await openAdminOrderIssues(true)).filter(row => row.id === issueId)).toMatchObject([
+      { status: 'refund_settlement_review', recentResolution: false, refundConfirmed: false, historicalRefund: false, settlementReviewRefundId: refundId },
+    ])
+    assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'review' })
+    assertDatabaseHas('ledger_entries', { id: entryId, amount_cents: -400 })
+    expect(database.connection().query('SELECT id FROM ledger_entries WHERE external_reference = ?')
+      .all(`support-refund:${issueUuid}:business`)).toHaveLength(1)
+
+    let providerCalls = 0
+    const provider = async () => { providerCalls++; return null }
+    const [anotherIssue] = database.seed('order_issues', [{ uuid: crypto.randomUUID(), order_id: orderId, customer_id: order.customer_id,
+      category: 'wrong_item', status: 'refund_pending', resolution_type: 'refund', approved_cents: 100, requested_cents: 100 }])
+    await reconcileOrderIssueRefund(anotherIssue!, Date.now(), 0, false, provider)
+    assertDatabaseHas('order_issues', { id: anotherIssue, status: 'refund_review' })
+    await db.updateTable('orders').set({ status: 'CANCELLED' }).where('id', '=', orderId).execute()
+    await db.updateTable('delivery_cancellations').set({ payment_state: 'pending' }).where('id', '=', cancellationId!).execute()
+    await reconcileOrderCancellation(cancellationId!, 0, provider)
+    assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'review' })
+    expect(providerCalls).toBe(0)
   })
 
   test('requires a Stripe signature and ignores live and connected-account events', async () => {

@@ -2059,6 +2059,7 @@ order_support:
   refund_review: Rückerstattung wird geprüft
   refund_failed: Rückerstattung fehlgeschlagen
   refund_cancellation: Siehe Erstattung zur Stornierung
+  refund_card_review: Deine Kartenerstattung ist fehlgeschlagen und wird geprüft
   rejected: Meldung abgelehnt
 
 support_queue:
@@ -2080,6 +2081,8 @@ support_queue:
   historical: Frühere Erstattungen prüfen
   historical_detail: Zu diesen Meldungen gibt es einen Buchungseintrag. Die Bestätigung von Stripe zur Auszahlung steht noch aus.
   destination_review: Kartenerstattungen für Bestellungen mit Stripe Connect müssen in der Abrechnung geprüft werden.
+  settlement_review: Laut Stripe ist eine bereits bestätigte Kartenerstattung fehlgeschlagen. Prüfe die ursprüngliche Erstattung und Abrechnung vor einer weiteren Zahlung.
+  refund_reference: Stripe-Erstattungsreferenz
 
 storefront_refresh:
   local_count: "{count} Orte in {region}"

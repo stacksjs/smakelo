@@ -50,6 +50,8 @@ function refundStatus(status: string) {
     return 'failed'
   if (status === 'refund_superseded')
     return 'cancellation'
+  if (status === 'refund_settlement_review')
+    return 'settlement'
   return 'received'
 }
 
@@ -266,13 +268,14 @@ effect(() => {
             <strong :if="iss.status === 'credit_issued'" class="block">{{ t('order_support.credit_issued') }}</strong>
             <strong :if="iss.status === 'rejected'" class="block">{{ t('order_support.rejected') }}</strong>
             <strong :if="iss.refundConfirmed" class="block">{{ t('order_support.refund_issued') }}</strong>
-            <span :if="iss.refundConfirmed && iss.walletRestoredCents > 0" class="block text-xs" style="color: var(--ink-soft)">
+            <span :if="(iss.refundConfirmed || iss.status === 'refund_settlement_review') && iss.walletRestoredCents > 0" class="block text-xs" style="color: var(--ink-soft)">
               {{ t('order_support.wallet_restored') }} <span class="tabular-nums">{{ money(iss.walletRestoredCents, order()?.currency || 'usd') }}</span>
             </span>
             <strong :if="refundStatus(iss.status) === 'pending'" class="block">{{ t('order_support.refund_pending') }}</strong>
             <strong :if="refundStatus(iss.status) === 'review'" class="block">{{ t('order_support.refund_review') }}</strong>
             <strong :if="refundStatus(iss.status) === 'failed'" class="block">{{ t('order_support.refund_failed') }}</strong>
             <strong :if="refundStatus(iss.status) === 'cancellation'" class="block">{{ t('order_support.refund_cancellation') }}</strong>
+            <strong :if="refundStatus(iss.status) === 'settlement'" class="block">{{ t('order_support.refund_card_review') }}</strong>
             <strong :if="!iss.refundConfirmed && iss.status !== 'credit_issued' && iss.status !== 'rejected' && refundStatus(iss.status) === 'received'" class="block">{{ t('order_support.report_received') }}</strong>
           </div>
           <span :if="iss.approvedCents > 0 && (iss.refundConfirmed || iss.status === 'credit_issued')" class="font-medium tabular-nums" style="color: var(--accent)">{{ money(iss.approvedCents, order()?.currency || 'usd') }}</span>

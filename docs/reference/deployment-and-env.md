@@ -66,7 +66,7 @@ On release startup (`preStart`), `main` runs:
 | `STRIPE_SECRET_KEY` | Optional | Stripe test secret key (`sk_test_...`). Live keys are rejected. |
 | `STRIPE_PUBLISHABLE_KEY` | Optional | Stripe test publishable key (`pk_test_...`) from the same sandbox |
 | `TIPAMI_STRIPE_CONNECT_ENABLED` | Optional | `true` to enable merchant Stripe Connect onboarding and destination charges |
-| `STRIPE_ORDER_WEBHOOK_SECRET` | Required for hosted card checkout | Sandbox platform signing secret (`whsec_...`) for `POST /api/payment/order-webhook` (`payment_intent.succeeded`, `payment_intent.canceled`, `charge.updated`) |
+| `STRIPE_ORDER_WEBHOOK_SECRET` | Required for hosted card checkout | Sandbox platform signing secret (`whsec_...`) for `POST /api/payment/order-webhook` (`payment_intent.succeeded`, `payment_intent.canceled`, `charge.updated`, `refund.failed`) |
 | `STRIPE_CSA_WEBHOOK_SECRET` | Optional | Signing secret (`whsec_...`) for `POST /api/csa/billing/webhook` |
 | `STRIPE_DINE_WEBHOOK_SECRET` | Optional | Signing secret (`whsec_...`) for `POST /api/dine/billing/webhook` |
 

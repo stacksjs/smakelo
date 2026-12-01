@@ -314,7 +314,7 @@ export async function openAdminOrderIssues(includeResolved = false) {
       ORDER BY resolved_at DESC, id DESC LIMIT 20
     )
     SELECT *, id IN (SELECT id FROM recent_resolutions) AS recent_resolution FROM support_issues
-    WHERE status IN ('needs_review', 'refund_pending', 'refund_processing', 'refund_review', 'refund_uncertain', 'refund_failed')
+    WHERE status IN ('needs_review', 'refund_pending', 'refund_processing', 'refund_review', 'refund_uncertain', 'refund_failed', 'refund_settlement_review')
       OR (
         status IN ('auto_approved', 'refunded') AND resolution_type = 'refund'
         AND stripe_refund_id IS NULL AND wallet_restored_cents = 0 AND ledger_only = 1
@@ -339,6 +339,7 @@ export async function openAdminOrderIssues(includeResolved = false) {
     connectedPayment: Boolean(row.connected_payment),
     recentResolution: Boolean(row.recent_resolution),
     resolvedAt: row.resolved_at ? String(row.resolved_at) : null,
+    settlementReviewRefundId: row.status === 'refund_settlement_review' && row.stripe_refund_id ? String(row.stripe_refund_id) : null,
     historicalRefund: row.stripe_refund_id == null && Number(row.wallet_restored_cents) === 0 && row.resolution_type === 'refund'
       && ['auto_approved', 'refunded'].includes(String(row.status)) && Boolean(row.ledger_only),
     affectedItems: (parseAffectedItems(String(row.affected_items_json)) ?? []).map(({ orderItemId, quantity }) => {

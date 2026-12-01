@@ -84,6 +84,7 @@ Tipami supports two sandbox payment flows (never live keys):
   - Tipami saves the verified destination allocation in `order_connect_payments` inside the same write transaction as the order.
   - Stripe receives the merchant destination account and an `application_fee_amount` equal to `platform_cents + courier_cents + tax_cents`.
   - The webhook at `POST /api/payment/order-webhook` listens for `payment_intent.succeeded`, `payment_intent.canceled`, and `charge.updated`, verifying that the Stripe charge, transfer, and application fee match the saved allocation before marking the merchant's ledger balance `available`.
+  - A `refund.failed` event for a previously confirmed support refund moves it back to Marketplace Order Support. Tipami matches the saved refund, original payment, currency, and card portion before placing related refunds in review. The original ledger entries and any restored wallet credit remain available for reconciliation.
   - When Stripe settles a transfer in another currency, Tipami verifies its amount against the original charge's Stripe balance transaction. The order, tax, ledger, and buyer refund use the checkout currency.
   - Cancelling a paid order verifies both the transfer reversal and application fee refund before settling.
 

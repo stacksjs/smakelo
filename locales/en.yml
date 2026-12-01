@@ -2061,6 +2061,7 @@ order_support:
   refund_review: Refund under review
   refund_failed: Refund failed
   refund_cancellation: See the cancellation refund below
+  refund_card_review: Your card refund failed and is under review
   rejected: Report declined
 
 support_queue:
@@ -2082,6 +2083,8 @@ support_queue:
   historical: Earlier refunds to audit
   historical_detail: These reports have a ledger entry and still need Stripe confirmation to verify where the money went.
   destination_review: Card refunds for Stripe Connect orders require settlement review.
+  settlement_review: Stripe reported that a confirmed card refund failed. Review the original refund and its settlement before sending more money.
+  refund_reference: Stripe refund reference
 
 storefront_refresh:
   local_count: "{count} places in {region}"

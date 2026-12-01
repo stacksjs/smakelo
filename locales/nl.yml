@@ -2059,6 +2059,7 @@ order_support:
   refund_review: Terugbetaling wordt beoordeeld
   refund_failed: Terugbetaling mislukt
   refund_cancellation: Zie de terugbetaling bij de annulering
+  refund_card_review: Je kaartterugbetaling is mislukt en wordt beoordeeld
   rejected: Melding afgewezen
 
 support_queue:
@@ -2080,6 +2081,8 @@ support_queue:
   historical: Eerdere terugbetalingen controleren
   historical_detail: Deze meldingen zijn geboekt. Bevestiging van Stripe is nog nodig om te zien waar het geld terechtkwam.
   destination_review: Kaartterugbetalingen voor bestellingen via Stripe Connect vereisen controle van de afrekening.
+  settlement_review: Stripe meldt dat een bevestigde kaartterugbetaling is mislukt. Controleer de oorspronkelijke terugbetaling en afrekening voordat je opnieuw betaalt.
+  refund_reference: Stripe-referentie van de terugbetaling
 
 storefront_refresh:
   local_count: "{count} plekken in {region}"
