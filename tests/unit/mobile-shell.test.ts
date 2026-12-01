@@ -1160,6 +1160,31 @@ describe('live native order tracking', () => {
     }
   }, 30_000)
 
+  test('loads a warm deep link opened while the host is transiently inactive', async () => {
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      platform: 'android',
+      // Warm singleTask Android links run onPause (inactive) -> onNewIntent -> onResume.
+      initialAppState: 'inactive' as 'active',
+      params: { code: firstCode },
+      capabilities: ['eventStream'],
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativetrackingfixture'
+      },
+      api: () => ({ data: { status: 'DELIVERED', orderType: 'DELIVERY', business: { name: 'Fixture Kitchen' } } }),
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Delivered'), 'tracking loads during an inactive warm-link handoff')
+      screen.background()
+      await screen.waitFor(() => !screen.streams.some(stream => stream.open), 'backgrounding still stops tracking')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('edits an owned delivery and keeps saved instructions when an older snapshot arrives', async () => {
     const old = {
       orderType: 'DELIVERY', status: 'SHIPPED', totalCents: 2411,

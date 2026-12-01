@@ -87,27 +87,27 @@ loadLoyaltyAndShortcuts()
     </section>
 
     {{-- Wallet Credit, Punch Cards, & Referral Code --}}
-    <section :if="overview() && (overview().walletBalanceCents > 0 || overview().cards.length > 0 || overview().referralCode)" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+    <section :if="(overview()?.walletBalanceCents ?? 0) > 0 || (overview()?.cards?.length ?? 0) > 0 || Boolean(overview()?.referralCode)" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
       <div class="flex flex-wrap gap-4 items-center justify-between">
         <div>
           <p class="font-medium text-[12px] tracking-[0.16em] uppercase" style="color: var(--ink-soft)">Tipami wallet & rewards</p>
           <p class="mt-1 font-semibold tabular-nums text-[22px]">
-            {{ money(overview().walletBalanceCents, overview().currency || 'usd') }}
+            {{ money(overview()?.walletBalanceCents ?? 0, overview()?.currency || 'usd') }}
             <span class="font-normal text-[13px]" style="color: var(--ink-soft)">store credit available</span>
           </p>
         </div>
-        <div :if="overview().referralCode" class="px-3.5 py-2 text-[12px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+        <div :if="overview()?.referralCode" class="px-3.5 py-2 text-[12px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           <span style="color: var(--ink-soft)">Give $10, get $10 code: </span>
-          <strong class="font-mono tracking-wider" style="color: var(--accent)">{{ overview().referralCode }}</strong>
+          <strong class="font-mono tracking-wider" style="color: var(--accent)">{{ overview()?.referralCode }}</strong>
         </div>
       </div>
 
-      <div :if="overview().cards.length > 0" class="grid gap-3 sm:grid-cols-2 mt-4">
-        <div :for="card in overview().cards" x-cloak class="flex gap-3 items-center justify-between p-3.5 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+      <div :if="(overview()?.cards?.length ?? 0) > 0" class="grid gap-3 sm:grid-cols-2 mt-4">
+        <div :for="card in overview()?.cards ?? []" x-cloak class="flex gap-3 items-center justify-between p-3.5 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           <div>
             <p class="font-medium text-[14px]">{{ card.businessName }}</p>
             <p class="tabular-nums text-[12px]" style="color: var(--ink-soft)">
-              {{ card.stamps }} / {{ card.targetStamps }} orders · {{ money(card.rewardCents, overview().currency || 'usd') }} reward
+              {{ card.stamps }} / {{ card.targetStamps }} orders · {{ money(card.rewardCents, overview()?.currency || 'usd') }} reward
             </p>
           </div>
           <button :if="card.readyToRedeem" type="button" :disabled="busySlug() === card.businessSlug" @click="redeemCard(card.businessSlug)" class="storefront-cta storefront-cta-small">Redeem</button>

@@ -189,7 +189,7 @@ async function refresh(view: TrackingView, showLoading = false) {
 }
 
 function startTracking() {
-  if (tracking || !code || !craft.navigation.isFocused() || craft.lifecycle.getState() !== 'active')
+  if (tracking || !code || !craft.navigation.isFocused() || craft.lifecycle.getState() === 'background')
     return
   tracking = { code, refreshing: false, queued: null, missing: false, deliveryRevision: 0 }
   void refresh(tracking, true)
@@ -286,7 +286,7 @@ function openPlace() {
 onMount(() => {
   const stopAppear = craft.navigation.onAppear(startTracking)
   const stopDisappear = craft.navigation.onDisappear(stopTracking)
-  const stopState = craft.lifecycle.onStateChange(state => state === 'active' ? startTracking() : stopTracking())
+  const stopState = craft.lifecycle.onStateChange(state => state === 'background' ? stopTracking() : startTracking())
   const stopSession = onNativeSessionChange(craft, () => {
     stopTracking()
     startTracking()

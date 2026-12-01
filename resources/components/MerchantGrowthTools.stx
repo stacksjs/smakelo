@@ -164,7 +164,7 @@ effect(() => {
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Orders</p>
         </div>
         <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <p class="font-semibold tabular-nums text-[22px]">{{ money(analytics().grossRevenueCents, currency || 'usd') }}</p>
+          <p class="font-semibold tabular-nums text-[22px]">{{ money(analytics().grossRevenueCents, props.currency || 'usd') }}</p>
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Gross menu sales</p>
         </div>
         <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
@@ -172,7 +172,7 @@ effect(() => {
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Repeat diners</p>
         </div>
         <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <p class="font-semibold tabular-nums text-[22px]" style="color: var(--accent)">{{ money(analytics().estimatedCommissionSavedCents, currency || 'usd') }}</p>
+          <p class="font-semibold tabular-nums text-[22px]" style="color: var(--accent)">{{ money(analytics().estimatedCommissionSavedCents, props.currency || 'usd') }}</p>
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Saved vs 25% apps</p>
         </div>
       </div>
@@ -211,7 +211,7 @@ effect(() => {
       <div class="flex flex-wrap gap-2 items-center mt-3">
         <button type="button" @click="runImportPreview()" class="storefront-cta-small storefront-secondary">Preview dishes</button>
         <button :if="importPreview()" type="button" :disabled="importing()" @click="confirmMenuImport()" class="storefront-cta storefront-cta-small">
-          Import {{ importPreview().totalItems }} items
+          Import {{ importPreview()?.totalItems ?? 0 }} items
         </button>
       </div>
       <p :if="importNotice()" role="status" class="mt-2 text-[13px]" style="color: var(--accent)">{{ importNotice() }}</p>

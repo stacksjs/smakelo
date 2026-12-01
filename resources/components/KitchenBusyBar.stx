@@ -63,12 +63,12 @@ effect(() => {
         <i class="h-5 w-5 i-hugeicons-clock-01" style="color: var(--accent)" aria-hidden="true"></i>
         <div>
           <p class="font-semibold text-[14px]">
-            <span :if="status().ordersPaused" style="color: var(--accent)">Orders paused</span>
-            <span :if="!status().ordersPaused">Kitchen live - {{ status().effectivePrepMinutes }} min prep</span>
+            <span :if="status()?.ordersPaused" style="color: var(--accent)">Orders paused</span>
+            <span :if="!status()?.ordersPaused">Kitchen live - {{ status()?.effectivePrepMinutes ?? 0 }} min prep</span>
           </p>
           <p class="text-[12px]" style="color: var(--ink-soft)">
-            <span :if="status().ordersPaused">Resumes automatically after pause window or whenever you tap Resume.</span>
-            <span :if="!status().ordersPaused">Base {{ status().basePrepMinutes }}m + {{ status().busyPrepBumpMinutes }}m busy buffer</span>
+            <span :if="status()?.ordersPaused">Resumes automatically after pause window or whenever you tap Resume.</span>
+            <span :if="!status()?.ordersPaused">Base {{ status()?.basePrepMinutes ?? 0 }}m + {{ status()?.busyPrepBumpMinutes ?? 0 }}m busy buffer</span>
           </p>
         </div>
       </div>
@@ -79,25 +79,25 @@ effect(() => {
           :disabled="saving()"
           @click="applyBusy({ busyPrepBumpMinutes: 0 })"
           class="px-3 py-1.5 font-medium text-[12px] rounded-full transition-all"
-          :style="status().busyPrepBumpMinutes === 0 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+          :style="status()?.busyPrepBumpMinutes === 0 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
         >Normal</button>
         <button
           type="button"
           :disabled="saving()"
           @click="applyBusy({ busyPrepBumpMinutes: 10 })"
           class="px-3 py-1.5 font-medium text-[12px] rounded-full transition-all"
-          :style="status().busyPrepBumpMinutes === 10 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+          :style="status()?.busyPrepBumpMinutes === 10 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
         >+10m rush</button>
         <button
           type="button"
           :disabled="saving()"
           @click="applyBusy({ busyPrepBumpMinutes: 20 })"
           class="px-3 py-1.5 font-medium text-[12px] rounded-full transition-all"
-          :style="status().busyPrepBumpMinutes === 20 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+          :style="status()?.busyPrepBumpMinutes === 20 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
         >+20m rush</button>
 
         <button
-          :if="!status().ordersPaused"
+          :if="!status()?.ordersPaused"
           type="button"
           :disabled="saving()"
           @click="applyBusy({ pauseMinutes: 30 })"
@@ -105,7 +105,7 @@ effect(() => {
           style="border: 1px solid var(--line); color: var(--ink)"
         >Pause 30m</button>
         <button
-          :if="!status().ordersPaused"
+          :if="!status()?.ordersPaused"
           type="button"
           :disabled="saving()"
           @click="applyBusy({ pauseRestOfDay: true })"
@@ -113,7 +113,7 @@ effect(() => {
           style="border: 1px solid var(--line); color: var(--ink-soft)"
         >Pause today</button>
         <button
-          :if="status().ordersPaused"
+          :if="status()?.ordersPaused"
           type="button"
           :disabled="saving()"
           @click="applyBusy({ pauseMinutes: 0 })"
