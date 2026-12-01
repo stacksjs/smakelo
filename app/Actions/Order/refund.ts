@@ -5,7 +5,7 @@ import type { ReadConnectFunds } from '../Payment/order-connect'
 import { connectIntentMatches, orderConnectPayment, readStripeConnectFunds, recordConnectFunds, verifyConnectFunds } from '../Payment/order-connect'
 import { enqueueCancellationPayment } from './cancel'
 
-type RefundIntent = Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'amount_received' | 'currency' | 'livemode'
+export type RefundIntent = Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'amount_received' | 'currency' | 'livemode'
   | 'metadata' | 'status' | 'transfer_data' | 'latest_charge' | 'application_fee_amount'>
 type Refund = Pick<Stripe.Refund, 'id' | 'amount' | 'currency' | 'status' | 'metadata'>
 type PaymentRow = { id: number, transaction_id: string | null, payment_provider: string | null, amount: number, currency: string }
@@ -45,6 +45,19 @@ async function stripeRefundProvider(): Promise<OrderRefundProvider | null> {
   }
 }
 
+export function matchesOriginalOrderIntent(
+  intent: RefundIntent,
+  payment: Pick<PaymentRow, 'transaction_id' | 'amount' | 'currency'>,
+  order: Pick<CancellationOrder, 'order_id' | 'order_uuid' | 'currency' | 'total_amount'>,
+  adjustment?: string,
+): boolean {
+  return intent.livemode === false && intent.id === payment.transaction_id
+    && intent.metadata.orderId === String(order.order_id) && intent.metadata.orderUuid === order.order_uuid
+    && intent.amount === order.total_amount && intent.amount === payment.amount
+    && intent.currency === order.currency.toLowerCase() && intent.currency === payment.currency.toLowerCase()
+    && (intent.metadata.orderAdjustment || undefined) === adjustment
+}
+
 /** Which cancellation a refund belongs to. Refunds made before the rename carry the old key. */
 function cancellationOf(refund: Refund): string | undefined {
   return refund.metadata?.tipamiCancellationId ?? refund.metadata?.smakeloCancellationId
@@ -70,9 +83,7 @@ async function reconcilePayment(
     return { state: 'review' }
 
   const intent = await provider.intent(payment.transaction_id)
-  if (intent.livemode !== false || intent.id !== payment.transaction_id || intent.metadata.orderId !== String(order.order_id)
-    || intent.metadata.orderUuid !== order.order_uuid || intent.amount !== payment.amount
-    || intent.currency !== payment.currency.toLowerCase() || (intent.metadata.orderAdjustment || undefined) !== adjustment)
+  if (!matchesOriginalOrderIntent(intent, payment, order, adjustment))
     return { state: 'review' }
 
   const plan = adjustment ? undefined : await orderConnectPayment(order.order_id)
@@ -188,6 +199,18 @@ export async function reconcileOrderCancellation(
   `, [cancellationId]).execute() as CancellationOrder[]
   if (!order)
     return
+
+  const support = await db.selectFrom('order_issues').where('order_id', '=', order.order_id)
+    .where('status', 'in', ['refund_processing', 'refund_uncertain']).select('status').execute()
+  if (support.length) {
+    const delay = recheckDelays[attempt]
+    if (delay !== undefined && support.every(issue => issue.status === 'refund_processing'))
+      await enqueueCancellationPayment(cancellationId, attempt + 1, delay)
+    else
+      await db.updateTable('delivery_cancellations').set({ payment_state: 'review' })
+        .where('id', '=', cancellationId).where('payment_state', '=', 'pending').execute()
+    return
+  }
 
   const payments = await db.selectFrom('payments')
     .where('order_id', '=', order.order_id)

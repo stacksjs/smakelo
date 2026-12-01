@@ -1,11 +1,16 @@
 import { describe, expect, test } from 'bun:test'
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
+import { recheckOrderIssueRefund, reconcileOrderIssueRefund } from '../../app/Actions/Order/issue-refund'
+import type { IssueRefundProvider } from '../../app/Actions/Order/issue-refund'
+import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
 import { decideAdminOrderIssue, listOrderIssues, openAdminOrderIssues, reportOrderIssue } from '../../app/Actions/Order/issues'
 import { buyerKitchenThread, merchantKitchenThread, sendBuyerKitchenMessage, sendMerchantKitchenMessage } from '../../app/Actions/Order/merchant-messages'
 import { buildReorderCart, recentReorderShortcuts } from '../../app/Actions/Order/reorder'
 import { orderSubstitutionsFor, proposeSubstitution, respondToSubstitution } from '../../app/Actions/Order/substitutions'
 import { prepareNativePaymentSheet } from '../../app/Actions/Payment/native-wallet'
 import { customerForVisitor } from '../../app/Actions/Visitor/identity'
-import { assertDatabaseHas, factory, refreshDatabase } from '../support/database'
+import { assertDatabaseHas, assertDatabaseMissing, factory, refreshDatabase } from '../support/database'
 
 const database = refreshDatabase()
 
@@ -165,37 +170,165 @@ describe('one-tap reorder', () => {
 })
 
 describe('self-serve partial refunds and issue resolution', () => {
-  test('auto-approves a missing item partial refund with proportional tax and merchant fault ledger entry', async () => {
-    const seeded = await seedBuyerOrder({ status: 'DELIVERED', subtotalCents: 3000, taxCents: 300 })
+  const refundAmount = 1737
 
-    const res = await reportOrderIssue(seeded.trackingToken, seeded.buyer, {
-      category: 'missing_item',
-      affectedItems: [{ orderItemId: seeded.itemA, quantity: 1 }],
-      description: 'Ramen was missing from the bag.',
+  async function reportPaidIssue() {
+    const order = await seedBuyerOrder({ status: 'SHIPPED', subtotalCents: 3000, taxCents: 300 })
+    const intent: Awaited<ReturnType<IssueRefundProvider['intent']>> = {
+      id: 'pi_orderSupport', amount: 4100, amount_received: 4100, currency: 'usd', livemode: false,
+      status: 'succeeded', metadata: { orderId: String(order.orderId), orderUuid: order.orderUuid },
+      transfer_data: null, latest_charge: null, application_fee_amount: null,
+    }
+    database.seed('payments', [{
+      uuid: crypto.randomUUID(), order_id: order.orderId, amount: intent.amount, transaction_id: intent.id,
+      currency: 'USD', payment_provider: 'stripe', method: 'creditCard', status: 'succeeded',
+    }])
+    const result = await reportOrderIssue(order.trackingToken, order.buyer, {
+      category: 'missing_item', affectedItems: [{ orderItemId: order.itemA, quantity: 1 }],
     })
-
-    expect(res.ok).toBe(true)
-    if (!res.ok)
-      return
-
-    expect(res.issue.faultParty).toBe('merchant')
-    expect(res.issue.resolutionType).toBe('refund')
-    expect(res.issue.status).toBe('auto_approved')
-    expect(res.issue.refundConfirmed).toBe(false)
-    expect(res.issue.taxRefundCents).toBe(137) // 1600 / 3500 taxable cents * 300
-    expect(res.issue.approvedCents).toBe(1737)
-
-    assertDatabaseHas('ledger_entries', {
-      order_id: seeded.orderId,
-      party_type: 'business',
-      kind: 'refund',
-      amount_cents: -1737,
+    expect(result).toMatchObject({
+      ok: true,
+      issue: { faultParty: 'merchant', resolutionType: 'refund', status: 'refund_pending',
+        refundConfirmed: false, approvedCents: refundAmount, taxRefundCents: 137 },
     })
+    assertDatabaseHas('jobs', { queue: 'delivery-refunds' })
+    assertDatabaseMissing('ledger_entries', { order_id: order.orderId, kind: 'refund' })
+    if (!result.ok)
+      throw new Error('The report did not enter the refund queue')
 
-    const listed = await listOrderIssues(seeded.trackingToken, seeded.buyer)
-    expect(listed.ok).toBe(true)
-    if (listed.ok)
-      expect(listed.issues).toHaveLength(1)
+    return { ...order, intent, issue: result.issue }
+  }
+
+  test('reads back a lost Stripe reply and records a confirmed support refund only once', async () => {
+    const seeded = await reportPaidIssue()
+    const { issue, intent } = seeded
+    const refund: Awaited<ReturnType<IssueRefundProvider['create']>> = {
+      id: 're_support', amount: refundAmount, currency: 'usd', payment_intent: intent.id,
+      status: 'pending', metadata: { tipamiOrderIssue: issue.uuid },
+    }
+    let creates = 0
+    const provider: IssueRefundProvider = {
+      intent: async () => intent,
+      refunds: async () => creates ? [refund] : [],
+      create: async (id, amount, reference) => {
+        expect([id, amount, reference]).toEqual([intent.id, refundAmount, issue.uuid])
+        creates++
+        throw new Error('Stripe processed it, but its reply was lost')
+      },
+    }
+    const requestedAt = Date.now()
+    await reconcileOrderIssueRefund(issue.id, requestedAt, 0, false, async () => provider)
+    assertDatabaseHas('order_issues', { id: issue.id, status: 'refund_processing', stripe_refund_id: null })
+    await reconcileOrderIssueRefund(issue.id, requestedAt, 1, false, async () => provider)
+    assertDatabaseHas('order_issues', { id: issue.id, status: 'refund_processing', stripe_refund_id: refund.id })
+    assertDatabaseMissing('ledger_entries', { order_id: seeded.orderId, kind: 'refund' })
+
+    refund.status = 'succeeded'
+    await Promise.all([
+      reconcileOrderIssueRefund(issue.id, requestedAt, 2, false, async () => provider),
+      reconcileOrderIssueRefund(issue.id, requestedAt, 2, false, async () => provider),
+    ])
+    expect(creates).toBe(1)
+    expect(await listOrderIssues(seeded.trackingToken, seeded.buyer)).toMatchObject({
+      ok: true, issues: [{ id: issue.id, status: 'refunded', refundConfirmed: true }],
+    })
+    const amounts = database.connection().query('SELECT party_type, amount_cents FROM ledger_entries WHERE order_id = ? ORDER BY id').all(seeded.orderId)
+    expect(amounts).toEqual([{ party_type: 'business', amount_cents: -1600 }, { party_type: 'tax', amount_cents: -137 }])
+
+    const cancellation = await db.transaction(() => recordOrderCancellation(seeded.orderId, null), sqliteWriteOptions())
+    await reconcileOrderCancellation(cancellation.id, 0, async () => ({
+      intent: provider.intent,
+      refunds: provider.refunds,
+      cancel: async () => { throw new Error('An already captured intent cannot be cancelled') },
+      refund: async (_intent, amount) => {
+        expect(amount).toBe(intent.amount - refundAmount)
+        return { ...refund, id: 're_cancellation', amount }
+      },
+    }))
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'refunded' })
+    assertDatabaseHas('payments', { order_id: seeded.orderId, refund_amount: intent.amount })
+    const net = database.connection().query('SELECT SUM(amount_cents) AS total FROM ledger_entries WHERE order_id = ?').get(seeded.orderId)
+    expect(net).toEqual({ total: 0 })
+  })
+
+  test('lets full cancellation take over a support refund that has not been sent', async () => {
+    const seeded = await reportPaidIssue()
+    await db.transaction(() => recordOrderCancellation(seeded.orderId, null), sqliteWriteOptions())
+    await reconcileOrderIssueRefund(seeded.issue.id, Date.now(), 0, false, async () => {
+      throw new Error('A superseded request should not load Stripe')
+    })
+    assertDatabaseHas('order_issues', { id: seeded.issue.id, status: 'refund_superseded' })
+    assertDatabaseMissing('ledger_entries', { order_id: seeded.orderId, kind: 'refund' })
+  })
+
+  test('waits for a support refund already processing before issuing the rest of a cancellation', async () => {
+    const { issue, intent, orderId } = await reportPaidIssue()
+    const partial: Awaited<ReturnType<IssueRefundProvider['create']>> = {
+      id: 're_pending', amount: refundAmount, currency: 'usd', payment_intent: intent.id,
+      status: 'pending', metadata: { tipamiOrderIssue: issue.uuid },
+    }
+    const requestedAt = Date.now()
+    await reconcileOrderIssueRefund(issue.id, requestedAt, 0, false, async () => ({
+      intent: async () => intent, refunds: async () => [], create: async () => partial,
+    }))
+    const cancellation = await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())
+    let loaded = false
+    await reconcileOrderCancellation(cancellation.id, 0, async () => { loaded = true; return null })
+    expect(loaded).toBe(false)
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'pending' })
+
+    partial.status = 'succeeded'
+    await reconcileOrderIssueRefund(issue.id, requestedAt, 1, false, async () => ({
+      intent: async () => intent, refunds: async () => [partial],
+      create: async () => { throw new Error('The initial refund already exists') },
+    }))
+    assertDatabaseHas('order_issues', { id: issue.id, status: 'refunded' })
+    assertDatabaseMissing('ledger_entries', { order_id: orderId, kind: 'refund' })
+    await reconcileOrderCancellation(cancellation.id, 1, async () => ({
+      intent: async () => intent, refunds: async () => [partial],
+      cancel: async () => { throw new Error('The initial payment succeeded') },
+      refund: async (_intent, amount) => {
+        expect(amount).toBe(intent.amount - refundAmount)
+        return { ...partial, id: 're_full', amount }
+      },
+    }))
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'refunded' })
+  })
+
+  test('records a failed Stripe refund without debiting the ledger', async () => {
+    const { issue, intent, orderId } = await reportPaidIssue()
+    const refund: Awaited<ReturnType<IssueRefundProvider['create']>> = {
+      id: 're_failed', amount: refundAmount, currency: 'usd', payment_intent: intent.id,
+      status: 'failed', metadata: { tipamiOrderIssue: issue.uuid },
+    }
+    await reconcileOrderIssueRefund(issue.id, Date.now(), 0, false, async () => ({
+      intent: async () => intent, refunds: async () => [], create: async () => refund,
+    }))
+    assertDatabaseHas('order_issues', { id: issue.id, stripe_refund_id: refund.id, status: 'refund_failed' })
+    assertDatabaseMissing('ledger_entries', { order_id: orderId, kind: 'refund' })
+  })
+
+  test('rechecks an uncertain refund without issuing another Stripe request after the idempotency window', async () => {
+    const { issue, intent, orderId } = await reportPaidIssue()
+    let refund: Awaited<ReturnType<IssueRefundProvider['create']>> | undefined
+    let writes = 0
+    const provider: IssueRefundProvider = {
+      intent: async () => intent,
+      refunds: async () => refund ? [refund] : [],
+      create: async () => { writes++; throw new Error('Recheck must not write to Stripe') },
+    }
+    await reconcileOrderIssueRefund(issue.id, Date.now() - 24 * 3600_000, 0, false, async () => provider)
+    assertDatabaseHas('order_issues', { id: issue.id, status: 'refund_uncertain' })
+    assertDatabaseMissing('ledger_entries', { order_id: orderId, kind: 'refund' })
+
+    expect(await recheckOrderIssueRefund(issue.id)).toBe(true)
+    refund = {
+      id: 're_found', amount: refundAmount, currency: 'usd', payment_intent: intent.id,
+      status: 'succeeded', metadata: { tipamiOrderIssue: issue.uuid },
+    }
+    await reconcileOrderIssueRefund(issue.id, Date.now(), 0, true, async () => provider)
+    assertDatabaseHas('order_issues', { id: issue.id, stripe_refund_id: refund.id, status: 'refunded' })
+    expect(writes).toBe(0)
   })
 
   test('lists reportable lines for the buyer and credits the selected quantities across lines', async () => {

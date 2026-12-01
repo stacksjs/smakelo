@@ -9,6 +9,7 @@ import { kitchenStatusFor, kitchenTicketForOrder, merchantAnalytics, saveKitchen
 import { applyMenuImport, previewMenuImport } from '../app/Actions/Merchant/menu-import'
 import { registerPushDevice } from '../app/Actions/Notify/dispatch'
 import { enableGroupSplitPay, groupSplitSummary, markGroupSharePaid } from '../app/Actions/Order/group-split'
+import { recheckOrderIssueRefund } from '../app/Actions/Order/issue-refund'
 import { decideAdminOrderIssue, listOrderIssues, openAdminOrderIssues, reportOrderIssue } from '../app/Actions/Order/issues'
 import { buyerKitchenThread, merchantKitchenThread, sendBuyerKitchenMessage, sendMerchantKitchenMessage } from '../app/Actions/Order/merchant-messages'
 import { buildReorderCart, recentReorderShortcuts } from '../app/Actions/Order/reorder'
@@ -163,7 +164,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const viewer = await viewerOf(request)
     if (!viewer || !can(viewer, 'payments.review'))
       return refuse(viewer)
-    return response.json({ data: await openAdminOrderIssues() })
+    return Response.json({ data: await openAdminOrderIssues() }, { headers: { 'Cache-Control': 'private, no-store' } })
   })
 
   route.post('/admin/issues/{id}/decide', async (request: any) => {
@@ -176,6 +177,16 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     if (!res.ok)
       return response.json({ message: res.reason }, 422)
     return response.json({ data: res.issue })
+  })
+
+  route.post('/admin/issues/{id}/recheck', async (request: any) => {
+    const viewer = await viewerOf(request)
+    if (!viewer || !can(viewer, 'payments.review'))
+      return refuse(viewer)
+    const id = Number(request?.getParam?.('id') ?? 0)
+    if (!Number.isSafeInteger(id) || id < 1 || !await recheckOrderIssueRefund(id))
+      return response.json({ message: 'There is no refund to recheck.' }, 409)
+    return Response.json({ data: { ok: true } }, { status: 202, headers: { 'Cache-Control': 'private, no-store' } })
   })
 
   // ── Kitchen Out-of-Stock Substitutions & Buyer-Kitchen Chat ──

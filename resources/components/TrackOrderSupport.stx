@@ -40,6 +40,17 @@ const affectedItems = derived(() => reportableItems().flatMap((line) => {
   const quantity = selectedQuantities()[line.id] ?? 0
   return quantity > 0 && quantity <= line.quantity ? [{ orderItemId: line.id, quantity }] : []
 }))
+function refundStatus(status: string) {
+  if (status === 'refund_pending' || status === 'refund_processing')
+    return 'pending'
+  if (status === 'refund_review' || status === 'refund_uncertain')
+    return 'review'
+  if (status === 'refund_failed')
+    return 'failed'
+  return 'received'
+}
+
+const hasPendingRefund = derived(() => issues().some(issue => refundStatus(issue.status) === 'pending'))
 const canSubmitIssue = derived(() => canReport() && !submittingIssue() && (!needsItems() || affectedItems().length > 0))
 
 function changeQuantity(orderItemId: number, quantity: number) {
@@ -158,8 +169,13 @@ effect(() => {
   if (!trackingCode || !status)
     return
   const request = new AbortController()
+  const pendingRefund = hasPendingRefund()
   void loadSupport(trackingCode, request.signal)
-  return () => request.abort()
+  const refresh = pendingRefund ? setInterval(() => { void loadSupport(trackingCode, request.signal) }, 15_000) : undefined
+  return () => {
+    request.abort()
+    clearInterval(refresh)
+  }
 })
 </script>
 
@@ -247,7 +263,10 @@ effect(() => {
             <strong :if="iss.status === 'credit_issued'" class="block">{{ t('order_support.credit_issued') }}</strong>
             <strong :if="iss.status === 'rejected'" class="block">{{ t('order_support.rejected') }}</strong>
             <strong :if="iss.refundConfirmed" class="block">{{ t('order_support.refund_issued') }}</strong>
-            <strong :if="!iss.refundConfirmed && iss.status !== 'credit_issued' && iss.status !== 'rejected'" class="block">{{ t('order_support.report_received') }}</strong>
+            <strong :if="refundStatus(iss.status) === 'pending'" class="block">{{ t('order_support.refund_pending') }}</strong>
+            <strong :if="refundStatus(iss.status) === 'review'" class="block">{{ t('order_support.refund_review') }}</strong>
+            <strong :if="refundStatus(iss.status) === 'failed'" class="block">{{ t('order_support.refund_failed') }}</strong>
+            <strong :if="!iss.refundConfirmed && iss.status !== 'credit_issued' && iss.status !== 'rejected' && refundStatus(iss.status) === 'received'" class="block">{{ t('order_support.report_received') }}</strong>
           </div>
           <span :if="iss.approvedCents > 0 && (iss.refundConfirmed || iss.status === 'credit_issued')" class="font-medium tabular-nums" style="color: var(--accent)">{{ money(iss.approvedCents, order()?.currency || 'usd') }}</span>
         </div>

@@ -2,6 +2,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { notifyBuyerOrderMilestone } from '../Notify/dispatch'
 import { allocateOrderIssue } from './issue-allocation'
+import { enqueueIssueRefund } from './issue-refund'
 
 export type OrderIssueCategory
   = | 'missing_item'
@@ -218,12 +219,12 @@ async function writeOrderIssue(
     ? 'needs_review'
     : resolutionType === 'credit'
       ? 'credit_issued'
-      : 'auto_approved'
+      : 'refund_pending'
   const approvedCents = resolutionType === 'pending_review' ? 0 : requestedCents
   const currency = String(order.currency ?? 'usd')
   const uuid = crypto.randomUUID()
 
-  await db.insertInto('order_issues').values({
+  const issue = await db.insertInto('order_issues').values({
     uuid,
     order_id: orderId,
     customer_id: customerId,
@@ -239,8 +240,8 @@ async function writeOrderIssue(
     resolution_type: resolutionType,
     risk_score: risk.score,
     status,
-    resolved_at: resolutionType === 'pending_review' ? null : new Date().toISOString(),
-  } as never).executeTakeFirst()
+    resolved_at: resolutionType === 'credit' ? new Date().toISOString() : null,
+  } as never).returning('id').executeTakeFirstOrThrow()
 
   if (resolutionType === 'credit' && approvedCents > 0) {
     await db.insertInto('store_credits').values({
@@ -254,21 +255,8 @@ async function writeOrderIssue(
     } as never).executeTakeFirst()
   }
 
-  if (resolutionType === 'refund' && approvedCents > 0) {
-    const partyType = faultParty === 'merchant' ? 'business' : faultParty === 'courier' ? 'courier' : 'platform'
-    const partyId = partyType === 'business' ? Number(order.business_id) : 0
-    await db.insertInto('ledger_entries').values({
-      uuid: crypto.randomUUID(),
-      order_id: orderId,
-      party_type: partyType,
-      party_id: partyId,
-      kind: 'refund',
-      amount_cents: -approvedCents,
-      currency,
-      description: `Partial refund for ${input.category}`,
-      external_reference: `order-issue:${uuid}`,
-    } as never).executeTakeFirst()
-  }
+  if (resolutionType === 'refund')
+    await enqueueIssueRefund(Number(issue.id))
 
   const created = await db.selectFrom('order_issues').where('uuid', '=', uuid).selectAll().executeTakeFirstOrThrow()
   return { ok: true, issue: shapeIssue(created), customerId, businessId: Number(order.business_id) }
@@ -316,7 +304,7 @@ export async function listOrderIssues(
 
 export async function openAdminOrderIssues(): Promise<OrderIssueRecord[]> {
   const rows = await db.selectFrom('order_issues')
-    .where('status', '=', 'needs_review')
+    .where('status', 'in', ['needs_review', 'refund_review', 'refund_uncertain', 'refund_failed'])
     .orderBy('id', 'asc')
     .selectAll()
     .execute() as Array<Record<string, unknown>>
@@ -336,16 +324,19 @@ export async function decideAdminOrderIssue(
     if (row.status !== 'needs_review')
       return { ok: false as const, reason: 'This issue has already been decided.' }
 
-    const order = await db.selectFrom('orders').where('id', '=', Number(row.order_id)).select(['currency', 'business_id']).executeTakeFirst() as { currency?: string, business_id?: number } | undefined
+    const order = await db.selectFrom('orders').where('id', '=', Number(row.order_id)).select(['currency', 'status']).executeTakeFirst()
+    if (!order || (decision !== 'reject' && ['CANCELLED', 'REFUNDED'].includes(String(order.status))))
+      return { ok: false as const, reason: 'The order is closed for this decision.' }
+
     const amount = decision === 'reject' ? 0 : Number(row.requested_cents ?? 0)
-    const nextStatus = decision === 'reject' ? 'rejected' : decision === 'approve_credit' ? 'credit_issued' : 'refunded'
+    const nextStatus = decision === 'reject' ? 'rejected' : decision === 'approve_credit' ? 'credit_issued' : 'refund_pending'
     const nextRes = decision === 'reject' ? 'rejected' : decision === 'approve_credit' ? 'credit' : 'refund'
 
     await db.updateTable('order_issues').set({
       approved_cents: amount,
       resolution_type: nextRes,
       status: nextStatus,
-      resolved_at: new Date().toISOString(),
+      resolved_at: decision === 'approve_refund' ? null : new Date().toISOString(),
       updated_at: new Date().toISOString(),
     } as never).where('id', '=', issueId).execute()
 
@@ -360,19 +351,8 @@ export async function decideAdminOrderIssue(
         order_id: Number(row.order_id),
       } as never).executeTakeFirst()
     }
-    else if (decision === 'approve_refund' && amount > 0) {
-      await db.insertInto('ledger_entries').values({
-        uuid: crypto.randomUUID(),
-        order_id: Number(row.order_id),
-        party_type: row.fault_party === 'merchant' ? 'business' : 'platform',
-        party_id: row.fault_party === 'merchant' ? Number(order?.business_id ?? 0) : 0,
-        kind: 'refund',
-        amount_cents: -amount,
-        currency: String(order?.currency ?? 'usd'),
-        description: `Approved partial refund (${row.category})`,
-        external_reference: `order-issue:${row.uuid}`,
-      } as never).executeTakeFirst()
-    }
+    else if (decision === 'approve_refund')
+      await enqueueIssueRefund(issueId)
 
     const updated = await db.selectFrom('order_issues').where('id', '=', issueId).selectAll().executeTakeFirst() as Record<string, unknown>
     return { ok: true as const, issue: shapeIssue(updated) }

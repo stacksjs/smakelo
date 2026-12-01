@@ -86,6 +86,12 @@ Tipami supports two sandbox payment flows (never live keys):
   - When Stripe settles a transfer in another currency, Tipami verifies its amount against the original charge's Stripe balance transaction. The order, tax, ledger, and buyer refund use the checkout currency.
   - Cancelling a paid order verifies both the transfer reversal and application fee refund before settling.
 
+## Order support refunds
+
+For an approved support refund on a direct Stripe card payment, Tipami queues a refund against the verified original sandbox payment. Tracking shows the refund as processing until Stripe confirms it. A failed refund leaves the ledger untouched. Operations can recheck an uncertain result without sending another refund request. Older reports with internal ledger entries and no Stripe confirmation remain separate from these requests.
+
+The restaurant covers the food portion for merchant faults. Tipami covers the amount outside tax for platform and delivery faults. The sales tax ledger carries the refunded tax. A later full cancellation refunds only the remaining card balance and includes any confirmed support debit in its full ledger reversal. Stripe Connect support refunds require review while destination transfer and application fee reconciliation is pending.
+
 ## Group Orders
 
 One order that several people fill. Somebody starts it on a restaurant's page (`Group order` beside the basket button, or the person icon in the basket), shares the link `/places/{slug}?group={code}`, and everybody who opens it adds what they want under their own name. The person who started it checks out once for all of it.
