@@ -170,6 +170,10 @@ jobs:
             artifacts: tipami-android-buyer-acceptance
             readiness_path: /api/businesses/zur-schwebenden-laterne/menu
             readiness_status: '200'
+          - journey: wallet
+            artifacts: tipami-android-wallet-acceptance
+            readiness_path: /api/businesses/zur-schwebenden-laterne/menu
+            readiness_status: '200'
           - journey: courier
             artifacts: tipami-android-acceptance
             readiness_path: /api/courier/1/console
@@ -209,6 +213,11 @@ jobs:
           mkdir -p "$logs"
           sudo chown "$(id -u):$(id -g)" /dev/kvm
           cp .env.example .env
+          if [ "$JOURNEY" = wallet ]; then
+            # Wallet-only settlement requires sandbox mode and never opens a card payment.
+            export STRIPE_SECRET_KEY=sk_test_wallet_acceptance_fixture
+            export STRIPE_PUBLISHABLE_KEY=pk_test_wallet_acceptance_fixture
+          fi
           ./buddy key:generate
           ./buddy migrate > "$logs/migrate.log" 2>&1
           ./buddy seed:demo > "$logs/seed.log" 2>&1
