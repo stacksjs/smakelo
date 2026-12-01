@@ -90,7 +90,7 @@ jobs:
       - name: Check storefront, payment and Marketplace templates
         run: >-
           bun x --bun stx typecheck resources/native/Home.stx resources/native/Place.stx
-          resources/native/Checkout.stx resources/views/payment/native.stx resources/components/BuyerOrderPayment.stx
+          resources/native/Checkout.stx resources/native/Track.stx resources/views/payment/native.stx resources/components/BuyerOrderPayment.stx
           resources/components/BuyerLoyaltyStrip.stx resources/components/KitchenBusyBar.stx
           resources/components/MerchantGrowthTools.stx resources/components/TrackOrderSupport.stx
           resources/components/PlaceWaitlistWidget.stx
