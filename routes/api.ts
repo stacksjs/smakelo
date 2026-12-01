@@ -59,6 +59,7 @@ import { readNativePayment, signNativePayment } from '../app/Actions/Payment/nat
 import { receiveOrderPaymentWebhook } from '../app/Actions/Payment/order-webhook'
 import { connectTransferBalance } from '../app/Actions/Payment/connect-transfer-balance'
 import { merchantConnectAccess, merchantConnectStatus, startMerchantConnect } from '../app/Actions/Payment/merchant-connect'
+import { pendingWalletTransfers, recheckWalletTransfer } from '../app/Actions/Payment/wallet-transfer'
 import { beginShareCheckout, receiveShareBillingWebhook, shareBillingConfigured, shareCheckoutStatus } from '../app/Actions/Csa/billing'
 import { changeBilledMembership } from '../app/Actions/Csa/billing-state'
 import { marketplacePackingHolds, recordCsaBoxHandoff } from '../app/Actions/Csa/boxes'
@@ -2073,6 +2074,26 @@ route.get('/admin/connect-transfer-balance', async (request) => {
     return refuse(viewer)
 
   return Response.json({ data: await connectTransferBalance() }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.get('/admin/wallet-transfers', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'payments.review'))
+    return refuse(viewer)
+
+  return Response.json({ data: await pendingWalletTransfers() }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/admin/wallet-transfers/{id}/recheck', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'payments.review'))
+    return refuse(viewer)
+
+  const orderId = Number(request.getParam('id'))
+  if (!Number.isSafeInteger(orderId) || orderId < 1 || !await recheckWalletTransfer(orderId))
+    return response.json({ message: t('marketplace.transfer_recheck_unavailable') }, 409)
+
+  return response.json({ data: { ok: true } })
 })
 
 route.get('/admin/dine-refunds', async (request) => {

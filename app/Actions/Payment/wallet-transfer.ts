@@ -209,3 +209,34 @@ export async function runWalletTransferJob(orderId: number, attempt: number): Pr
       .where('order_id', '=', orderId).where('stripe_transfer_id', 'is', null).execute()
   }
 }
+
+export async function pendingWalletTransfers() {
+  return await db.selectFrom('order_connect_payments as plan')
+    .innerJoin('orders', 'orders.id', '=', 'plan.order_id')
+    .leftJoin('businesses as merchant', 'merchant.id', '=', 'orders.business_id')
+    .where('plan.wallet_credit_cents', '>', 0)
+    .where('plan.stripe_transfer_id', 'is', null)
+    .where('orders.status', 'not in', ['CANCELLED', 'REFUNDED'])
+    .where('plan.transfer_state', 'in', ['awaiting_balance', 'awaiting_confirmation', 'review'])
+    .select(['plan.order_id as orderId', 'merchant.name as businessName', 'plan.currency',
+      'plan.merchant_cents as merchantCents', 'plan.transfer_state as state'])
+    .orderBy('plan.order_id', 'asc').execute()
+}
+
+export async function recheckWalletTransfer(orderId: number): Promise<boolean> {
+  return await db.transaction(async () => {
+    const plan = await orderConnectPayment(orderId)
+    if (!plan?.uuid || !isWalletTransferPlan(plan) || plan.stripe_transfer_id
+      || plan.wallet_credit_cents === null || plan.cash_cents === null
+      || !['review', 'awaiting_confirmation'].includes(plan.transfer_state ?? ''))
+      return false
+    if (!await paidWalletOrder({ ...plan, uuid: plan.uuid, wallet_credit_cents: plan.wallet_credit_cents, cash_cents: plan.cash_cents }))
+      return false
+    if (plan.transfer_state === 'review') {
+      await db.updateTable('order_connect_payments').set({ transfer_state: 'awaiting_confirmation' })
+        .where('id', '=', plan.id).execute()
+      await enqueueTransfer(orderId, 0, 0)
+    }
+    return true
+  }, sqliteWriteOptions())
+}

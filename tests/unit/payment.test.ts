@@ -16,7 +16,7 @@ import { assessKeys, confirmPayment, nativeOrderPayment, preparePayment, settleO
 import { connectTransferBalance } from '../../app/Actions/Payment/connect-transfer-balance'
 import { orderConnectPayment, walletTransferGroup } from '../../app/Actions/Payment/order-connect'
 import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
-import { reconcileWalletTransfer } from '../../app/Actions/Payment/wallet-transfer'
+import { pendingWalletTransfers, recheckWalletTransfer, reconcileWalletTransfer } from '../../app/Actions/Payment/wallet-transfer'
 import type { WalletReversal, WalletReversalProvider, WalletTransfer, WalletTransferProvider } from '../../app/Actions/Payment/wallet-transfer-provider'
 import { verifyWalletTransferReversal } from '../../app/Actions/Payment/wallet-transfer-reversal'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
@@ -845,6 +845,25 @@ describe('Stripe destination checkout', () => {
       ...reversal, balance_transaction: { source: 'tr_otherorder123', currency: 'usd', amount: 326, net: 326 },
     }, expected, provider)).toBe('review')
     expect(await verifyWalletTransferReversal(plan, transfer, reversal, { ...expected, merchantCents: 301 }, provider)).toBe('review')
+  })
+
+  test('rechecks an open paid wallet transfer once and preserves its original Stripe attempt', async () => {
+    const { orderId, plan, credit } = await connectedWalletOrder('eur', true)
+    expect(await captureOrderWalletCredit(orderId, credit)).toBe(true)
+    const previousAttempt = {
+      transfer_started_at: 1_790_000_000, transfer_funding_currency: 'usd', transfer_funding_cents: 824,
+      transfer_fx_quote_id: 'fxq_original123', transfer_fx_expires_at: 1_790_000_300,
+    } as const
+    await db.updateTable('order_connect_payments').set({ ...previousAttempt, transfer_state: 'review' })
+      .where('id', '=', plan.id).execute()
+    expect(await pendingWalletTransfers()).toMatchObject([{ orderId, currency: 'eur', merchantCents: plan.merchant_cents, state: 'review' }])
+    expect(await Promise.all([recheckWalletTransfer(orderId), recheckWalletTransfer(orderId)])).toEqual([true, true])
+    expect(await orderConnectPayment(orderId)).toMatchObject({ ...previousAttempt, transfer_state: 'awaiting_confirmation' })
+    expect(database.connection().query("SELECT count(*) AS count FROM jobs WHERE queue = 'merchant-transfers'").get()).toEqual({ count: 1 })
+
+    await db.updateTable('orders').set({ status: 'CANCELLED' }).where('id', '=', orderId).execute()
+    expect(await pendingWalletTransfers()).toEqual([])
+    expect(await recheckWalletTransfer(orderId)).toBe(false)
   })
 
   for (const fullyCovered of [true, false]) {

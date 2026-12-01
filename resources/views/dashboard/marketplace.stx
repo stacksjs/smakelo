@@ -49,6 +49,8 @@ export const operationLabels = {
     destinationReview: t('support_queue.destination_review'),
   },
   cancel: t('common.cancel'),
+  recheckTransfer: t('marketplace.transfer_recheck'),
+  recheckTransferConfirm: t('marketplace.transfer_recheck_confirm'),
   failed: t('common.error'),
   pickupFailed: t('marketplace.pickup_failed'),
   assignmentReleased: t('marketplace.assignment_released'),
@@ -393,6 +395,22 @@ defineClientPayload({ operationLabels, showListingConnect })
         </tbody>
       </table>
     </section>
+    <section class="mt-5" aria-labelledby="marketplace-wallet-transfers">
+      <h3 id="marketplace-wallet-transfers" class="font-semibold text-gray-900 dark:text-white">{{ t('marketplace.wallet_transfers_title') }}</h3>
+      <p :if="!walletTransfers().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.wallet_transfers_empty') }}</p>
+      <div :if="walletTransfers().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+        <article :for="transfer in walletTransfers()" x-cloak class="flex flex-wrap gap-3 items-start justify-between py-4">
+          <div>
+            <h4 class="font-medium text-gray-900 dark:text-white">{{ labels.orderReference.replace('{id}', String(transfer.orderId)) }}<span :if="transfer.businessName"> · {{ transfer.businessName }}</span></h4>
+            <p class="mt-1 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.wallet_transfer_proceeds') }} · {{ amount(transfer.merchantCents, transfer.currency) }}</p>
+            <p :if="transfer.state === 'awaiting_balance'" class="mt-1 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.wallet_transfer_balance') }}</p>
+            <p :if="transfer.state === 'awaiting_confirmation'" class="mt-1 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.wallet_transfer_confirmation') }}</p>
+            <p :if="transfer.state === 'review'" class="mt-1 font-medium text-gray-900 text-sm dark:text-white">{{ t('marketplace.wallet_transfer_review') }}</p>
+          </div>
+          <Button :if="transfer.state === 'review'" variant="secondary" @click="askWalletTransfer(transfer)">{{ t('marketplace.transfer_recheck') }}</Button>
+        </article>
+      </div>
+    </section>
     <h3 class="mt-5 font-semibold text-gray-900 dark:text-white">{{ t('dine_refunds.cancelled_orders') }}</h3>
     <p :if="!paymentReview().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.payment_review_empty') }}</p>
     <div :if="paymentReview().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
@@ -616,7 +634,7 @@ defineClientPayload({ operationLabels, showListingConnect })
   </section>
 
   <ConfirmDialog
-    :isOpen="Boolean(task())"
+    :isOpen="Boolean(task() && task()?.kind !== 'wallet-transfer')"
     :title="task()?.title ?? ''"
     :description="task()?.description ?? ''"
     :cancelLabel="labels.cancel"
@@ -627,6 +645,25 @@ defineClientPayload({ operationLabels, showListingConnect })
     @close="task.set(null)"
     @confirm="apply"
   />
+
+  <Modal
+    :isOpen="task()?.kind === 'wallet-transfer'"
+    title="{{ t('marketplace.transfer_recheck') }}"
+    description="{{ t('marketplace.transfer_recheck_confirm') }}"
+    :closable="!working()"
+    size="md"
+    @close="task.set(null)"
+  >
+    <template #footer>
+      <div class="w-full">
+        <p :if="mutationError()" class="mb-3 text-red-700 text-sm dark:text-red-300" role="alert">{{ mutationError() }}</p>
+        <div class="flex flex-wrap gap-2 justify-end">
+          <Button variant="secondary" :disabled="working()" @click="task.set(null)">{{ t('common.cancel') }}</Button>
+          <Button variant="secondary" class="marketplace-primary" :loading="working()" @click="apply">{{ t('marketplace.transfer_recheck') }}</Button>
+        </div>
+      </div>
+    </template>
+  </Modal>
 
   <Modal
     :isOpen="Boolean(editingListing())"
@@ -818,13 +855,15 @@ defineClientPayload({ operationLabels, showListingConnect })
   background: var(--color-gray-900, #111827);
 }
 .marketplace-tab[aria-pressed="true"],
-.marketplace-language[aria-current="true"] {
+.marketplace-language[aria-current="true"],
+.marketplace-primary {
   background: var(--color-gray-900, #111827);
   border-color: var(--color-gray-900, #111827);
   color: white;
 }
 .dark .marketplace-tab[aria-pressed="true"],
-.dark .marketplace-language[aria-current="true"] {
+.dark .marketplace-language[aria-current="true"],
+.dark .marketplace-primary {
   background: var(--color-gray-100, #f3f4f6);
   border-color: var(--color-gray-100, #f3f4f6);
   color: var(--color-gray-900, #111827);
@@ -846,6 +885,7 @@ import type { openAdminOrderIssues } from '../../../app/Actions/Order/issues'
 import type { cancellationPayments } from '../../../app/Actions/Order/cancel'
 import type { connectTransferBalance } from '../../../app/Actions/Payment/connect-transfer-balance'
 import type { merchantConnectStatus } from '../../../app/Actions/Payment/merchant-connect'
+import type { pendingWalletTransfers } from '../../../app/Actions/Payment/wallet-transfer'
 import type { ReviewFlagRecord } from '../../../app/Actions/Review/moderation'
 import { dashboardApi, DashboardApiError } from '@stacksjs/defaults/functions/dashboard-api'
 import { useClipboard } from '@stacksjs/stx/composables/use-clipboard'
@@ -862,11 +902,12 @@ type InvitationLink = NonNullable<Awaited<ReturnType<typeof courierInvitationLin
 type SupportIssue = Awaited<ReturnType<typeof openAdminOrderIssues>>[number]
 type PaymentCheck = Awaited<ReturnType<typeof cancellationPayments>>[number]
 type TransferBalance = Awaited<ReturnType<typeof connectTransferBalance>>
+type WalletTransfer = Awaited<ReturnType<typeof pendingWalletTransfers>>[number]
 type DineRefund = Awaited<ReturnType<typeof marketplaceDineRefunds>>[number]
 type ConnectStatus = Awaited<ReturnType<typeof merchantConnectStatus>>['state']
 type LedgerParty = Statement['party']
 type Operation = { path: string, body?: unknown }
-type Confirmation = Operation & { title: string, label: string, description: string, danger?: boolean }
+type Confirmation = Operation & { title: string, label: string, description: string, danger?: boolean, kind?: 'wallet-transfer' }
 
 const labels = operationLabels
 const searchParams = useSearchParams()
@@ -889,6 +930,7 @@ const canManageMarket = state(false)
 const deliveryIssues = state<DeliveryIssue[]>([])
 const paymentReview = state<PaymentCheck[]>([])
 const transferBalance = state<TransferBalance | null>(null)
+const walletTransfers = state<WalletTransfer[]>([])
 const transferBalanceRows = derived(() => {
   const snapshot = transferBalance()
   return snapshot?.state === 'current' ? snapshot.rows : []
@@ -1017,10 +1059,12 @@ async function load() {
           dashboardApi<Data<PaymentCheck[]>>('/api/admin/cancellation-payments'),
           dashboardApi<Data<DineRefund[]>>('/api/admin/dine-refunds'),
           dashboardApi<Data<TransferBalance>>('/api/admin/connect-transfer-balance').then(result => result.data).catch(() => ({ state: 'unavailable' } as const)),
-        ]), ([payments, refunds, balance]) => {
+          dashboardApi<Data<WalletTransfer[]>>('/api/admin/wallet-transfers'),
+        ]), ([payments, refunds, balance, transfers]) => {
           paymentReview.set(payments.data)
           dineRefunds.set(refunds.data)
           transferBalance.set(balance)
+          walletTransfers.set(transfers.data)
         })
         break
       case 'balances': {
@@ -1406,6 +1450,17 @@ function askDineRefundCheck(check: DineRefund) {
     title: labels.recheckDineRefund + '?',
     label: labels.recheckDineRefund,
     description: labels.recheckDineRefundConfirm,
+  })
+}
+
+function askWalletTransfer(transfer: WalletTransfer) {
+  mutationError.set('')
+  task.set({
+    path: `/api/admin/wallet-transfers/${transfer.orderId}/recheck`,
+    kind: 'wallet-transfer',
+    title: labels.recheckTransfer + '?',
+    label: labels.recheckTransfer,
+    description: labels.recheckTransferConfirm,
   })
 }
 
