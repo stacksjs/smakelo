@@ -2014,14 +2014,14 @@ support_queue:
   refresh: Aktualisieren
   empty: Derzeit müssen keine Bestellmeldungen bearbeitet werden.
   needs_review: Entscheidung erforderlich
-  approve_refund: Kartenerstattung genehmigen
+  approve_refund: Rückerstattung genehmigen
   approve_credit: Guthaben ausstellen
   reject: Meldung ablehnen
-  recheck: Stripe-Status prüfen
-  refund_confirm: Eine Kartenerstattung über {amount} einreihen. Die Kundschaft sieht die Bestätigung, sobald Stripe die Erstattung bestätigt.
+  recheck: Rückerstattung erneut prüfen
+  refund_confirm: Eine Rückerstattung über {amount} mit den ursprünglichen Zahlungsarten veranlassen. Die Kundschaft erhält eine Bestätigung, sobald die Rückerstattung abgeschlossen ist.
   credit_confirm: Dem Tipami-Konto der Kundschaft {amount} gutschreiben.
   reject_confirm: Diese Meldung ohne Erstattung oder Guthaben schließen.
-  recheck_confirm: Den aktuellen Erstattungsstatus bei Stripe abrufen.
+  recheck_confirm: Den aktuellen Status prüfen und die Rückerstattung abgleichen.
   unknown_item: Bestellartikel
   historical: Frühere Erstattungen prüfen
   historical_detail: Zu diesen Meldungen gibt es einen Buchungseintrag. Die Bestätigung von Stripe zur Auszahlung steht noch aus.

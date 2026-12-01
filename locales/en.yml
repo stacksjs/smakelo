@@ -2016,14 +2016,14 @@ support_queue:
   refresh: Refresh
   empty: No order reports need attention.
   needs_review: Needs a decision
-  approve_refund: Approve card refund
+  approve_refund: Approve refund
   approve_credit: Issue wallet credit
   reject: Decline report
-  recheck: Recheck Stripe
-  refund_confirm: Queue a card refund of {amount}. The buyer sees confirmation after Stripe confirms it.
+  recheck: Recheck refund
+  refund_confirm: Queue a refund of {amount} using the buyer’s original payment methods. The buyer sees confirmation when the refund is complete.
   credit_confirm: Add {amount} to the buyer’s Tipami wallet.
   reject_confirm: Close this report without issuing a refund or wallet credit.
-  recheck_confirm: Read the latest refund status from Stripe.
+  recheck_confirm: Check the latest status and reconcile the refund.
   unknown_item: Order item
   historical: Earlier refunds to audit
   historical_detail: These reports have a ledger entry and still need Stripe confirmation to verify where the money went.
