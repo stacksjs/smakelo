@@ -4,12 +4,15 @@ import { paymentNotice } from '../Payment/checkout'
 import type { ConnectRefund, ReadTransferReversal } from '../Payment/connect-support-refund'
 import { verifyLinkedTransferReversals } from '../Payment/connect-support-refund'
 import type { ReadConnectFunds } from '../Payment/order-connect'
-import { connectFee, connectIntentMatches, orderConnectPayment, readStripeConnectFunds, recordConnectFunds, verifyConnectFunds } from '../Payment/order-connect'
+import { connectFee, connectIntentMatches, isWalletTransferPlan, orderConnectPayment, readStripeConnectFunds, recordConnectFunds, verifyConnectFunds } from '../Payment/order-connect'
+import type { WalletCancellationOutcome } from '../Payment/wallet-transfer-cancellation'
+import { reconcileWalletCancellation, recordWalletCancellation } from '../Payment/wallet-transfer-cancellation'
+import type { WalletReversalProvider } from '../Payment/wallet-transfer-provider'
 import { originalOrderCashCents } from './adjustment-charges'
 import { enqueueCancellationPayment } from './cancel'
 
 export type RefundIntent = Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'amount_received' | 'currency' | 'livemode'
-  | 'metadata' | 'status' | 'transfer_data' | 'latest_charge' | 'application_fee_amount'>
+  | 'metadata' | 'status' | 'transfer_data' | 'latest_charge' | 'application_fee_amount'> & Partial<Pick<Stripe.PaymentIntent, 'transfer_group'>>
 type Refund = Omit<ConnectRefund, 'payment_intent'> & Partial<Pick<ConnectRefund, 'payment_intent'>>
 type PaymentRow = { id: number, transaction_id: string | null, payment_provider: string | null, amount: number, currency: string }
 type CancellationOrder = { id: number, uuid: string, order_id: number, order_uuid: string, currency: string, total_amount: number }
@@ -102,8 +105,9 @@ async function reconcilePayment(
     return { state: 'review' }
 
   const plan = adjustment ? undefined : await orderConnectPayment(order.order_id)
+  const destination = plan && !isWalletTransferPlan(plan) ? plan : undefined
   if (!connectIntentMatches(intent, plan) || (plan && (plan.uuid !== intent.metadata.tipamiConnectOrder
-    || plan.total_cents !== payment.amount || plan.currency !== intent.currency)))
+    || plan.cash_cents !== payment.amount || plan.currency !== intent.currency)))
     return { state: 'review' }
 
   if (intent.status === 'processing')
@@ -123,16 +127,17 @@ async function reconcilePayment(
     return { state: 'review' }
 
   const connect = provider.connectFunds
-  if (plan) {
+  if (destination) {
     if (!connect)
       return { state: 'pending' }
 
-    const funds = await verifyConnectFunds(plan, intent, connect)
+    const funds = await verifyConnectFunds(destination, intent, connect)
     if (funds.state !== 'matched')
       return { state: funds.state === 'review' ? 'review' : 'pending' }
   }
 
   async function fullRefund(refunds: Refund[]): Promise<PaymentOutcome> {
+    const plan = destination
     if (!plan || !connect)
       return { state: 'resolved', refundedCents: payment.amount }
 
@@ -233,6 +238,7 @@ export async function reconcileOrderCancellation(
   cancellationId: number,
   attempt: number,
   loadProvider = stripeRefundProvider,
+  loadReversals?: () => Promise<WalletReversalProvider | null>,
 ): Promise<void> {
   // Wallet grants were released by cancellation. Refund the order's own
   // cash here and reconcile each separately charged change below.
@@ -277,6 +283,12 @@ export async function reconcileOrderCancellation(
   const outcomes: Array<{ paymentId: number, outcome: PaymentOutcome }> = []
   const changeOutcomes: Array<{ changeId: number, payload: string, outcome: PaymentOutcome }> = []
   const provider = payments.length || changes.length ? await loadProvider() : null
+  const plan = await orderConnectPayment(order.order_id)
+  let merchant: WalletCancellationOutcome = { state: 'none' }
+  if (plan && isWalletTransferPlan(plan)) {
+    merchant = await reconcileWalletCancellation(plan, order.uuid, loadReversals)
+      .catch(() => ({ state: 'pending' as const }))
+  }
   for (const payment of payments) {
     let outcome: PaymentOutcome
     try {
@@ -313,6 +325,9 @@ export async function reconcileOrderCancellation(
     if (current?.payment_state !== 'pending')
       return
 
+    if (merchant.state === 'reversed' && (!plan || !await recordWalletCancellation(plan, merchant.transferId)))
+      merchant = { state: 'review' }
+
     for (const result of outcomes) {
       const { paymentId, outcome } = result
       if (outcome.state === 'resolved') {
@@ -348,15 +363,15 @@ export async function reconcileOrderCancellation(
     }
 
     const every = [...outcomes, ...changeOutcomes]
-    const waiting = every.some(row => row.outcome.state === 'pending')
+    const waiting = merchant.state === 'pending' || every.some(row => row.outcome.state === 'pending')
     const delay = recheckDelays[attempt]
     if (waiting && delay !== undefined) {
       await enqueueCancellationPayment(cancellationId, attempt + 1, delay)
       return
     }
 
-    const review = waiting || every.some(row => row.outcome.state === 'review')
-    const refunded = every.some(row => row.outcome.state === 'resolved' && row.outcome.refundedCents > 0)
+    const review = waiting || merchant.state === 'review' || every.some(row => row.outcome.state === 'review')
+    const refunded = merchant.state === 'reversed' || every.some(row => row.outcome.state === 'resolved' && row.outcome.refundedCents > 0)
     await db.updateTable('delivery_cancellations')
       .set({ payment_state: review ? 'review' : refunded ? 'refunded' : 'none', updated_at: new Date().toISOString() })
       .where('id', '=', cancellationId).execute()

@@ -17,7 +17,7 @@ import { connectTransferBalance } from '../../app/Actions/Payment/connect-transf
 import { orderConnectPayment, walletTransferGroup } from '../../app/Actions/Payment/order-connect'
 import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
 import { reconcileWalletTransfer } from '../../app/Actions/Payment/wallet-transfer'
-import type { WalletTransfer, WalletTransferProvider } from '../../app/Actions/Payment/wallet-transfer-provider'
+import type { WalletReversal, WalletReversalProvider, WalletTransfer, WalletTransferProvider } from '../../app/Actions/Payment/wallet-transfer-provider'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 const database = refreshDatabase()
@@ -821,6 +821,117 @@ describe('Stripe destination checkout', () => {
     await db.updateTable('orders').set({ status: 'CANCELLED' }).where('id', '=', orderId).execute()
     expect(await reconcileWalletTransfer(orderId, async () => provider, () => now - 90)).toBe('review')
     expect(await orderConnectPayment(orderId)).toMatchObject({ stripe_transfer_id: null, transfer_fx_quote_id: 'fxq_wallet123', transfer_state: 'review' })
+  })
+
+  for (const fullyCovered of [true, false]) {
+    test(`cancels a connected ${fullyCovered ? 'wallet-only' : 'mixed-tender'} checkout and recovers one merchant reversal`, async () => {
+      const { orderId, plan, group, credit, cash, intent } = await connectedWalletOrder('eur', fullyCovered)
+      expect(await captureOrderWalletCredit(orderId, credit)).toBe(true)
+      if (!fullyCovered) {
+        database.seed('payments', [{ uuid: crypto.randomUUID(), order_id: orderId, transaction_id: intent.id,
+          amount: cash, currency: 'eur', method: 'creditCard', status: 'succeeded', payment_provider: 'stripe' }])
+      }
+      const sourceCents = 1070
+      await db.updateTable('order_connect_payments').set({ transfer_started_at: 1_790_000_000,
+        transfer_funding_currency: 'usd', transfer_funding_cents: sourceCents,
+        transfer_fx_quote_id: 'fxq_walletcancel', transfer_fx_expires_at: 1_790_000_300,
+      }).where('id', '=', plan.id).execute()
+
+      const cancellation = await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())
+      expect(cancellation.payment_state).toBe('pending')
+      assertDatabaseHas('jobs', { queue: 'delivery-refunds' })
+      expect(await db.selectFrom('order_wallet_allocations').where('order_id', '=', orderId).select('released_at').executeTakeFirst())
+        .toMatchObject({ released_at: expect.any(Number) })
+
+      const transfer: WalletTransfer = { id: transferId, livemode: false, destination, destination_payment: 'py_cancelwallet123',
+        amount: sourceCents, amount_reversed: 0, reversed: false, currency: 'usd', transfer_group: group,
+        metadata: { tipamiConnectOrder: plan.uuid }, source_transaction: null, source_type: 'card' }
+      const reversals: WalletReversal[] = []
+      const refunds: Awaited<ReturnType<OrderRefundProvider['refund']>>[] = []
+      let foundTransfer = false
+      let connectedRefundReady = false
+      let reversalWrites = 0
+      let cashWrites = 0
+      let cardLoads = 0
+      const loadCash = async (): Promise<OrderRefundProvider> => {
+        cardLoads++
+        return {
+          intent: async () => ({ ...intent, status: 'succeeded', amount_received: cash, latest_charge: chargeId }),
+          cancel: async () => { throw new Error('The card was captured') },
+          refunds: async () => refunds,
+          refund: async (_intent, amount, reference) => {
+            cashWrites++
+            expect(amount).toBe(cash)
+            const refund = { id: 're_walletcancel123', amount, currency: 'eur', status: 'succeeded' as const,
+              metadata: { tipamiCancellationId: reference } }
+            refunds.push(refund)
+            return refund
+          },
+        }
+      }
+      const provider: WalletReversalProvider = {
+        list: async () => ({ data: foundTransfer ? [transfer] : [], has_more: false }),
+        recipientPayment: async (_account, id) => ({ id, livemode: false, paid: true, amount: sourceCents, currency: 'usd',
+          source_transfer: transferId, balance_transaction: { source: id, currency: 'eur', net: plan.merchant_cents } }),
+        reversals: async () => ({ data: reversals, has_more: false }),
+        reverse: async (id, amount, reference) => {
+          reversalWrites++
+          expect(id).toBe(transferId)
+          expect(amount).toBe(sourceCents)
+          transfer.reversed = true
+          transfer.amount_reversed = amount
+          reversals.push({ id: 'trr_walletcancel123', amount, currency: 'usd', source_refund: null, transfer: id,
+            destination_payment_refund: 'pyr_walletcancel123', metadata: { tipamiCancellationId: reference } })
+          throw new Error('Stripe accepted the reversal before the response was lost')
+        },
+        recipientRefund: async (_account, id) => ({ id, amount: sourceCents, currency: 'usd', charge: 'py_cancelwallet123', status: 'succeeded',
+          balance_transaction: connectedRefundReady ? { source: id, currency: 'eur', net: -plan.merchant_cents } : null }),
+      }
+      const run = (attempt: number) => reconcileOrderCancellation(cancellation.id, attempt, loadCash, async () => provider)
+      await run(0)
+      expect(reversalWrites).toBe(0)
+      foundTransfer = true
+      await run(1)
+      await run(2)
+      assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'pending' })
+      connectedRefundReady = true
+      await run(3)
+      await run(4)
+      expect(reversalWrites).toBe(1)
+      expect(cashWrites).toBe(fullyCovered ? 0 : 1)
+      if (fullyCovered) expect(cardLoads).toBe(0)
+      assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'refunded' })
+      assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'payout', amount_cents: -plan.merchant_cents, external_reference: transferId })
+      assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'payout', amount_cents: plan.merchant_cents, external_reference: transferId })
+      expect(database.connection().query("SELECT count(*) AS count FROM ledger_entries WHERE kind = 'payout'").get()).toEqual({ count: 2 })
+    })
+  }
+
+  test('refunds a late mixed-tender card capture without reclaiming the released credit or starting a merchant transfer', async () => {
+    const { orderId, credit, cash, intent } = await connectedWalletOrder('eur', false)
+    const cancellation = await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())
+    expect(cancellation.payment_state).toBe('none')
+    const captured = { ...intent, status: 'succeeded' as const, amount_received: cash, latest_charge: chargeId }
+    expect(await settleOrderPaymentEvent(captured.id, captured.metadata, async () => ({
+      publishableKey: 'pk_test_orderfixture', create: async () => captured, retrieve: async () => captured,
+    }))).toBe(true)
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'pending' })
+    assertDatabaseHas('payments', { order_id: orderId, amount: cash, status: 'processing' })
+    assertDatabaseHas('order_wallet_allocations', { order_id: orderId, amount_cents: credit, captured_at: null })
+    let refunded = 0
+    await reconcileOrderCancellation(cancellation.id, 0, async () => ({
+      intent: async () => captured,
+      cancel: async () => { throw new Error('The late capture needs a refund') },
+      refunds: async () => [],
+      refund: async (_intent, amount, reference) => {
+        refunded += amount
+        return { id: 're_latemixed123', status: 'succeeded', currency: 'eur', amount, metadata: { tipamiCancellationId: reference } }
+      },
+    }), async () => { throw new Error('No merchant transfer was started') })
+    expect(refunded).toBe(cash)
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'refunded' })
+    assertDatabaseHas('order_connect_payments', { order_id: orderId, transfer_started_at: null, stripe_transfer_id: null })
+    expect(database.connection().query("SELECT count(*) AS count FROM jobs WHERE queue = 'merchant-transfers'").get()).toEqual({ count: 0 })
   })
 
   test('retries the saved USD allocation, then recognizes one transfer through reordered deliveries', async () => {

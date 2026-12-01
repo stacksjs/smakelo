@@ -19,6 +19,16 @@ export interface WalletTransferProvider {
   recipientPayment: (account: string, payment: string) => Promise<WalletRecipientPayment>
 }
 
+export type WalletReversal = Pick<Stripe.TransferReversal, 'id' | 'amount' | 'currency' | 'destination_payment_refund' | 'metadata' | 'source_refund' | 'transfer'>
+export type WalletRecipientRefund = Pick<Stripe.Refund, 'id' | 'amount' | 'currency' | 'charge' | 'status'> & {
+  balance_transaction: Pick<Stripe.BalanceTransaction, 'currency' | 'net' | 'source'> | string | null
+}
+export interface WalletReversalProvider extends Pick<WalletTransferProvider, 'list' | 'recipientPayment'> {
+  reversals: (id: string) => Promise<{ data: WalletReversal[], has_more: boolean }>
+  reverse: (transfer: string, amount: number, cancellation: string) => Promise<void>
+  recipientRefund: (account: string, refund: string) => Promise<WalletRecipientRefund>
+}
+
 const fxVersion = '2026-09-30.preview'
 
 interface TransferFxQuote {
@@ -31,7 +41,7 @@ interface TransferFxQuote {
   usage?: { type: string, transfer?: { destination: string } }
 }
 
-export async function stripeWalletTransfers(): Promise<WalletTransferProvider | null> {
+export async function stripeWalletTransfers(): Promise<WalletTransferProvider & WalletReversalProvider | null> {
   const keys = sandboxKeys()
   if ('reason' in keys)
     return null
@@ -84,5 +94,12 @@ export async function stripeWalletTransfers(): Promise<WalletTransferProvider | 
         : stripe.transfers.create(params, options)
     },
     recipientPayment: (account, payment) => stripe.charges.retrieve(payment, { expand: ['balance_transaction'] }, { ...opts, stripeAccount: account }),
+    reversals: id => stripe.transfers.listReversals(id, { limit: 2 }, opts),
+    async reverse(transfer, amount, cancellation) {
+      await stripe.transfers.createReversal(transfer, { amount, metadata: { tipamiCancellationId: cancellation } }, {
+        ...opts, idempotencyKey: stacksIdempotencyKey('tipami.wallet-transfer-reversal', transfer, cancellation),
+      })
+    },
+    recipientRefund: (account, refund) => stripe.refunds.retrieve(refund, { expand: ['balance_transaction'] }, { ...opts, stripeAccount: account }),
   }
 }

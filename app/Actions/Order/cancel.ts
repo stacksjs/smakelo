@@ -2,6 +2,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
 import { releaseOrderWalletCredit } from '../Loyalty/wallet-credit'
 import { ledgerDescription } from '../Money/entry-description'
+import { isWalletTransferPlan, orderConnectPayment } from '../Payment/order-connect'
 import { publishTrackingChange } from './tracking-stream'
 
 export type CancellationPaymentState = 'none' | 'pending' | 'refunded' | 'review'
@@ -50,7 +51,9 @@ export async function recordOrderCancellation(
     return prior
 
   const payment = await db.selectFrom('payments').where('order_id', '=', orderId).select('id').executeTakeFirst()
-  const paymentState = payment ? 'pending' : 'none'
+  const plan = await orderConnectPayment(orderId)
+  const merchantTransfer = plan && isWalletTransferPlan(plan) && (plan.transfer_started_at || plan.stripe_transfer_id)
+  const paymentState = payment || merchantTransfer ? 'pending' : 'none'
   const cancellation = await db.insertInto('delivery_cancellations').values({
     uuid: crypto.randomUUID(),
     order_id: orderId,
@@ -124,7 +127,7 @@ export async function recordOrderCancellation(
     }))).execute()
   }
 
-  if (payment)
+  if (paymentState === 'pending')
     await enqueueCancellationPayment(id)
 
   return { id, payment_state: paymentState }
