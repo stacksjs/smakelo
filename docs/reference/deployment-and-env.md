@@ -1,17 +1,27 @@
-# Deployment and Environment
+# Deployment, Docs Auth, and Environment
 
 Tipami deploys automatically from `main` after CI passes (`.github/workflows/ci.yml` -> `.github/workflows/deploy.yml`) onto a shared Hetzner server managed by Stacks (`config/cloud.ts`).
 
 ## Production Topology
 
-`config/cloud.ts` declares four processes attached to the `stacks` Hetzner host behind the `rpx` reverse proxy with on-demand TLS:
+`config/cloud.ts` declares five sites and processes attached to the `stacks` Hetzner host behind the `rpx` reverse proxy with on-demand TLS:
 
 | Site / Process | Public host | Bind / Port | Role |
 | --- | --- | --- | --- |
-| `main` | `tipami.org` (`www.tipami.org` and legacy `smakelo.stacksjs.com` redirect here) | `127.0.0.1:3210` | Per-request STX views server, scheduler (`RollCsaBoxes`), and database queue workers (`delivery-offers`, `delivery-refunds`, `dine-refunds`) |
+| `docs` | `tipami.org/docs` (HTTP Basic auth protected) | Static (`dist/docs/.bunpress`) | BunPress documentation site, built during deploy and gated at `rpx` via `DOCS_AUTH_USER` / `DOCS_AUTH_PASSWORD` |
+| `main` | `tipami.org` (`www.tipami.org` and legacy `smakelo.stacksjs.com` redirect here) | `127.0.0.1:3210` | Per-request STX views server, scheduler (`RollCsaBoxes`), and database queue workers (`delivery-offers`, `delivery-refunds`, `dine-refunds`, `order-activity`, `merchant-transfers`) |
 | `api` | Loopback only (proxied via `/api` from `main`) | `127.0.0.1:3218` | Tipami JSON API with `STACKS_DEFAULT_ROUTES=auth,social` |
 | `dashboard` | `smakelo-ops.stacksjs.com` | `127.0.0.1:3220` | Hosted Stacks Admin Dashboard with the Marketplace operations module |
 | `dashboard-api` | Loopback only | `127.0.0.1:3228` | Dashboard API with `STACKS_DEFAULT_ROUTES=auth,dashboard` sharing Tipami's live SQLite database |
+
+## Password-Protected Documentation and Automated Captures
+
+Tipami's documentation site is served at `https://tipami.org/docs/` behind `rpx` HTTP Basic authentication (equivalent to nginx `htpasswd`):
+
+- **Credentials live only in secrets:** `DOCS_AUTH_USER` and `DOCS_AUTH_PASSWORD` are stored in the GitHub `production` environment secrets (never committed in the repository) and passed only to the deploy step so `config/cloud.ts` wires them into the `rpx` `/docs` route.
+- **Deploy-time enforcement:** `.github/workflows/deploy.yml` refuses to deploy if `DOCS_AUTH_USER` or `DOCS_AUTH_PASSWORD` is missing, and verifies post-deploy that `GET https://tipami.org/docs/` returns `401` unauthenticated and `200` with valid credentials.
+- **Crawler protection:** `config/docs.ts` emits `robots.txt` with `Disallow: /` and `<meta name="robots" content="noindex, nofollow">` on every docs page.
+- **Automated screenshots and user stories:** `.github/workflows/docs-media.yml` runs `./buddy docs:screenshots` (`config/screenshots.ts`) and `./buddy docs:stories` (`config/stories.ts`) automatically whenever views or components change (and on a weekly schedule), updating `/screens` (`docs/screens.md`), `docs/public/screens/`, `/stories/` (`docs/stories/`), and every embedded guide screenshot without manual link edits.
 
 ### Persistent SQLite Database and Uploads
 
@@ -105,6 +115,16 @@ pbpaste | ./buddy env:set APNS_PRIVATE_KEY --stdin --file .env.production
 
 Without them no connection is opened and nothing fails: the activity marks itself stale at the end of its arrival window and says to open Tipami. The stars, the accent and the lingering end need an app shell built with `craft-native` 0.0.555 or newer; an older shell shows the same states without them.
 
+### Observability HQ Suite and Stacks Mail
+
+| Variable | Purpose |
+| --- | --- |
+| `BUGHQ_KEY`, `BUGHQ_READ_KEY`, `BUGHQ_PROJECT_ID` | BugHQ error and crash reporting (`config/bughq.ts`) |
+| `LOGHQ_KEY`, `LOGHQ_READ_KEY`, `LOGHQ_PROJECT_ID` | LogHQ structured server log shipping (`config/loghq.ts`) |
+| `COMMSHQ_KEY`, `COMMSHQ_READ_KEY` | CommsHQ support and outbound messaging (`config/commshq.ts`) |
+| `ANALYTICSHQ_READ_KEY`, `ANALYTICSHQ_SITE_ID` | AnalyticsHQ traffic and conversion reporting (`config/analyticshq.ts`) |
+| `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_API_KEY`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | Stacks Mail transactional delivery (`mail.stacksjs.com`) |
+
 ### GitHub Production Environment Infrastructure Secrets
 
-Automated deploys require `DEPLOY_SSH_KEY`, `DOTENV_PRIVATE_KEY_PRODUCTION`, `APP_KEY`, `HCLOUD_TOKEN`, `PORKBUN_API_KEY`, and `PORKBUN_SECRET_KEY` (plus `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` for legacy domain DNS).
+Automated deploys require `DEPLOY_SSH_KEY`, `DOTENV_PRIVATE_KEY_PRODUCTION`, `APP_KEY`, `HCLOUD_TOKEN`, `PORKBUN_API_KEY`, `PORKBUN_SECRET_KEY`, `DOCS_AUTH_USER`, and `DOCS_AUTH_PASSWORD` (plus `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` for legacy domain DNS).

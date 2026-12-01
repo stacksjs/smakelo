@@ -5,6 +5,8 @@ Tipami provides two complementary views for marketplace operators:
 1. **Storefront operator screens (`/admin`, `/claims`, `/earnings`)** accessible to both `admin` and `demo-operator` accounts directly on the main site.
 2. **The Stacks Admin Dashboard (`https://smakelo-ops.stacksjs.com/marketplace` in production, or `./buddy dev --dashboard` locally)** hosts Marketplace operations for `admin` and `demo-operator` accounts. Framework administration requires the `admin` role.
 
+![Marketplace operations guards and listing controls](/screens/admin/ops-desktop.png)
+
 ## The Six Automated Safety Guards
 
 Tipami makes explicit promises about its public demonstration data. Rather than hoping code changes never break them, `app/Actions/Admin/guards.ts` (`GET /api/admin/guards`) verifies every promise directly against the live database and repository files:

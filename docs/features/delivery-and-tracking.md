@@ -2,6 +2,8 @@
 
 When a partner kitchen marks a platform delivery order ready, Tipami dispatches it to nearby couriers through timed offers, records GPS pings as the courier moves, draws road-following routes via private OSRM engines, and streams live updates to the customer.
 
+![Live order tracking screen with route map and order status](/screens/track/guest-desktop.png)
+
 ## Dispatch and Courier Offers
 
 Platform delivery dispatch is orchestrated by `app/Actions/Delivery/dispatch.ts`:

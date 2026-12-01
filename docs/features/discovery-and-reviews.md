@@ -1,10 +1,12 @@
-# Discovery and Reviews
+# Discovery, Waitlist, and Reviews
 
-Discovery is the public entry point of Tipami: finding real places nearby, checking whether they are open right now in their own timezone, exploring them on a map, saving favorites, and reading or writing reviews on partner kitchens.
+Discovery is the public entry point of Tipami: finding real places and specific dishes nearby, filtering by dietary preferences and open-now market time, joining live dine-in waitlists, exploring on a self-hosted vector map, saving collections, and reading or writing verified reviews on partner kitchens.
+
+![Tipami Discover directory with filters and vector map](/screens/discover/guest-desktop.png)
 
 ## Searching and Filtering Places
 
-Both the server-rendered pages (`/`, `/discover`, `/places/[slug]`) and the JSON API (`GET /api/businesses`, `GET /api/businesses/{slug}`) call the exact same functions in `app/Actions/Business/search.ts`. Web views, native Craft shells, and API consumers never disagree on what is open, near, or orderable.
+Both the server-rendered pages (`/`, `/discover`, `/places/[slug]`) and the JSON API (`GET /api/businesses`, `GET /api/businesses/{slug}`, `GET /api/dishes`) call the shared discovery actions (`app/Actions/Business/search.ts` and `app/Actions/Business/dishes.ts`). Web views, native Craft shells, and API consumers stay completely consistent.
 
 ### Query Parameters
 
@@ -14,12 +16,25 @@ Both the server-rendered pages (`/`, `/discover`, `/places/[slug]`) and the JSON
 | --- | --- |
 | `lat`, `lng` | Center coordinates for radius search and distance calculation |
 | `radius` | Search radius in meters (defaults to `5000` when coordinates are given) |
-| `q` | Free-text search across business name, cuisine, and description |
+| `q` | Free-text search across business name, cuisine, description, and matching dishes |
 | `type` | One of `restaurant`, `cafe`, `farm`, `bakery`, `bar`, `grocery`, `home_kitchen` |
+| `dietary` | Dietary tag filter (such as `vegan`, `vegetarian`, `gluten-free`, `halal`) |
 | `open_now` | `1` or `true` to keep only businesses currently open in their market timezone |
 | `partners_only` | `1` or `true` to return only orderable partner merchants |
-| `sort` | `distance`, `rating`, or `name` |
+| `sort` | `distance`, `rating` (Bayesian confidence-weighted), `popular`, or `name` |
 | `limit` | Result cap (defaults to `60`, maximum `400`) |
+
+### Dish Search, Dietary Tags, and Bayesian Ranking
+
+- **Dish-level search (`GET /api/dishes`):** Diners can search directly for dishes ("Cacio e Pepe", "tacos", "sourdough") and filter by dietary tags (`vegan`, `vegetarian`, `gluten-free`, `spicy`) with live pricing and restaurant open status.
+- **Bayesian ranking:** Rating sorts weight both average score and review volume (so a kitchen with 45 four-point-eight-star verified reviews outranks a single 5-star outlier).
+
+### Live Dine-In Waitlist and Social Lists
+
+![Partner restaurant storefront with menu, highlights, and live waitlist](/screens/places-slug/guest-desktop.png)
+
+- **Remote waitlist (`PlaceWaitlistWidget.stx`, `GET/POST /api/businesses/{slug}/waitlist`):** Diners see live wait estimates and join the host stand queue remotely by party size before leaving home. Merchants notify, seat, or remove parties from `/manage`.
+- **Curated social lists (`GET/POST /api/lists`):** Diners can organize saved spots into shareable neighborhood collections ("Date Night", "Best Tacos", "Weekend Bakeries") and follow lists from friends.
 
 ### Geographic Filtering
 

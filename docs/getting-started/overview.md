@@ -6,6 +6,8 @@ The application runs on [Stacks](https://github.com/stacksjs/stacks) with [STX](
 
 The public demonstration storefront runs at [tipami.org](https://tipami.org).
 
+![Tipami editorial storefront homepage](/screens/index/guest-desktop.png)
+
 > [!IMPORTANT]
 > **Public demonstration boundaries.** The directory listings come from real places in Los Angeles, Wuppertal, and Gescher via OpenStreetMap and Foursquare Open Source Places. Partner merchants, menus, reviews, orders, couriers, and farm shares are invented so every marketplace flow can be exercised without placing real orders at real businesses. Card payments run strictly in Stripe test mode when configured, and nothing on the demo site can be purchased.
 
@@ -13,13 +15,15 @@ The public demonstration storefront runs at [tipami.org](https://tipami.org).
 
 | Pillar | What it covers | Where to read more |
 | --- | --- | --- |
-| Discovery and Reviews | Real local directory, radius search, open-now market clock, self-hosted vector map, saved places, verified reviews, review QR codes | [Discovery and Reviews](/features/discovery-and-reviews) |
-| Ordering and Checkout | Modifier groups, menu availability windows, 15-minute scheduled slots, rooftop address confirmation, server-side pricing, Stripe Connect | [Ordering and Checkout](/features/ordering-and-checkout) |
-| Delivery and Tracking | 60-second courier offers, pickup/dropoff stops, live SSE tracking, loopback OSRM car/bike routing, offline GPS ping batches | [Delivery and Live Tracking](/features/delivery-and-tracking) |
+| Discovery, Waitlist, and Reviews | Real local directory, dish and dietary filters, Bayesian ranking, open-now market clock, self-hosted vector map, live dine-in waitlist, social lists, verified reviews | [Discovery, Waitlist, and Reviews](/features/discovery-and-reviews) |
+| Ordering, Wallet, and Checkout | Modifier groups, menu availability windows, 15-minute scheduled slots, rooftop address confirmation, Tipami wallet tender, server-side pricing, Stripe Connect | [Ordering, Wallet, and Checkout](/features/ordering-and-checkout) |
+| Loyalty, Groups, and Support | Merchant punch cards, Tipami Pass, referrals, 1-tap reorder, split-pay group orders, substitutions, kitchen chat, self-service refunds | [Loyalty, Group Orders, and Support](/features/loyalty-groups-and-support) |
+| Delivery and Tracking | Predictive dispatch, upfront courier pay transparency, 60-second offers, loopback OSRM car/bike routing, offline GPS ping batches, live SSE tracking | [Delivery and Live Tracking](/features/delivery-and-tracking) |
 | Dine-In Tables | Vector QR codes per table, shared multi-round tabs, single/even/by-item bill splitting, per-share Stripe billing and refunds | [Dine-In Tables and Split Check](/features/dine-in-and-tables) |
 | Farm Shares and Home Kitchens | Weekly CSA plans with pause/resume and automated box packing; home kitchens with hidden street addresses and rounded map grids | [Farm Shares and Home Kitchens](/features/farm-shares-and-home-kitchens) |
-| Cross-Platform Apps | One STX + Craft codebase powering web, iOS, Android, and desktop with native geolocation, secure storage, push, and haptics | [Web, Mobile, and Desktop Apps](/apps/web-mobile-desktop) |
-| Portals and Operations | Multi-business merchant management, courier console, listing curation/merges, safety guards, ledger payouts, hosted dashboard | [Merchant and Courier Portals](/apps/merchant-and-courier-portals) and [Operations and Dashboard](/apps/operations-and-dashboard) |
+| Cross-Platform Apps | One STX + Craft codebase powering web, iOS, Android, and desktop with native geolocation, secure storage, push, Live Activities, and haptics | [Web, Mobile, and Desktop Apps](/apps/web-mobile-desktop) |
+| Portals and Operations | Multi-business kitchen busy mode, ESC/POS printing, quick menu import, photo uploads, courier console, safety guards, ledger payouts, hosted dashboard | [Merchant and Courier Portals](/apps/merchant-and-courier-portals) and [Operations and Dashboard](/apps/operations-and-dashboard) |
+| Visual Walkthroughs | Auto-captured desktop/mobile gallery, walkthrough films, and end-to-end recorded user story videos | [Every Screen](/screens) and [User Stories](/stories/) |
 
 ## Real Listings vs. Partner Merchants
 

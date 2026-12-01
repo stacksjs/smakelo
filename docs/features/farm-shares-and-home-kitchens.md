@@ -2,6 +2,8 @@
 
 Beyond restaurants and cafes, Tipami supports two local food models that do not fit an ordinary restaurant template: seasonal farm shares (CSA) and neighborhood home kitchens.
 
+![Local farm storefront and seasonal CSA plans](/screens/farm-storefront/guest-desktop.png)
+
 ## Farm Shares (CSA)
 
 Farms such as Cardoon Farm (Los Angeles) and Hofladen Berkelaue (Gescher) sell single items alongside recurring seasonal shares (`app/Actions/Csa/membership.ts`, `boxes.ts`, `billing.ts`).

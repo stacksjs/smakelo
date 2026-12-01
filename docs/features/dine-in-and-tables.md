@@ -2,6 +2,8 @@
 
 Tipami includes table-QR dine-in ordering for partner restaurants, cafes, and bars: diners scan a printed code on the table, order round by round onto one shared tab, and split the check when they are ready to pay.
 
+![QR-opened dine-in table tab](/screens/t-code/guest-desktop.png)
+
 ## Table QR Codes
 
 Every dine-in table has an opaque `qr_token` stored in the `tables` table (`app/Actions/Dine/tables.ts`):
