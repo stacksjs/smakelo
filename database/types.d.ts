@@ -1706,6 +1706,15 @@ declare module '@stacksjs/database' {
       created_at: string | null
       updated_at: string | null
     }
+    order_wallet_allocations: {
+      // columns
+      id: number
+      order_id: number
+      store_credit_id: number
+      amount_cents: number
+      captured_at: number | null
+      released_at: number | null
+    }
     orders: {
       // columns
       id: number

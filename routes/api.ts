@@ -295,7 +295,7 @@ route.post('/orders/quote', async (request: any) => {
   if (!quote.ok)
     return response.json({ message: quote.reason, code: 'code' in quote ? quote.code : undefined }, 422)
 
-  return response.json({ data: quote.pricing })
+  return Response.json({ data: quote.pricing }, { headers: privateOrderHeaders })
 })
 
 /**

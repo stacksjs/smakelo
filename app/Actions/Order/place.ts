@@ -6,11 +6,12 @@ import { tableTabForCode } from '../Dine/tables'
 import { t } from '../Locale/translate'
 import { marketTimezone } from '../Business/business-hours'
 import { localTime, openStatus } from '../Business/hours'
+import { walletCreditBalance } from '../Loyalty/wallet-credit'
 import { ledgerDescription } from '../Money/entry-description'
 import { destinationIsReady } from '../Payment/merchant-connect'
 import { orderConnectDestination, saveOrderConnectPayment } from '../Payment/order-connect'
 import { MIN_STRIPE_CHARGE_CENTS, sandboxKeys } from '../Payment/sandbox'
-import { customerForBuyer, isVisitorToken } from '../Visitor/identity'
+import { customerForBuyer, customerIdsForBuyer, isVisitorToken } from '../Visitor/identity'
 import { orderLedgerShares } from './ledger-shares'
 import { menuAvailability } from './menu-availability'
 import { isOrderTimeAvailable, orderSchedule, preparationMinutes } from './order-times'
@@ -119,10 +120,23 @@ interface PreparedOrder {
   groupId: number | null
 }
 
-export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<{ ok: true, pricing: ReturnType<typeof priceOrder> } | RejectedOrder> {
+export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<{
+  ok: true
+  pricing: ReturnType<typeof priceOrder> & { walletCreditAvailableCents?: number }
+} | RejectedOrder> {
   const prepared = await prepareOrder(input, cardCheckoutFor(input), now)
 
-  return prepared.ok ? { ok: true, pricing: prepared.pricing } : prepared
+  if (!prepared.ok)
+    return prepared
+  if (input.fulfilment === 'dine_in')
+    return { ok: true, pricing: prepared.pricing }
+
+  const customers = await customerIdsForBuyer(input.visitorToken, input.userId)
+  const available = await walletCreditBalance(customers, prepared.currency, Number(prepared.business.id))
+  return {
+    ok: true,
+    pricing: { ...prepared.pricing, ...(available > 0 ? { walletCreditAvailableCents: available } : {}) },
+  }
 }
 
 export async function placeOrder(input: PlaceOrderInput, now?: Date, checkDestination = destinationIsReady): Promise<PlacedOrder | RejectedOrder> {

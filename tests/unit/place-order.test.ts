@@ -113,6 +113,29 @@ function confirmedDelivery(businessId: number, latitude = 34.0245, longitude = -
   return { fulfilment: 'delivery', visitorToken, deliveryAddressId }
 }
 
+test('a checkout quote includes only its buyer’s available credit in the restaurant currency', async () => {
+  const { businessId, productId } = seedShop()
+  const visitorToken = 'wallet-quote-buyer'.replaceAll('-', '')
+  const [customerId] = database.seed('customers', [{
+    name: 'Buyer', email: `visitor-${visitorToken}@demo.tipami.invalid`, avatar: '',
+  }])
+  database.seed('store_credits', [
+    { uuid: crypto.randomUUID(), customer_id: customerId, currency: 'usd', amount_cents: 350 },
+    { uuid: crypto.randomUUID(), customer_id: customerId, currency: 'usd', business_id: businessId, amount_cents: 150 },
+    { uuid: crypto.randomUUID(), customer_id: customerId, currency: 'eur', amount_cents: 900 },
+  ])
+  const lines = [{ productId, quantity: 1 }]
+  const own = await previewOrder(order({ visitorToken }, lines))
+  const guest = await previewOrder(order({ visitorToken: 'anotherwalletquotevisitor' }, lines))
+  expect(own).toMatchObject({ ok: true, pricing: { walletCreditAvailableCents: 500 } })
+  expect(guest).toMatchObject({ ok: true })
+  if (!own.ok || !guest.ok)
+    throw new Error('Both guests can quote the same basket')
+  expect(guest.pricing.walletCreditAvailableCents).toBeUndefined()
+  expect(own.pricing.totalCents).toBe(guest.pricing.totalCents)
+  assertDatabaseCount('order_wallet_allocations', 0)
+})
+
 describe('who may be ordered from', () => {
   test('a business nobody has heard of', async () => {
     const result = await placeOrder(order({ businessSlug: 'nowhere' }))

@@ -95,6 +95,12 @@ Marketplace operators can open **Order support** to see the affected items and r
 
 The restaurant covers the food portion for merchant faults. Tipami covers the amount outside tax for platform and delivery faults. The sales tax ledger carries the refunded tax. A later full cancellation refunds only the remaining card balance and includes any confirmed support debit in its full ledger reversal. For destination charges, Tipami verifies the linked transfer reversal in its settlement currency and the proportional application fee refund in the charge currency. The corresponding merchant payout reversal is recorded in the order currency. The same party covers the card refund as for a direct payment. If Stripe's conversion leaves a rounding balance on the transfer after full cancellation, Tipami verifies the linked refunds and reversals before reversing that balance in the transfer currency.
 
+## Wallet credit in order quotes
+
+An eligible pickup or delivery quote includes the buyer’s available wallet credit in the restaurant’s currency as `walletCreditAvailableCents`. It includes platform grants and grants from that restaurant. Signed-in buyers can see credits from guest sessions they linked to their account. The quote keeps the full order price and expires wallet grants according to their original dates.
+
+Wallet reservations reference the individual grants. A reservation reduces availability across checkout attempts, and cancellation releases those same grants. Checkout tender and Stripe settlement verification are tracked in [issue #107](https://github.com/stacksjs/tipami/issues/107).
+
 ## Group Orders
 
 One order that several people fill. Somebody starts it on a restaurant's page (`Group order` beside the basket button, or the person icon in the basket), shares the link `/places/{slug}?group={code}`, and everybody who opens it adds what they want under their own name. The person who started it checks out once for all of it.

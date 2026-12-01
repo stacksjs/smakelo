@@ -1,5 +1,8 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
+import { walletCreditBalance } from './wallet-credit'
+
+export { walletCreditBalance } from './wallet-credit'
 
 /**
  * Retention and loyalty flywheel built to keep diners coming back without
@@ -162,65 +165,6 @@ export async function redeemLoyaltyCard(
     } as never).executeTakeFirst()
 
     return { ok: true as const, creditCents: reward, remainingStamps: remaining }
-  }, sqliteWriteOptions())
-}
-
-export async function walletCreditBalance(
-  customerIds: number[],
-  currency = 'usd',
-  businessId?: number | null,
-): Promise<number> {
-  if (customerIds.length === 0)
-    return 0
-
-  const placeholders = customerIds.map(() => '?').join(',')
-  const params: unknown[] = [...customerIds, currency.toLowerCase()]
-  let scopeSql = 'AND business_id IS NULL'
-  if (businessId) {
-    scopeSql = 'AND (business_id IS NULL OR business_id = ?)'
-    params.push(businessId)
-  }
-
-  const [row] = await db.unsafe(`
-    SELECT COALESCE(SUM(amount_cents), 0) AS balance
-    FROM store_credits
-    WHERE customer_id IN (${placeholders})
-      AND LOWER(currency) = ?
-      ${scopeSql}
-      AND (expires_at IS NULL OR expires_at > datetime('now'))
-  `, params).execute() as Array<{ balance: number }>
-
-  return Math.max(0, Number(row?.balance ?? 0))
-}
-
-export async function applyWalletCredit(
-  customerId: number,
-  amountCents: number,
-  currency: string,
-  orderId: number,
-  businessId: number | null = null,
-): Promise<{ ok: true, appliedCents: number, remainingCents: number } | { ok: false, reason: string }> {
-  const requested = Math.max(0, Math.round(amountCents))
-  if (requested <= 0)
-    return { ok: false, reason: 'Credit amount must be positive.' }
-
-  return await db.transaction(async () => {
-    const balance = await walletCreditBalance([customerId], currency, businessId)
-    const applied = Math.min(balance, requested)
-    if (applied <= 0)
-      return { ok: false as const, reason: 'No store credit available.' }
-
-    await db.insertInto('store_credits').values({
-      uuid: crypto.randomUUID(),
-      customer_id: customerId,
-      business_id: businessId,
-      amount_cents: -applied,
-      currency: currency.toLowerCase(),
-      reason: `Applied to Order #${orderId}`,
-      order_id: orderId,
-    } as never).executeTakeFirst()
-
-    return { ok: true as const, appliedCents: applied, remainingCents: Math.max(0, balance - applied) }
   }, sqliteWriteOptions())
 }
 

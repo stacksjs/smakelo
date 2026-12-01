@@ -1,5 +1,6 @@
+import { reserveOrderWalletCredit } from '../../app/Actions/Loyalty/wallet-credit'
 import { describe, expect, test } from 'bun:test'
-import { activateMembershipPass, activeMembershipBenefits, applyWalletCredit, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, recordLoyaltyStamp, redeemLoyaltyCard, redeemReferralCode, walletCreditBalance } from '../../app/Actions/Loyalty/rewards'
+import { activateMembershipPass, activeMembershipBenefits, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, recordLoyaltyStamp, redeemLoyaltyCard, redeemReferralCode, walletCreditBalance } from '../../app/Actions/Loyalty/rewards'
 import { putGroupLines, startGroupOrder } from '../../app/Actions/Order/group'
 import { enableGroupSplitPay, groupSplitSummary, markGroupSharePaid } from '../../app/Actions/Order/group-split'
 import { customerForVisitor } from '../../app/Actions/Visitor/identity'
@@ -103,12 +104,12 @@ describe('loyalty punch cards, store credits, Co-op Membership Pass, referrals, 
     const balance = await walletCreditBalance([customerId!], 'usd', bizId!)
     expect(balance).toBe(600)
 
-    const applied = await applyWalletCredit(customerId!, 450, 'usd', 999, bizId!)
-    expect(applied.ok).toBe(true)
-    if (applied.ok) {
-      expect(applied.appliedCents).toBe(450)
-      expect(applied.remainingCents).toBe(150)
-    }
+    const [orderId] = database.seed('orders', [{
+      uuid: crypto.randomUUID(), customer_id: customerId, business_id: bizId,
+      order_type: 'PICKUP', status: 'PENDING', total_amount: 1000, currency: 'USD',
+    }])
+    expect(await reserveOrderWalletCredit(orderId!, { visitorToken: visitor, userId: null }, 450)).toBe(450)
+    expect(await walletCreditBalance([customerId!], 'usd', bizId!)).toBe(150)
   })
 
   test('activates Local Co-op Membership Pass to waive platform fees without touching merchant share', async () => {
