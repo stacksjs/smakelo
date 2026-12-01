@@ -7,6 +7,7 @@ on:
   push:
     branches: [main]
     paths:
+      - .github/workflows/docs-media.yml
       - resources/views/**
       - resources/components/**
       - resources/partials/**
@@ -107,6 +108,22 @@ jobs:
         id: commit
         run: |
           set -euo pipefail
+          main_tip() {
+            git fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main
+            git rev-parse refs/remotes/origin/main
+          }
+          request_refresh() {
+            echo 'stale=true' >> "$GITHUB_OUTPUT"
+            echo '::notice::Main advanced during capture. A fresh capture will run against the current revision.'
+          }
+
+          captured_revision=$(git rev-parse HEAD)
+          publication_base=$(main_tip)
+          if [[ "$publication_base" != "$captured_revision" ]]; then
+            request_refresh
+            exit 0
+          fi
+
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A docs/screens.md docs/public/screens docs/stories docs/public/stories
@@ -115,8 +132,23 @@ jobs:
             exit 0
           fi
           git commit -m "docs: refresh automated screen captures and user stories"
-          git push origin HEAD:main
+          if ! git push origin HEAD:main; then
+            publication_base=$(main_tip)
+            if ! git merge-base --is-ancestor HEAD "$publication_base"; then
+              if [[ "$publication_base" == "$captured_revision" ]]; then
+                exit 1
+              fi
+              request_refresh
+              exit 0
+            fi
+          fi
           echo 'changed=true' >> "$GITHUB_OUTPUT"
+
+      - name: Capture the new main revision
+        if: steps.commit.outputs.stale == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs-media.yml --ref main
 
       # GITHUB_TOKEN pushes do not trigger downstream workflows, so kick off CI
       # (which chains into Deploy) once so the live /docs site gets the refreshed media.
