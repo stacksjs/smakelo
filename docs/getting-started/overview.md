@@ -69,5 +69,6 @@ STX automatically rewrites internal links to preserve the active locale prefix a
 ## Where to Go Next
 
 - Ready to run Tipami on your machine? Continue to [Local Setup](/getting-started/local-setup).
+- Need demo credentials to sign in as a customer, merchant, farmer, courier, or operator? See [Dummy Test Accounts](/getting-started/test-accounts).
 - Want to see every role and screen recorded live in a real browser? Open [User Stories](/stories/).
 - Looking for endpoints or environment variables? Jump to the [HTTP API Reference](/reference/api) or [Deployment and Environment](/reference/deployment-and-env).

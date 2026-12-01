@@ -53,21 +53,21 @@ To sign in to the local Stacks admin dashboard, create an administrator account:
 
 ## Demo Accounts and the Debugbar
 
-Every seeded demo account uses the development password `tipami-demo` (defined once in `app/Actions/Account/surfaces.ts`).
+Every seeded demo account uses an `@tipami.test` email and the shared password **`tipami-demo`** (defined once in `app/Actions/Account/surfaces.ts`). See [Dummy Test Accounts](/getting-started/test-accounts) for persona details, unlocked screens, and `curl` login examples.
 
 In development, `config/debugbar.ts` populates the Stacks Debugbar **Sign in as** picker directly from the database so you can switch between customers, restaurants, multi-location owners, farms, couriers, and operations in one click. The debugbar is automatically disabled in production.
 
-| Account email | Name | Role | What they operate |
-| --- | --- | --- | --- |
-| `ops@tipami.test` | Nadia Osei | `demo-operator` | Marketplace operations: guards, listings, claims, full ledger |
-| `nonna@tipami.test` | Pia Marchetti | `merchant` | Nonna Pia (Los Angeles restaurant) |
-| `tworooms@tipami.test` | Dora Ellis | `merchant` | Marisol Cocina and The Salted Anchor (multi-business owner) |
-| `laterne@tipami.test` | Sabine Wirtz | `merchant` | Zur Schwebenden Laterne (Wuppertal restaurant, German) |
-| `cardoon@tipami.test` | Iris Calloway | `farmer` | Cardoon Farm (Los Angeles CSA farm) |
-| `berkelaue@tipami.test` | Jost Wiggering | `farmer` | Hofladen Berkelaue (Gescher farm, German) |
-| `courier@tipami.test` | Rosa Delgado | `courier` | Los Angeles courier console and earnings |
-| `courier-de@tipami.test` | Mara Stein | `courier` | Nordrhein-Westfalen courier console and earnings (German) |
-| `customer@tipami.test` | Alex Rivera | `customer` | Saved places, delivery addresses, orders, and farm shares |
+| Username (Email) | Password | Name | Role | What they operate |
+| --- | --- | --- | --- | --- |
+| `ops@tipami.test` | `tipami-demo` | Nadia Osei | `demo-operator` | Marketplace operations: guards, listings, claims, full ledger |
+| `nonna@tipami.test` | `tipami-demo` | Pia Marchetti | `merchant` | Nonna Pia (Los Angeles restaurant) |
+| `tworooms@tipami.test` | `tipami-demo` | Dora Ellis | `merchant` | Marisol Cocina and The Salted Anchor (multi-business owner) |
+| `laterne@tipami.test` | `tipami-demo` | Sabine Wirtz | `merchant` | Zur Schwebenden Laterne (Wuppertal restaurant, German) |
+| `cardoon@tipami.test` | `tipami-demo` | Iris Calloway | `farmer` | Cardoon Farm (Los Angeles CSA farm) |
+| `berkelaue@tipami.test` | `tipami-demo` | Jost Wiggering | `farmer` | Hofladen Berkelaue (Gescher farm, German) |
+| `courier@tipami.test` | `tipami-demo` | Rosa Delgado | `courier` | Los Angeles courier console and earnings |
+| `courier-de@tipami.test` | `tipami-demo` | Mara Stein | `courier` | Nordrhein-Westfalen courier console and earnings (German) |
+| `customer@tipami.test` | `tipami-demo` | Alex Rivera | `customer` | Saved places, delivery addresses, orders, and farm shares |
 
 ## Simulating a Live Delivery
 

@@ -80,6 +80,7 @@ const config: BunPressOptions = {
           items: [
             { text: 'Overview', link: '/getting-started/overview' },
             { text: 'Local Setup', link: '/getting-started/local-setup' },
+            { text: 'Dummy Test Accounts', link: '/getting-started/test-accounts' },
           ],
         },
         {

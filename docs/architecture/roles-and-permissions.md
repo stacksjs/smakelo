@@ -32,7 +32,7 @@ Similarly, courier routes resolve `couriers.user_id` and reject any request whos
 
 ## Roles and Permissions Matrix
 
-Tipami defines six roles in `app/Permissions.ts`:
+Tipami defines six roles in `app/Permissions.ts` (for ready-to-use seeded logins for each role, see [Dummy Test Accounts](/getting-started/test-accounts)):
 
 | Role | Summary |
 | --- | --- |
