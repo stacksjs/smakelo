@@ -435,7 +435,11 @@ describe('an unpaid order whose payment is already being set up', () => {
     const after = await whole(placed.orderId)
     const moved = (await orderConnectPayment(placed.orderId))!
 
-    expect(moved.merchant_cents).toBe(plan.merchant_cents + 400)
+    expect(moved).toMatchObject({
+      merchant_cents: plan.merchant_cents + 400,
+      cash_cents: after.total_amount,
+      wallet_credit_cents: 0,
+    })
     expect(changes.calls.amend).toEqual([[intentId, after.total_amount, moved.platform_cents + moved.courier_cents + moved.tax_cents]])
 
     const checkout: CheckoutProvider = {

@@ -7,7 +7,7 @@ import { reconcileLateCancellationPayment } from '../Order/cancel'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { destinationIsReady } from './merchant-connect'
 import type { OrderConnectPayment, ReadConnectFunds } from './order-connect'
-import { claimConnectIntent, connectFee, connectIntentMatches, orderConnectPayment, readStripeConnectFunds, recordConnectFunds, verifyConnectFunds } from './order-connect'
+import { claimConnectIntent, connectFee, connectIntentMatches, isDestinationChargePlan, orderConnectPayment, readStripeConnectFunds, recordConnectFunds, verifyConnectFunds } from './order-connect'
 import { sandboxKeys } from './sandbox'
 
 export { assessKeys, sandboxKeys } from './sandbox'
@@ -142,7 +142,7 @@ const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_
 function intentMatches(intent: CheckoutIntent, order: CheckoutOrder, plan: OrderConnectPayment | undefined): boolean {
   return intent.livemode === false && intent.metadata.orderId === String(order.id) && intent.metadata.orderUuid === order.uuid
     && intent.currency === order.currency.toLowerCase() && intent.amount === order.total_amount
-    && (!plan || (plan.total_cents === intent.amount && plan.currency === intent.currency && plan.uuid === intent.metadata.tipamiConnectOrder))
+    && (!plan || (plan.cash_cents === intent.amount && plan.currency === intent.currency && plan.uuid === intent.metadata.tipamiConnectOrder))
     && connectIntentMatches(intent, plan)
     && (intent.status !== 'succeeded' || intent.amount_received === order.total_amount)
 }
@@ -275,13 +275,14 @@ export async function preparePayment(
   if (!payment && walletExpired(order.checkout_wallet_expires_at))
     return unavailable(t('checkout.wallet_payment_expired'), order)
 
+  const plan = await orderConnectPayment(order.id)
+  if (plan && (!plan.uuid || !isDestinationChargePlan(plan)
+    || plan.cash_cents !== order.total_amount || plan.currency !== order.currency.toLowerCase()))
+    return unavailable('The saved payment allocation needs review.', order)
+
   const provider = await loadProvider()
   if ('reason' in provider)
     return unavailable(provider.reason, order)
-
-  const plan = await orderConnectPayment(order.id)
-  if (plan && (!plan.uuid || plan.total_cents !== order.total_amount || plan.currency !== order.currency.toLowerCase()))
-    return unavailable('The saved payment allocation needs review.', order)
 
   let intent: CheckoutIntent
   try {

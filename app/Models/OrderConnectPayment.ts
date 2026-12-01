@@ -1,7 +1,7 @@
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation'
 
-/** The saved allocation and Stripe references for one destination charge. */
+/** The checkout allocation, tender, and reconciled Stripe references for a Connect order. */
 export default defineModel({
   name: 'OrderConnectPayment',
   table: 'order_connect_payments',
@@ -22,6 +22,9 @@ export default defineModel({
     stripeAccountId: { required: true, validation: { rule: schema.string().max(255) } },
     currency: { required: true, validation: { rule: schema.enum(['usd', 'eur']) } },
     totalCents: { required: true, validation: { rule: schema.number().min(1) } },
+    // Both columns are null on older destination charges, which were cash-only.
+    cashCents: { nullable: true, validation: { rule: schema.number().min(0) } },
+    walletCreditCents: { nullable: true, validation: { rule: schema.number().min(0) } },
     merchantCents: { required: true, validation: { rule: schema.number().min(1) } },
     platformCents: { required: true, validation: { rule: schema.number().min(0) } },
     courierCents: { required: true, validation: { rule: schema.number().min(0) } },

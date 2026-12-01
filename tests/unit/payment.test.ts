@@ -598,11 +598,16 @@ describe('Stripe destination checkout', () => {
       expect(await placeOrder(input, undefined, async () => false)).toMatchObject({ ok: true, orderId, replayed: true })
       assertDatabaseCount('orders', 1)
     }
+    assertDatabaseHas('order_connect_payments', {
+      order_id: orderId, cash_cents: pricing.totalCents, wallet_credit_cents: 0,
+    })
     const plan = await orderConnectPayment(orderId)
     expect(plan).toMatchObject({
       business_connect_account_id: associationId,
       stripe_account_id: destination,
       total_cents: pricing.totalCents,
+      cash_cents: pricing.totalCents,
+      wallet_credit_cents: 0,
       merchant_cents: inclusive ? 981 : 1190,
       platform_cents: pricing.serviceFeeCents,
       tax_cents: inclusive ? 209 : 161,
@@ -640,6 +645,33 @@ describe('Stripe destination checkout', () => {
 
   test('leaves checkout retryable during onboarding or a destination change and preserves an existing receipt', async () => {
     await connectedOrder('eur', true)
+  })
+
+  test('honors old cash-only allocations and rejects a conflicting tender before opening Stripe', async () => {
+    const { orderId, intent } = await connectedOrder('usd')
+    const changeTender = database.connection().query(
+      'UPDATE order_connect_payments SET cash_cents = ?, wallet_credit_cents = ? WHERE order_id = ?',
+    )
+    let opened = 0
+    const provider: CheckoutProvider = {
+      publishableKey: 'pk_test_orderfixture',
+      destinationReady: async () => true,
+      create: async () => {
+        opened += 1
+        return intent
+      },
+      retrieve: async () => intent,
+    }
+
+    changeTender.run(intent.amount - 100, 100, orderId)
+    expect(await preparePayment(orderId, buyer, async () => provider)).toMatchObject({ configured: false })
+    expect(opened).toBe(0)
+
+    changeTender.run(null, null, orderId)
+    expect(await preparePayment(orderId, buyer, async () => provider)).toMatchObject({
+      configured: true, amountCents: intent.amount,
+    })
+    expect(opened).toBe(1)
   })
 
   test('retries the saved USD allocation, then recognizes one transfer through reordered deliveries', async () => {

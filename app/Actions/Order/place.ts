@@ -323,7 +323,7 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
       await markGroupOrdered(groupId)
     await writeLedger(orderId, Number(business.id), pricing, currency, credit)
     if (paymentDestination)
-      await saveOrderConnectPayment(orderId, paymentDestination, currency, pricing)
+      await saveOrderConnectPayment(orderId, paymentDestination, currency, pricing, credit)
     if (walletExpiresAt !== null)
       await enqueueWalletCheckoutExpiry(orderId)
 

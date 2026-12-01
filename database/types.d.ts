@@ -1597,6 +1597,8 @@ declare module '@stacksjs/database' {
       stripe_account_id: string
       currency: "usd" | "eur"
       total_cents: number
+      cash_cents: number | null
+      wallet_credit_cents: number | null
       merchant_cents: number
       platform_cents: number
       courier_cents: number

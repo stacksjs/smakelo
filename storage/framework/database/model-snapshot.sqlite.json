@@ -19873,6 +19873,22 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "cash_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "wallet_credit_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -21167,7 +21183,7 @@
       }
     ]
   },
-  "hash": "c9d0bcaaa8adf82a1de06c64e1fd5112273e28cca36bf49028976f367d2edec2",
+  "hash": "6f3ae878b4424b38c60d1e3f24f00921da28985d5c59d39096fa059b2d99b730",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-01T06:00:20.081Z"
+  "updatedAt": "2026-12-01T06:25:06.666Z"
 }

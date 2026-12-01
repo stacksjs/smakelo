@@ -12,7 +12,7 @@ import { deliveryAddressLine, distanceToDestination, resolveDeliveryAddress } fr
 import { t } from '../Locale/translate'
 import { ledgerDescription } from '../Money/entry-description'
 import { stripeAdjustments } from '../Payment/adjustment-charge'
-import { connectFee, orderConnectPayment } from '../Payment/order-connect'
+import { connectAllocation, connectFee, isDestinationChargePlan, orderConnectPayment } from '../Payment/order-connect'
 import { MIN_STRIPE_CHARGE_CENTS } from '../Payment/sandbox'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { MAX_ADDED_LINES, MAX_TIP_CENTS, MIN_TIP_CENTS, TIP_WINDOW_MS } from './adjustment-limits'
@@ -266,7 +266,7 @@ function allowed(subject: Subject, now: Date, paidFor = false): AllowedChanges {
   // A table's rounds are paid on the table's bill, a farm share's box is the
   // share's price, and a payment in flight or in doubt is no time to move a total.
   if (order.tab_id != null || order.table_id != null || subject.share || status === 'CANCELLED' || status === 'REFUNDED'
-    || payment.state === 'busy' || payment.state === 'blocked')
+    || payment.state === 'busy' || payment.state === 'blocked' || (plan && !isDestinationChargePlan(plan)))
     return NO_CHANGES
 
   // The restaurant of a paid destination charge has already been sent its
@@ -568,7 +568,7 @@ async function apply(subject: Subject, priced: Priced, change: Change, uuid: str
   // The payment of an unpaid destination charge is split by this row. It moves
   // with the order, under the same test the order was placed under.
   if (plan && !plan.stripe_charge_id && subject.payment.state !== 'paid') {
-    const allocation = connectAllocation(next)
+    const allocation = connectAllocation(next, 0)
     if (!allocation)
       throw new Error('The changed order cannot be allocated to its Stripe destination.')
     await db.updateTable('order_connect_payments').set(allocation).where('id', '=', plan.id).execute()
@@ -576,21 +576,6 @@ async function apply(subject: Subject, priced: Priced, change: Change, uuid: str
 
   if (subject.payment.state === 'intent')
     await db.updateTable('payments').set({ amount: next.totalCents }).where('id', '=', subject.payment.paymentId).execute()
-}
-
-/** The split of a destination charge for a pricing, or null when it does not add up. */
-function connectAllocation(pricing: Pricing): { total_cents: number, merchant_cents: number, platform_cents: number, courier_cents: number, tax_cents: number } | null {
-  const merchantCents = merchantShare(pricing)
-  const platformCents = pricing.split.platformCents
-  const courierCents = pricing.split.courierCents
-  const taxCents = pricing.taxCents
-  const totalCents = pricing.totalCents
-
-  if (![merchantCents, platformCents, courierCents, taxCents, totalCents].every(cents => Number.isSafeInteger(cents) && cents >= 0)
-    || merchantCents < 1 || merchantCents + platformCents + courierCents + taxCents !== totalCents)
-    return null
-
-  return { total_cents: totalCents, merchant_cents: merchantCents, platform_cents: platformCents, courier_cents: courierCents, tax_cents: taxCents }
 }
 
 async function record(orderId: number, uuid: string, change: Change, priced: Priced, status: 'pending' | 'applied'): Promise<void> {
@@ -780,7 +765,7 @@ async function amendThenApply(
   const fee = (pricing: Pricing) => {
     if (!subject.plan)
       return undefined
-    const allocation = connectAllocation(pricing)
+    const allocation = connectAllocation(pricing, 0)
     return allocation ? connectFee({ ...subject.plan, ...allocation }) : null
   }
   const nextFee = fee(priced.next)

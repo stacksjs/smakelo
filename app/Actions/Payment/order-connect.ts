@@ -58,17 +58,34 @@ export async function orderConnectDestination(businessSlug: string) {
 
 type OrderConnectDestination = NonNullable<Awaited<ReturnType<typeof orderConnectDestination>>>
 
-/** The order and its verified payment allocation are saved in the same write transaction. */
-export async function saveOrderConnectPayment(orderId: number, account: OrderConnectDestination, currency: string, pricing: Pricing): Promise<void> {
-  const code = currency.toLowerCase()
+/** The settlement shares and tenders of one authoritative checkout price. */
+export function connectAllocation(pricing: Pricing, walletCreditCents: number) {
   const taxCents = pricing.taxCents
   const merchantCents = pricing.split.businessCents - (pricing.taxMode === 'inclusive' ? taxCents : 0)
   const platformCents = pricing.split.platformCents
   const courierCents = pricing.split.courierCents
   const totalCents = pricing.totalCents
-  if ((code !== 'usd' && code !== 'eur') || (code === 'eur' ? 'DE' : 'US') !== account.country
-    || ![merchantCents, platformCents, courierCents, taxCents, totalCents].every(cents => Number.isSafeInteger(cents) && cents >= 0)
+  const cashCents = totalCents - walletCreditCents
+  if (![merchantCents, platformCents, courierCents, taxCents, totalCents, cashCents, walletCreditCents].every(cents => Number.isSafeInteger(cents) && cents >= 0)
     || merchantCents < 1 || merchantCents + platformCents + courierCents + taxCents !== totalCents)
+    return null
+
+  return {
+    total_cents: totalCents,
+    cash_cents: cashCents,
+    wallet_credit_cents: walletCreditCents,
+    merchant_cents: merchantCents,
+    platform_cents: platformCents,
+    courier_cents: courierCents,
+    tax_cents: taxCents,
+  }
+}
+
+/** The order and its verified payment allocation are saved in the same write transaction. */
+export async function saveOrderConnectPayment(orderId: number, account: OrderConnectDestination, currency: string, pricing: Pricing, walletCreditCents: number): Promise<void> {
+  const code = currency.toLowerCase()
+  const allocation = connectAllocation(pricing, walletCreditCents)
+  if ((code !== 'usd' && code !== 'eur') || (code === 'eur' ? 'DE' : 'US') !== account.country || !allocation)
     throw new Error('The saved order cannot be allocated to its Stripe destination.')
 
   await db.insertInto('order_connect_payments').values({
@@ -77,16 +94,19 @@ export async function saveOrderConnectPayment(orderId: number, account: OrderCon
     business_connect_account_id: account.id,
     stripe_account_id: account.stripeAccountId,
     currency: code,
-    total_cents: totalCents,
-    merchant_cents: merchantCents,
-    platform_cents: platformCents,
-    courier_cents: courierCents,
-    tax_cents: taxCents,
+    ...allocation,
   }).execute()
 }
 
 export async function orderConnectPayment(orderId: number) {
-  return await db.selectFrom('order_connect_payments').where('order_id', '=', orderId).selectAll().executeTakeFirst()
+  const plan = await db.selectFrom('order_connect_payments').where('order_id', '=', orderId).selectAll().executeTakeFirst()
+  if (plan && plan.cash_cents === null && plan.wallet_credit_cents === null)
+    return { ...plan, cash_cents: plan.total_cents, wallet_credit_cents: 0 }
+  return plan
+}
+
+export function isDestinationChargePlan(plan: OrderConnectPayment): boolean {
+  return plan.wallet_credit_cents === 0 && plan.cash_cents === plan.total_cents
 }
 
 export function connectFee(plan: OrderConnectPayment): number {
@@ -97,7 +117,7 @@ export function connectIntentMatches(intent: IntentFields, plan: OrderConnectPay
   if (!plan)
     return !intent.transfer_data?.destination && !intent.application_fee_amount
 
-  return intent.transfer_data?.destination === plan.stripe_account_id
+  return isDestinationChargePlan(plan) && intent.transfer_data?.destination === plan.stripe_account_id
     && (intent.application_fee_amount ?? 0) === connectFee(plan)
     && (intent.transfer_data.amount == null || intent.transfer_data.amount === plan.total_cents)
 }
@@ -134,6 +154,9 @@ export async function verifyConnectFunds(
   intent: Pick<Stripe.PaymentIntent, 'id'> & Partial<Pick<Stripe.PaymentIntent, 'latest_charge'>>,
   read: ReadConnectFunds,
 ): Promise<ConnectFunds> {
+  if (!isDestinationChargePlan(plan))
+    return { state: 'review' }
+
   const chargeId = objectId(intent.latest_charge)
   if (!chargeId)
     return { state: 'waiting' }
