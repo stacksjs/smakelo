@@ -14,8 +14,10 @@ import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
 import { expireWalletCheckout } from '../../app/Actions/Order/wallet-checkout'
 import { assessKeys, confirmPayment, nativeOrderPayment, preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
 import { connectTransferBalance } from '../../app/Actions/Payment/connect-transfer-balance'
-import { orderConnectPayment } from '../../app/Actions/Payment/order-connect'
+import { orderConnectPayment, walletTransferGroup } from '../../app/Actions/Payment/order-connect'
 import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
+import { reconcileWalletTransfer } from '../../app/Actions/Payment/wallet-transfer'
+import type { WalletTransfer, WalletTransferProvider } from '../../app/Actions/Payment/wallet-transfer-provider'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 const database = refreshDatabase()
@@ -717,6 +719,108 @@ describe('Stripe destination checkout', () => {
       configured: true, amountCents: intent.amount,
     })
     expect(opened).toBe(1)
+  })
+
+  async function connectedWalletOrder(currency: 'usd' | 'eur', fullyCovered: boolean) {
+    const placed = await connectedOrder(currency)
+    const { orderId, plan, intent } = placed
+    const order = await db.selectFrom('orders').where('id', '=', orderId).select('customer_id').executeTakeFirstOrThrow()
+    const credit = fullyCovered ? plan.total_cents : 100
+    const cash = plan.total_cents - credit
+    database.seed('store_credits', [{ uuid: crypto.randomUUID(), customer_id: order.customer_id, currency, amount_cents: credit }])
+    await db.updateTable('orders').set({ checkout_wallet_cents: credit }).where('id', '=', orderId).execute()
+    await db.updateTable('order_connect_payments').set({ cash_cents: cash, wallet_credit_cents: credit }).where('id', '=', plan.id).execute()
+    expect(await reserveOrderWalletCredit(orderId, buyer, credit)).toBe(credit)
+    const group = walletTransferGroup(plan.uuid)
+    return { ...placed, credit, cash, group, intent: { ...intent, amount: cash,
+      transfer_data: null, application_fee_amount: null, transfer_group: group } }
+  }
+
+  test('queues the merchant transfer only after a mixed wallet payment captures both tenders', async () => {
+    const { orderId, intent, cash } = await connectedWalletOrder('eur', false)
+    let received: Awaited<ReturnType<CheckoutProvider['retrieve']>> = intent
+    const provider: CheckoutProvider = {
+      publishableKey: 'pk_test_orderfixture',
+      destinationReady: async () => true,
+      create: async () => received,
+      retrieve: async () => received,
+    }
+    expect(await preparePayment(orderId, buyer, async () => provider)).toMatchObject({ configured: true, amountCents: cash })
+    assertDatabaseCount('jobs', 0)
+    received = { ...intent, status: 'succeeded', amount_received: cash }
+    expect(await confirmPayment(intent.id, buyer, async () => provider)).toEqual({ ok: true })
+    expect(await confirmPayment(intent.id, buyer, async () => provider)).toEqual({ ok: true })
+    assertDatabaseHas('payments', { order_id: orderId, amount: cash, status: 'succeeded' })
+    assertDatabaseHas('order_connect_payments', { order_id: orderId, transfer_state: 'awaiting_confirmation', stripe_transfer_id: null })
+    assertDatabaseHas('jobs', { queue: 'merchant-transfers' })
+    assertDatabaseCount('jobs', 1)
+  })
+
+  test('recovers a lost EUR transfer response and posts exactly one verified merchant payout', async () => {
+    const { orderId, plan, credit, group } = await connectedWalletOrder('eur', true)
+    expect(await captureOrderWalletCredit(orderId, credit)).toBe(true)
+    const now = 1_790_000_000
+    const sourceCents = 1070
+    const paymentId = 'py_wallet123'
+    const transfers: WalletTransfer[] = []
+    let creates = 0
+    let funded = false
+    let recipientCurrency = 'usd'
+    const provider: WalletTransferProvider = {
+      destinationReady: async () => true,
+      funding: async () => funded ? { currency: 'usd', cents: sourceCents, fxQuote: 'fxq_wallet123', fxExpiresAt: now + 300 } : null,
+      available: async () => 3000,
+      list: async () => ({ data: transfers, has_more: false }),
+      create: async (account, transferGroup, order, funding) => {
+        creates++
+        expect(funding).toMatchObject({ currency: 'usd', cents: sourceCents })
+        expect(await orderConnectPayment(orderId)).toMatchObject({ transfer_started_at: now, transfer_fx_quote_id: 'fxq_wallet123' })
+        transfers.push({ id: transferId, livemode: false, destination: account, destination_payment: paymentId,
+          amount: funding.cents, amount_reversed: 0, reversed: false, currency: funding.currency, transfer_group: transferGroup,
+          metadata: { tipamiConnectOrder: order }, source_transaction: null, source_type: 'card' })
+        throw new Error('The HTTP response was lost after Stripe created the transfer')
+      },
+      recipientPayment: async () => ({ id: paymentId, livemode: false, paid: true, amount: sourceCents, currency: 'usd',
+        source_transfer: transferId, balance_transaction: { source: paymentId, currency: recipientCurrency, net: plan.merchant_cents } }),
+    }
+
+    expect(await reconcileWalletTransfer(orderId, async () => provider, () => now - 1)).toBe('awaiting_balance')
+    expect(await orderConnectPayment(orderId)).toMatchObject({ transfer_started_at: null, stripe_transfer_id: null })
+    expect(creates).toBe(0)
+    funded = true
+    expect(await reconcileWalletTransfer(orderId, async () => provider, () => now)).toBe('awaiting_confirmation')
+    expect(transfers[0]?.transfer_group).toBe(group)
+    expect(await reconcileWalletTransfer(orderId, async () => provider, () => now + 400)).toBe('review')
+    assertDatabaseHas('order_connect_payments', { order_id: orderId, stripe_transfer_id: null, transfer_state: 'review' })
+
+    recipientCurrency = 'eur'
+    expect(await reconcileWalletTransfer(orderId, async () => provider, () => now + 500)).toBe('settled')
+    expect(await reconcileWalletTransfer(orderId, async () => provider, () => now + 500)).toBe('settled')
+    expect(creates).toBe(1)
+    assertDatabaseHas('ledger_entries', { order_id: orderId, kind: 'payout', amount_cents: -plan.merchant_cents, currency: 'eur', external_reference: transferId })
+    expect(database.connection().query("SELECT count(*) AS count FROM ledger_entries WHERE kind = 'payout'").get()).toEqual({ count: 1 })
+  })
+
+  test('holds an expired unconfirmed transfer for review and keeps a cancelled order from opening a transfer', async () => {
+    const { orderId, plan, credit } = await connectedWalletOrder('eur', true)
+    expect(await captureOrderWalletCredit(orderId, credit)).toBe(true)
+    const now = 1_790_000_000
+    const provider: WalletTransferProvider = {
+      destinationReady: async () => true,
+      list: async () => ({ data: [], has_more: false }),
+      available: async () => 3000,
+      funding: async () => { throw new Error('An existing attempt must never obtain new funding parameters') },
+      create: async () => { throw new Error('A cancelled or expired attempt must not write to Stripe') },
+      recipientPayment: async () => { throw new Error('There is no recipient payment') },
+    }
+    await db.updateTable('order_connect_payments').set({
+      transfer_funding_currency: 'usd', transfer_funding_cents: 1070, transfer_started_at: now - 360,
+      transfer_fx_quote_id: 'fxq_wallet123', transfer_fx_expires_at: now - 60,
+    }).where('id', '=', plan.id).execute()
+    expect(await reconcileWalletTransfer(orderId, async () => provider, () => now)).toBe('review')
+    await db.updateTable('orders').set({ status: 'CANCELLED' }).where('id', '=', orderId).execute()
+    expect(await reconcileWalletTransfer(orderId, async () => provider, () => now - 90)).toBe('review')
+    expect(await orderConnectPayment(orderId)).toMatchObject({ stripe_transfer_id: null, transfer_fx_quote_id: 'fxq_wallet123', transfer_state: 'review' })
   })
 
   test('retries the saved USD allocation, then recognizes one transfer through reordered deliveries', async () => {

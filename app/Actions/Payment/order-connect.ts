@@ -8,7 +8,7 @@ import { sandboxKeys } from './sandbox'
 
 export type OrderConnectPayment = NonNullable<Awaited<ReturnType<typeof orderConnectPayment>>>
 
-type IntentFields = Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount'>>
+type IntentFields = Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount' | 'transfer_group'>>
 type MatchedFunds = {
   state: 'matched'
   chargeId: string
@@ -109,6 +109,16 @@ export function isDestinationChargePlan(plan: OrderConnectPayment): boolean {
   return plan.wallet_credit_cents === 0 && plan.cash_cents === plan.total_cents
 }
 
+export function isWalletTransferPlan(plan: OrderConnectPayment): boolean {
+  const { cash_cents: cash, wallet_credit_cents: credit } = plan
+  return cash !== null && credit !== null && Number.isSafeInteger(cash) && Number.isSafeInteger(credit)
+    && cash >= 0 && credit > 0 && cash + credit === plan.total_cents
+}
+
+export function walletTransferGroup(order: string): string {
+  return `tipami.wallet.${order}`
+}
+
 export function connectFee(plan: OrderConnectPayment): number {
   return plan.platform_cents + plan.courier_cents + plan.tax_cents
 }
@@ -116,6 +126,9 @@ export function connectFee(plan: OrderConnectPayment): number {
 export function connectIntentMatches(intent: IntentFields, plan: OrderConnectPayment | undefined): boolean {
   if (!plan)
     return !intent.transfer_data?.destination && !intent.application_fee_amount
+
+  if (plan.uuid && isWalletTransferPlan(plan))
+    return !intent.transfer_data && !intent.application_fee_amount && intent.transfer_group === walletTransferGroup(plan.uuid)
 
   return isDestinationChargePlan(plan) && intent.transfer_data?.destination === plan.stripe_account_id
     && (intent.application_fee_amount ?? 0) === connectFee(plan)

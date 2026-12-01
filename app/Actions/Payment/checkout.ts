@@ -7,8 +7,9 @@ import { reconcileLateCancellationPayment } from '../Order/cancel'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { destinationIsReady } from './merchant-connect'
 import type { OrderConnectPayment, ReadConnectFunds } from './order-connect'
-import { claimConnectIntent, connectFee, connectIntentMatches, isDestinationChargePlan, orderConnectPayment, readStripeConnectFunds, recordConnectFunds, verifyConnectFunds } from './order-connect'
+import { claimConnectIntent, connectFee, connectIntentMatches, isDestinationChargePlan, isWalletTransferPlan, orderConnectPayment, readStripeConnectFunds, recordConnectFunds, verifyConnectFunds, walletTransferGroup } from './order-connect'
 import { sandboxKeys } from './sandbox'
+import { queueWalletTransfer } from './wallet-transfer'
 
 export { assessKeys, sandboxKeys } from './sandbox'
 
@@ -54,7 +55,7 @@ type CheckoutOrder = {
   revision?: number
 }
 type CheckoutIntent = Pick<Stripe.PaymentIntent, 'id' | 'livemode' | 'amount' | 'amount_received' | 'currency' | 'metadata' | 'status' | 'client_secret'>
-  & Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount' | 'latest_charge'>>
+  & Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount' | 'latest_charge' | 'transfer_group'>>
 type CheckedFunds = Awaited<ReturnType<typeof verifyConnectFunds>>
 type CheckoutPayment = { transaction_id: string | null, status: string, amount: number, currency: string }
 type Confirmation = { ok: true } | { ok: false, status: 404 | 409 | 422 | 502, reason: string }
@@ -85,7 +86,9 @@ async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
       ...(plan
         ? {
             allowed_payment_method_types: ['card'],
-            ...destinationPaymentIntentParams(plan.total_cents, { destination: plan.stripe_account_id, feeCents: connectFee(plan) }),
+            ...(isDestinationChargePlan(plan)
+              ? destinationPaymentIntentParams(plan.total_cents, { destination: plan.stripe_account_id, feeCents: connectFee(plan) })
+              : { transfer_group: walletTransferGroup(plan.uuid!) }),
           }
         : { automatic_payment_methods: { enabled: true } }),
       // One key per total. An order changed before it was paid is not the
@@ -148,7 +151,7 @@ function intentMatches(intent: CheckoutIntent, order: CheckoutOrder, plan: Order
 }
 
 async function checkedFunds(plan: OrderConnectPayment | undefined, intent: CheckoutIntent, provider: CheckoutProvider): Promise<CheckedFunds | undefined> {
-  if (!plan || intent.status !== 'succeeded')
+  if (!plan || !isDestinationChargePlan(plan) || intent.status !== 'succeeded')
     return
   if (!provider.connectFunds)
     return { state: 'waiting' }
@@ -276,7 +279,7 @@ export async function preparePayment(
     return unavailable(t('checkout.wallet_payment_expired'), order)
 
   const plan = await orderConnectPayment(order.id)
-  if (plan && (!plan.uuid || !isDestinationChargePlan(plan)
+  if (plan && (!plan.uuid || (!isDestinationChargePlan(plan) && !isWalletTransferPlan(plan))
     || plan.cash_cents !== order.total_amount || plan.currency !== order.currency.toLowerCase()))
     return unavailable('The saved payment allocation needs review.', order)
 
@@ -395,7 +398,8 @@ async function savePayment(
 
   if (intent.status === 'succeeded') {
     status = 'processing'
-    const fundsConfirmed = !plan || (funds?.state === 'matched' && funds.credited && await recordConnectFunds(plan, funds))
+    const fundsConfirmed = !plan || isWalletTransferPlan(plan)
+      || (funds?.state === 'matched' && funds.credited && await recordConnectFunds(plan, funds))
     if (fundsConfirmed && (!order.checkout_wallet_cents || await captureOrderWalletCredit(order.id, order.checkout_wallet_cents)))
       status = 'succeeded'
   }
@@ -407,24 +411,27 @@ async function savePayment(
       return existing.status
 
     await db.updateTable('payments').set({ status }).where('id', '=', existing.id).execute()
-    return status
+  }
+  else {
+    await db.insertInto('payments').values({
+      uuid: crypto.randomUUID(),
+      order_id: order.id,
+      customer_id: order.customer_id,
+      amount: order.total_amount,
+      currency: order.currency,
+      method: 'creditCard',
+      status,
+      payment_provider: 'stripe',
+      transaction_id: intent.id,
+      reference_number: '',
+      notes: 'Stripe test mode. No money moved.',
+    } as never).execute()
+
+    await reconcileLateCancellationPayment(order.id)
   }
 
-  await db.insertInto('payments').values({
-    uuid: crypto.randomUUID(),
-    order_id: order.id,
-    customer_id: order.customer_id,
-    amount: order.total_amount,
-    currency: order.currency,
-    method: 'creditCard',
-    status,
-    payment_provider: 'stripe',
-    transaction_id: intent.id,
-    reference_number: '',
-    notes: 'Stripe test mode. No money moved.',
-  } as never).execute()
-
-  await reconcileLateCancellationPayment(order.id)
+  if (status === 'succeeded' && plan && isWalletTransferPlan(plan))
+    await queueWalletTransfer(plan)
   return status
 }
 

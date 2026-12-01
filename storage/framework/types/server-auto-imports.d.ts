@@ -220,6 +220,7 @@ declare global {
   const ReconcileDeliveryCancellation: typeof import('../../../app/Jobs/ReconcileDeliveryCancellation')['default']
   const ReconcileDineShareRefund: typeof import('../../../app/Jobs/ReconcileDineShareRefund')['default']
   const ReconcileOrderIssueRefund: typeof import('../../../app/Jobs/ReconcileOrderIssueRefund')['default']
+  const ReconcileWalletTransfer: typeof import('../../../app/Jobs/ReconcileWalletTransfer')['default']
   const RollCsaBoxes: typeof import('../../../app/Jobs/RollCsaBoxes')['default']
   const SendWelcomeEmail: typeof import('../../../app/Jobs/SendWelcomeEmail')['default']
   const ExampleJob: typeof import('@stacksjs/defaults/app/Jobs/ExampleJob.ts')['default']

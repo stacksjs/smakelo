@@ -1604,6 +1604,12 @@ declare module '@stacksjs/database' {
       courier_cents: number
       tax_cents: number
       intent_started_at: number | null
+      transfer_funding_currency: "usd" | "eur" | null
+      transfer_funding_cents: number | null
+      transfer_fx_quote_id: string | null
+      transfer_fx_expires_at: number | null
+      transfer_started_at: number | null
+      transfer_state: "awaiting_balance" | "awaiting_confirmation" | "review" | "settled" | null
       stripe_charge_id: string | null
       stripe_transfer_id: string | null
       stripe_fee_id: string | null

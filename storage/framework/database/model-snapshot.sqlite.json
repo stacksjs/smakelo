@@ -19889,6 +19889,65 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "transfer_funding_currency",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "enumValues": [
+              "usd",
+              "eur"
+            ]
+          },
+          {
+            "name": "transfer_funding_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "transfer_fx_quote_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "transfer_fx_expires_at",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "transfer_started_at",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "transfer_state",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "enumValues": [
+              "awaiting_balance",
+              "awaiting_confirmation",
+              "review",
+              "settled"
+            ]
           }
         ],
         "indexes": [
@@ -21183,7 +21242,7 @@
       }
     ]
   },
-  "hash": "6f3ae878b4424b38c60d1e3f24f00921da28985d5c59d39096fa059b2d99b730",
+  "hash": "741792b7d896df3c9835cd7d8c39c582bf51101830f2d4721cd252e511087bd1",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-01T06:25:06.666Z"
+  "updatedAt": "2026-12-01T08:30:59.072Z"
 }
