@@ -39,17 +39,27 @@ export function orderStripeWebhookSecret(): string | null {
   return !('reason' in sandboxKeys()) && /^whsec_[a-z0-9]+$/i.test(secret) ? secret : null
 }
 
-/** The order and its payment allocation are saved in the same write transaction. */
-export async function saveOrderConnectPayment(orderId: number, businessId: number, currency: string, pricing: Pricing): Promise<void> {
+export async function orderConnectDestination(businessSlug: string) {
   if (!env.TIPAMI_STRIPE_CONNECT_ENABLED || !orderStripeWebhookSecret())
     return
 
   const account = await db.selectFrom('business_connect_accounts')
-    .where('business_id', '=', businessId)
-    .select(['id', 'stripe_account_id', 'country']).executeTakeFirst()
-  if (!account?.stripe_account_id)
-    return
+    .innerJoin('businesses', 'businesses.id', '=', 'business_connect_accounts.business_id')
+    .where('businesses.slug', '=', businessSlug)
+    .where('businesses.is_partner', '=', 1)
+    .where('businesses.deleted_at', 'is', null)
+    .select(['business_connect_accounts.id', 'business_connect_accounts.business_id',
+      'business_connect_accounts.stripe_account_id', 'business_connect_accounts.country'])
+    .executeTakeFirst()
+  if (account && typeof account.id === 'number' && typeof account.business_id === 'number'
+    && typeof account.stripe_account_id === 'string' && account.stripe_account_id)
+    return { id: account.id, businessId: account.business_id, stripeAccountId: account.stripe_account_id, country: account.country }
+}
 
+type OrderConnectDestination = NonNullable<Awaited<ReturnType<typeof orderConnectDestination>>>
+
+/** The order and its verified payment allocation are saved in the same write transaction. */
+export async function saveOrderConnectPayment(orderId: number, account: OrderConnectDestination, currency: string, pricing: Pricing): Promise<void> {
   const code = currency.toLowerCase()
   const taxCents = pricing.taxCents
   const merchantCents = pricing.split.businessCents - (pricing.taxMode === 'inclusive' ? taxCents : 0)
@@ -65,7 +75,7 @@ export async function saveOrderConnectPayment(orderId: number, businessId: numbe
     uuid: crypto.randomUUID(),
     order_id: orderId,
     business_connect_account_id: account.id,
-    stripe_account_id: account.stripe_account_id,
+    stripe_account_id: account.stripeAccountId,
     currency: code,
     total_cents: totalCents,
     merchant_cents: merchantCents,

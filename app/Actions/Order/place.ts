@@ -7,7 +7,8 @@ import { t } from '../Locale/translate'
 import { marketTimezone } from '../Business/business-hours'
 import { localTime, openStatus } from '../Business/hours'
 import { ledgerDescription } from '../Money/entry-description'
-import { saveOrderConnectPayment } from '../Payment/order-connect'
+import { destinationIsReady } from '../Payment/merchant-connect'
+import { orderConnectDestination, saveOrderConnectPayment } from '../Payment/order-connect'
 import { MIN_STRIPE_CHARGE_CENTS, sandboxKeys } from '../Payment/sandbox'
 import { customerForBuyer, isVisitorToken } from '../Visitor/identity'
 import { orderLedgerShares } from './ledger-shares'
@@ -98,7 +99,7 @@ export interface PlacedOrder {
 export interface RejectedOrder {
   ok: false
   reason: string
-  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'order_total_changed' | 'menu_item_time_unavailable' | 'promo_invalid' | 'group_unavailable'
+  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'order_total_changed' | 'menu_item_time_unavailable' | 'promo_invalid' | 'group_unavailable' | 'destination_payment_unavailable'
 }
 
 interface PreparedOrder {
@@ -124,8 +125,8 @@ export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<
   return prepared.ok ? { ok: true, pricing: prepared.pricing } : prepared
 }
 
-export async function placeOrder(input: PlaceOrderInput, now?: Date): Promise<PlacedOrder | RejectedOrder> {
-  return await writeOrder(input, cardCheckoutFor(input), now)
+export async function placeOrder(input: PlaceOrderInput, now?: Date, checkDestination = destinationIsReady): Promise<PlacedOrder | RejectedOrder> {
+  return await writeOrder(input, cardCheckoutFor(input), now, checkDestination)
 }
 
 function cardCheckoutFor(input: PlaceOrderInput): boolean {
@@ -137,13 +138,28 @@ export async function placeDemoOrder(input: PlaceOrderInput, now: Date): Promise
   return await writeOrder(input, false, now)
 }
 
-async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: Date): Promise<PlacedOrder | RejectedOrder> {
+async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: Date, checkDestination = destinationIsReady): Promise<PlacedOrder | RejectedOrder> {
   const key = normalizePlacementKey(input.placementKey)
   if (input.placementKey !== undefined && !key)
     return { ok: false, reason: t('checkout.invalid_attempt') }
   if (key && !input.userId && !isVisitorToken(input.visitorToken))
     return { ok: false, reason: t('checkout.buyer_session_required') }
   const fingerprint = key ? placementFingerprint(input) : null
+
+  const destination = cardCheckout ? await orderConnectDestination(input.businessSlug) : undefined
+  if (destination && key && fingerprint) {
+    const attempt = await placementAttempt(key, input, fingerprint)
+    if (attempt === 'conflict')
+      return { ok: false, reason: t('checkout.attempt_conflict'), code: 'order_attempt_conflict' }
+    if (attempt)
+      return attempt
+  }
+
+  // Stripe is checked outside the write transaction. The association is checked
+  // again inside it to keep an order from using a destination that changed.
+  const destinationReady = destination
+    ? await checkDestination(destination.businessId, destination.id, destination.stripeAccountId).catch(() => false)
+    : false
 
   return await db.transaction(async () => {
     if (key && fingerprint) {
@@ -164,8 +180,17 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
     if (input.expectedTotalCents !== undefined && input.expectedTotalCents !== pricing.totalCents)
       return { ok: false, reason: t('checkout.total_changed'), code: 'order_total_changed' }
 
+    const requiresPayment = cardCheckout && pricing.totalCents > 0
+    const paymentDestination = requiresPayment ? await orderConnectDestination(input.businessSlug) : undefined
+    if (requiresPayment && (destination || paymentDestination)
+      && (!destinationReady || !destination || !paymentDestination || paymentDestination.id !== destination.id
+        || paymentDestination.stripeAccountId !== destination.stripeAccountId
+        || paymentDestination.country !== destination.country
+        || paymentDestination.businessId !== Number(business.id)))
+      return { ok: false, reason: t('checkout.destination_payment_unavailable'), code: 'destination_payment_unavailable' }
+
     const customerId = await customerForBuyer(input.visitorToken, input.userId, input.customerName)
-    if ((key || (cardCheckout && pricing.totalCents > 0)) && customerId === null)
+    if ((key || requiresPayment) && customerId === null)
       return { ok: false, reason: t('checkout.buyer_session_required') }
 
     // The last use of a code can be taken between the quote and the order.
@@ -228,8 +253,8 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
     if (groupId !== null)
       await markGroupOrdered(groupId)
     await writeLedger(orderId, Number(business.id), pricing, currency)
-    if (cardCheckout && pricing.totalCents > 0)
-      await saveOrderConnectPayment(orderId, Number(business.id), currency, pricing)
+    if (paymentDestination)
+      await saveOrderConnectPayment(orderId, paymentDestination, currency, pricing)
 
     const placed: PlacedOrder = { ok: true, orderId, trackingToken, fulfilment: input.fulfilment, pricing, currency, scheduledFor, timeZone }
     if (key && fingerprint)

@@ -435,7 +435,7 @@ describe('Stripe destination checkout', () => {
       process.env.STRIPE_ORDER_WEBHOOK_SECRET = oldWebhookSecret
   })
 
-  async function connectedOrder(currency: 'usd' | 'eur') {
+  async function connectedOrder(currency: 'usd' | 'eur', checkPlacement = false) {
     const inclusive = currency === 'eur'
     const [marketId] = database.seed('markets', [factory.market({
       slug: inclusive ? 'nordrhein-westfalen' : 'los-angeles',
@@ -460,14 +460,34 @@ describe('Stripe destination checkout', () => {
       }])
       deliveryAddressId = savedAddress
     }
-    const placed = await placeOrder({
-      ...buyer, businessSlug: 'linked-merchant', fulfilment: inclusive ? 'pickup' : 'delivery',
+    const input = {
+      ...buyer, businessSlug: 'linked-merchant', fulfilment: inclusive ? 'pickup' as const : 'delivery' as const,
       deliveryAddressId, tipCents: inclusive ? 0 : 200, lines: [{ productId: productId!, quantity: 1 }],
-    })
+      placementKey: checkPlacement ? crypto.randomUUID() : undefined,
+    }
+    if (checkPlacement) {
+      expect(await placeOrder(input, undefined, async () => false)).toMatchObject({
+        ok: false, code: 'destination_payment_unavailable',
+      })
+      const replaceDestination = database.connection().query('UPDATE business_connect_accounts SET stripe_account_id = ? WHERE id = ?')
+      expect(await placeOrder(input, undefined, async () => {
+        replaceDestination.run('acct_othermerchant', associationId)
+        return true
+      })).toMatchObject({ ok: false, code: 'destination_payment_unavailable' })
+      replaceDestination.run(destination, associationId)
+      assertDatabaseCount('orders', 0)
+      assertDatabaseCount('order_idempotency', 0)
+      assertDatabaseCount('ledger_entries', 0)
+    }
+    const placed = await placeOrder(input, undefined, async () => true)
     if (!placed.ok)
       throw new Error(placed.reason)
 
     const { orderId, pricing } = placed
+    if (checkPlacement) {
+      expect(await placeOrder(input, undefined, async () => false)).toMatchObject({ ok: true, orderId, replayed: true })
+      assertDatabaseCount('orders', 1)
+    }
     const plan = await orderConnectPayment(orderId)
     expect(plan).toMatchObject({
       business_connect_account_id: associationId,
@@ -507,6 +527,10 @@ describe('Stripe destination checkout', () => {
     }
     return { orderId, businessId: businessId!, intent, funds, plan: plan! }
   }
+
+  test('leaves checkout retryable during onboarding or a destination change and preserves an existing receipt', async () => {
+    await connectedOrder('eur', true)
+  })
 
   test('retries the saved USD allocation, then recognizes one transfer through reordered deliveries', async () => {
     const { orderId, businessId, intent, funds, plan } = await connectedOrder('usd')
