@@ -158,7 +158,7 @@ test('Home displays the public directory without creating a guest session', asyn
     appURL: origin,
     apiBase: origin,
     native(module, method, args) {
-      if (module === 'SecureStorage' && method === 'set' && args[0] === 'tipami.visitor')
+      if (module === 'SecureStorage' && (method === 'set' || method === 'setIfAbsent') && args[0] === 'tipami.visitor')
         visitorWrites.push(args[1])
     },
     api(path, request) {

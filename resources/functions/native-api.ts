@@ -46,6 +46,7 @@ export interface NativeApiHost {
   secureStorage?: {
     get: (key: string) => unknown
     set?: (key: string, value: string) => unknown
+    setIfAbsent?: (key: string, value: string) => boolean | Promise<boolean>
     delete?: (key: string) => unknown
   }
   app?: { url?: string }
@@ -167,11 +168,16 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
       if (stored)
         return stored
       const uuid = await host.crypto?.randomUUID()
-      if (!uuid || !host.secureStorage?.set)
+      if (!uuid || !host.secureStorage?.setIfAbsent)
         throw new Error('Secure guest storage is unavailable.')
       const fresh = uuid.replaceAll('-', '')
-      await host.secureStorage.set(visitorKey, fresh)
-      return fresh
+      const inserted = await host.secureStorage.setIfAbsent(visitorKey, fresh)
+      if (inserted === true)
+        return fresh
+      const winner = await readStoredVisitor()
+      if (!winner)
+        throw new Error('The secure guest session could not be read.')
+      return winner
     })().catch((cause) => {
       throw Object.assign(new Error('Could not start a secure guest session.', { cause }), { code: 'SECURE_SESSION_UNAVAILABLE' })
     }).finally(() => {

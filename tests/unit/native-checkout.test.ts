@@ -22,6 +22,12 @@ function hostFixture() {
     secureStorage: {
       get: (key: string) => saved.get(key),
       set: (key: string, value: string) => saved.set(key, value),
+      setIfAbsent(key: string, value: string) {
+        if (saved.has(key))
+          return false
+        saved.set(key, value)
+        return true
+      },
     },
     crypto: { randomUUID: async () => '11111111-2222-4333-8444-555555555555' },
   }

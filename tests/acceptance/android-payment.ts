@@ -28,6 +28,12 @@ const merchant = createNativeApi({
   secureStorage: {
     get: key => storage.get(key),
     set: (key, value) => { storage.set(key, value) },
+    setIfAbsent(key, value) {
+      if (storage.has(key))
+        return false
+      storage.set(key, value)
+      return true
+    },
   },
 }, origin)
 const login = await merchant.send('/login', 'POST', { email: 'laterne@tipami.test', password: DEMO_PASSWORD })

@@ -1,4 +1,57 @@
 import { expect, mock, test } from 'bun:test'
+import { createNativeApi } from '../../resources/functions/native-api'
+
+test('concurrent native sessions bind to the same secure guest value and sign-out invalidates it', async () => {
+  const keychain = new Map<string, string>()
+  const bothReadEmpty = Promise.withResolvers<void>()
+  let generated = 0
+  const secureStorage = {
+    get: (key: string) => keychain.get(key) ?? null,
+    set: (key: string, value: string) => { keychain.set(key, value) },
+    setIfAbsent: mock(async (key: string, value: string) => {
+      if (keychain.has(key))
+        return false
+      keychain.set(key, value)
+      return true
+    }),
+    delete: (key: string) => { keychain.delete(key) },
+  }
+  const host = { secureStorage, crypto: {
+    async randomUUID() {
+      const value = crypto.randomUUID()
+      if (++generated === 2)
+        bothReadEmpty.resolve()
+      await bothReadEmpty.promise
+      return value
+    },
+  } }
+  const origin = 'https://native-guest.example.invalid'
+  const home = createNativeApi(host, origin)
+  const checkout = createNativeApi(host, origin)
+  const [first, second] = await Promise.all([home.bindSession(), checkout.bindSession()])
+
+  expect(first.scope).toBe(second.scope)
+  expect(secureStorage.setIfAbsent).toHaveBeenCalledTimes(2)
+  expect(first.scope).toBe(`guest:${keychain.get('tipami.visitor')}`)
+  const relaunched = createNativeApi(host, origin)
+  expect((await relaunched.bindSession()).scope).toBe(first.scope)
+  expect(generated).toBe(2)
+
+  await checkout.clearToken()
+  expect(await first.current()).toBe(false)
+  expect(await second.current()).toBe(false)
+  expect((await relaunched.bindSession()).scope).not.toBe(first.scope)
+})
+
+test('native builds without atomic insertion can read a saved guest but cannot create one', async () => {
+  const set = mock(() => {})
+  const readOptions = { secureStorage: { get: (key: string) => key === 'tipami.visitor' ? 'existingguestfixture' : null, set } }
+  expect((await createNativeApi(readOptions).bindSession()).scope).toBe('guest:existingguestfixture')
+
+  const freshOptions = { secureStorage: { get: () => null, set }, crypto: { randomUUID: async () => crypto.randomUUID() } }
+  await expect(createNativeApi(freshOptions).bindSession()).rejects.toMatchObject({ code: 'SECURE_SESSION_UNAVAILABLE' })
+  expect(set).not.toHaveBeenCalled()
+})
 
 test('authenticates the native shell from its secure store and removes the old WebView bearer', async () => {
   const origin = 'https://native-session.example.invalid'
