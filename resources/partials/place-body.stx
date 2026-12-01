@@ -832,6 +832,16 @@ function menuAnchor(name: string): string {
 
         <p class="mt-6 text-[13px]" style="color: var(--ink-soft)">{{ t('order.total') }}</p>
         <p class="font-semibold tabular-nums text-[30px] tracking-[-0.03em]">{{ price(placed().pricing.totalCents) }}</p>
+        <dl :if="placed().pricing.walletCreditAppliedCents" class="mt-3 space-y-1.5 max-w-xs text-[14px]">
+          <div class="flex gap-4 justify-between">
+            <dt style="color: var(--ink-soft)">{{ t('checkout.wallet_credit_label') }}</dt>
+            <dd class="tabular-nums">-{{ price(placed().pricing.walletCreditAppliedCents) }}</dd>
+          </div>
+          <div class="flex gap-4 justify-between font-semibold">
+            <dt>{{ t('checkout.wallet_card_amount') }}</dt>
+            <dd class="tabular-nums">{{ price(placed().pricing.cashDueCents) }}</dd>
+          </div>
+        </dl>
 
         <div class="flex flex-wrap gap-x-5 gap-y-2 items-center mt-5">
           <a :if="placed().tabUrl" :href="placed().tabUrl" class="storefront-cta">{{ t('table.back_to_tab') }}</a>
@@ -1170,6 +1180,21 @@ function menuAnchor(name: string): string {
           <p :if="unavailableItemInCart() && !cartError()" role="status" class="mt-4 text-sm" style="color: var(--accent)">{{ t('menu_availability.review_basket') }}</p>
           <p :if="cartError()" role="alert" class="mt-5 px-4 py-3 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ cartError() }}</p>
 
+          <div :if="quote() && quote().walletCreditAvailableCents > 0" class="flex flex-wrap gap-x-4 gap-y-2 items-center justify-between mt-5">
+            <div class="min-w-0">
+              <p class="font-semibold text-[14px]">{{ t('checkout.wallet_credit_label') }}</p>
+              <p class="mt-0.5 tabular-nums text-[13px]" style="color: var(--ink-soft)">{{ walletCreditBalanceLabel() }}</p>
+              <p :if="!quote().walletCreditUsableCents" class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">{{ t('checkout.wallet_checkout_unavailable') }}</p>
+            </div>
+            <button
+              :if="quote().walletCreditUsableCents > 0 || quote().walletCreditAppliedCents > 0"
+              type="button"
+              @click="toggleWalletCredit()"
+              :disabled="checkout().placing || checkout().quoting || checkout().timingLoading"
+              class="shrink-0 px-2 min-h-11 font-semibold text-[14px] underline underline-offset-4 rounded-xl"
+            >{{ walletCreditActionLabel() }}</button>
+          </div>
+
           {{-- Every number here came from the server. --}}
           <dl :if="quote()" class="mt-5 pt-5 space-y-2 text-[14px] border-t" style="border-color: var(--line)">
             <div class="flex justify-between">
@@ -1214,6 +1239,14 @@ function menuAnchor(name: string): string {
                 <s :if="quote().discountCents" class="mr-2 font-normal text-[15px]" style="color: var(--ink-soft)"><span class="sr-only">{{ t('checkout.was') }} </span>{{ price(quote().undiscountedTotalCents) }}</s>{{ price(quote().totalCents) }}
               </dd>
             </div>
+            <div :if="quote().walletCreditAppliedCents" class="flex gap-4 justify-between">
+              <dt style="color: var(--ink-soft)">{{ t('checkout.wallet_credit_label') }}</dt>
+              <dd class="tabular-nums">-{{ price(quote().walletCreditAppliedCents) }}</dd>
+            </div>
+            <div :if="quote().walletCreditAppliedCents" class="flex gap-4 justify-between font-semibold">
+              <dt>{{ t('checkout.wallet_cash_due') }}</dt>
+              <dd class="tabular-nums">{{ price(quote().cashDueCents) }}</dd>
+            </div>
           </dl>
 
           {{-- A thank-you for the kitchen, separate from the courier's tip. --}}
@@ -1225,7 +1258,7 @@ function menuAnchor(name: string): string {
             <input type="checkbox" :checked="checkout().storeTip" @change="toggleStoreTip()" :disabled="checkout().placing">
           </label>
 
-          <div class="mt-5 checkout-rows">
+          <div :if="!quote() || quote().cashDueCents !== 0" class="mt-5 checkout-rows">
             <button type="button" @click="openSheet('payment')" :disabled="checkout().placing" class="checkout-row">
               <i class="h-5 w-5 i-hugeicons-credit-card" aria-hidden="true"></i>
               <span class="flex-1 min-w-0">
@@ -1242,7 +1275,7 @@ function menuAnchor(name: string): string {
           <div class="checkout-foot">
             <button type="button" @click="continueCheckout()" :disabled="!quote() || checkout().quoting || checkout().placing || checkout().timingLoading" class="justify-between w-full storefront-cta">
               <span>{{ t('checkout.next') }}</span>
-              <span :if="quote()" class="tabular-nums">{{ price(quote().totalCents) }}</span>
+              <span :if="quote()" class="tabular-nums">{{ price(quote().cashDueCents ?? quote().totalCents) }}</span>
             </button>
             <p class="mt-2 text-[11px] text-center" style="color: var(--ink-soft)">{{ t('checkout.test_mode') }}</p>
           </div>
@@ -1278,7 +1311,7 @@ function menuAnchor(name: string): string {
           <div class="checkout-foot">
             <button type="button" @click="startReview()" :disabled="!quote() || checkout().quoting || checkout().placing" class="justify-between w-full storefront-cta">
               <span>{{ t('order.place_order') }}</span>
-              <span :if="quote()" class="tabular-nums">{{ price(quote().totalCents) }}</span>
+              <span :if="quote()" class="tabular-nums">{{ price(quote().cashDueCents ?? quote().totalCents) }}</span>
             </button>
           </div>
         </div>
@@ -1321,9 +1354,26 @@ function menuAnchor(name: string): string {
                 </span>
               </span>
             </li>
-            <li class="flex gap-3 items-baseline justify-between py-4">
+            <li :if="!quote() || !quote().walletCreditAppliedCents" class="flex gap-3 items-baseline justify-between py-4">
               <span class="flex gap-3 items-center"><i class="flex-none h-5 w-5 i-hugeicons-credit-card" aria-hidden="true"></i><span class="font-medium">{{ paymentLabel() }}</span></span>
               <span :if="quote()" class="font-semibold tabular-nums">{{ price(quote().totalCents) }}</span>
+            </li>
+            <li :if="quote() && quote().walletCreditAppliedCents" class="py-4">
+              <dl class="space-y-2">
+                <div class="flex gap-4 justify-between">
+                  <dt style="color: var(--ink-soft)">{{ t('order.total') }}</dt>
+                  <dd class="tabular-nums">{{ price(quote().totalCents) }}</dd>
+                </div>
+                <div class="flex gap-4 justify-between">
+                  <dt style="color: var(--ink-soft)">{{ t('checkout.wallet_credit_label') }}</dt>
+                  <dd class="tabular-nums">-{{ price(quote().walletCreditAppliedCents) }}</dd>
+                </div>
+                <div class="flex gap-4 justify-between font-semibold">
+                  <dt>{{ t('checkout.wallet_cash_due') }}</dt>
+                  <dd class="tabular-nums">{{ price(quote().cashDueCents) }}</dd>
+                </div>
+              </dl>
+              <p :if="quote().cashDueCents > 0" class="mt-2 text-[13px]" style="color: var(--ink-soft)">{{ paymentLabel() }}</p>
             </li>
           </ul>
 

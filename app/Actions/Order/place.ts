@@ -128,7 +128,7 @@ interface PreparedOrder {
 
 export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<{
   ok: true
-  pricing: CheckoutPricing & { walletCreditAvailableCents?: number }
+  pricing: CheckoutPricing & { walletCreditAvailableCents?: number, walletCreditUsableCents?: number }
 } | RejectedOrder> {
   const credit = input.walletCreditCents ?? 0
   if (!Number.isSafeInteger(credit) || credit < 0)
@@ -149,15 +149,23 @@ export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<
   if (credit > available || credit > prepared.pricing.totalCents)
     return { ok: false, reason: t('checkout.wallet_credit_amount'), code: 'wallet_credit_amount' }
 
-  const cashDueCents = prepared.pricing.totalCents - credit
-  if (credit > 0 && cardCheckout && cashDueCents > 0 && cashDueCents < MIN_STRIPE_CHARGE_CENTS)
+  const totalCents = prepared.pricing.totalCents
+  const walletUsable = available > 0 && cardCheckout && !await orderConnectDestination(input.businessSlug)
+  if (credit > 0 && !walletUsable)
+    return { ok: false, reason: t('checkout.wallet_checkout_unavailable'), code: 'wallet_checkout_unavailable' }
+
+  const usableCents = walletUsable
+    ? available >= totalCents ? totalCents : Math.min(available, Math.max(0, totalCents - MIN_STRIPE_CHARGE_CENTS))
+    : 0
+  const cashDueCents = totalCents - credit
+  if (credit > 0 && cashDueCents > 0 && cashDueCents < MIN_STRIPE_CHARGE_CENTS)
     return { ok: false, reason: t('checkout.wallet_card_minimum'), code: 'wallet_card_minimum' }
 
   return {
     ok: true,
     pricing: {
       ...prepared.pricing,
-      ...(available > 0 ? { walletCreditAvailableCents: available } : {}),
+      ...(available > 0 ? { walletCreditAvailableCents: available, walletCreditUsableCents: usableCents } : {}),
       ...(credit > 0 ? { walletCreditAppliedCents: credit, cashDueCents } : {}),
     },
   }

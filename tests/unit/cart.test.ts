@@ -719,6 +719,75 @@ describe('a basket kept between visits', () => {
     expect(page.placed()).toMatchObject({ orderId: 7 })
   })
 
+  test('applies and removes the available credit, then places the reviewed wallet amount', async () => {
+    const { cart, page } = build()
+    const quotes: number[] = []
+    const placements: Record<string, unknown>[] = []
+    ;(globalThis as any).fetch = async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/order-times'))
+        return Response.json({ data: null })
+      const request = JSON.parse(String(init?.body))
+      const credit = request.walletCreditCents ?? 0
+      const pricing = {
+        totalCents: 600, walletCreditAvailableCents: 650, walletCreditUsableCents: 600,
+        ...(credit ? { walletCreditAppliedCents: credit, cashDueCents: 600 - credit } : {}),
+      }
+      if (url === '/api/orders/quote') {
+        quotes.push(credit)
+        return Response.json({ data: pricing })
+      }
+      placements.push(request)
+      return Response.json({ data: { orderId: 7, trackingToken: 'wallet-receipt', pricing } }, { status: 201 })
+    }
+
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    await Bun.sleep(0)
+    const initialQuotes = quotes.length
+    await cart.toggleWalletCredit()
+    expect(page.quote()).toMatchObject({ walletCreditAppliedCents: 600, cashDueCents: 0 })
+    await cart.toggleWalletCredit()
+    expect(page.quote().walletCreditAppliedCents).toBeUndefined()
+    await cart.toggleWalletCredit()
+    expect(quotes.slice(initialQuotes)).toEqual([600, 0, 600])
+    await cart.placeOrder()
+    expect(placements).toMatchObject([{ walletCreditCents: 600, expectedTotalCents: 600 }])
+    expect(page.placed()).toMatchObject({ orderId: 7, pricing: { walletCreditAppliedCents: 600, cashDueCents: 0 } })
+  })
+
+  test('keeps the basket and asks the buyer to review again after wallet credit is spent elsewhere', async () => {
+    const { cart, page } = build()
+    let placementCount = 0
+    let available = true
+    const changed = 'Choose a wallet amount within your available credit and the order total.'
+    ;(globalThis as any).fetch = async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/order-times'))
+        return Response.json({ data: null })
+      const request = JSON.parse(String(init?.body))
+      if (url === '/api/orders/quote')
+        return Response.json({ data: { totalCents: 600, ...(available ? {
+          walletCreditAvailableCents: 200, walletCreditUsableCents: 200,
+          ...(request.walletCreditCents ? { walletCreditAppliedCents: 200, cashDueCents: 400 } : {}),
+        } : {}) } })
+      placementCount++
+      available = false
+      return Response.json({ code: 'wallet_credit_amount', message: changed }, { status: 422 })
+    }
+
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    await Bun.sleep(0)
+    await cart.toggleWalletCredit()
+    expect(page.quote()).toMatchObject({ walletCreditAppliedCents: 200, cashDueCents: 400 })
+    await cart.placeOrder()
+    expect(page.quote()).toEqual({ totalCents: 600 })
+    expect(page.cartError()).toBe(changed)
+    expect(page.flow().step).toBe('checkout')
+    expect(cart.qtyOf(PLAIN.id)).toBe(1)
+    expect(placementCount).toBe(1)
+    expect(page.placed()).toBeNull()
+  })
+
   test('retains the submitted placement key and exact request after losing the response', async () => {
     const { page, cart } = build()
     const requests: Array<Record<string, unknown>> = []

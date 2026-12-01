@@ -1004,7 +1004,35 @@ export function cartHandlers(page: CartSignals) {
     return requestLines(page.cart())
   }
 
-  function checkoutRequest(): Record<string, unknown> {
+  function walletCreditBalanceLabel(): string {
+    return say('checkout.wallet_credit_balance', '{amount} available')
+      .replace('{amount}', price(page.quote().walletCreditAvailableCents))
+  }
+
+  function walletCreditActionLabel(): string {
+    const quote = page.quote()
+    return quote.walletCreditAppliedCents
+      ? say('checkout.wallet_credit_remove', 'Remove credit')
+      : say('checkout.wallet_credit_apply', 'Apply {amount}').replace('{amount}', price(quote.walletCreditUsableCents))
+  }
+
+  async function toggleWalletCredit(): Promise<void> {
+    const draft = page.checkout()
+    const quote = page.quote()
+    if (!quote || draft.placing || draft.quoting || draft.timingLoading || draft.attemptPending)
+      return
+    const cents = quote.walletCreditAppliedCents ? 0 : quote.walletCreditUsableCents
+    if (!Number.isSafeInteger(cents) || cents < 0 || cents === (draft.walletCreditCents ?? 0))
+      return
+    patch(page.checkout, 'walletCreditCents', cents)
+    await refreshQuote()
+  }
+
+  function walletQuoteRejected(code?: string): boolean {
+    return code === 'wallet_credit_amount' || code === 'wallet_checkout_unavailable' || code === 'wallet_card_minimum'
+  }
+
+  function checkoutRequest(walletCreditCents: number = page.checkout().walletCreditCents ?? 0): Record<string, unknown> {
     return {
       businessSlug: slug,
       fulfilment: page.checkout().fulfilment,
@@ -1015,6 +1043,7 @@ export function cartHandlers(page: CartSignals) {
       storeTipCents: page.checkout().storeTip && !tableOrder ? STORE_TIP_CENTS : 0,
       paymentPreference: page.checkout().payment === 'wallet' ? 'wallet' : 'card',
       promoCode: page.checkout().promo ?? '',
+      ...(walletCreditCents > 0 ? { walletCreditCents } : {}),
       lines: lines(),
       ...(tableOrder ? { tableCode, tabId } : {}),
       ...deliveryFields(),
@@ -1052,11 +1081,16 @@ export function cartHandlers(page: CartSignals) {
     page.cartError.set(payload.message || fallback)
   }
 
-  async function refreshQuote(reloadTimes = false): Promise<void> {
+  async function refreshQuote(reloadTimes = false, notice = ''): Promise<void> {
     if (page.checkout().attemptPending)
       return
 
     const version = ++quoteVersion
+    if (page.flow().step === 'review') {
+      stopCountdown()
+      setFlow({ step: 'checkout', countdown: 0 })
+    }
+    patch(page.checkout, 'quoting', true)
     page.cartError.set('')
 
     if ((reloadTimes || !orderTimesLoaded) && basketSize() > 0)
@@ -1070,13 +1104,12 @@ export function cartHandlers(page: CartSignals) {
     const needsTime = !tableOrder && (draft.timingLoading || draft.timingFailed
       || (!draft.scheduledFor && (draft.orderDay || draft.orderTimes?.state === 'closed')))
     // Group seam: a guest's lines are priced when the host checks out, not here.
-    if (basketSize() === 0 || basketStore?.guest() || needsTime || draft.menuTimingLoading || (draft.fulfilment === 'delivery' && !draft.address)) {
+    const empty = basketSize() === 0
+    if (empty || basketStore?.guest() || needsTime || draft.menuTimingLoading || (draft.fulfilment === 'delivery' && !draft.address)) {
       page.quote.set(null)
-      patch(page.checkout, 'quoting', false)
+      page.checkout.set({ ...page.checkout(), quoting: false, ...(empty ? { walletCreditCents: 0 } : {}) })
       return
     }
-
-    patch(page.checkout, 'quoting', true)
 
     try {
       const response = await send('/api/orders/quote', checkoutRequest())
@@ -1084,10 +1117,20 @@ export function cartHandlers(page: CartSignals) {
 
       if (version === quoteVersion) {
         page.quote.set(response.ok ? payload.data : null)
-        if (!response.ok)
-          reportCheckoutError(payload)
-        else
+        if (!response.ok) {
+          if (draft.walletCreditCents && walletQuoteRejected(payload.code)) {
+            patch(page.checkout, 'walletCreditCents', 0)
+            await refreshQuote(false, payload.message || notice)
+          }
+          else {
+            reportCheckoutError(payload)
+          }
+        }
+        else {
           patch(page.checkout, 'timeError', '')
+          if (notice)
+            page.cartError.set(notice)
+        }
       }
     }
     catch {
@@ -1138,6 +1181,7 @@ export function cartHandlers(page: CartSignals) {
       promo: '',
       promoError: '',
       storeTip: false,
+      walletCreditCents: 0,
       note: '',
       orderDay: draft.orderTimes?.state === 'closed' ? draft.orderTimes.days[0]?.date ?? '' : '',
       scheduledFor: '',
@@ -1260,7 +1304,7 @@ export function cartHandlers(page: CartSignals) {
 
       if (!attemptRequest) {
         placementKey ??= crypto.randomUUID()
-        attemptRequest = { ...checkoutRequest(), placementKey, expectedTotalCents: reviewedQuote.totalCents }
+        attemptRequest = { ...checkoutRequest(reviewedQuote.walletCreditAppliedCents ?? 0), placementKey, expectedTotalCents: reviewedQuote.totalCents }
         patch(page.checkout, 'attemptPending', true)
         rememberAttempt()
       }
@@ -1276,10 +1320,16 @@ export function cartHandlers(page: CartSignals) {
         return
 
       if (response.status === 422 || (response.status === 409 && payload.code === 'order_attempt_conflict')) {
+        const attemptCredit = attemptRequest.walletCreditCents
         clearAttempt()
         // Back to where the reason can be read and the order put right.
         setFlow({ step: 'checkout', countdown: 0 })
         page.quote.set(null)
+        if (attemptCredit && walletQuoteRejected(payload.code)) {
+          patch(page.checkout, 'walletCreditCents', 0)
+          await refreshQuote(false, payload.message)
+          return
+        }
         if (payload.code === 'order_total_changed') {
           const refreshedVersion = quoteVersion + 1
           await refreshQuote()
@@ -1995,6 +2045,9 @@ export function cartHandlers(page: CartSignals) {
     setPayment,
     removePromo,
     toggleStoreTip,
+    walletCreditBalanceLabel,
+    walletCreditActionLabel,
+    toggleWalletCredit,
     storeTipLabel,
     useBasketStore,
     basketFrom,

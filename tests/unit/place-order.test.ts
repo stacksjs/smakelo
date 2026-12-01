@@ -152,21 +152,8 @@ test('a wallet quote separates the full order price from the selected tender wit
     throw new Error('The original basket can be quoted')
   const gross = original.pricing.totalCents
 
-  expect(await quoteOrder({ ...basket, walletCreditCents: 0 })).toEqual(original)
+  expect(original.pricing.walletCreditUsableCents).toBe(0)
   expect(await quoteOrder({ ...basket, walletCreditCents: 500 })).toMatchObject({
-    ok: true,
-    pricing: { totalCents: gross, walletCreditAvailableCents: 1800, walletCreditAppliedCents: 500, cashDueCents: gross - 500 },
-  })
-  expect(await quoteOrder({ ...basket, walletCreditCents: gross })).toMatchObject({
-    ok: true,
-    pricing: { totalCents: gross, walletCreditAppliedCents: gross, cashDueCents: 0 },
-  })
-  expect(await quoteOrder({ ...basket, walletCreditCents: gross + 1 })).toMatchObject({ ok: false, code: 'wallet_credit_amount' })
-  expect(await quoteOrder({ ...basket, walletCreditCents: 500, visitorToken: 'someothercheckoutbuyer' })).toMatchObject({
-    ok: false, code: 'wallet_credit_amount',
-  })
-  expect(await quoteOrder({ ...basket, walletCreditCents: '500' })).toMatchObject({ ok: false, code: 'wallet_credit_amount' })
-  expect(await quoteOrder({ ...basket, fulfilment: 'dine_in', walletCreditCents: 500 })).toMatchObject({
     ok: false, code: 'wallet_checkout_unavailable',
   })
   expect(await createOrder({
@@ -176,6 +163,21 @@ test('a wallet quote separates the full order price from the selected tender wit
   const originalStripe = config.payment.stripe
   config.payment.stripe = { ...originalStripe, secretKey: 'sk_test_quote_fixture', publishableKey: 'pk_test_quote_fixture' }
   try {
+    const payableQuote = await quoteOrder(basket)
+    expect(payableQuote).toMatchObject({ ok: true, pricing: { walletCreditUsableCents: gross } })
+    expect(await quoteOrder({ ...basket, walletCreditCents: 0 })).toEqual(payableQuote)
+    expect(await quoteOrder({ ...basket, walletCreditCents: 500 })).toMatchObject({
+      ok: true,
+      pricing: { totalCents: gross, walletCreditAvailableCents: 1800, walletCreditAppliedCents: 500, cashDueCents: gross - 500 },
+    })
+    expect(await quoteOrder({ ...basket, walletCreditCents: gross + 1 })).toMatchObject({ ok: false, code: 'wallet_credit_amount' })
+    expect(await quoteOrder({ ...basket, walletCreditCents: 500, visitorToken: 'someothercheckoutbuyer' })).toMatchObject({
+      ok: false, code: 'wallet_credit_amount',
+    })
+    expect(await quoteOrder({ ...basket, walletCreditCents: '500' })).toMatchObject({ ok: false, code: 'wallet_credit_amount' })
+    expect(await quoteOrder({ ...basket, fulfilment: 'dine_in', walletCreditCents: 500 })).toMatchObject({
+      ok: false, code: 'wallet_checkout_unavailable',
+    })
     expect(await quoteOrder({ ...basket, walletCreditCents: gross - 49 })).toMatchObject({
       ok: false, code: 'wallet_card_minimum',
     })
@@ -183,7 +185,12 @@ test('a wallet quote separates the full order price from the selected tender wit
       ok: true, pricing: { cashDueCents: 50 },
     })
     expect(await quoteOrder({ ...basket, walletCreditCents: gross })).toMatchObject({
-      ok: true, pricing: { cashDueCents: 0 },
+      ok: true, pricing: { totalCents: gross, walletCreditAppliedCents: gross, cashDueCents: 0 },
+    })
+    const [grant] = database.connection().query<{ id: number }, []>("SELECT id FROM store_credits WHERE currency = 'usd'").all()
+    database.connection().query('UPDATE store_credits SET amount_cents = ? WHERE id = ?').run(gross - 20, grant!.id)
+    expect(await quoteOrder(basket)).toMatchObject({
+      ok: true, pricing: { walletCreditAvailableCents: gross - 20, walletCreditUsableCents: gross - 50 },
     })
   }
   finally {

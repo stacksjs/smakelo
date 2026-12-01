@@ -569,9 +569,18 @@ describe('Stripe destination checkout', () => {
       placementKey: checkPlacement ? crypto.randomUUID() : undefined,
     }
     if (checkPlacement) {
+      const [customerId] = database.seed('customers', [{
+        name: 'Guest', email: `visitor-${buyer.visitorToken}@demo.tipami.invalid`, avatar: '',
+      }])
+      database.seed('store_credits', [{
+        uuid: crypto.randomUUID(), customer_id: customerId, currency, amount_cents: 100,
+      }])
       const preview = await previewOrder(input)
       if (!preview.ok)
         throw new Error(preview.reason)
+      expect(preview.pricing).toMatchObject({ walletCreditAvailableCents: 100, walletCreditUsableCents: 0 })
+      expect(await previewOrder({ ...input, walletCreditCents: 100 }))
+        .toMatchObject({ ok: false, code: 'wallet_checkout_unavailable' })
       expect(await placeOrder({
         ...input, walletCreditCents: 100, expectedTotalCents: preview.pricing.totalCents,
       }, undefined, async () => { throw new Error('The existing destination checkout cannot fund wallet credit') }))
