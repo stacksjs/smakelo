@@ -9,7 +9,7 @@
     "blocked": [],
     "externalParents": []
   },
-  "configHash": "6080737fb566366234ace369ffdc58627e72af7140510eacc7573e95f9585a51",
+  "configHash": "1036ba1322570acefa19769f723929f2bc2bebb9de9768a53b3cb8d813db3f40",
   "inventory": [
     {
       "id": "index",
@@ -258,7 +258,7 @@
     }
   ],
   "backend": "chrome",
-  "bun": "1.4.4",
+  "bun": "1.4.5",
   "results": [
     {
       "id": "index",
@@ -274,7 +274,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "index/guest-desktop.png",
-      "sha256": "04268e9699771478d0136d4f3ca4378cdcb951a464e0a35f36f4c65326a81df1"
+      "sha256": "6c12bf945e923eaa2442313635b34b67155f9c10ae50d8de710a07b914c52215"
     },
     {
       "id": "account",
@@ -290,7 +290,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "account/guest-desktop.png",
-      "sha256": "91b63ded99acb84b7da2a41eeb5076b4f892744fe5a600ab6daba7a646cc36ec"
+      "sha256": "631279efae18535de0b24a32b0f119f792c3e4721144c0b88c506c327c817420"
     },
     {
       "id": "dashboard-marketplace",
@@ -320,7 +320,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "discover/guest-desktop.png",
-      "sha256": "25497161bbc7abb90f7392dd0cfee05c88bb8ec0bd9923ab8507a24b140258d3"
+      "sha256": "25575f1586a2c562fd46952e305c83d6b625f0b6afaed11219ff2273fc30bd6c"
     },
     {
       "id": "home-kitchens",
@@ -336,7 +336,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "home-kitchens/guest-desktop.png",
-      "sha256": "bc153e6d4c33b4f5a8e13e5b04ed0b9167ae411e862f693c02208331a043d2e5"
+      "sha256": "60d18b32ff9d7eb00b2aa5d9f38624fc84eb3234b0dd21de30394fdc028c1b92"
     },
     {
       "id": "order",
@@ -366,7 +366,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "partner/guest-desktop.png",
-      "sha256": "0aee96315f64e88861f29d9182f1f72638baf0869d580c8bb7c5c72db44ea3d9"
+      "sha256": "584f3ba31c44133f1931747ad75c81364a911540edbc135a5e2e753029e066b9"
     },
     {
       "id": "payment-native",
@@ -396,7 +396,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "places-slug/guest-desktop.png",
-      "sha256": "19cbb583ea82c522ae2fa36511964cef5a4986b5b0760c9123b1c2469bdc2717"
+      "sha256": "01e7b57efc3fb4abbf7b35e81ced335562ccacebf50e9e20702b33b1fd36c45e"
     },
     {
       "id": "privacy",
@@ -412,7 +412,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "privacy/guest-desktop.png",
-      "sha256": "055ee6b6e4e5d9a6f578ad907132a25abbeb983e1e63a24492e193998381ccbb"
+      "sha256": "74a4318ab7709dc8204c4db78041e89c7a4e1661a7137e144c7cb172239fc862"
     },
     {
       "id": "rate",
@@ -452,11 +452,11 @@
       },
       "title": "Dine-in table tab",
       "description": "QR-opened shared restaurant table tab for round-by-round ordering and split-check payment.",
-      "path": "/t/905a796cbef848ff855b20c73a3226cf",
+      "path": "/t/45129561e64c466d9a2098329877c145",
       "status": "captured",
       "httpStatus": 200,
       "file": "t-code/guest-desktop.png",
-      "sha256": "360940abe3a025b080f42dbf3b4ccd79045323821c33353a2480c83aa00c718c"
+      "sha256": "fcd10272f10727c5e4dfc061fa3ad0ad556269cded59bcdd2891c66e70d243e2"
     },
     {
       "id": "terms",
@@ -472,7 +472,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "terms/guest-desktop.png",
-      "sha256": "95e6fdc37864120d77765729c6de62350522b85db180e94409d77135b3408680"
+      "sha256": "00519a01801de069f3fe8ee98c02d5429f802001c17a57b5268dca7c9d7a1f28"
     },
     {
       "id": "track",
@@ -488,7 +488,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "track/guest-desktop.png",
-      "sha256": "853559d221af831ab75693bf4ad8a5674e2fe1c051657812376b295bcdf14e09"
+      "sha256": "f6529bc4e0b6f904bebaa2d0dc1a9c7078bf316c90a5989938f135e964fdd5d4"
     },
     {
       "id": "farm-storefront",
@@ -504,7 +504,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "farm-storefront/guest-desktop.png",
-      "sha256": "5ae25907f2ae47676c1cb66ec3e7aa736c426c7605e2021cdd0840737e1119b5"
+      "sha256": "da8bfd65e9421958dcdc6b97c389e82cda7c8c8840fbc6f6f5ab19f8877a2c37"
     },
     {
       "id": "index",
@@ -520,7 +520,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "index/guest-mobile.png",
-      "sha256": "eb28bb0977d2b8e2a67dc0f5c15db79ee4193c61e454d68602df5c2d0db0cf34"
+      "sha256": "05cf3d020cc24b02f4b432191f52321d90d8f2b65989b066a2deb3493a1f3171"
     },
     {
       "id": "account",
@@ -536,7 +536,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "account/guest-mobile.png",
-      "sha256": "62464f243bf1814d0db5a861ed62ecfb3a93783a5948cc45c20c2490941805d1"
+      "sha256": "bb158fb76e314a8e9d37329cd822c5ea453a5d9f26ae8855493f30e7f9de6ac5"
     },
     {
       "id": "dashboard-marketplace",
@@ -566,7 +566,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "discover/guest-mobile.png",
-      "sha256": "bff53624f539fcb8ed059a5f1448c4cbe5df2a87df322b4347508a62d62f0a2a"
+      "sha256": "4d4f973b4de893cd55f001b6387da7c19031fd2bbfbcd26b1a2067a4e7c7bd37"
     },
     {
       "id": "home-kitchens",
@@ -582,7 +582,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "home-kitchens/guest-mobile.png",
-      "sha256": "e3b13beb142f8e777c1b2a66f447891be119d24c97f33d0c044ead36a5fa0c8c"
+      "sha256": "e7a8fac507a29a64a7bf5d28e5aefa4f32bf73361a89933543c4c403e3fb8d43"
     },
     {
       "id": "order",
@@ -612,7 +612,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "partner/guest-mobile.png",
-      "sha256": "863ecfa8153b476d885f6766343d351aaa52ea71eac99de7ce7e41700c703706"
+      "sha256": "3ee21c1bc38187092927141585e9af610d1e23a7b485122c8f975c058e05beac"
     },
     {
       "id": "payment-native",
@@ -642,7 +642,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "places-slug/guest-mobile.png",
-      "sha256": "88115e124d4b881d0c1db32f142c238c7973426d80fd2dbc1ac21f7bac3f3568"
+      "sha256": "fbd11443769e7e3aa201b3443d486bde168187b26d5ba0fb4947c2807c14276a"
     },
     {
       "id": "rate",
@@ -682,11 +682,11 @@
       },
       "title": "Dine-in table tab",
       "description": "QR-opened shared restaurant table tab for round-by-round ordering and split-check payment.",
-      "path": "/t/905a796cbef848ff855b20c73a3226cf",
+      "path": "/t/45129561e64c466d9a2098329877c145",
       "status": "captured",
       "httpStatus": 200,
       "file": "t-code/guest-mobile.png",
-      "sha256": "be56705552f6cd63315cca7911b772d62d0c8f779776b0968ca358fccaf0153a"
+      "sha256": "e3a8d4e70938b982046cdbdad07fb58b6616efac3a77e7ae37ae414bc4e1788d"
     },
     {
       "id": "track",
@@ -702,7 +702,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "track/guest-mobile.png",
-      "sha256": "95b9b7ba6513810b86d9506dd2482f6897f4ccfcaea90353697aff66be34c22a"
+      "sha256": "356fa4fd47fa7595888aae47eb981a55c625b977825d4f7c0f289e09149f205a"
     },
     {
       "id": "farm-storefront",
@@ -718,7 +718,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "farm-storefront/guest-mobile.png",
-      "sha256": "aa96ae399833090d0fb1ba4f8bae00a38320896af78c4ff4273a39e3145606bd"
+      "sha256": "6f73be4ef664bda8ac09dd18447b1bd2f6519e44f82c8ebf1d7aea69014319aa"
     },
     {
       "id": "account",
@@ -734,7 +734,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "account/customer-desktop.png",
-      "sha256": "3aae4f77110f5cca846a1ee558d41c4d3a30ec7e6c7b0f34f975ccfbfade6286"
+      "sha256": "248c7165e0ba8f4d752e1c8a5d0bd6cf7cf1cae2dcaea11ea6c7074454f3b423"
     },
     {
       "id": "orders",
@@ -750,7 +750,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "orders/customer-desktop.png",
-      "sha256": "8511bd9ca2878da9c5efa5f41ebe8d94252bf5f96299a7c1b58264eb81cc151e"
+      "sha256": "99ae10300f57a9353d510e0ce59f51a6483fea1deb95e4cfcad8043feed75248"
     },
     {
       "id": "saved",
@@ -766,7 +766,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "saved/customer-desktop.png",
-      "sha256": "074edc08c9e5c83b199e672d4c3ce79df26a305905e591099ce1d7f35652391b"
+      "sha256": "4b25c878a44a9002fb7f368b71eff8b7f025c21205dc3984d4fa83a87bc3129f"
     },
     {
       "id": "shares",
@@ -782,7 +782,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "shares/customer-desktop.png",
-      "sha256": "1265c2758c97cd911c36aec8e267d24525eb36d9b856c63058b031a48fa29766"
+      "sha256": "b78e7e8715aeb822a29c9a13b6331d1696d1c9cac9e239ff0052b35fb4a7d48c"
     },
     {
       "id": "account",
@@ -798,7 +798,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "account/customer-mobile.png",
-      "sha256": "c1d09b0f61e8df1ae25685bb096a4d47ee86711faccc6893bac4610a2a2259a7"
+      "sha256": "b5ad7c244a46e610d9c92c0d941c62dceeb91c1a2e320bd23edf5c547473aad5"
     },
     {
       "id": "orders",
@@ -814,7 +814,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "orders/customer-mobile.png",
-      "sha256": "1595d5be4dba487fc2b25f510ce568a6161d28a1579ff54cce48485a37ca56d3"
+      "sha256": "241b6483cdbd3c9bdbce926728c826abc87f9b160742a698f10545e973709cb5"
     },
     {
       "id": "saved",
@@ -830,7 +830,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "saved/customer-mobile.png",
-      "sha256": "7fb4f76f5cf8b19fb4ad33757e2baa04dad53b27a08c2d84706c30fdcecd6173"
+      "sha256": "fa9ad9830b9f9557ae5c9ee5a382016ef2878345d6d04400409044b03c82c537"
     },
     {
       "id": "shares",
@@ -846,7 +846,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "shares/customer-mobile.png",
-      "sha256": "06fb870702b4234834745e51d58a6425e07ce1ccb0c40d1fccd80d4bcd779a28"
+      "sha256": "035463198e4e092cbcc8e707fae2f76611ac30224d49f87c5a6ca1d71da82969"
     },
     {
       "id": "codes-slug",
@@ -862,7 +862,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "codes-slug/merchant-desktop.png",
-      "sha256": "473d1adcf750616cf76bf7571293d3122c5466a0804a95dd10d42889793bbf83"
+      "sha256": "ccb3bfeb82c3501d5c0f8e6424570e882ef33861b7a4e2fe962c57cf28fcca6a"
     },
     {
       "id": "earnings",
@@ -878,7 +878,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "earnings/merchant-desktop.png",
-      "sha256": "a2ff8c665bbf0efbd6b9c462cdea854dbc21750831d13aa73a9a803e9865a363"
+      "sha256": "b4671fcdd7e22b6c8c38d4fad977d418d95bf54b787593f69e49d7137702e190"
     },
     {
       "id": "kitchen",
@@ -894,7 +894,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "kitchen/merchant-desktop.png",
-      "sha256": "566593698fe0781518fd0250842b835125b9cec804d31f122615e97cccc6082d"
+      "sha256": "8312cd0d0bad5a3700d91e25b0aaec6f965e88dfcb2302372c9410410fc2d4b6"
     },
     {
       "id": "manage",
@@ -910,7 +910,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "manage/merchant-desktop.png",
-      "sha256": "ea806de6e6c2e9860d656f41f9ab7a0c262443b778cf1e756ab88970bd3c9d44"
+      "sha256": "54bdc1ff8f74c6acf30a78bd0851f349dfb6796a55d32c4f3ac83b73894a41d8"
     },
     {
       "id": "menu-availability",
@@ -926,7 +926,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "menu-availability/merchant-desktop.png",
-      "sha256": "48ec260f92903fc7fb494a6d85a580b53da35cc99329c0546890c9a1add9ae53"
+      "sha256": "03bf1b1b8ced4ce52cf83e03340d80ff35785aa00b375387d052b63a40271d5a"
     },
     {
       "id": "menu-item",
@@ -942,7 +942,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "menu-item/merchant-desktop.png",
-      "sha256": "7a95872bc8bcaa824569465752f8163f80f86c698d6f5e297dc59812d3a0b49c"
+      "sha256": "4370856bf45ee0822af62523db95e83c71d0c11439ef3bdef2e911a2946d0e39"
     },
     {
       "id": "menu-options",
@@ -958,7 +958,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "menu-options/merchant-desktop.png",
-      "sha256": "7c136b242197e350a4013e58df1feed2746fc4bc36ab09db49f82486ac9ecd8b"
+      "sha256": "96d63873d9b1e54ed4ea3a9b8e2dc0a794c79c1f610bc9e80f025c8f38d6fd6c"
     },
     {
       "id": "review-code",
@@ -974,7 +974,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "review-code/merchant-desktop.png",
-      "sha256": "3038a6a6b3c424993d712b406894b609f8b4b39864aa1f19f244b0534816e07e"
+      "sha256": "41f59221364762c08c43bc64ec00e6b93b58bcc78a646d1a3a978278bc47a87c"
     },
     {
       "id": "codes-slug",
@@ -990,7 +990,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "codes-slug/merchant-mobile.png",
-      "sha256": "42cadcdcb1c538028bdb7467724d6e66d6b12dc06508520054d1214e4e9822fd"
+      "sha256": "50a9aeb0899774f7ac87ff2bb8b055060b4972cc9b11147194293cd566317b5d"
     },
     {
       "id": "earnings",
@@ -1006,7 +1006,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "earnings/merchant-mobile.png",
-      "sha256": "9e4d70021f5794ae095191d557a6ba8d5557af43832236eb2161b7178e946b23"
+      "sha256": "5981ba07cc98707f166782979e8eb0668b2beae469d16e258272e495ac46dbee"
     },
     {
       "id": "kitchen",
@@ -1022,7 +1022,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "kitchen/merchant-mobile.png",
-      "sha256": "243bbb37f9fd74e8218f86106e3c5025f7d1975adac241f0b64cea70aae1334b"
+      "sha256": "d038f8fc1c2c49b0c7fa9f6af56701f4a631850b22361e9dbf5118342eb130d8"
     },
     {
       "id": "manage",
@@ -1038,7 +1038,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "manage/merchant-mobile.png",
-      "sha256": "a91b9cbdb8bb413a5fef403adf34fab521f7cba297bd4d17c93f6c08bc8c1842"
+      "sha256": "3140fbf6721889d9ef411f860dafae8cbe484f6ffa91065ea6180205739b6cb2"
     },
     {
       "id": "courier",
@@ -1054,7 +1054,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "courier/courier-desktop.png",
-      "sha256": "c3afc1ff745a5920913c1cfc100bd96fc3765dcb3fe1f5b02a944cb8aab705a9"
+      "sha256": "d43674c3e47d269333a776d55fe3a956f1441cb9adf991649484373fc68361c8"
     },
     {
       "id": "courier",
@@ -1070,7 +1070,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "courier/courier-mobile.png",
-      "sha256": "e9bd907298c81608bb50251157aa311e204ac581a57cf88b7fc17c57234655f8"
+      "sha256": "444613562094d25453f766a2d306e4ec4d6129042b6d9652993c4b7ae6106771"
     },
     {
       "id": "admin",
@@ -1086,7 +1086,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "admin/ops-desktop.png",
-      "sha256": "a982d6201c872544aac2c191b7d554cdd8fb38c5496ffc22313663fe5919f5a1"
+      "sha256": "47e8eeb0a2ff7edba55ca6bc2307f20e1a493e846b83a8ea4ccf03e133206a5d"
     },
     {
       "id": "claims",
@@ -1102,21 +1102,21 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "claims/ops-desktop.png",
-      "sha256": "7e310190734471e78106e97b0c04ae725eed6be0845232da4af235d5219aa7b1"
+      "sha256": "30e06809b9f57694eaebe99dc452b1dbe908f524a4f1fea405e404937afe0ec8"
     }
   ],
   "films": [
     {
       "viewport": "desktop",
       "file": "film-desktop.mp4",
-      "sha256": "8cf3b0e24fd9fbb18978436981c1f522eebedf50e6e4f2b00a45baa3dd1a7c92",
+      "sha256": "1220ea8628afc2f45f0ccb8f0e535093986e3fc2acae787dda9da6c68f676092",
       "screens": 26,
       "seconds": 52
     },
     {
       "viewport": "mobile",
       "file": "film-mobile.mp4",
-      "sha256": "d415fd15b42509836455b63ff7f633a15d516dda86afc48d8d76941aa7832470",
+      "sha256": "49a255aaef9918f5dd55352da1b8360f3c63635880dc57bd44134bf4a9be1f28",
       "screens": 18,
       "seconds": 36
     }
