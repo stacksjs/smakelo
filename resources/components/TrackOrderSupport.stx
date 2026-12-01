@@ -7,8 +7,9 @@ import type { OrderIssueCategory, OrderIssueRecord } from '../../app/Actions/Ord
 import { apiGet, money, send } from '../functions/session'
 
 const code = useReactiveProp('code', '')
-const order = useReactiveProp<{ status: string, currency?: string, dropoffPinCode?: string } | null>('order', null)
+const order = useReactiveProp<{ status: string, currency?: string, dropoffPinCode?: string, handoff?: { mine?: boolean } } | null>('order', null)
 const orderStatus = derived(() => order()?.status)
+const mine = derived(() => Boolean(order()?.handoff?.mine))
 
 const emit = defineEmits<{ changed: [] }>()
 
@@ -166,7 +167,7 @@ async function triggerReorder() {
 effect(() => {
   const trackingCode = code()
   const status = orderStatus()
-  if (!trackingCode || !status)
+  if (!trackingCode || !status || !mine())
     return
   const request = new AbortController()
   const pendingRefund = hasPendingRefund()
