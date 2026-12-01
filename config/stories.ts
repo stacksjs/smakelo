@@ -70,7 +70,7 @@ async function signIn(view: View, email: string, name: string, prefix: string): 
   await open(view, `${prefix}/account`)
   await view.type('input[type=email]', email)
   await view.type('input[type=password]', DEMO_PASSWORD)
-  await view.click('form button[type=submit]')
+  await view.click('main form button[type=submit]')
   await view.expectText('main h1', name)
   // The header greets them by first name once the account has loaded.
   await view.expectText('#account-link', name.split(' ')[0] as string)
@@ -296,7 +296,17 @@ export default defineStoryConfig({
   timeoutMs: 90_000,
   // The screens these stories walk. A change to any of them makes
   // `buddy docs:stories --check` say the recordings are out of date.
-  inputs: ['app/Actions/Account/surfaces.ts', 'app/Permissions.ts'],
+  inputs: [
+    'app/Actions/Account/surfaces.ts',
+    'app/Permissions.ts',
+    'resources/partials/chrome.stx',
+    'resources/partials/place-body.stx',
+    'resources/components/BuyerLoyaltyStrip.stx',
+    'resources/components/KitchenBusyBar.stx',
+    'resources/components/MerchantGrowthTools.stx',
+    'resources/components/PlaceWaitlistWidget.stx',
+    'resources/components/TrackOrderSupport.stx',
+  ],
   stories: [
     guest,
     customer,

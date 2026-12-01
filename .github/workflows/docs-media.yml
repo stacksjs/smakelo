@@ -1,0 +1,124 @@
+name: Docs screenshots and stories
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - resources/views/**
+      - resources/components/**
+      - resources/partials/**
+      - config/screenshots.ts
+      - config/stories.ts
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: docs-media-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Capture screens and user stories
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Use cached node_modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ hashFiles('**/bun.lock') }}
+          restore-keys: |
+            node-modules-
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Capture screens and user stories against seeded demo data
+        env:
+          APP_ENV: production
+          APP_DEBUG: 'false'
+          NODE_ENV: production
+          PORT: '47310'
+          PORT_API: '47311'
+          APP_URL: http://localhost:47310
+          API_URL: http://127.0.0.1:47311
+          SCREENSHOT_BASE_URL: http://localhost:47310
+          STORY_BASE_URL: http://localhost:47310
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ${{ runner.temp }}/tipami-docs-media.sqlite
+          DB_DATABASE_PATH: ${{ runner.temp }}/tipami-docs-media.sqlite
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          ./buddy key:generate
+          ./buddy migrate --no-generate
+          ./buddy seed:demo
+
+          ./buddy dev api --no-schedule > "$RUNNER_TEMP/docs-api.log" 2>&1 &
+          api_pid=$!
+          ./buddy serve --port "$PORT" > "$RUNNER_TEMP/docs-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+
+          ready=false
+          for attempt in $(seq 1 60); do
+            if curl -fsS --max-time 2 "$APP_URL/privacy" -o /dev/null && curl -fsS --max-time 2 "$APP_URL/api/businesses" -o /dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then
+            tail -n 40 "$RUNNER_TEMP/docs-api.log" "$RUNNER_TEMP/docs-web.log"
+            exit 1
+          fi
+
+          ./buddy docs:screenshots
+          bunx --bun pickier --fix docs/public/screens/gallery.md
+          ./buddy docs:screenshots --check
+
+          rm -rf docs/stories/runs docs/public/stories/runs
+          ./buddy docs:stories
+          ./buddy docs:stories --check
+
+          ./buddy docs:links:check
+          bun run buddy build:docs && test -d dist/docs/.bunpress
+
+      - name: Commit updated screenshots and stories
+        id: commit
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A docs/screens.md docs/public/screens docs/stories docs/public/stories
+          if git diff --cached --quiet; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "docs: refresh automated screen captures and user stories"
+          git push origin HEAD:main
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+
+      # GITHUB_TOKEN pushes do not trigger downstream workflows, so kick off CI
+      # (which chains into Deploy) once so the live /docs site gets the refreshed media.
+      - name: Trigger CI and live docs deploy
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref main

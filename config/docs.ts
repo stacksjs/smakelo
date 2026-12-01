@@ -3,8 +3,14 @@ import type { BunPressOptions } from '@stacksjs/bunpress'
 const config: BunPressOptions = {
   verbose: false,
   title: 'Tipami Documentation',
+  basePath: '/docs',
   docsDir: './docs',
   outDir: './dist/docs',
+
+  head: [
+    ['link', { rel: 'icon', href: '/images/tipami.svg', type: 'image/svg+xml' }],
+    ['meta', { name: 'robots', content: 'noindex, nofollow' }],
+  ],
 
   nav: [
     {
@@ -20,15 +26,19 @@ const config: BunPressOptions = {
       link: '/apps/web-mobile-desktop',
     },
     {
-      text: 'Reference',
-      link: '/reference/api',
+      text: 'Screens',
+      link: '/screens',
     },
     {
       text: 'User Stories',
       link: '/stories/',
     },
     {
-      text: 'Live Demo',
+      text: 'Reference',
+      link: '/reference/api',
+    },
+    {
+      text: 'Live App',
       link: 'https://tipami.org',
     },
   ],
@@ -53,7 +63,7 @@ const config: BunPressOptions = {
   markdown: {
     title: 'Tipami Documentation',
     meta: {
-      description: 'Local food discovery, reviews, ordering, live courier tracking, dine-in table QR tabs, and farm shares built on Stacks, STX, and Craft.',
+      description: 'Local food discovery, reviews, ordering, live courier tracking, loyalty rewards, dine-in table QR tabs, and farm shares built on Stacks, STX, and Craft.',
       author: 'Tipami',
     },
     syntaxHighlightTheme: 'github-dark',
@@ -76,8 +86,9 @@ const config: BunPressOptions = {
           text: 'Marketplace Features',
           collapsed: false,
           items: [
-            { text: 'Discovery and Reviews', link: '/features/discovery-and-reviews' },
-            { text: 'Ordering and Checkout', link: '/features/ordering-and-checkout' },
+            { text: 'Discovery, Waitlist, and Reviews', link: '/features/discovery-and-reviews' },
+            { text: 'Ordering, Wallet, and Checkout', link: '/features/ordering-and-checkout' },
+            { text: 'Loyalty, Group Orders, and Support', link: '/features/loyalty-groups-and-support' },
             { text: 'Delivery and Live Tracking', link: '/features/delivery-and-tracking' },
             { text: 'Dine-In Tables and Split Check', link: '/features/dine-in-and-tables' },
             { text: 'Farm Shares and Home Kitchens', link: '/features/farm-shares-and-home-kitchens' },
@@ -90,6 +101,14 @@ const config: BunPressOptions = {
             { text: 'Web, Mobile, and Desktop Apps', link: '/apps/web-mobile-desktop' },
             { text: 'Merchant and Courier Portals', link: '/apps/merchant-and-courier-portals' },
             { text: 'Operations and Dashboard', link: '/apps/operations-and-dashboard' },
+          ],
+        },
+        {
+          text: 'Visual Walkthroughs',
+          collapsed: false,
+          items: [
+            { text: 'Every Screen (Auto-Captured)', link: '/screens' },
+            { text: 'User Stories (Videos and Scenes)', link: '/stories/' },
           ],
         },
         {
@@ -106,15 +125,8 @@ const config: BunPressOptions = {
           items: [
             { text: 'HTTP API Reference', link: '/reference/api' },
             { text: 'CLI Commands and Background Jobs', link: '/reference/cli-and-jobs' },
-            { text: 'Deployment and Environment', link: '/reference/deployment-and-env' },
+            { text: 'Deployment, Docs Auth, and Env', link: '/reference/deployment-and-env' },
             { text: 'Brand', link: '/reference/brand' },
-          ],
-        },
-        {
-          text: 'User Stories',
-          collapsed: false,
-          items: [
-            { text: 'Every Account, Screen by Screen', link: '/stories/' },
           ],
         },
       ],
@@ -128,6 +140,12 @@ const config: BunPressOptions = {
 
   robots: {
     enabled: true,
+    rules: [
+      {
+        userAgent: '*',
+        disallow: ['/'],
+      },
+    ],
   },
 }
 

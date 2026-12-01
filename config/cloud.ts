@@ -96,6 +96,32 @@ export const tsCloud: TsCloudConfig = {
 
   sites: {
     /**
+     * Password-protected BunPress documentation, served at https://tipami.org/docs.
+     *
+     * Listed before `main` so rpx matches the longer `/docs` prefix first.
+     * `auth` enforces HTTP Basic auth at the rpx gateway (identical to nginx
+     * htpasswd) using DOCS_AUTH_USER / DOCS_AUTH_PASSWORD from the environment.
+     */
+    docs: {
+      deploy: 'server',
+      root: './dist/docs/.bunpress',
+      inheritEnv: false,
+      path: '/docs',
+      domain: APP_DOMAIN,
+      build: 'bun run buddy build:docs && test -d dist/docs/.bunpress',
+      pathRewriteStyle: 'directory',
+      ...(process.env.DOCS_AUTH_USER && process.env.DOCS_AUTH_PASSWORD
+        ? {
+            auth: {
+              username: process.env.DOCS_AUTH_USER,
+              password: process.env.DOCS_AUTH_PASSWORD,
+              realm: 'Tipami Documentation',
+            },
+          }
+        : {}),
+    },
+
+    /**
      * The stx app server.
      *
      * Apply committed migrations to the shared SQLite database and seed only

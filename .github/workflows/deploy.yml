@@ -103,6 +103,8 @@ jobs:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
           PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
+          DOCS_AUTH_USER: ${{ secrets.DOCS_AUTH_USER }}
+          DOCS_AUTH_PASSWORD: ${{ secrets.DOCS_AUTH_PASSWORD }}
           DEPLOY_OPTIONAL: ${{ vars.DEPLOY_OPTIONAL }}
         run: |
           missing=
@@ -117,6 +119,8 @@ jobs:
           [ -z "$HCLOUD_TOKEN" ] && missing="$missing HCLOUD_TOKEN"
           [ -z "$PORKBUN_API_KEY" ] && missing="$missing PORKBUN_API_KEY"
           [ -z "$PORKBUN_SECRET_KEY" ] && missing="$missing PORKBUN_SECRET_KEY"
+          [ -z "$DOCS_AUTH_USER" ] && missing="$missing DOCS_AUTH_USER"
+          [ -z "$DOCS_AUTH_PASSWORD" ] && missing="$missing DOCS_AUTH_PASSWORD"
 
           if [ -z "$missing" ]; then
             echo 'configured=true' >> "$GITHUB_OUTPUT"
@@ -376,6 +380,10 @@ jobs:
           PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # HTTP Basic auth (htpasswd-equivalent at rpx) for /docs. Kept out of
+          # the storefront app's .env so only the gateway route sees it.
+          DOCS_AUTH_USER: ${{ secrets.DOCS_AUTH_USER }}
+          DOCS_AUTH_PASSWORD: ${{ secrets.DOCS_AUTH_PASSWORD }}
           # macOS resource forks in a tarball built on a developer machine make
           # the extraction on the server noisy and occasionally fatal.
           COPYFILE_DISABLE: '1'
@@ -542,4 +550,24 @@ jobs:
           done
 
           echo "::error::The hosted dashboard did not come online with its sign-in gate, style assets and authenticated API."
+          exit 1
+
+      - name: Verify password-protected documentation
+        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        env:
+          SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
+          DOCS_AUTH_USER: ${{ secrets.DOCS_AUTH_USER }}
+          DOCS_AUTH_PASSWORD: ${{ secrets.DOCS_AUTH_PASSWORD }}
+        run: |
+          for attempt in $(seq 1 12); do
+            unauth=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "${SITE_URL%/}/docs/" || true)
+            auth=$(curl -sS --max-time 10 -u "$DOCS_AUTH_USER:$DOCS_AUTH_PASSWORD" -o /dev/null -w '%{http_code}' "${SITE_URL%/}/docs/" || true)
+            if [ "$unauth" = '401' ] && [ "$auth" = '200' ]; then
+              echo '::notice::Documentation is live behind HTTP Basic auth at /docs/.'
+              exit 0
+            fi
+            echo "attempt $attempt: /docs/ unauthenticated=${unauth:-unreachable}, authenticated=${auth:-unreachable}"
+            sleep 5
+          done
+          echo '::error::Documentation did not return 401 unauthenticated and 200 with credentials at /docs/.'
           exit 1
