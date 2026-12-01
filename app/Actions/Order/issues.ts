@@ -289,11 +289,13 @@ export async function listOrderIssues(
   }
 }
 
-export async function openAdminOrderIssues() {
+export async function openAdminOrderIssues(includeResolved = false) {
   const rows = await db.unsafe(`
     WITH support_issues AS (
       SELECT issues.*, orders.currency, orders.status AS order_status, businesses.name AS business_name,
         EXISTS (SELECT 1 FROM order_connect_payments WHERE order_connect_payments.order_id = issues.order_id) AS connected_payment,
+        COALESCE((SELECT SUM(restoration.amount_cents) FROM order_wallet_restorations AS restoration
+          WHERE restoration.order_issue_id = issues.id), 0) AS wallet_restored_cents,
         EXISTS (
           SELECT 1 FROM ledger_entries
           WHERE ledger_entries.order_id = issues.order_id
@@ -303,15 +305,25 @@ export async function openAdminOrderIssues() {
       FROM order_issues AS issues
       JOIN orders ON orders.id = issues.order_id
       LEFT JOIN businesses ON businesses.id = orders.business_id
+    ), recent_resolutions AS (
+      SELECT id FROM support_issues
+      WHERE ? = 1 AND resolved_at IS NOT NULL AND (
+        status IN ('credit_issued', 'rejected')
+        OR (status = 'refunded' AND (stripe_refund_id IS NOT NULL OR wallet_restored_cents > 0))
+      )
+      ORDER BY resolved_at DESC, id DESC LIMIT 20
     )
-    SELECT * FROM support_issues
+    SELECT *, id IN (SELECT id FROM recent_resolutions) AS recent_resolution FROM support_issues
     WHERE status IN ('needs_review', 'refund_pending', 'refund_processing', 'refund_review', 'refund_uncertain', 'refund_failed')
       OR (
         status IN ('auto_approved', 'refunded') AND resolution_type = 'refund'
-        AND stripe_refund_id IS NULL AND ledger_only = 1
+        AND stripe_refund_id IS NULL AND wallet_restored_cents = 0 AND ledger_only = 1
       )
-    ORDER BY CASE WHEN status = 'needs_review' THEN 0 ELSE 1 END, id ASC
-  `).execute() as Array<Record<string, unknown>>
+      OR id IN (SELECT id FROM recent_resolutions)
+    ORDER BY recent_resolution ASC, CASE WHEN status = 'needs_review' THEN 0 ELSE 1 END,
+      CASE WHEN recent_resolution THEN resolved_at END DESC,
+      CASE WHEN recent_resolution THEN id END DESC, id ASC
+  `, [includeResolved ? 1 : 0]).execute() as Array<Record<string, unknown>>
   if (!rows.length)
     return []
 
@@ -325,7 +337,9 @@ export async function openAdminOrderIssues() {
     businessName: row.business_name ? String(row.business_name) : null,
     orderClosed: ['CANCELLED', 'REFUNDED'].includes(String(row.order_status)),
     connectedPayment: Boolean(row.connected_payment),
-    historicalRefund: row.stripe_refund_id == null && row.resolution_type === 'refund'
+    recentResolution: Boolean(row.recent_resolution),
+    resolvedAt: row.resolved_at ? String(row.resolved_at) : null,
+    historicalRefund: row.stripe_refund_id == null && Number(row.wallet_restored_cents) === 0 && row.resolution_type === 'refund'
       && ['auto_approved', 'refunded'].includes(String(row.status)) && Boolean(row.ledger_only),
     affectedItems: (parseAffectedItems(String(row.affected_items_json)) ?? []).map(({ orderItemId, quantity }) => {
       const line = names.get(orderItemId)

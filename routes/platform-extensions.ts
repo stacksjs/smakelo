@@ -162,7 +162,8 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const viewer = await viewerOf(request)
     if (!viewer || !can(viewer, 'payments.review'))
       return refuse(viewer)
-    return Response.json({ data: await openAdminOrderIssues() }, { headers: { 'Cache-Control': 'private, no-store' } })
+    const includeResolved = new URL(request.url).searchParams.get('includeResolved') === '1'
+    return Response.json({ data: await openAdminOrderIssues(includeResolved) }, { headers: { 'Cache-Control': 'private, no-store' } })
   })
 
   route.post('/admin/issues/{id}/decide', async (request: any) => {

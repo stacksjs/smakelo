@@ -2058,6 +2058,7 @@ order_support:
   refund_pending: Terugbetaling wordt verwerkt
   refund_review: Terugbetaling wordt beoordeeld
   refund_failed: Terugbetaling mislukt
+  refund_cancellation: Zie de terugbetaling bij de annulering
   rejected: Melding afgewezen
 
 support_queue:
@@ -2074,6 +2075,8 @@ support_queue:
   reject_confirm: Sluit deze melding zonder terugbetaling of tegoed.
   recheck_confirm: Controleer de actuele status en verwerk de terugbetaling.
   unknown_item: Bestelartikel
+  recent_resolutions: Recent afgehandelde meldingen
+  wallet_restored: Teruggestort in de wallet van de klant
   historical: Eerdere terugbetalingen controleren
   historical_detail: Deze meldingen zijn geboekt. Bevestiging van Stripe is nog nodig om te zien waar het geld terechtkwam.
   destination_review: Kaartterugbetalingen voor bestellingen via Stripe Connect vereisen controle van de afrekening.

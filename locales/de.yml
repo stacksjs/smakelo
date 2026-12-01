@@ -2058,6 +2058,7 @@ order_support:
   refund_pending: Rückerstattung wird bearbeitet
   refund_review: Rückerstattung wird geprüft
   refund_failed: Rückerstattung fehlgeschlagen
+  refund_cancellation: Siehe Erstattung zur Stornierung
   rejected: Meldung abgelehnt
 
 support_queue:
@@ -2074,6 +2075,8 @@ support_queue:
   reject_confirm: Diese Meldung ohne Erstattung oder Guthaben schließen.
   recheck_confirm: Den aktuellen Status prüfen und die Rückerstattung abgleichen.
   unknown_item: Bestellartikel
+  recent_resolutions: Kürzlich abgeschlossene Meldungen
+  wallet_restored: Dem Guthaben der Kundschaft zurückgebucht
   historical: Frühere Erstattungen prüfen
   historical_detail: Zu diesen Meldungen gibt es einen Buchungseintrag. Die Bestätigung von Stripe zur Auszahlung steht noch aus.
   destination_review: Kartenerstattungen für Bestellungen mit Stripe Connect müssen in der Abrechnung geprüft werden.

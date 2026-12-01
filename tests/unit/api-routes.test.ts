@@ -2485,20 +2485,31 @@ describe('what a signed-in stranger still may not do', () => {
       requested_cents: 550, approved_cents: resolutionType === 'refund' ? 550 : 0,
       affected_items_json: JSON.stringify([{ orderItemId: itemId, quantity: 1 }]),
     })
-    const [pending, recheck, historical] = database.seed('order_issues', [
+    const walletRefund = crypto.randomUUID()
+    const [pending, recheck, historical, , card, wallet, credit, rejected, failed] = database.seed('order_issues', [
       issue('needs_review', 'pending_review'), issue('refund_uncertain', 'refund'),
       issue('auto_approved', 'refund', legacyRefund), issue('auto_approved', 'refund'),
+      { ...issue('refunded', 'refund'), stripe_refund_id: 're_supportConfirmed', resolved_at: '2026-01-01T08:00:00Z' },
+      { ...issue('refunded', 'refund', walletRefund), resolved_at: '2026-01-01T09:00:00Z' },
+      { ...issue('credit_issued', 'credit'), approved_cents: 550, resolved_at: '2026-01-01T10:00:00Z' },
+      { ...issue('rejected', 'rejected'), resolved_at: '2026-01-01T11:00:00Z' },
+      { ...issue('refund_failed', 'refund'), stripe_refund_id: 're_supportFailed' },
     ])
-    database.seed('ledger_entries', [{
+    const [grantId] = database.seed('store_credits', [{ uuid: crypto.randomUUID(), customer_id: customerId, amount_cents: 550, currency: 'eur' }])
+    const [allocationId] = database.seed('order_wallet_allocations', [{ order_id: orderId, store_credit_id: grantId, amount_cents: 550 }])
+    database.seed('order_wallet_restorations', [{ order_issue_id: wallet, order_wallet_allocation_id: allocationId, amount_cents: 550 }])
+    database.seed('ledger_entries', [legacyRefund, walletRefund].map(uuid => ({
       uuid: crypto.randomUUID(), order_id: orderId, party_type: 'business', party_id: businessId,
-      amount_cents: -550, currency: 'eur', kind: 'refund', external_reference: `order-issue:${legacyRefund}`,
-    }])
+      amount_cents: -550, currency: 'eur', kind: 'refund', external_reference: `order-issue:${uuid}`,
+    })))
 
     const queue = '/admin/issues'
+    const withResolved = `${queue}?includeResolved=1`
     const operator = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
     const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
     expect((await get(queue)).status).toBe(401)
     expect((await get(queue, merchant)).status).toBe(403)
+    expect((await get(withResolved, merchant)).status).toBe(403)
     expect((await post(`${queue}/${pending}/decide`, { decision: 'approve_refund' }, merchant)).status).toBe(403)
     expect((await post(`${queue}/${recheck}/recheck`, {}, merchant)).status).toBe(403)
     const response = await route.handleRequest(new Request(`http://localhost${queue}`, { headers: operator }))
@@ -2508,6 +2519,13 @@ describe('what a signed-in stranger still may not do', () => {
         affectedItems: [{ orderItemId: itemId, name: 'Soup', quantity: 1 }], historicalRefund: false },
       { id: recheck, status: 'refund_uncertain', historicalRefund: false },
       { id: historical, status: 'auto_approved', historicalRefund: true },
+      { id: failed, status: 'refund_failed', refundConfirmed: false, recentResolution: false },
+    ])
+    expect((await get(withResolved, operator)).body.data.slice(4)).toMatchObject([
+      { id: rejected, status: 'rejected', refundConfirmed: false, recentResolution: true },
+      { id: credit, status: 'credit_issued', refundConfirmed: false, recentResolution: true },
+      { id: wallet, status: 'refunded', refundConfirmed: true, walletRestoredCents: 550, historicalRefund: false, recentResolution: true },
+      { id: card, status: 'refunded', refundConfirmed: true, walletRestoredCents: 0, historicalRefund: false, recentResolution: true },
     ])
     expect((await post(`${queue}/${historical}/recheck`, {}, operator)).status).toBe(409)
     expect((await post(`${queue}/${historical}/decide`, { decision: 'approve_refund' }, operator)).status).toBe(422)
@@ -2515,7 +2533,7 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await post(`${queue}/${pending}/decide`, { decision: 'approve_refund' }, operator)).body.data.status).toBe('refund_pending')
     expect((await post(`${queue}/${pending}/decide`, { decision: 'approve_refund' }, operator)).status).toBe(422)
     expect((await get(queue, operator)).body.data.map((row: { status: string }) => row.status))
-      .toEqual(['refund_pending', 'refund_processing', 'auto_approved'])
+      .toEqual(['refund_pending', 'refund_processing', 'auto_approved', 'refund_failed'])
     const [accountId] = database.seed('business_connect_accounts', [{
       uuid: crypto.randomUUID(), business_id: businessId, country: 'DE', stripe_account_id: 'acct_supportTest',
     }])
@@ -2524,7 +2542,7 @@ describe('what a signed-in stranger still may not do', () => {
       currency: 'eur', total_cents: 1100, merchant_cents: 1000, tax_cents: 100, platform_cents: 0, courier_cents: 0,
     }])
     expect((await get(queue, operator)).body.data[0].connectedPayment).toBe(true)
-    assertDatabaseCount('ledger_entries', 1)
+    assertDatabaseCount('ledger_entries', 2)
   })
 
   test('operations can grant and remove market coverage for a linked courier', async () => {

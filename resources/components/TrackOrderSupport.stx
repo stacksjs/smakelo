@@ -48,6 +48,8 @@ function refundStatus(status: string) {
     return 'review'
   if (status === 'refund_failed')
     return 'failed'
+  if (status === 'refund_superseded')
+    return 'cancellation'
   return 'received'
 }
 
@@ -270,6 +272,7 @@ effect(() => {
             <strong :if="refundStatus(iss.status) === 'pending'" class="block">{{ t('order_support.refund_pending') }}</strong>
             <strong :if="refundStatus(iss.status) === 'review'" class="block">{{ t('order_support.refund_review') }}</strong>
             <strong :if="refundStatus(iss.status) === 'failed'" class="block">{{ t('order_support.refund_failed') }}</strong>
+            <strong :if="refundStatus(iss.status) === 'cancellation'" class="block">{{ t('order_support.refund_cancellation') }}</strong>
             <strong :if="!iss.refundConfirmed && iss.status !== 'credit_issued' && iss.status !== 'rejected' && refundStatus(iss.status) === 'received'" class="block">{{ t('order_support.report_received') }}</strong>
           </div>
           <span :if="iss.approvedCents > 0 && (iss.refundConfirmed || iss.status === 'credit_issued')" class="font-medium tabular-nums" style="color: var(--accent)">{{ money(iss.approvedCents, order()?.currency || 'usd') }}</span>

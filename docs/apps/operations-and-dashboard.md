@@ -24,7 +24,7 @@ Operators can inspect the live pass/fail status of all six guards on `/admin` an
 
 ## Marketplace Operations Tabs
 
-The native Stacks Dashboard view (`resources/views/dashboard/marketplace.stx`) groups ten operational work queues under **Marketplace → Operations** (`/marketplace`):
+The native Stacks Dashboard view (`resources/views/dashboard/marketplace.stx`) groups eleven operational work queues under **Marketplace → Operations** (`/marketplace`):
 
 1. **Claims (`claims.read`, `claims.decide`):** Review pending ownership, correction, and removal requests from businesses and approve or reject them (`GET /api/claims`, `POST /api/claims/{id}/{decision}`).
 2. **Listings (`listings.curate`, `listings.merge`):** Search all listings, edit listing metadata with revision checks (`GET/POST /api/admin/listings/{slug}/details`), hide or restore listings (`POST /api/admin/listings/{slug}/hide|restore`), inspect Stripe Connect readiness when enabled, and compare or permanently merge duplicate directory listings (`GET/POST /api/admin/listings/{slug}/merge`). Merged slugs automatically redirect with HTTP `308`.
@@ -36,6 +36,7 @@ The native Stacks Dashboard view (`resources/views/dashboard/marketplace.stx`) g
 8. **Balances (`earnings.read.all`, `payouts.record`):** View outstanding ledger balances for every business, courier, platform, and tax party grouped by currency (`GET /api/money/balances`) and record idempotent payouts (`POST /api/money/{partyType}/{id}/payout`).
 9. **Demo Checks (`guards.read`):** Live output of the six automated safety guards.
 10. **Review Reports (`listings.curate`):** Read reports submitted from published reviews and dismiss them or hide the review (`GET /api/admin/review-flags`, `POST /api/admin/review-flags/{id}/decide`). Hiding a review removes it from the public page and recomputes the business rating from its published reviews.
+11. **Order Support (`payments.review`):** Review buyer reports, approve a refund or new wallet credit, decline a report, and recheck uncertain refunds. **Recent resolutions** shows the latest 20 confirmed refunds, credit grants, and declined reports. For a refund funded by the buyer’s original wallet credit, the row shows the amount returned to that wallet. The historical audit lists earlier ledger-only refunds for review. The dashboard loads the queue and recent resolutions from `GET /api/admin/issues?includeResolved=1`.
 
 ## Dashboard Sidebar Configuration
 

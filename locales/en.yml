@@ -2060,6 +2060,7 @@ order_support:
   refund_pending: Refund processing
   refund_review: Refund under review
   refund_failed: Refund failed
+  refund_cancellation: See the cancellation refund below
   rejected: Report declined
 
 support_queue:
@@ -2076,6 +2077,8 @@ support_queue:
   reject_confirm: Close this report without issuing a refund or wallet credit.
   recheck_confirm: Check the latest status and reconcile the refund.
   unknown_item: Order item
+  recent_resolutions: Recent resolutions
+  wallet_restored: Returned to the buyer’s wallet
   historical: Earlier refunds to audit
   historical_detail: These reports have a ledger entry and still need Stripe confirmation to verify where the money went.
   destination_review: Card refunds for Stripe Connect orders require settlement review.
