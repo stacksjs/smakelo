@@ -10,6 +10,9 @@ const code = useReactiveProp('code', '')
 const order = useReactiveProp<{ status: string, currency?: string, dropoffPinCode?: string, handoff?: { mine?: boolean } } | null>('order', null)
 const orderStatus = derived(() => order()?.status)
 const mine = derived(() => Boolean(order()?.handoff?.mine))
+const visibility = useDocumentVisibility()
+let supportVersion = 0
+let supportReceipt = ''
 
 const emit = defineEmits<{ changed: [] }>()
 
@@ -55,7 +58,13 @@ function refundStatus(status: string) {
   return 'received'
 }
 
-const hasPendingRefund = derived(() => issues().some(issue => refundStatus(issue.status) === 'pending'))
+const supportRefreshDelay = derived(() => {
+  if (issues().some(issue => refundStatus(issue.status) === 'pending'))
+    return 15_000
+  if (issues().some(issue => issue.status === 'refund_settlement_review'
+    || (issue.refundConfirmed && issue.approvedCents > issue.walletRestoredCents)))
+    return 60_000
+})
 const canSubmitIssue = derived(() => canReport() && !submittingIssue() && (!needsItems() || affectedItems().length > 0))
 
 function changeQuantity(orderItemId: number, quantity: number) {
@@ -70,14 +79,14 @@ async function loadSupport(trackingCode: string, signal: AbortSignal) {
     ])
     if (msgRes.ok) {
       const m = await msgRes.json()
-      if (signal.aborted)
+      if (signal.aborted || trackingCode !== code() || !mine())
         return
       kitchenOpen.set(Boolean(m.data?.open))
       kitchenMessages.set(Array.isArray(m.data?.messages) ? m.data.messages : [])
     }
     if (issueRes.ok) {
       const iss = await issueRes.json()
-      if (signal.aborted)
+      if (signal.aborted || trackingCode !== code() || !mine())
         return
       issues.set(Array.isArray(iss.data) ? iss.data : [])
       canReport.set(iss.canReport === true)
@@ -90,26 +99,31 @@ async function loadSupport(trackingCode: string, signal: AbortSignal) {
 
 async function sendKitchenMessage() {
   const text = draftMessage().trim()
-  if (!text || sendingMsg() || !code())
+  if (!text || sendingMsg() || !code() || !mine())
     return
+  const version = supportVersion
   sendingMsg.set(true)
   try {
     const res = await send(`/api/orders/${encodeURIComponent(code())}/kitchen-messages`, { body: text })
     if (res.ok) {
       const json = await res.json()
+      if (version !== supportVersion)
+        return
       kitchenMessages.set(Array.isArray(json.data?.messages) ? json.data.messages : [])
       draftMessage.set('')
     }
   }
   finally {
-    sendingMsg.set(false)
+    if (version === supportVersion)
+      sendingMsg.set(false)
   }
 }
 
 async function submitIssue() {
   const trackingCode = code()
-  if (!canSubmitIssue() || !trackingCode)
+  if (!canSubmitIssue() || !trackingCode || !mine())
     return
+  const version = supportVersion
   submittingIssue.set(true)
   supportNotice.set('idle')
   try {
@@ -120,11 +134,12 @@ async function submitIssue() {
       affectedItems: needsItems() ? affectedItems() : undefined,
     })
     if (!res.ok) {
-      supportNotice.set('failed')
+      if (version === supportVersion)
+        supportNotice.set('failed')
       return
     }
     const { data } = await res.json()
-    if (trackingCode !== code())
+    if (version !== supportVersion)
       return
     issueDescription.set('')
     selectedQuantities.set({})
@@ -134,22 +149,27 @@ async function submitIssue() {
     emit('changed')
   }
   catch {
-    supportNotice.set('failed')
+    if (version === supportVersion)
+      supportNotice.set('failed')
   }
   finally {
-    submittingIssue.set(false)
+    if (version === supportVersion)
+      submittingIssue.set(false)
   }
 }
 
 async function triggerReorder() {
   const orderId = reorderOrderId()
-  if (!orderId || reordering())
+  if (!orderId || reordering() || !mine())
     return
+  const version = supportVersion
   reordering.set(true)
   reorderNotice.set('')
   try {
     const res = await send(`/api/orders/${orderId}/reorder`, {})
     const json = await res.json().catch(() => ({}))
+    if (version !== supportVersion)
+      return
     if (!res.ok) {
       reorderNotice.set(json.message ?? 'Some items are currently unavailable.')
       return
@@ -164,22 +184,57 @@ async function triggerReorder() {
     }
   }
   finally {
-    reordering.set(false)
+    if (version === supportVersion)
+      reordering.set(false)
   }
 }
 
 effect(() => {
+  // Receipt state belongs to the current tracking code and verified buyer.
+  // Do not let a previous private response or draft survive a context change.
+  const receipt = mine() ? code() : ''
+  if (receipt === supportReceipt)
+    return
+  supportReceipt = receipt
+  supportVersion++
+  kitchenMessages.set([])
+  kitchenOpen.set(false)
+  draftMessage.set('')
+  sendingMsg.set(false)
+  issueOpen.set(false)
+  issueCategory.set('missing_item')
+  canReport.set(false)
+  reorderOrderId.set(null)
+  reportableItems.set([])
+  selectedQuantities.set({})
+  issueDescription.set('')
+  preferCredit.set(true)
+  submittingIssue.set(false)
+  issues.set([])
+  supportNotice.set('idle')
+  reorderNotice.set('')
+  reordering.set(false)
+})
+
+onDestroy(() => { supportVersion++ })
+
+effect(() => {
   const trackingCode = code()
   const status = orderStatus()
-  if (!trackingCode || !status || !mine())
+  if (!trackingCode || !status || !mine() || visibility() !== 'visible')
     return
   const request = new AbortController()
-  const pendingRefund = hasPendingRefund()
-  void loadSupport(trackingCode, request.signal)
-  const refresh = pendingRefund ? setInterval(() => { void loadSupport(trackingCode, request.signal) }, 15_000) : undefined
+  const delay = supportRefreshDelay()
+  let refresh: ReturnType<typeof setTimeout> | undefined
+  async function refreshSupport() {
+    await loadSupport(trackingCode, request.signal)
+    if (!request.signal.aborted && delay)
+      refresh = setTimeout(() => { void refreshSupport() }, delay)
+  }
+  void refreshSupport()
   return () => {
     request.abort()
-    clearInterval(refresh)
+    clearTimeout(refresh)
   }
 })
 </script>
@@ -198,7 +253,7 @@ effect(() => {
     </section>
 
     {{-- Direct kitchen messaging while the kitchen is preparing the order --}}
-    <section :if="kitchenOpen()" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+    <section :if="mine() && kitchenOpen()" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
       <div class="flex gap-2 items-center">
         <i class="h-4 w-4 i-hugeicons-message-01" style="color: var(--accent)" aria-hidden="true"></i>
         <h2 class="font-semibold text-[15px]">Message the kitchen</h2>
@@ -227,7 +282,7 @@ effect(() => {
       </form>
     </section>
 
-    <section :if="canReport() || reorderOrderId() || issues().length > 0" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+    <section :if="mine() && (canReport() || reorderOrderId() || issues().length > 0)" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
       <div class="flex flex-wrap gap-3 items-center justify-between">
         <h2 class="font-semibold text-[15px]">{{ t('order_support.title') }}</h2>
         <div class="flex flex-wrap gap-2">
@@ -257,8 +312,8 @@ effect(() => {
       <p :if="supportNotice() === 'received'" role="status" class="mt-2 text-sm">{{ t('order_support.received') }}</p>
       <p :if="supportNotice() === 'credited'" role="status" class="mt-2 text-sm">{{ t('order_support.credited') }}</p>
 
-      <div :if="issues().length > 0" class="mt-3 space-y-2">
-        <div :for="iss in issues()" x-cloak class="flex flex-wrap gap-2 items-center justify-between px-3.5 py-2.5 text-[13px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+      <div :if="issues().length > 0" aria-live="polite" class="mt-3 space-y-2">
+        <div :for="iss in issues()" :key="iss.id" x-cloak class="flex flex-wrap gap-2 items-center justify-between px-3.5 py-2.5 text-[13px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
           <div>
             <span :if="iss.category === 'missing_item'">{{ t('order_support.missing_item') }}</span>
             <span :if="iss.category === 'wrong_item'">{{ t('order_support.wrong_item') }}</span>
