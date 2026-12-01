@@ -1,6 +1,6 @@
 <script server>
 import { regionHasFarms } from '../../app/Actions/Business/farm-regions'
-import { resolveRegion } from '../../app/Actions/Business/regions'
+import { REGIONS, resolveRegion } from '../../app/Actions/Business/regions'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 import { requestQuery } from '../../app/Actions/Request/context'
 
@@ -9,18 +9,56 @@ import { requestQuery } from '../../app/Actions/Request/context'
  * to them. Read from memory, never the database: see farm-regions.ts.
  */
 const navRegion = resolveRegion(requestQuery().region, currentLocale())
+const navRegions = REGIONS
 const navFarms = regionHasFarms(navRegion.slug)
 const navFarmsHref = '/discover?region=' + navRegion.slug + '&type=farm'
+const navLocale = currentLocale()
+const navDiscoverAction = navLocale === 'en' ? '/discover' : '/' + navLocale + '/discover'
+const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !== '/discover'
 </script>
 
 <div class="storefront-chrome">
 <header class="storefront-header">
   <a href="#main-content" class="storefront-skip">{{ t('nav.skip') }}</a>
-  <nav class="mx-auto px-4 sm:px-8 max-w-7xl storefront-nav" aria-label="{{ t('nav.primary') }}">
-    <a href="/" class="inline-flex gap-2.5 items-center storefront-brand" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
-      <img src="/images/logos/tipami.svg" alt="" width="36" height="36" class="storefront-mark">
-      <span>Tipami</span>
-    </a>
+  <nav class="mx-auto px-4 sm:px-8 max-w-7xl storefront-nav storefront-nav-rich" aria-label="{{ t('nav.primary') }}">
+    <div class="flex gap-3 items-center storefront-brand-group">
+      <a href="/" class="inline-flex gap-2.5 items-center storefront-brand" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
+        <img src="/images/logos/tipami.svg" alt="" width="36" height="36" class="storefront-mark">
+        <span>Tipami</span>
+      </a>
+    </div>
+
+    @if (showHeaderSearch)
+      <form action="{{ navDiscoverAction }}" method="get" role="search" class="hidden lg:flex items-center storefront-header-search">
+        <label class="flex flex-1 gap-2 items-center pl-3.5 pr-2 min-w-0">
+          <i class="flex-none h-4 w-4 i-hugeicons-search-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+          <span class="sr-only">{{ t('search.label') }}</span>
+          <input
+            type="search"
+            name="q"
+            placeholder="{{ t('home.search_hint') }}"
+            class="min-w-0 w-full text-[13.5px] bg-transparent outline-none"
+          >
+        </label>
+        <span class="h-5 w-px" style="background: var(--line)" aria-hidden="true"></span>
+        <label class="flex gap-1.5 items-center px-2.5">
+          <i class="flex-none h-3.5 w-3.5 i-hugeicons-location-01" style="color: var(--action)" aria-hidden="true"></i>
+          <span class="sr-only">{{ t('region.label') }}</span>
+          <select name="region" class="font-medium text-[13px] bg-transparent outline-none cursor-pointer" style="color: var(--ink)">
+            @foreach (navRegions as market)
+              @if (market.slug === navRegion.slug)
+                <option value="{{ market.slug }}" selected>{{ market.name }}</option>
+              @else
+                <option value="{{ market.slug }}">{{ market.name }}</option>
+              @endif
+            @endforeach
+          </select>
+        </label>
+        <button type="submit" aria-label="{{ t('search.submit') }}" class="inline-flex flex-none items-center justify-center mr-1 h-8 w-8 rounded-full storefront-header-search-btn">
+          <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
+        </button>
+      </form>
+    @endif
 
     <div class="storefront-nav-links">
       <a href="/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}" :aria-current="currentPage('/discover')">
@@ -40,6 +78,10 @@ const navFarmsHref = '/discover?region=' + navRegion.slug + '&type=farm'
       <a href="/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
         <i class="h-4 w-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
         {{ t('nav.orders') }}
+      </a>
+      <a href="/partner" class="hidden xl:inline-flex" aria-current="{{ canonicalPath === '/partner' ? 'page' : 'false' }}" :aria-current="currentPage('/partner')">
+        <i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>
+        {{ t('footer.for_business') }}
       </a>
     </div>
 
@@ -107,17 +149,6 @@ async function loadAccountName() {
 useEventListener(ACCOUNT_CHANGED, loadAccountName)
 loadAccountName()
 
-/*
- * In the phone app, a link into the app opens its page.
- *
- * A tap on the order's Live Activity, or on one of its two buttons, arrives
- * as `tipami://track?code=...`. Only this app's own paths are followed: the
- * mobile package refuses a link to anywhere else before `go` is called.
- *
- * A link to the page already showing is left alone. Every page here is a full
- * load, and a shell that reports the address it was launched with on each of
- * them would otherwise reload the page it had just loaded, without end.
- */
 function openDeepLink(path) {
   const here = globalThis.location.pathname + globalThis.location.search
   if (path !== here)

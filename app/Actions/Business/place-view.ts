@@ -114,6 +114,18 @@ export interface PlaceViewModel {
   hasRating: boolean
   isPartner: boolean
   ordersPaused: boolean
+  inStorePriceGuarantee: boolean
+  acceptsWaitlist: boolean
+  effectivePrepMinutes: number
+  loyaltyProgram: { targetStamps: number, rewardLabel: string, minOrderLabel: string } | null
+  photos: Array<{ url: string, caption: string, alt: string }>
+  topDishes: Array<{
+    productId: number
+    name: string
+    orderCount: number
+    approvalPercent: number | null
+    badge: 'crowd_favorite' | 'most_ordered' | null
+  }>
   statusLabel: string
   prepTimeMinutes: number
   fulfilment: string[]
@@ -132,6 +144,9 @@ export interface PlaceViewModel {
       photo: string
       photoSrcset: string
       photoBlur: string
+      dietaryTags: string[]
+      approvalPercent: number | null
+      badge: 'crowd_favorite' | 'most_ordered' | null
     }>
   }>
   reviews: Array<{
@@ -152,6 +167,18 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
   const currency = String(found?.currency ?? 'usd')
   const name = String(business.name ?? say('place.not_found', locale))
 
+  const uploadedPhotos = Array.isArray(found?.photos)
+    ? found.photos.map((p: any) => ({
+        url: String(p.url ?? ''),
+        caption: String(p.caption ?? ''),
+        alt: String(p.alt ?? name),
+      })).filter((p: { url: string }) => p.url.length > 0)
+    : []
+  const baseVisual = withIconClass(visualFor({ name: business.name, slug: business.slug, type: business.type, cuisine: business.cuisine }))
+  const heroVisual = uploadedPhotos[0]
+    ? { ...baseVisual, photo: uploadedPhotos[0].url, photoSrcset: '' }
+    : baseVisual
+
   return {
     found: Boolean(found),
     pageTitle: found ? `${name} - Tipami` : `${say('place.not_found', locale)} - Tipami`,
@@ -161,7 +188,7 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
     canonicalPath: `/places/${String(business.slug ?? '')}`,
     name,
     slug: String(business.slug ?? ''),
-    ...withIconClass(visualFor({ name: business.name, slug: business.slug, type: business.type, cuisine: business.cuisine })),
+    ...heroVisual,
     ratingPercent: Math.round((Number(business.rating_average ?? 0) / 5) * 100),
     type: String(business.type ?? ''),
     typeLabel: typeLabel(business.type, locale),
@@ -185,6 +212,26 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
     hasRating: Number(business.rating_count ?? 0) > 0,
     isPartner: Number(business.is_partner) === 1,
     ordersPaused: Number(business.is_partner) === 1 && found?.ordersPaused === true,
+    inStorePriceGuarantee: found?.inStorePriceGuarantee === true || Number(business.is_partner) === 1,
+    acceptsWaitlist: found?.acceptsWaitlist === true || Number(business.accepts_waitlist ?? 0) === 1,
+    effectivePrepMinutes: Number(found?.effectivePrepMinutes ?? business.prep_time_minutes ?? 20),
+    loyaltyProgram: found?.loyaltyProgram
+      ? {
+          targetStamps: Number(found.loyaltyProgram.targetStamps ?? 0),
+          rewardLabel: money(found.loyaltyProgram.rewardCents, currency),
+          minOrderLabel: Number(found.loyaltyProgram.minOrderCents ?? 0) > 0 ? money(found.loyaltyProgram.minOrderCents, currency) : '',
+        }
+      : null,
+    photos: uploadedPhotos,
+    topDishes: Array.isArray(found?.topDishes)
+      ? found.topDishes.map((d: any) => ({
+          productId: Number(d.productId ?? 0),
+          name: String(d.name ?? ''),
+          orderCount: Number(d.orderCount ?? 0),
+          approvalPercent: d.approvalPercent == null ? null : Number(d.approvalPercent),
+          badge: d.badge === 'crowd_favorite' || d.badge === 'most_ordered' ? d.badge : null,
+        }))
+      : [],
     statusLabel: statusLabel(status, locale),
     prepTimeMinutes: Number(business.prep_time_minutes ?? 0),
     fulfilment: fulfilment(business, locale),
@@ -202,6 +249,9 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
         photo: String(item.photo ?? ''),
         photoSrcset: String(item.photoSrcset ?? ''),
         photoBlur: String(item.photoBlur ?? ''),
+        dietaryTags: Array.isArray(item.dietaryTags) ? item.dietaryTags.map(String) : [],
+        approvalPercent: item.approvalPercent == null ? null : Number(item.approvalPercent),
+        badge: item.badge === 'crowd_favorite' || item.badge === 'most_ordered' ? item.badge : null,
       })),
     })),
     reviews: (found?.reviews ?? []).map((review: any) => ({

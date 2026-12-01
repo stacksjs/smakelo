@@ -1,120 +1,143 @@
 <script server>
-/*
- * The footer imports what it uses.
- *
- * A partial inherits the including page's scope, and for a while this one
- * leaned on it for `t`. That makes every page responsible for importing
- * something only the footer needs, and a page that forgets renders a footer of
- * key names. Its own script is smaller and cannot be forgotten.
- */
-import { t } from '../../app/Actions/Locale/translate'
 import { REGIONS } from '../../app/Actions/Business/regions'
+import { t } from '../../app/Actions/Locale/translate'
 
-/*
- * The places this site covers, named in the language being read and derived
- * from the region list rather than typed out. The line used to carry the three
- * of them as a literal, which is true until somebody adds a fourth.
- */
-const regionNames = REGIONS.map(region => t(`region.${region.slug}`)).join(', ')
+const footerRegions = REGIONS.map(region => ({
+  slug: region.slug,
+  label: t(`region.${region.slug}`),
+}))
+const regionNames = footerRegions.map(region => region.label).join(', ')
 const footerTagline = t('footer.tagline', { regions: regionNames })
 </script>
 
-{{-- The footer, on every page.
-
-  Everything the nav does not carry. The nav is three links - discover, your
-  orders, your saved list - because those are the things somebody moves
-  between while using the site. The merchant side, the legal pages and the
-  language switch are things you go looking for once, and a nav that lists
-  them competes with itself.
-
-  Four columns on a desktop, stacked on a phone, and the language switch under
-  all of them where it reads as a property of the site rather than a fifth
-  navigation choice. --}}
-
-<footer class="border-t" style="border-color: var(--line)">
-  <div class="mx-auto px-4 sm:px-8 py-14 max-w-7xl">
-    <div class="grid grid-cols-2 gap-8 sm:grid-cols-4">
-      <div class="col-span-2 sm:col-span-1">
+<footer class="border-t storefront-footer" style="border-color: var(--line); background: var(--paper-raised)">
+  <div class="mx-auto px-4 py-14 sm:px-8 max-w-7xl">
+    {{-- Top Fair-Local Pledge & Native App Strip --}}
+    <div class="flex flex-wrap gap-6 items-center justify-between mb-12 pb-10 border-b" style="border-color: var(--line)">
+      <div class="max-w-xl">
         <a href="/" class="inline-flex gap-2.5 items-center">
-          <img src="/images/logos/tipami.svg" alt="" width="32" height="32" class="storefront-mark" loading="lazy" decoding="async">
-          <span class="text-[18px] font-extrabold tracking-[-0.045em]">Tipami</span>
+          <img src="/images/logos/tipami.svg" alt="" width="36" height="36" class="storefront-mark" loading="lazy" decoding="async">
+          <span class="font-extrabold text-[20px] tracking-[-0.045em]">Tipami</span>
         </a>
-
-        <p class="mt-3 max-w-[28ch] text-[13px] leading-relaxed" style="color: var(--ink-soft)">
+        <p class="mt-2.5 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
           {{ footerTagline }}
         </p>
+        <div class="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 font-medium text-[12px]" style="color: var(--ink)">
+          <span class="inline-flex gap-1.5 items-center"><i class="h-3.5 w-3.5 i-hugeicons-checkmark-badge-02" style="color: var(--action)" aria-hidden="true"></i>0% restaurant commission</span>
+          <span class="inline-flex gap-1.5 items-center"><i class="h-3.5 w-3.5 i-hugeicons-checkmark-badge-02" style="color: var(--action)" aria-hidden="true"></i>In-store menu prices</span>
+          <span class="inline-flex gap-1.5 items-center"><i class="h-3.5 w-3.5 i-hugeicons-checkmark-badge-02" style="color: var(--action)" aria-hidden="true"></i>100% delivery fee and tips to couriers</span>
+        </div>
       </div>
 
+      <div class="flex flex-wrap gap-2.5 items-center">
+        <a href="https://github.com/stacksjs/tipami/releases" class="inline-flex gap-2.5 items-center px-4 py-2.5 rounded-xl hover:opacity-85 duration-300 transition-opacity" style="background: var(--sel); color: var(--sel-ink)">
+          <i class="h-5 w-5 i-hugeicons-apple" aria-hidden="true"></i>
+          <span class="leading-tight text-left">
+            <span class="block text-[10px] opacity-75">Available on TestFlight</span>
+            <span class="block font-semibold text-[13px]">iOS App (v1.0.0)</span>
+          </span>
+        </a>
+        <a href="/account" class="inline-flex gap-2.5 items-center px-4 py-2.5 rounded-xl hover:opacity-85 duration-300 transition-opacity" style="border: 1px solid var(--line); background: var(--paper); color: var(--ink)">
+          <i class="h-5 w-5 i-hugeicons-delivery-truck-01" style="color: var(--action)" aria-hidden="true"></i>
+          <span class="leading-tight text-left">
+            <span class="block text-[10px]" style="color: var(--ink-soft)">Native Mobile</span>
+            <span class="block font-semibold text-[13px]">iOS & Android</span>
+          </span>
+        </a>
+      </div>
+    </div>
+
+    {{-- 5-Column Yelp / DoorDash Directory Grid --}}
+    <div class="grid gap-8 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
       <div>
-        <h2 class="text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('footer.browse') }}</h2>
+        <h2 class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">Cities</h2>
         <ul class="flex flex-col gap-2.5 mt-4 text-[14px]">
-          <li><a href="/discover" class="transition-opacity duration-500 hover:opacity-70">{{ t('nav.discover') }}</a></li>
-          <li><a href="/orders" class="transition-opacity duration-500 hover:opacity-70">{{ t('nav.orders') }}</a></li>
-          <li><a href="/saved" class="transition-opacity duration-500 hover:opacity-70">{{ t('nav.favorites') }}</a></li>
-          <li><a href="/shares" class="transition-opacity duration-500 hover:opacity-70">{{ t('nav.shares') }}</a></li>
-          <li><a href="/account" class="transition-opacity duration-500 hover:opacity-70">{{ t('nav.account') }}</a></li>
+          @foreach (footerRegions as region)
+            <li>
+              <a href="/discover?region={{ region.slug }}" class="hover:opacity-70 duration-300 transition-opacity">{{ region.label }}</a>
+            </li>
+          @endforeach
+          <li><a href="/shares" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.shares') }}</a></li>
         </ul>
       </div>
 
       <div>
-        <h2 class="text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('footer.for_business') }}</h2>
+        <h2 class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('footer.browse') }}</h2>
         <ul class="flex flex-col gap-2.5 mt-4 text-[14px]">
-          <li><a href="/partner" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.list_your_place') }}</a></li>
-          <li><a href="/home-kitchens" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.home_kitchens') }}</a></li>
-          <li><a href="/manage" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.manage_place') }}</a></li>
-          <li><a href="/kitchen" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.kitchen_screen') }}</a></li>
-          <li><a href="/courier" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.courier') }}</a></li>
-          <li><a href="/earnings" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.earnings') }}</a></li>
+          <li><a href="/discover" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.discover') }}</a></li>
+          <li><a href="/discover?fulfilment=delivery" class="hover:opacity-70 duration-300 transition-opacity">{{ t('order.delivery') }}</a></li>
+          <li><a href="/discover?fulfilment=pickup" class="hover:opacity-70 duration-300 transition-opacity">{{ t('order.pickup') }}</a></li>
+          <li><a href="/discover?fulfilment=dinein" class="hover:opacity-70 duration-300 transition-opacity">{{ t('order.dine_in') }}</a></li>
+          <li><a href="/discover?when=open" class="hover:opacity-70 duration-300 transition-opacity">{{ t('search.open_now') }}</a></li>
+          <li><a href="/home-kitchens" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.home_kitchens') }}</a></li>
         </ul>
       </div>
 
       <div>
-        <h2 class="text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('footer.about') }}</h2>
+        <h2 class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">Your Tipami</h2>
         <ul class="flex flex-col gap-2.5 mt-4 text-[14px]">
-          <li><a href="/claims" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.claim_listing') }}</a></li>
-          <li><a href="https://github.com/stacksjs/stacks" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.built_on') }}</a></li>
-          <li><a href="https://www.openstreetmap.org/copyright" class="transition-opacity duration-500 hover:opacity-70">{{ t('footer.map_data') }}</a></li>
-          <li><a href="/terms" class="transition-opacity duration-500 hover:opacity-70">{{ t('legal.terms.title') }}</a></li>
-          <li><a href="/privacy" class="transition-opacity duration-500 hover:opacity-70">{{ t('legal.privacy.title') }}</a></li>
+          <li><a href="/orders" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.orders') }}</a></li>
+          <li><a href="/saved" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.favorites') }}</a></li>
+          <li><a href="/account" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.account') }}</a></li>
+          <li><a href="/track" class="hover:opacity-70 duration-300 transition-opacity">{{ t('tracking.track_order') }}</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h2 class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('footer.for_business') }}</h2>
+        <ul class="flex flex-col gap-2.5 mt-4 text-[14px]">
+          <li><a href="/partner" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.list_your_place') }}</a></li>
+          <li><a href="/claims" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.claim_listing') }}</a></li>
+          <li><a href="/manage" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.manage_place') }}</a></li>
+          <li><a href="/kitchen" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.kitchen_screen') }}</a></li>
+          <li><a href="/courier" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.courier') }}</a></li>
+          <li><a href="/earnings" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.earnings') }}</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h2 class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('footer.about') }}</h2>
+        <ul class="flex flex-col gap-2.5 mt-4 text-[14px]">
+          <li><a href="https://github.com/stacksjs/stacks" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.built_on') }}</a></li>
+          <li><a href="https://www.openstreetmap.org/copyright" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.map_data') }}</a></li>
+          <li><a href="/terms" class="hover:opacity-70 duration-300 transition-opacity">{{ t('legal.terms.title') }}</a></li>
+          <li><a href="/privacy" class="hover:opacity-70 duration-300 transition-opacity">{{ t('legal.privacy.title') }}</a></li>
         </ul>
       </div>
     </div>
 
-    <div class="flex flex-wrap gap-6 justify-between items-center pt-8 mt-12 border-t" style="border-color: var(--line)">
-      <p class="max-w-2xl text-[12px] leading-relaxed" style="color: var(--ink-soft)">
-        {{ t('footer.sources') }}
-      </p>
+    {{-- Bottom Attribution, Payment Emblems, & Language Switcher --}}
+    <div class="flex flex-wrap gap-6 items-center justify-between mt-12 pt-8 border-t" style="border-color: var(--line)">
+      <div class="space-y-3 max-w-2xl">
+        <div class="flex flex-wrap gap-2 items-center">
+          <span class="inline-flex items-center px-2.5 py-1 font-semibold text-[11px] rounded-md" style="background: var(--paper); border: 1px solid var(--line)">
+            <i class="mr-1 h-3.5 w-3.5 i-hugeicons-apple" aria-hidden="true"></i>Apple Pay
+          </span>
+          <span class="inline-flex items-center px-2 py-1 rounded-md" style="background: #fff; border: 1px solid var(--line)">
+            <img src="/images/logos/visa.png" alt="Visa" width="34" height="12" class="object-contain h-3 w-auto" loading="lazy" decoding="async">
+          </span>
+          <span class="inline-flex items-center px-2 py-1 rounded-md" style="background: #fff; border: 1px solid var(--line)">
+            <img src="/images/logos/mastercard.svg" alt="Mastercard" width="24" height="14" class="object-contain h-3.5 w-auto" loading="lazy" decoding="async">
+          </span>
+          <span class="inline-flex items-center px-2 py-1 rounded-md" style="background: #fff; border: 1px solid var(--line)">
+            <img src="/images/logos/amex.jpg" alt="American Express" width="24" height="14" class="object-contain h-3.5 w-auto" loading="lazy" decoding="async">
+          </span>
+        </div>
+        <p class="leading-relaxed text-[12px]" style="color: var(--ink-soft)">
+          {{ t('footer.sources') }}
+        </p>
+      </div>
 
-      {{-- Three languages, named in their own. A flag would be wrong: German is
-        not Germany, and Dutch is not only the Netherlands.
-
-        Each href is a locale root - `/en/`, `/de/`, `/nl/` - so the switch
-        works with scripting off. English is spelled with its prefix here even
-        though its canonical URLs carry none: the server rewrites in-page links
-        into the locale it is serving, and a bare `/` on a German page would
-        be rewritten to `/de/`, leaving the English option pointing at German.
-
-        The views server finds this element by id (`pickerSelector` in
-        config/site.ts), marks the current language on it, and turns a click
-        into a client-side hop to the unprefixed English URL. Neither half
-        needs the other to be correct. --}}
       <nav id="lang-switch" aria-label="{{ t('footer.language') }}" class="flex gap-1 items-center text-[12px]">
-        <a href="/en/" data-lang="en" hreflang="en" class="lang-option px-3 py-2 rounded-full transition-all duration-500">EN</a>
-        <a href="/de/" data-lang="de" hreflang="de" class="lang-option px-3 py-2 rounded-full transition-all duration-500">DE</a>
-        <a href="/nl/" data-lang="nl" hreflang="nl" class="lang-option px-3 py-2 rounded-full transition-all duration-500">NL</a>
+        <a href="/en/" data-lang="en" hreflang="en" class="px-3 py-2 rounded-full duration-500 transition-all lang-option">EN</a>
+        <a href="/de/" data-lang="de" hreflang="de" class="px-3 py-2 rounded-full duration-500 transition-all lang-option">DE</a>
+        <a href="/nl/" data-lang="nl" hreflang="nl" class="px-3 py-2 rounded-full duration-500 transition-all lang-option">NL</a>
       </nav>
     </div>
   </div>
 </footer>
 
 <style>
-  /* The current language, marked in CSS rather than by a script.
-
-     The server sets `aria-current` on the language being served and updates it
-     on a client-side hop, so the state is already in the markup and in the
-     accessibility tree. Styling from the attribute rather than assigning
-     `style.background` from our own script means one source of truth and no
-     flash of the wrong language being highlighted before a script runs. */
   .lang-option {
     color: var(--ink-soft);
     background: transparent;

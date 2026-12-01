@@ -237,6 +237,11 @@ function typeIcon(type) {
 
       <section class="home-hero">
         <div class="home-hero-copy">
+          <div class="inline-flex gap-2 items-center mb-4 px-3 py-1.5 font-semibold text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--action)">
+            <i class="h-4 w-4 i-hugeicons-checkmark-badge-02" aria-hidden="true"></i>
+            <span>0% restaurant commission · {{ everything.length }} places in {{ region.name }}</span>
+          </div>
+
           <h1>{{ t('home.title') }}</h1>
           <p>{{ heroLede }}</p>
 
@@ -287,16 +292,39 @@ function typeIcon(type) {
               @endif
             </div>
           </form>
+
+          {{-- Popular dish & craving shortcuts (dish-level search) --}}
+          <div class="flex flex-wrap gap-2 items-center mt-4">
+            <span class="font-medium text-[12px]" style="color: var(--ink-soft)">Popular now:</span>
+            <a href="{{ discoverHref }}&amp;q=tacos" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-taco-01" aria-hidden="true"></i>Tacos</a>
+            <a href="{{ discoverHref }}&amp;q=ramen" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-noodles" aria-hidden="true"></i>Ramen</a>
+            <a href="{{ discoverHref }}&amp;q=pizza" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-pizza-01" aria-hidden="true"></i>Pizza</a>
+            <a href="{{ discoverHref }}&amp;q=coffee" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-coffee-01" aria-hidden="true"></i>Coffee</a>
+            <a href="{{ discoverHref }}&amp;q=bakery" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-croissant" aria-hidden="true"></i>Bakery</a>
+            <a href="{{ discoverHref }}&amp;dietary=vegan" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-vegetarian-food" aria-hidden="true"></i>Vegan</a>
+          </div>
         </div>
 
         <div class="home-hero-media">
-          <img
-            src="/img/photos/photo-1565299585323-38d6b0865b47-md.avif"
-            srcset="/img/photos/photo-1565299585323-38d6b0865b47-sm.jpg 400w, /img/photos/photo-1565299585323-38d6b0865b47-md.avif 800w, /img/photos/photo-1565299585323-38d6b0865b47-lg.avif 1600w"
-            sizes="(min-width: 1280px) 565px, (min-width: 850px) 46vw, 92vw"
-            alt="{{ t('home.hero_alt') }}"
-            width="800" height="560" fetchpriority="high" decoding="async"
-          >
+          <div class="home-hero-visual-frame">
+            <img
+              src="/images/editorial/hero-feast.jpg"
+              alt="{{ t('home.hero_alt') }}"
+              width="1279" height="714" fetchpriority="high" decoding="async"
+              class="aspect-[16/10] object-cover h-full w-full"
+            >
+            <div class="left-4 top-4 home-hero-float">
+              <i class="h-4 w-4 i-hugeicons-star" style="color: var(--action)" aria-hidden="true"></i>
+              <span class="font-semibold">Verified local ratings</span>
+            </div>
+            <div class="bottom-4 right-4 home-hero-float">
+              <i class="h-4 w-4 i-hugeicons-checkmark-circle-02" style="color: var(--mint-ink)" aria-hidden="true"></i>
+              <div>
+                <p class="font-semibold leading-tight">In-store menu prices</p>
+                <p class="text-[11px]" style="color: var(--ink-soft)">$0 markup · 100% tip & fee to courier</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -328,7 +356,7 @@ function typeIcon(type) {
           <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-center">
             <div>
               <h2 id="home-farms" class="text-[clamp(1.5rem,3vw,2rem)] rail-head"><i class="i-hugeicons-leaf-01" aria-hidden="true"></i>{{ t('home.farms_lead') }} <span>{{ t('home.farms_rest') }}</span></h2>
-              <p class="mt-3 leading-relaxed text-[15px] max-w-[46ch]" style="color: var(--ink-soft)">
+              <p class="mt-3 max-w-[46ch] leading-relaxed text-[15px]" style="color: var(--ink-soft)">
                 {{ t('home.farms_body') }}
               </p>
               <ul class="home-farm-facts">
@@ -450,6 +478,99 @@ function typeIcon(type) {
           </div>
         </section>
       @endif
+
+      {{-- Transparent Fair-Local Receipt Comparison --}}
+      <section class="home-section" aria-labelledby="home-fair-math">
+        <div class="p-6 sm:p-10 home-compare-panel">
+          <div class="grid gap-8 lg:grid-cols-12 lg:items-center">
+            <div class="lg:col-span-5">
+              <p class="font-semibold text-[12px] tracking-[0.16em] uppercase" style="color: var(--action)">Why Tipami</p>
+              <h2 id="home-fair-math" class="mt-2 storefront-heading">Same dinner, honest receipt, zero restaurant tax</h2>
+              <p class="mt-3 leading-relaxed text-[15px]" style="color: var(--ink-soft)">
+                Big delivery apps mark up menus by 15% to 25% and still take 30% from the kitchen. Tipami lists exact in-store prices, charges restaurants 0% commission, and passes 100% of delivery fees and tips straight to your courier.
+              </p>
+              <div class="flex flex-wrap gap-3 mt-6">
+                <a href="{{ discoverHref }}" class="storefront-cta">Start browsing <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+                <a href="/partner" class="storefront-secondary">Partner at 0%</a>
+              </div>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2 lg:col-span-7">
+              <div class="p-5 rounded-2xl" style="background: var(--paper); border: 1px solid var(--line)">
+                <p class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">Typical delivery app</p>
+                <p class="mt-1 font-bold tabular-nums text-[26px]" style="color: var(--ink-soft)">$37.45</p>
+                <dl class="mt-4 space-y-2 text-[13px]" style="color: var(--ink-soft)">
+                  <div class="flex justify-between"><dt>Dinner (18% menu markup)</dt><dd class="tabular-nums">$28.32</dd></div>
+                  <div class="flex justify-between"><dt>Hidden service &amp; misc fees</dt><dd class="tabular-nums">$5.14</dd></div>
+                  <div class="flex justify-between"><dt>Delivery fee</dt><dd class="tabular-nums">$3.99</dd></div>
+                  <div class="flex justify-between pt-2 font-medium border-t" style="border-color: var(--line)">
+                    <dt>Restaurant takes home</dt><dd class="tabular-nums">$19.82</dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div class="p-5 rounded-2xl" style="background: var(--paper); border: 2px solid var(--action)">
+                <div class="flex gap-2 items-center justify-between">
+                  <p class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--action)">Tipami (Fair Local)</p>
+                  <span class="px-2 py-0.5 font-semibold text-[11px] rounded-full" style="background: var(--mint); color: var(--mint-ink)">Save $8.46</span>
+                </div>
+                <p class="mt-1 font-bold tabular-nums text-[26px]">$28.99</p>
+                <dl class="mt-4 space-y-2 text-[13px]">
+                  <div class="flex justify-between"><dt>Exact in-store menu price</dt><dd class="font-medium tabular-nums">$24.00</dd></div>
+                  <div class="flex justify-between"><dt>Flat platform fee</dt><dd class="tabular-nums">$1.00</dd></div>
+                  <div class="flex justify-between"><dt>Delivery (100% to courier)</dt><dd class="tabular-nums">$3.99</dd></div>
+                  <div class="flex justify-between pt-2 font-semibold border-t" style="border-color: var(--line); color: var(--mint-ink)">
+                    <dt>Restaurant keeps 100%</dt><dd class="tabular-nums">$24.00</dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {{-- Three Illustrated Ecosystem Pillars (DoorDash / Yelp style) --}}
+      <section class="home-section" aria-labelledby="home-pillars">
+        <div class="home-section-heading">
+          <h2 id="home-pillars" class="storefront-heading">Built for the whole neighborhood</h2>
+          <a href="/partner" class="storefront-link">Join Tipami <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+        </div>
+
+        <div class="grid gap-6 grid-cols-1 md:grid-cols-3 mt-6">
+          <article class="home-pillar-card">
+            <img src="/images/editorial/pillar-courier.jpg" alt="Neighborhood bicycle courier delivering a fresh local order" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
+            <div class="flex flex-1 flex-col p-6">
+              <h3 class="font-bold text-[19px] tracking-[-0.02em]">Deliver with Tipami</h3>
+              <p class="flex-1 mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
+                See your exact guaranteed pay, dropoff neighborhood, and distance before accepting. Keep 100% of delivery fees and tips with instant Stripe Connect payouts.
+              </p>
+              <a href="/courier" class="mt-5 storefront-link">Start delivering <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+            </div>
+          </article>
+
+          <article class="home-pillar-card">
+            <img src="/images/editorial/pillar-merchant.jpg" alt="Independent chef handing a fresh takeout order across the counter" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
+            <div class="flex flex-1 flex-col p-6">
+              <h3 class="font-bold text-[19px] tracking-[-0.02em]">Grow your restaurant</h3>
+              <p class="flex-1 mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
+                Keep 100% of your menu revenue with 0% commission. Import your full menu in 2 minutes, use 1-tap Busy Mode, print ESC/POS kitchen tickets, and run your own loyalty punch card.
+              </p>
+              <a href="/partner" class="mt-5 storefront-link">Become a partner <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+            </div>
+          </article>
+
+          <article class="home-pillar-card">
+            <img src="/images/editorial/pillar-app.jpg" alt="Tipami mobile app showing live neighborhood delivery tracking" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
+            <div class="flex flex-1 flex-col p-6">
+              <h3 class="font-bold text-[19px] tracking-[-0.02em]">Get the native app</h3>
+              <p class="flex-1 mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
+                Track orders right on your iPhone Lock Screen with Live Activities, check out in one tap with Apple Pay or Google Pay, split group orders, and reorder favorites in seconds.
+              </p>
+              <a href="/account" class="mt-5 storefront-link">Get iOS &amp; Android <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+            </div>
+          </article>
+        </div>
+      </section>
 
       {{-- What you can actually do here, in three lines. Last, because it is
         the part somebody reads only if the rows above have not already

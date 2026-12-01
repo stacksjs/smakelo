@@ -99,8 +99,8 @@ const searchRemotely = everything.length >= listingLimit
         <div class="discover-heading">
           <div>
             <h1 class="storefront-heading">{{ regionHeading }}</h1>
-            <p class="inline-flex gap-1.5 items-center mt-2 px-3 py-1 text-[12px] font-medium rounded-full" style="background: var(--accent-soft); color: var(--accent)">
-              <i class="w-3.5 h-3.5 i-hugeicons-checkmark-badge-02" aria-hidden="true"></i>
+            <p class="inline-flex gap-1.5 items-center mt-2 px-3 py-1 font-medium text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--accent)">
+              <i class="h-3.5 w-3.5 i-hugeicons-checkmark-badge-02" aria-hidden="true"></i>
               In-store menu prices, 0% restaurant commission, 100% delivery fee and tips to couriers
             </p>
           </div>
@@ -356,6 +356,7 @@ const searchRemotely = everything.length >= listingLimit
                 <i class="h-3.5 w-3.5 i-hugeicons-sort-by-down-01" style="color: var(--ink-soft)"></i>
                 <span class="sr-only">{{ t('discover.order_results') }}</span>
                 <select :value="sort()" @change="sort.set($event.target.value)" class="text-[12px] outline-none cursor-pointer" style="background: transparent">
+                <option value="recommended">Recommended</option>
                 <option value="distance">{{ t('search.sort_distance') }}</option>
                 <option value="rating">{{ t('search.sort_rating') }}</option>
                 <option value="name">{{ t('search.sort_name') }}</option>
@@ -499,6 +500,11 @@ const searchRemotely = everything.length >= listingLimit
 
       if (entry.get('q'))
         query.set(entry.get('q'))
+      else if (entry.get('dietary'))
+        query.set(entry.get('dietary'))
+
+      if (entry.get('sort') && ['recommended', 'distance', 'rating', 'name'].includes(entry.get('sort')))
+        sort.set(entry.get('sort'))
 
       if (entry.get('type'))
         type.set(entry.get('type'))
@@ -800,8 +806,22 @@ const searchRemotely = everything.length >= listingLimit
         })
       }
 
+      function recommendedRank(card) {
+        const count = Number(card.ratingCount || 0)
+        const avg = Number(card.rating || 0)
+        const bayesian = ((count / (count + 8)) * avg + (8 / (count + 8)) * 4.2) / 5
+        const km = card.distanceMeters != null ? card.distanceMeters / 1000 : 2
+        const proximity = 1 / (1 + km / 3)
+        const openBoost = card.openState === 'open' ? 0.25 : card.openState === 'unknown' ? 0.08 : -0.35
+        const orderBoost = card.acceptsOrders && !card.ordersPaused ? 0.22 : 0
+        return bayesian * 0.5 + proximity * 0.3 + openBoost + orderBoost
+      }
+
       const shown = derived(() => {
         return matches({}).sort((a, b) => {
+          if (sort() === 'recommended')
+            return recommendedRank(b) - recommendedRank(a) || a.name.localeCompare(b.name)
+
           if (sort() === 'rating')
             return Number(b.rating) - Number(a.rating)
 

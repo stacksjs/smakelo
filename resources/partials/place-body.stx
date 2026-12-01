@@ -111,6 +111,65 @@ function menuAnchor(name: string): string {
 
       @include('place-group-banner')
 
+      {{-- Fair-Local Trust Strip, Punch Card, Real Gallery, & Crowd Favorites --}}
+      @if (vm.inStorePriceGuarantee || vm.loyaltyProgram || vm.photos.length > 1 || vm.topDishes.length > 0)
+        <section class="mb-8 space-y-5">
+          @if (vm.inStorePriceGuarantee || vm.loyaltyProgram)
+            <div class="flex flex-wrap gap-3 items-center">
+              @if (vm.inStorePriceGuarantee)
+                <span class="inline-flex gap-1.5 items-center px-3.5 py-1.5 font-semibold text-[12px] rounded-full" style="background: var(--mint); color: var(--mint-ink)">
+                  <i class="h-4 w-4 i-hugeicons-checkmark-badge-02" aria-hidden="true"></i>
+                  In-store menu prices · 0% restaurant commission
+                </span>
+              @endif
+              @if (vm.loyaltyProgram)
+                <span class="inline-flex gap-1.5 items-center px-3.5 py-1.5 font-semibold text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--action)">
+                  <i class="h-4 w-4 i-hugeicons-star" aria-hidden="true"></i>
+                  Punch card: {{ vm.loyaltyProgram.targetStamps }} orders earn {{ vm.loyaltyProgram.rewardLabel }} credit
+                </span>
+              @endif
+            </div>
+          @endif
+
+          @if (vm.photos.length > 1)
+            <div class="flex overflow-x-auto gap-3 pb-1">
+              @foreach (vm.photos as galleryPhoto)
+                <figure class="overflow-hidden flex-none w-52 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
+                  <img src="{{ galleryPhoto.url }}" alt="{{ galleryPhoto.alt }}" width="320" height="210" loading="lazy" decoding="async" class="object-cover h-32 w-full">
+                </figure>
+              @endforeach
+            </div>
+          @endif
+
+          @if (vm.topDishes.length > 0)
+            <div class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+              <div class="flex gap-2 items-center mb-3">
+                <i class="h-4 w-4 i-hugeicons-star" style="color: var(--action)" aria-hidden="true"></i>
+                <h2 class="font-semibold text-[14px] tracking-[0.06em] uppercase" style="color: var(--ink-soft)">Most ordered &amp; crowd favorites</h2>
+              </div>
+              <div class="flex overflow-x-auto gap-3 pb-1">
+                @foreach (vm.topDishes as topDish)
+                  <div class="flex-none p-3.5 min-w-[200px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+                    <p class="font-semibold text-[14px] truncate">{{ topDish.name }}</p>
+                    <p class="mt-1 tabular-nums text-[12px]" style="color: var(--ink-soft)">
+                      @if (topDish.approvalPercent !== null)
+                        <span class="font-semibold" style="color: var(--mint-ink)">{{ topDish.approvalPercent }}% liked</span>
+                        <span> · </span>
+                      @endif
+                      <span>{{ topDish.orderCount }} ordered</span>
+                    </p>
+                  </div>
+                @endforeach
+              </div>
+            </div>
+          @endif
+        </section>
+      @endif
+
+      @if (vm.acceptsWaitlist)
+        <PlaceWaitlistWidget slug="{{ vm.slug }}" />
+      @endif
+
       <div class="grid gap-10 grid-cols-1 lg:grid-cols-12 pb-24 sm:pb-40">
         <div class="lg:col-span-7">
           @if (vm.menu.length > 0)
