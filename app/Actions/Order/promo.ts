@@ -1,14 +1,15 @@
+import type { PromoCodeRecord } from '@stacksjs/commerce/promo'
 import type { Discount } from './pricing'
+import { evaluatePromoEligibility, normalizePromoCode } from '@stacksjs/commerce/promo'
 import { db } from '@stacksjs/database'
 import { t } from '../Locale/translate'
 
 /**
  * A promo code, checked before anything is priced with it.
  *
- * A code is one restaurant's offer. It is looked up for that restaurant and
- * no other, so a code from a pizzeria takes nothing off a burrito, and a code
- * with no restaurant behind it is not honoured at all: what it took off would
- * have nobody to come out of.
+ * Normalization and eligibility rules live in `@stacksjs/commerce/promo`; this
+ * action scopes the lookup to one restaurant and maps rejection reasons into
+ * localized checkout copy.
  */
 
 export interface Promo {
@@ -20,10 +21,7 @@ export interface Promo {
 
 export type PromoAnswer = { ok: true, promo: Promo | null } | { ok: false, reason: string }
 
-/** A code as typed: trimmed, upper-cased, and only what a code can contain. */
-export function normalizePromoCode(value: unknown): string {
-  return typeof value === 'string' ? value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 40) : ''
-}
+export { normalizePromoCode }
 
 export async function resolvePromo(code: unknown, businessId: number, subtotalCents: number, now = new Date()): Promise<PromoAnswer> {
   const wanted = normalizePromoCode(code)
@@ -34,39 +32,29 @@ export async function resolvePromo(code: unknown, businessId: number, subtotalCe
     .where('business_id', '=', businessId)
     .where('code', '=', wanted)
     .selectAll()
-    .executeTakeFirst() as Record<string, unknown> | undefined
+    .executeTakeFirst() as PromoCodeRecord | undefined
 
-  if (!coupon || Number(coupon.is_active) !== 1 || coupon.status === 'Expired')
-    return { ok: false, reason: t('checkout.promo_unknown') }
-
-  const starts = coupon.start_date ? Date.parse(String(coupon.start_date)) : Number.NaN
-  const ends = coupon.end_date ? Date.parse(String(coupon.end_date)) : Number.NaN
-  if ((Number.isFinite(starts) && now.valueOf() < starts) || (Number.isFinite(ends) && now.valueOf() > ends))
-    return { ok: false, reason: t('checkout.promo_expired') }
-
-  const limit = Number(coupon.usage_limit ?? 0)
-  if (limit > 0 && Number(coupon.usage_count ?? 0) >= limit)
-    return { ok: false, reason: t('checkout.promo_used_up') }
-
-  const minimum = Number(coupon.min_order_amount ?? 0)
-  if (minimum > 0 && subtotalCents < minimum) {
-    return {
-      ok: false,
-      reason: t('checkout.promo_minimum', { amount: (minimum / 100).toFixed(2) }),
+  const evaluation = evaluatePromoEligibility(coupon, subtotalCents, now)
+  if (!evaluation.ok) {
+    if (evaluation.reason === 'expired')
+      return { ok: false, reason: t('checkout.promo_expired') }
+    if (evaluation.reason === 'used_up')
+      return { ok: false, reason: t('checkout.promo_used_up') }
+    if (evaluation.reason === 'below_minimum') {
+      return {
+        ok: false,
+        reason: t('checkout.promo_minimum', { amount: ((evaluation.minimumCents ?? 0) / 100).toFixed(2) }),
+      }
     }
-  }
-
-  const type = coupon.discount_type === 'percentage' ? 'percentage' : 'fixed_amount'
-  const value = Number(coupon.discount_value ?? 0)
-  if (!(value > 0))
     return { ok: false, reason: t('checkout.promo_unknown') }
+  }
 
   return {
     ok: true,
     promo: {
-      couponId: Number(coupon.id),
-      code: String(coupon.code),
-      discount: { type, value, maxCents: coupon.max_discount_amount == null ? null : Number(coupon.max_discount_amount) },
+      couponId: evaluation.couponId,
+      code: evaluation.code,
+      discount: evaluation.discount,
     },
   }
 }

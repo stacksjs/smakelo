@@ -1,9 +1,24 @@
 import type { OrderTimes } from '../../app/Actions/Order/order-times'
-import { arrivalWindow, firstEstimateMinutes } from '../../app/Actions/Order/arrival-window'
-import { deliveryFee, PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
+import { arrivalWindow, firstEstimateMinutes } from '@stacksjs/commerce/arrival'
+import {
+  calculateDistanceDeliveryFee as deliveryFee,
+  DEFAULT_PRIORITY_FEE_CENTS,
+} from '@stacksjs/commerce/marketplace-pricing'
+import {
+  buildConfiguredLine as basketLine,
+  configuredLineCents as basketLineCents,
+  parseMoneyTextToCents as centsFrom,
+  configuredSelectionCents as configuredCents,
+  defaultModifierChoices as defaultChoices,
+  firstUnansweredModifierGroup,
+  indexCatalogItems as menuItems,
+  toggleModifierChoice as toggledChoices,
+} from '@stacksjs/commerce/modifiers'
 import { clockLabel, dayChip, orderDayLabel, orderSlotLabel, timeWindowLabel } from '../lib/order-time'
 import { uploadPhoto } from '../lib/order-photos'
 import { apiGet, money, send } from './session'
+
+const PRIORITY_FEE_CENTS: number = Number(DEFAULT_PRIORITY_FEE_CENTS)
 
 /**
  * Ordering, on the restaurant's own page.
@@ -175,122 +190,19 @@ export const STORE_TIP_CENTS = 200
  * and the choices, and `cartHandlers` below is one of two callers.
  */
 
-/** Every item on a menu, by id. */
-export function menuItems(menu: any): Map<number, any> {
-  const index = new Map<number, any>()
-
-  for (const section of menu?.sections ?? []) {
-    for (const item of section.items)
-      index.set(item.id, item)
-  }
-
-  return index
+/** Pure basket, modifier selection, and line-total helpers delegated to `@stacksjs/commerce/modifiers`. */
+export {
+  basketLine,
+  basketLineCents,
+  centsFrom,
+  configuredCents,
+  defaultChoices,
+  menuItems,
+  toggledChoices,
 }
 
-/** Whatever a group marks as default, so the common order is already valid. */
-export function defaultChoices(item: any): Record<number, number[]> {
-  const chosen: Record<number, number[]> = {}
-
-  for (const group of item.groups ?? [])
-    chosen[group.id] = group.options.filter((option: any) => option.isDefault).map((option: any) => option.id)
-
-  return chosen
-}
-
-/**
- * A group's choices after one option is ticked or unticked, or null when the
- * group's own rules say the press changes nothing.
- *
- * Enforced here so a dish cannot be left in a state the server would reject:
- * a required group emptied, or a third topping on a menu that allows two. The
- * server checks all of it again at placement, because a rule enforced in a
- * browser is a courtesy, not a check.
- */
-export function toggledChoices(group: any, chosen: number[], optionId: number): number[] | null {
-  if (chosen.includes(optionId)) {
-    // Unticking the last choice in a required group would leave an order
-    // that cannot be placed, so the last one stays.
-    return chosen.length <= group.min ? null : chosen.filter(id => id !== optionId)
-  }
-  if (group.max === 1)
-    return [optionId]
-
-  return chosen.length >= group.max ? null : [...chosen, optionId]
-}
-
-/** The first group still waiting for an answer, or null when the dish can be added. */
 export function unansweredGroup(item: any, choices: Record<number, number[]>): any | null {
-  return (item.groups ?? []).find((group: any) => (choices[group.id] ?? []).length < group.min) ?? null
-}
-
-/**
- * A dish as a line of a basket.
- *
- * The option names travel with the line so the basket can say what it holds
- * without going back to the menu for every row, and the ids travel with it
- * because the ids are what the server prices.
- */
-export function basketLine(item: any, quantity: number, choices: Record<number, number[]>, note: string): any {
-  const modifierIds: number[] = []
-  const labels: string[] = []
-
-  for (const group of item.groups ?? []) {
-    for (const optionId of choices[group.id] ?? []) {
-      modifierIds.push(optionId)
-
-      const option = group.options.find((candidate: any) => candidate.id === optionId)
-
-      if (option)
-        labels.push(option.name)
-    }
-  }
-
-  return {
-    productId: item.id,
-    name: item.name,
-    photo: item.photo,
-    photoBlur: item.photoBlur,
-    unitCents: item.priceCents,
-    quantity,
-    modifierIds,
-    labels,
-    notes: note,
-  }
-}
-
-/** What a line comes to, read against the menu item it was made from. */
-export function basketLineCents(item: any, line: any): number {
-  let cents = line.unitCents
-
-  for (const group of item?.groups ?? []) {
-    for (const optionId of line.modifierIds) {
-      const option = group.options.find((candidate: any) => candidate.id === optionId)
-
-      if (option)
-        cents += option.priceDeltaCents
-    }
-  }
-
-  return cents * line.quantity
-}
-
-/** What a dish being configured comes to: the number on the button, never the charge. */
-export function configuredCents(config: any): number {
-  if (!config)
-    return 0
-
-  let cents = config.item.priceCents
-
-  for (const group of config.item.groups ?? []) {
-    for (const optionId of config.choices[group.id] ?? []) {
-      const option = group.options.find((candidate: any) => candidate.id === optionId)
-
-      if (option)
-        cents += option.priceDeltaCents
-    }
-  }
-
-  return cents * config.quantity
+  return firstUnansweredModifierGroup(item, choices)
 }
 
 /** The lines as the server takes them: what was chosen, and nothing about what it costs. */
@@ -321,14 +233,6 @@ export function optionPriceLabel(option: any, price: (cents: number) => string):
     return ''
 
   return (option.priceDeltaCents > 0 ? ' +' : ' ') + price(option.priceDeltaCents)
-}
-
-/** A typed amount as cents, or null when it is not an amount of money. */
-export function centsFrom(text: string): number | null {
-  const amount = String(text).trim().replace(',', '.')
-  if (!/^\d{0,4}(?:\.\d{0,2})?$/.test(amount) || amount === '' || amount === '.')
-    return null
-  return Math.round(Number(amount) * 100)
 }
 
 export function cartHandlers(page: CartSignals) {

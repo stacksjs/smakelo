@@ -1,3 +1,4 @@
+import { isKitchenPaused, pauseUntilForMinutes } from '@stacksjs/commerce/kitchen-status'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { notifyKitchenOrder } from '../Notify/dispatch'
 
@@ -68,13 +69,6 @@ export interface MerchantAnalyticsReport {
   peakHours: Array<{ hour: number, orders: number }>
 }
 
-function isPaused(pausedUntil: string | null | undefined, nowMs: number): boolean {
-  if (!pausedUntil)
-    return false
-  const ts = Date.parse(pausedUntil)
-  return Number.isFinite(ts) && ts > nowMs
-}
-
 export async function kitchenStatusFor(slug: string, now = new Date()): Promise<KitchenStatusSummary | null> {
   const biz = await db.selectFrom('businesses')
     .where('slug', '=', slug)
@@ -87,7 +81,7 @@ export async function kitchenStatusFor(slug: string, now = new Date()): Promise<
   const base = Math.max(5, Number(biz.prep_time_minutes ?? 20))
   const bump = Math.max(0, Number(biz.busy_prep_bump_minutes ?? 0))
   const until = biz.orders_paused_until ? String(biz.orders_paused_until) : null
-  const paused = isPaused(until, now.getTime())
+  const paused = isKitchenPaused(until, now)
 
   return {
     slug: String(biz.slug),
@@ -135,7 +129,7 @@ export async function setKitchenBusyMode(
     }
     else {
       const clamped = Math.min(720, Math.round(input.pauseMinutes))
-      updates.orders_paused_until = new Date(now.getTime() + clamped * 60_000).toISOString()
+      updates.orders_paused_until = pauseUntilForMinutes(clamped, now)
     }
   }
 

@@ -1,3 +1,4 @@
+import { evaluateBuyerIssueRisk, faultPartyForIssue } from '@stacksjs/commerce/issues'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { notifyBuyerOrderMilestone } from '../Notify/dispatch'
@@ -57,11 +58,7 @@ const ALLOWED_CATEGORIES: readonly OrderIssueCategory[] = [
 ]
 
 export function faultPartyFor(category: OrderIssueCategory): IssueFaultParty {
-  if (category === 'missing_item' || category === 'wrong_item')
-    return 'merchant'
-  if (category === 'damaged_in_transit' || category === 'never_delivered')
-    return 'courier'
-  return 'platform'
+  return faultPartyForIssue(category)
 }
 
 function evaluateRisk(input: {
@@ -70,23 +67,14 @@ function evaluateRisk(input: {
   lifetimeIssues: number
   requestedCents: number
 }): { decision: 'auto_approve' | 'credit_only' | 'manual_review', score: number } {
-  let score = 0
-  if (input.recentIssues30d >= 3)
-    score += 55
-  else if (input.recentIssues30d >= 2)
-    score += 25
-  if (input.completedOrders >= 3 && input.lifetimeIssues / input.completedOrders > 0.35)
-    score += 40
-  if (input.requestedCents >= 5000)
-    score += 30
-  else if (input.requestedCents >= 2500)
-    score += 15
-
-  if (score >= 55)
-    return { decision: 'manual_review', score }
-  if (score >= 30)
-    return { decision: 'credit_only', score }
-  return { decision: 'auto_approve', score }
+  const assessment = evaluateBuyerIssueRisk({
+    completedOrderCount: input.completedOrders,
+    recentIssueCount30d: input.recentIssues30d,
+    lifetimeIssueCount: input.lifetimeIssues,
+    requestedRefundCents: input.requestedCents,
+    hasPhotoEvidence: false,
+  })
+  return { decision: assessment.decision, score: assessment.riskScore }
 }
 
 function shapeIssue(row: Record<string, unknown>): OrderIssueRecord {

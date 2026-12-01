@@ -1,6 +1,8 @@
+import { allocateByWeight as allocateRound, splitEvenly } from '@stacksjs/commerce/splits'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
-import { splitEvenly } from '../Order/pricing'
 import { tableTabForCode } from './tables'
+
+export { allocateRound }
 
 export type DineSplit =
   | { mode: 'single_payer' }
@@ -154,24 +156,4 @@ export async function itemRoundPortions(rounds: BillRound[], diners: number, own
       portions[index]!.amountCents += amount
   }
   return { portions, amountsByRound }
-}
-
-/** Allocate exact cents by weight, resolving remainder ties in the original order. */
-export function allocateRound(totalCents: number, weights: number[]): number[] | null {
-  const weightTotal = weights.reduce((sum, weight) => sum + weight, 0)
-  if (!Number.isSafeInteger(weightTotal) || weightTotal <= 0
-    || !Number.isSafeInteger(totalCents) || totalCents < 0
-    || weights.some(weight => !Number.isSafeInteger(weight) || weight < 0))
-    return null
-
-  const denominator = BigInt(weightTotal)
-  const portions = weights.map((weight, index) => {
-    const numerator = BigInt(totalCents) * BigInt(weight)
-    return { index, cents: Number(numerator / denominator), remainder: numerator % denominator }
-  })
-  const remaining = totalCents - portions.reduce((sum, portion) => sum + portion.cents, 0)
-  const rank = portions.slice().sort((a, b) => a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1)
-  for (const portion of rank.slice(0, remaining))
-    portion.cents++
-  return portions.map(portion => portion.cents)
 }

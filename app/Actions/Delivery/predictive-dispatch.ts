@@ -1,3 +1,7 @@
+import {
+  calculatePeakIncentiveCents as commercePeakIncentiveCents,
+  predictiveDispatchDelaySeconds as commercePredictiveDispatchDelaySeconds,
+} from '@stacksjs/commerce/dispatch'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
 import { distanceInMeters } from '../Business/geo'
@@ -41,20 +45,15 @@ const MAX_DROPOFF_DETOUR_METERS = 2200
 const CHAIN_DISTANCE_METERS = 650
 
 export function predictiveDispatchDelaySeconds(prepMinutes: number, courierTravelSeconds: number, bufferSeconds = 120): number {
-  return Math.max(0, Math.round(prepMinutes * 60) - Math.round(courierTravelSeconds) - Math.round(bufferSeconds))
+  return commercePredictiveDispatchDelaySeconds({
+    prepMinutes,
+    courierTravelSeconds,
+    arrivalBufferSeconds: bufferSeconds,
+  })
 }
 
 export function calculatePeakIncentiveCents(waitingDeliveries: number, availableCouriers: number): number {
-  const waiting = Math.max(0, Math.trunc(waitingDeliveries))
-  const available = Math.max(0, Math.trunc(availableCouriers))
-  if (waiting === 0 || available >= waiting * 2)
-    return 0
-  if (available === 0)
-    return 500
-  const pressure = waiting / available
-  if (pressure < 1)
-    return 0
-  return Math.min(500, Math.min(3, Math.floor(pressure)) * 150)
+  return commercePeakIncentiveCents({ waitingDeliveries, availableCouriers })
 }
 
 /** Extract neighborhood/city from a full address without leaking street number before accept. */

@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+import { calculateDistanceDeliveryFee } from '@stacksjs/commerce/marketplace-pricing'
 import { nativeLanguage } from './native-language'
 
 /**
@@ -100,9 +101,7 @@ export function nativeDistance(meters: unknown, currency: string, language: stri
 }
 
 export function nativeDeliveryFee(meters: unknown, currency: string, language: string): string {
-  const value = Math.max(0, Number(meters) || 0)
-  const km = value / 1000
-  const cents = Math.round(299 + Math.min(km, 15) * 65)
+  const cents = calculateDistanceDeliveryFee(Number(meters) || 0)
   return nativeMoney(cents, currency, language)
 }
 

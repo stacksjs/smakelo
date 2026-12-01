@@ -1,5 +1,6 @@
+import { allocateSequentialShares } from '@stacksjs/commerce/splits'
 import { db } from '@stacksjs/database/runtime'
-import { allocateRound, dineBill, itemRoundPortions } from './bill'
+import { dineBill, itemRoundPortions } from './bill'
 
 export interface RefundAllocation {
   orderId: number
@@ -45,7 +46,7 @@ export async function allocateDineRefund(tabId: number, businessId: number, shar
     return null
 
   if (bill.mode === 'single_payer' || bill.mode === 'even')
-    return shareAllocation(balances, bill.shares.map(share => share.amountCents), target)
+    return allocateSequentialShares(balances, bill.shares.map(share => share.amountCents), target)
   if (bill.mode !== 'by_item')
     return null
 
@@ -63,28 +64,10 @@ export async function allocateDineRefund(tabId: number, businessId: number, shar
 
   const allocation: RefundAllocation[] = []
   for (const [orderId, amounts] of itemSplit.amountsByRound) {
-    const part = shareAllocation(balances.filter(row => row.orderId === orderId), amounts, target)
+    const part = allocateSequentialShares(balances.filter(row => row.orderId === orderId), amounts, target)
     if (!part)
       return null
     allocation.push(...part)
   }
   return allocation
-}
-
-function shareAllocation(balances: RefundAllocation[], amounts: number[], target: number) {
-  const remaining = balances.map(row => row.cents)
-  if (amounts.reduce((sum, amount) => sum + amount, 0) !== remaining.reduce((sum, amount) => sum + amount, 0))
-    return null
-
-  // Use share order for the rounding sequence so issuing refunds in a different
-  // order never changes an allocation or reverses any original cent twice.
-  for (const [index, amount] of amounts.entries()) {
-    const part = amount === 0 ? remaining.map(() => 0) : allocateRound(amount, remaining)
-    if (!part || part.some((cents, position) => cents > remaining[position]!))
-      return null
-    if (index === target)
-      return balances.map((row, position) => ({ ...row, cents: part[position]! })).filter(row => row.cents > 0)
-    part.forEach((cents, position) => { remaining[position] = remaining[position]! - cents })
-  }
-  return null
 }

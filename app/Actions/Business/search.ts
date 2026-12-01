@@ -1,5 +1,7 @@
 import type { OpeningInterval, OpenState } from './hours'
 import type { BusinessVisual } from './identity'
+import { isKitchenPaused } from '@stacksjs/commerce/kitchen-status'
+import { bayesianRating } from '@stacksjs/commerce/ranking'
 import { db } from '@stacksjs/database'
 import { listBusinessPhotos } from '../Media/photos'
 import { menuProducts } from '../Order/menu'
@@ -122,20 +124,14 @@ function parseJsonStringArray(raw: unknown): string[] {
 }
 
 function isKitchenPausedNow(pausedUntil: unknown, nowMs: number): boolean {
-  if (!pausedUntil)
-    return false
-  const parsed = Date.parse(String(pausedUntil))
-  return Number.isFinite(parsed) && parsed > nowMs
-}
-
-function bayesianScore(ratingAverage: number, ratingCount: number, priorMean = 4.2, priorWeight = 8): number {
-  const count = Math.max(0, ratingCount)
-  const avg = Math.max(0, Math.min(5, ratingAverage))
-  return ((count / (count + priorWeight)) * avg) + ((priorWeight / (count + priorWeight)) * priorMean)
+  return isKitchenPaused(pausedUntil ? String(pausedUntil) : null, new Date(nowMs))
 }
 
 function recommendedScore(item: BusinessSearchMatch): number {
-  const rating = bayesianScore(item.ratingAverage, item.ratingCount) / 5
+  const smoothed = item.ratingCount > 0
+    ? bayesianRating(item.ratingAverage, item.ratingCount, { priorMean: 4.2, priorWeight: 8 })
+    : 4.2
+  const rating = smoothed / 5
   const distKm = item.distanceMeters != null ? item.distanceMeters / 1000 : 2
   const proximity = 1 / (1 + distKm / 3)
   const openBoost = item.openState === 'open' ? 0.25 : item.openState === 'unknown' ? 0.08 : -0.4
