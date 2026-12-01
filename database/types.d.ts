@@ -1748,6 +1748,19 @@ declare module '@stacksjs/database' {
       order_issue_id: number
       amount_cents: number
     }
+    order_wallet_transfer_reversals: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      order_connect_payment_id: number
+      order_issue_id: number
+      source_cents: number
+      merchant_cents: number
+      wallet_cents: number
+      stripe_refund_id: string | null
+      started_at: number
+    }
     orders: {
       // columns
       id: number

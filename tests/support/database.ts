@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { afterEach, beforeAll } from 'bun:test'
 
@@ -98,16 +98,22 @@ function schemaTemplate(): string {
   if (cached !== null && cached >= newest)
     return TEMPLATE
 
-  rmSync(TEMPLATE, { force: true })
-
-  const database = new Database(TEMPLATE, { create: true })
-
+  const buildDirectory = mkdtempSync(join(TESTING_DIR, 'schema-'))
+  const build = join(buildDirectory, 'schema.sqlite')
   try {
-    for (const file of migrations)
-      database.exec(readFileSync(join('database/migrations', file), 'utf8'))
+    const database = new Database(build, { create: true })
+    try {
+      for (const file of migrations)
+        database.exec(readFileSync(join('database/migrations', file), 'utf8'))
+    }
+    finally {
+      database.close()
+    }
+    // Concurrent runners only see a schema after its last migration commits.
+    renameSync(build, TEMPLATE)
   }
   finally {
-    database.close()
+    rmSync(buildDirectory, { recursive: true, force: true })
   }
 
   return TEMPLATE

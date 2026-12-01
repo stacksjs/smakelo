@@ -2,7 +2,8 @@ import type { OrderConnectPayment } from './order-connect'
 import type { WalletReversalProvider } from './wallet-transfer-provider'
 import { db } from '@stacksjs/database/runtime'
 import { ledgerDescription } from '../Money/entry-description'
-import { isWalletTransferPlan, orderConnectPayment, walletTransferGroup } from './order-connect'
+import { isWalletTransferPlan, orderConnectPayment, supportConnectPayoutReversals, walletTransferGroup } from './order-connect'
+import { inspectWalletReversals } from './wallet-support-refund'
 import { verifyWalletRecipient, walletTransferFunding, walletTransferMatches } from './wallet-transfer'
 import { stripeWalletTransfers } from './wallet-transfer-provider'
 import { verifyWalletTransferReversal } from './wallet-transfer-reversal'
@@ -41,21 +42,25 @@ export async function reconcileWalletCancellation(
   if (recipient !== 'matched')
     return { state: recipient === 'review' ? 'review' : 'pending' }
 
-  const reversals = await provider.reversals(transfer.id)
-  if (reversals.has_more || reversals.data.length > 1)
+  const history = await inspectWalletReversals(plan, transfer, provider, { cancellation })
+  if (history.state !== 'matched')
+    return { state: history.state }
+  if (await supportConnectPayoutReversals(plan.order_id) !== history.supportMerchantCents)
     return { state: 'review' }
-  const [reversal] = reversals.data
+  const sourceCents = funding.cents - history.supportSourceCents
+  const merchantCents = plan.merchant_cents - history.supportMerchantCents
+  const reversal = history.cancellation
+  if (sourceCents === 0 && merchantCents === 0 && !reversal && transfer.reversed)
+    return { state: 'reversed', transferId: transfer.id }
+  if (sourceCents < 1 || merchantCents < 1)
+    return { state: 'review' }
   if (!reversal) {
-    if (transfer.amount_reversed > 0 || transfer.reversed)
-      return { state: 'pending' }
-    await provider.reverse(transfer.id, funding.cents, cancellation)
+    await provider.reverse(transfer.id, sourceCents, cancellation)
     return { state: 'pending' }
   }
-  if (reversal.metadata?.tipamiCancellationId !== cancellation)
-    return { state: 'review' }
   const proof = await verifyWalletTransferReversal(plan, transfer, reversal, {
-    sourceCents: funding.cents,
-    merchantCents: plan.merchant_cents,
+    sourceCents,
+    merchantCents,
   }, provider)
   if (proof !== 'matched')
     return { state: proof }
@@ -79,12 +84,17 @@ export async function recordWalletCancellation(plan: OrderConnectPayment, transf
 
   const entry = { order_id: plan.order_id, party_type: 'business' as const, party_id: order.business_id,
     kind: 'payout' as const, currency: plan.currency, external_reference: transferId }
+  const partial = await supportConnectPayoutReversals(plan.order_id)
+  if (partial < 0 || partial > plan.merchant_cents || (partial > 0 && !current.stripe_transfer_id))
+    return false
   if (!current.stripe_transfer_id) {
     await db.insertInto('ledger_entries').values({ ...entry, uuid: crypto.randomUUID(),
       amount_cents: -plan.merchant_cents, ...ledgerDescription('stripe_merchant_transfer') }).execute()
   }
-  await db.insertInto('ledger_entries').values({ ...entry, uuid: crypto.randomUUID(),
-    amount_cents: plan.merchant_cents, ...ledgerDescription('stripe_transfer_reversal') }).execute()
+  if (partial < plan.merchant_cents) {
+    await db.insertInto('ledger_entries').values({ ...entry, uuid: crypto.randomUUID(),
+      amount_cents: plan.merchant_cents - partial, ...ledgerDescription('stripe_transfer_reversal') }).execute()
+  }
   await db.updateTable('order_connect_payments').set({ stripe_transfer_id: transferId, transfer_state: 'settled',
     reversed_at: Math.floor(Date.now() / 1000) }).where('id', '=', current.id).execute()
   return true

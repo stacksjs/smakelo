@@ -9,6 +9,8 @@ import { captureOrderWalletCredit, reserveOrderWalletCredit } from '../../app/Ac
 import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
 import { recordPayout, statementFor } from '../../app/Actions/Money/statements'
 import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
+import { reconcileOrderIssueRefund } from '../../app/Actions/Order/issue-refund'
+import type { IssueRefundProvider } from '../../app/Actions/Order/issue-refund'
 import { placeDemoOrder, placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
 import { expireWalletCheckout } from '../../app/Actions/Order/wallet-checkout'
@@ -617,13 +619,13 @@ describe('Stripe destination checkout', () => {
       const preview = await previewOrder(input)
       if (!preview.ok)
         throw new Error(preview.reason)
-      expect(preview.pricing).toMatchObject({ walletCreditAvailableCents: 100, walletCreditUsableCents: 0 })
+      expect(preview.pricing).toMatchObject({ walletCreditAvailableCents: 100, walletCreditUsableCents: 100 })
       expect(await previewOrder({ ...input, walletCreditCents: 100 }))
-        .toMatchObject({ ok: false, code: 'wallet_checkout_unavailable' })
+        .toMatchObject({ ok: true, pricing: { walletCreditAppliedCents: 100 } })
       expect(await placeOrder({
         ...input, walletCreditCents: 100, expectedTotalCents: preview.pricing.totalCents,
-      }, undefined, async () => { throw new Error('The existing destination checkout cannot fund wallet credit') }))
-        .toMatchObject({ ok: false, code: 'wallet_checkout_unavailable' })
+      }, undefined, async () => false))
+        .toMatchObject({ ok: false, code: 'destination_payment_unavailable' })
       expect(await placeOrder(input, undefined, async () => false)).toMatchObject({
         ok: false, code: 'destination_payment_unavailable',
       })
@@ -688,12 +690,40 @@ describe('Stripe destination checkout', () => {
         refunded: false, amount_refunded: 0, originating_transaction: chargeId, charge: 'ch_destination123',
       },
     }
-    return { orderId, businessId: businessId!, intent, funds, plan: plan! }
+    return { orderId, businessId: businessId!, intent, funds, plan: plan!, input }
   }
 
   test('leaves checkout retryable during onboarding or a destination change and preserves an existing receipt', async () => {
     await connectedOrder('eur', true)
   })
+
+  for (const currency of ['usd', 'eur'] as const) {
+    test(`places a ${currency.toUpperCase()} Connect order with wallet credit through checkout`, async () => {
+      const { orderId, plan, input } = await connectedOrder(currency)
+      const customer = await db.selectFrom('orders').where('id', '=', orderId).select('customer_id').executeTakeFirstOrThrow()
+      const credit = currency === 'usd' ? plan.total_cents : 240
+      database.seed('store_credits', [{ uuid: crypto.randomUUID(), customer_id: customer.customer_id, currency, amount_cents: credit }])
+      const request = { ...input, placementKey: crypto.randomUUID(), expectedTotalCents: plan.total_cents, walletCreditCents: credit }
+      expect(await previewOrder(request)).toMatchObject({ ok: true, pricing: {
+        walletCreditUsableCents: credit, cashDueCents: plan.total_cents - credit,
+      } })
+      const placed = await placeOrder(request, undefined, async () => true)
+      if (!placed.ok)
+        throw new Error(placed.reason)
+      expect(await orderConnectPayment(placed.orderId)).toMatchObject({
+        cash_cents: plan.total_cents - credit, wallet_credit_cents: credit, merchant_cents: plan.merchant_cents,
+        transfer_state: currency === 'usd' ? 'awaiting_confirmation' : null,
+      })
+      expect(await db.selectFrom('order_wallet_allocations').where('order_id', '=', placed.orderId)
+        .select(['captured_at', 'amount_cents']).executeTakeFirst()).toMatchObject({
+        amount_cents: credit, captured_at: currency === 'usd' ? expect.any(Number) : null,
+      })
+      expect(await placeOrder(request, undefined, async () => { throw new Error('The saved receipt should replay') }))
+        .toMatchObject({ orderId: placed.orderId, replayed: true })
+      expect(database.connection().query("SELECT count(*) AS count FROM jobs WHERE queue = 'merchant-transfers'").get())
+        .toEqual({ count: currency === 'usd' ? 1 : 0 })
+    })
+  }
 
   test('honors old cash-only allocations and rejects a conflicting tender before opening Stripe', async () => {
     const { orderId, intent } = await connectedOrder('usd')
@@ -722,11 +752,11 @@ describe('Stripe destination checkout', () => {
     expect(opened).toBe(1)
   })
 
-  async function connectedWalletOrder(currency: 'usd' | 'eur', fullyCovered: boolean) {
+  async function connectedWalletOrder(currency: 'usd' | 'eur', fullyCovered: boolean, partialCredit = 100) {
     const placed = await connectedOrder(currency)
     const { orderId, plan, intent } = placed
     const order = await db.selectFrom('orders').where('id', '=', orderId).select('customer_id').executeTakeFirstOrThrow()
-    const credit = fullyCovered ? plan.total_cents : 100
+    const credit = fullyCovered ? plan.total_cents : partialCredit
     const cash = plan.total_cents - credit
     database.seed('store_credits', [{ uuid: crypto.randomUUID(), customer_id: order.customer_id, currency, amount_cents: credit }])
     await db.updateTable('orders').set({ checkout_wallet_cents: credit }).where('id', '=', orderId).execute()
@@ -865,6 +895,116 @@ describe('Stripe destination checkout', () => {
     expect(await pendingWalletTransfers()).toEqual([])
     expect(await recheckWalletTransfer(orderId)).toBe(false)
   })
+
+  for (const currency of ['usd', 'eur'] as const) {
+    test(`reconciles a ${currency.toUpperCase()} wallet support reversal once, then cancels only the remainder`, async () => {
+      const walletOnly = currency === 'usd'
+      const { orderId, businessId, plan, group, credit, cash, intent } = await connectedWalletOrder(currency, walletOnly, 800)
+      expect(await captureOrderWalletCredit(orderId, credit)).toBe(true)
+      await db.updateTable('orders').set({ status: 'SHIPPED' }).where('id', '=', orderId).execute()
+      const sourceCents = walletOnly ? plan.merchant_cents : 1070
+      const sourceCurrency = 'usd'
+      const rate = plan.merchant_cents / sourceCents
+      const recipientId = 'py_support123'
+      await db.updateTable('order_connect_payments').set({
+        stripe_transfer_id: transferId, transfer_state: 'settled', transfer_started_at: 1_790_000_000,
+        transfer_funding_currency: sourceCurrency, transfer_funding_cents: sourceCents,
+        transfer_fx_quote_id: walletOnly ? null : 'fxq_support123', transfer_fx_expires_at: walletOnly ? null : 1_790_000_300,
+      }).where('id', '=', plan.id).execute()
+      database.seed('ledger_entries', [{ uuid: crypto.randomUUID(), order_id: orderId, party_type: 'business',
+        party_id: businessId, kind: 'payout', amount_cents: -plan.merchant_cents, currency, external_reference: transferId }])
+      if (cash) {
+        database.seed('payments', [{ uuid: crypto.randomUUID(), order_id: orderId, payment_provider: 'stripe',
+          method: 'creditCard', transaction_id: intent.id, amount: cash, currency, status: 'succeeded' }])
+      }
+      const approved = walletOnly ? 400 : cash + 10
+      const merchantPart = 351
+      const tax = approved - merchantPart
+      const sourcePart = Math.round(merchantPart / rate)
+      const order = await db.selectFrom('orders').where('id', '=', orderId).select('customer_id').executeTakeFirstOrThrow()
+      const [issueId] = database.seed('order_issues', [{ uuid: crypto.randomUUID(), order_id: orderId,
+        customer_id: order.customer_id, category: 'missing_item', resolution_type: 'refund', status: 'refund_pending',
+        requested_cents: approved, approved_cents: approved, tax_refund_cents: tax, fault_party: 'merchant' }])
+      const refunds: Awaited<ReturnType<IssueRefundProvider['create']>>[] = []
+      const captured = { ...intent, status: 'succeeded' as const, amount_received: cash, latest_charge: chargeId }
+      const issueProvider: IssueRefundProvider = {
+        intent: async () => captured,
+        refunds: async () => refunds,
+        create: async (paymentId, amount, reference) => {
+          expect(amount).toBe(cash)
+          const refund = { id: 're_support123', payment_intent: paymentId, amount, currency,
+            status: 'succeeded' as const, metadata: { tipamiOrderIssue: reference } }
+          refunds.push(refund)
+          return refund
+        },
+      }
+      const transfer: WalletTransfer = { id: transferId, livemode: false, destination, destination_payment: recipientId,
+        amount: sourceCents, amount_reversed: 0, reversed: false, currency: sourceCurrency, transfer_group: group,
+        metadata: { tipamiConnectOrder: plan.uuid }, source_transaction: null, source_type: 'card' }
+      const reversals: WalletReversal[] = []
+      let cancellationId: number | undefined
+      const reversalProvider: WalletReversalProvider = {
+        list: async () => ({ data: [transfer], has_more: false }),
+        recipientPayment: async (_account, id) => ({ id, livemode: false, paid: true, amount: sourceCents, currency: sourceCurrency,
+          source_transfer: transferId, balance_transaction: { source: id, currency, net: plan.merchant_cents, exchange_rate: rate } }),
+        reversals: async () => ({ data: reversals, has_more: false }),
+        reverse: async (id, amount, reference, reason) => {
+          expect(id).toBe(transferId)
+          expect(amount).toBe(reason === 'support' ? sourcePart : sourceCents - sourcePart)
+          transfer.amount_reversed += amount
+          transfer.reversed = transfer.amount_reversed === sourceCents
+          reversals.push({ id: reason === 'support' ? 'trr_support123' : 'trr_supportclose123', amount,
+            currency: sourceCurrency, source_refund: null, transfer: id,
+            destination_payment_refund: reason === 'support' ? 'pyr_support123' : 'pyr_supportclose123',
+            metadata: reason === 'support' ? { tipamiOrderIssue: reference } : { tipamiCancellationId: reference },
+            balance_transaction: { source: id, currency: sourceCurrency, amount, net: amount } })
+          if (reason === 'support') {
+            if (walletOnly)
+              cancellationId = (await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())).id
+            throw new Error('Stripe accepted the support reversal but its response was lost')
+          }
+        },
+        recipientRefund: async (_account, id) => {
+          const support = id === 'pyr_support123'
+          return { id, amount: support ? sourcePart : sourceCents - sourcePart, currency: sourceCurrency,
+            charge: recipientId, status: 'succeeded', balance_transaction: {
+              source: id, currency, net: -(support ? merchantPart : plan.merchant_cents - merchantPart),
+            } }
+        },
+      }
+      const requestedAt = Date.now()
+      const support = (attempt: number) => reconcileOrderIssueRefund(Number(issueId), requestedAt, attempt, false,
+        async () => issueProvider, async () => reversalProvider)
+      await support(0)
+      expect(reversals).toHaveLength(1)
+      assertDatabaseHas('order_wallet_transfer_reversals', { order_issue_id: issueId, source_cents: sourcePart, merchant_cents: merchantPart })
+      await support(1)
+      await support(2)
+      expect(reversals).toHaveLength(1)
+      expect(refunds).toHaveLength(walletOnly ? 0 : 1)
+      assertDatabaseHas('order_issues', { id: issueId, status: walletOnly ? 'refund_superseded' : 'refunded' })
+      if (walletOnly) {
+        assertDatabaseCount('order_wallet_restorations', 0)
+      }
+      else {
+        assertDatabaseHas('order_wallet_restorations', { order_issue_id: issueId, amount_cents: approved - cash })
+        cancellationId = (await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())).id
+      }
+      const cancel = (attempt: number) => reconcileOrderCancellation(cancellationId!, attempt, async () => ({
+        intent: async () => captured, refunds: async () => refunds,
+        cancel: async () => { throw new Error('The card was captured') },
+        refund: async () => { throw new Error('Support already refunded the full card tender') },
+      }), async () => reversalProvider)
+      await cancel(0)
+      await cancel(1)
+      await cancel(2)
+      assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'refunded' })
+      expect(reversals.map(row => row.amount)).toEqual([sourcePart, sourceCents - sourcePart])
+      const payouts = await db.selectFrom('ledger_entries').where('order_id', '=', orderId).where('kind', '=', 'payout')
+        .select('amount_cents').orderBy('id').execute()
+      expect(payouts.map(row => row.amount_cents)).toEqual([-plan.merchant_cents, merchantPart, plan.merchant_cents - merchantPart])
+    })
+  }
 
   for (const fullyCovered of [true, false]) {
     test(`cancels a connected ${fullyCovered ? 'wallet-only' : 'mixed-tender'} checkout and recovers one merchant reversal`, async () => {

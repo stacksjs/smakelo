@@ -5,17 +5,21 @@ import { ledgerDescription } from '../Money/entry-description'
 import { paymentNotice } from '../Payment/checkout'
 import { verifySupportConnectSettlement } from '../Payment/connect-support-refund'
 import type { ConnectRefund, SupportConnectProvider, SupportConnectSettlement } from '../Payment/connect-support-refund'
-import { connectIntentMatches, orderConnectPayment, readStripeConnectFunds, supportConnectPayoutReversals } from '../Payment/order-connect'
+import { connectIntentMatches, isWalletTransferPlan, orderConnectPayment, readStripeConnectFunds, supportConnectPayoutReversals } from '../Payment/order-connect'
 import type { OrderConnectPayment } from '../Payment/order-connect'
+import { stripeWalletTransfers } from '../Payment/wallet-transfer-provider'
+import type { WalletReversalProvider } from '../Payment/wallet-transfer-provider'
+import { reconcileWalletSupportReversal, walletSupportAttempts } from '../Payment/wallet-support-refund'
 import { originalOrderCashCents } from './adjustment-charges'
 import { matchesOriginalOrderIntent } from './refund'
 import type { RefundIntent } from './refund'
 
 type Outcome = {
-  status: 'pending' | 'refund_review' | 'refund_failed' | 'refund_uncertain' | 'refunded'
+  status: 'pending' | 'refund_review' | 'refund_failed' | 'refund_uncertain' | 'refund_superseded' | 'refunded'
   refundId?: string
   walletCents?: number
   settlement?: Extract<SupportConnectSettlement, { status: 'matched' }>
+  walletTransfer?: boolean
 }
 
 export interface IssueRefundProvider {
@@ -125,7 +129,7 @@ async function connectSettlement(
   )
 }
 
-async function directWalletRefund(issue: Issue, cash: number, credit: number, approved: number) {
+async function walletTenderRefund(issue: Issue, cash: number, credit: number, approved: number) {
   if (!Number.isSafeInteger(cash) || cash < 0 || !Number.isSafeInteger(credit) || credit < 1
     || await orderWalletCents(issue.order_id, true) !== credit)
     return null
@@ -160,7 +164,44 @@ async function directWalletRefund(issue: Issue, cash: number, credit: number, ap
   return { cashRefund, walletRefund, receipts }
 }
 
-async function providerOutcome(issue: Issue, requestedAt: number, loadProvider: () => Promise<IssueRefundProvider | null>, readOnly: boolean): Promise<Outcome> {
+async function completeWalletRefund(
+  issue: Issue,
+  plan: OrderConnectPayment | undefined,
+  walletCents: number | undefined,
+  refundId: string | undefined,
+  readOnly: boolean,
+  loadWalletProvider: () => Promise<WalletReversalProvider | null>,
+): Promise<Outcome> {
+  if (!plan)
+    return { status: 'refunded', refundId, walletCents }
+  const liability = issue.fault_party === 'merchant' ? issue.approved_cents - issue.tax_refund_cents : 0
+  if (liability === 0)
+    return { status: 'refunded', refundId, walletCents, walletTransfer: true }
+  const provider = await loadWalletProvider()
+  if (!provider)
+    return { status: 'pending', refundId }
+  const result = await reconcileWalletSupportReversal(plan, issue, liability, {
+    walletCents: walletCents ?? 0, refundId: refundId ?? null,
+  }, provider, readOnly)
+  if (result.state === 'cancelled')
+    return { status: 'refund_superseded', refundId }
+  if (result.state === 'pending')
+    return { status: 'pending', refundId }
+  if (result.state === 'review')
+    return { status: 'refund_uncertain', refundId }
+  return {
+    status: 'refunded', refundId, walletCents, walletTransfer: true,
+    settlement: { status: 'matched', merchantCents: result.merchantCents, reversalId: result.reversalId },
+  }
+}
+
+async function providerOutcome(
+  issue: Issue,
+  requestedAt: number,
+  loadProvider: () => Promise<IssueRefundProvider | null>,
+  readOnly: boolean,
+  loadWalletProvider: () => Promise<WalletReversalProvider | null>,
+): Promise<Outcome> {
   const [order] = await db.unsafe(`
     SELECT orders.id AS order_id, orders.uuid AS order_uuid, orders.currency, orders.business_id, orders.checkout_wallet_cents,
       ${originalOrderCashCents} AS total_amount
@@ -173,8 +214,23 @@ async function providerOutcome(issue: Issue, requestedAt: number, loadProvider: 
     return { status: 'refund_review' }
 
   const plan = await orderConnectPayment(issue.order_id)
-  const tender = !plan && order.checkout_wallet_cents > 0
-    ? await directWalletRefund(issue, order.total_amount, order.checkout_wallet_cents, approved)
+  const walletPlan = plan && isWalletTransferPlan(plan) ? plan : undefined
+  const completeTender = (walletCents: number | undefined, refundId?: string) =>
+    completeWalletRefund(issue, walletPlan, walletCents, refundId, readOnly, loadWalletProvider)
+  if (walletPlan) {
+    const attempted = (await walletSupportAttempts(walletPlan)).find(row => row.order_issue_id === issue.id)
+    if (attempted)
+      return await completeTender(attempted.wallet_cents, attempted.stripe_refund_id ?? undefined)
+    const cancelled = await db.selectFrom('delivery_cancellations').where('order_id', '=', issue.order_id).select('id').executeTakeFirst()
+    if (cancelled)
+      return { status: 'refund_superseded' }
+    if (walletPlan.cash_cents !== order.total_amount || walletPlan.wallet_credit_cents !== order.checkout_wallet_cents)
+      return { status: 'refund_review' }
+    if (!walletPlan.stripe_transfer_id && issue.fault_party === 'merchant' && approved > tax)
+      return { status: 'pending' }
+  }
+  const tender = (!plan || walletPlan) && order.checkout_wallet_cents > 0
+    ? await walletTenderRefund(issue, order.total_amount, order.checkout_wallet_cents, approved)
     : undefined
   if (tender === null)
     return { status: 'refund_review' }
@@ -183,7 +239,7 @@ async function providerOutcome(issue: Issue, requestedAt: number, loadProvider: 
     const cash = await db.selectFrom('payments').where('order_id', '=', issue.order_id).where('payment_provider', '=', 'stripe')
       .select('id').executeTakeFirst()
     return !cash && !issue.stripe_refund_id && tender?.walletRefund === approved
-      ? { status: 'refunded', walletCents: tender.walletRefund }
+      ? await completeTender(tender.walletRefund)
       : { status: 'refund_review' }
   }
 
@@ -214,7 +270,7 @@ async function providerOutcome(issue: Issue, requestedAt: number, loadProvider: 
     if (other.length !== tender.receipts.size)
       return { status: 'pending' }
     if (amount === 0)
-      return matches.length || issue.stripe_refund_id ? { status: 'refund_uncertain' } : { status: 'refunded', walletCents: tender.walletRefund }
+      return matches.length || issue.stripe_refund_id ? { status: 'refund_uncertain' } : await completeTender(tender.walletRefund)
   }
 
   let refund = matches[0]
@@ -228,7 +284,7 @@ async function providerOutcome(issue: Issue, requestedAt: number, loadProvider: 
     const refunded = refunds.reduce((total, row) => total + (row.status === 'succeeded' ? row.amount : 0), 0)
     if (payment.status === 'refunded' || refunded + amount > intent.amount_received)
       return { status: 'refund_review' }
-    if (plan) {
+    if (plan && !walletPlan) {
       const prior = await connectSettlement(plan, intent, refunds, undefined, provider.connect)
       if (prior.status !== 'matched')
         return { status: prior.status === 'waiting' ? 'pending' : 'refund_review' }
@@ -243,8 +299,8 @@ async function providerOutcome(issue: Issue, requestedAt: number, loadProvider: 
     return { status: 'refund_uncertain' }
   const refundId = refund.id
   if (refund.status === 'succeeded') {
-    if (!plan)
-      return { status: 'refunded', refundId, walletCents: tender?.walletRefund }
+    if (!plan || walletPlan)
+      return await completeTender(tender?.walletRefund, refundId)
     const settlement = await connectSettlement(plan, intent, refunds, refund, provider.connect)
     if (settlement.status !== 'matched')
       return { status: settlement.status === 'waiting' ? 'pending' : 'refund_uncertain', refundId }
@@ -255,11 +311,12 @@ async function providerOutcome(issue: Issue, requestedAt: number, loadProvider: 
   return { status: 'pending', refundId }
 }
 
-async function writeIssueRefundLedger(issue: Issue, settlement?: Outcome['settlement'], walletCents = 0) {
+async function writeIssueRefundLedger(issue: Issue, settlement?: Outcome['settlement'], walletCents = 0, walletTransfer = false) {
   const order = await db.selectFrom('orders').where('id', '=', issue.order_id)
     .select(['business_id', 'currency', 'status']).executeTakeFirstOrThrow()
   // A full cancellation takes responsibility for the entire order ledger.
-  if (order.status === 'CANCELLED' || order.status === 'REFUNDED')
+  const closed = order.status === 'CANCELLED' || order.status === 'REFUNDED'
+  if (closed && !walletTransfer)
     return
   if (settlement && settlement.merchantCents > 0) {
     await db.insertInto('ledger_entries').values({
@@ -269,6 +326,8 @@ async function writeIssueRefundLedger(issue: Issue, settlement?: Outcome['settle
       external_reference: `support-connect-refund:${issue.uuid}:${settlement.reversalId}`,
     }).execute()
   }
+  if (closed)
+    return
   const tax = Number(issue.tax_refund_cents)
   const merchantFunds = issue.fault_party === 'merchant'
   const shares = [
@@ -302,6 +361,7 @@ export async function reconcileOrderIssueRefund(
   attempt: number,
   readOnly = false,
   loadProvider = stripeIssueRefundProvider,
+  loadWalletProvider = stripeWalletTransfers,
 ): Promise<void> {
   const issue = await db.transaction(async () => {
     const current = await findIssue(id)
@@ -328,7 +388,7 @@ export async function reconcileOrderIssueRefund(
 
   let outcome: Outcome = { status: 'pending' }
   try {
-    outcome = await providerOutcome(issue, requestedAt, loadProvider, readOnly)
+    outcome = await providerOutcome(issue, requestedAt, loadProvider, readOnly, loadWalletProvider)
   }
   catch {
     // A timed-out write can already exist at Stripe. Read the original charge
@@ -344,15 +404,15 @@ export async function reconcileOrderIssueRefund(
     let status: string = pending ? 'refund_processing' : outcome.status === 'pending' ? 'refund_uncertain' : outcome.status
     const previousUpdate = Date.parse(current.updated_at ?? '')
     const updatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousUpdate) ? previousUpdate + 1 : 0)).toISOString()
-    if (status === 'refunded' && outcome.walletCents) {
+    if (status === 'refunded' && (outcome.walletCents || outcome.walletTransfer)) {
       const cancelled = await db.selectFrom('delivery_cancellations').where('order_id', '=', current.order_id).select('id').executeTakeFirst()
       if (cancelled)
         status = 'refund_superseded'
-      else if (!await restoreOrderWalletCredit(current.order_id, current.id, outcome.walletCents))
-        status = 'refund_review'
+      else if (outcome.walletCents && !await restoreOrderWalletCredit(current.order_id, current.id, outcome.walletCents))
+        status = outcome.walletTransfer ? 'refund_uncertain' : 'refund_review'
     }
-    if (status === 'refunded')
-      await writeIssueRefundLedger(current, outcome.settlement, outcome.walletCents)
+    if (status === 'refunded' || (status === 'refund_superseded' && outcome.walletTransfer && outcome.settlement))
+      await writeIssueRefundLedger(current, outcome.settlement, outcome.walletCents, outcome.walletTransfer)
     await db.updateTable('order_issues').set({
       status,
       stripe_refund_id: outcome.refundId ?? current.stripe_refund_id,

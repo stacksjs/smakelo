@@ -89,19 +89,23 @@ export function walletTransferMatches(transfer: WalletTransfer, plan: OrderConne
 }
 
 export async function verifyWalletRecipient(transfer: WalletTransfer, plan: OrderConnectPayment, funding: TransferFunding, provider: Pick<WalletTransferProvider, 'recipientPayment'>) {
+  return (await readWalletRecipient(transfer, plan, funding, provider)).state
+}
+
+export async function readWalletRecipient(transfer: WalletTransfer, plan: OrderConnectPayment, funding: TransferFunding, provider: Pick<WalletTransferProvider, 'recipientPayment'>) {
   const recipientId = walletTransferObjectId(transfer.destination_payment)
   if (!recipientId)
-    return 'awaiting_confirmation'
+    return { state: 'awaiting_confirmation' } as const
   const recipient = await provider.recipientPayment(plan.stripe_account_id, recipientId)
   if (recipient.id !== recipientId || recipient.livemode !== false || !recipient.paid || walletTransferObjectId(recipient.source_transfer) !== transfer.id
     || recipient.amount !== funding.cents || recipient.currency !== funding.currency)
-    return 'review'
+    return { state: 'review' } as const
   const balance = recipient.balance_transaction
   if (!balance || typeof balance === 'string')
-    return 'awaiting_confirmation'
+    return { state: 'awaiting_confirmation' } as const
   if (walletTransferObjectId(balance.source) !== recipientId || balance.currency !== plan.currency || balance.net !== plan.merchant_cents)
-    return 'review'
-  return 'matched'
+    return { state: 'review' } as const
+  return { state: 'matched', rate: balance.currency === funding.currency ? 1 : balance.exchange_rate } as const
 }
 
 async function confirmTransfer(transfer: WalletTransfer, plan: ActivePlan, group: string, funding: TransferFunding, provider: WalletTransferProvider): Promise<WalletTransferState> {

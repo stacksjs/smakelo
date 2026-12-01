@@ -21298,10 +21298,101 @@
             "type": "index"
           }
         ]
+      },
+      {
+        "table": "order_wallet_transfer_reversals",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "order_connect_payment_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "order_connect_payments",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "order_issue_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "source_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "merchant_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "wallet_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "stripe_refund_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "started_at",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "order_wallet_transfer_reversals_issue_unique",
+            "columns": [
+              "order_issue_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "order_wallet_transfer_reversals_payment_index",
+            "columns": [
+              "order_connect_payment_id"
+            ],
+            "type": "index"
+          }
+        ]
       }
     ]
   },
-  "hash": "76ee25b2e9ce8f5610d9e9a9acd502310f971219a47591bd25a094f6ce881d50",
+  "hash": "41a778a03e356af7a1e50147017ea9217327424e387c4fa81551e9c5f9b910f6",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-01T18:01:51.257Z"
+  "updatedAt": "2026-12-01T19:18:28.464Z"
 }

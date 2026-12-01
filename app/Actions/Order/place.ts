@@ -10,6 +10,7 @@ import { captureOrderWalletCredit, reserveOrderWalletCredit, walletCreditBalance
 import { ledgerDescription } from '../Money/entry-description'
 import { destinationIsReady } from '../Payment/merchant-connect'
 import { orderConnectDestination, saveOrderConnectPayment } from '../Payment/order-connect'
+import { queueWalletTransfer } from '../Payment/wallet-transfer'
 import { MIN_STRIPE_CHARGE_CENTS, sandboxKeys } from '../Payment/sandbox'
 import { customerForBuyer, customerIdsForBuyer, isVisitorToken } from '../Visitor/identity'
 import { orderLedgerShares } from './ledger-shares'
@@ -152,7 +153,7 @@ export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<
     return { ok: false, reason: t('checkout.wallet_credit_amount'), code: 'wallet_credit_amount' }
 
   const totalCents = prepared.pricing.totalCents
-  const walletUsable = available > 0 && cardCheckout && !await orderConnectDestination(input.businessSlug)
+  const walletUsable = available > 0 && cardCheckout
   if (credit > 0 && !walletUsable)
     return { ok: false, reason: t('checkout.wallet_checkout_unavailable'), code: 'wallet_checkout_unavailable' }
 
@@ -213,7 +214,7 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
 
   // Stripe is checked outside the write transaction. The association is checked
   // again inside it to keep an order from using a destination that changed.
-  const destinationReady = destination && credit === 0
+  const destinationReady = destination
     ? await checkDestination(destination.businessId, destination.id, destination.stripeAccountId).catch(() => false)
     : false
 
@@ -240,8 +241,6 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
 
     const requiresPayment = cardCheckout && pricing.totalCents > 0
     const paymentDestination = requiresPayment ? await orderConnectDestination(input.businessSlug) : undefined
-    if (credit > 0 && (destination || paymentDestination))
-      return { ok: false, reason: t('checkout.wallet_checkout_unavailable'), code: 'wallet_checkout_unavailable' }
     if (requiresPayment && (destination || paymentDestination)
       && (!destinationReady || !destination || !paymentDestination || paymentDestination.id !== destination.id
         || paymentDestination.stripeAccountId !== destination.stripeAccountId
@@ -332,8 +331,11 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
     if (groupId !== null)
       await markGroupOrdered(groupId)
     await writeLedger(orderId, Number(business.id), pricing, currency, credit)
-    if (paymentDestination)
-      await saveOrderConnectPayment(orderId, paymentDestination, currency, pricing, credit)
+    if (paymentDestination) {
+      const plan = await saveOrderConnectPayment(orderId, paymentDestination, currency, pricing, credit)
+      if (credit > 0 && cashDueCents === 0)
+        await queueWalletTransfer(plan)
+    }
     if (walletExpiresAt !== null)
       await enqueueWalletCheckoutExpiry(orderId)
 

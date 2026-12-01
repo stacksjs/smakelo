@@ -82,20 +82,20 @@ export function connectAllocation(pricing: Pricing, walletCreditCents: number) {
 }
 
 /** The order and its verified payment allocation are saved in the same write transaction. */
-export async function saveOrderConnectPayment(orderId: number, account: OrderConnectDestination, currency: string, pricing: Pricing, walletCreditCents: number): Promise<void> {
+export async function saveOrderConnectPayment(orderId: number, account: OrderConnectDestination, currency: string, pricing: Pricing, walletCreditCents: number): Promise<OrderConnectPayment> {
   const code = currency.toLowerCase()
   const allocation = connectAllocation(pricing, walletCreditCents)
   if ((code !== 'usd' && code !== 'eur') || (code === 'eur' ? 'DE' : 'US') !== account.country || !allocation)
     throw new Error('The saved order cannot be allocated to its Stripe destination.')
 
-  await db.insertInto('order_connect_payments').values({
+  return await db.insertInto('order_connect_payments').values({
     uuid: crypto.randomUUID(),
     order_id: orderId,
     business_connect_account_id: account.id,
     stripe_account_id: account.stripeAccountId,
     currency: code,
     ...allocation,
-  }).execute()
+  }).returningAll().executeTakeFirstOrThrow()
 }
 
 export async function orderConnectPayment(orderId: number) {

@@ -124,6 +124,7 @@ export const actions = {
   'Actions/Payment/order-payment-state': '../../../app/Actions/Payment/order-payment-state.ts',
   'Actions/Payment/order-webhook': '../../../app/Actions/Payment/order-webhook.ts',
   'Actions/Payment/sandbox': '../../../app/Actions/Payment/sandbox.ts',
+  'Actions/Payment/wallet-support-refund': '../../../app/Actions/Payment/wallet-support-refund.ts',
   'Actions/Payment/wallet-transfer-cancellation': '../../../app/Actions/Payment/wallet-transfer-cancellation.ts',
   'Actions/Payment/wallet-transfer-provider': '../../../app/Actions/Payment/wallet-transfer-provider.ts',
   'Actions/Payment/wallet-transfer-reversal': '../../../app/Actions/Payment/wallet-transfer-reversal.ts',
