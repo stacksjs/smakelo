@@ -116,7 +116,7 @@ const canonicalPath = vm.canonicalPath
 </script>
 
 <!DOCTYPE html>
-<html lang="{{ locale }}">
+<html lang="{{ currentLocale() }}">
   <head>
     @include('head')
   </head>
@@ -126,6 +126,10 @@ const canonicalPath = vm.canonicalPath
     @include('place-body')
 
     <script client>
+      import type { ConfiguredLine } from '@stacksjs/commerce/modifiers'
+      import type { reviewsFor } from '../../../app/Actions/Review/write'
+      import type { PinKind } from '../../functions/cart'
+      import type { PinMap } from '../../lib/pin-map'
       import { cartHandlers, newFlow } from '../../functions/cart'
       import { groupHandlers, newGroupFlow, othersInGroup } from '../../functions/group-order'
       import { placeHandlers, placeMap } from '../../functions/place-page'
@@ -138,12 +142,12 @@ const canonicalPath = vm.canonicalPath
       const mapElement = useRef('placeMapElement')
       const saved = state(false)
       const menuFilter = state('')
-      const reviews = state([])
+      const reviews = state<Awaited<ReturnType<typeof reviewsFor>>>([])
       const stats = state(null)
       const canReview = state(false)
       const loadingReviews = state(true)
 
-      function matchesMenuFilter(id) {
+      function matchesMenuFilter(id: number) {
         const needle = menuFilter().trim().toLowerCase()
         if (!needle)
           return true
@@ -173,7 +177,7 @@ const canonicalPath = vm.canonicalPath
        * and these signals are only what happens once somebody starts choosing.
        */
       const menu = state(null)
-      const cart = state([])
+      const cart = state<ConfiguredLine[]>([])
       const cartOpen = state(false)
       const config = state(null)
       const checkout = state({ fulfilment: 'pickup', tipCents: 0, tipPercent: 0, note: '', gift: '', dropoffOption: 'door', instructions: '', phone: '', speed: 'standard', promo: '', promoError: '', storeTip: false, payment: 'card', pins: { dropoff: null, entrance: null, parking: null }, address: null, addressLine: '', addressLabel: '', addressError: '', orderTimes: null, orderDay: '', scheduledFor: '', timeError: '', timingLoading: false, timingFailed: false, menuTimingLoading: false, menuTimingFailed: false, attemptPending: false })
@@ -268,10 +272,10 @@ const canonicalPath = vm.canonicalPath
        */
       const checkoutMapElement = useRef('checkoutMap')
       const pinEditorElement = useRef('pinEditor')
-      let previewMap = null
-      let previewHost = null
-      let editorMap = null
-      let editorHost = null
+      let previewMap: PinMap | null = null
+      let previewHost: HTMLElement | null = null
+      let editorMap: PinMap | null = null
+      let editorHost: HTMLElement | null = null
 
       effect(() => {
         const point = cartOpen() && flow().step === 'checkout' ? pinPoint('dropoff') : null
@@ -306,7 +310,7 @@ const canonicalPath = vm.canonicalPath
         })
       })
 
-      function pickPinKind(kind) {
+      function pickPinKind(kind: PinKind) {
         choosePinKind(kind, editorMap?.center())
         const point = draftPinPoint(kind)
         if (point)

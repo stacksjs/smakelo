@@ -357,7 +357,7 @@ export async function statsFor(businessId: number): Promise<ReviewStats> {
 }
 
 /** Reviews for a business, newest first, with this visitor's own votes marked. */
-export async function reviewsFor(businessId: number, visitorToken?: unknown, userId?: number | null): Promise<Array<Record<string, unknown>>> {
+export async function reviewsFor(businessId: number, visitorToken?: unknown, userId?: number | null) {
   const rows = await db.selectFrom('business_reviews')
     .where('business_id', '=', Number(businessId))
     .where('is_published', '=', 1)
