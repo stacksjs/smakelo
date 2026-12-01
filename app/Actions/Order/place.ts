@@ -90,6 +90,8 @@ export interface PlaceOrderInput {
 
 type CheckoutPricing = ReturnType<typeof priceOrder> & { walletCreditAppliedCents?: number, cashDueCents?: number }
 
+export type CheckoutQuotePricing = CheckoutPricing & { walletCreditAvailableCents?: number, walletCreditUsableCents?: number }
+
 export interface PlacedOrder {
   ok: true
   orderId: number
@@ -128,7 +130,7 @@ interface PreparedOrder {
 
 export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<{
   ok: true
-  pricing: CheckoutPricing & { walletCreditAvailableCents?: number, walletCreditUsableCents?: number }
+  pricing: CheckoutQuotePricing
 } | RejectedOrder> {
   const credit = input.walletCreditCents ?? 0
   if (!Number.isSafeInteger(credit) || credit < 0)

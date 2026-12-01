@@ -664,6 +664,90 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
+  test('native buyers can apply and remove credit and place the reviewed wallet-only order', async () => {
+    const stored: Record<string, string> = { 'tipami.visitor': 'nativewalletfixture' }
+    const secureStorage = {
+      get: (key: string) => stored[key] ?? null,
+      set: (key: string, value: string) => { stored[key] = value },
+    }
+    const api = createNativeApi({ secureStorage }, origin)
+    await api.saveToken('wallet-fixture-token')
+    await nativeCheckout(api, { secureStorage }, 'a-shop').saveBasket([{
+      productId: 1, quantity: 1, modifierIds: [], notes: '', key: 'dish', name: 'Fixture dish', labels: [], unitCents: 600,
+    }])
+    const quotes: number[] = []
+    const placed: Record<string, unknown>[] = []
+    let paymentChecks = 0
+    const screen = mountNativeScreen(await screens(), 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'a-shop' },
+      secureStorage: stored,
+      capabilities: ['crypto'],
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+        if (module === 'Crypto' && method === 'randomUUID')
+          return '11111111-2222-4333-8444-555555555555'
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return { data: { business: { name: 'Fixture Kitchen', currency: 'usd', offersPickup: true } } }
+        if (path === '/api/addresses')
+          return { data: [] }
+        if (path.endsWith('/order-times'))
+          return { data: { state: 'open', days: [] } }
+        if (path === '/api/payment/7/native') {
+          paymentChecks++
+          return { data: { state: 'complete' } }
+        }
+
+        const body = JSON.parse(String(request.body))
+        const credit = body.walletCreditCents ?? 0
+        const pricing = {
+          subtotalCents: 600, totalCents: 600, walletCreditAvailableCents: 2500, walletCreditUsableCents: 600,
+          ...(credit ? { walletCreditAppliedCents: credit, cashDueCents: 600 - credit } : {}),
+        }
+        if (path === '/api/orders/quote') {
+          quotes.push(credit)
+          return { data: pricing }
+        }
+        expect(path).toBe('/api/orders')
+        placed.push(body)
+        return { data: { orderId: 7, trackingToken: 'wallet-order', fulfilment: 'pickup', currency: 'usd', pricing } }
+      },
+    })
+    const enabled = (label: string) => {
+      const button = visibleButton(screen, label)
+      return button && !button.props.disabled ? button : undefined
+    }
+    try {
+      await screen.waitFor(() => screen.texts().includes('Fixture Kitchen') && Boolean(visibleButton(screen, 'Review total')), 'native basket loads')
+      screen.press(screen.byTestID('native-quote-order')!)
+      await screen.waitFor(() => Boolean(visibleButton(screen, 'Apply $6.00')), 'review shows the available credit')
+      expect(screen.texts()).toContain('$25.00 available')
+      screen.press(screen.byTestID('native-checkout-credit')!)
+      await screen.waitFor(() => Boolean(enabled('Remove credit')), 'quote reflects full credit')
+      expect(screen.byTestID('native-checkout-credit-summary')?.style.display).not.toBe('none')
+      expect(screen.texts()).toContain('Amount due · $0.00')
+      screen.press(visibleButton(screen, 'Remove credit')!)
+      await screen.waitFor(() => Boolean(enabled('Apply $6.00')), 'credit can be removed')
+      expect(screen.byTestID('native-checkout-credit-summary')?.style.display).toBe('none')
+      screen.press(visibleButton(screen, 'Apply $6.00')!)
+      await screen.waitFor(() => Boolean(enabled('Remove credit')), 'reapplying the credit refreshes the quote')
+
+      screen.press(screen.byTestID('native-place-order')!)
+      await screen.waitFor(() => paymentChecks === 1 && Boolean(enabled('Track order')), 'the wallet-only receipt is ready to track')
+      expect(screen.texts()).toContain('Card amount · $0.00')
+      expect(visibleButton(screen, 'Pay securely')).toBeUndefined()
+      expect(quotes).toEqual([0, 600, 0, 600])
+      expect(placed).toMatchObject([{ expectedTotalCents: 600, walletCreditCents: 600 }])
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('checkout ignores a previous buyer’s delayed addresses and clears the entered draft', async () => {
     const firstAddress = { id: 1, label: 'First fixture', line: 'First street', city: 'Los Angeles', postalCode: '90012', verifiedMarket: 'los-angeles' }
     const nextAddress = { ...firstAddress, id: 2, label: 'Second fixture', line: 'Second street' }

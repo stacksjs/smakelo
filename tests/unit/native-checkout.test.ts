@@ -45,15 +45,16 @@ test('checkout retries a failed secure session bootstrap without replacing an es
   expect(attempts).toBe(2)
 })
 
-test('a lost placement response can be recovered after rebuilding the native screen', async () => {
+test('a lost wallet placement response can be recovered after rebuilding the native screen', async () => {
   const host = hostFixture()
+  const reviewed = { ...draft, walletCreditCents: 600 }
   const receipt = { orderId: 9, trackingToken: 'native-order-fixture', fulfilment: 'delivery' } as NativeReceipt
   let committed: NativePlacement | undefined
   const api = {
     origin: 'https://tipami.example',
     bindSession: bind(async (path, method, body) => {
       if (path === '/api/orders' && method === 'POST') {
-        expect(body).toMatchObject({ ...draft, expectedTotalCents: 2600 })
+        expect(body).toMatchObject({ ...reviewed, expectedTotalCents: 2600 })
         expect((await nativeCheckout(api, host, 'a-shop').read()).placement).toEqual(body as NativePlacement)
         committed = body as NativePlacement
         throw new Error('Connection closed before the receipt arrived')
@@ -63,7 +64,7 @@ test('a lost placement response can be recovered after rebuilding the native scr
     }),
   }
   const checkout = nativeCheckout(api, host, 'a-shop')
-  await expect(checkout.place(draft, 2600)).rejects.toThrow('Connection closed')
+  await expect(checkout.place(reviewed, 2600)).rejects.toThrow('Connection closed')
   const reopened = nativeCheckout(api, host, 'a-shop')
   expect(await reopened.place()).toEqual(receipt)
   expect(await reopened.read()).toEqual({ basket: [], placement: null, receipt })

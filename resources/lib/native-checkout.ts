@@ -1,5 +1,4 @@
-import type { OrderRequestLine, PlaceOrderInput, PlacedOrder } from '../../app/Actions/Order/place'
-import type { Pricing } from '../../app/Actions/Order/pricing'
+import type { CheckoutQuotePricing, OrderRequestLine, PlaceOrderInput, PlacedOrder } from '../../app/Actions/Order/place'
 import type { NativeApi, NativeApiHost, NativeResponse } from '../functions/native-api'
 import { nativeLanguageOptions, nativeLocalizedPath } from '../functions/native-language'
 
@@ -11,8 +10,8 @@ export interface NativeBasketLine extends Required<OrderRequestLine> {
 }
 
 export type NativeOrderDraft = Pick<PlaceOrderInput, 'businessSlug' | 'fulfilment' | 'lines' | 'notes'
-  | 'deliveryAddressId' | 'deliveryAddressToken' | 'scheduledFor' | 'tableCode' | 'tabId'>
-export type NativeReceipt = Pick<PlacedOrder, 'orderId' | 'trackingToken' | 'fulfilment' | 'pricing' | 'scheduledFor' | 'timeZone' | 'currency'>
+  | 'deliveryAddressId' | 'deliveryAddressToken' | 'scheduledFor' | 'tableCode' | 'tabId' | 'walletCreditCents'>
+export type NativeReceipt = Pick<PlacedOrder, 'orderId' | 'trackingToken' | 'fulfilment' | 'pricing' | 'scheduledFor' | 'timeZone' | 'currency' | 'walletPaymentExpiresAt'>
 export type NativePlacement = NativeOrderDraft & { placementKey: string, expectedTotalCents: number }
 type NativePayment = { state: 'complete' | 'closed' } | { state: 'payment', path: string }
 
@@ -104,7 +103,7 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
     await write({ ...stored, basket })
   }
 
-  async function quote(draft: NativeOrderDraft): Promise<Pricing> {
+  async function quote(draft: NativeOrderDraft): Promise<CheckoutQuotePricing> {
     return data(await send('/api/orders/quote', 'POST', draft), 'Could not review this order.')
   }
 
