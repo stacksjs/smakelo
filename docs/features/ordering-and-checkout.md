@@ -88,11 +88,11 @@ Tipami supports two sandbox payment flows (never live keys):
 
 ## Order support refunds
 
-For an approved support refund on a direct Stripe card payment, Tipami queues a refund against the verified original sandbox payment. Tracking shows the refund as processing until Stripe confirms it. A failed refund leaves the ledger untouched. Operations can recheck an uncertain result without sending another refund request. Older reports with internal ledger entries and no Stripe confirmation remain separate from these requests.
+For an approved support refund on a direct or Connect Stripe card payment, Tipami queues a refund against the verified original sandbox payment. Tracking shows the refund as processing until Stripe confirms it. A failed refund leaves the ledger untouched. Operations can recheck an uncertain result without sending another refund request. Older reports with internal ledger entries and no Stripe confirmation remain separate from these requests.
 
 Marketplace operators can open **Order support** to see the affected items and requested amount. They can approve a card refund, issue wallet credit, decline a claim, or recheck an uncertain Stripe result. Earlier refunds recorded only in the ledger appear in a read-only audit list.
 
-The restaurant covers the food portion for merchant faults. Tipami covers the amount outside tax for platform and delivery faults. The sales tax ledger carries the refunded tax. A later full cancellation refunds only the remaining card balance and includes any confirmed support debit in its full ledger reversal. Stripe Connect support refunds require review while destination transfer and application fee reconciliation is pending.
+The restaurant covers the food portion for merchant faults. Tipami covers the amount outside tax for platform and delivery faults. The sales tax ledger carries the refunded tax. A later full cancellation refunds only the remaining card balance and includes any confirmed support debit in its full ledger reversal. For destination charges, Tipami verifies the linked transfer reversal in its settlement currency and the proportional application fee refund in the charge currency. The corresponding merchant payout reversal is recorded in the order currency. The same party covers the card refund as for a direct payment. If Stripe's conversion leaves a rounding balance on the transfer after full cancellation, Tipami verifies the linked refunds and reversals before reversing that balance in the transfer currency.
 
 ## Group Orders
 

@@ -1,18 +1,25 @@
-import type { Stripe } from '@stacksjs/payments'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
+import { ledgerDescription } from '../Money/entry-description'
 import { paymentNotice } from '../Payment/checkout'
-import { connectIntentMatches, orderConnectPayment } from '../Payment/order-connect'
+import { verifySupportConnectSettlement } from '../Payment/connect-support-refund'
+import type { ConnectRefund, SupportConnectProvider, SupportConnectSettlement } from '../Payment/connect-support-refund'
+import { connectIntentMatches, orderConnectPayment, readStripeConnectFunds, supportConnectPayoutReversals } from '../Payment/order-connect'
+import type { OrderConnectPayment } from '../Payment/order-connect'
 import { matchesOriginalOrderIntent } from './refund'
 import type { RefundIntent } from './refund'
 
-type Refund = Pick<Stripe.Refund, 'id' | 'payment_intent' | 'amount' | 'currency' | 'status' | 'metadata'>
-type Outcome = { status: 'pending' | 'refund_review' | 'refund_failed' | 'refund_uncertain' | 'refunded', refundId?: string }
+type Outcome = {
+  status: 'pending' | 'refund_review' | 'refund_failed' | 'refund_uncertain' | 'refunded'
+  refundId?: string
+  settlement?: Extract<SupportConnectSettlement, { status: 'matched' }>
+}
 
 export interface IssueRefundProvider {
   intent: (id: string) => Promise<RefundIntent>
-  refunds: (paymentId: string) => Promise<Refund[]>
-  create: (paymentId: string, amount: number, reference: string) => Promise<Refund>
+  refunds: (paymentId: string) => Promise<ConnectRefund[]>
+  create: (paymentId: string, amount: number, reference: string, intent: RefundIntent) => Promise<ConnectRefund>
+  connect?: SupportConnectProvider
 }
 
 const delays = [15, 30, 60, 300, 900, 1800, 3600, 7200]
@@ -30,18 +37,23 @@ export async function enqueueIssueRefund(issueId: number, requestedAt = Date.now
 async function stripeIssueRefundProvider(): Promise<IssueRefundProvider | null> {
   if (!paymentNotice().sandbox)
     return null
-  const { stripe, stacksIdempotencyKey } = await import('@stacksjs/payments')
+  const { stripe, stacksIdempotencyKey, connectRefundParams } = await import('@stacksjs/payments')
   return {
     intent: id => stripe.paymentIntents.retrieve(id),
     async refunds(paymentId) {
-      const refunds: Refund[] = []
+      const refunds: ConnectRefund[] = []
       for await (const refund of stripe.refunds.list({ payment_intent: paymentId, limit: 100 }))
         refunds.push(refund)
       return refunds
     },
-    create: (paymentId, amount, reference) => stripe.refunds.create({
-      payment_intent: paymentId, amount, metadata: { tipamiOrderIssue: reference },
-    }, { idempotencyKey: stacksIdempotencyKey('tipami.order.issue-refund', reference, paymentId) }),
+    create: (paymentId, amount, reference, intent) => stripe.refunds.create(
+      connectRefundParams(intent, { amount, metadata: { tipamiOrderIssue: reference } }),
+      { idempotencyKey: stacksIdempotencyKey('tipami.order.issue-refund', reference, paymentId) },
+    ),
+    connect: {
+      funds: readStripeConnectFunds,
+      reversal: (transferId, reversalId) => stripe.transfers.retrieveReversal(transferId, reversalId),
+    },
   }
 }
 
@@ -65,6 +77,42 @@ export async function recheckOrderIssueRefund(id: number): Promise<boolean> {
   }, sqliteWriteOptions())
 }
 
+async function connectSettlement(
+  plan: OrderConnectPayment,
+  intent: RefundIntent,
+  refunds: ConnectRefund[],
+  current: ConnectRefund | undefined,
+  provider: SupportConnectProvider | undefined,
+): Promise<SupportConnectSettlement> {
+  if (!provider)
+    return { status: 'review' }
+
+  const preceding = await db.selectFrom('order_issues').where('order_id', '=', plan.order_id)
+    .where('status', '=', 'refunded').where('stripe_refund_id', 'is not', null)
+    .select(['uuid', 'stripe_refund_id', 'approved_cents']).execute()
+  const byId = new Map(preceding.map(issue => [issue.stripe_refund_id, issue]))
+  const settled = refunds.filter(refund => refund.status === 'succeeded' && refund.id !== current?.id)
+  for (const refund of settled) {
+    const issue = byId.get(refund.id)
+    if (!issue || refund.amount !== issue.approved_cents || refund.metadata?.tipamiOrderIssue !== issue.uuid)
+      return { status: 'review' }
+    byId.delete(refund.id)
+  }
+  if (byId.size)
+    return { status: 'waiting' }
+
+  const prior = {
+    refundCents: preceding.reduce((sum, issue) => sum + Number(issue.approved_cents), 0),
+    merchantCents: await supportConnectPayoutReversals(plan.order_id),
+  }
+  if (prior.merchantCents < 0 || prior.merchantCents > prior.refundCents)
+    return { status: 'review' }
+
+  return await verifySupportConnectSettlement(
+    plan, intent, current ? [...settled, current] : settled, prior, current, provider,
+  )
+}
+
 async function providerOutcome(issue: Issue, requestedAt: number, provider: IssueRefundProvider, readOnly: boolean): Promise<Outcome> {
   const [order] = await db.unsafe(`
     SELECT orders.id AS order_id, orders.uuid AS order_uuid, orders.currency, orders.business_id,
@@ -85,13 +133,9 @@ async function providerOutcome(issue: Issue, requestedAt: number, provider: Issu
     return { status: 'refund_review' }
 
   const plan = await orderConnectPayment(issue.order_id)
-  // Destination refunds also change the transfer and application fee. Their
-  // settlement must be verified before issuing a refund against that charge.
-  if (plan)
-    return { status: 'refund_review' }
-
   const intent = await provider.intent(payment.transaction_id)
-  if (!matchesOriginalOrderIntent(intent, payment, order) || !connectIntentMatches(intent, undefined)
+  if (!matchesOriginalOrderIntent(intent, payment, order) || !connectIntentMatches(intent, plan)
+    || (plan && intent.metadata.tipamiConnectOrder !== plan.uuid)
     || intent.status !== 'succeeded' || intent.amount_received !== payment.amount)
     return { status: 'refund_review' }
 
@@ -111,7 +155,12 @@ async function providerOutcome(issue: Issue, requestedAt: number, provider: Issu
     const refunded = refunds.reduce((total, row) => total + (row.status === 'succeeded' ? row.amount : 0), 0)
     if (payment.status === 'refunded' || refunded + amount > intent.amount_received)
       return { status: 'refund_review' }
-    refund = await provider.create(intent.id, amount, issue.uuid)
+    if (plan) {
+      const prior = await connectSettlement(plan, intent, refunds, undefined, provider.connect)
+      if (prior.status !== 'matched')
+        return { status: prior.status === 'waiting' ? 'pending' : 'refund_review' }
+    }
+    refund = await provider.create(intent.id, amount, issue.uuid, intent)
   }
 
   if (!/^re_[a-z0-9]+$/i.test(refund.id)
@@ -120,19 +169,33 @@ async function providerOutcome(issue: Issue, requestedAt: number, provider: Issu
     || refund.amount !== amount || refund.currency !== intent.currency)
     return { status: 'refund_uncertain' }
   const refundId = refund.id
-  if (refund.status === 'succeeded')
-    return { status: 'refunded', refundId }
+  if (refund.status === 'succeeded') {
+    if (!plan)
+      return { status: 'refunded', refundId }
+    const settlement = await connectSettlement(plan, intent, refunds, refund, provider.connect)
+    if (settlement.status !== 'matched')
+      return { status: settlement.status === 'waiting' ? 'pending' : 'refund_uncertain', refundId }
+    return { status: 'refunded', refundId, settlement }
+  }
   if (refund.status === 'failed' || refund.status === 'canceled')
     return { status: 'refund_failed', refundId }
   return { status: 'pending', refundId }
 }
 
-async function writeIssueRefundLedger(issue: Issue) {
+async function writeIssueRefundLedger(issue: Issue, settlement?: Outcome['settlement']) {
   const order = await db.selectFrom('orders').where('id', '=', issue.order_id)
     .select(['business_id', 'currency', 'status']).executeTakeFirstOrThrow()
   // A full cancellation takes responsibility for the entire order ledger.
   if (order.status === 'CANCELLED' || order.status === 'REFUNDED')
     return
+  if (settlement && settlement.merchantCents > 0) {
+    await db.insertInto('ledger_entries').values({
+      uuid: crypto.randomUUID(), order_id: issue.order_id, party_type: 'business',
+      party_id: Number(order.business_id), kind: 'payout', amount_cents: settlement.merchantCents,
+      currency: String(order.currency).toLowerCase(), ...ledgerDescription('stripe_transfer_reversal'),
+      external_reference: `support-connect-refund:${issue.uuid}:${settlement.reversalId}`,
+    }).execute()
+  }
   const tax = Number(issue.tax_refund_cents)
   const merchantFunds = issue.fault_party === 'merchant'
   const shares = [
@@ -168,6 +231,19 @@ export async function reconcileOrderIssueRefund(
       return current
 
     const cancelled = await db.selectFrom('delivery_cancellations').where('order_id', '=', current.order_id).select('id').executeTakeFirst()
+    if (!cancelled && await orderConnectPayment(current.order_id)) {
+      const other = await db.selectFrom('order_issues').where('order_id', '=', current.order_id)
+        .where('id', '!=', id).where('status', 'in', ['refund_processing', 'refund_uncertain'])
+        .select('id').executeTakeFirst()
+      if (other) {
+        const delay = delays[attempt]
+        if (delay !== undefined)
+          await enqueueIssueRefund(id, requestedAt, attempt + 1, delay, readOnly)
+        else
+          await db.updateTable('order_issues').set({ status: 'refund_review' }).where('id', '=', id).execute()
+        return null
+      }
+    }
     const status = cancelled ? 'refund_superseded' : 'refund_processing'
     await db.updateTable('order_issues').set({ status })
       .where('id', '=', id).execute()
@@ -197,7 +273,7 @@ export async function reconcileOrderIssueRefund(
     const previousUpdate = Date.parse(current.updated_at ?? '')
     const updatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousUpdate) ? previousUpdate + 1 : 0)).toISOString()
     if (status === 'refunded')
-      await writeIssueRefundLedger(current)
+      await writeIssueRefundLedger(current, outcome.settlement)
     await db.updateTable('order_issues').set({
       status,
       stripe_refund_id: outcome.refundId ?? current.stripe_refund_id,

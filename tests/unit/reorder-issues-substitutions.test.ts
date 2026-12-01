@@ -251,6 +251,123 @@ describe('self-serve partial refunds and issue resolution', () => {
     expect(net).toEqual({ total: 0 })
   })
 
+  test('verifies a partial EUR destination refund against its linked USD reversal and the application fee', async () => {
+    const { issue, intent, orderId, businessId } = await reportPaidIssue()
+    database.connection().query("UPDATE orders SET currency = 'EUR' WHERE id = ?").run(orderId)
+    database.connection().query("UPDATE payments SET currency = 'EUR' WHERE order_id = ?").run(orderId)
+    const [accountId] = database.seed('business_connect_accounts', [{
+      uuid: crypto.randomUUID(), business_id: businessId, country: 'DE', stripe_account_id: 'acct_supportTest',
+    }])
+    const planUuid = crypto.randomUUID()
+    database.seed('order_connect_payments', [{
+      uuid: planUuid, order_id: orderId, business_connect_account_id: accountId, stripe_account_id: 'acct_supportTest',
+      currency: 'eur', total_cents: intent.amount, merchant_cents: 4000, platform_cents: 100, courier_cents: 0, tax_cents: 0,
+      stripe_charge_id: 'ch_support', stripe_transfer_id: 'tr_support', stripe_fee_id: 'fee_support',
+    }])
+    intent.currency = 'eur'
+    intent.latest_charge = 'ch_support'
+    intent.transfer_data = { destination: 'acct_supportTest' }
+    intent.application_fee_amount = 100
+    intent.metadata.tipamiConnectOrder = planUuid
+
+    database.seed('ledger_entries', [
+      { uuid: crypto.randomUUID(), order_id: orderId, party_type: 'business', party_id: businessId,
+        kind: 'order_revenue', amount_cents: 4000, currency: 'eur' },
+      { uuid: crypto.randomUUID(), order_id: orderId, party_type: 'business', party_id: businessId,
+        kind: 'payout', amount_cents: -4000, currency: 'eur', external_reference: 'tr_support' },
+    ])
+    const refund: Awaited<ReturnType<IssueRefundProvider['create']>> = {
+      id: 're_connectSupport', amount: refundAmount, currency: 'eur', payment_intent: intent.id, charge: 'ch_support',
+      status: 'succeeded', metadata: { tipamiOrderIssue: issue.uuid }, transfer_reversal: 'trr_support',
+    }
+    let creates = 0
+    let appliedFee = 0
+    let fullyRefunded = false
+    let roundingReversed = false
+    let sourceRefund = 're_unrelated'
+    const provider: IssueRefundProvider = {
+      intent: async () => intent,
+      refunds: async () => creates ? [refund] : [],
+      create: async (_paymentId, amount, _reference, source) => {
+        expect(amount).toBe(refundAmount)
+        expect(source.transfer_data?.destination).toBe('acct_supportTest')
+        creates++
+        return refund
+      },
+      connect: {
+        funds: async () => ({
+          charge: {
+            id: 'ch_support', livemode: false, payment_intent: intent.id, paid: true, captured: true,
+            currency: 'eur', amount: 4100, amount_captured: 4100, amount_refunded: fullyRefunded ? 4100 : creates ? refundAmount : 0,
+            balance_transaction: { amount: 4500, currency: 'usd', exchange_rate: 4500 / 4100, source: 'ch_support' },
+            transfer_data: { destination: 'acct_supportTest' }, transfer: 'tr_support',
+            application_fee: 'fee_support', application_fee_amount: 100,
+          },
+          transfer: {
+            id: 'tr_support', livemode: false, destination: 'acct_supportTest', source_transaction: 'ch_support',
+            currency: 'usd', amount: 4500, amount_reversed: fullyRefunded ? (roundingReversed ? 4500 : 4499) : creates ? 1906 : 0,
+            reversed: roundingReversed,
+          },
+          fee: {
+            id: 'fee_support', livemode: false, account: 'acct_supportTest', currency: 'eur', amount: 100,
+            amount_refunded: fullyRefunded ? 100 : appliedFee, originating_transaction: 'ch_support', charge: 'ch_support', refunded: fullyRefunded,
+          },
+        }),
+        reversal: async () => ({
+          id: 'trr_support', amount: 1906, currency: 'usd', transfer: 'tr_support', source_refund: sourceRefund,
+        }),
+      },
+    }
+    const requestedAt = Date.now()
+    await reconcileOrderIssueRefund(issue.id, requestedAt, 0, false, async () => provider)
+    assertDatabaseHas('order_issues', { id: issue.id, status: 'refund_processing', stripe_refund_id: refund.id })
+    assertDatabaseMissing('ledger_entries', { order_id: orderId, kind: 'refund' })
+    appliedFee = 42
+    await reconcileOrderIssueRefund(issue.id, requestedAt, 1, false, async () => provider)
+    assertDatabaseHas('order_issues', { id: issue.id, status: 'refund_uncertain' })
+    assertDatabaseMissing('ledger_entries', { order_id: orderId, kind: 'refund' })
+
+    sourceRefund = refund.id
+    expect(await recheckOrderIssueRefund(issue.id)).toBe(true)
+    await reconcileOrderIssueRefund(issue.id, requestedAt, 0, true, async () => provider)
+    expect(creates).toBe(1)
+    assertDatabaseHas('order_issues', { id: issue.id, status: 'refunded', stripe_refund_id: refund.id })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, party_type: 'business', kind: 'payout',
+      currency: 'eur', amount_cents: refundAmount - appliedFee, external_reference: `support-connect-refund:${issue.uuid}:trr_support` })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, party_type: 'tax', kind: 'refund', amount_cents: -137 })
+    const cancellation = await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())
+    const cancellationRow = await db.selectFrom('delivery_cancellations').where('id', '=', cancellation.id)
+      .select('uuid').executeTakeFirstOrThrow()
+    await reconcileOrderCancellation(cancellation.id, 0, async () => ({
+      intent: provider.intent,
+      refunds: provider.refunds,
+      connectFunds: provider.connect?.funds,
+      cancel: async () => { throw new Error('The destination payment already settled') },
+      connectRounding: {
+        read: async (transferId, reversalId) => reversalId === 'trr_rest'
+          ? { id: reversalId, amount: 2593, currency: 'usd', transfer: transferId, source_refund: 're_connectRest' }
+          : await provider.connect!.reversal(transferId, reversalId),
+        reverse: async (transferId, amount, cancellationId) => {
+          expect(transferId).toBe('tr_support')
+          expect(amount).toBe(1)
+          expect(cancellationId).toBe(cancellationRow.uuid!)
+          expect(roundingReversed).toBe(false)
+          roundingReversed = true
+        },
+      },
+      refund: async (_intent, amount, cancellationId) => {
+        expect(amount).toBe(intent.amount - refundAmount)
+        fullyRefunded = true
+        return { ...refund, id: 're_connectRest', amount, metadata: { tipamiCancellationId: cancellationId }, transfer_reversal: 'trr_rest' }
+      },
+    }))
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'refunded' })
+    assertDatabaseHas('ledger_entries', { order_id: orderId, party_type: 'business', kind: 'payout',
+      currency: 'eur', amount_cents: 4000 - refundAmount + appliedFee, external_reference: 'tr_support' })
+    const net = database.connection().query('SELECT SUM(amount_cents) AS cents FROM ledger_entries WHERE order_id = ?').get(orderId)
+    expect(net).toEqual({ cents: 0 })
+  })
+
   test('lets full cancellation take over a support refund that has not been sent', async () => {
     const seeded = await reportPaidIssue()
     await db.transaction(() => recordOrderCancellation(seeded.orderId, null), sqliteWriteOptions())

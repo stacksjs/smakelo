@@ -9,7 +9,19 @@ import { sandboxKeys } from './sandbox'
 export type OrderConnectPayment = NonNullable<Awaited<ReturnType<typeof orderConnectPayment>>>
 
 type IntentFields = Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount'>>
-type MatchedFunds = { state: 'matched', chargeId: string, transferId: string, feeId: string | null, credited: boolean, reversed: boolean }
+type MatchedFunds = {
+  state: 'matched'
+  chargeId: string
+  transferId: string
+  feeId: string | null
+  credited: boolean
+  reversed: boolean
+  chargeRefunded: number
+  transferAmount: number
+  transferReversed: number
+  transferCurrency: string
+  feeRefunded: number
+}
 type ConnectFunds = MatchedFunds | { state: 'waiting' | 'review' }
 type ChargeBalanceTransaction = Pick<Stripe.BalanceTransaction, 'amount' | 'currency' | 'exchange_rate' | 'source'>
 
@@ -151,7 +163,22 @@ export async function verifyConnectFunds(
   const reversed = charge.amount_refunded === plan.total_cents && transfer.reversed === true
     && transfer.amount_reversed === transfer.amount && (!fee || (fee.refunded && fee.amount_refunded === feeCents))
   const credited = charge.amount_refunded === 0 && !transfer.reversed && transfer.amount_reversed === 0 && !fee?.refunded && !fee?.amount_refunded
-  return { state: 'matched', chargeId, transferId: transfer.id, feeId: fee?.id ?? null, credited, reversed }
+  return {
+    state: 'matched', chargeId, transferId: transfer.id, feeId: fee?.id ?? null, credited, reversed,
+    chargeRefunded: charge.amount_refunded,
+    transferAmount: transfer.amount, transferReversed: transfer.amount_reversed, transferCurrency: transfer.currency,
+    feeRefunded: fee?.amount_refunded ?? 0,
+  }
+}
+
+export async function supportConnectPayoutReversals(orderId: number): Promise<number> {
+  const [row] = await db.unsafe(`
+    SELECT COALESCE(SUM(amount_cents), 0) AS cents
+    FROM ledger_entries
+    WHERE order_id = ? AND kind = 'payout' AND party_type = 'business'
+      AND external_reference LIKE 'support-connect-refund:%'
+  `, [orderId]).execute() as Array<{ cents: number }>
+  return Number(row?.cents ?? 0)
 }
 
 /** Called by checkout or cancellation inside their existing ledger write transaction. */
@@ -183,17 +210,22 @@ export async function recordConnectFunds(plan: OrderConnectPayment, funds: Match
   }
 
   if (funds.reversed && !current.reversed_at) {
-    await db.insertInto('ledger_entries').values({
-      uuid: crypto.randomUUID(),
-      order_id: plan.order_id,
-      party_type: 'business',
-      party_id: order.business_id,
-      kind: 'payout',
-      amount_cents: plan.merchant_cents,
-      currency: plan.currency,
-      ...ledgerDescription('stripe_transfer_reversal'),
-      external_reference: funds.transferId,
-    }).execute()
+    const partial = await supportConnectPayoutReversals(plan.order_id)
+    const remaining = plan.merchant_cents - partial
+    if (!Number.isSafeInteger(partial) || partial < 0 || remaining < 0)
+      return false
+    if (remaining > 0)
+      await db.insertInto('ledger_entries').values({
+        uuid: crypto.randomUUID(),
+        order_id: plan.order_id,
+        party_type: 'business',
+        party_id: order.business_id,
+        kind: 'payout',
+        amount_cents: remaining,
+        currency: plan.currency,
+        ...ledgerDescription('stripe_transfer_reversal'),
+        external_reference: funds.transferId,
+      }).execute()
     await db.updateTable('order_connect_payments').set({ reversed_at: Math.floor(Date.now() / 1000) })
       .where('id', '=', plan.id).execute()
   }
