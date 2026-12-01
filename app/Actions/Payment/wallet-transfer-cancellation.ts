@@ -3,8 +3,9 @@ import type { WalletReversalProvider } from './wallet-transfer-provider'
 import { db } from '@stacksjs/database/runtime'
 import { ledgerDescription } from '../Money/entry-description'
 import { isWalletTransferPlan, orderConnectPayment, walletTransferGroup } from './order-connect'
-import { verifyWalletRecipient, walletTransferFunding, walletTransferMatches, walletTransferObjectId } from './wallet-transfer'
+import { verifyWalletRecipient, walletTransferFunding, walletTransferMatches } from './wallet-transfer'
 import { stripeWalletTransfers } from './wallet-transfer-provider'
+import { verifyWalletTransferReversal } from './wallet-transfer-reversal'
 
 export type WalletCancellationOutcome = { state: 'none' | 'pending' | 'review' } | { state: 'reversed', transferId: string }
 
@@ -50,22 +51,16 @@ export async function reconcileWalletCancellation(
     await provider.reverse(transfer.id, funding.cents, cancellation)
     return { state: 'pending' }
   }
-  if (reversal.metadata?.tipamiCancellationId !== cancellation || walletTransferObjectId(reversal.transfer) !== transfer.id
-    || reversal.amount !== funding.cents || reversal.currency !== funding.currency || reversal.source_refund !== null)
+  if (reversal.metadata?.tipamiCancellationId !== cancellation)
     return { state: 'review' }
-  const refundId = walletTransferObjectId(reversal.destination_payment_refund)
-  if (!refundId || !transfer.reversed || transfer.amount_reversed !== funding.cents)
+  const proof = await verifyWalletTransferReversal(plan, transfer, reversal, {
+    sourceCents: funding.cents,
+    merchantCents: plan.merchant_cents,
+  }, provider)
+  if (proof !== 'matched')
+    return { state: proof }
+  if (!transfer.reversed || transfer.amount_reversed !== funding.cents)
     return { state: 'pending' }
-  const refund = await provider.recipientRefund(plan.stripe_account_id, refundId)
-  if (refund.id !== refundId || refund.amount !== funding.cents || refund.currency !== funding.currency
-    || walletTransferObjectId(refund.charge) !== walletTransferObjectId(transfer.destination_payment)
-    || (refund.status !== 'succeeded' && refund.status !== 'pending'))
-    return { state: 'review' }
-  const balance = refund.balance_transaction
-  if (refund.status === 'pending' || !balance || typeof balance === 'string')
-    return { state: 'pending' }
-  if (walletTransferObjectId(balance.source) !== refundId || balance.currency !== plan.currency || balance.net !== -plan.merchant_cents)
-    return { state: 'review' }
   return { state: 'reversed', transferId: transfer.id }
 }
 

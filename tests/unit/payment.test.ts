@@ -18,6 +18,7 @@ import { orderConnectPayment, walletTransferGroup } from '../../app/Actions/Paym
 import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
 import { reconcileWalletTransfer } from '../../app/Actions/Payment/wallet-transfer'
 import type { WalletReversal, WalletReversalProvider, WalletTransfer, WalletTransferProvider } from '../../app/Actions/Payment/wallet-transfer-provider'
+import { verifyWalletTransferReversal } from '../../app/Actions/Payment/wallet-transfer-reversal'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 const database = refreshDatabase()
@@ -823,6 +824,29 @@ describe('Stripe destination checkout', () => {
     expect(await orderConnectPayment(orderId)).toMatchObject({ stripe_transfer_id: null, transfer_fx_quote_id: 'fxq_wallet123', transfer_state: 'review' })
   })
 
+  test('verifies both balances for a partial reversal funded in USD and settled in EUR', async () => {
+    const { plan, group } = await connectedWalletOrder('eur', true)
+    const transfer: WalletTransfer = { id: transferId, livemode: false, destination, destination_payment: 'py_partial123',
+      amount: 824, amount_reversed: 326, reversed: false, currency: 'usd', transfer_group: group,
+      metadata: { tipamiConnectOrder: plan.uuid }, source_transaction: null, source_type: 'card' }
+    const reversal: WalletReversal = { id: 'trr_partial123', amount: 326, currency: 'usd', source_refund: null,
+      transfer: transferId, destination_payment_refund: 'pyr_partial123', metadata: {},
+      balance_transaction: { source: transferId, currency: 'usd', amount: 326, net: 326 } }
+    const expected = { sourceCents: 326, merchantCents: 300 }
+    const provider = {
+      recipientRefund: async (_account: string, id: string) => ({
+        id, amount: 326, currency: 'usd', charge: 'py_partial123', status: 'succeeded' as const,
+        balance_transaction: { source: id, currency: 'eur', net: -300 },
+      }),
+    }
+    expect(await verifyWalletTransferReversal(plan, transfer, reversal, expected, provider)).toBe('matched')
+    expect(await verifyWalletTransferReversal(plan, transfer, { ...reversal, balance_transaction: 'txn_partial123' }, expected, provider)).toBe('pending')
+    expect(await verifyWalletTransferReversal(plan, transfer, {
+      ...reversal, balance_transaction: { source: 'tr_otherorder123', currency: 'usd', amount: 326, net: 326 },
+    }, expected, provider)).toBe('review')
+    expect(await verifyWalletTransferReversal(plan, transfer, reversal, { ...expected, merchantCents: 301 }, provider)).toBe('review')
+  })
+
   for (const fullyCovered of [true, false]) {
     test(`cancels a connected ${fullyCovered ? 'wallet-only' : 'mixed-tender'} checkout and recovers one merchant reversal`, async () => {
       const { orderId, plan, group, credit, cash, intent } = await connectedWalletOrder('eur', fullyCovered)
@@ -881,7 +905,8 @@ describe('Stripe destination checkout', () => {
           transfer.reversed = true
           transfer.amount_reversed = amount
           reversals.push({ id: 'trr_walletcancel123', amount, currency: 'usd', source_refund: null, transfer: id,
-            destination_payment_refund: 'pyr_walletcancel123', metadata: { tipamiCancellationId: reference } })
+            destination_payment_refund: 'pyr_walletcancel123', metadata: { tipamiCancellationId: reference },
+            balance_transaction: null })
           throw new Error('Stripe accepted the reversal before the response was lost')
         },
         recipientRefund: async (_account, id) => ({ id, amount: sourceCents, currency: 'usd', charge: 'py_cancelwallet123', status: 'succeeded',
@@ -894,8 +919,10 @@ describe('Stripe destination checkout', () => {
       await run(1)
       await run(2)
       assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'pending' })
-      connectedRefundReady = true
+      reversals[0]!.balance_transaction = { source: transferId, currency: 'usd', amount: sourceCents, net: sourceCents }
       await run(3)
+      assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'pending' })
+      connectedRefundReady = true
       await run(4)
       expect(reversalWrites).toBe(1)
       expect(cashWrites).toBe(fullyCovered ? 0 : 1)

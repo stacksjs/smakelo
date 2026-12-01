@@ -19,7 +19,9 @@ export interface WalletTransferProvider {
   recipientPayment: (account: string, payment: string) => Promise<WalletRecipientPayment>
 }
 
-export type WalletReversal = Pick<Stripe.TransferReversal, 'id' | 'amount' | 'currency' | 'destination_payment_refund' | 'metadata' | 'source_refund' | 'transfer'>
+export type WalletReversal = Pick<Stripe.TransferReversal, 'id' | 'amount' | 'currency' | 'destination_payment_refund' | 'metadata' | 'source_refund' | 'transfer'> & {
+  balance_transaction: Pick<Stripe.BalanceTransaction, 'amount' | 'currency' | 'net' | 'source'> | string | null
+}
 export type WalletRecipientRefund = Pick<Stripe.Refund, 'id' | 'amount' | 'currency' | 'charge' | 'status'> & {
   balance_transaction: Pick<Stripe.BalanceTransaction, 'currency' | 'net' | 'source'> | string | null
 }
@@ -94,7 +96,7 @@ export async function stripeWalletTransfers(): Promise<WalletTransferProvider & 
         : stripe.transfers.create(params, options)
     },
     recipientPayment: (account, payment) => stripe.charges.retrieve(payment, { expand: ['balance_transaction'] }, { ...opts, stripeAccount: account }),
-    reversals: id => stripe.transfers.listReversals(id, { limit: 2 }, opts),
+    reversals: id => stripe.transfers.listReversals(id, { limit: 2, expand: ['data.balance_transaction'] }, opts),
     async reverse(transfer, amount, cancellation) {
       await stripe.transfers.createReversal(transfer, { amount, metadata: { tipamiCancellationId: cancellation } }, {
         ...opts, idempotencyKey: stacksIdempotencyKey('tipami.wallet-transfer-reversal', transfer, cancellation),
