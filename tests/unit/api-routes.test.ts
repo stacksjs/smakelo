@@ -306,6 +306,23 @@ describe('placing an order over HTTP', () => {
     expect(orders!.n).toBe(0)
   })
 
+  test('an ineligible wallet selection is private and cannot place an order', async () => {
+    const { productId } = shopWithADish()
+    const draft = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }], walletCreditCents: 500 }
+    const buyer = { 'x-visitor': 'guestwithoutwalletcredit' }
+    const quote = await route.handleRequest(new Request('http://localhost/orders/quote', {
+      method: 'POST',
+      headers: { ...buyer, 'content-type': 'application/json', 'x-csrf-token': CSRF, 'cookie': `X-CSRF-Token=${CSRF}` },
+      body: JSON.stringify(draft),
+    }))
+
+    expect(quote?.headers.get('cache-control')).toBe('private, no-store')
+    expect(await read(quote)).toMatchObject({ status: 422, body: { code: 'wallet_credit_amount' } })
+    expect(await post('/orders', draft, buyer)).toMatchObject({ status: 422, body: { code: 'wallet_checkout_unavailable' } })
+    assertDatabaseCount('orders', 0)
+    assertDatabaseCount('order_wallet_allocations', 0)
+  })
+
   test('requires a fresh review when the order total changes before placement', async () => {
     const { productId } = shopWithADish()
     const buyer = { 'x-visitor': 'quotedtotalguest1234567' }

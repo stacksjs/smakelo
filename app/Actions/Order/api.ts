@@ -30,7 +30,7 @@ import { customerIdsForBuyer } from '../Visitor/identity'
 
 const FULFILMENTS = new Set(['delivery', 'pickup', 'dine_in'])
 
-function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order_time_unavailable' } {
+function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order_time_unavailable' | 'wallet_credit_amount' } {
   const businessSlug = String(body?.businessSlug ?? '').trim()
 
   if (!businessSlug)
@@ -61,6 +61,9 @@ function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order
   const addressId = Number(body?.deliveryAddressId)
   if (body?.scheduledFor != null && typeof body.scheduledFor !== 'string')
     return { reason: t('checkout.order_time_unavailable'), code: 'order_time_unavailable' }
+  const walletCreditCents = body?.walletCreditCents
+  if (walletCreditCents !== undefined && (!Number.isSafeInteger(walletCreditCents) || walletCreditCents < 0))
+    return { reason: t('checkout.wallet_credit_amount'), code: 'wallet_credit_amount' }
 
   return {
     businessSlug,
@@ -87,6 +90,7 @@ function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order
     // Checked against the verified address when the order is written.
     pins: body?.pins && typeof body.pins === 'object' ? body.pins : undefined,
     paymentPreference: body?.paymentPreference === 'wallet' ? 'wallet' : 'card',
+    walletCreditCents,
     ...(groupCode ? { groupCode } : {}),
     // Passed by the route from the `x-visitor` header rather than read from the
     // body, so a client cannot claim to be placing an order as somebody else.

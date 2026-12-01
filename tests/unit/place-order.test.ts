@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { trackOrder, updateTrackedDelivery } from '../../app/Actions/Order/api'
+import { config } from '@stacksjs/config'
+import { createOrder, quoteOrder, trackOrder, updateTrackedDelivery } from '../../app/Actions/Order/api'
 import { PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { businessBySlug } from '../../app/Actions/Business/search'
@@ -133,6 +134,59 @@ test('a checkout quote includes only its buyer’s available credit in the resta
     throw new Error('Both guests can quote the same basket')
   expect(guest.pricing.walletCreditAvailableCents).toBeUndefined()
   expect(own.pricing.totalCents).toBe(guest.pricing.totalCents)
+  assertDatabaseCount('order_wallet_allocations', 0)
+})
+
+test('a wallet quote separates the full order price from the selected tender without reserving credit', async () => {
+  const { businessId, productId } = seedShop()
+  const visitorToken = 'walletquoteselection1234'
+  const [customerId] = database.seed('customers', [{ name: 'Buyer', email: `visitor-${visitorToken}@demo.tipami.invalid`, avatar: '' }])
+  database.seed('store_credits', [
+    { uuid: crypto.randomUUID(), customer_id: customerId, business_id: businessId, currency: 'usd', amount_cents: 1800 },
+    { uuid: crypto.randomUUID(), customer_id: customerId, business_id: businessId, currency: 'eur', amount_cents: 900 },
+  ])
+  const basket = order({ visitorToken }, [{ productId, quantity: 1 }])
+  const original = await quoteOrder(basket)
+  if (!original.ok)
+    throw new Error('The original basket can be quoted')
+  const gross = original.pricing.totalCents
+
+  expect(await quoteOrder({ ...basket, walletCreditCents: 0 })).toEqual(original)
+  expect(await quoteOrder({ ...basket, walletCreditCents: 500 })).toMatchObject({
+    ok: true,
+    pricing: { totalCents: gross, walletCreditAvailableCents: 1800, walletCreditAppliedCents: 500, cashDueCents: gross - 500 },
+  })
+  expect(await quoteOrder({ ...basket, walletCreditCents: gross })).toMatchObject({
+    ok: true,
+    pricing: { totalCents: gross, walletCreditAppliedCents: gross, cashDueCents: 0 },
+  })
+  expect(await quoteOrder({ ...basket, walletCreditCents: gross + 1 })).toMatchObject({ ok: false, code: 'wallet_credit_amount' })
+  expect(await quoteOrder({ ...basket, walletCreditCents: 500, visitorToken: 'someothercheckoutbuyer' })).toMatchObject({
+    ok: false, code: 'wallet_credit_amount',
+  })
+  expect(await quoteOrder({ ...basket, walletCreditCents: '500' })).toMatchObject({ ok: false, code: 'wallet_credit_amount' })
+  expect(await quoteOrder({ ...basket, fulfilment: 'dine_in', walletCreditCents: 500 })).toMatchObject({
+    ok: false, code: 'wallet_checkout_unavailable',
+  })
+  expect(await createOrder({ ...basket, walletCreditCents: 500 })).toMatchObject({ ok: false, code: 'wallet_checkout_unavailable' })
+
+  const originalStripe = config.payment.stripe
+  config.payment.stripe = { ...originalStripe, secretKey: 'sk_test_quote_fixture', publishableKey: 'pk_test_quote_fixture' }
+  try {
+    expect(await quoteOrder({ ...basket, walletCreditCents: gross - 49 })).toMatchObject({
+      ok: false, code: 'wallet_card_minimum',
+    })
+    expect(await quoteOrder({ ...basket, walletCreditCents: gross - 50 })).toMatchObject({
+      ok: true, pricing: { cashDueCents: 50 },
+    })
+    expect(await quoteOrder({ ...basket, walletCreditCents: gross })).toMatchObject({
+      ok: true, pricing: { cashDueCents: 0 },
+    })
+  }
+  finally {
+    config.payment.stripe = originalStripe
+  }
+  assertDatabaseCount('orders', 0)
   assertDatabaseCount('order_wallet_allocations', 0)
 })
 

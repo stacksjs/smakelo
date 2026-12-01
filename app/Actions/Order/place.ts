@@ -78,6 +78,8 @@ export interface PlaceOrderInput {
   pins?: unknown
   /** How the buyer means to pay: by card, or with the phone's wallet. */
   paymentPreference?: 'card' | 'wallet'
+  /** The amount of Tipami credit the buyer selected, in the order currency's minor units. */
+  walletCreditCents?: number
   /**
    * The group order being checked out. When it is given, the order's lines are
    * the group's own rows and `lines` is not read: see `groupOrderLines`.
@@ -100,7 +102,7 @@ export interface PlacedOrder {
 export interface RejectedOrder {
   ok: false
   reason: string
-  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'order_total_changed' | 'menu_item_time_unavailable' | 'promo_invalid' | 'group_unavailable' | 'destination_payment_unavailable'
+  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'order_total_changed' | 'menu_item_time_unavailable' | 'promo_invalid' | 'group_unavailable' | 'destination_payment_unavailable' | 'wallet_credit_amount' | 'wallet_checkout_unavailable' | 'wallet_card_minimum'
 }
 
 interface PreparedOrder {
@@ -122,9 +124,20 @@ interface PreparedOrder {
 
 export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<{
   ok: true
-  pricing: ReturnType<typeof priceOrder> & { walletCreditAvailableCents?: number }
+  pricing: ReturnType<typeof priceOrder> & {
+    walletCreditAvailableCents?: number
+    walletCreditAppliedCents?: number
+    cashDueCents?: number
+  }
 } | RejectedOrder> {
-  const prepared = await prepareOrder(input, cardCheckoutFor(input), now)
+  const credit = input.walletCreditCents ?? 0
+  if (!Number.isSafeInteger(credit) || credit < 0)
+    return { ok: false, reason: t('checkout.wallet_credit_amount'), code: 'wallet_credit_amount' }
+  if (credit && input.fulfilment === 'dine_in')
+    return { ok: false, reason: t('checkout.wallet_checkout_unavailable'), code: 'wallet_checkout_unavailable' }
+
+  const cardCheckout = cardCheckoutFor(input)
+  const prepared = await prepareOrder(input, cardCheckout && credit === 0, now)
 
   if (!prepared.ok)
     return prepared
@@ -133,9 +146,20 @@ export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<
 
   const customers = await customerIdsForBuyer(input.visitorToken, input.userId)
   const available = await walletCreditBalance(customers, prepared.currency, Number(prepared.business.id))
+  if (credit > available || credit > prepared.pricing.totalCents)
+    return { ok: false, reason: t('checkout.wallet_credit_amount'), code: 'wallet_credit_amount' }
+
+  const cashDueCents = prepared.pricing.totalCents - credit
+  if (credit > 0 && cardCheckout && cashDueCents > 0 && cashDueCents < MIN_STRIPE_CHARGE_CENTS)
+    return { ok: false, reason: t('checkout.wallet_card_minimum'), code: 'wallet_card_minimum' }
+
   return {
     ok: true,
-    pricing: { ...prepared.pricing, ...(available > 0 ? { walletCreditAvailableCents: available } : {}) },
+    pricing: {
+      ...prepared.pricing,
+      ...(available > 0 ? { walletCreditAvailableCents: available } : {}),
+      ...(credit > 0 ? { walletCreditAppliedCents: credit, cashDueCents } : {}),
+    },
   }
 }
 
@@ -153,6 +177,10 @@ export async function placeDemoOrder(input: PlaceOrderInput, now: Date): Promise
 }
 
 async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: Date, checkDestination = destinationIsReady): Promise<PlacedOrder | RejectedOrder> {
+  // Do not place a cash-only order for a buyer who reviewed a wallet quote.
+  if (input.walletCreditCents !== undefined && input.walletCreditCents !== 0)
+    return { ok: false, reason: t('checkout.wallet_checkout_unavailable'), code: 'wallet_checkout_unavailable' }
+
   const key = normalizePlacementKey(input.placementKey)
   if (input.placementKey !== undefined && !key)
     return { ok: false, reason: t('checkout.invalid_attempt') }

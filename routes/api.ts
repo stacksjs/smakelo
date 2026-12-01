@@ -293,7 +293,7 @@ route.post('/orders/quote', async (request: any) => {
   const quote = await quoteOrder({ ...body, visitorToken: visitorOf(request) }, await signedInUserId(request))
 
   if (!quote.ok)
-    return response.json({ message: quote.reason, code: 'code' in quote ? quote.code : undefined }, 422)
+    return Response.json({ message: quote.reason, code: 'code' in quote ? quote.code : undefined }, { status: 422, headers: privateOrderHeaders })
 
   return Response.json({ data: quote.pricing }, { headers: privateOrderHeaders })
 })
