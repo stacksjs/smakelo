@@ -247,7 +247,10 @@ try {
   for (const order of [pickup, delivery])
     assert(history.orders.some(item => item.id === order.id && item.trackingToken === order.tracking_token), 'Guest history contains both checkout receipts')
 
-  await device.press('Home')
+  // Relaunch from the launcher so Home starts at its root, independent of the
+  // tracking screen on the Home tab's navigation stack.
+  await device.adb('shell', 'am', 'force-stop', packageName)
+  await device.adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-p', packageName)
   await device.visible('native-home-scroll')
   const previousTrackingReads = trackingReads.length
   await device.press('native-home-active-order', 'up')
@@ -299,7 +302,7 @@ catch (error) {
     enabled: node.enabled,
   })), null, 2))
   if (proxyError)
-    throw new Error(`The isolated checkout transport ${proxyError}`)
+    throw new Error(`The isolated checkout transport ${proxyError}`, { cause: error })
   throw error
 }
 finally {
