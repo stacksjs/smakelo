@@ -172,10 +172,12 @@ describe('one-tap reorder', () => {
 describe('self-serve partial refunds and issue resolution', () => {
   const refundAmount = 1737
 
-  async function reportPaidIssue() {
+  async function reportPaidIssue(walletCents = 0) {
     const order = await seedBuyerOrder({ status: 'SHIPPED', subtotalCents: 3000, taxCents: 300 })
+    if (walletCents)
+      await db.updateTable('orders').set({ checkout_wallet_cents: walletCents }).where('id', '=', order.orderId).execute()
     const intent: Awaited<ReturnType<IssueRefundProvider['intent']>> = {
-      id: 'pi_orderSupport', amount: 4100, amount_received: 4100, currency: 'usd', livemode: false,
+      id: 'pi_orderSupport', amount: 4100 - walletCents, amount_received: 4100 - walletCents, currency: 'usd', livemode: false,
       status: 'succeeded', metadata: { orderId: String(order.orderId), orderUuid: order.orderUuid },
       transfer_data: null, latest_charge: null, application_fee_amount: null,
     }
@@ -199,8 +201,8 @@ describe('self-serve partial refunds and issue resolution', () => {
     return { ...order, intent, issue: result.issue }
   }
 
-  test('reads back a lost Stripe reply and records a confirmed support refund only once', async () => {
-    const seeded = await reportPaidIssue()
+  test.each([0, 1000])('reads back a lost Stripe reply once with %d cents of wallet credit', async (walletCents) => {
+    const seeded = await reportPaidIssue(walletCents)
     const { issue, intent } = seeded
     const refund: Awaited<ReturnType<IssueRefundProvider['create']>> = {
       id: 're_support', amount: refundAmount, currency: 'usd', payment_intent: intent.id,

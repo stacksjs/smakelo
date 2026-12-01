@@ -5,6 +5,7 @@ import type { ConnectRefund, ReadTransferReversal } from '../Payment/connect-sup
 import { verifyLinkedTransferReversals } from '../Payment/connect-support-refund'
 import type { ReadConnectFunds } from '../Payment/order-connect'
 import { connectFee, connectIntentMatches, orderConnectPayment, readStripeConnectFunds, recordConnectFunds, verifyConnectFunds } from '../Payment/order-connect'
+import { originalOrderCashCents } from './adjustment-charges'
 import { enqueueCancellationPayment } from './cancel'
 
 export type RefundIntent = Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'amount_received' | 'currency' | 'livemode'
@@ -233,16 +234,12 @@ export async function reconcileOrderCancellation(
   attempt: number,
   loadProvider = stripeRefundProvider,
 ): Promise<void> {
-  // The total the order's own payment covers: what the order comes to, less
-  // every change that was charged on its own. Those are given back below, one
-  // charge at a time, as the separate payments they were.
+  // Wallet grants were released by cancellation. Refund the order's own
+  // cash here and reconcile each separately charged change below.
   const [order] = await db.unsafe(`
     SELECT cancellation.id, cancellation.uuid, orders.id AS order_id, orders.uuid AS order_uuid,
       orders.currency,
-      orders.total_amount - COALESCE((
-        SELECT SUM(change.amount_cents) FROM order_adjustments AS change
-        WHERE change.order_id = orders.id AND change.status = 'applied' AND change.payment_reference <> ''
-      ), 0) AS total_amount
+      ${originalOrderCashCents} AS total_amount
     FROM delivery_cancellations AS cancellation
     JOIN orders ON orders.id = cancellation.order_id
     WHERE cancellation.id = ? AND cancellation.payment_state = 'pending' AND orders.status IN ('CANCELLED', 'REFUNDED')

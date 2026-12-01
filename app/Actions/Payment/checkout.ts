@@ -1,5 +1,6 @@
 import type { Stripe } from '@stacksjs/payments'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { captureOrderWalletCredit, orderWalletCents } from '../Loyalty/wallet-credit'
 import { separatelyChargedCents, unpaidRevision } from '../Order/adjustment-charges'
 import { reconcileLateCancellationPayment } from '../Order/cancel'
 import { customerIdsForBuyer } from '../Visitor/identity'
@@ -47,7 +48,7 @@ export interface NativePaymentGrant {
 type CheckoutBuyer = Buyer | NativePaymentGrant
 type CheckoutOrder = {
   id: number, uuid: string, customer_id: number, business_id: number | null, total_amount: number, currency: string, status: string, tab_id: number | null, payment_preference: string | null
-  order_type: string, requires_checkout_payment: number | null
+  order_type: string, requires_checkout_payment: number | null, checkout_wallet_cents: number
   /** How many times the total was changed before anybody paid. See `unpaidRevision`. */
   revision?: number
 }
@@ -130,12 +131,12 @@ async function buyerOrder(orderId: number, buyer: CheckoutBuyer): Promise<Checko
 async function ownCharge(order: CheckoutOrder): Promise<CheckoutOrder> {
   return {
     ...order,
-    total_amount: order.total_amount - await separatelyChargedCents(order.id),
+    total_amount: order.total_amount - order.checkout_wallet_cents - await separatelyChargedCents(order.id),
     revision: await unpaidRevision(order.id),
   }
 }
 
-const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_amount', 'currency', 'status', 'tab_id', 'payment_preference', 'order_type', 'requires_checkout_payment'] as const
+const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_amount', 'currency', 'status', 'tab_id', 'payment_preference', 'order_type', 'requires_checkout_payment', 'checkout_wallet_cents'] as const
 
 function intentMatches(intent: CheckoutIntent, order: CheckoutOrder, plan: OrderConnectPayment | undefined): boolean {
   return intent.livemode === false && intent.metadata.orderId === String(order.id) && intent.metadata.orderUuid === order.uuid
@@ -176,6 +177,11 @@ function paymentBlock(order: { tab_id: unknown, status: unknown, total_amount: u
     return 'This order has no payable amount.'
 }
 
+async function walletPaid(order: CheckoutOrder): Promise<boolean> {
+  return order.checkout_wallet_cents > 0 && order.total_amount === 0
+    && await orderWalletCents(order.id, true) === order.checkout_wallet_cents
+}
+
 /** Describe an owned order before opening an external browser, without calling Stripe. */
 export async function nativeOrderPayment(orderId: number, buyer: Buyer): Promise<{ state: 'complete' | 'closed' } | { state: 'payment', grant: NativePaymentGrant } | null> {
   const order = await buyerOrder(orderId, buyer)
@@ -183,6 +189,8 @@ export async function nativeOrderPayment(orderId: number, buyer: Buyer): Promise
     return null
   if (order.status === 'CANCELLED' || order.status === 'REFUNDED')
     return { state: 'closed' }
+  if (order.checkout_wallet_cents && order.total_amount <= 0)
+    return { state: await walletPaid(order) ? 'complete' : 'closed' }
   if (paymentBlock(order) || order.requires_checkout_payment === 0
     || (order.order_type !== 'PICKUP' && order.order_type !== 'DELIVERY'))
     return { state: 'complete' }
@@ -208,7 +216,7 @@ export async function resumableOrderPayments(orders: Array<Record<string, unknow
   const ids = orders.filter(order => order.requires_checkout_payment !== 0 && (order.order_type === 'PICKUP' || order.order_type === 'DELIVERY') && !paymentBlock({
     tab_id: order.tab_id,
     status: order.status,
-    total_amount: order.total_amount,
+    total_amount: Number(order.total_amount) - Number(order.checkout_wallet_cents ?? 0),
     uuid: order.uuid,
   })).map(order => Number(order.id))
   if (ids.length === 0)
@@ -240,10 +248,14 @@ export async function preparePayment(
   const order = await buyerOrder(orderId, buyer)
   if (!order)
     return null
+  if (!['CANCELLED', 'REFUNDED'].includes(order.status) && await walletPaid(order))
+    return { configured: false, publishableKey: '', paid: true, amountCents: 0, currency: order.currency }
 
   const block = paymentBlock(order)
   if (block)
     return unavailable(block, order)
+  if (order.checkout_wallet_cents && await orderWalletCents(order.id) !== order.checkout_wallet_cents)
+    return unavailable('The wallet credit on this order could not be verified.', order)
 
   const payments = await db.selectFrom('payments')
     .where('order_id', '=', order.id)
@@ -306,6 +318,8 @@ export async function preparePayment(
   if (!paymentStatus || refunded(paymentStatus))
     return unavailable('This payment needs to be reviewed before checkout can continue.', current)
 
+  if (intent.status === 'succeeded' && order.checkout_wallet_cents && paymentStatus === 'processing')
+    return unavailable('The wallet credit on this order is still being verified.', current)
   if (intent.status === 'succeeded')
     return { configured: false, publishableKey: '', paid: true, amountCents: order.total_amount, currency: order.currency }
 
@@ -370,7 +384,8 @@ async function savePayment(
 
   if (intent.status === 'succeeded') {
     status = 'processing'
-    if (!plan || (funds?.state === 'matched' && funds.credited && await recordConnectFunds(plan, funds)))
+    const fundsConfirmed = !plan || (funds?.state === 'matched' && funds.credited && await recordConnectFunds(plan, funds))
+    if (fundsConfirmed && (!order.checkout_wallet_cents || await captureOrderWalletCredit(order.id, order.checkout_wallet_cents)))
       status = 'succeeded'
   }
 
@@ -457,7 +472,11 @@ export async function confirmPayment(
     if (!recorded || refunded(String(recorded.status)))
       return closed
 
-    const status = await savePayment(order, intent, plan, funds)
+    if (!intentMatches(intent, current, plan))
+      return { ok: false, status: 422, reason: 'The payment does not match this order.' }
+    const status = await savePayment(current, intent, plan, funds)
+    if (current.checkout_wallet_cents && status === 'processing')
+      return { ok: false, status: 409, reason: 'The wallet credit on this order is still being verified.' }
     // The buyer has paid even if Stripe has yet to expose the merchant's transfer and fee.
     return status === 'succeeded' || status === 'completed' || status === 'processing' ? { ok: true } : closed
   }, sqliteWriteOptions())

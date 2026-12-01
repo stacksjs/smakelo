@@ -1747,6 +1747,7 @@ declare module '@stacksjs/database' {
       order_type: string
       merchant_delivery: number | null
       requires_checkout_payment: number | null
+      checkout_wallet_cents: number
       delivery_address: string
       special_instructions: string
       estimated_delivery_time: string

@@ -141,6 +141,13 @@ export default defineModel({
       validation: { rule: schema.boolean() },
     },
 
+    /** Wallet tender confirmed by the buyer at placement, in minor units. */
+    checkoutWalletCents: {
+      required: true,
+      default: 0,
+      validation: { rule: schema.number().min(0) },
+    },
+
     deliveryAddress: {
       order: 10,
       fillable: true,

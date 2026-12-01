@@ -5,12 +5,13 @@ import type { OrderRefundProvider } from '../../app/Actions/Order/refund'
 import type { CheckoutProvider } from '../../app/Actions/Payment/checkout'
 import type { ReadConnectFunds } from '../../app/Actions/Payment/order-connect'
 import { retryDeliveryCancellationPayment } from '../../app/Actions/Delivery/cancel'
+import { captureOrderWalletCredit, reserveOrderWalletCredit } from '../../app/Actions/Loyalty/wallet-credit'
 import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
 import { recordPayout, statementFor } from '../../app/Actions/Money/statements'
 import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
 import { placeDemoOrder, placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
-import { assessKeys, confirmPayment, preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
+import { assessKeys, confirmPayment, nativeOrderPayment, preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
 import { orderConnectPayment } from '../../app/Actions/Payment/order-connect'
 import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
@@ -62,7 +63,7 @@ describe('assessKeys', () => {
 
 
 describe('recording the buyer’s sandbox payment', () => {
-  function checkout() {
+  function checkout(walletCents = 0) {
     const buyer = { visitorToken: 'paymentguestbrowser1000', userId: null }
     const [customerId] = database.seed('customers', [{
       name: 'Guest', email: `visitor-${buyer.visitorToken}@demo.tipami.invalid`, avatar: '',
@@ -70,13 +71,72 @@ describe('recording the buyer’s sandbox payment', () => {
     const uuid = crypto.randomUUID()
     const [orderId] = database.seed('orders', [{
       uuid, order_type: 'PICKUP', status: 'PENDING', total_amount: 1380, currency: 'EUR', customer_id: customerId,
+      checkout_wallet_cents: walletCents,
     }])
+    if (walletCents) {
+      const [creditId] = database.seed('store_credits', [{
+        uuid: crypto.randomUUID(), customer_id: customerId, currency: 'eur', amount_cents: walletCents,
+      }])
+      database.seed('order_wallet_allocations', [{ order_id: orderId, store_credit_id: creditId, amount_cents: walletCents }])
+    }
     const intent: Awaited<ReturnType<CheckoutProvider['retrieve']>> = {
-      id: 'pi_checkout_test', livemode: false, amount: 1380, amount_received: 0, currency: 'eur',
+      id: 'pi_checkout_test', livemode: false, amount: 1380 - walletCents, amount_received: 0, currency: 'eur',
       metadata: { orderId: String(orderId), orderUuid: uuid }, status: 'requires_payment_method', client_secret: 'checkout-test-secret',
     }
     return { orderId: orderId!, buyer, intent }
   }
+
+  test('captures the reserved wallet only with verified cash and refunds only that cash after cancellation', async () => {
+    const { orderId, buyer, intent } = checkout(500)
+    intent.id = 'pi_checkoutwallet'
+    const provider: CheckoutProvider = {
+      publishableKey: 'pk_test_checkout',
+      create: async () => intent,
+      retrieve: async () => intent,
+    }
+    const load = async () => provider
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true, amountCents: 880 })
+    let allocation = await db.selectFrom('order_wallet_allocations').where('order_id', '=', orderId).selectAll().executeTakeFirstOrThrow()
+    expect(allocation.captured_at).toBeNull()
+
+    intent.status = 'succeeded'
+    intent.amount_received = 879
+    expect(await settleOrderPaymentEvent(intent.id, intent.metadata, load)).toBe(false)
+    allocation = await db.selectFrom('order_wallet_allocations').where('order_id', '=', orderId).selectAll().executeTakeFirstOrThrow()
+    expect(allocation.captured_at).toBeNull()
+
+    intent.amount_received = 880
+    expect(await settleOrderPaymentEvent(intent.id, intent.metadata, load)).toBe(true)
+    expect(await settleOrderPaymentEvent(intent.id, intent.metadata, load)).toBe(true)
+    assertDatabaseHas('payments', { order_id: orderId, amount: 880, status: 'succeeded' })
+    allocation = await db.selectFrom('order_wallet_allocations').where('order_id', '=', orderId).selectAll().executeTakeFirstOrThrow()
+    expect(allocation.captured_at).toBeGreaterThan(0)
+
+    const cancellation = await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())
+    const refunded: number[] = []
+    await reconcileOrderCancellation(cancellation.id, 0, async () => ({
+      intent: async () => intent as Awaited<ReturnType<OrderRefundProvider['intent']>>,
+      cancel: async () => { throw new Error('The payment already succeeded') },
+      refunds: async () => [],
+      refund: async (_intent, amount, cancellationId) => {
+        refunded.push(amount)
+        return { id: 're_walletcash', amount, currency: 'eur', status: 'succeeded', metadata: { tipamiCancellationId: cancellationId } }
+      },
+    }))
+    expect(refunded).toEqual([880])
+    assertDatabaseHas('payments', { order_id: orderId, status: 'refunded', refund_amount: 880 })
+    assertDatabaseHas('orders', { id: orderId, total_amount: 1380, checkout_wallet_cents: 500 })
+    allocation = await db.selectFrom('order_wallet_allocations').where('order_id', '=', orderId).selectAll().executeTakeFirstOrThrow()
+    expect(allocation.released_at).toBeGreaterThan(0)
+  })
+
+  test('refuses to open Stripe when a mixed-tender reservation no longer covers the selected credit', async () => {
+    const { orderId, buyer } = checkout(500)
+    await db.updateTable('order_wallet_allocations').set({ released_at: 1 }).where('order_id', '=', orderId).execute()
+    const setup = await preparePayment(orderId, buyer, async () => { throw new Error('Stripe must not be reached') })
+    expect(setup).toMatchObject({ configured: false, amountCents: 880, reason: 'The wallet credit on this order could not be verified.' })
+    assertDatabaseCount('payments', 0)
+  })
 
   test('reuses one stored intent and keeps settled status on a later checkout request', async () => {
     const { orderId, buyer, intent } = checkout()
@@ -333,6 +393,28 @@ describe('card checkout and the kitchen', () => {
     expect((await boardFor('card-kitchen'))?.today.grossCents).toBe(pricing.totalCents)
     expect(await statementFor('business', businessId)).toMatchObject({ outstandingCents: 1190, pendingCents: 0 })
     expect(await advanceOrder(orderId, 'PROCESSING')).toEqual({ ok: true, status: 'PROCESSING' })
+  })
+
+  test('settled wallet-only checkout opens the kitchen and never opens Stripe', async () => {
+    stripeConfigured(true)
+    const { orderId, businessId, pricing, currency } = await placePickup()
+    const order = await db.selectFrom('orders').where('id', '=', orderId).select('customer_id').executeTakeFirstOrThrow()
+    database.seed('store_credits', [{ uuid: crypto.randomUUID(), customer_id: order.customer_id, currency, amount_cents: pricing.totalCents }])
+    await db.updateTable('orders').set({ checkout_wallet_cents: pricing.totalCents }).where('id', '=', orderId).execute()
+    expect(await reserveOrderWalletCredit(orderId, buyer, pricing.totalCents)).toBe(pricing.totalCents)
+
+    expect(await nativeOrderPayment(orderId, buyer)).toEqual({ state: 'closed' })
+    expect((await boardFor('card-kitchen'))?.active).toMatchObject([{ id: orderId, awaitingPayment: true }])
+    expect(await advanceOrder(orderId, 'PROCESSING')).toMatchObject({ ok: false })
+
+    expect(await captureOrderWalletCredit(orderId, pricing.totalCents)).toBe(true)
+    expect(await nativeOrderPayment(orderId, buyer)).toEqual({ state: 'complete' })
+    expect(await preparePayment(orderId, buyer, async () => { throw new Error('Stripe must not be reached') }))
+      .toMatchObject({ configured: false, paid: true, amountCents: 0 })
+    expect((await boardFor('card-kitchen'))?.active).toMatchObject([{ id: orderId, awaitingPayment: false }])
+    expect(await statementFor('business', businessId)).toMatchObject({ outstandingCents: 1190, pendingCents: 0 })
+    expect(await advanceOrder(orderId, 'PROCESSING')).toEqual({ ok: true, status: 'PROCESSING' })
+    assertDatabaseCount('payments', 0)
   })
 
   test('a verified Stripe event releases the ticket after the buyer leaves checkout', async () => {

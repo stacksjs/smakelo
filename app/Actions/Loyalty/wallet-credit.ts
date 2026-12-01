@@ -73,6 +73,13 @@ export async function walletCreditBalance(customerIds: number[], currency = 'usd
   return grants.reduce((sum, grant) => sum + grant.availableCents, 0)
 }
 
+export async function orderWalletCents(orderId: number, captured = false): Promise<number> {
+  const active = db.selectFrom('order_wallet_allocations').where('order_id', '=', orderId)
+    .where('released_at', 'is', null).select('amount_cents')
+  const allocations = await (captured ? active.where('captured_at', 'is not', null) : active).execute()
+  return allocations.reduce((sum, row) => sum + Number(row.amount_cents), 0)
+}
+
 /** Reserve the exact tender the buyer reviewed, under the write lock used to check availability. */
 export async function reserveOrderWalletCredit(orderId: number, buyer: WalletBuyer, expectedCents: number): Promise<number | null> {
   if (!Number.isSafeInteger(expectedCents) || expectedCents < 1)
@@ -118,9 +125,7 @@ export async function captureOrderWalletCredit(orderId: number, expectedCents: n
     const order = await db.selectFrom('orders').where('id', '=', orderId).select('status').executeTakeFirst()
     if (!order || order.status === 'CANCELLED' || order.status === 'REFUNDED')
       return false
-    const allocations = await db.selectFrom('order_wallet_allocations').where('order_id', '=', orderId)
-      .where('released_at', 'is', null).select('amount_cents').execute()
-    if (allocations.reduce((sum, row) => sum + Number(row.amount_cents), 0) !== expectedCents)
+    if (await orderWalletCents(orderId) !== expectedCents)
       return false
     await db.updateTable('order_wallet_allocations').set({ captured_at: Math.floor(Date.now() / 1000) })
       .where('order_id', '=', orderId).where('captured_at', 'is', null).where('released_at', 'is', null).execute()

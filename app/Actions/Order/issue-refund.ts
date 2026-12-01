@@ -6,6 +6,7 @@ import { verifySupportConnectSettlement } from '../Payment/connect-support-refun
 import type { ConnectRefund, SupportConnectProvider, SupportConnectSettlement } from '../Payment/connect-support-refund'
 import { connectIntentMatches, orderConnectPayment, readStripeConnectFunds, supportConnectPayoutReversals } from '../Payment/order-connect'
 import type { OrderConnectPayment } from '../Payment/order-connect'
+import { originalOrderCashCents } from './adjustment-charges'
 import { matchesOriginalOrderIntent } from './refund'
 import type { RefundIntent } from './refund'
 
@@ -116,10 +117,7 @@ async function connectSettlement(
 async function providerOutcome(issue: Issue, requestedAt: number, provider: IssueRefundProvider, readOnly: boolean): Promise<Outcome> {
   const [order] = await db.unsafe(`
     SELECT orders.id AS order_id, orders.uuid AS order_uuid, orders.currency, orders.business_id,
-      orders.total_amount - COALESCE((
-        SELECT SUM(change.amount_cents) FROM order_adjustments AS change
-        WHERE change.order_id = orders.id AND change.status = 'applied' AND change.payment_reference <> ''
-      ), 0) AS total_amount
+      ${originalOrderCashCents} AS total_amount
     FROM orders WHERE orders.id = ?
   `, [issue.order_id]).execute() as Array<{ order_id: number, order_uuid: string, currency: string, business_id: number | null, total_amount: number }>
   const payment = await db.selectFrom('payments').where('order_id', '=', issue.order_id)
