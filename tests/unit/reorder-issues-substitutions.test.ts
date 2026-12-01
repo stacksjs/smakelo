@@ -18,6 +18,8 @@ async function seedBuyerOrder(opts: {
   serviceFee?: number
   tipAmount?: number
   secondItemQuantity?: number
+  discountCents?: number
+  taxInclusive?: boolean
 } = {}) {
   const visitorToken = `visitor${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`
   const [marketId] = database.seed('markets', [factory.market({ slug: `sm-${Math.random().toString(36).slice(2, 6)}` })])
@@ -68,7 +70,8 @@ async function seedBuyerOrder(opts: {
   const deliveryFee = opts.deliveryFee ?? 400
   const serviceFee = opts.serviceFee ?? 100
   const tipAmount = opts.tipAmount ?? 300
-  const total = subtotal + tax + deliveryFee + serviceFee + tipAmount
+  const discount = opts.discountCents ?? 0
+  const total = subtotal - discount + (opts.taxInclusive ? 0 : tax) + deliveryFee + serviceFee + tipAmount
   const trackingToken = crypto.randomUUID().replace(/-/g, '').slice(0, 24)
   const orderUuid = crypto.randomUUID()
 
@@ -84,7 +87,7 @@ async function seedBuyerOrder(opts: {
     service_fee_cents: serviceFee,
     tip_amount: tipAmount,
     total_amount: total,
-    discount_amount: 0,
+    discount_amount: discount,
     currency: 'usd',
     tracking_token: trackingToken,
     delivery_address: '120 Ocean Ave',
@@ -179,14 +182,14 @@ describe('self-serve partial refunds and issue resolution', () => {
     expect(res.issue.resolutionType).toBe('refund')
     expect(res.issue.status).toBe('auto_approved')
     expect(res.issue.refundConfirmed).toBe(false)
-    expect(res.issue.taxRefundCents).toBe(160) // 1600 / 3000 * 300
-    expect(res.issue.approvedCents).toBe(1760)
+    expect(res.issue.taxRefundCents).toBe(137) // 1600 / 3500 taxable cents * 300
+    expect(res.issue.approvedCents).toBe(1737)
 
     assertDatabaseHas('ledger_entries', {
       order_id: seeded.orderId,
       party_type: 'business',
       kind: 'refund',
-      amount_cents: -1760,
+      amount_cents: -1737,
     })
 
     const listed = await listOrderIssues(seeded.trackingToken, seeded.buyer)
@@ -240,6 +243,35 @@ describe('self-serve partial refunds and issue resolution', () => {
     expect(await listOrderIssues(seeded.trackingToken, seeded.buyer)).toMatchObject({ ok: true, issues: [] })
   })
 
+  test('reserves each ordered unit at most once when competing reports arrive together', async () => {
+    const seeded = await seedBuyerOrder({ subtotalCents: 5800, taxCents: 0, secondItemQuantity: 3 })
+    const report = (quantity: number) => reportOrderIssue(seeded.trackingToken, seeded.buyer, {
+      category: 'missing_item',
+      affectedItems: [{ orderItemId: seeded.itemOut, quantity }],
+      preferCredit: true,
+    })
+
+    const competing = await Promise.all([report(2), report(2)])
+    expect(competing.filter(result => result.ok)).toHaveLength(1)
+    expect(competing.find(result => !result.ok)).toMatchObject({ status: 409 })
+    expect(await report(1)).toMatchObject({ ok: true, issue: { approvedCents: 1400 } })
+    expect(await report(1)).toMatchObject({ ok: false, status: 409 })
+  })
+
+  test('allocates the discount and inclusive tax once across sequential damaged-item reports', async () => {
+    const seeded = await seedBuyerOrder({ taxInclusive: true, taxCents: 479, discountCents: 500 })
+    const report = (orderItemId: number) => reportOrderIssue(seeded.trackingToken, seeded.buyer, {
+      category: 'damaged_in_transit',
+      affectedItems: [{ orderItemId, quantity: 1 }],
+      preferCredit: true,
+    })
+
+    const first = await report(seeded.itemA)
+    expect(first).toMatchObject({ ok: true, issue: { approvedCents: 1733, feeRefundCents: 400, taxRefundCents: 277 } })
+    const second = await report(seeded.itemOut)
+    expect(second).toMatchObject({ ok: true, issue: { approvedCents: 1167, feeRefundCents: 0, taxRefundCents: 186 } })
+  })
+
   test('issues instant store credit when buyer prefers credit', async () => {
     const seeded = await seedBuyerOrder({ status: 'DELIVERED', subtotalCents: 3000, taxCents: 0 })
 
@@ -261,6 +293,26 @@ describe('self-serve partial refunds and issue resolution', () => {
       order_id: seeded.orderId,
       amount_cents: 750,
     })
+
+    expect(await reportOrderIssue(seeded.trackingToken, seeded.buyer, {
+      category: 'cold_or_late',
+      preferCredit: true,
+    })).toMatchObject({ ok: false, status: 409 })
+
+    const rest = await reportOrderIssue(seeded.trackingToken, seeded.buyer, {
+      category: 'missing_item',
+      affectedItems: [{ orderItemId: seeded.itemA }, { orderItemId: seeded.itemOut }],
+      preferCredit: true,
+    })
+    expect(rest).toMatchObject({ ok: true, issue: { status: 'credit_issued', approvedCents: 2250 } })
+    if (rest.ok) {
+      const row = database.connection().query('SELECT affected_items_json FROM order_issues WHERE id = ?')
+        .get(rest.issue.id) as { affected_items_json: string }
+      expect(JSON.parse(row.affected_items_json)).toEqual([
+        { orderItemId: seeded.itemA, quantity: 1, cents: 1200 },
+        { orderItemId: seeded.itemOut, quantity: 1, cents: 1050 },
+      ])
+    }
   })
 
   test('routes high-velocity repeat claims to manual review and allows admin resolution', async () => {
@@ -297,6 +349,9 @@ describe('self-serve partial refunds and issue resolution', () => {
 
     const pending = await openAdminOrderIssues()
     expect(pending.some(i => i.id === flagged.issue.id)).toBe(true)
+
+    expect(await decideAdminOrderIssue(flagged.issue.id, 'approve')).toMatchObject({ ok: false })
+    assertDatabaseHas('order_issues', { id: flagged.issue.id, status: 'needs_review' })
 
     const resolved = await decideAdminOrderIssue(flagged.issue.id, 'approve_credit')
     expect(resolved.ok).toBe(true)

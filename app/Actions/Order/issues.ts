@@ -1,14 +1,7 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { notifyBuyerOrderMilestone } from '../Notify/dispatch'
-
-/**
- * Self-serve post-order issue reporting, cent-conserving partial line-item
- * refunds, instant wallet credits, and abuse risk scoring.
- *
- * Resolves 80%+ of delivery issues (missing item, wrong item, damaged food,
- * late delivery) in seconds without forcing a full order cancellation.
- */
+import { allocateOrderIssue } from './issue-allocation'
 
 export type OrderIssueCategory
   = | 'missing_item'
@@ -70,12 +63,6 @@ export function faultPartyFor(category: OrderIssueCategory): IssueFaultParty {
   return 'platform'
 }
 
-function cumulativeTaxDelta(before: number, amount: number, total: number, tax: number): number {
-  if (total <= 0 || amount <= 0)
-    return 0
-  return Math.round((before + amount) * tax / total) - Math.round(before * tax / total)
-}
-
 function evaluateRisk(input: {
   completedOrders: number
   recentIssues30d: number
@@ -125,14 +112,43 @@ function shapeIssue(row: Record<string, unknown>): OrderIssueRecord {
   }
 }
 
+type IssueReportError = { ok: false, status: 403 | 404 | 409 | 422, reason: string }
+
 export async function reportOrderIssue(
   trackingToken: string,
   buyer: { visitorToken: unknown, userId: number | null },
   input: ReportIssueInput,
-): Promise<{ ok: true, issue: OrderIssueRecord } | { ok: false, status: 403 | 404 | 409 | 422, reason: string }> {
+): Promise<{ ok: true, issue: OrderIssueRecord } | IssueReportError> {
   if (!ALLOWED_CATEGORIES.includes(input.category))
     return { ok: false, status: 422, reason: 'Please choose a valid issue category.' }
 
+  const saved = await db.transaction(() => writeOrderIssue(trackingToken, buyer, input), sqliteWriteOptions())
+  if (!saved.ok)
+    return saved
+
+  const { issue, customerId, businessId } = saved
+  const business = await db.selectFrom('businesses').where('id', '=', businessId).select('name').executeTakeFirst()
+  await notifyBuyerOrderMilestone({
+    orderId: issue.orderId,
+    customerId,
+    trackingToken,
+    businessName: String(business?.name ?? 'Tipami'),
+    stage: `issue_${issue.status}`,
+    headline: issue.resolutionType === 'credit' ? 'Your Tipami credit is ready' : 'We received your order issue',
+    detail: issue.resolutionType === 'credit'
+      ? 'Instant Tipami credit has been added to your wallet.'
+      : issue.resolutionType === 'refund'
+        ? 'We recorded your refund request.'
+        : 'Our support team has received your claim and will follow up shortly.',
+  })
+  return { ok: true, issue }
+}
+
+async function writeOrderIssue(
+  trackingToken: string,
+  buyer: { visitorToken: unknown, userId: number | null },
+  input: ReportIssueInput,
+): Promise<{ ok: true, issue: OrderIssueRecord, customerId: number, businessId: number } | IssueReportError> {
   const order = await db.selectFrom('orders')
     .where('tracking_token', '=', trackingToken)
     .selectAll()
@@ -152,62 +168,29 @@ export async function reportOrderIssue(
   const customerId = Number(order.customer_id)
   const items = await db.selectFrom('order_items')
     .where('order_id', '=', orderId)
+    .orderBy('id')
     .select(['id', 'price', 'quantity'])
-    .execute() as Array<{ id: number, price: number, quantity: number }>
-
+    .execute() as Parameters<typeof allocateOrderIssue>[1]
   const priorIssues = await db.selectFrom('order_issues')
     .where('order_id', '=', orderId)
-    .where('status', 'not in', ['rejected'])
-    .select(['approved_cents', 'requested_cents'])
-    .execute() as Array<{ approved_cents: number, requested_cents: number }>
-  const prevRefunded = priorIssues.reduce((sum, r) => sum + Number(r.approved_cents || r.requested_cents || 0), 0)
+    .where('status', '!=', 'rejected')
+    .select(['category', 'affected_items_json', 'approved_cents', 'requested_cents', 'tax_refund_cents', 'fee_refund_cents'])
+    .execute() as Parameters<typeof allocateOrderIssue>[2]
 
-  const orderSubtotal = Number(order.subtotal_cents ?? 0)
-  const orderTax = Number(order.tax_amount ?? 0)
-  const orderDeliveryFee = Number(order.delivery_fee ?? 0)
-  const orderServiceFee = Number(order.service_fee_cents ?? 0)
-  const orderTotal = Number(order.total_amount ?? 0)
+  const allocation = allocateOrderIssue({
+    subtotalCents: Number(order.subtotal_cents ?? 0),
+    discountCents: Number(order.discount_amount ?? 0),
+    taxCents: Number(order.tax_amount ?? 0),
+    deliveryFeeCents: Number(order.delivery_fee ?? 0),
+    serviceFeeCents: Number(order.service_fee_cents ?? 0),
+    tipCents: Number(order.tip_amount ?? 0),
+    storeTipCents: Number(order.store_tip_cents ?? 0),
+    totalCents: Number(order.total_amount ?? 0),
+  }, items, priorIssues, input)
+  if (!allocation.ok)
+    return allocation
 
-  let itemRefundCents = 0
-  const normalizedAffected: Array<{ orderItemId: number, quantity: number, cents: number }> = []
-
-  if (input.category === 'never_delivered') {
-    itemRefundCents = orderSubtotal
-  }
-  else if (input.category === 'cold_or_late' && (!input.affectedItems || input.affectedItems.length === 0)) {
-    // Standard automated goodwill credit: 25% of subtotal, capped at $15.00
-    itemRefundCents = Math.min(1500, Math.round(orderSubtotal * 0.25))
-  }
-  else {
-    const itemsById = new Map(items.map(item => [Number(item.id), item]))
-    for (const selection of input.affectedItems ?? []) {
-      const line = itemsById.get(selection?.orderItemId)
-      if (!line)
-        return { ok: false, status: 422, reason: 'Select affected items from your order.' }
-      const orderedQuantity = Number(line.quantity)
-      const quantity = selection.quantity === undefined ? orderedQuantity : selection.quantity
-      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > orderedQuantity)
-        return { ok: false, status: 422, reason: 'Choose a quantity between one and the number ordered.' }
-      itemsById.delete(Number(line.id))
-      const cents = Math.round(Number(line.price ?? 0) * quantity)
-      itemRefundCents += cents
-      normalizedAffected.push({ orderItemId: line.id, quantity, cents })
-    }
-    if (itemRefundCents <= 0)
-      return { ok: false, status: 422, reason: 'Select at least one affected item from your order.' }
-  }
-
-  itemRefundCents = Math.min(itemRefundCents, Math.max(0, orderSubtotal - prevRefunded))
-  const taxRefundCents = cumulativeTaxDelta(Math.min(prevRefunded, orderSubtotal), itemRefundCents, orderSubtotal, orderTax)
-  const feeRefundCents = input.category === 'never_delivered'
-    ? orderDeliveryFee + orderServiceFee
-    : input.category === 'damaged_in_transit'
-      ? orderDeliveryFee
-      : 0
-
-  const requestedCents = Math.min(Math.max(0, orderTotal - prevRefunded), itemRefundCents + taxRefundCents + feeRefundCents)
-  if (requestedCents <= 0)
-    return { ok: false, status: 409, reason: 'This order has already been fully credited or refunded.' }
+  const { requestedCents, taxRefundCents, feeRefundCents, affectedItems } = allocation
 
   // Buyer claim history for automated trust/abuse scoring
   const [historyRow] = await db.unsafe(`
@@ -240,73 +223,55 @@ export async function reportOrderIssue(
   const currency = String(order.currency ?? 'usd')
   const uuid = crypto.randomUUID()
 
-  const created = await db.transaction(async () => {
-    await db.insertInto('order_issues').values({
-      uuid,
-      order_id: orderId,
+  await db.insertInto('order_issues').values({
+    uuid,
+    order_id: orderId,
+    customer_id: customerId,
+    category: input.category,
+    affected_items_json: JSON.stringify(affectedItems),
+    description: String(input.description ?? '').trim().slice(0, 1000),
+    photo_uuid: input.photoUuid ? String(input.photoUuid).trim().slice(0, 64) : null,
+    requested_cents: requestedCents,
+    approved_cents: approvedCents,
+    tax_refund_cents: taxRefundCents,
+    fee_refund_cents: feeRefundCents,
+    fault_party: faultParty,
+    resolution_type: resolutionType,
+    risk_score: risk.score,
+    status,
+    resolved_at: resolutionType === 'pending_review' ? null : new Date().toISOString(),
+  } as never).executeTakeFirst()
+
+  if (resolutionType === 'credit' && approvedCents > 0) {
+    await db.insertInto('store_credits').values({
+      uuid: crypto.randomUUID(),
       customer_id: customerId,
-      category: input.category,
-      affected_items_json: JSON.stringify(normalizedAffected),
-      description: String(input.description ?? '').trim().slice(0, 1000),
-      photo_uuid: input.photoUuid ? String(input.photoUuid).trim().slice(0, 64) : null,
-      requested_cents: requestedCents,
-      approved_cents: approvedCents,
-      tax_refund_cents: taxRefundCents,
-      fee_refund_cents: feeRefundCents,
-      fault_party: faultParty,
-      resolution_type: resolutionType,
-      risk_score: risk.score,
-      status,
-      resolved_at: resolutionType === 'pending_review' ? null : new Date().toISOString(),
+      business_id: null,
+      amount_cents: approvedCents,
+      currency,
+      reason: `Order #${orderId} issue credit (${input.category})`,
+      order_id: orderId,
     } as never).executeTakeFirst()
+  }
 
-    if (resolutionType === 'credit' && approvedCents > 0) {
-      await db.insertInto('store_credits').values({
-        uuid: crypto.randomUUID(),
-        customer_id: customerId,
-        business_id: null,
-        amount_cents: approvedCents,
-        currency,
-        reason: `Order #${orderId} issue credit (${input.category})`,
-        order_id: orderId,
-      } as never).executeTakeFirst()
-    }
+  if (resolutionType === 'refund' && approvedCents > 0) {
+    const partyType = faultParty === 'merchant' ? 'business' : faultParty === 'courier' ? 'courier' : 'platform'
+    const partyId = partyType === 'business' ? Number(order.business_id) : 0
+    await db.insertInto('ledger_entries').values({
+      uuid: crypto.randomUUID(),
+      order_id: orderId,
+      party_type: partyType,
+      party_id: partyId,
+      kind: 'refund',
+      amount_cents: -approvedCents,
+      currency,
+      description: `Partial refund for ${input.category}`,
+      external_reference: `order-issue:${uuid}`,
+    } as never).executeTakeFirst()
+  }
 
-    if (resolutionType === 'refund' && approvedCents > 0) {
-      const partyType = faultParty === 'merchant' ? 'business' : faultParty === 'courier' ? 'courier' : 'platform'
-      const partyId = partyType === 'business' ? Number(order.business_id) : 0
-      await db.insertInto('ledger_entries').values({
-        uuid: crypto.randomUUID(),
-        order_id: orderId,
-        party_type: partyType,
-        party_id: partyId,
-        kind: 'refund',
-        amount_cents: -approvedCents,
-        currency,
-        description: `Partial refund for ${input.category}`,
-        external_reference: `order-issue:${uuid}`,
-      } as never).executeTakeFirst()
-    }
-
-    return await db.selectFrom('order_issues').where('uuid', '=', uuid).selectAll().executeTakeFirst() as Record<string, unknown>
-  }, sqliteWriteOptions())
-
-  const business = await db.selectFrom('businesses').where('id', '=', Number(order.business_id)).select(['name']).executeTakeFirst() as { name?: string } | undefined
-  await notifyBuyerOrderMilestone({
-    orderId,
-    customerId,
-    trackingToken,
-    businessName: String(business?.name ?? 'Tipami'),
-    stage: `issue_${status}`,
-    headline: resolutionType === 'credit' ? 'Your Tipami credit is ready' : 'We received your order issue',
-    detail: resolutionType === 'credit'
-      ? 'Instant Tipami credit has been added to your wallet.'
-      : resolutionType === 'refund'
-        ? 'We recorded your refund request.'
-        : 'Our support team has received your claim and will follow up shortly.',
-  })
-
-  return { ok: true, issue: shapeIssue(created) }
+  const created = await db.selectFrom('order_issues').where('uuid', '=', uuid).selectAll().executeTakeFirstOrThrow()
+  return { ok: true, issue: shapeIssue(created), customerId, businessId: Number(order.business_id) }
 }
 
 export async function listOrderIssues(
@@ -360,8 +325,10 @@ export async function openAdminOrderIssues(): Promise<OrderIssueRecord[]> {
 
 export async function decideAdminOrderIssue(
   issueId: number,
-  decision: 'approve_refund' | 'approve_credit' | 'reject',
+  decision: unknown,
 ): Promise<{ ok: true, issue: OrderIssueRecord } | { ok: false, reason: string }> {
+  if (decision !== 'approve_refund' && decision !== 'approve_credit' && decision !== 'reject')
+    return { ok: false, reason: 'Choose a valid decision for the report.' }
   return await db.transaction(async () => {
     const row = await db.selectFrom('order_issues').where('id', '=', issueId).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
     if (!row)
