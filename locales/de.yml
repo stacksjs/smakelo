@@ -1057,6 +1057,7 @@ marketplace:
   payment_review_empty: "Keine Zahlungen für stornierte Bestellungen offen."
   cancellation_source_kitchen: "Von der Küche storniert"
   cancellation_source_delivery: "Lieferung storniert"
+  cancellation_source_checkout: "Zahlungsfrist für Guthabenbestellung abgelaufen"
   payment_review_unavailable: "Diese Zahlungsprüfung ist nicht mehr verfügbar."
   cancel_delivery: "Bestellung stornieren"
   cancel_delivery_confirm: "Nutze dies, wenn die Bestellung nicht zugestellt werden kann. Eine Kartenzahlung wird auf eine Rückerstattung geprüft."
@@ -1210,6 +1211,7 @@ earnings:
   nothing_yet: Noch nichts.
   no_statement: Für diese Partei gibt es keine Abrechnung.
   food_and_drink: Speisen und Getränke
+  checkout_wallet_funding: Guthaben eingelöst
   delivery: Lieferung
   tips: Trinkgeld
   sales_tax: Umsatzsteuer
@@ -1441,6 +1443,7 @@ checkout:
   card_minimum: "Für die Kartenzahlung muss der Bestellwert mindestens 50 Cent betragen."
   wallet_credit_amount: "Wähle einen Guthabenbetrag, der dein verfügbares Guthaben und den Bestellwert nicht überschreitet."
   wallet_checkout_unavailable: "Bei dieser Bestellung kannst du noch kein Guthaben einsetzen."
+  wallet_payment_expired: "Die Zahlungsfrist ist abgelaufen. Öffne deinen Warenkorb, um neu zu bestellen."
   wallet_card_minimum: "Der verbleibende Kartenbetrag muss mindestens 50 Cent betragen. Ändere den Guthabenbetrag oder bezahle die gesamte Bestellung mit Guthaben."
   total_changed: "Der Bestellwert hat sich geändert. Prüfe den neuen Gesamtbetrag vor dem Bestellen."
   native_payment_title: "Deine Tipami-Bestellung bezahlen"

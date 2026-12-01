@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { createOrder, quoteOrder, trackOrder, updateTrackedDelivery } from '../../app/Actions/Order/api'
+import { expireWalletCheckout } from '../../app/Actions/Order/wallet-checkout'
 import { PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { businessBySlug } from '../../app/Actions/Business/search'
@@ -168,7 +169,9 @@ test('a wallet quote separates the full order price from the selected tender wit
   expect(await quoteOrder({ ...basket, fulfilment: 'dine_in', walletCreditCents: 500 })).toMatchObject({
     ok: false, code: 'wallet_checkout_unavailable',
   })
-  expect(await createOrder({ ...basket, walletCreditCents: 500 })).toMatchObject({ ok: false, code: 'wallet_checkout_unavailable' })
+  expect(await createOrder({
+    ...basket, walletCreditCents: 500, placementKey: crypto.randomUUID(), expectedTotalCents: gross,
+  })).toMatchObject({ ok: false, code: 'wallet_checkout_unavailable' })
 
   const originalStripe = config.payment.stripe
   config.payment.stripe = { ...originalStripe, secretKey: 'sk_test_quote_fixture', publishableKey: 'pk_test_quote_fixture' }
@@ -188,6 +191,59 @@ test('a wallet quote separates the full order price from the selected tender wit
   }
   assertDatabaseCount('orders', 0)
   assertDatabaseCount('order_wallet_allocations', 0)
+})
+
+test('wallet placements reserve the reviewed amount once and replay the original tender', async () => {
+  const { businessId, productId } = seedShop()
+  const visitorToken = 'walletplacementvisitor123'
+  const [customerId] = database.seed('customers', [{ name: 'Buyer', email: `visitor-${visitorToken}@demo.tipami.invalid`, avatar: '' }])
+  const [creditId] = database.seed('store_credits', [{
+    uuid: crypto.randomUUID(), customer_id: customerId, business_id: businessId, currency: 'usd', amount_cents: 800,
+  }])
+  const basket = order({ visitorToken }, [{ productId, quantity: 1 }])
+  const originalStripe = config.payment.stripe
+  config.payment.stripe = { ...originalStripe, secretKey: 'sk_test_wallet_placement', publishableKey: 'pk_test_wallet_placement' }
+  try {
+    const quote = await quoteOrder({ ...basket, walletCreditCents: 500 })
+    if (!quote.ok)
+      throw new Error(quote.reason)
+    const total = quote.pricing.totalCents
+    const first = { ...basket, walletCreditCents: 500, placementKey: crypto.randomUUID(), expectedTotalCents: total }
+    const second = { ...first, placementKey: crypto.randomUUID() }
+    const placements = await Promise.all([createOrder(first), createOrder(second)])
+    const created = placements.find(placement => placement.ok)
+    expect(placements.filter(placement => placement.ok)).toHaveLength(1)
+    expect(placements.find(placement => !placement.ok)).toMatchObject({ code: 'wallet_credit_amount' })
+    if (!created?.ok)
+      throw new Error('One reviewed order should be placed')
+    expect(created.pricing).toMatchObject({ totalCents: total, walletCreditAppliedCents: 500, cashDueCents: total - 500 })
+    assertDatabaseHas('orders', { id: created.orderId, total_amount: total, checkout_wallet_cents: 500 })
+    assertDatabaseHas('order_wallet_allocations', { order_id: created.orderId, store_credit_id: creditId, amount_cents: 500, captured_at: null })
+    const successful = placements[0]?.ok ? first : second
+    expect(await createOrder(successful)).toMatchObject({ ...created, replayed: true })
+    const availableStripe = config.payment.stripe
+    config.payment.stripe = { ...availableStripe, secretKey: '', publishableKey: '' }
+    expect(await createOrder(successful)).toMatchObject({ ...created, replayed: true })
+    config.payment.stripe = availableStripe
+    expect(await createOrder({ ...successful, walletCreditCents: 300 })).toMatchObject({ ok: false, code: 'order_attempt_conflict' })
+    assertDatabaseCount('orders', 1)
+    assertDatabaseCount('order_idempotency', 1)
+    assertDatabaseCount('order_wallet_allocations', 1)
+    assertDatabaseHas('ledger_entries', { order_id: created.orderId, kind: 'adjustment', party_type: 'platform', amount_cents: -500 })
+    const expiresAt = Date.parse(created.walletPaymentExpiresAt ?? '')
+    expect(expiresAt).toBeGreaterThan(Date.now())
+    const scheduled = database.connection().query<{ available_at: number }, []>("SELECT available_at FROM jobs WHERE payload LIKE '%ExpireWalletCheckout%'").get()
+    expect(Number(scheduled?.available_at) * 1000).toBeGreaterThanOrEqual(expiresAt)
+    expect(await expireWalletCheckout(created.orderId, expiresAt - 1)).toBe(false)
+    expect(await expireWalletCheckout(created.orderId, expiresAt)).toBe(true)
+    expect(await expireWalletCheckout(created.orderId, expiresAt)).toBe(false)
+    assertDatabaseHas('delivery_cancellations', { order_id: created.orderId, source: 'checkout', payment_state: 'none' })
+    assertDatabaseHas('ledger_entries', { order_id: created.orderId, kind: 'refund', party_type: 'platform', amount_cents: 500 })
+    expect(await quoteOrder({ ...basket, walletCreditCents: 800 })).toMatchObject({ ok: true, pricing: { walletCreditAvailableCents: 800 } })
+  }
+  finally {
+    config.payment.stripe = originalStripe
+  }
 })
 
 describe('who may be ordered from', () => {

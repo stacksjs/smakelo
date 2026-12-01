@@ -790,7 +790,7 @@ declare module '@stacksjs/database' {
       uuid: string
       created_at: string
       updated_at: string | null
-      source: "delivery" | "kitchen"
+      source: "delivery" | "kitchen" | "checkout"
       payment_state: "none" | "pending" | "refunded" | "review"
       order_id: number
       delivery_stop_id: number
@@ -1748,6 +1748,7 @@ declare module '@stacksjs/database' {
       merchant_delivery: number | null
       requires_checkout_payment: number | null
       checkout_wallet_cents: number
+      checkout_wallet_expires_at: number | null
       delivery_address: string
       special_instructions: string
       estimated_delivery_time: string

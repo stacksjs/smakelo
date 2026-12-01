@@ -112,6 +112,7 @@ export const actions = {
   'Actions/Order/reorder': '../../../app/Actions/Order/reorder.ts',
   'Actions/Order/substitutions': '../../../app/Actions/Order/substitutions.ts',
   'Actions/Order/tracking-stream': '../../../app/Actions/Order/tracking-stream.ts',
+  'Actions/Order/wallet-checkout': '../../../app/Actions/Order/wallet-checkout.ts',
   'Actions/Payment/adjustment-charge': '../../../app/Actions/Payment/adjustment-charge.ts',
   'Actions/Payment/checkout': '../../../app/Actions/Payment/checkout.ts',
   'Actions/Payment/connect-support-refund': '../../../app/Actions/Payment/connect-support-refund.ts',

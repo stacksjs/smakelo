@@ -148,6 +148,12 @@ export default defineModel({
       validation: { rule: schema.number().min(0) },
     },
 
+    /** Deadline for starting the cash portion of a wallet checkout, in epoch milliseconds. */
+    checkoutWalletExpiresAt: {
+      nullable: true,
+      validation: { rule: schema.number().min(0) },
+    },
+
     deliveryAddress: {
       order: 10,
       fillable: true,

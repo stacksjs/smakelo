@@ -6,7 +6,7 @@ import { tableTabForCode } from '../Dine/tables'
 import { t } from '../Locale/translate'
 import { marketTimezone } from '../Business/business-hours'
 import { localTime, openStatus } from '../Business/hours'
-import { walletCreditBalance } from '../Loyalty/wallet-credit'
+import { captureOrderWalletCredit, reserveOrderWalletCredit, walletCreditBalance } from '../Loyalty/wallet-credit'
 import { ledgerDescription } from '../Money/entry-description'
 import { destinationIsReady } from '../Payment/merchant-connect'
 import { orderConnectDestination, saveOrderConnectPayment } from '../Payment/order-connect'
@@ -23,6 +23,7 @@ import { groupOrderLines, markGroupOrdered } from './group'
 import { redeemPromo, resolvePromo } from './promo'
 import { lineTotalCents, platformFeePercent, priceOrder } from './pricing'
 import { newTrackingCode } from './tracking-stream'
+import { enqueueWalletCheckoutExpiry, walletCheckoutSeconds } from './wallet-checkout'
 
 /**
  * Placing an order.
@@ -87,6 +88,8 @@ export interface PlaceOrderInput {
   groupCode?: string
 }
 
+type CheckoutPricing = ReturnType<typeof priceOrder> & { walletCreditAppliedCents?: number, cashDueCents?: number }
+
 export interface PlacedOrder {
   ok: true
   orderId: number
@@ -96,7 +99,8 @@ export interface PlacedOrder {
   scheduledFor: string | null
   timeZone: string | null
   currency: string
-  pricing: ReturnType<typeof priceOrder>
+  walletPaymentExpiresAt?: string
+  pricing: CheckoutPricing
 }
 
 export interface RejectedOrder {
@@ -124,11 +128,7 @@ interface PreparedOrder {
 
 export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<{
   ok: true
-  pricing: ReturnType<typeof priceOrder> & {
-    walletCreditAvailableCents?: number
-    walletCreditAppliedCents?: number
-    cashDueCents?: number
-  }
+  pricing: CheckoutPricing & { walletCreditAvailableCents?: number }
 } | RejectedOrder> {
   const credit = input.walletCreditCents ?? 0
   if (!Number.isSafeInteger(credit) || credit < 0)
@@ -171,19 +171,23 @@ function cardCheckoutFor(input: PlaceOrderInput): boolean {
   return input.fulfilment !== 'dine_in' && !('reason' in sandboxKeys())
 }
 
+class WalletReservationLost extends Error {}
+
 /** The demo seeder uses checkout pricing and accounting without opening Stripe checkout. */
 export async function placeDemoOrder(input: PlaceOrderInput, now: Date): Promise<PlacedOrder | RejectedOrder> {
   return await writeOrder(input, false, now)
 }
 
 async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: Date, checkDestination = destinationIsReady): Promise<PlacedOrder | RejectedOrder> {
-  // Do not place a cash-only order for a buyer who reviewed a wallet quote.
-  if (input.walletCreditCents !== undefined && input.walletCreditCents !== 0)
-    return { ok: false, reason: t('checkout.wallet_checkout_unavailable'), code: 'wallet_checkout_unavailable' }
+  const credit = input.walletCreditCents ?? 0
+  if (!Number.isSafeInteger(credit) || credit < 0)
+    return { ok: false, reason: t('checkout.wallet_credit_amount'), code: 'wallet_credit_amount' }
 
   const key = normalizePlacementKey(input.placementKey)
-  if (input.placementKey !== undefined && !key)
+  if ((input.placementKey !== undefined || credit > 0) && !key)
     return { ok: false, reason: t('checkout.invalid_attempt') }
+  if (credit > 0 && (!Number.isSafeInteger(input.expectedTotalCents) || Number(input.expectedTotalCents) < 0))
+    return { ok: false, reason: t('checkout.total_changed'), code: 'order_total_changed' }
   if (key && !input.userId && !isVisitorToken(input.visitorToken))
     return { ok: false, reason: t('checkout.buyer_session_required') }
   const fingerprint = key ? placementFingerprint(input) : null
@@ -199,11 +203,11 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
 
   // Stripe is checked outside the write transaction. The association is checked
   // again inside it to keep an order from using a destination that changed.
-  const destinationReady = destination
+  const destinationReady = destination && credit === 0
     ? await checkDestination(destination.businessId, destination.id, destination.stripeAccountId).catch(() => false)
     : false
 
-  return await db.transaction(async () => {
+  return await db.transaction(async (): Promise<PlacedOrder | RejectedOrder> => {
     if (key && fingerprint) {
       const attempt = await placementAttempt(key, input, fingerprint)
       if (attempt === 'conflict')
@@ -211,8 +215,10 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
       if (attempt)
         return attempt
     }
+    if (credit && !cardCheckout)
+      return { ok: false, reason: t('checkout.wallet_checkout_unavailable'), code: 'wallet_checkout_unavailable' }
 
-    const prepared = await prepareOrder(input, cardCheckout, now)
+    const prepared = await prepareOrder(input, cardCheckout && credit === 0, now)
 
     if (!prepared.ok)
       return prepared
@@ -224,6 +230,8 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
 
     const requiresPayment = cardCheckout && pricing.totalCents > 0
     const paymentDestination = requiresPayment ? await orderConnectDestination(input.businessSlug) : undefined
+    if (credit > 0 && (destination || paymentDestination))
+      return { ok: false, reason: t('checkout.wallet_checkout_unavailable'), code: 'wallet_checkout_unavailable' }
     if (requiresPayment && (destination || paymentDestination)
       && (!destinationReady || !destination || !paymentDestination || paymentDestination.id !== destination.id
         || paymentDestination.stripeAccountId !== destination.stripeAccountId
@@ -231,6 +239,16 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
         || paymentDestination.businessId !== Number(business.id)))
       return { ok: false, reason: t('checkout.destination_payment_unavailable'), code: 'destination_payment_unavailable' }
 
+    const cashDueCents = pricing.totalCents - credit
+    if (credit > 0) {
+      const buyers = await customerIdsForBuyer(input.visitorToken, input.userId)
+      if (cashDueCents < 0 || credit > await walletCreditBalance(buyers, currency, Number(business.id)))
+        return { ok: false, reason: t('checkout.wallet_credit_amount'), code: 'wallet_credit_amount' }
+      if (cashDueCents > 0 && cashDueCents < MIN_STRIPE_CHARGE_CENTS)
+        return { ok: false, reason: t('checkout.wallet_card_minimum'), code: 'wallet_card_minimum' }
+    }
+
+    const walletExpiresAt = credit > 0 && cashDueCents > 0 ? Date.now() + walletCheckoutSeconds * 1000 : null
     const customerId = await customerForBuyer(input.visitorToken, input.userId, input.customerName)
     if ((key || requiresPayment) && customerId === null)
       return { ok: false, reason: t('checkout.buyer_session_required') }
@@ -277,6 +295,8 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
       delivery_pins: storedPins(pins),
       payment_preference: input.paymentPreference === 'wallet' ? 'wallet' : 'card',
       requires_checkout_payment: Number(cardCheckout),
+      checkout_wallet_cents: credit,
+      checkout_wallet_expires_at: walletExpiresAt,
       tracking_token: trackingToken,
       scheduled_for: scheduledFor,
       customer_id: customerId,
@@ -289,20 +309,37 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
     const order = await db.selectFrom('orders').where('uuid', '=', uuid).select(['id']).executeTakeFirst() as { id: number }
     const orderId = Number(order.id)
 
+    if (credit > 0) {
+      const buyer = { visitorToken: input.visitorToken, userId: input.userId ?? null }
+      if (await reserveOrderWalletCredit(orderId, buyer, credit) !== credit
+        || (cashDueCents === 0 && !await captureOrderWalletCredit(orderId, credit)))
+        throw new WalletReservationLost()
+    }
+
     await writeLines(orderId, lines, requested)
     // Placed, so the group is closed: nobody adds a dish to an order the
     // kitchen already has, and the link now says so.
     if (groupId !== null)
       await markGroupOrdered(groupId)
-    await writeLedger(orderId, Number(business.id), pricing, currency)
+    await writeLedger(orderId, Number(business.id), pricing, currency, credit)
     if (paymentDestination)
       await saveOrderConnectPayment(orderId, paymentDestination, currency, pricing)
+    if (walletExpiresAt !== null)
+      await enqueueWalletCheckoutExpiry(orderId)
 
-    const placed: PlacedOrder = { ok: true, orderId, trackingToken, fulfilment: input.fulfilment, pricing, currency, scheduledFor, timeZone }
+    const placed: PlacedOrder = {
+      ok: true, orderId, trackingToken, fulfilment: input.fulfilment, currency, scheduledFor, timeZone,
+      pricing: credit > 0 ? { ...pricing, walletCreditAppliedCents: credit, cashDueCents } : pricing,
+      ...(walletExpiresAt !== null ? { walletPaymentExpiresAt: new Date(walletExpiresAt).toISOString() } : {}),
+    }
     if (key && fingerprint)
       await savePlacementAttempt(key, fingerprint, placed)
     return placed
-  }, sqliteWriteOptions())
+  }, sqliteWriteOptions()).catch((error: unknown): RejectedOrder => {
+    if (error instanceof WalletReservationLost)
+      return { ok: false, reason: t('checkout.wallet_credit_amount'), code: 'wallet_credit_amount' }
+    throw error
+  })
 }
 
 /** One validation and pricing path for the checkout preview and the saved order. */
@@ -615,6 +652,7 @@ async function writeLedger(
   businessId: number,
   pricing: ReturnType<typeof priceOrder>,
   currency: string,
+  walletCents: number,
 ): Promise<void> {
   for (const row of orderLedgerShares(pricing)) {
     if (row.cents === 0)
@@ -631,6 +669,19 @@ async function writeLedger(
       ...ledgerDescription(row.key),
       external_reference: '',
     } as never).executeTakeFirst()
+  }
+  if (walletCents > 0) {
+    await db.insertInto('ledger_entries').values({
+      uuid: crypto.randomUUID(),
+      order_id: orderId,
+      party_type: 'platform',
+      party_id: 0,
+      kind: 'adjustment',
+      amount_cents: -walletCents,
+      currency,
+      ...ledgerDescription('checkout_wallet_funding'),
+      external_reference: `checkout-wallet:${orderId}`,
+    }).execute()
   }
 }
 

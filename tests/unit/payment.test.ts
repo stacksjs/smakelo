@@ -11,6 +11,7 @@ import { recordPayout, statementFor } from '../../app/Actions/Money/statements'
 import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
 import { placeDemoOrder, placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
+import { expireWalletCheckout } from '../../app/Actions/Order/wallet-checkout'
 import { assessKeys, confirmPayment, nativeOrderPayment, preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
 import { orderConnectPayment } from '../../app/Actions/Payment/order-connect'
 import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
@@ -136,6 +137,26 @@ describe('recording the buyer’s sandbox payment', () => {
     const setup = await preparePayment(orderId, buyer, async () => { throw new Error('Stripe must not be reached') })
     expect(setup).toMatchObject({ configured: false, amountCents: 880, reason: 'The wallet credit on this order could not be verified.' })
     assertDatabaseCount('payments', 0)
+  })
+
+  test('expiry recovers an already paid wallet checkout before deciding whether to release its credit', async () => {
+    const { orderId, buyer, intent } = checkout(500)
+    const expiresAt = Date.now() + 60_000
+    await db.updateTable('orders').set({
+      requires_checkout_payment: 1, checkout_wallet_expires_at: expiresAt,
+    }).where('id', '=', orderId).execute()
+    intent.id = 'pi_expiringwallet'
+    const load = async (): Promise<CheckoutProvider> => ({
+      publishableKey: 'pk_test_checkout', create: async () => intent, retrieve: async () => intent,
+    })
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true, amountCents: 880 })
+
+    intent.status = 'succeeded'
+    intent.amount_received = 880
+    expect(await expireWalletCheckout(orderId, expiresAt, (id, metadata) => settleOrderPaymentEvent(id, metadata, load))).toBe(false)
+    assertDatabaseHas('orders', { id: orderId, status: 'PENDING' })
+    assertDatabaseHas('payments', { order_id: orderId, status: 'succeeded', amount: 880 })
+    assertDatabaseCount('delivery_cancellations', 0)
   })
 
   test('reuses one stored intent and keeps settled status on a later checkout request', async () => {
@@ -548,6 +569,13 @@ describe('Stripe destination checkout', () => {
       placementKey: checkPlacement ? crypto.randomUUID() : undefined,
     }
     if (checkPlacement) {
+      const preview = await previewOrder(input)
+      if (!preview.ok)
+        throw new Error(preview.reason)
+      expect(await placeOrder({
+        ...input, walletCreditCents: 100, expectedTotalCents: preview.pricing.totalCents,
+      }, undefined, async () => { throw new Error('The existing destination checkout cannot fund wallet credit') }))
+        .toMatchObject({ ok: false, code: 'wallet_checkout_unavailable' })
       expect(await placeOrder(input, undefined, async () => false)).toMatchObject({
         ok: false, code: 'destination_payment_unavailable',
       })

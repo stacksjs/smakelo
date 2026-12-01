@@ -24,7 +24,7 @@ export default defineModel({
     source: {
       required: true,
       default: 'delivery',
-      validation: { rule: schema.enum(['delivery', 'kitchen']) },
+      validation: { rule: schema.enum(['delivery', 'kitchen', 'checkout']) },
     },
     paymentState: {
       required: true,

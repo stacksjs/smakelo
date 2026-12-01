@@ -7,6 +7,7 @@ import { publishTrackingChange } from './tracking-stream'
 export type CancellationPaymentState = 'none' | 'pending' | 'refunded' | 'review'
 
 export type Cancellation = { id: number, payment_state: CancellationPaymentState }
+type CancellationSource = 'delivery' | 'kitchen' | 'checkout'
 
 export async function enqueueCancellationPayment(cancellationId: number, attempt = 0, delay = 0): Promise<void> {
   await storeJob('ReconcileDeliveryCancellation', {
@@ -38,7 +39,12 @@ export async function reconcileLateCancellationPayment(orderId: number): Promise
  * Close an eligible order in the caller's write transaction. The workflow
  * that authorizes the cancellation also owns its status and dispatch checks.
  */
-export async function recordOrderCancellation(orderId: number, userId: number | null, failedStopId: number | null = null): Promise<Cancellation> {
+export async function recordOrderCancellation(
+  orderId: number,
+  userId: number | null,
+  failedStopId: number | null = null,
+  source: CancellationSource = failedStopId === null ? 'kitchen' : 'delivery',
+): Promise<Cancellation> {
   const prior = await findCancellation('order_id', orderId)
   if (prior)
     return prior
@@ -50,7 +56,7 @@ export async function recordOrderCancellation(orderId: number, userId: number | 
     order_id: orderId,
     delivery_stop_id: failedStopId,
     user_id: userId,
-    source: failedStopId === null ? 'kitchen' : 'delivery',
+    source,
     payment_state: paymentState,
   }).returning('id').executeTakeFirstOrThrow()
   const id = Number(cancellation.id)
@@ -83,7 +89,7 @@ export async function recordOrderCancellation(orderId: number, userId: number | 
   }
 
   // Marketplace courier rows become unearned. Merchant delivery credits are reversed.
-  const order = await db.selectFrom('orders').where('id', '=', orderId).select('merchant_delivery').executeTakeFirst()
+  const order = await db.selectFrom('orders').where('id', '=', orderId).select(['merchant_delivery', 'checkout_wallet_cents']).executeTakeFirst()
   const reversibleKinds = ['order_revenue', 'service_fee', 'tax_collected', 'tax_withheld']
   if (Number(order?.merchant_delivery) === 1)
     reversibleKinds.push('delivery_fee', 'tip')
@@ -94,6 +100,15 @@ export async function recordOrderCancellation(orderId: number, userId: number | 
     .where('party_type', 'in', ['business', 'platform', 'tax'])
     .select(['id', 'party_type', 'party_id', 'amount_cents', 'currency'])
     .execute() as Array<{ id: number, party_type: 'business' | 'platform' | 'tax', party_id: number, amount_cents: number, currency: string }>
+
+  if (order?.checkout_wallet_cents) {
+    const funding = await db.selectFrom('ledger_entries').where('order_id', '=', orderId)
+      .where('party_type', '=', 'platform').where('kind', '=', 'adjustment')
+      .where('description_key', '=', 'checkout_wallet_funding').where('external_reference', '=', `checkout-wallet:${orderId}`)
+      .select(['id', 'party_id', 'amount_cents', 'currency']).executeTakeFirst()
+    if (funding)
+      amounts.push({ ...funding, party_type: 'platform' })
+  }
 
   if (amounts.length) {
     await db.insertInto('ledger_entries').values(amounts.map(row => ({
@@ -145,7 +160,7 @@ export async function cancellationPayments() {
       AND orders.status IN ('CANCELLED', 'REFUNDED')
     ORDER BY CASE cancellation.payment_state WHEN 'review' THEN 0 ELSE 1 END, cancellation.id
   `).execute() as Array<{
-    id: number, orderId: number, businessName: string | null, source: 'delivery' | 'kitchen',
+    id: number, orderId: number, businessName: string | null, source: CancellationSource,
     paymentState: 'pending' | 'review', totalCents: number, currency: string
   }>
 }

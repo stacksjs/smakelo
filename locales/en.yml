@@ -1058,6 +1058,7 @@ marketplace:
   payment_review_empty: "No cancelled order payments need attention."
   cancellation_source_kitchen: "Cancelled by the kitchen"
   cancellation_source_delivery: "Delivery was cancelled"
+  cancellation_source_checkout: "Wallet checkout expired"
   payment_review_unavailable: "This payment check is no longer available."
   cancel_delivery: "Cancel order"
   cancel_delivery_confirm: "Use this when the order cannot be delivered. Any card charge will be checked for a refund."
@@ -1211,6 +1212,7 @@ earnings:
   nothing_yet: Nothing yet.
   no_statement: No statement for that party.
   food_and_drink: Food and drink
+  checkout_wallet_funding: Wallet credit applied
   delivery: Delivery
   tips: Tips
   sales_tax: Sales tax
@@ -1442,6 +1444,7 @@ checkout:
   card_minimum: "The order total must be at least 50 cents to pay by card."
   wallet_credit_amount: "Choose a wallet amount within your available credit and the order total."
   wallet_checkout_unavailable: "Wallet credit cannot be used for this checkout yet."
+  wallet_payment_expired: "The payment window expired. Open your basket to place a new order."
   wallet_card_minimum: "The remaining card payment must be at least 50 cents. Change the credit amount or cover the full order with credit."
   total_changed: "Your order total changed. Review the new total before placing it."
   native_payment_title: "Pay for your Tipami order"

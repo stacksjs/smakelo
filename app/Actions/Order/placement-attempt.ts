@@ -7,7 +7,7 @@ const KEY_PATTERN = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]
 const KEY_PREFIX = 'tipami:checkout:'
 
 type Buyer = Pick<PlaceOrderInput, 'visitorToken' | 'userId'>
-type Receipt = Pick<PlacedOrder, 'fulfilment' | 'pricing' | 'scheduledFor' | 'timeZone'>
+type Receipt = Pick<PlacedOrder, 'fulfilment' | 'pricing' | 'scheduledFor' | 'timeZone' | 'walletPaymentExpiresAt'>
 
 export function normalizePlacementKey(value: unknown): string | null {
   return typeof value === 'string' && KEY_PATTERN.test(value) ? value.toLowerCase() : null
@@ -43,6 +43,7 @@ export function placementFingerprint(input: PlaceOrderInput): string {
     ...(input.promoCode ? { promoCode: input.promoCode } : {}),
     ...(input.pins ? { pins: input.pins } : {}),
     ...(input.paymentPreference === 'wallet' ? { paymentPreference: 'wallet' } : {}),
+    ...(input.walletCreditCents ? { walletCreditCents: input.walletCreditCents } : {}),
     ...(input.groupCode ? { groupCode: input.groupCode } : {}),
     ...(input.expectedTotalCents === undefined ? {} : { expectedTotalCents: input.expectedTotalCents }),
   })).digest('hex')
@@ -70,11 +71,11 @@ export async function placementAttempt(key: string, buyer: Buyer, fingerprint?: 
 
 /** Call from the same write transaction as the order, lines and ledger. */
 export async function savePlacementAttempt(key: string, requestFingerprint: string, order: PlacedOrder): Promise<void> {
-  const { orderId, fulfilment, pricing, scheduledFor, timeZone } = order
+  const { orderId, fulfilment, pricing, scheduledFor, timeZone, walletPaymentExpiresAt } = order
   await db.insertInto('order_idempotency').values({
     idempotency_key: KEY_PREFIX + key,
     order_id: orderId,
     request_fingerprint: requestFingerprint,
-    receipt: JSON.stringify({ fulfilment, pricing, scheduledFor, timeZone } satisfies Receipt),
+    receipt: JSON.stringify({ fulfilment, pricing, scheduledFor, timeZone, walletPaymentExpiresAt } satisfies Receipt),
   }).execute()
 }

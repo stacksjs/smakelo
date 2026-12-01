@@ -8,6 +8,7 @@ const descriptions = {
   party_tax: { kind: 'tax_collected', text: 'Sales tax held for remittance' },
   tax_inside: { kind: 'tax_withheld', text: 'Tax inside the menu price' },
   order_cancellation: { kind: 'refund', text: 'Order cancellation' },
+  checkout_wallet_funding: { kind: 'adjustment', text: 'Wallet credit applied' },
   dine_share_refund: { kind: 'refund', text: 'Dine-in share refund' },
   dine_refund_failed: { kind: 'refund', text: 'Dine-in refund failed' },
   stripe_merchant_transfer: { kind: 'payout', text: 'Stripe transfer to merchant balance' },

@@ -9408,6 +9408,14 @@
             "isNullable": false,
             "hasDefault": true,
             "defaultValue": 0
+          },
+          {
+            "name": "checkout_wallet_expires_at",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -18331,7 +18339,8 @@
             "defaultValue": "delivery",
             "enumValues": [
               "delivery",
-              "kitchen"
+              "kitchen",
+              "checkout"
             ]
           }
         ],
@@ -21158,7 +21167,7 @@
       }
     ]
   },
-  "hash": "feb17362824f27633c3a3ec09425615685cbc1e6ac76a0e602655aded11e3967",
+  "hash": "c9d0bcaaa8adf82a1de06c64e1fd5112273e28cca36bf49028976f367d2edec2",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-01T05:28:10.619Z"
+  "updatedAt": "2026-12-01T06:00:20.081Z"
 }

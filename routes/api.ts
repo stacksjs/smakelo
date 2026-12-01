@@ -261,8 +261,8 @@ route.post('/groups/{code}/status', async (request: any) => {
   return groupReply(await setGroupStatus(request.getParam('code'), await groupViewer(request), wanted))
 })
 
-function orderReceipt({ orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing, currency, replayed }: PlacedOrder): Response {
-  return Response.json({ data: { orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing, currency } }, {
+function orderReceipt({ orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing, currency, replayed, walletPaymentExpiresAt }: PlacedOrder): Response {
+  return Response.json({ data: { orderId, trackingToken, fulfilment, scheduledFor, timeZone, pricing, currency, walletPaymentExpiresAt } }, {
     status: replayed ? 200 : 201,
     headers: privateOrderHeaders,
   })

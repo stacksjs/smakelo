@@ -318,9 +318,54 @@ describe('placing an order over HTTP', () => {
 
     expect(quote?.headers.get('cache-control')).toBe('private, no-store')
     expect(await read(quote)).toMatchObject({ status: 422, body: { code: 'wallet_credit_amount' } })
-    expect(await post('/orders', draft, buyer)).toMatchObject({ status: 422, body: { code: 'wallet_checkout_unavailable' } })
+    const originalStripe = config.payment.stripe
+    config.payment.stripe = { ...originalStripe, secretKey: 'sk_test_walletfixture', publishableKey: 'pk_test_walletfixture' }
+    try {
+      const price = await post('/orders/quote', { ...draft, walletCreditCents: 0 }, buyer)
+      expect(await post('/orders', {
+        ...draft, placementKey: crypto.randomUUID(), expectedTotalCents: price.body.data.totalCents,
+      }, buyer)).toMatchObject({ status: 422, body: { code: 'wallet_credit_amount' } })
+    }
+    finally {
+      config.payment.stripe = originalStripe
+    }
     assertDatabaseCount('orders', 0)
     assertDatabaseCount('order_wallet_allocations', 0)
+  })
+
+  test('a buyer can place and recover a wallet-only order without opening Stripe', async () => {
+    const { businessId, productId } = shopWithADish()
+    const buyer = { 'x-visitor': 'walletcheckoutbuyer1234567' }
+    const [customerId] = database.seed('customers', [{
+      name: 'Buyer', email: `visitor-${buyer['x-visitor']}@demo.tipami.invalid`, avatar: '',
+    }])
+    const [creditId] = database.seed('store_credits', [{
+      uuid: crypto.randomUUID(), customer_id: customerId, business_id: businessId, currency: 'usd', amount_cents: 1800,
+    }])
+    const stripe = config.payment.stripe
+    config.payment.stripe = { ...stripe, secretKey: 'sk_test_walletfixture', publishableKey: 'pk_test_walletfixture' }
+    try {
+      const draft = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
+      const quote = await post('/orders/quote', draft, buyer)
+      const total = quote.body.data.totalCents
+      const placementKey = crypto.randomUUID()
+      const placed = await post('/orders', { ...draft, expectedTotalCents: total, walletCreditCents: total, placementKey }, buyer)
+      expect(placed).toMatchObject({ status: 201, body: { data: {
+        pricing: { walletCreditAppliedCents: total, cashDueCents: 0, totalCents: total },
+      } } })
+      const { orderId } = placed.body.data
+      expect(await get(`/orders/attempts/${placementKey}`, buyer)).toEqual({ status: 200, body: placed.body })
+      expect((await get(`/orders/attempts/${placementKey}`, { 'x-visitor': 'differentwalletshopper123' })).status).toBe(404)
+      expect(await post(`/payment/${orderId}/native`, {}, buyer)).toMatchObject({ status: 200, body: { data: { state: 'complete' } } })
+      assertDatabaseHas('order_wallet_allocations', { order_id: orderId, store_credit_id: creditId, amount_cents: total })
+      const allocation = database.connection().query<{ captured_at: number }, [number]>('SELECT captured_at FROM order_wallet_allocations WHERE order_id = ?').get(orderId)
+      expect(allocation?.captured_at).toBeGreaterThan(0)
+      assertDatabaseCount('payments', 0)
+      assertDatabaseCount('jobs', 0)
+    }
+    finally {
+      config.payment.stripe = stripe
+    }
   })
 
   test('requires a fresh review when the order total changes before placement', async () => {

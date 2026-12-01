@@ -2,6 +2,7 @@
 export { default as DispatchPredictiveDelivery } from '../../../app/Jobs/DispatchPredictiveDelivery'
 export { default as EscalateUnacknowledgedOrders } from '../../../app/Jobs/EscalateUnacknowledgedOrders'
 export { default as ExpireDeliveryOffer } from '../../../app/Jobs/ExpireDeliveryOffer'
+export { default as ExpireWalletCheckout } from '../../../app/Jobs/ExpireWalletCheckout'
 export { default as PushOrderActivity } from '../../../app/Jobs/PushOrderActivity'
 export { default as ReconcileDeliveryCancellation } from '../../../app/Jobs/ReconcileDeliveryCancellation'
 export { default as ReconcileDineShareRefund } from '../../../app/Jobs/ReconcileDineShareRefund'

@@ -1,5 +1,6 @@
 import type { Stripe } from '@stacksjs/payments'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { t } from '../Locale/translate'
 import { captureOrderWalletCredit, orderWalletCents } from '../Loyalty/wallet-credit'
 import { separatelyChargedCents, unpaidRevision } from '../Order/adjustment-charges'
 import { reconcileLateCancellationPayment } from '../Order/cancel'
@@ -48,7 +49,7 @@ export interface NativePaymentGrant {
 type CheckoutBuyer = Buyer | NativePaymentGrant
 type CheckoutOrder = {
   id: number, uuid: string, customer_id: number, business_id: number | null, total_amount: number, currency: string, status: string, tab_id: number | null, payment_preference: string | null
-  order_type: string, requires_checkout_payment: number | null, checkout_wallet_cents: number
+  order_type: string, requires_checkout_payment: number | null, checkout_wallet_cents: number, checkout_wallet_expires_at: number | null
   /** How many times the total was changed before anybody paid. See `unpaidRevision`. */
   revision?: number
 }
@@ -136,7 +137,7 @@ async function ownCharge(order: CheckoutOrder): Promise<CheckoutOrder> {
   }
 }
 
-const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_amount', 'currency', 'status', 'tab_id', 'payment_preference', 'order_type', 'requires_checkout_payment', 'checkout_wallet_cents'] as const
+const checkoutOrderFields = ['id', 'uuid', 'customer_id', 'business_id', 'total_amount', 'currency', 'status', 'tab_id', 'payment_preference', 'order_type', 'requires_checkout_payment', 'checkout_wallet_cents', 'checkout_wallet_expires_at'] as const
 
 function intentMatches(intent: CheckoutIntent, order: CheckoutOrder, plan: OrderConnectPayment | undefined): boolean {
   return intent.livemode === false && intent.metadata.orderId === String(order.id) && intent.metadata.orderUuid === order.uuid
@@ -182,6 +183,10 @@ async function walletPaid(order: CheckoutOrder): Promise<boolean> {
     && await orderWalletCents(order.id, true) === order.checkout_wallet_cents
 }
 
+function walletExpired(value: unknown): boolean {
+  return typeof value === 'number' && value <= Date.now()
+}
+
 /** Describe an owned order before opening an external browser, without calling Stripe. */
 export async function nativeOrderPayment(orderId: number, buyer: Buyer): Promise<{ state: 'complete' | 'closed' } | { state: 'payment', grant: NativePaymentGrant } | null> {
   const order = await buyerOrder(orderId, buyer)
@@ -199,7 +204,7 @@ export async function nativeOrderPayment(orderId: number, buyer: Buyer): Promise
     .where('payment_provider', '=', 'stripe').select('status').executeTakeFirst()
   if (payment?.status === 'succeeded' || payment?.status === 'completed')
     return { state: 'complete' }
-  if (payment && refunded(String(payment.status)))
+  if (walletExpired(order.checkout_wallet_expires_at) || (payment && refunded(String(payment.status))))
     return { state: 'closed' }
   if (order.requires_checkout_payment == null && 'reason' in sandboxKeys())
     return { state: 'complete' }
@@ -213,7 +218,8 @@ export async function resumableOrderPayments(orders: Array<Record<string, unknow
   if ('reason' in sandboxKeys())
     return available
 
-  const ids = orders.filter(order => order.requires_checkout_payment !== 0 && (order.order_type === 'PICKUP' || order.order_type === 'DELIVERY') && !paymentBlock({
+  const ids = orders.filter(order => order.requires_checkout_payment !== 0 && !walletExpired(order.checkout_wallet_expires_at)
+    && (order.order_type === 'PICKUP' || order.order_type === 'DELIVERY') && !paymentBlock({
     tab_id: order.tab_id,
     status: order.status,
     total_amount: Number(order.total_amount) - Number(order.checkout_wallet_cents ?? 0),
@@ -266,6 +272,8 @@ export async function preparePayment(
   const payment = payments[0]
   if (payments.length > 1 || (payment && (refunded(payment.status) || !payment.transaction_id)))
     return unavailable('This payment needs to be reviewed before checkout can continue.', order)
+  if (!payment && walletExpired(order.checkout_wallet_expires_at))
+    return unavailable(t('checkout.wallet_payment_expired'), order)
 
   const provider = await loadProvider()
   if ('reason' in provider)
@@ -322,6 +330,8 @@ export async function preparePayment(
     return unavailable('The wallet credit on this order is still being verified.', current)
   if (intent.status === 'succeeded')
     return { configured: false, publishableKey: '', paid: true, amountCents: order.total_amount, currency: order.currency }
+  if (walletExpired(current.checkout_wallet_expires_at))
+    return unavailable(t('checkout.wallet_payment_expired'), current)
 
   if (paymentStatus === 'succeeded' || paymentStatus === 'completed')
     return unavailable('This payment was already recorded.', current)

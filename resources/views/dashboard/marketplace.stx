@@ -381,6 +381,7 @@ defineClientPayload({ operationLabels, showListingConnect })
           <p class="mt-1 text-gray-700 text-sm dark:text-gray-300">
             <span :if="check.source === 'kitchen'">{{ t('marketplace.cancellation_source_kitchen') }}</span>
             <span :if="check.source === 'delivery'">{{ t('marketplace.cancellation_source_delivery') }}</span>
+            <span :if="check.source === 'checkout'">{{ t('marketplace.cancellation_source_checkout') }}</span>
             <span> · {{ amount(check.totalCents, check.currency) }}</span>
           </p>
           <p :if="check.paymentState === 'pending'" role="status" class="mt-1 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.payment_check_pending') }}</p>

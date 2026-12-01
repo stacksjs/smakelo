@@ -1057,6 +1057,7 @@ marketplace:
   payment_review_empty: "Er zijn geen betalingen voor geannuleerde bestellingen die aandacht vragen."
   cancellation_source_kitchen: "Geannuleerd door de keuken"
   cancellation_source_delivery: "Bezorging geannuleerd"
+  cancellation_source_checkout: "Betaaltermijn voor bestelling met tegoed verstreken"
   payment_review_unavailable: "Deze betalingscontrole is niet meer beschikbaar."
   cancel_delivery: "Bestelling annuleren"
   cancel_delivery_confirm: "Gebruik dit als de bestelling niet kan worden bezorgd. Een kaartbetaling wordt gecontroleerd op terugbetaling."
@@ -1210,6 +1211,7 @@ earnings:
   nothing_yet: Nog niets.
   no_statement: Voor die partij is er geen afrekening.
   food_and_drink: Eten en drinken
+  checkout_wallet_funding: Tegoed gebruikt
   delivery: Bezorging
   tips: Fooien
   sales_tax: Omzetbelasting
@@ -1441,6 +1443,7 @@ checkout:
   card_minimum: "Het bestelbedrag moet minimaal 50 cent zijn om met een kaart te betalen."
   wallet_credit_amount: "Kies een bedrag dat binnen je beschikbare tegoed en het bestelbedrag valt."
   wallet_checkout_unavailable: "Bij deze bestelling kun je nog geen tegoed besteden."
+  wallet_payment_expired: "De betaaltermijn is verstreken. Open je winkelmandje om opnieuw te bestellen."
   wallet_card_minimum: "Voor een kaartbetaling moet er minimaal 50 cent overblijven. Pas het tegoedbedrag aan of betaal de hele bestelling met tegoed."
   total_changed: "Je bestelbedrag is gewijzigd. Bekijk het nieuwe totaal voordat je bestelt."
   native_payment_title: "Betaal je Tipami-bestelling"

@@ -215,6 +215,7 @@ declare global {
   const DispatchPredictiveDelivery: typeof import('../../../app/Jobs/DispatchPredictiveDelivery')['default']
   const EscalateUnacknowledgedOrders: typeof import('../../../app/Jobs/EscalateUnacknowledgedOrders')['default']
   const ExpireDeliveryOffer: typeof import('../../../app/Jobs/ExpireDeliveryOffer')['default']
+  const ExpireWalletCheckout: typeof import('../../../app/Jobs/ExpireWalletCheckout')['default']
   const PushOrderActivity: typeof import('../../../app/Jobs/PushOrderActivity')['default']
   const ReconcileDeliveryCancellation: typeof import('../../../app/Jobs/ReconcileDeliveryCancellation')['default']
   const ReconcileDineShareRefund: typeof import('../../../app/Jobs/ReconcileDineShareRefund')['default']
