@@ -470,6 +470,7 @@ describe('self-serve partial refunds and issue resolution', () => {
     const flagged = await reportOrderIssue(seeded.trackingToken, seeded.buyer, {
       category: 'missing_item',
       affectedItems: [{ orderItemId: seeded.itemA, quantity: 1 }],
+      photoUuid: crypto.randomUUID(),
     })
 
     expect(flagged.ok).toBe(true)

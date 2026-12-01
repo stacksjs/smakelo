@@ -1,7 +1,7 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { notifyBuyerOrderMilestone } from '../Notify/dispatch'
-import { allocateOrderIssue } from './issue-allocation'
+import { allocateOrderIssue, parseAffectedItems } from './issue-allocation'
 import { enqueueIssueRefund } from './issue-refund'
 
 export type OrderIssueCategory
@@ -69,7 +69,6 @@ function evaluateRisk(input: {
   recentIssues30d: number
   lifetimeIssues: number
   requestedCents: number
-  hasPhoto: boolean
 }): { decision: 'auto_approve' | 'credit_only' | 'manual_review', score: number } {
   let score = 0
   if (input.recentIssues30d >= 3)
@@ -82,8 +81,6 @@ function evaluateRisk(input: {
     score += 30
   else if (input.requestedCents >= 2500)
     score += 15
-  if (input.hasPhoto)
-    score = Math.max(0, score - 20)
 
   if (score >= 55)
     return { decision: 'manual_review', score }
@@ -206,7 +203,6 @@ async function writeOrderIssue(
     recentIssues30d: Number(historyRow?.recent_30d ?? 0),
     lifetimeIssues: Number(historyRow?.lifetime_issues ?? 0),
     requestedCents,
-    hasPhoto: Boolean(input.photoUuid),
   })
 
   const faultParty = faultPartyFor(input.category)
@@ -302,13 +298,53 @@ export async function listOrderIssues(
   }
 }
 
-export async function openAdminOrderIssues(): Promise<OrderIssueRecord[]> {
-  const rows = await db.selectFrom('order_issues')
-    .where('status', 'in', ['needs_review', 'refund_review', 'refund_uncertain', 'refund_failed'])
-    .orderBy('id', 'asc')
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
-  return rows.map(shapeIssue)
+export async function openAdminOrderIssues() {
+  const rows = await db.unsafe(`
+    WITH support_issues AS (
+      SELECT issues.*, orders.currency, orders.status AS order_status, businesses.name AS business_name,
+        EXISTS (SELECT 1 FROM order_connect_payments WHERE order_connect_payments.order_id = issues.order_id) AS connected_payment,
+        EXISTS (
+          SELECT 1 FROM ledger_entries
+          WHERE ledger_entries.order_id = issues.order_id
+            AND ledger_entries.kind = 'refund'
+            AND ledger_entries.external_reference = 'order-issue:' || issues.uuid
+        ) AS ledger_only
+      FROM order_issues AS issues
+      JOIN orders ON orders.id = issues.order_id
+      LEFT JOIN businesses ON businesses.id = orders.business_id
+    )
+    SELECT * FROM support_issues
+    WHERE status IN ('needs_review', 'refund_pending', 'refund_processing', 'refund_review', 'refund_uncertain', 'refund_failed')
+      OR (
+        status IN ('auto_approved', 'refunded') AND resolution_type = 'refund'
+        AND stripe_refund_id IS NULL AND ledger_only = 1
+      )
+    ORDER BY CASE WHEN status = 'needs_review' THEN 0 ELSE 1 END, id ASC
+  `).execute() as Array<Record<string, unknown>>
+  if (!rows.length)
+    return []
+
+  const itemOrderIds = [...new Set(rows.map(row => Number(row.order_id)))]
+  const lines = await db.selectFrom('order_items').where('order_id', 'in', itemOrderIds)
+    .select(['id', 'order_id', 'product_name']).execute()
+  const names = new Map(lines.map(line => [Number(line.id), line]))
+  return rows.map(row => ({
+    ...shapeIssue(row),
+    currency: String(row.currency).toLowerCase(),
+    businessName: row.business_name ? String(row.business_name) : null,
+    orderClosed: ['CANCELLED', 'REFUNDED'].includes(String(row.order_status)),
+    connectedPayment: Boolean(row.connected_payment),
+    historicalRefund: row.stripe_refund_id == null && row.resolution_type === 'refund'
+      && ['auto_approved', 'refunded'].includes(String(row.status)) && Boolean(row.ledger_only),
+    affectedItems: (parseAffectedItems(String(row.affected_items_json)) ?? []).map(({ orderItemId, quantity }) => {
+      const line = names.get(orderItemId)
+      return {
+        orderItemId,
+        quantity,
+        name: line && Number(line.order_id) === Number(row.order_id) ? line.product_name : null,
+      }
+    }),
+  }))
 }
 
 export async function decideAdminOrderIssue(

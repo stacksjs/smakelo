@@ -38,7 +38,7 @@ function proportionalDelta(before: number, amount: number, total: number, share:
   return Math.round((before + amount) * share / total) - Math.round(before * share / total)
 }
 
-function parseAffectedItems(json: string): AffectedLine[] | null {
+export function parseAffectedItems(json: string): AffectedLine[] | null {
   try {
     const lines = JSON.parse(json)
     if (Array.isArray(lines) && lines.every(line => line && Number.isSafeInteger(line.orderItemId)

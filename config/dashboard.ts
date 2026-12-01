@@ -41,6 +41,7 @@ export default {
       items: [
         { label: 'Operations', labelKey: 'admin.title', href: '/marketplace', icon: 'activity', roles: operatorRoles },
         { label: 'Orders', labelKey: 'nav.orders', href: '/models/order', icon: 'orders', roles: operatorRoles },
+        { label: 'Order support', labelKey: 'support_queue.title', href: '/marketplace?section=orderSupport', icon: 'document', roles: operatorRoles },
         { label: 'Business listings', labelKey: 'marketplace.navigation.listings', href: '/marketplace?section=listings', icon: 'cart', roles: operatorRoles },
         { label: 'Claims', labelKey: 'claims.title', href: '/marketplace?section=claims', icon: 'document', roles: operatorRoles },
         { label: 'Markets', labelKey: 'marketplace.markets', href: '/marketplace?section=markets', icon: 'globe', roles: operatorRoles },

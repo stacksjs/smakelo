@@ -2365,6 +2365,62 @@ describe('what a signed-in stranger still may not do', () => {
     assertDatabaseHas('businesses', { id: businessId, rating_average: 5, rating_count: 1 })
   })
 
+  test('gives order support operators private decisions and a read-only historical refund audit', async () => {
+    const { businessId } = seedShop()
+    const [customerId] = database.seed('customers', [{ name: 'Support buyer', email: 'support-buyer@example.invalid', avatar: '' }])
+    const [orderId] = database.seed('orders', [{
+      uuid: crypto.randomUUID(), business_id: businessId, customer_id: customerId, status: 'DELIVERED',
+      order_type: 'PICKUP', total_amount: 1100, currency: 'EUR', tracking_token: 'order-support-fixture',
+    }])
+    const [itemId] = database.seed('order_items', [{ order_id: orderId, product_name: 'Soup', price: 500, quantity: 2 }])
+    const legacyRefund = crypto.randomUUID()
+    const issue = (status: string, resolutionType: string, uuid = crypto.randomUUID()) => ({
+      uuid, order_id: orderId, customer_id: customerId, status, category: 'missing_item', resolution_type: resolutionType,
+      requested_cents: 550, approved_cents: resolutionType === 'refund' ? 550 : 0,
+      affected_items_json: JSON.stringify([{ orderItemId: itemId, quantity: 1 }]),
+    })
+    const [pending, recheck, historical] = database.seed('order_issues', [
+      issue('needs_review', 'pending_review'), issue('refund_uncertain', 'refund'),
+      issue('auto_approved', 'refund', legacyRefund), issue('auto_approved', 'refund'),
+    ])
+    database.seed('ledger_entries', [{
+      uuid: crypto.randomUUID(), order_id: orderId, party_type: 'business', party_id: businessId,
+      amount_cents: -550, currency: 'eur', kind: 'refund', external_reference: `order-issue:${legacyRefund}`,
+    }])
+
+    const queue = '/admin/issues'
+    const operator = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    expect((await get(queue)).status).toBe(401)
+    expect((await get(queue, merchant)).status).toBe(403)
+    expect((await post(`${queue}/${pending}/decide`, { decision: 'approve_refund' }, merchant)).status).toBe(403)
+    expect((await post(`${queue}/${recheck}/recheck`, {}, merchant)).status).toBe(403)
+    const response = await route.handleRequest(new Request(`http://localhost${queue}`, { headers: operator }))
+    expect(response?.headers.get('cache-control')).toBe('private, no-store')
+    expect((await read(response)).body.data).toMatchObject([
+      { id: pending, businessName: 'A Shop', currency: 'eur', orderClosed: false, connectedPayment: false,
+        affectedItems: [{ orderItemId: itemId, name: 'Soup', quantity: 1 }], historicalRefund: false },
+      { id: recheck, status: 'refund_uncertain', historicalRefund: false },
+      { id: historical, status: 'auto_approved', historicalRefund: true },
+    ])
+    expect((await post(`${queue}/${historical}/recheck`, {}, operator)).status).toBe(409)
+    expect((await post(`${queue}/${historical}/decide`, { decision: 'approve_refund' }, operator)).status).toBe(422)
+    expect((await post(`${queue}/${recheck}/recheck`, {}, operator)).status).toBe(202)
+    expect((await post(`${queue}/${pending}/decide`, { decision: 'approve_refund' }, operator)).body.data.status).toBe('refund_pending')
+    expect((await post(`${queue}/${pending}/decide`, { decision: 'approve_refund' }, operator)).status).toBe(422)
+    expect((await get(queue, operator)).body.data.map((row: { status: string }) => row.status))
+      .toEqual(['refund_pending', 'refund_processing', 'auto_approved'])
+    const [accountId] = database.seed('business_connect_accounts', [{
+      uuid: crypto.randomUUID(), business_id: businessId, country: 'DE', stripe_account_id: 'acct_supportTest',
+    }])
+    database.seed('order_connect_payments', [{
+      uuid: crypto.randomUUID(), order_id: orderId, business_connect_account_id: accountId, stripe_account_id: 'acct_supportTest',
+      currency: 'eur', total_cents: 1100, merchant_cents: 1000, tax_cents: 100, platform_cents: 0, courier_cents: 0,
+    }])
+    expect((await get(queue, operator)).body.data[0].connectedPayment).toBe(true)
+    assertDatabaseCount('ledger_entries', 1)
+  })
+
   test('operations can grant and remove market coverage for a linked courier', async () => {
     const [marketId] = database.seed('markets', [factory.market()])
     const [userId] = database.seed('users', [{ name: 'Courier', email: 'coverage@example.invalid', password: 'x' }])

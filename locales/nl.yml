@@ -1981,3 +1981,21 @@ order_support:
   refund_review: Terugbetaling wordt beoordeeld
   refund_failed: Terugbetaling mislukt
   rejected: Melding afgewezen
+
+support_queue:
+  title: Bestelondersteuning
+  refresh: Vernieuwen
+  empty: Er zijn geen bestelmeldingen die aandacht nodig hebben.
+  needs_review: Beslissing nodig
+  approve_refund: Kaartterugbetaling goedkeuren
+  approve_credit: Tegoed toekennen
+  reject: Melding afwijzen
+  recheck: Stripe-status controleren
+  refund_confirm: Een kaartterugbetaling van {amount} inplannen. De klant ziet de bevestiging zodra Stripe de terugbetaling bevestigt.
+  credit_confirm: Voeg {amount} toe aan de Tipami-portemonnee van de klant.
+  reject_confirm: Sluit deze melding zonder terugbetaling of tegoed.
+  recheck_confirm: Haal de nieuwste terugbetalingsstatus op bij Stripe.
+  unknown_item: Bestelartikel
+  historical: Eerdere terugbetalingen controleren
+  historical_detail: Deze meldingen zijn geboekt. Bevestiging van Stripe is nog nodig om te zien waar het geld terechtkwam.
+  destination_review: Kaartterugbetalingen voor bestellingen via Stripe Connect vereisen controle van de afrekening.

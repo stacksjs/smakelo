@@ -26,6 +26,28 @@ export const operationLabels = {
       conflict_of_interest: t('review_flag.conflict_of_interest'),
     },
   },
+  orderSupport: {
+    categories: {
+      missing_item: t('order_support.missing_item'),
+      wrong_item: t('order_support.wrong_item'),
+      damaged_in_transit: t('order_support.damaged_in_transit'),
+      cold_or_late: t('order_support.cold_or_late'),
+      never_delivered: t('order_support.never_delivered'),
+    },
+    refund: t('support_queue.approve_refund'),
+    credit: t('support_queue.approve_credit'),
+    reject: t('support_queue.reject'),
+    recheck: t('support_queue.recheck'),
+    refundConfirm: t('support_queue.refund_confirm', { amount: '{amount}' }),
+    creditConfirm: t('support_queue.credit_confirm', { amount: '{amount}' }),
+    rejectConfirm: t('support_queue.reject_confirm'),
+    recheckConfirm: t('support_queue.recheck_confirm'),
+    manualReview: t('support_queue.needs_review'),
+    processing: t('order_support.refund_pending'),
+    review: t('order_support.refund_review'),
+    failed: t('order_support.refund_failed'),
+    destinationReview: t('support_queue.destination_review'),
+  },
   cancel: t('common.cancel'),
   failed: t('common.error'),
   pickupFailed: t('marketplace.pickup_failed'),
@@ -123,6 +145,7 @@ defineClientPayload({ operationLabels, showListingConnect })
     <button type="button" :aria-pressed="active() === 'claims'" @click="select('claims')" class="{{ queueButton }}">{{ t('claims.title') }}</button>
     <button type="button" :aria-pressed="active() === 'listings'" @click="select('listings')" class="{{ queueButton }}">{{ t('admin.listings') }}</button>
     <button type="button" :aria-pressed="active() === 'reviewFlags'" @click="select('reviewFlags')" class="{{ queueButton }}">{{ t('review_flag.queue') }}</button>
+    <button type="button" :aria-pressed="active() === 'orderSupport'" @click="select('orderSupport')" class="{{ queueButton }}">{{ t('support_queue.title') }}</button>
     <button type="button" :aria-pressed="active() === 'markets'" @click="select('markets')" class="{{ queueButton }}">{{ t('marketplace.markets') }}</button>
     <button type="button" :aria-pressed="active() === 'coverage'" @click="select('coverage')" class="{{ queueButton }}">{{ t('marketplace.coverage_title') }}</button>
     <button type="button" :aria-pressed="active() === 'deliveryIssues'" @click="select('deliveryIssues')" class="{{ queueButton }}">{{ t('marketplace.delivery_issues') }}</button>
@@ -514,6 +537,56 @@ defineClientPayload({ operationLabels, showListingConnect })
     </ul>
   </section>
 
+  <section :if="active() === 'orderSupport' && !failure() && !loading()" class="mt-7" aria-labelledby="marketplace-order-support">
+    <div class="flex flex-wrap gap-2 items-center justify-between">
+      <h2 id="marketplace-order-support" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('support_queue.title') }}</h2>
+      <Button type="button" variant="secondary" :disabled="working()" @click="load">{{ t('support_queue.refresh') }}</Button>
+    </div>
+    <p :if="!openSupportIssues().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.empty') }}</p>
+    <ul :if="openSupportIssues().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+      <li :for="issue in openSupportIssues()" x-cloak class="py-4">
+        <div class="flex flex-wrap gap-3 items-start justify-between">
+          <div class="min-w-0">
+            <h3 class="font-semibold text-gray-900 dark:text-white">{{ supportCategory(issue.category) }}</h3>
+            <p class="mt-1 break-words text-gray-600 text-sm dark:text-gray-400">
+              {{ supportOrder(issue) }}<time :if="issue.createdAt" :datetime="issue.createdAt"> · {{ issueTime(issue.createdAt) }}</time>
+            </p>
+            <p class="mt-1 font-medium text-gray-700 text-sm dark:text-gray-200">{{ supportStatus(issue) }}</p>
+          </div>
+          <p class="font-semibold tabular-nums text-gray-900 dark:text-white">{{ amount(issue.requestedCents, issue.currency) }}</p>
+        </div>
+        <ul :if="issue.affectedItems.length" class="mt-3 space-y-1 text-gray-700 text-sm dark:text-gray-300" aria-label="{{ t('order_support.affected_items') }}">
+          <li :for="item in issue.affectedItems" :key="item.orderItemId" class="break-words">
+            {{ item.quantity }} × <span :if="item.name">{{ item.name }}</span><span :if="!item.name">{{ t('support_queue.unknown_item') }}</span>
+          </li>
+        </ul>
+        <p :if="issue.description" class="mt-2 break-words text-gray-700 text-sm dark:text-gray-300">{{ issue.description }}</p>
+        <p :if="issue.connectedPayment && issue.status === 'needs_review'" class="mt-2 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.destination_review') }}</p>
+        <div :if="issue.status === 'needs_review'" class="flex flex-wrap gap-2 mt-3">
+          <Button :if="!issue.orderClosed && !issue.connectedPayment" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_refund')">{{ t('support_queue.approve_refund') }}</Button>
+          <Button :if="!issue.orderClosed" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_credit')">{{ t('support_queue.approve_credit') }}</Button>
+          <Button type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'reject')">{{ t('support_queue.reject') }}</Button>
+        </div>
+        <div :if="!issue.connectedPayment && (issue.status === 'refund_review' || issue.status === 'refund_uncertain')" class="mt-3">
+          <Button type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'recheck')">{{ t('support_queue.recheck') }}</Button>
+        </div>
+      </li>
+    </ul>
+    <div :if="historicalSupportIssues().length" class="mt-7">
+      <h3 class="font-semibold text-gray-900 dark:text-white">{{ t('support_queue.historical') }}</h3>
+      <p class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.historical_detail') }}</p>
+      <ul class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+        <li :for="issue in historicalSupportIssues()" x-cloak class="flex flex-wrap gap-2 items-start justify-between py-3 text-sm">
+          <div class="min-w-0 break-words">
+            <p class="font-medium text-gray-900 dark:text-white">{{ supportOrder(issue) }}</p>
+            <p class="text-gray-600 dark:text-gray-300">{{ supportCategory(issue.category) }}<time :if="issue.createdAt" :datetime="issue.createdAt"> · {{ issueTime(issue.createdAt) }}</time></p>
+          </div>
+          <p class="font-medium tabular-nums">{{ amount(issue.approvedCents, issue.currency) }}</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
   <ConfirmDialog
     :isOpen="Boolean(task())"
     :title="task()?.title ?? ''"
@@ -741,6 +814,7 @@ import type { courierInvitationLink, courierInvitations } from '../../../app/Act
 import type { DeliveryIssue } from '../../../app/Actions/Delivery/issues'
 import type { marketplaceDineRefunds } from '../../../app/Actions/Dine/refunds'
 import type { Balance, Statement } from '../../../app/Actions/Money/statements'
+import type { openAdminOrderIssues } from '../../../app/Actions/Order/issues'
 import type { cancellationPayments } from '../../../app/Actions/Order/cancel'
 import type { merchantConnectStatus } from '../../../app/Actions/Payment/merchant-connect'
 import type { ReviewFlagRecord } from '../../../app/Actions/Review/moderation'
@@ -756,6 +830,7 @@ type ListingDraft = NonNullable<Awaited<ReturnType<typeof listingDetails>>>
 type MergePreview = NonNullable<Awaited<ReturnType<typeof mergeCandidates>>['data']> & { canConfirm: boolean }
 type MergeCard = MergePreview['source']
 type InvitationLink = NonNullable<Awaited<ReturnType<typeof courierInvitationLink>>>
+type SupportIssue = Awaited<ReturnType<typeof openAdminOrderIssues>>[number]
 type PaymentCheck = Awaited<ReturnType<typeof cancellationPayments>>[number]
 type DineRefund = Awaited<ReturnType<typeof marketplaceDineRefunds>>[number]
 type ConnectStatus = Awaited<ReturnType<typeof merchantConnectStatus>>['state']
@@ -765,7 +840,7 @@ type Confirmation = Operation & { title: string, label: string, description: str
 
 const labels = operationLabels
 const searchParams = useSearchParams()
-const sections = ['claims', 'listings', 'reviewFlags', 'markets', 'coverage', 'deliveryIssues', 'farmBoxHolds', 'paymentReview', 'balances', 'guards'] as const
+const sections = ['claims', 'listings', 'reviewFlags', 'orderSupport', 'markets', 'coverage', 'deliveryIssues', 'farmBoxHolds', 'paymentReview', 'balances', 'guards'] as const
 type Section = typeof sections[number]
 const active = derived(() => sections.find(section => section === searchParams.get('section')) ?? 'claims')
 const loading = state(true)
@@ -774,6 +849,9 @@ const notice = state(false)
 const claims = state<ClaimRow[]>([])
 const listings = state<CurationRow[]>([])
 const reviewFlags = state<ReviewFlagRecord[]>([])
+const supportIssues = state<SupportIssue[]>([])
+const openSupportIssues = derived(() => supportIssues().filter(issue => !issue.historicalRefund))
+const historicalSupportIssues = derived(() => supportIssues().filter(issue => issue.historicalRefund))
 const report = state<GuardReport | null>(null)
 const coverage = state<Coverage | null>(null)
 const markets = state<MarketStatus[]>([])
@@ -872,6 +950,9 @@ async function load() {
         break
       case 'reviewFlags':
         await receive(dashboardApi<Data<ReviewFlagRecord[]>>('/api/admin/review-flags'), ({ data }) => reviewFlags.set(data))
+        break
+      case 'orderSupport':
+        await receive(dashboardApi<Data<SupportIssue[]>>('/api/admin/issues'), ({ data }) => supportIssues.set(data))
         break
       case 'guards':
         await receive(dashboardApi<Data<GuardReport>>('/api/admin/guards'), ({ data }) => report.set(data))
@@ -984,6 +1065,48 @@ function askReviewDecision(flag: ReviewFlagRecord, decision: 'dismiss' | 'hide_r
     label: title,
     description: hide ? labelsForReview.hideConfirm : labelsForReview.dismissConfirm,
     danger: hide,
+  })
+}
+
+function supportOrder(issue: SupportIssue): string {
+  const order = labels.orderReference.replace('{id}', String(issue.orderId))
+  return issue.businessName ? `${order} · ${issue.businessName}` : order
+}
+
+function supportCategory(category: SupportIssue['category']): string {
+  return labels.orderSupport.categories[category]
+}
+
+function supportStatus(issue: SupportIssue): string {
+  if (issue.status === 'needs_review')
+    return labels.orderSupport.manualReview
+  if (issue.status === 'refund_failed')
+    return labels.orderSupport.failed
+  if (issue.connectedPayment && (issue.status === 'refund_review' || issue.status === 'refund_uncertain'))
+    return labels.orderSupport.destinationReview
+  return issue.status === 'refund_review' || issue.status === 'refund_uncertain'
+    ? labels.orderSupport.review
+    : labels.orderSupport.processing
+}
+
+function askSupport(issue: SupportIssue, decision: 'approve_refund' | 'approve_credit' | 'reject' | 'recheck') {
+  const copy = labels.orderSupport
+  const formattedAmount = amount(issue.requestedCents, issue.currency)
+  const actions = {
+    approve_refund: { title: copy.refund, description: copy.refundConfirm.replace('{amount}', formattedAmount) },
+    approve_credit: { title: copy.credit, description: copy.creditConfirm.replace('{amount}', formattedAmount) },
+    reject: { title: copy.reject, description: copy.rejectConfirm },
+    recheck: { title: copy.recheck, description: copy.recheckConfirm },
+  }
+  const action = actions[decision]
+  mutationError.set('')
+  task.set({
+    path: `/api/admin/issues/${issue.id}/${decision === 'recheck' ? 'recheck' : 'decide'}`,
+    body: decision === 'recheck' ? undefined : { decision },
+    title: action.title,
+    label: action.title,
+    description: `${supportOrder(issue)}. ${action.description}`,
+    danger: decision === 'reject',
   })
 }
 
