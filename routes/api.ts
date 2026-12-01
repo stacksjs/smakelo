@@ -57,6 +57,7 @@ import { addressesFor, removeAddress, saveAddress } from '../app/Actions/Custome
 import { confirmPayment, nativeOrderPayment, paymentNotice, preparePayment } from '../app/Actions/Payment/checkout'
 import { readNativePayment, signNativePayment } from '../app/Actions/Payment/native-handoff'
 import { receiveOrderPaymentWebhook } from '../app/Actions/Payment/order-webhook'
+import { connectTransferBalance } from '../app/Actions/Payment/connect-transfer-balance'
 import { merchantConnectAccess, merchantConnectStatus, startMerchantConnect } from '../app/Actions/Payment/merchant-connect'
 import { beginShareCheckout, receiveShareBillingWebhook, shareBillingConfigured, shareCheckoutStatus } from '../app/Actions/Csa/billing'
 import { changeBilledMembership } from '../app/Actions/Csa/billing-state'
@@ -2064,6 +2065,14 @@ route.post('/admin/cancellation-payments/{id}/retry', async (request: any) => {
     return response.json({ message: t('marketplace.payment_review_unavailable') }, 409)
 
   return response.json({ data: { ok: true } })
+})
+
+route.get('/admin/connect-transfer-balance', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'payments.review'))
+    return refuse(viewer)
+
+  return Response.json({ data: await connectTransferBalance() }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.get('/admin/dine-refunds', async (request) => {

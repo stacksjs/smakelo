@@ -13,11 +13,47 @@ import { placeDemoOrder, placeOrder, previewOrder } from '../../app/Actions/Orde
 import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
 import { expireWalletCheckout } from '../../app/Actions/Order/wallet-checkout'
 import { assessKeys, confirmPayment, nativeOrderPayment, preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
+import { connectTransferBalance } from '../../app/Actions/Payment/connect-transfer-balance'
 import { orderConnectPayment } from '../../app/Actions/Payment/order-connect'
 import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 const database = refreshDatabase()
+
+describe('Stripe Connect transfer balance', () => {
+  test('reports the card source by currency without adding pending funds or other sources', async () => {
+    const result = await connectTransferBalance(async () => ({
+      livemode: false,
+      available: [
+        { currency: 'usd', amount: 926, source_types: { card: -74, bank_account: 1000 } },
+        { currency: 'gbp', amount: 500, source_types: { card: 500 } },
+      ],
+      pending: [{ currency: 'usd', amount: 100936, source_types: { card: 100936 } }],
+    }), true, true)
+    expect(result).toEqual({ state: 'current', rows: [
+      { currency: 'usd', availableCents: -74, pendingCents: 100936 },
+      { currency: 'eur', availableCents: 0, pendingCents: 0 },
+    ] })
+  })
+
+  test('keeps provider errors and live balances out of the sandbox snapshot', async () => {
+    const offline = async () => { throw new Error('Stripe is offline') }
+    const live = async () => ({ livemode: true, available: [], pending: [] })
+    expect(await connectTransferBalance(offline, true, true)).toEqual({ state: 'unavailable' })
+    expect(await connectTransferBalance(live, true, true)).toEqual({ state: 'unavailable' })
+  })
+
+  test('does not contact Stripe before Connect and its sandbox are configured', async () => {
+    let requests = 0
+    const read = async () => {
+      requests++
+      return { livemode: false, available: [], pending: [] }
+    }
+    expect(await connectTransferBalance(read, false, true)).toEqual({ state: 'disabled' })
+    expect(await connectTransferBalance(read, true, false)).toEqual({ state: 'unconfigured' })
+    expect(requests).toBe(0)
+  })
+})
 
 /*
  * Tipami must never take a real payment.

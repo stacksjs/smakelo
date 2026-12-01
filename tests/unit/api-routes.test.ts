@@ -680,6 +680,7 @@ describe('what is closed to a stranger', () => {
     ['POST', '/admin/delivery-issues/1/cancel'],
     ['POST', '/admin/delivery-issues/1/retry-refund'],
     ['GET', '/admin/cancellation-payments'],
+    ['GET', '/admin/connect-transfer-balance'],
     ['GET', '/admin/farm-box-holds'],
     ['POST', '/admin/cancellation-payments/1/retry'],
     ['GET', '/admin/dine-refunds'],
@@ -1384,6 +1385,8 @@ describe('what a signed-in stranger still may not do', () => {
 
     const queuePath = '/admin/cancellation-payments'
     expect((await get(queuePath, merchant)).status).toBe(403)
+    expect((await get('/admin/connect-transfer-balance', merchant)).status).toBe(403)
+    expect((await get('/admin/connect-transfer-balance', admin)).body.data).toEqual({ state: 'disabled' })
     expect((await post(`${queuePath}/${id}/retry`, {}, merchant)).status).toBe(403)
     expect((await get(queuePath, admin)).body.data).toMatchObject([{ id, orderId, source: 'kitchen', paymentState: 'pending', businessName: 'A Shop' }])
     const { reconcileOrderCancellation } = await import('../../app/Actions/Order/refund')

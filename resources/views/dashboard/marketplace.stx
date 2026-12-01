@@ -372,6 +372,27 @@ defineClientPayload({ operationLabels, showListingConnect })
       <h2 id="marketplace-payment-review" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('marketplace.payment_review_title') }}</h2>
       <Button variant="secondary" @click="load">{{ t('marketplace.payment_review_refresh') }}</Button>
     </div>
+    <section :if="transferBalance() && transferBalance()?.state !== 'disabled'" class="mt-5" aria-labelledby="marketplace-transfer-balance">
+      <h3 id="marketplace-transfer-balance" class="font-semibold text-gray-900 dark:text-white">{{ t('marketplace.transfer_balance_title') }}</h3>
+      <p :if="transferBalance()?.state === 'unconfigured'" role="status" class="mt-2 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.transfer_balance_unconfigured') }}</p>
+      <p :if="transferBalance()?.state === 'unavailable'" role="status" class="mt-2 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.transfer_balance_unavailable') }}</p>
+      <table :if="transferBalanceRows().length" class="mt-2 max-w-xl w-full text-gray-900 text-sm dark:text-gray-100" aria-labelledby="marketplace-transfer-balance">
+        <thead class="border-b border-gray-200 dark:border-gray-700">
+          <tr>
+            <th scope="col" class="pr-3 py-2 font-medium text-left">{{ t('marketplace.transfer_balance_currency') }}</th>
+            <th scope="col" class="px-2 py-2 font-medium text-right">{{ t('marketplace.transfer_balance_available') }}</th>
+            <th scope="col" class="pl-2 py-2 font-medium text-right">{{ t('marketplace.transfer_balance_pending') }}</th>
+          </tr>
+        </thead>
+        <tbody class="divide-gray-200 divide-y dark:divide-gray-700">
+          <tr :for="row in transferBalanceRows()" x-cloak>
+            <th scope="row" class="pr-3 py-2 font-medium text-left">{{ row.currency.toUpperCase() }}</th>
+            <td class="px-2 py-2 tabular-nums text-right">{{ amount(row.availableCents, row.currency) }}</td>
+            <td class="pl-2 py-2 tabular-nums text-gray-700 text-right dark:text-gray-300">{{ amount(row.pendingCents, row.currency) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
     <h3 class="mt-5 font-semibold text-gray-900 dark:text-white">{{ t('dine_refunds.cancelled_orders') }}</h3>
     <p :if="!paymentReview().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.payment_review_empty') }}</p>
     <div :if="paymentReview().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
@@ -823,6 +844,7 @@ import type { marketplaceDineRefunds } from '../../../app/Actions/Dine/refunds'
 import type { Balance, Statement } from '../../../app/Actions/Money/statements'
 import type { openAdminOrderIssues } from '../../../app/Actions/Order/issues'
 import type { cancellationPayments } from '../../../app/Actions/Order/cancel'
+import type { connectTransferBalance } from '../../../app/Actions/Payment/connect-transfer-balance'
 import type { merchantConnectStatus } from '../../../app/Actions/Payment/merchant-connect'
 import type { ReviewFlagRecord } from '../../../app/Actions/Review/moderation'
 import { dashboardApi, DashboardApiError } from '@stacksjs/defaults/functions/dashboard-api'
@@ -839,6 +861,7 @@ type MergeCard = MergePreview['source']
 type InvitationLink = NonNullable<Awaited<ReturnType<typeof courierInvitationLink>>>
 type SupportIssue = Awaited<ReturnType<typeof openAdminOrderIssues>>[number]
 type PaymentCheck = Awaited<ReturnType<typeof cancellationPayments>>[number]
+type TransferBalance = Awaited<ReturnType<typeof connectTransferBalance>>
 type DineRefund = Awaited<ReturnType<typeof marketplaceDineRefunds>>[number]
 type ConnectStatus = Awaited<ReturnType<typeof merchantConnectStatus>>['state']
 type LedgerParty = Statement['party']
@@ -865,6 +888,11 @@ const markets = state<MarketStatus[]>([])
 const canManageMarket = state(false)
 const deliveryIssues = state<DeliveryIssue[]>([])
 const paymentReview = state<PaymentCheck[]>([])
+const transferBalance = state<TransferBalance | null>(null)
+const transferBalanceRows = derived(() => {
+  const snapshot = transferBalance()
+  return snapshot?.state === 'current' ? snapshot.rows : []
+})
 const dineRefunds = state<DineRefund[]>([])
 const farmBoxHolds = state<Awaited<ReturnType<typeof marketplacePackingHolds>>>([])
 const packingDate = new Intl.DateTimeFormat(labels.numberLocale, { dateStyle: 'medium', timeZone: 'UTC' })
@@ -988,9 +1016,11 @@ async function load() {
         await receive(Promise.all([
           dashboardApi<Data<PaymentCheck[]>>('/api/admin/cancellation-payments'),
           dashboardApi<Data<DineRefund[]>>('/api/admin/dine-refunds'),
-        ]), ([payments, refunds]) => {
+          dashboardApi<Data<TransferBalance>>('/api/admin/connect-transfer-balance').then(result => result.data).catch(() => ({ state: 'unavailable' } as const)),
+        ]), ([payments, refunds, balance]) => {
           paymentReview.set(payments.data)
           dineRefunds.set(refunds.data)
+          transferBalance.set(balance)
         })
         break
       case 'balances': {
