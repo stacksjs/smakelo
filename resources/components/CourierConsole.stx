@@ -58,6 +58,7 @@ const clientStrings = JSON.stringify({
   'courier.deliveries': t('courier.deliveries'),
   'courier.fees': t('courier.fees'),
   'courier.tips': t('courier.tips'),
+  'courier_payout.unavailable': t('courier_payout.unavailable'),
   'courier.away': t('courier.away', { distance: '{distance}' }),
 })
 
@@ -173,6 +174,23 @@ const operatorNothing = t('courier.not_a_courier')
         <p class="mt-1 text-[12px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
       </div>
     </a>
+
+    <section :if="payoutStatus() && payoutStatus()?.state !== 'disabled'" class="mt-5 p-5 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)" aria-labelledby="courier-payout-title">
+      <h2 id="courier-payout-title" class="font-semibold text-[17px]">{{ t('courier_payout.title') }}</h2>
+      <p :if="payoutStatus()?.state === 'new'" role="status" class="mt-2 text-sm">{{ t('courier_payout.new') }}</p>
+      <p :if="payoutStatus()?.state === 'onboarding'" role="status" class="mt-2 text-sm">{{ t('courier_payout.onboarding') }}</p>
+      <p :if="payoutStatus()?.state === 'ready'" role="status" class="mt-2 text-sm">{{ t('courier_payout.ready') }}</p>
+      <p :if="payoutStatus()?.state === 'unavailable'" role="status" class="mt-2 text-sm">{{ t('courier_payout.unavailable') }}</p>
+      <p :if="payoutError()" role="alert" class="mt-2 text-sm">{{ payoutError() }}</p>
+      <div class="flex flex-wrap gap-3 mt-3">
+        <button :if="payoutStatus()?.state === 'new' || payoutStatus()?.state === 'onboarding'" type="button" :disabled="payoutWorking()" @click="openCourierStripe()" class="px-4 min-h-11 storefront-cta">
+          {{ t('merchant_connect.open') }}
+        </button>
+        <button :if="payoutStatus()?.state !== 'new'" type="button" :disabled="payoutWorking()" @click="loadCourierPayout()" class="px-4 min-h-11 text-sm border rounded-full" style="border-color: var(--line)">
+          {{ t('merchant_connect.check_again') }}
+        </button>
+      </div>
+    </section>
 
     {{-- The job in hand. --}}
     <div :if="view().current" class="mt-8 p-1.5 rounded-[1.75rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -22px rgba(20,17,15,0.14)">
@@ -364,6 +382,7 @@ const operatorNothing = t('courier.not_a_courier')
 </template>
 
 <script client>
+  import type { CourierConnectStatus } from '../../app/Actions/Courier/connect'
   import { useInterval } from '@stacksjs/stx/browser-composables'
   import { say } from '../functions/i18n'
   import { restoreTracking, startTracking } from '../functions/courier-tracking'
@@ -381,6 +400,9 @@ const operatorNothing = t('courier.not_a_courier')
   }
 
   const courierId = state(0)
+  const payoutStatus = state<CourierConnectStatus | null>(null)
+  const payoutWorking = state(false)
+  const payoutError = state('')
   const view = state(null)
 
   /* Who is signed in; see functions/session.ts. */
@@ -527,6 +549,49 @@ const operatorNothing = t('courier.not_a_courier')
     return `${(meters / 1000).toFixed(1)} km`
   }
 
+  async function loadCourierPayout() {
+    if (payoutWorking() || !courierId())
+      return
+    payoutWorking.set(true)
+    payoutError.set('')
+    try {
+      const response = await apiGet(`/api/courier/${courierId()}/connect`)
+      if (!response.ok)
+        throw new Error('Stripe payout status unavailable')
+      if (!consoleClosed)
+        payoutStatus.set((await response.json()).data)
+    }
+    catch {
+      if (!consoleClosed && payoutStatus())
+        payoutStatus.set({ state: 'unavailable', payoutsEnabled: false, stripeAccountId: null })
+    }
+    finally {
+      payoutWorking.set(false)
+    }
+  }
+
+  async function openCourierStripe() {
+    if (payoutWorking() || !courierId())
+      return
+    payoutWorking.set(true)
+    payoutError.set('')
+    try {
+      const response = await send(`/api/courier/${courierId()}/connect`, {})
+      const payload = await response.json()
+      if (!response.ok || !payload.data?.url)
+        throw new Error('Stripe onboarding link unavailable')
+      if (!consoleClosed)
+        globalThis.location.assign(payload.data.url)
+    }
+    catch {
+      if (!consoleClosed)
+        payoutError.set(say('courier_payout.unavailable', 'Stripe payout status is temporarily unavailable.'))
+    }
+    finally {
+      payoutWorking.set(false)
+    }
+  }
+
   async function load() {
     const account = await me()
 
@@ -549,8 +614,10 @@ const operatorNothing = t('courier.not_a_courier')
 
     try {
       await refreshConsole()
-      if (view() && account?.courier?.id === asked && !consoleClosed)
+      if (view() && account?.courier?.id === asked && !consoleClosed) {
         void toggleTracking(true)
+        void loadCourierPayout()
+      }
     }
     finally {
       loading.set(false)

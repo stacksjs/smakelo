@@ -925,6 +925,13 @@ merchant_connect:
   unavailable: De status van de Stripe-koppeling is tijdelijk niet beschikbaar.
   provider_setup: Stripe moet de Marketplace-instelling voor deze sandbox nog vrijgeven.
 
+courier_payout:
+  title: Stripe-testuitbetalingen
+  new: Er is geen Stripe-uitbetalingsrekening gekoppeld.
+  onboarding: Stripe controleert de uitbetalingsrekening nog.
+  ready: Stripe heeft testuitbetalingen ingeschakeld.
+  unavailable: De uitbetalingsstatus van Stripe is tijdelijk niet beschikbaar.
+
 manage:
   orders_and_boxes: Bestellingen en boxen
   who_delivers: Wie bezorgt nieuwe bestellingen?

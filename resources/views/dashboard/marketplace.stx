@@ -113,6 +113,12 @@ export const operationLabels = {
     review: t('merchant_connect.review'),
     unavailable: t('merchant_connect.unavailable'),
   },
+  courierPayoutStates: {
+    new: t('courier_payout.new'),
+    onboarding: t('courier_payout.onboarding'),
+    ready: t('courier_payout.ready'),
+    unavailable: t('courier_payout.unavailable'),
+  },
 }
 const showListingConnect = merchantConnectEnabled()
 const marketplaceLanguage = currentLocale()
@@ -438,6 +444,7 @@ defineClientPayload({ operationLabels, showListingConnect })
       <button type="button" @click="closeStatement()" class="font-medium text-blue-700 text-sm dark:text-blue-300">{{ t('earnings.all_balances') }}</button>
       <h3 class="mt-4 break-words font-semibold text-gray-900 text-lg dark:text-white">{{ ledgerName(ledgerStatement()?.party) }}</h3>
       <p class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ ledgerStatement()?.currency.toUpperCase() }}</p>
+      <p :if="courierPayout()" role="status" class="mt-2 text-gray-600 text-sm dark:text-gray-400">{{ courierPayout() }}</p>
 
       <div :if="(ledgerStatement()?.currencies.length ?? 0) > 1" class="flex flex-wrap gap-2 mt-3" role="group" aria-label="{{ t('earnings.statement_currency') }}">
         <button
@@ -864,6 +871,7 @@ const issueDate = new Intl.DateTimeFormat(labels.numberLocale, { dateStyle: 'med
 const balances = state<Balance[]>([])
 const balanceGroups = derived(() => balancesByCurrency(balances()))
 const balanceSelection = state<{ row: LedgerParty, currency: string } | null>(null)
+const courierPayout = state('')
 const ledgerStatement = state<Statement | null>(null)
 const loadingOlder = state(false)
 const olderFailed = state(false)
@@ -986,10 +994,23 @@ async function load() {
         break
       case 'balances': {
         const selected = balanceSelection()
-        if (selected)
+        courierPayout.set('')
+        if (selected) {
           await receive(dashboardApi<Data<Statement>>(statementPagePath(selected.row, selected.currency)), ({ data }) => ledgerStatement.set(data))
-        else
+          if (showListingConnect && selected.row.partyType === 'courier' && selected.row.partyId > 0) {
+            const result = await dashboardApi<Data<{ state: 'disabled' | keyof typeof labels.courierPayoutStates }>>(
+              `/api/courier/${selected.row.partyId}/connect`,
+            ).catch(() => null)
+            if (request === requestNumber) {
+              const state = result?.data.state ?? 'unavailable'
+              if (state !== 'disabled')
+                courierPayout.set(labels.courierPayoutStates[state])
+            }
+          }
+        }
+        else {
           await receive(dashboardApi<Data<Balance[]>>('/api/money/balances'), ({ data }) => balances.set(data))
+        }
         break
       }
       case 'listings': {

@@ -15,6 +15,12 @@ Platform delivery dispatch is orchestrated by `app/Actions/Delivery/dispatch.ts`
 
 Merchants that handle their own drivers set `self_delivery = 1` in Manage; those orders skip platform courier dispatch.
 
+## Courier sandbox payout setup
+
+Couriers start Stripe-hosted onboarding from the Courier Console on web or mobile. Tipami uses the country of their assigned market. Operations can check the same payout status from the courier’s Marketplace balance statement.
+
+Tipami checks Stripe when the courier returns or asks to check again. The account is ready when Stripe confirms active transfers and enabled payouts. Setup and readiness are separate from recording an earned payout in the ledger.
+
 ## Stop Progression and GPS Pings
 
 Couriers advance their active stop in strict sequence through `POST /api/courier/stops/{id}/{action}` (`start`, `complete`, or `fail`):

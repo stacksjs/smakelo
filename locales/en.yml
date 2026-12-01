@@ -926,6 +926,13 @@ merchant_connect:
   unavailable: Stripe connection status is temporarily unavailable.
   provider_setup: Stripe still needs to enable marketplace onboarding for this sandbox.
 
+courier_payout:
+  title: Stripe sandbox payouts
+  new: No Stripe payout account is linked.
+  onboarding: Stripe is still verifying the payout account.
+  ready: Stripe has enabled test payouts.
+  unavailable: Stripe payout status is temporarily unavailable.
+
 manage:
   orders_and_boxes: Orders and boxes
   who_delivers: Who delivers new orders?

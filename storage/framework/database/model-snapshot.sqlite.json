@@ -4510,6 +4510,26 @@
             "hasDefault": true,
             "defaultValue": "",
             "maxLength": 60
+          },
+          {
+            "name": "stripe_connect_started_at",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "stripe_connect_country",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "enumValues": [
+              "US",
+              "DE"
+            ]
           }
         ],
         "indexes": [
@@ -20720,7 +20740,7 @@
       }
     ]
   },
-  "hash": "4252541eb8587c9563be22f8a282ca446ac6560a76067960a5cb9cff243aa73d",
+  "hash": "a628c69a9343d451bf5c60783a2a226ebf2c8e3f836642f4ba234d7ff98ee540",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-30T18:53:59.052Z"
+  "updatedAt": "2026-12-01T02:50:44.358Z"
 }

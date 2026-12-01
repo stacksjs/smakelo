@@ -89,19 +89,17 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const viewer = await viewerOf(request)
     if (!viewer || !(await isThisCourier(viewer, courierId) || can(viewer, 'couriers.manage')))
       return refuse(viewer)
-    return response.json({ data: await courierConnectStatus(courierId) })
+    return Response.json({ data: await courierConnectStatus(courierId) }, { headers: { 'Cache-Control': 'private, no-store' } })
   })
 
   route.post('/courier/{id}/connect', async (request: any) => {
     const courierId = Number(request?.getParam?.('id') ?? 0)
     const viewer = await viewerOf(request)
-    if (!viewer || !(await isThisCourier(viewer, courierId) || can(viewer, 'couriers.manage')))
+    if (!viewer || !await isThisCourier(viewer, courierId))
       return refuse(viewer)
-    const body = await readJsonBody(request)
-    const res = await startCourierConnectOnboarding(courierId, viewer.email, body.country === 'DE' ? 'DE' : 'US')
-    if (!res.ok)
-      return response.json({ message: res.reason }, 422)
-    return response.json({ data: res })
+    const res = await startCourierConnectOnboarding(courierId, viewer.id)
+    const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }
+    return res.ok ? Response.json({ data: res }, { headers }) : Response.json({ message: res.reason }, { status: 422, headers })
   })
 
   // ── 1-Tap Reorder & Native PaymentSheet ──

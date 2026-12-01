@@ -639,6 +639,8 @@ declare module '@stacksjs/database' {
       heading: number
       speed: number
       last_ping_at: string
+      stripe_connect_started_at: number | null
+      stripe_connect_country: "US" | "DE" | null
       user_id: number
       stripe_account_id: string | null
       stripe_payouts_enabled: number

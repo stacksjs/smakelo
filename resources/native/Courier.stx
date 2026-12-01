@@ -1,6 +1,7 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { CourierConsole, CourierRun } from '../../app/Actions/Courier/console'
+import type { CourierConnectStatus } from '../../app/Actions/Courier/connect'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { useNativeCopy } from '../functions/native-copy'
 import { nativeCourierLocation } from '../functions/native-courier-location'
@@ -20,6 +21,9 @@ const loading = state(true)
 const working = state(false)
 const unavailable = state(false)
 const error = state('')
+const payoutStatus = state<CourierConnectStatus['state'] | null>(null)
+const payoutWorking = state(false)
+const payoutError = state(false)
 const locationRecords = state<Awaited<ReturnType<typeof locationSharing.records>>>([])
 const locationPending = state(false)
 const locationError = state('')
@@ -74,6 +78,8 @@ async function load(clearError = true, refresh = false) {
     view.set(result.body.data as CourierConsole)
     unavailable.set(false)
     void refreshLocation()
+    if (!refresh)
+      void updatePayout()
   }
   catch {
     if (active && version === revision && !refresh)
@@ -84,6 +90,42 @@ async function load(clearError = true, refresh = false) {
       reading = false
       loading.set(false)
     }
+  }
+}
+
+async function updatePayout(open = false) {
+  const courierId = view()?.courier.id
+  const session = courierSession
+  if (!courierId || !session || payoutWorking())
+    return
+  payoutWorking.set(true)
+  payoutError.set(false)
+  try {
+    if (!await session.current())
+      return
+    const response = await session.send(`/api/courier/${courierId}/connect`, open ? 'POST' : 'GET', open ? {} : undefined)
+    if (!active || view()?.courier.id !== courierId || !await session.current())
+      return
+    if (!response.ok)
+      throw new Error('Stripe payout setup is unavailable')
+    if (!open) {
+      payoutStatus.set(response.body.data.state)
+      return
+    }
+    const url = response.body?.data?.url
+    if (!url || !await craft.linking?.openURL(url))
+      payoutError.set(true)
+  }
+  catch {
+    if (active && view()?.courier.id === courierId && await session.current().catch(() => false)) {
+      if (open)
+        payoutError.set(true)
+      else if (payoutStatus())
+        payoutStatus.set('unavailable')
+    }
+  }
+  finally {
+    payoutWorking.set(false)
   }
 }
 
@@ -240,6 +282,8 @@ onMount(() => {
   const stopSession = onNativeSessionChange(craft, () => {
     courierSession = null
     view.set(null)
+    payoutStatus.set(null)
+    payoutError.set(false)
     unavailable.set(false)
     locationRecords.set([])
     locationError.set('')
@@ -254,6 +298,10 @@ onMount(() => {
       void load(false, true)
   })
   const stopDisappear = craft.navigation.onDisappear(() => { visible = false })
+  const stopState = craft.lifecycle.onStateChange(state => {
+    if (state === 'active' && visible && payoutStatus())
+      void updatePayout()
+  })
   const poll = setInterval(() => {
     if (visible && craft.lifecycle.getState() === 'active') {
       if (!locationPending())
@@ -269,6 +317,7 @@ onMount(() => {
     stopSession()
     stopAppear()
     stopDisappear()
+    stopState()
   }
 })
 </script>
@@ -346,6 +395,13 @@ onMount(() => {
         <Text :class="ui.titleStrong" :text="copy.t('footer.earnings')" />
         <Text :class="ui.subtitle" :text="copy.tc('native.courier.delivery_count', deliveries())" />
         <Text :for="amount in view()?.earnings.amounts ?? []" :key="amount.currency" class="font-semibold text-[16px] text-fg" :text="total(amount)" />
+      </View>
+      <View :if="payoutStatus() && payoutStatus() !== 'disabled'" :class="ui.card" class="gap-2">
+        <Text :class="ui.titleStrong" :text="copy.t('courier_payout.title')" />
+        <Text :class="ui.subtitle" :text="copy.t('courier_payout.' + payoutStatus())" />
+        <Text :if="payoutError()" :class="ui.danger" :text="copy.t('courier_payout.unavailable')" />
+        <Button :if="payoutStatus() === 'new' || payoutStatus() === 'onboarding'" :class="ui.action" :title="copy.t('merchant_connect.open')" :disabled="payoutWorking()" @click="updatePayout(true)" />
+        <Button :if="payoutStatus() !== 'new'" variant="secondary" :class="ui.secondary" :title="copy.t('merchant_connect.check_again')" :disabled="payoutWorking()" @click="updatePayout()" />
       </View>
     </View>
   </ScrollView>

@@ -185,6 +185,18 @@ export default defineModel({
       },
       factory: () => new Date().toISOString(),
     },
+
+    stripeConnectStartedAt: {
+      nullable: true,
+      hidden: true,
+      validation: { rule: schema.number().min(1) },
+    },
+
+    stripeConnectCountry: {
+      nullable: true,
+      hidden: true,
+      validation: { rule: schema.enum(['US', 'DE']) },
+    },
   },
 
   dashboard: {

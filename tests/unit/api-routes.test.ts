@@ -1376,6 +1376,24 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(statementPath + `?currency=usd&before=${before}`)).status).toBe(401)
   })
 
+  test('only the assigned courier can start Stripe onboarding, and operations can read its private status', async () => {
+    const owner = await signIn(['courier'], 'connect-courier@example.invalid')
+    const operator = await signIn(['admin'], 'connect-operator@example.invalid')
+    const user = database.connection().query<{ id: number }, []>(
+      "SELECT id FROM users WHERE email = 'connect-courier@example.invalid'",
+    ).get()!
+    const [courierId, otherId] = database.seed('couriers', [factory.courier({ user_id: user.id }), factory.courier()])
+    const ownerHeaders = { authorization: `Bearer ${owner}` }
+    const operatorHeaders = { authorization: `Bearer ${operator}` }
+    const target = `/courier/${courierId}/connect`
+    expect((await get(target)).status).toBe(401)
+    expect((await post(`/courier/${otherId}/connect`, { country: 'DE' }, ownerHeaders)).status).toBe(403)
+    expect((await post(target, { country: 'DE' }, operatorHeaders)).status).toBe(403)
+    const status = await route.handleRequest(new Request(`http://localhost${target}`, { headers: operatorHeaders }))
+    expect(status.status).toBe(200)
+    expect(status.headers.get('cache-control')).toBe('private, no-store')
+  })
+
   async function courierDeliveryFixture(status: 'active' | 'offline' = 'active') {
     const { businessId, marketId } = seedShop({ offers_delivery: 1 })
     const trackingToken = crypto.randomUUID().replace(/-/g, '').slice(0, 24)
