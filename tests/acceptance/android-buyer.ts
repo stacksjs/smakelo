@@ -54,12 +54,13 @@ const submissions: Placement[] = []
 const quotes: Quote[] = []
 const recoveries: Array<{ key: string, orderId: number }> = []
 const historyReads: HistoryRead[] = []
-const trackingReads = new Set<string>()
+const trackingReads: string[] = []
 const traffic: Array<{ action: string, status: number }> = []
 let dropDeliveryReply = false
 let interrupted: Placement | undefined
 let proxyError: string | undefined
 let confirmedDeliveryAddress = false
+let partnerBrowseCount = 0
 
 // Route calls go to the real isolated storefront. Interrupt the armed delivery
 // after the server commits and headers reach the device, leaving the body incomplete.
@@ -132,9 +133,11 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
     }
   }
   if (tracking && response.ok)
-    trackingReads.add(incoming.pathname.split('/').at(-1)!)
+    trackingReads.push(incoming.pathname.split('/').at(-1)!)
   if (readingHistory && response.ok)
     historyReads.push({ visitor, signedIn: headers.has('authorization'), orders: JSON.parse(result.toString('utf8')).data })
+  if (method === 'GET' && incoming.pathname === '/api/businesses' && incoming.searchParams.get('partners_only') === '1' && response.ok)
+    partnerBrowseCount++
 
   reply.writeHead(response.status)
   reply.end(result)
@@ -168,7 +171,7 @@ async function track(order: Order) {
   await device.visible(order.order_type === 'DELIVERY' ? confirmation : 'Pickup address', 'down')
   await device.visible(`1 × ${dish}`, 'down')
   await device.visible(amount(order.total_amount), 'down')
-  assert(trackingReads.has(order.tracking_token), 'Tracking opened the same order that checkout placed')
+  assert(trackingReads.includes(order.tracking_token), 'Tracking opened the same order that checkout placed')
 }
 
 try {
@@ -244,6 +247,16 @@ try {
   for (const order of [pickup, delivery])
     assert(history.orders.some(item => item.id === order.id && item.trackingToken === order.tracking_token), 'Guest history contains both checkout receipts')
 
+  await device.press('Home')
+  await device.visible('native-home-scroll')
+  const previousTrackingReads = trackingReads.length
+  await device.press('native-home-active-order', 'up')
+  await device.visible('native-track-scroll')
+  await device.visible(restaurant)
+  assert(trackingReads.slice(previousTrackingReads).includes(delivery.tracking_token), 'Home reopened tracking for the most recent delivery')
+  await device.open('orders')
+  await device.visible('native-orders-scroll')
+
   await device.press('Account')
   await device.enterText('native-account-email', demoBuyerEmail)
   await device.enterText('native-account-password', DEMO_PASSWORD, false)
@@ -268,6 +281,13 @@ try {
   assert(newGuest && !newGuest.signedIn && newGuest.visitor && newGuest.visitor !== originalVisitor, 'Sign-out created a different secure guest')
   assert.equal(newGuest.orders.length, 0, 'The new guest cannot read the previous buyer’s receipts')
   console.log('Android verified guest order history after relaunch, account linking across tabs, and buyer isolation after sign-out.')
+
+  const previousPartnerBrowseCount = partnerBrowseCount
+  await device.press('Find somewhere to order from')
+  await device.visible('native-discover-scroll')
+  await device.visible('native-discover-card', 'down')
+  assert(partnerBrowseCount > previousPartnerBrowseCount, 'The empty Orders action opened Discover filtered to orderable places')
+  console.log('Android verified the shared Home tracking action and the empty Orders action.')
 }
 catch (error) {
   const nodes = await device.uiNodes()

@@ -25,8 +25,12 @@ on:
       - database/migrations/**
       - public/images/logos/**
       - public/offline/**
+      - resources/components/ActiveOrderBanner.stx
       - resources/components/BuyerOrderPayment.stx
       - resources/components/CourierConsole.stx
+      - resources/components/EmptyStateCard.stx
+      - resources/components/LoadingScreen.stx
+      - resources/components/SocialAuthButton.stx
       - resources/functions/cart.ts
       - resources/functions/courier-tracking.ts
       - resources/functions/courier-recording.ts
@@ -65,8 +69,12 @@ on:
       - database/migrations/**
       - public/images/logos/**
       - public/offline/**
+      - resources/components/ActiveOrderBanner.stx
       - resources/components/BuyerOrderPayment.stx
       - resources/components/CourierConsole.stx
+      - resources/components/EmptyStateCard.stx
+      - resources/components/LoadingScreen.stx
+      - resources/components/SocialAuthButton.stx
       - resources/functions/cart.ts
       - resources/functions/courier-tracking.ts
       - resources/functions/courier-recording.ts
