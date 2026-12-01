@@ -105,6 +105,21 @@ function seedShop(overrides: Record<string, unknown> = {}): { businessId: number
   return { businessId, marketId }
 }
 
+describe('waitlist visibility', () => {
+  test('returns only the count in public and guards the merchant queue', async () => {
+    const { businessId } = seedShop({ offers_dine_in: 1, accepts_waitlist: 1 })
+    database.seed('waitlist_entries', [
+      { uuid: crypto.randomUUID(), business_id: businessId, guest_name: 'Test waiting party', party_size: 2, status: 'waiting' },
+      { uuid: crypto.randomUUID(), business_id: businessId, guest_name: 'Test seated party', party_size: 3, status: 'seated' },
+    ])
+
+    const publicStatus = await get('/businesses/a-shop/waitlist')
+    expect(publicStatus.status).toBe(200)
+    expect(publicStatus.body.data).toEqual({ acceptsWaitlist: true, partyCount: 1 })
+    expect((await get('/merchant/a-shop/waitlist')).status).toBe(401)
+  })
+})
+
 describe('finding places', () => {
   test('lists what is there, with a count', async () => {
     seedShop()

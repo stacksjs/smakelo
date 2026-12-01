@@ -117,16 +117,33 @@ export async function joinWaitlist(
   return { ok: true, entry: shapeEntry(row, String(biz.slug), position) }
 }
 
+async function findWaitlistBusiness(slug: string) {
+  return db.selectFrom('businesses')
+    .where('slug', '=', slug)
+    .where('deleted_at', 'is', null)
+    .select(['id', 'slug', 'accepts_waitlist'])
+    .executeTakeFirst()
+}
+
+export async function publicWaitlistStatus(businessSlug: string) {
+  const biz = await findWaitlistBusiness(businessSlug)
+  if (!biz)
+    return null
+
+  const partyCount = await db.selectFrom('waitlist_entries')
+    .where('business_id', '=', Number(biz.id))
+    .where('status', 'in', ['waiting', 'notified'])
+    .count()
+
+  return { acceptsWaitlist: Number(biz.accepts_waitlist ?? 0) === 1, partyCount }
+}
+
 export async function businessWaitlist(businessSlug: string): Promise<{
   ok: true
   acceptsWaitlist: boolean
   entries: WaitlistEntryView[]
 } | { ok: false, status: 404, reason: string }> {
-  const biz = await db.selectFrom('businesses')
-    .where('slug', '=', businessSlug)
-    .where('deleted_at', 'is', null)
-    .select(['id', 'slug', 'accepts_waitlist'])
-    .executeTakeFirst() as { id: number, slug: string, accepts_waitlist?: number } | undefined
+  const biz = await findWaitlistBusiness(businessSlug)
   if (!biz)
     return { ok: false, status: 404, reason: 'Business not found.' }
 

@@ -37,7 +37,7 @@ async function loadGrowthTools() {
     const [anRes, statusRes, wlRes] = await Promise.all([
       apiGet(`/api/merchant/${encodeURIComponent(props.slug)}/analytics?days=30`),
       apiGet(`/api/merchant/${encodeURIComponent(props.slug)}/kitchen-status`),
-      apiGet(`/api/businesses/${encodeURIComponent(props.slug)}/waitlist`),
+      apiGet(`/api/merchant/${encodeURIComponent(props.slug)}/waitlist`),
     ])
     if (anRes.ok)
       analytics.set((await anRes.json()).data ?? null)

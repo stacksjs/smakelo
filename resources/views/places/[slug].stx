@@ -28,6 +28,20 @@ defineClientPayload({ placePoint, menuSearchIndex })
  * a client expression and leaves the literal in the attribute.
  */
 const clientStrings = JSON.stringify({
+  'storefront_refresh.waitlist_title': t('storefront_refresh.waitlist_title'),
+  'storefront_refresh.queue_empty': t('storefront_refresh.queue_empty'),
+  'storefront_refresh.queue_one': t('storefront_refresh.queue_one'),
+  'storefront_refresh.queue_many': t('storefront_refresh.queue_many', { count: '{count}' }),
+  'storefront_refresh.queue_loading': t('storefront_refresh.queue_loading'),
+  'storefront_refresh.queue_unavailable': t('storefront_refresh.queue_unavailable'),
+  'storefront_refresh.waitlist_close': t('storefront_refresh.waitlist_close'),
+  'storefront_refresh.waitlist_join': t('storefront_refresh.waitlist_join'),
+  'storefront_refresh.waitlist_position': t('storefront_refresh.waitlist_position', { position: '{position}', name: '{name}', minutes: '{minutes}' }),
+  'storefront_refresh.waitlist_name': t('storefront_refresh.waitlist_name'),
+  'storefront_refresh.waitlist_size': t('storefront_refresh.waitlist_size'),
+  'storefront_refresh.waitlist_joining': t('storefront_refresh.waitlist_joining'),
+  'storefront_refresh.waitlist_submit': t('storefront_refresh.waitlist_submit'),
+  'storefront_refresh.waitlist_error': t('storefront_refresh.waitlist_error'),
   'business.save': t('business.save'),
   'business.saved': t('business.saved'),
   'review.untitled': t('review.untitled'),

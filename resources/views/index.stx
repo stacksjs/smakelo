@@ -15,6 +15,7 @@
  */
 import { orderProgressStrings } from '../../app/Actions/Locale/order-strings'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
+import { exampleDeliveryReceipt } from '../../app/Actions/Order/example-receipt'
 import { requestQuery } from '../../app/Actions/Request/context'
 import { noteFarmRegion } from '../../app/Actions/Business/farm-regions'
 import { searchBusinesses } from '../../app/Actions/Business/search'
@@ -48,7 +49,8 @@ const region = resolveRegion(requestQuery().region, currentLocale())
 const regions = REGIONS
 const searchLocale = currentLocale()
 const discoverPath = searchLocale === 'en' ? '/discover' : '/' + searchLocale + '/discover'
-const discoverHref = '/discover?region=' + region.slug
+const discoverHref = discoverPath + '?region=' + region.slug
+const homePathPrefix = searchLocale === 'en' ? '' : '/' + searchLocale
 const openHref = discoverHref + '&when=open'
 const farmHref = discoverHref + '&type=farm'
 
@@ -67,13 +69,16 @@ const canonicalPath = '/'
  * its full layout around empty values, in the dev server and in the build
  * alike. So the count and the cards come from one call rather than two.
  */
-const everything = await searchBusinesses({
+const [everything, receipt] = await Promise.all([searchBusinesses({
   latitude: region.latitude,
   longitude: region.longitude,
   radiusMeters: region.radiusMeters,
   sort: 'distance',
   limit: 400,
-})
+}), exampleDeliveryReceipt(region.market, searchLocale)])
+const receiptMarketLabel = t('storefront_refresh.receipt_market', { region: region.name })
+const receiptScenario = receipt ? t('storefront_refresh.receipt_scenario', { distance: receipt.distance }) : ''
+const localCount = t('storefront_refresh.local_count', { count: everything.length, region: region.name })
 
 /*
  * The three headline numbers describe everything listed, not the sixty this
@@ -231,7 +236,7 @@ function typeIcon(type) {
         <div class="order-actions">
           <a :if="activeOrder().order.business" :href="'/places/' + activeOrder().order.business.slug" class="pill"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
           <a :if="activeOrder().order.delivery && activeOrder().order.delivery.editable" :href="'/track?code=' + activeOrder().code + '&edit=delivery'" class="pill"><i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</a>
-          <a href="/orders" class="pill"><i class="h-4 w-4 i-hugeicons-invoice-03" aria-hidden="true"></i>{{ t('orders.title') }}</a>
+          <a href="{{ homePathPrefix }}/orders" class="pill"><i class="h-4 w-4 i-hugeicons-invoice-03" aria-hidden="true"></i>{{ t('orders.title') }}</a>
         </div>
       </section>
 
@@ -239,7 +244,7 @@ function typeIcon(type) {
         <div class="home-hero-copy">
           <div class="inline-flex gap-2 items-center mb-4 px-3 py-1.5 font-semibold text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--action)">
             <i class="h-4 w-4 i-hugeicons-checkmark-badge-02" aria-hidden="true"></i>
-            <span>0% restaurant commission · {{ everything.length }} places in {{ region.name }}</span>
+            <span>{{ localCount }}</span>
           </div>
 
           <h1>{{ t('home.title') }}</h1>
@@ -295,13 +300,13 @@ function typeIcon(type) {
 
           {{-- Popular dish & craving shortcuts (dish-level search) --}}
           <div class="flex flex-wrap gap-2 items-center mt-4">
-            <span class="font-medium text-[12px]" style="color: var(--ink-soft)">Popular now:</span>
-            <a href="{{ discoverHref }}&amp;q=tacos" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-taco-01" aria-hidden="true"></i>Tacos</a>
-            <a href="{{ discoverHref }}&amp;q=ramen" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-noodles" aria-hidden="true"></i>Ramen</a>
-            <a href="{{ discoverHref }}&amp;q=pizza" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-pizza-01" aria-hidden="true"></i>Pizza</a>
-            <a href="{{ discoverHref }}&amp;q=coffee" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-coffee-01" aria-hidden="true"></i>Coffee</a>
-            <a href="{{ discoverHref }}&amp;q=bakery" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-croissant" aria-hidden="true"></i>Bakery</a>
-            <a href="{{ discoverHref }}&amp;dietary=vegan" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-vegetarian-food" aria-hidden="true"></i>Vegan</a>
+            <span class="font-medium text-[12px]" style="color: var(--ink-soft)">{{ t('storefront_refresh.search_ideas') }}</span>
+            <a href="{{ discoverHref }}&amp;q=tacos" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-taco-01" aria-hidden="true"></i>{{ t('storefront_refresh.tacos') }}</a>
+            <a href="{{ discoverHref }}&amp;q=ramen" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-noodles" aria-hidden="true"></i>{{ t('storefront_refresh.ramen') }}</a>
+            <a href="{{ discoverHref }}&amp;q=pizza" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-pizza-01" aria-hidden="true"></i>{{ t('storefront_refresh.pizza') }}</a>
+            <a href="{{ discoverHref }}&amp;q=coffee" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-coffee-01" aria-hidden="true"></i>{{ t('storefront_refresh.coffee') }}</a>
+            <a href="{{ discoverHref }}&amp;q=bakery" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-croissant" aria-hidden="true"></i>{{ t('storefront_refresh.bakery') }}</a>
+            <a href="{{ discoverHref }}&amp;dietary=vegan" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-vegetarian-food" aria-hidden="true"></i>{{ t('storefront_refresh.vegan') }}</a>
           </div>
         </div>
 
@@ -313,17 +318,6 @@ function typeIcon(type) {
               width="1279" height="714" fetchpriority="high" decoding="async"
               class="aspect-[16/10] object-cover h-full w-full"
             >
-            <div class="left-4 top-4 home-hero-float">
-              <i class="h-4 w-4 i-hugeicons-star" style="color: var(--action)" aria-hidden="true"></i>
-              <span class="font-semibold">Verified local ratings</span>
-            </div>
-            <div class="bottom-4 right-4 home-hero-float">
-              <i class="h-4 w-4 i-hugeicons-checkmark-circle-02" style="color: var(--mint-ink)" aria-hidden="true"></i>
-              <div>
-                <p class="font-semibold leading-tight">In-store menu prices</p>
-                <p class="text-[11px]" style="color: var(--ink-soft)">$0 markup · 100% tip & fee to courier</p>
-              </div>
-            </div>
           </div>
         </div>
       </section>
@@ -372,7 +366,7 @@ function typeIcon(type) {
 
             <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
               @foreach (farmCards as place)
-                <a href="/places/{{ place.slug }}" class="block overflow-hidden rounded-[1rem] duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] transition-transform group hover:-translate-y-1" style="background: var(--paper)">
+                <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="block overflow-hidden rounded-[1rem] duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] transition-transform group hover:-translate-y-1" style="background: var(--paper)">
                   <div class="flex aspect-[4/3] items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
                     <i class="cover-mark w-7 h-7 i-hugeicons-{{ place.icon }}"></i>
                     <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 25vw, (min-width: 640px) 45vw, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
@@ -399,7 +393,7 @@ function typeIcon(type) {
           </div>
           <div class="home-listings">
             @foreach (partnerCards as place)
-              <a href="/places/{{ place.slug }}" class="group storefront-listing">
+              <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="group storefront-listing">
                 <div class="flex aspect-[16/10] items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
                   <i class="cover-mark w-9 h-9 i-hugeicons-{{ place.icon }}" aria-hidden="true"></i>
                   <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 390px, (min-width: 640px) 45vw, 75vw" alt="" loading="lazy" decoding="async" width="800" height="560">
@@ -454,7 +448,7 @@ function typeIcon(type) {
           </div>
           <div class="home-open-list">
             @foreach (openCards as place)
-              <a href="/places/{{ place.slug }}" class="home-open-place">
+              <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="home-open-place">
                 <div class="flex items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
                   <i class="cover-mark w-6 h-6 i-hugeicons-{{ place.icon }}" aria-hidden="true"></i>
                   <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="76px" alt="" loading="lazy" decoding="async" width="76" height="76">
@@ -479,94 +473,71 @@ function typeIcon(type) {
         </section>
       @endif
 
-      {{-- Transparent Fair-Local Receipt Comparison --}}
-      <section class="home-section" aria-labelledby="home-fair-math">
-        <div class="p-6 sm:p-10 home-compare-panel">
-          <div class="grid gap-8 lg:grid-cols-12 lg:items-center">
-            <div class="lg:col-span-5">
-              <p class="font-semibold text-[12px] tracking-[0.16em] uppercase" style="color: var(--action)">Why Tipami</p>
-              <h2 id="home-fair-math" class="mt-2 storefront-heading">Same dinner, honest receipt, zero restaurant tax</h2>
-              <p class="mt-3 leading-relaxed text-[15px]" style="color: var(--ink-soft)">
-                Big delivery apps mark up menus by 15% to 25% and still take 30% from the kitchen. Tipami lists exact in-store prices, charges restaurants 0% commission, and passes 100% of delivery fees and tips straight to your courier.
-              </p>
-              <div class="flex flex-wrap gap-3 mt-6">
-                <a href="{{ discoverHref }}" class="storefront-cta">Start browsing <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
-                <a href="/partner" class="storefront-secondary">Partner at 0%</a>
-              </div>
+      @if (receipt)
+        <section class="home-section" aria-labelledby="home-fair-math">
+          <div class="grid gap-8 p-6 sm:p-10 lg:grid-cols-2 lg:items-center home-receipt-panel">
+            <div class="max-w-md">
+              <h2 id="home-fair-math" class="storefront-heading">{{ t('storefront_refresh.receipt_title') }}</h2>
+              <p class="mt-3 leading-relaxed text-[15px]" style="color: var(--ink-soft)">{{ t('storefront_refresh.receipt_body') }}</p>
             </div>
-
-            <div class="grid gap-4 sm:grid-cols-2 lg:col-span-7">
-              <div class="p-5 rounded-2xl" style="background: var(--paper); border: 1px solid var(--line)">
-                <p class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">Typical delivery app</p>
-                <p class="mt-1 font-bold tabular-nums text-[26px]" style="color: var(--ink-soft)">$37.45</p>
-                <dl class="mt-4 space-y-2 text-[13px]" style="color: var(--ink-soft)">
-                  <div class="flex justify-between"><dt>Dinner (18% menu markup)</dt><dd class="tabular-nums">$28.32</dd></div>
-                  <div class="flex justify-between"><dt>Hidden service &amp; misc fees</dt><dd class="tabular-nums">$5.14</dd></div>
-                  <div class="flex justify-between"><dt>Delivery fee</dt><dd class="tabular-nums">$3.99</dd></div>
-                  <div class="flex justify-between pt-2 font-medium border-t" style="border-color: var(--line)">
-                    <dt>Restaurant takes home</dt><dd class="tabular-nums">$19.82</dd>
-                  </div>
-                </dl>
-              </div>
-
-              <div class="p-5 rounded-2xl" style="background: var(--paper); border: 2px solid var(--action)">
-                <div class="flex gap-2 items-center justify-between">
-                  <p class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--action)">Tipami (Fair Local)</p>
-                  <span class="px-2 py-0.5 font-semibold text-[11px] rounded-full" style="background: var(--mint); color: var(--mint-ink)">Save $8.46</span>
+            <figure class="p-5 sm:p-6 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
+              <figcaption class="font-semibold">{{ receiptMarketLabel }}</figcaption>
+              <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ receiptScenario }}</p>
+              <dl class="mt-4 space-y-2 text-[14px]">
+                <div class="flex gap-3 justify-between"><dt>{{ t('order.subtotal') }}</dt><dd class="tabular-nums">{{ receipt.meal }}</dd></div>
+                <div class="flex gap-3 justify-between"><dt>{{ t('earnings.service_fee') }}</dt><dd class="tabular-nums">{{ receipt.service }}</dd></div>
+                <div class="flex gap-3 justify-between"><dt>{{ t('order.delivery_fee') }}</dt><dd class="tabular-nums">{{ receipt.delivery }}</dd></div>
+                @if (!receipt.taxIncluded)
+                  <div class="flex gap-3 justify-between"><dt>{{ t('order.tax') }}</dt><dd class="tabular-nums">{{ receipt.tax }}</dd></div>
+                @endif
+                <div class="flex gap-3 justify-between pt-3 font-semibold border-t" style="border-color: var(--line)">
+                  <dt>{{ t('order.total') }}</dt><dd class="tabular-nums">{{ receipt.total }}</dd>
                 </div>
-                <p class="mt-1 font-bold tabular-nums text-[26px]">$28.99</p>
-                <dl class="mt-4 space-y-2 text-[13px]">
-                  <div class="flex justify-between"><dt>Exact in-store menu price</dt><dd class="font-medium tabular-nums">$24.00</dd></div>
-                  <div class="flex justify-between"><dt>Flat platform fee</dt><dd class="tabular-nums">$1.00</dd></div>
-                  <div class="flex justify-between"><dt>Delivery (100% to courier)</dt><dd class="tabular-nums">$3.99</dd></div>
-                  <div class="flex justify-between pt-2 font-semibold border-t" style="border-color: var(--line); color: var(--mint-ink)">
-                    <dt>Restaurant keeps 100%</dt><dd class="tabular-nums">$24.00</dd>
-                  </div>
-                </dl>
-              </div>
-            </div>
+                @if (receipt.taxIncluded)
+                  <div class="flex gap-3 justify-between text-[13px]" style="color: var(--ink-soft)"><dt>{{ t('storefront_refresh.included_tax') }}</dt><dd class="tabular-nums">{{ receipt.tax }}</dd></div>
+                @endif
+              </dl>
+            </figure>
           </div>
-        </div>
-      </section>
+        </section>
+      @endif
 
-      {{-- Three Illustrated Ecosystem Pillars (DoorDash / Yelp style) --}}
       <section class="home-section" aria-labelledby="home-pillars">
         <div class="home-section-heading">
-          <h2 id="home-pillars" class="storefront-heading">Built for the whole neighborhood</h2>
-          <a href="/partner" class="storefront-link">Join Tipami <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+          <h2 id="home-pillars" class="storefront-heading">{{ t('storefront_refresh.pillars_title') }}</h2>
         </div>
 
         <div class="grid gap-6 grid-cols-1 md:grid-cols-3 mt-6">
           <article class="home-pillar-card">
-            <img src="/images/editorial/pillar-courier.jpg" alt="Neighborhood bicycle courier delivering a fresh local order" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
+            <img src="/images/editorial/pillar-courier.jpg" alt="{{ t('storefront_refresh.courier_alt') }}" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
             <div class="flex flex-1 flex-col p-6">
-              <h3 class="font-bold text-[19px] tracking-[-0.02em]">Deliver with Tipami</h3>
+              <h3 class="font-bold text-[19px] tracking-[-0.02em]">{{ t('storefront_refresh.courier_title') }}</h3>
               <p class="flex-1 mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
-                See your exact guaranteed pay, dropoff neighborhood, and distance before accepting. Keep 100% of delivery fees and tips with instant Stripe Connect payouts.
+                {{ t('storefront_refresh.courier_body') }}
               </p>
-              <a href="/courier" class="mt-5 storefront-link">Start delivering <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+              <a href="{{ homePathPrefix }}/courier" class="mt-5 storefront-link">{{ t('storefront_refresh.courier_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
             </div>
           </article>
 
           <article class="home-pillar-card">
-            <img src="/images/editorial/pillar-merchant.jpg" alt="Independent chef handing a fresh takeout order across the counter" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
+            <img src="/images/editorial/pillar-merchant.jpg" alt="{{ t('storefront_refresh.merchant_alt') }}" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
             <div class="flex flex-1 flex-col p-6">
-              <h3 class="font-bold text-[19px] tracking-[-0.02em]">Grow your restaurant</h3>
+              <h3 class="font-bold text-[19px] tracking-[-0.02em]">{{ t('storefront_refresh.merchant_title') }}</h3>
               <p class="flex-1 mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
-                Keep 100% of your menu revenue with 0% commission. Import your full menu in 2 minutes, use 1-tap Busy Mode, print ESC/POS kitchen tickets, and run your own loyalty punch card.
+                {{ t('storefront_refresh.merchant_body') }}
               </p>
-              <a href="/partner" class="mt-5 storefront-link">Become a partner <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+              <a href="{{ homePathPrefix }}/partner" class="mt-5 storefront-link">{{ t('storefront_refresh.merchant_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
             </div>
           </article>
 
           <article class="home-pillar-card">
-            <img src="/images/editorial/pillar-app.jpg" alt="Tipami mobile app showing live neighborhood delivery tracking" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
+            <img src="/images/editorial/pillar-app.jpg" alt="{{ t('storefront_refresh.app_alt') }}" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
             <div class="flex flex-1 flex-col p-6">
-              <h3 class="font-bold text-[19px] tracking-[-0.02em]">Get the native app</h3>
+              <h3 class="font-bold text-[19px] tracking-[-0.02em]">{{ t('storefront_refresh.app_title') }}</h3>
               <p class="flex-1 mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
-                Track orders right on your iPhone Lock Screen with Live Activities, check out in one tap with Apple Pay or Google Pay, split group orders, and reorder favorites in seconds.
+                {{ t('storefront_refresh.app_body') }}
               </p>
-              <a href="/account" class="mt-5 storefront-link">Get iOS &amp; Android <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+              <a href="https://github.com/stacksjs/tipami/releases" class="mt-5 storefront-link">{{ t('storefront_refresh.app_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
             </div>
           </article>
         </div>

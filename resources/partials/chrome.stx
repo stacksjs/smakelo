@@ -11,9 +11,10 @@ import { requestQuery } from '../../app/Actions/Request/context'
 const navRegion = resolveRegion(requestQuery().region, currentLocale())
 const navRegions = REGIONS
 const navFarms = regionHasFarms(navRegion.slug)
-const navFarmsHref = '/discover?region=' + navRegion.slug + '&type=farm'
 const navLocale = currentLocale()
-const navDiscoverAction = navLocale === 'en' ? '/discover' : '/' + navLocale + '/discover'
+const navPrefix = navLocale === 'en' ? '' : '/' + navLocale
+const navDiscoverAction = navPrefix + '/discover'
+const navFarmsHref = navDiscoverAction + '?region=' + navRegion.slug + '&type=farm'
 const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !== '/discover'
 </script>
 
@@ -22,7 +23,7 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
   <a href="#main-content" class="storefront-skip">{{ t('nav.skip') }}</a>
   <nav class="mx-auto px-4 sm:px-8 max-w-7xl storefront-nav storefront-nav-rich" aria-label="{{ t('nav.primary') }}">
     <div class="flex gap-3 items-center storefront-brand-group">
-      <a href="/" class="inline-flex gap-2.5 items-center storefront-brand" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
+      <a href="{{ navPrefix }}/" class="inline-flex gap-2.5 items-center storefront-brand" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
         <img src="/images/logos/tipami.svg" alt="" width="36" height="36" class="storefront-mark">
         <span>Tipami</span>
       </a>
@@ -61,7 +62,7 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
     @endif
 
     <div class="storefront-nav-links">
-      <a href="/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}" :aria-current="currentPage('/discover')">
+      <a href="{{ navPrefix }}/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}" :aria-current="currentPage('/discover')">
         <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
         {{ t('nav.discover') }}
       </a>
@@ -71,21 +72,21 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
           {{ t('nav.farms') }}
         </a>
       @endif
-      <a href="/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
+      <a href="{{ navPrefix }}/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
         <i class="h-4 w-4 i-hugeicons-favourite" aria-hidden="true"></i>
         {{ t('nav.favorites') }}
       </a>
-      <a href="/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
+      <a href="{{ navPrefix }}/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
         <i class="h-4 w-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
         {{ t('nav.orders') }}
       </a>
-      <a href="/partner" class="hidden xl:inline-flex" aria-current="{{ canonicalPath === '/partner' ? 'page' : 'false' }}" :aria-current="currentPage('/partner')">
+      <a href="{{ navPrefix }}/partner" class="hidden xl:inline-flex" aria-current="{{ canonicalPath === '/partner' ? 'page' : 'false' }}" :aria-current="currentPage('/partner')">
         <i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>
         {{ t('footer.for_business') }}
       </a>
     </div>
 
-    <a href="/account" id="account-link" class="storefront-account storefront-secondary" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}" :aria-current="currentPage('/account')">
+    <a href="{{ navPrefix }}/account" id="account-link" class="storefront-account storefront-secondary" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}" :aria-current="currentPage('/account')">
       <i class="h-5 w-5 i-hugeicons-user-circle" aria-hidden="true"></i>
       <span :text="accountName() || say('nav.sign_in', 'Sign in')">{{ t('nav.sign_in') }}</span>
     </a>
@@ -94,23 +95,23 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
 </header>
 
 <nav class="storefront-mobile-tabs" aria-label="{{ t('nav.primary') }}">
-  <a href="/" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
+  <a href="{{ navPrefix }}/" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
     <i class="h-5 w-5 i-hugeicons-home-01" aria-hidden="true"></i>
     <span>{{ t('nav.home') }}</span>
   </a>
-  <a href="/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}" :aria-current="currentPage('/discover')">
+  <a href="{{ navPrefix }}/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}" :aria-current="currentPage('/discover')">
     <i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i>
     <span>{{ t('nav.discover') }}</span>
   </a>
-  <a href="/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
+  <a href="{{ navPrefix }}/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
     <i class="h-5 w-5 i-hugeicons-favourite" aria-hidden="true"></i>
     <span>{{ t('nav.favorites') }}</span>
   </a>
-  <a href="/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
+  <a href="{{ navPrefix }}/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
     <i class="h-5 w-5 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
     <span>{{ t('nav.orders') }}</span>
   </a>
-  <a href="/account" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}" :aria-current="currentPage('/account')">
+  <a href="{{ navPrefix }}/account" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}" :aria-current="currentPage('/account')">
     <i class="h-5 w-5 i-hugeicons-user-circle" aria-hidden="true"></i>
     <span>{{ t('nav.account') }}</span>
   </a>

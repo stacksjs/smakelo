@@ -92,6 +92,10 @@ const DELIVERY_MAX_CENTS = 1200
  */
 export const PRIORITY_FEE_CENTS = 299
 
+export function platformFeePercent(): number {
+  return Number(process.env.PLATFORM_FEE_PERCENT ?? 10)
+}
+
 export function priceOrder(input: PricingInput): Pricing {
   const subtotalCents = input.lines.reduce((sum, line) => sum + lineTotalCents(line), 0)
 

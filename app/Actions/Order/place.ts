@@ -21,7 +21,7 @@ import { firstEstimateMinutes } from './arrival-window'
 import { readPins, storedPins } from './pins'
 import { groupOrderLines, markGroupOrdered } from './group'
 import { redeemPromo, resolvePromo } from './promo'
-import { lineTotalCents, priceOrder } from './pricing'
+import { lineTotalCents, platformFeePercent, priceOrder } from './pricing'
 import { newTrackingCode } from './tracking-stream'
 
 /**
@@ -411,7 +411,7 @@ async function prepareOrder(input: PlaceOrderInput, cardCheckout: boolean, now?:
     distanceMeters,
     taxRatePercent: Number(market?.default_tax_rate ?? 0),
     taxMode: String(market?.tax_mode ?? 'exclusive') as 'inclusive' | 'exclusive',
-    platformFeePercent: Number(process.env.PLATFORM_FEE_PERCENT ?? 10),
+    platformFeePercent: platformFeePercent(),
     tipCents: input.tipCents,
     merchantDelivery: Number(business.self_delivery) === 1,
     deliverySpeed: input.deliverySpeed,

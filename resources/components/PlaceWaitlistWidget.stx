@@ -1,10 +1,12 @@
 <script client lang="ts">
+import { say } from '../functions/i18n'
 import { apiGet, send } from '../functions/session'
 
 const props = defineProps<{ slug: string }>()
 
 const open = state(false)
-const partyCount = state(0)
+const partyCount = state<number | null>(null)
+const loadingQueue = state(true)
 const guestName = state('')
 const partySize = state(2)
 const submitting = state(false)
@@ -16,12 +18,39 @@ async function loadQueue() {
     return
   try {
     const res = await apiGet(`/api/businesses/${encodeURIComponent(props.slug)}/waitlist`)
-    if (res.ok) {
-      const json = await res.json()
-      partyCount.set(Array.isArray(json.data?.entries) ? json.data.entries.length : 0)
-    }
+    const json = await res.json()
+    const count = json.data?.partyCount
+    partyCount.set(res.ok && json.data?.acceptsWaitlist && Number.isInteger(count) ? count : null)
   }
-  catch {}
+  catch {
+    partyCount.set(null)
+  }
+  finally {
+    loadingQueue.set(false)
+  }
+}
+
+function queueLabel() {
+  if (loadingQueue())
+    return say('storefront_refresh.queue_loading', 'Checking the waitlist…')
+  const count = partyCount()
+  if (count === null)
+    return say('storefront_refresh.queue_unavailable', 'Waitlist status unavailable')
+  if (count === 0)
+    return say('storefront_refresh.queue_empty', 'No parties waiting')
+  if (count === 1)
+    return say('storefront_refresh.queue_one', '1 party waiting')
+  return say('storefront_refresh.queue_many', '{count} parties waiting').replace('{count}', String(count))
+}
+
+function joinedLabel() {
+  const entry = joined()
+  if (!entry)
+    return ''
+  return say('storefront_refresh.waitlist_position', 'Position {position} for {name}. Estimated wait: {minutes} min.')
+    .replace('{position}', String(entry.position))
+    .replace('{minutes}', String(entry.quotedWaitMinutes))
+    .replace('{name}', () => entry.guestName)
 }
 
 async function submitWaitlist() {
@@ -32,16 +61,17 @@ async function submitWaitlist() {
   try {
     const res = await send(`/api/businesses/${encodeURIComponent(props.slug)}/waitlist`, {
       guestName: guestName().trim(),
-      partySize: Number(partySize()) || 2,
+      partySize: Number(partySize()),
     })
     const json = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      error.set(json.message ?? 'Could not join the waitlist right now.')
-      return
-    }
-    joined.set(json.data ?? null)
+    if (!res.ok || !json.data)
+      throw new Error('Waitlist submission failed')
+    joined.set(json.data)
     open.set(false)
     await loadQueue()
+  }
+  catch {
+    error.set(say('storefront_refresh.waitlist_error', 'Could not join the waitlist. Check your details and try again.'))
   }
   finally {
     submitting.set(false)
@@ -62,42 +92,45 @@ effect(() => {
           <i class="h-5 w-5 i-hugeicons-clock-01" aria-hidden="true"></i>
         </span>
         <div>
-          <p class="font-semibold text-[15px]">Live dine-in waitlist</p>
+          <p class="font-semibold text-[15px]">{{ say('storefront_refresh.waitlist_title', 'Table waitlist') }}</p>
           <p class="text-[13px]" style="color: var(--ink-soft)">
-            {{ partyCount() === 0 ? 'No wait right now' : partyCount() + (partyCount() === 1 ? ' party ahead' : ' parties ahead') }}
+            {{ queueLabel() }}
           </p>
         </div>
       </div>
 
-      <button :if="!joined()" type="button" @click="open.set(!open())" class="storefront-cta storefront-cta-small">
-        {{ open() ? 'Close' : 'Join waitlist' }}
+      <button :if="!joined()" type="button" :aria-expanded="open() ? 'true' : 'false'" @click="open.set(!open())" class="storefront-cta storefront-cta-small">
+        {{ open() ? say('storefront_refresh.waitlist_close', 'Close') : say('storefront_refresh.waitlist_join', 'Join waitlist') }}
       </button>
     </div>
 
     <p :if="joined()" role="status" class="mt-3 px-4 py-2.5 font-medium text-[13px] rounded-xl" style="background: var(--mint); color: var(--mint-ink)">
-      You are #{{ joined().position }} in line for {{ joined().guestName }} (about {{ joined().quotedWaitMinutes }} min wait).
+      {{ joinedLabel() }}
     </p>
 
     <form :if="open() && !joined()" class="grid gap-3 sm:grid-cols-3 mt-4 pt-4 border-t" style="border-color: var(--line)" @submit.prevent="submitWaitlist()">
       <label class="text-[12px]">
-        <span style="color: var(--ink-soft)">Your name</span>
+        <span style="color: var(--ink-soft)">{{ say('storefront_refresh.waitlist_name', 'Your name') }}</span>
         <input
           type="text"
           required
           :value="guestName()"
           @input="guestName.set($event.target.value)"
-          placeholder="Alex"
+          minlength="2"
+          maxlength="80"
+          autocomplete="name"
           class="mt-1 px-3.5 py-2 w-full text-[14px] rounded-xl"
           style="background: var(--paper); border: 1px solid var(--line)"
         >
       </label>
 
       <label class="text-[12px]">
-        <span style="color: var(--ink-soft)">Party size</span>
+        <span style="color: var(--ink-soft)">{{ say('storefront_refresh.waitlist_size', 'Party size') }}</span>
         <input
           type="number"
           min="1"
           max="20"
+          required
           :value="partySize()"
           @input="partySize.set(Number($event.target.value))"
           class="mt-1 px-3.5 py-2 w-full text-[14px] rounded-xl"
@@ -107,7 +140,7 @@ effect(() => {
 
       <div class="flex items-end">
         <button type="submit" :disabled="submitting()" class="w-full storefront-cta storefront-cta-small">
-          {{ submitting() ? 'Joining...' : 'Hold my spot' }}
+          {{ submitting() ? say('storefront_refresh.waitlist_joining', 'Joining…') : say('storefront_refresh.waitlist_submit', 'Hold my spot') }}
         </button>
       </div>
     </form>

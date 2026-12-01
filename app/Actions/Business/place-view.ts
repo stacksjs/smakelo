@@ -114,17 +114,17 @@ export interface PlaceViewModel {
   hasRating: boolean
   isPartner: boolean
   ordersPaused: boolean
-  inStorePriceGuarantee: boolean
   acceptsWaitlist: boolean
   effectivePrepMinutes: number
-  loyaltyProgram: { targetStamps: number, rewardLabel: string, minOrderLabel: string } | null
+  loyaltyLabel: string
   photos: Array<{ url: string, caption: string, alt: string }>
   topDishes: Array<{
     productId: number
     name: string
     orderCount: number
     approvalPercent: number | null
-    badge: 'crowd_favorite' | 'most_ordered' | null
+    approvalLabel: string
+    orderCountLabel: string
   }>
   statusLabel: string
   prepTimeMinutes: number
@@ -146,7 +146,8 @@ export interface PlaceViewModel {
       photoBlur: string
       dietaryTags: string[]
       approvalPercent: number | null
-      badge: 'crowd_favorite' | 'most_ordered' | null
+      approvalLabel: string
+    orderCountLabel: string
     }>
   }>
   reviews: Array<{
@@ -212,16 +213,14 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
     hasRating: Number(business.rating_count ?? 0) > 0,
     isPartner: Number(business.is_partner) === 1,
     ordersPaused: Number(business.is_partner) === 1 && found?.ordersPaused === true,
-    inStorePriceGuarantee: found?.inStorePriceGuarantee === true || Number(business.is_partner) === 1,
     acceptsWaitlist: found?.acceptsWaitlist === true || Number(business.accepts_waitlist ?? 0) === 1,
     effectivePrepMinutes: Number(found?.effectivePrepMinutes ?? business.prep_time_minutes ?? 20),
-    loyaltyProgram: found?.loyaltyProgram
-      ? {
-          targetStamps: Number(found.loyaltyProgram.targetStamps ?? 0),
-          rewardLabel: money(found.loyaltyProgram.rewardCents, currency),
-          minOrderLabel: Number(found.loyaltyProgram.minOrderCents ?? 0) > 0 ? money(found.loyaltyProgram.minOrderCents, currency) : '',
-        }
-      : null,
+    loyaltyLabel: found?.loyaltyProgram
+      ? say('storefront_refresh.loyalty', locale, {
+          count: Number(found.loyaltyProgram.targetStamps),
+          reward: new Intl.NumberFormat(locale, { style: 'currency', currency }).format(found.loyaltyProgram.rewardCents / 100),
+        })
+      : '',
     photos: uploadedPhotos,
     topDishes: Array.isArray(found?.topDishes)
       ? found.topDishes.map((d: any) => ({
@@ -229,7 +228,8 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
           name: String(d.name ?? ''),
           orderCount: Number(d.orderCount ?? 0),
           approvalPercent: d.approvalPercent == null ? null : Number(d.approvalPercent),
-          badge: d.badge === 'crowd_favorite' || d.badge === 'most_ordered' ? d.badge : null,
+          approvalLabel: d.approvalPercent == null ? '' : say('storefront_refresh.dish_liked', locale, { count: Number(d.approvalPercent) }),
+          orderCountLabel: say('storefront_refresh.dish_ordered', locale, { count: Number(d.orderCount ?? 0) }),
         }))
       : [],
     statusLabel: statusLabel(status, locale),

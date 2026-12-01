@@ -6,8 +6,11 @@
  * makes every page responsible for importing something only the partial needs
  * - a page that forgets renders key names. Its own import cannot be forgotten.
  */
-import { t } from '../../app/Actions/Locale/translate'
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
 import { Drawer as StorefrontDrawer } from '@stacksjs/components'
+
+const placeLocale = currentLocale()
+const placeDiscoverHref = (placeLocale === 'en' ? '' : '/' + placeLocale) + '/discover'
 
 function menuAnchor(name: string): string {
   return 'menu-section-' + String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -21,7 +24,7 @@ function menuAnchor(name: string): string {
       {{-- Localized copy for the place and cart interactions. --}}
       <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
-      <a href="/discover" class="mt-3 storefront-link">
+      <a href="{{ placeDiscoverHref }}" class="mt-3 storefront-link">
         <i class="h-3.5 w-3.5 i-hugeicons-arrow-left-01"></i>
         {{ t('place.back_to_discover') }}
       </a>
@@ -111,24 +114,13 @@ function menuAnchor(name: string): string {
 
       @include('place-group-banner')
 
-      {{-- Fair-Local Trust Strip, Punch Card, Real Gallery, & Crowd Favorites --}}
-      @if (vm.inStorePriceGuarantee || vm.loyaltyProgram || vm.photos.length > 1 || vm.topDishes.length > 0)
+      @if (vm.loyaltyLabel || vm.photos.length > 1 || vm.topDishes.length > 0)
         <section class="mb-8 space-y-5">
-          @if (vm.inStorePriceGuarantee || vm.loyaltyProgram)
-            <div class="flex flex-wrap gap-3 items-center">
-              @if (vm.inStorePriceGuarantee)
-                <span class="inline-flex gap-1.5 items-center px-3.5 py-1.5 font-semibold text-[12px] rounded-full" style="background: var(--mint); color: var(--mint-ink)">
-                  <i class="h-4 w-4 i-hugeicons-checkmark-badge-02" aria-hidden="true"></i>
-                  In-store menu prices · 0% restaurant commission
-                </span>
-              @endif
-              @if (vm.loyaltyProgram)
-                <span class="inline-flex gap-1.5 items-center px-3.5 py-1.5 font-semibold text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--action)">
-                  <i class="h-4 w-4 i-hugeicons-star" aria-hidden="true"></i>
-                  Punch card: {{ vm.loyaltyProgram.targetStamps }} orders earn {{ vm.loyaltyProgram.rewardLabel }} credit
-                </span>
-              @endif
-            </div>
+          @if (vm.loyaltyLabel)
+            <p class="inline-flex gap-1.5 items-center px-3.5 py-1.5 font-semibold text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--action)">
+              <i class="h-4 w-4 i-hugeicons-star" aria-hidden="true"></i>
+              {{ vm.loyaltyLabel }}
+            </p>
           @endif
 
           @if (vm.photos.length > 1)
@@ -145,18 +137,18 @@ function menuAnchor(name: string): string {
             <div class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
               <div class="flex gap-2 items-center mb-3">
                 <i class="h-4 w-4 i-hugeicons-star" style="color: var(--action)" aria-hidden="true"></i>
-                <h2 class="font-semibold text-[14px] tracking-[0.06em] uppercase" style="color: var(--ink-soft)">Most ordered &amp; crowd favorites</h2>
+                <h2 class="font-semibold text-[14px] tracking-[0.06em] uppercase" style="color: var(--ink-soft)">{{ t('storefront_refresh.top_dishes') }}</h2>
               </div>
               <div class="flex overflow-x-auto gap-3 pb-1">
                 @foreach (vm.topDishes as topDish)
                   <div class="flex-none p-3.5 min-w-[200px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
                     <p class="font-semibold text-[14px] truncate">{{ topDish.name }}</p>
                     <p class="mt-1 tabular-nums text-[12px]" style="color: var(--ink-soft)">
-                      @if (topDish.approvalPercent !== null)
-                        <span class="font-semibold" style="color: var(--mint-ink)">{{ topDish.approvalPercent }}% liked</span>
+                      @if (topDish.approvalLabel)
+                        <span class="font-semibold" style="color: var(--mint-ink)">{{ topDish.approvalLabel }}</span>
                         <span> · </span>
                       @endif
-                      <span>{{ topDish.orderCount }} ordered</span>
+                      <span>{{ topDish.orderCountLabel }}</span>
                     </p>
                   </div>
                 @endforeach

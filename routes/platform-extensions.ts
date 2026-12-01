@@ -2,7 +2,7 @@ import { response, route } from '@stacksjs/router'
 import type { Viewer } from '../app/Actions/Account/access'
 import { can, canActOnBusiness, courierFor } from '../app/Actions/Account/access'
 import { courierConnectStatus, startCourierConnectOnboarding } from '../app/Actions/Courier/connect'
-import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
+import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistStatus, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
 import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode } from '../app/Actions/Loyalty/rewards'
 import { readMediaPhoto, uploadBusinessPhoto, uploadReviewPhoto } from '../app/Actions/Media/photos'
 import { kitchenStatusFor, kitchenTicketForOrder, merchantAnalytics, saveKitchenPrinter, setKitchenBusyMode } from '../app/Actions/Merchant/kitchen-ops'
@@ -508,10 +508,11 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
   // ── Live Dine-In Waitlist ──
   route.get('/businesses/{slug}/waitlist', async (request: any) => {
     const slug = String(request?.getParam?.('slug') ?? '')
-    const res = await businessWaitlist(slug)
-    if (!res.ok)
-      return response.json({ message: res.reason }, res.status)
-    return response.json({ data: res })
+    const status = await publicWaitlistStatus(slug)
+    const headers = { 'Cache-Control': 'no-store' }
+    if (!status)
+      return Response.json({ message: 'Business not found.' }, { status: 404, headers })
+    return Response.json({ data: status }, { headers })
   })
 
   route.post('/businesses/{slug}/waitlist', async (request: any) => {
@@ -526,6 +527,18 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
     return response.json({ data: res.entry }, 201)
+  })
+
+  route.get('/merchant/{slug}/waitlist', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const res = await businessWaitlist(slug)
+    const headers = { 'Cache-Control': 'private, no-store' }
+    if (!res.ok)
+      return Response.json({ message: res.reason }, { status: res.status, headers })
+    return Response.json({ data: res }, { headers })
   })
 
   route.post('/merchant/{slug}/waitlist/toggle', async (request: any) => {

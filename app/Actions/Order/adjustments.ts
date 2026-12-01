@@ -4,7 +4,6 @@ import type { PaymentSetup } from '../Payment/checkout'
 import type { ArrivalWindow } from './arrival-window'
 import type { OrderRequestLine } from './place'
 import type { Discount, PricedLine, Pricing, PricingInput } from './pricing'
-import process from 'node:process'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { marketTimezone } from '../Business/business-hours'
 import { localTime } from '../Business/hours'
@@ -22,7 +21,7 @@ import { orderLedgerShares } from './ledger-shares'
 import { menuAvailability } from './menu-availability'
 import { preparationMinutes } from './order-times'
 import { priceLines, writeLines } from './place'
-import { priceOrder } from './pricing'
+import { platformFeePercent, priceOrder } from './pricing'
 import { publishTrackingChange } from './tracking-stream'
 
 /**
@@ -353,7 +352,7 @@ async function storedInput(subject: Subject): Promise<PricingInput | null> {
     distanceMeters,
     taxRatePercent: Number(market?.default_tax_rate ?? 0),
     taxMode: taxInside(subject) ? 'inclusive' : 'exclusive',
-    platformFeePercent: Number(process.env.PLATFORM_FEE_PERCENT ?? 10),
+    platformFeePercent: platformFeePercent(),
     tipCents: Number(order.tip_amount ?? 0),
     merchantDelivery: Number(order.merchant_delivery) === 1,
     deliverySpeed: order.delivery_speed === 'priority' ? 'priority' : 'standard',

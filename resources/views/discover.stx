@@ -8,7 +8,8 @@ import { discoveryListing } from '../lib/discovery-listing'
 const region = resolveRegion(requestQuery().region, currentLocale())
 const regionHeading = t('discover.title', { region: region.name })
 const pageLocale = currentLocale()
-const placeBase = pageLocale === 'en' ? '/places/' : '/' + pageLocale + '/places/'
+const discoverPrefix = pageLocale === 'en' ? '' : '/' + pageLocale
+const placeBase = discoverPrefix + '/places/'
 
 /*
  * The places this site covers, as a row of links.
@@ -24,7 +25,7 @@ for (const entry of REGIONS) {
   regionOptions.push({
     slug: entry.slug,
     label: t('region.' + entry.slug),
-    href: '/discover?region=' + entry.slug,
+    href: discoverPrefix + '/discover?region=' + entry.slug,
     current: entry.slug === region.slug ? 'true' : 'false',
   })
 }
@@ -97,13 +98,7 @@ const searchRemotely = everything.length >= listingLimit
     <main class="mx-auto px-4 sm:px-8 max-w-7xl" data-stx-content>
       <section class="discover-intro">
         <div class="discover-heading">
-          <div>
-            <h1 class="storefront-heading">{{ regionHeading }}</h1>
-            <p class="inline-flex gap-1.5 items-center mt-2 px-3 py-1 font-medium text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--accent)">
-              <i class="h-3.5 w-3.5 i-hugeicons-checkmark-badge-02" aria-hidden="true"></i>
-              In-store menu prices, 0% restaurant commission, 100% delivery fee and tips to couriers
-            </p>
-          </div>
+          <h1 class="storefront-heading">{{ regionHeading }}</h1>
           <div class="flex flex-wrap gap-1.5 items-center discover-markets">
             <span class="sr-only">{{ t('region.label') }}</span>
             @foreach (regionOptions as option)
@@ -356,7 +351,7 @@ const searchRemotely = everything.length >= listingLimit
                 <i class="h-3.5 w-3.5 i-hugeicons-sort-by-down-01" style="color: var(--ink-soft)"></i>
                 <span class="sr-only">{{ t('discover.order_results') }}</span>
                 <select :value="sort()" @change="sort.set($event.target.value)" class="text-[12px] outline-none cursor-pointer" style="background: transparent">
-                <option value="recommended">Recommended</option>
+                <option value="recommended">{{ t('storefront_refresh.recommended') }}</option>
                 <option value="distance">{{ t('search.sort_distance') }}</option>
                 <option value="rating">{{ t('search.sort_rating') }}</option>
                 <option value="name">{{ t('search.sort_name') }}</option>

@@ -2370,22 +2370,6 @@ html::view-transition-group(stx-content) {
   box-shadow: 0 2px 6px rgb(20 17 15 / .06), 0 24px 48px -24px rgb(20 17 15 / .28);
 }
 
-.home-hero-float {
-  position: absolute;
-  display: inline-flex;
-  align-items: center;
-  gap: .5rem;
-  padding: .55rem .85rem;
-  border-radius: .95rem;
-  background: color-mix(in srgb, var(--paper-raised) 92%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--line);
-  box-shadow: 0 10px 24px -12px rgb(20 17 15 / .35);
-  font-size: .8125rem;
-  color: var(--ink);
-}
-
 .home-pillar-card {
   display: flex;
   flex-direction: column;
@@ -2402,7 +2386,7 @@ html::view-transition-group(stx-content) {
   border-color: color-mix(in srgb, var(--action) 40%, var(--line));
 }
 
-.home-compare-panel {
+.home-receipt-panel {
   border-radius: 1.75rem;
   background: var(--paper-raised);
   border: 1px solid var(--line);
