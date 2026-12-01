@@ -1956,3 +1956,27 @@ order_changes:
   refunded: "That could no longer be changed, so your payment for it was refunded. Nothing else changed."
   refund_pending: "That could no longer be changed. Your payment for it is being refunded."
   price_changed: "The price changed while you were looking. This is the new one."
+
+order_support:
+  title: Order support
+  report: Report an issue
+  reorder: Order again
+  reason: What happened?
+  missing_item: Missing item
+  wrong_item: Wrong item received
+  damaged_in_transit: Damaged in transit
+  cold_or_late: Food arrived cold or late
+  never_delivered: Order never arrived
+  prefer_credit: I prefer Tipami wallet credit
+  affected_items: Affected items
+  quantity_hint: Choose the affected quantity for each item. Leave the others at 0.
+  details: Details (optional)
+  cancel: Cancel
+  submit: Submit report
+  submit_error: We couldn’t submit your report. Please try again.
+  received: We received your report.
+  credited: We added credit to your Tipami wallet.
+  report_received: Report received
+  credit_issued: Wallet credit issued
+  refund_issued: Refund issued
+  rejected: Report declined

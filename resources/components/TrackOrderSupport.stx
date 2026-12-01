@@ -1,10 +1,14 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+</script>
+
 <script client lang="ts">
+import type { OrderIssueCategory, OrderIssueRecord } from '../../app/Actions/Order/issues'
 import { apiGet, money, send } from '../functions/session'
 
-const props = defineProps<{
-  code: string
-  order: any
-}>()
+const code = useReactiveProp('code', '')
+const order = useReactiveProp<{ status: string, currency?: string, dropoffPinCode?: string } | null>('order', null)
+const orderStatus = derived(() => order()?.status)
 
 const emit = defineEmits<{ changed: [] }>()
 
@@ -14,31 +18,55 @@ const draftMessage = state('')
 const sendingMsg = state(false)
 
 const issueOpen = state(false)
-const issueCategory = state<'missing_item' | 'wrong_item' | 'damaged_in_transit' | 'cold_or_late' | 'never_delivered'>('missing_item')
+const issueCategory = state<OrderIssueCategory>('missing_item')
+const canReport = state(false)
+const reorderOrderId = state<number | null>(null)
+const reportableItems = state<Array<{ id: number, name: string, quantity: number }>>([])
+const selectedQuantities = state<Record<number, number>>({})
 const issueDescription = state('')
 const preferCredit = state(true)
 const submittingIssue = state(false)
-const issues = state<Array<{ id: number, category: string, status: string, resolutionType: string, approvedCents: number }>>([])
-const supportNotice = state('')
+const issues = state<OrderIssueRecord[]>([])
+const supportNotice = state<'idle' | 'failed' | 'received' | 'credited'>('idle')
 const reorderNotice = state('')
 const reordering = state(false)
 
-async function loadSupport() {
-  if (!props.code)
-    return
+const needsItems = derived(() => ['missing_item', 'wrong_item', 'damaged_in_transit'].includes(issueCategory()))
+const lineChoices = derived(() => reportableItems().map(line => ({
+  ...line,
+  choices: Array.from({ length: line.quantity + 1 }, (_, index) => index),
+})))
+const affectedItems = derived(() => reportableItems().flatMap((line) => {
+  const quantity = selectedQuantities()[line.id] ?? 0
+  return quantity > 0 && quantity <= line.quantity ? [{ orderItemId: line.id, quantity }] : []
+}))
+const canSubmitIssue = derived(() => canReport() && !submittingIssue() && (!needsItems() || affectedItems().length > 0))
+
+function changeQuantity(orderItemId: number, quantity: number) {
+  selectedQuantities.set({ ...selectedQuantities(), [orderItemId]: quantity })
+}
+
+async function loadSupport(trackingCode: string, signal: AbortSignal) {
   try {
     const [msgRes, issueRes] = await Promise.all([
-      apiGet(`/api/orders/${encodeURIComponent(props.code)}/kitchen-messages`),
-      apiGet(`/api/orders/${encodeURIComponent(props.code)}/issues`),
+      apiGet(`/api/orders/${encodeURIComponent(trackingCode)}/kitchen-messages`, 'no-store', signal),
+      apiGet(`/api/orders/${encodeURIComponent(trackingCode)}/issues`, 'no-store', signal),
     ])
     if (msgRes.ok) {
       const m = await msgRes.json()
+      if (signal.aborted)
+        return
       kitchenOpen.set(Boolean(m.data?.open))
       kitchenMessages.set(Array.isArray(m.data?.messages) ? m.data.messages : [])
     }
     if (issueRes.ok) {
       const iss = await issueRes.json()
+      if (signal.aborted)
+        return
       issues.set(Array.isArray(iss.data) ? iss.data : [])
+      canReport.set(iss.canReport === true)
+      reorderOrderId.set(iss.reorderOrderId ?? null)
+      reportableItems.set(Array.isArray(iss.reportableItems) ? iss.reportableItems : [])
     }
   }
   catch {}
@@ -46,11 +74,11 @@ async function loadSupport() {
 
 async function sendKitchenMessage() {
   const text = draftMessage().trim()
-  if (!text || sendingMsg() || !props.code)
+  if (!text || sendingMsg() || !code())
     return
   sendingMsg.set(true)
   try {
-    const res = await send(`/api/orders/${encodeURIComponent(props.code)}/kitchen-messages`, { body: text })
+    const res = await send(`/api/orders/${encodeURIComponent(code())}/kitchen-messages`, { body: text })
     if (res.ok) {
       const json = await res.json()
       kitchenMessages.set(Array.isArray(json.data?.messages) ? json.data.messages : [])
@@ -63,33 +91,34 @@ async function sendKitchenMessage() {
 }
 
 async function submitIssue() {
-  if (submittingIssue() || !props.code)
+  const trackingCode = code()
+  if (!canSubmitIssue() || !trackingCode)
     return
   submittingIssue.set(true)
-  supportNotice.set('')
+  supportNotice.set('idle')
   try {
-    const firstItemId = props.order?.items?.[0]?.id
-    const payload: Record<string, unknown> = {
+    const res = await send(`/api/orders/${encodeURIComponent(trackingCode)}/issues`, {
       category: issueCategory(),
       description: issueDescription().trim(),
       preferCredit: preferCredit(),
-    }
-    if (firstItemId && ['missing_item', 'wrong_item', 'damaged_in_transit'].includes(issueCategory()))
-      payload.affectedItems = [{ orderItemId: firstItemId, quantity: 1 }]
-
-    const res = await send(`/api/orders/${encodeURIComponent(props.code)}/issues`, payload)
-    const json = await res.json().catch(() => ({}))
+      affectedItems: needsItems() ? affectedItems() : undefined,
+    })
     if (!res.ok) {
-      supportNotice.set(json.message ?? 'Could not submit your request.')
+      supportNotice.set('failed')
       return
     }
+    const { data } = await res.json()
+    if (trackingCode !== code())
+      return
     issueDescription.set('')
+    selectedQuantities.set({})
     issueOpen.set(false)
-    supportNotice.set(json.data?.status === 'needs_review'
-      ? 'Support received your claim and will follow up shortly.'
-      : 'Resolved immediately! Your refund or wallet credit has been issued.')
-    await loadSupport()
+    supportNotice.set(data.status === 'credit_issued' ? 'credited' : 'received')
+    issues.set([data, ...issues().filter(issue => issue.id !== data.id)])
     emit('changed')
+  }
+  catch {
+    supportNotice.set('failed')
   }
   finally {
     submittingIssue.set(false)
@@ -97,7 +126,7 @@ async function submitIssue() {
 }
 
 async function triggerReorder() {
-  const orderId = props.order?.id
+  const orderId = reorderOrderId()
   if (!orderId || reordering())
     return
   reordering.set(true)
@@ -124,21 +153,26 @@ async function triggerReorder() {
 }
 
 effect(() => {
-  if (props.code)
-    loadSupport()
+  const trackingCode = code()
+  const status = orderStatus()
+  if (!trackingCode || !status)
+    return
+  const request = new AbortController()
+  void loadSupport(trackingCode, request.signal)
+  return () => request.abort()
 })
 </script>
 
 <template>
   <div class="mt-6 space-y-4">
     {{-- 4-digit dropoff PIN when order requires handover verification --}}
-    <section :if="order?.dropoffPinCode" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+    <section :if="order()?.dropoffPinCode" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
       <div class="flex gap-3 items-center justify-between">
         <div>
           <p class="font-medium text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">Handover PIN</p>
           <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">Share this 4-digit PIN with your courier at the door.</p>
         </div>
-        <p class="font-semibold tabular-nums text-[28px] tracking-[0.2em]" style="color: var(--accent)">{{ order.dropoffPinCode }}</p>
+        <p class="font-semibold tabular-nums text-[28px] tracking-[0.2em]" style="color: var(--accent)">{{ order()?.dropoffPinCode }}</p>
       </div>
     </section>
 
@@ -172,79 +206,110 @@ effect(() => {
       </form>
     </section>
 
-    {{-- Post-order actions: 1-tap Order Again + Self-Serve Partial Refund / Instant Credit --}}
-    <section :if="order?.status === 'DELIVERED' || order?.status === 'OUT_FOR_DELIVERY'" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+    <section :if="canReport() || reorderOrderId() || issues().length > 0" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
       <div class="flex flex-wrap gap-3 items-center justify-between">
-        <div>
-          <h2 class="font-semibold text-[15px]">Order actions & instant help</h2>
-          <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">Missing an item or craving this again? Handle it in seconds.</p>
-        </div>
+        <h2 class="font-semibold text-[15px]">{{ t('order_support.title') }}</h2>
         <div class="flex flex-wrap gap-2">
           <button
-            :if="order?.status === 'DELIVERED'"
+            :if="reorderOrderId()"
             type="button"
             :disabled="reordering()"
             @click="triggerReorder()"
             class="storefront-cta storefront-cta-small"
           >
-            <i class="mr-1 h-4 w-4 i-hugeicons-repeat" aria-hidden="true"></i>Order again
+            <i class="mr-1 h-4 w-4 i-hugeicons-repeat" aria-hidden="true"></i>{{ t('order_support.reorder') }}
           </button>
           <button
+            :if="canReport()"
             type="button"
+            :aria-expanded="issueOpen()"
             @click="issueOpen.set(!issueOpen())"
             class="storefront-cta-small storefront-secondary"
           >
-            <i class="mr-1 h-4 w-4 i-hugeicons-help-circle" aria-hidden="true"></i>Report an issue
+            <i class="mr-1 h-4 w-4 i-hugeicons-help-circle" aria-hidden="true"></i>{{ t('order_support.report') }}
           </button>
         </div>
       </div>
 
       <p :if="reorderNotice()" role="status" class="mt-2 text-[13px]" style="color: var(--accent)">{{ reorderNotice() }}</p>
-      <p :if="supportNotice()" role="status" class="mt-2 text-[13px]" style="color: var(--accent)">{{ supportNotice() }}</p>
+      <p :if="supportNotice() === 'failed'" role="alert" class="mt-2 text-sm">{{ t('order_support.submit_error') }}</p>
+      <p :if="supportNotice() === 'received'" role="status" class="mt-2 text-sm">{{ t('order_support.received') }}</p>
+      <p :if="supportNotice() === 'credited'" role="status" class="mt-2 text-sm">{{ t('order_support.credited') }}</p>
 
       <div :if="issues().length > 0" class="mt-3 space-y-2">
         <div :for="iss in issues()" x-cloak class="flex flex-wrap gap-2 items-center justify-between px-3.5 py-2.5 text-[13px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
-          <span>{{ iss.category.replace(/_/g, ' ') }} - <strong>{{ iss.status.replace(/_/g, ' ') }}</strong></span>
-          <span :if="iss.approvedCents > 0" class="font-medium tabular-nums" style="color: var(--accent)">{{ money(iss.approvedCents, order?.currency || 'usd') }}</span>
+          <div>
+            <span :if="iss.category === 'missing_item'">{{ t('order_support.missing_item') }}</span>
+            <span :if="iss.category === 'wrong_item'">{{ t('order_support.wrong_item') }}</span>
+            <span :if="iss.category === 'damaged_in_transit'">{{ t('order_support.damaged_in_transit') }}</span>
+            <span :if="iss.category === 'cold_or_late'">{{ t('order_support.cold_or_late') }}</span>
+            <span :if="iss.category === 'never_delivered'">{{ t('order_support.never_delivered') }}</span>
+            <strong :if="iss.status === 'credit_issued'" class="block">{{ t('order_support.credit_issued') }}</strong>
+            <strong :if="iss.status === 'rejected'" class="block">{{ t('order_support.rejected') }}</strong>
+            <strong :if="iss.refundConfirmed" class="block">{{ t('order_support.refund_issued') }}</strong>
+            <strong :if="!iss.refundConfirmed && iss.status !== 'credit_issued' && iss.status !== 'rejected'" class="block">{{ t('order_support.report_received') }}</strong>
+          </div>
+          <span :if="iss.approvedCents > 0 && (iss.refundConfirmed || iss.status === 'credit_issued')" class="font-medium tabular-nums" style="color: var(--accent)">{{ money(iss.approvedCents, order()?.currency || 'usd') }}</span>
         </div>
       </div>
 
-      <form :if="issueOpen()" class="mt-4 pt-4 space-y-3" style="border-top: 1px solid var(--line)" @submit.prevent="submitIssue()">
+      <form :if="canReport() && issueOpen()" class="mt-4 pt-4 space-y-3" style="border-top: 1px solid var(--line)" @submit.prevent="submitIssue()">
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="block text-[13px]">
-            <span class="block mb-1" style="color: var(--ink-soft)">What happened?</span>
+            <span class="block mb-1" style="color: var(--ink-soft)">{{ t('order_support.reason') }}</span>
             <select
               :value="issueCategory()"
               @change="issueCategory.set($event.target.value)"
+              :disabled="submittingIssue()"
               class="px-3.5 py-2.5 w-full text-[14px] rounded-xl"
               style="background: var(--paper); border: 1px solid var(--line)"
             >
-              <option value="missing_item">Missing item</option>
-              <option value="wrong_item">Wrong item received</option>
-              <option value="damaged_in_transit">Damaged in transit</option>
-              <option value="cold_or_late">Food arrived cold or late</option>
-              <option value="never_delivered">Order never arrived</option>
+              <option value="missing_item">{{ t('order_support.missing_item') }}</option>
+              <option value="wrong_item">{{ t('order_support.wrong_item') }}</option>
+              <option value="damaged_in_transit">{{ t('order_support.damaged_in_transit') }}</option>
+              <option value="cold_or_late">{{ t('order_support.cold_or_late') }}</option>
+              <option value="never_delivered">{{ t('order_support.never_delivered') }}</option>
             </select>
           </label>
 
           <label class="flex gap-2 items-center pt-5 text-[13px]">
-            <input type="checkbox" :checked="preferCredit()" @change="preferCredit.set($event.target.checked)">
-            <span>Instant Tipami wallet credit (fastest)</span>
+            <input type="checkbox" :disabled="submittingIssue()" :checked="preferCredit()" @change="preferCredit.set($event.target.checked)">
+            <span>{{ t('order_support.prefer_credit') }}</span>
           </label>
         </div>
 
-        <textarea
-          rows="2"
-          :value="issueDescription()"
-          @input="issueDescription.set($event.target.value)"
-          placeholder="Optional details so we can make it right..."
-          class="px-3.5 py-2.5 w-full text-[14px] rounded-xl"
-          style="background: var(--paper); border: 1px solid var(--line)"
-        ></textarea>
+        <fieldset :if="needsItems()" :disabled="submittingIssue()" class="space-y-2 min-w-0">
+          <legend class="mb-1 font-medium text-sm">{{ t('order_support.affected_items') }}</legend>
+          <p class="text-sm" style="color: var(--ink-soft)">{{ t('order_support.quantity_hint') }}</p>
+          <label :for="line in lineChoices()" :key="line.id" class="flex gap-3 items-center justify-between px-3 py-2 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+            <span class="min-w-0 break-words text-sm">{{ line.name }} <span class="whitespace-nowrap" style="color: var(--ink-soft)">×{{ line.quantity }}</span></span>
+            <select
+              :value="selectedQuantities()[line.id] ?? 0"
+              @change="changeQuantity(line.id, Number($event.target.value))"
+              class="shrink-0 px-2 min-h-11 text-sm rounded-lg"
+              style="background: var(--paper-raised); border: 1px solid var(--line)"
+            >
+              <option :for="quantity in line.choices" :key="quantity" :value="quantity">{{ quantity }}</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <label class="grid gap-1 text-sm">
+          {{ t('order_support.details') }}
+          <textarea
+            rows="2"
+            maxlength="1000"
+            :value="issueDescription()"
+            :disabled="submittingIssue()"
+            @input="issueDescription.set($event.target.value)"
+            class="px-3.5 py-2.5 w-full text-[14px] rounded-xl resize-y"
+            style="background: var(--paper); border: 1px solid var(--line)"
+          ></textarea>
+        </label>
 
         <div class="flex gap-2 justify-end">
-          <button type="button" @click="issueOpen.set(false)" class="storefront-cta-small storefront-secondary">Cancel</button>
-          <button type="submit" :disabled="submittingIssue()" class="storefront-cta storefront-cta-small">Submit & resolve</button>
+          <button type="button" :disabled="submittingIssue()" @click="issueOpen.set(false)" class="storefront-cta-small storefront-secondary">{{ t('order_support.cancel') }}</button>
+          <button type="submit" :disabled="!canSubmitIssue()" class="storefront-cta storefront-cta-small">{{ t('order_support.submit') }}</button>
         </div>
       </form>
     </section>

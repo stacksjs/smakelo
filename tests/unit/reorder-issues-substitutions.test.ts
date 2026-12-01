@@ -17,6 +17,7 @@ async function seedBuyerOrder(opts: {
   deliveryFee?: number
   serviceFee?: number
   tipAmount?: number
+  secondItemQuantity?: number
 } = {}) {
   const visitorToken = `visitor${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`
   const [marketId] = database.seed('markets', [factory.market({ slug: `sm-${Math.random().toString(36).slice(2, 6)}` })])
@@ -103,7 +104,7 @@ async function seedBuyerOrder(opts: {
       product_id: prodOut,
       product_name: 'Sold Out Special',
       price: 1400,
-      quantity: 1,
+      quantity: opts.secondItemQuantity ?? 1,
       special_instructions: '',
     },
   ])
@@ -177,6 +178,7 @@ describe('self-serve partial refunds and issue resolution', () => {
     expect(res.issue.faultParty).toBe('merchant')
     expect(res.issue.resolutionType).toBe('refund')
     expect(res.issue.status).toBe('auto_approved')
+    expect(res.issue.refundConfirmed).toBe(false)
     expect(res.issue.taxRefundCents).toBe(160) // 1600 / 3000 * 300
     expect(res.issue.approvedCents).toBe(1760)
 
@@ -191,6 +193,51 @@ describe('self-serve partial refunds and issue resolution', () => {
     expect(listed.ok).toBe(true)
     if (listed.ok)
       expect(listed.issues).toHaveLength(1)
+  })
+
+  test('lists reportable lines for the buyer and credits the selected quantities across lines', async () => {
+    const seeded = await seedBuyerOrder({ subtotalCents: 5800, taxCents: 0, secondItemQuantity: 3 })
+
+    const denied = await listOrderIssues(seeded.trackingToken, { visitorToken: 'another-buyer', userId: null })
+    expect(denied).toMatchObject({ ok: false, status: 403 })
+    const listed = await listOrderIssues(seeded.trackingToken, seeded.buyer)
+    expect(listed).toMatchObject({
+      ok: true,
+      canReport: true,
+      reorderOrderId: seeded.orderId,
+      reportableItems: [
+        { id: seeded.itemA, name: 'Spicy Ramen', quantity: 1 },
+        { id: seeded.itemOut, name: 'Sold Out Special', quantity: 3 },
+      ],
+    })
+
+    const result = await reportOrderIssue(seeded.trackingToken, seeded.buyer, {
+      category: 'missing_item',
+      affectedItems: [{ orderItemId: seeded.itemOut, quantity: 2 }, { orderItemId: seeded.itemA, quantity: 1 }],
+      preferCredit: true,
+    })
+    expect(result).toMatchObject({ ok: true, issue: { status: 'credit_issued', approvedCents: 4400 } })
+  })
+
+  test('rejects malformed, duplicate, and foreign line selections without creating a claim', async () => {
+    const seeded = await seedBuyerOrder({ secondItemQuantity: 3 })
+    const other = await seedBuyerOrder()
+    const invalidSelections = [
+      [{ orderItemId: seeded.itemOut, quantity: 1.5 }],
+      [{ orderItemId: seeded.itemOut, quantity: 4 }],
+      [{ orderItemId: seeded.itemOut, quantity: 0 }],
+      [{ orderItemId: seeded.itemOut, quantity: 1 }, { orderItemId: seeded.itemOut, quantity: 1 }],
+      [{ orderItemId: seeded.itemOut, quantity: 1 }, { orderItemId: other.itemA, quantity: 1 }],
+    ]
+    for (const affectedItems of invalidSelections) {
+      const result = await reportOrderIssue(seeded.trackingToken, seeded.buyer, {
+        category: 'wrong_item',
+        affectedItems,
+        preferCredit: true,
+      })
+      expect(result).toMatchObject({ ok: false, status: 422 })
+    }
+    expect(await listOrderIssues(seeded.trackingToken, seeded.buyer)).toMatchObject({ ok: true, issues: [] })
   })
 
   test('issues instant store credit when buyer prefers credit', async () => {

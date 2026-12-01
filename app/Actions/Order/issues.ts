@@ -41,9 +41,18 @@ export interface OrderIssueRecord {
   faultParty: IssueFaultParty
   resolutionType: 'refund' | 'credit' | 'pending_review' | 'rejected'
   status: string
+  refundConfirmed: boolean
   riskScore: number
   createdAt: string | null
 }
+
+interface ReportableItem {
+  id: number
+  name: string
+  quantity: number
+}
+
+const REPORTABLE_ORDER_STATUSES = ['DELIVERED', 'OUT_FOR_DELIVERY', 'SHIPPED']
 
 const ALLOWED_CATEGORIES: readonly OrderIssueCategory[] = [
   'missing_item',
@@ -110,6 +119,7 @@ function shapeIssue(row: Record<string, unknown>): OrderIssueRecord {
     faultParty: String(row.fault_party ?? 'platform') as IssueFaultParty,
     resolutionType: String(row.resolution_type ?? 'pending_review') as OrderIssueRecord['resolutionType'],
     status: String(row.status ?? 'open'),
+    refundConfirmed: row.status === 'refunded' && Boolean(row.stripe_refund_id),
     riskScore: Number(row.risk_score ?? 0),
     createdAt: row.created_at ? String(row.created_at) : null,
   }
@@ -135,7 +145,7 @@ export async function reportOrderIssue(
   if (!order.customer_id || !customerIds.includes(Number(order.customer_id)))
     return { ok: false, status: 403, reason: 'Only the buyer who placed this order can report an issue.' }
 
-  if (!['DELIVERED', 'OUT_FOR_DELIVERY', 'SHIPPED'].includes(String(order.status)))
+  if (!REPORTABLE_ORDER_STATUSES.includes(String(order.status)))
     return { ok: false, status: 409, reason: 'Issues can only be reported once an order is prepared or delivered.' }
 
   const orderId = Number(order.id)
@@ -144,7 +154,6 @@ export async function reportOrderIssue(
     .where('order_id', '=', orderId)
     .select(['id', 'price', 'quantity'])
     .execute() as Array<{ id: number, price: number, quantity: number }>
-  const itemsById = new Map(items.map(i => [Number(i.id), i]))
 
   const priorIssues = await db.selectFrom('order_issues')
     .where('order_id', '=', orderId)
@@ -170,15 +179,19 @@ export async function reportOrderIssue(
     itemRefundCents = Math.min(1500, Math.round(orderSubtotal * 0.25))
   }
   else {
-    for (const req of input.affectedItems ?? []) {
-      const line = itemsById.get(Number(req.orderItemId))
+    const itemsById = new Map(items.map(item => [Number(item.id), item]))
+    for (const selection of input.affectedItems ?? []) {
+      const line = itemsById.get(selection?.orderItemId)
       if (!line)
-        continue
-      const orderedQty = Math.max(1, Number(line.quantity ?? 1))
-      const qty = Math.max(1, Math.min(orderedQty, Math.round(Number(req.quantity ?? orderedQty))))
-      const cents = Math.round(Number(line.price ?? 0) * qty)
+        return { ok: false, status: 422, reason: 'Select affected items from your order.' }
+      const orderedQuantity = Number(line.quantity)
+      const quantity = selection.quantity === undefined ? orderedQuantity : selection.quantity
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > orderedQuantity)
+        return { ok: false, status: 422, reason: 'Choose a quantity between one and the number ordered.' }
+      itemsById.delete(Number(line.id))
+      const cents = Math.round(Number(line.price ?? 0) * quantity)
       itemRefundCents += cents
-      normalizedAffected.push({ orderItemId: line.id, quantity: qty, cents })
+      normalizedAffected.push({ orderItemId: line.id, quantity, cents })
     }
     if (itemRefundCents <= 0)
       return { ok: false, status: 422, reason: 'Select at least one affected item from your order.' }
@@ -285,11 +298,11 @@ export async function reportOrderIssue(
     trackingToken,
     businessName: String(business?.name ?? 'Tipami'),
     stage: `issue_${status}`,
-    headline: resolutionType === 'pending_review' ? 'We are reviewing your order issue' : 'Your order issue has been resolved',
+    headline: resolutionType === 'credit' ? 'Your Tipami credit is ready' : 'We received your order issue',
     detail: resolutionType === 'credit'
       ? 'Instant Tipami credit has been added to your wallet.'
       : resolutionType === 'refund'
-        ? 'Your partial refund has been approved and recorded.'
+        ? 'We recorded your refund request.'
         : 'Our support team has received your claim and will follow up shortly.',
   })
 
@@ -299,8 +312,8 @@ export async function reportOrderIssue(
 export async function listOrderIssues(
   trackingToken: string,
   buyer: { visitorToken: unknown, userId: number | null },
-): Promise<{ ok: true, issues: OrderIssueRecord[] } | { ok: false, status: 403 | 404, reason: string }> {
-  const order = await db.selectFrom('orders').where('tracking_token', '=', trackingToken).select(['id', 'customer_id']).executeTakeFirst() as { id: number, customer_id: number | null } | undefined
+): Promise<{ ok: true, issues: OrderIssueRecord[], canReport: boolean, reportableItems: ReportableItem[], reorderOrderId: number | null } | { ok: false, status: 403 | 404, reason: string }> {
+  const order = await db.selectFrom('orders').where('tracking_token', '=', trackingToken).select(['id', 'customer_id', 'status']).executeTakeFirst()
   if (!order)
     return { ok: false, status: 404, reason: 'Order not found.' }
   const customerIds = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
@@ -313,7 +326,27 @@ export async function listOrderIssues(
     .selectAll()
     .execute() as Array<Record<string, unknown>>
 
-  return { ok: true, issues: rows.map(shapeIssue) }
+  const canReport = REPORTABLE_ORDER_STATUSES.includes(String(order.status))
+  const lines = canReport
+    ? await db.selectFrom('order_items')
+        .leftJoin('products', 'products.id', '=', 'order_items.product_id')
+        .where('order_items.order_id', '=', Number(order.id))
+        .orderBy('order_items.id')
+        .select(['order_items.id', 'order_items.quantity', 'order_items.product_name', 'products.name as catalog_name'])
+        .execute()
+    : []
+  const reportableItems = lines.map(line => ({
+    id: Number(line.id),
+    name: String(line.product_name ?? line.catalog_name ?? ''),
+    quantity: Number(line.quantity),
+  }))
+  return {
+    ok: true,
+    issues: rows.map(shapeIssue),
+    canReport,
+    reportableItems,
+    reorderOrderId: order.status === 'DELIVERED' ? Number(order.id) : null,
+  }
 }
 
 export async function openAdminOrderIssues(): Promise<OrderIssueRecord[]> {

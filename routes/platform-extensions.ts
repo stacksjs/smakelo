@@ -132,9 +132,15 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const token = String(request?.getParam?.('token') ?? '')
     const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
     const res = await listOrderIssues(token, buyer)
+    const headers = { 'Cache-Control': 'private, no-store' }
     if (!res.ok)
-      return response.json({ message: res.reason }, res.status)
-    return response.json({ data: res.issues })
+      return Response.json({ message: res.reason }, { status: res.status, headers })
+    return Response.json({
+      data: res.issues,
+      canReport: res.canReport,
+      reportableItems: res.reportableItems,
+      reorderOrderId: res.reorderOrderId,
+    }, { headers })
   })
 
   route.post('/orders/{token}/issues', async (request: any) => {
