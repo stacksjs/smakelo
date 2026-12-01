@@ -182,6 +182,29 @@ describe('recording the buyer’s sandbox payment', () => {
     assertDatabaseCount('payments', 0)
   })
 
+  test('an abandoned wallet checkout releases its reservation once after the deadline', async () => {
+    const { orderId } = checkout(500)
+    const expiresAt = Date.now() + 60_000
+    await db.updateTable('orders').set({ requires_checkout_payment: 1, checkout_wallet_expires_at: expiresAt })
+      .where('id', '=', orderId).execute()
+    const stripe = async () => { throw new Error('A checkout without a Stripe intent must expire without contacting Stripe') }
+
+    expect(await expireWalletCheckout(orderId, expiresAt - 1, stripe)).toBe(false)
+    assertDatabaseHas('order_wallet_allocations', { order_id: orderId, released_at: null })
+    expect(await expireWalletCheckout(orderId, expiresAt, stripe)).toBe(true)
+    expect(await expireWalletCheckout(orderId, expiresAt + 1_000, stripe)).toBe(false)
+    assertDatabaseHas('orders', { id: orderId, status: 'CANCELLED' })
+    assertDatabaseHas('delivery_cancellations', { order_id: orderId, source: 'checkout', payment_state: 'none' })
+    assertDatabaseCount('delivery_cancellations', 1)
+    assertDatabaseCount('payments', 0)
+
+    const reservation = await db.selectFrom('order_wallet_allocations').where('order_id', '=', orderId)
+      .select(['released_at', 'captured_at', 'amount_cents']).executeTakeFirstOrThrow()
+    expect(reservation.released_at).toBeGreaterThan(0)
+    expect(reservation.captured_at).toBeNull()
+    expect(reservation.amount_cents).toBe(500)
+  })
+
   test('expiry recovers an already paid wallet checkout before deciding whether to release its credit', async () => {
     const { orderId, buyer, intent } = checkout(500)
     const expiresAt = Date.now() + 60_000
