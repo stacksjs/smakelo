@@ -8,6 +8,8 @@ export const icon = $props.icon || 'i-hugeicons-store-01'
 export const symbol = $props.symbol || 'tray'
 export const testID = $props.testID || ''
 export const className = $props.className || ''
+
+defineClientPayload({ actionLabel, actionShow, description, title })
 </script>
 
 <script client>

@@ -170,7 +170,7 @@ const heroLede = farmCards.length > 0 ? t('home.lede_farms') : t('home.lede')
 
 /* Category tiles, over everything listed rather than the sixty this page
    renders, so the counts match what /discover will actually show. */
-const categories = []
+const categories: Array<{ type: string, count: number, label: string, icon: string }> = []
 
 for (const business of everything) {
   const seen = categories.find(entry => entry.type === business.type)
@@ -183,7 +183,7 @@ for (const business of everything) {
 
 categories.sort((a, b) => b.count - a.count)
 
-function typeIcon(type) {
+function typeIcon(type: string) {
   if (type === 'restaurant')
     return 'restaurant-01'
   if (type === 'cafe')
@@ -697,6 +697,8 @@ function typeIcon(type) {
     @include('footer')
 
     <script client>
+      import type { ordersForBuyer, trackOrder } from '../../app/Actions/Order/api'
+      import type { OrderProgress } from '../lib/order-progress'
       import { apiGet, me, send } from '../functions/session'
       import { say } from '../functions/i18n'
       import { finishOrderActivity, orderActivity, orderActivityEnd, settleOrderActivities, syncOrderActivity } from '../lib/order-activity'
@@ -713,8 +715,10 @@ function typeIcon(type) {
        * this browser or account is read the same way the tracking page reads
        * it, and in the iPhone app it also goes to the lock screen.
        */
-      const activeOrder = state(null)
-      let orderTimer
+      type BuyerOrder = Awaited<ReturnType<typeof ordersForBuyer>>[number]
+      type TrackingSnapshot = NonNullable<Awaited<ReturnType<typeof trackOrder>>>
+      const activeOrder = state<{ code: string, order: TrackingSnapshot, progress: OrderProgress } | null>(null)
+      let orderTimer: ReturnType<typeof setTimeout> | undefined
 
       async function loadActiveOrder() {
         clearTimeout(orderTimer)
@@ -722,7 +726,8 @@ function typeIcon(type) {
           const mine = await apiGet('/api/orders/mine', 'no-store')
           if (!mine.ok)
             return
-          const live = (await mine.json()).data.find(order => LIVE_STATUSES.includes(order.status) && order.trackingToken)
+          const { data }: { data: BuyerOrder[] } = await mine.json()
+          const live = data.find(order => LIVE_STATUSES.includes(order.status) && order.trackingToken)
           // An order that ended while the app was closed may still be on the
           // lock screen as if it were coming. Give it its last word, or clear it.
           void settleOrderActivities(live?.trackingToken ?? null, lastWordFor)
@@ -734,7 +739,7 @@ function typeIcon(type) {
           const tracked = await apiGet(`/api/orders/track/${encodeURIComponent(live.trackingToken)}`, 'no-store')
           if (!tracked.ok)
             return
-          const order = (await tracked.json()).data
+          const { data: order }: { data: TrackingSnapshot } = await tracked.json()
           const progress = orderProgress(order, say)
           activeOrder.set(progress.finished ? null : { code: live.trackingToken, order, progress })
           // It can end between the list and this reading: then it says so and goes.
@@ -749,13 +754,13 @@ function typeIcon(type) {
       }
 
       /* What a finished order's Live Activity ends on. Undefined leaves it be. */
-      async function lastWordFor(code) {
+      async function lastWordFor(code: string) {
         const tracked = await apiGet(`/api/orders/track/${encodeURIComponent(code)}`, 'no-store')
         if (tracked.status === 404)
           return null
         if (!tracked.ok)
           return undefined
-        const order = (await tracked.json()).data
+        const { data: order }: { data: TrackingSnapshot } = await tracked.json()
         const progress = orderProgress(order, say)
         return progress.finished ? orderActivityEnd(order, progress, say) : undefined
       }

@@ -250,7 +250,10 @@ try {
   // Relaunch from the launcher so Home starts at its root, independent of the
   // tracking screen on the Home tab's navigation stack.
   await device.adb('shell', 'am', 'force-stop', packageName)
-  await device.adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-p', packageName)
+  const launcherIntent = ['-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER']
+  const launcher = (await device.adb('shell', 'cmd', 'package', 'resolve-activity', '--brief', ...launcherIntent, '-p', packageName)).split('\n').at(-1)
+  assert(launcher?.startsWith(`${packageName}/`), 'Android resolved the installed app’s launcher activity')
+  await device.adb('shell', 'am', 'start', '-W', ...launcherIntent, '-n', launcher)
   await device.visible('native-home-scroll')
   const previousTrackingReads = trackingReads.length
   await device.press('native-home-active-order', 'up')

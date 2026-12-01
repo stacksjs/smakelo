@@ -18,6 +18,8 @@ export const nativeButtonClass = isApple
 export const nativeTextClass = isApple
   ? 'font-semibold text-[15px] text-page'
   : 'font-semibold text-[15px] text-fg'
+
+defineClientPayload({ configured, disabled, href, label, setupLabel })
 </script>
 
 <script client>

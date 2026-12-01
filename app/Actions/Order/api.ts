@@ -440,7 +440,7 @@ export async function updateTrackedDelivery(token: string, buyer: { visitorToken
 }
 
 /** Orders placed as a guest on this browser or linked to the signed-in buyer. */
-export async function ordersForBuyer(visitorToken: unknown, userId: number | null): Promise<Array<Record<string, unknown>>> {
+export async function ordersForBuyer(visitorToken: unknown, userId: number | null) {
   const customerIds = await customerIdsForBuyer(visitorToken, userId)
 
   if (customerIds.length === 0)

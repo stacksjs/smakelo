@@ -122,6 +122,7 @@ defineClientPayload({ historyLabels, historyLocale })
     </main>
 
     <script client>
+      import type { ordersForBuyer } from '../../app/Actions/Order/api'
       import { takePaymentReturn } from '../lib/order-payment'
       import { LIVE_STATUSES, orderHistoryStatus } from '../lib/order-progress'
       import { placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
@@ -135,15 +136,24 @@ defineClientPayload({ historyLabels, historyLocale })
         void load()
       })
 
-      const orders = state([])
+      type BuyerOrder = Awaited<ReturnType<typeof ordersForBuyer>>[number]
+      type HistoryOrder = Omit<BuyerOrder, 'ratePath'> & {
+        detailsPath: string | null
+        ratePath: string | null
+        placedDate: ReturnType<typeof placedOrderDate>
+        statusLabel: string
+        typeLabel: string
+      }
+
+      const orders = state<HistoryOrder[]>([])
       const loading = state(true)
       const failed = state(false)
-      const selectedOrder = state(null)
+      const selectedOrder = state<HistoryOrder | null>(null)
       const paymentOpen = derived(() => selectedOrder() !== null)
       let returningOrderId = takePaymentReturn()
       let loadVersion = 0
 
-      function openPayment(order) {
+      function openPayment(order: HistoryOrder) {
         selectedOrder.set(order)
       }
 
@@ -156,12 +166,13 @@ defineClientPayload({ historyLabels, historyLocale })
         orders.set(orders().map(order => order.id === orderId ? { ...order, canPay: false } : order))
       }
 
-      function isLive(order) {
+      function isLive(order: HistoryOrder) {
         return LIVE_STATUSES.includes(order.status)
       }
 
-      function historyLabel(key, fallback) {
-        return historyLabels[key] ?? fallback
+      function historyLabel(key: string, fallback: string) {
+        const labels: Partial<Record<string, string>> = historyLabels
+        return labels[key] ?? fallback
       }
 
       async function load() {
@@ -181,7 +192,7 @@ defineClientPayload({ historyLabels, historyLocale })
             return
           }
 
-          const { data } = await response.json()
+          const { data }: { data: BuyerOrder[] } = await response.json()
           if (version !== loadVersion)
             return
           const history = data.map(order => ({

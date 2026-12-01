@@ -6,6 +6,8 @@ export const ctaLabel = $props.ctaLabel || ''
 export const href = $props.href || ''
 export const testID = $props.testID || ''
 export const headingId = $props.headingId || 'active-order-heading'
+
+defineClientPayload({ ctaLabel, eyebrow, href, subtitle, title })
 </script>
 
 <script client>

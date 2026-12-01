@@ -1,4 +1,5 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import type { BusinessVisual } from '../Business/identity'
 import { visualFor } from '../Business/identity'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
 
@@ -56,7 +57,7 @@ export async function toggleFavorite(
   }, sqliteWriteOptions())
 }
 
-export interface SavedPlace {
+export interface SavedPlace extends BusinessVisual {
   slug: string
   name: string
   type: string
@@ -67,11 +68,7 @@ export interface SavedPlace {
   isPartner: boolean
   note: string
   savedAt: unknown
-  /** Generated cover art, so a saved list looks like the grid it came from. */
-  hue: number
-  hueEnd: number
   iconClass: string
-  monogram: string
 }
 
 /** The list somebody opens when deciding where to eat, newest first. */
@@ -136,6 +133,6 @@ export async function savedSlugs(visitorToken: unknown, userId?: number | null):
 }
 
 /** The full class, since a class assembled in a template is never generated. */
-function withIconClass(visual: { icon: string, hue: number, hueEnd: number, monogram: string }) {
+function withIconClass(visual: BusinessVisual) {
   return { ...visual, iconClass: `i-hugeicons-${visual.icon}` }
 }

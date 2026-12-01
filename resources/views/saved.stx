@@ -106,31 +106,21 @@ const canonicalPath = '/saved'
     </main>
 
     <script client>
+      import type { SavedPlace } from '../../app/Actions/Favorite/favorites'
+      import { say } from '../functions/i18n'
       import { ACCOUNT_CHANGED, apiGet, authToken, send } from '../functions/session'
 
       const signedIn = state(Boolean(authToken()))
       useEventListener(ACCOUNT_CHANGED, () => signedIn.set(Boolean(authToken())))
 
-      /*
-       * A string this script writes, in the language the server served.
-       *
-       * The English text is the second argument rather than a fallback to the
-       * key, so a string no holder carries reads as English rather than as its
-       * own name. The page's holder is in the markup above; the shared bundle
-       * is in partials/head.stx.
-       */
-      function say(key, english) {
-        return globalThis.Tipami?.t?.(key, english) ?? english
-      }
-
       /* A place's rating, with the numbers where the sentence wants them. */
-      function ratingLine(place) {
+      function ratingLine(place: SavedPlace) {
         return say('business.rating_from', '{average} from {count}')
-          .replace('{average}', place.ratingAverage)
-          .replace('{count}', place.ratingCount)
+          .replace('{average}', String(place.ratingAverage))
+          .replace('{count}', String(place.ratingCount))
       }
 
-      const places = state([])
+      const places = state<SavedPlace[]>([])
       const loading = state(true)
       const failed = state(false)
       const removing = state('')
@@ -150,7 +140,7 @@ const canonicalPath = '/saved'
             return
           }
 
-          const { data } = await response.json()
+          const { data }: { data: SavedPlace[] } = await response.json()
           places.set(data)
         }
         catch {
@@ -161,7 +151,7 @@ const canonicalPath = '/saved'
         }
       }
 
-      async function unsave(slug) {
+      async function unsave(slug: string) {
         if (removing())
           return
 
