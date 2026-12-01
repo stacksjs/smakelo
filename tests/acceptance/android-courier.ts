@@ -52,6 +52,7 @@ const courierTraffic: Array<{
   status: number
   accepted?: number
   rejected?: number
+  trackedStatus?: string
   csrfCookie?: boolean
   loginInput?: LoginInputMatch
 }> = []
@@ -71,6 +72,8 @@ const upstream = Bun.serve({
     headers.delete('connection')
     headers.set('accept-encoding', 'identity')
     const login = incoming.pathname === '/login' && request.method === 'POST'
+    const tracking = incoming.pathname === `/api/orders/track/${assignment.tracking_token}` && request.method === 'GET'
+    const pings = incoming.pathname.endsWith('/pings')
     const body = request.body ? await request.arrayBuffer() : undefined
     if (login) {
       const credentials = await new Response(body).json().catch(() => null)
@@ -85,10 +88,19 @@ const upstream = Bun.serve({
       body,
       redirect: 'manual',
     })
-    if (['/api/me', '/api/csrf', '/login', '/api/account/link'].includes(incoming.pathname) || incoming.pathname.endsWith('/pings')) {
-      const receipt = incoming.pathname.endsWith('/pings') ? (await response.clone().json().catch(() => null))?.data : undefined
+    if (['/api/me', '/api/csrf', '/login', '/api/account/link'].includes(incoming.pathname) || pings || tracking) {
+      const data = pings || tracking ? (await response.clone().json().catch(() => null))?.data : undefined
       const csrfCookie = incoming.pathname === '/api/csrf' ? response.headers.has('set-cookie') : undefined
-      courierTraffic.push({ time: new Date().toISOString(), path: incoming.pathname, status: response.status, accepted: receipt?.accepted, rejected: receipt?.rejected, csrfCookie, loginInput: login ? loginInput : undefined })
+      courierTraffic.push({
+        time: new Date().toISOString(),
+        path: tracking ? '/api/orders/track/:code' : incoming.pathname,
+        status: response.status,
+        accepted: pings ? data?.accepted : undefined,
+        rejected: pings ? data?.rejected : undefined,
+        trackedStatus: tracking ? data?.status : undefined,
+        csrfCookie,
+        loginInput: login ? loginInput : undefined,
+      })
     }
     if (login) {
       if (response.ok)
@@ -217,6 +229,9 @@ try {
   }, 20_000, { label: 'Delivered status in the buyer tracking API' })
 
   await open(`track?code=${encodeURIComponent(assignment.tracking_token)}`)
+  await waitFor(() => courierTraffic.some(request => request.trackedStatus === 'DELIVERED'), 35_000, {
+    label: 'Native tracking loaded the delivered order',
+  })
   await visible('Delivered')
   console.log('The native Courier handoff appeared in the buyer’s native tracking screen.')
 }
