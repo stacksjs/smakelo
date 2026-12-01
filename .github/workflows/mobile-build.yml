@@ -39,6 +39,7 @@ on:
       - resources/native/**
       - resources/views/payment/native.stx
       - routes/api.ts
+      - routes/platform-extensions.ts
       - tests/acceptance/android-*.ts
   pull_request:
     branches: [main]
@@ -78,6 +79,7 @@ on:
       - resources/native/**
       - resources/views/payment/native.stx
       - routes/api.ts
+      - routes/platform-extensions.ts
       - tests/acceptance/android-*.ts
   workflow_dispatch:
     inputs:
@@ -85,6 +87,10 @@ on:
         description: Run an Android card checkout against the hosted Stripe sandbox
         type: boolean
         default: false
+
+concurrency:
+  group: mobile-builds-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -99,7 +105,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
@@ -122,7 +128,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
@@ -136,7 +142,7 @@ jobs:
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - run: bun install --frozen-lockfile
       - run: ./buddy build:android
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tipami-android-debug
           path: storage/framework/mobile/android/app/build/outputs/apk/debug/app-debug.apk
@@ -148,7 +154,7 @@ jobs:
           APP_URL: http://localhost:47227
           ANDROID_OUTPUT: ${{ runner.temp }}/tipami-android-test
         run: ./buddy build:android
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name != 'workflow_dispatch' || !inputs.hosted_android_payment
         with:
           name: tipami-android-test
@@ -179,7 +185,7 @@ jobs:
             readiness_path: /api/courier/1/console
             readiness_status: '401'
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
@@ -191,7 +197,7 @@ jobs:
         with:
           packages: platform-tools
       - run: bun install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: tipami-android-test
           path: ${{ runner.temp }}/tipami-android-apk
@@ -244,7 +250,7 @@ jobs:
             "$DB_DATABASE_PATH" "$logs"
       - name: Upload Android acceptance logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifacts }}
           path: ${{ runner.temp }}/${{ matrix.artifacts }}
@@ -259,7 +265,7 @@ jobs:
     concurrency:
       group: tipami-hosted-android-payment
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
@@ -271,7 +277,7 @@ jobs:
         with:
           packages: platform-tools
       - run: bun install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: tipami-android-debug
           path: ${{ runner.temp }}/tipami-hosted-android-apk
@@ -285,7 +291,7 @@ jobs:
             "$RUNNER_TEMP/tipami-hosted-payment"
       - name: Upload hosted payment device logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tipami-hosted-android-payment
           path: ${{ runner.temp }}/tipami-hosted-payment

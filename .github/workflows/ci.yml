@@ -16,6 +16,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     strategy:
@@ -24,10 +27,11 @@ jobs:
       fail-fast: false
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -35,7 +39,7 @@ jobs:
           bun-version-file: .bun-version
 
       - name: Use cached node_modules
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ hashFiles('**/bun.lock') }}
@@ -50,6 +54,7 @@ jobs:
 
   typecheck:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
 
     strategy:
       matrix:
@@ -58,7 +63,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -66,7 +71,7 @@ jobs:
           bun-version-file: .bun-version
 
       - name: Use cached node_modules
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ hashFiles('**/bun.lock') }}
@@ -86,6 +91,9 @@ jobs:
         run: >-
           bun x --bun stx typecheck resources/native/Home.stx resources/native/Place.stx
           resources/native/Checkout.stx resources/views/payment/native.stx resources/components/BuyerOrderPayment.stx
+          resources/components/BuyerLoyaltyStrip.stx resources/components/KitchenBusyBar.stx
+          resources/components/MerchantGrowthTools.stx resources/components/TrackOrderSupport.stx
+          resources/components/PlaceWaitlistWidget.stx
           resources/views/dashboard/marketplace.stx
           'resources/views/places/*.stx' resources/partials/place-body.stx
 
@@ -97,6 +105,7 @@ jobs:
 
   test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
 
     strategy:
       matrix:
@@ -105,7 +114,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -113,7 +122,7 @@ jobs:
           bun-version-file: .bun-version
 
       - name: Use cached node_modules
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ hashFiles('**/bun.lock') }}
