@@ -1241,7 +1241,8 @@ export function cartHandlers(page: CartSignals) {
 
   async function placeOrder(): Promise<void> {
     const draft = page.checkout()
-    if (draft.placing || page.placed() || (!draft.attemptPending && (draft.quoting || draft.timingLoading || !page.quote())))
+    const reviewedQuote = page.quote()
+    if (draft.placing || page.placed() || (!draft.attemptPending && (draft.quoting || draft.timingLoading || !reviewedQuote)))
       return
 
     patch(page.checkout, 'placing', true)
@@ -1259,7 +1260,7 @@ export function cartHandlers(page: CartSignals) {
 
       if (!attemptRequest) {
         placementKey ??= crypto.randomUUID()
-        attemptRequest = { ...checkoutRequest(), placementKey }
+        attemptRequest = { ...checkoutRequest(), placementKey, expectedTotalCents: reviewedQuote.totalCents }
         patch(page.checkout, 'attemptPending', true)
         rememberAttempt()
       }
@@ -1279,6 +1280,12 @@ export function cartHandlers(page: CartSignals) {
         // Back to where the reason can be read and the order put right.
         setFlow({ step: 'checkout', countdown: 0 })
         page.quote.set(null)
+        if (payload.code === 'order_total_changed') {
+          const refreshedVersion = quoteVersion + 1
+          await refreshQuote()
+          if (quoteVersion !== refreshedVersion || !page.quote())
+            return
+        }
         reportCheckoutError(payload, say('checkout.could_not_place', 'That order could not be placed.'))
       }
     }

@@ -681,6 +681,44 @@ describe('a basket kept between visits', () => {
     ])
   })
 
+  test('asks the buyer to review an updated total after the order price changes', async () => {
+    const { page, cart } = build()
+    const submittedTotals: number[] = []
+    let currentTotal = 600
+    const changedMessage = 'The order total changed. Review the updated total before placing your order.'
+    ;(globalThis as any).fetch = async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/order-times'))
+        return Response.json({ data: null })
+      if (url === '/api/orders/quote')
+        return Response.json({ data: { totalCents: currentTotal } })
+
+      const { expectedTotalCents } = JSON.parse(String(init?.body))
+      submittedTotals.push(expectedTotalCents)
+      if (expectedTotalCents !== currentTotal)
+        return Response.json({ code: 'order_total_changed', message: changedMessage }, { status: 422 })
+      return Response.json({ data: { orderId: 7, trackingToken: 'updated-total-receipt' } }, { status: 201 })
+    }
+
+    cart.addOne(PLAIN.id)
+    cart.openCart()
+    await Bun.sleep(0)
+    expect(page.quote()).toMatchObject({ totalCents: 600 })
+    currentTotal = 750
+    await cart.placeOrder()
+
+    expect(submittedTotals).toEqual([600])
+    expect(page.quote()).toMatchObject({ totalCents: 750 })
+    expect(page.flow().step).toBe('checkout')
+    expect(page.cartError()).toBe(changedMessage)
+    expect(page.checkout().attemptPending).toBe(false)
+    expect(cart.qtyOf(PLAIN.id)).toBe(1)
+    expect(page.placed()).toBe(null)
+
+    await cart.placeOrder()
+    expect(submittedTotals).toEqual([600, 750])
+    expect(page.placed()).toMatchObject({ orderId: 7 })
+  })
+
   test('retains the submitted placement key and exact request after losing the response', async () => {
     const { page, cart } = build()
     const requests: Array<Record<string, unknown>> = []
