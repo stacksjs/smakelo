@@ -5,17 +5,19 @@
     "": {
       "name": "tipami",
       "dependencies": {
-        "@stacksjs/components": "^0.2.973",
-        "@stacksjs/composables": "^0.75.735",
-        "@stacksjs/mobile": "0.75.735",
-        "@stacksjs/stx": "^0.2.973",
-        "bun-plugin-stx": "^0.2.973",
-        "stacks": "^0.75.735",
+        "@noble/hashes": "^2.4.0",
+        "@stacksjs/components": "^0.2.983",
+        "@stacksjs/composables": "^0.75.755",
+        "@stacksjs/mobile": "0.75.755",
+        "@stacksjs/stx": "^0.2.983",
+        "bun-plugin-stx": "^0.2.983",
+        "stacks": "^0.75.755",
         "ts-images": "^0.2.22",
         "ts-maps": "^0.5.10",
         "ts-qr-codes": "^0.1.8"
       },
       "devDependencies": {
+        "@expo-google-fonts/geist": "0.4.2",
         "@stacksjs/ts-svg": "0.1.3",
         "better-dx": "^0.2.40",
         "csv-parse": "^7.0.3",
@@ -28,18 +30,6 @@
     "storage/framework": {
       "name": "stacks-framework",
       "version": "0.72.103"
-    },
-    "storage/framework/libs/packages/hello-world-components": {
-      "name": "hello-world-components",
-      "version": "0.70.52"
-    },
-    "storage/framework/libs/packages/hello-world-elements": {
-      "name": "hello-world-elements",
-      "version": "0.70.52"
-    },
-    "storage/framework/libs/packages/hello-world-fx": {
-      "name": "hello-world-fx",
-      "version": "0.70.52"
     }
   },
   "packages": {

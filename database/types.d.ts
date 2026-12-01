@@ -1692,6 +1692,20 @@ declare module '@stacksjs/database' {
       height: number
       order_id: number
     }
+    order_referrals: {
+      // columns
+      id: number
+      uuid: string
+      referrer_customer_id: number
+      referee_customer_id: number | null
+      code: string
+      status: string
+      reward_cents: number
+      currency: string
+      order_id: number | null
+      created_at: string | null
+      updated_at: string | null
+    }
     order_substitutions: {
       // columns
       id: number
@@ -1709,6 +1723,8 @@ declare module '@stacksjs/database' {
     order_wallet_allocations: {
       // columns
       id: number
+      created_at: string
+      updated_at: string | null
       order_id: number
       store_credit_id: number
       amount_cents: number
@@ -2036,6 +2052,29 @@ declare module '@stacksjs/database' {
       created_at: string | null
       updated_at: string | null
     }
+    quarantined_files: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      quarantine_id: string
+      original_disk: string
+      original_path: string
+      original_name: string
+      quarantine_disk: string
+      storage_key: string
+      size: number
+      sha256: string
+      signature: string
+      verdict: string
+      driver: string
+      surface: string
+      uploader: string
+      status: string
+      quarantined_at: string
+      restored_at: string
+    }
     query_logs: {
       // columns
       id: number
@@ -2343,6 +2382,8 @@ declare module '@stacksjs/database' {
     store_credits: {
       // columns
       id: number
+      created_at: string | null
+      updated_at: string | null
       uuid: string
       customer_id: number
       business_id: number | null
@@ -2351,7 +2392,6 @@ declare module '@stacksjs/database' {
       reason: string
       order_id: number | null
       expires_at: string | null
-      created_at: string | null
     }
     subscriber_emails: {
       // columns

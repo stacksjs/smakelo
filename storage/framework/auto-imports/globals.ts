@@ -35,6 +35,8 @@ declare global {
   const decrement: typeof autoImports.decrement
   const reset: typeof autoImports.reset
   const count: typeof autoImports.count
+  const uploadCourierRecording: typeof autoImports.uploadCourierRecording
+  const courierPing: typeof autoImports.courierPing
   const startTracking: typeof autoImports.startTracking
   const restoreTracking: typeof autoImports.restoreTracking
   const confirmShareAddress: typeof autoImports.confirmShareAddress
@@ -70,6 +72,19 @@ declare global {
   const SESSION_SNAPSHOT: typeof autoImports.SESSION_SNAPSHOT
   const NATIVE_REGIONS: typeof autoImports.NATIVE_REGIONS
   const NATIVE_CATEGORIES: typeof autoImports.NATIVE_CATEGORIES
+  const NATIVE_ACTIVE_ORDER_STATES: typeof autoImports.NATIVE_ACTIVE_ORDER_STATES
+  const nativeOrderStatus: typeof autoImports.nativeOrderStatus
+  const nativeBusinessType: typeof autoImports.nativeBusinessType
+  const announceNativeCopy: typeof autoImports.announceNativeCopy
+  const useNativeCopy: typeof autoImports.useNativeCopy
+  const stopNativeCourierLocationBeforeSignOut: typeof autoImports.stopNativeCourierLocationBeforeSignOut
+  const nativeCourierLocation: typeof autoImports.nativeCourierLocation
+  const runNativeCourierLocation: typeof autoImports.runNativeCourierLocation
+  const nativeLanguage: typeof autoImports.nativeLanguage
+  const nativeLocalizedPath: typeof autoImports.nativeLocalizedPath
+  const onNativeLanguageChange: typeof autoImports.onNativeLanguageChange
+  const NATIVE_LANGUAGE_PREFERENCE: typeof autoImports.NATIVE_LANGUAGE_PREFERENCE
+  const nativeLanguageOptions: typeof autoImports.nativeLanguageOptions
   const nativeUi: typeof autoImports.nativeUi
   const newChangeSheet: typeof autoImports.newChangeSheet
   const orderChangeHandlers: typeof autoImports.orderChangeHandlers
