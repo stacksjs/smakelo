@@ -5,6 +5,7 @@ import { Buffer } from 'node:buffer'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import process from 'node:process'
+import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, city, confirmation, dish, restaurant, reviewBuyerCheckout, slug, street } from './android-checkout'
 import { packageName, startAndroidDevice } from './android-device'
@@ -21,6 +22,7 @@ assert.equal((await environment.json()).data?.sandbox, false, 'Use the isolated 
 using database = new Database(databasePath, { readonly: true })
 const business = database.query<{ id: number }, [string]>('SELECT id FROM businesses WHERE slug = ? AND is_partner = 1').get(slug)
 assert(business, 'The demo restaurant must exist before checkout')
+const demoBuyerEmail = 'customer@tipami.test'
 const firstOrderId = database.query<{ id: number }, []>('SELECT COALESCE(MAX(id), 0) AS id FROM orders').get()!.id
 interface Order {
   id: number
@@ -45,11 +47,13 @@ const ownOrders = () => buyerOrders.all(business.id, firstOrderId)
 const amount = (cents: number) => nativeMoney(cents, '€', 'en')
 
 type Fulfilment = 'pickup' | 'delivery'
-type Placement = { fulfilment: Fulfilment, key: string, orderId?: number }
+type Placement = { fulfilment: Fulfilment, key: string, visitor: string | null, orderId?: number }
 type Quote = { fulfilment: Fulfilment, deliveryFeeCents: number, totalCents: number }
+type HistoryRead = { visitor: string | null, signedIn: boolean, orders: Array<{ id: number, trackingToken: string }> }
 const submissions: Placement[] = []
 const quotes: Quote[] = []
 const recoveries: Array<{ key: string, orderId: number }> = []
+const historyReads: HistoryRead[] = []
 const trackingReads = new Set<string>()
 const traffic: Array<{ action: string, status: number }> = []
 let dropDeliveryReply = false
@@ -82,16 +86,18 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
   const quoting = method === 'POST' && incoming.pathname === '/api/orders/quote'
   const recovering = method === 'GET' && incoming.pathname.startsWith('/api/orders/attempts/')
   const tracking = method === 'GET' && incoming.pathname.startsWith('/api/orders/track/')
+  const readingHistory = method === 'GET' && incoming.pathname === '/api/orders/mine'
   const verifyingAddress = method === 'POST' && incoming.pathname === '/api/addresses/confirm'
   const readingRestaurant = method === 'GET' && incoming.pathname === `/api/businesses/${slug}`
   const draft = placing || quoting ? JSON.parse(body?.toString('utf8') ?? '{}') : undefined
-  const placement: Placement | undefined = placing ? { fulfilment: draft.fulfilment, key: draft.placementKey } : undefined
+  const visitor = headers.get('x-visitor')
+  const placement: Placement | undefined = placing ? { fulfilment: draft.fulfilment, key: draft.placementKey, visitor } : undefined
   if (placement)
     submissions.push(placement)
 
   const response = await fetch(target, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(25_000) })
   const result = Buffer.from(await response.arrayBuffer())
-  const action = placing ? 'place' : quoting ? 'quote' : recovering ? 'recover' : tracking ? 'track' : verifyingAddress ? 'confirm address' : readingRestaurant ? 'restaurant' : ''
+  const action = placing ? 'place' : quoting ? 'quote' : recovering ? 'recover' : tracking ? 'track' : readingHistory ? 'history' : verifyingAddress ? 'confirm address' : readingRestaurant ? 'restaurant' : ''
   if (action)
     traffic.push({ action, status: response.status })
 
@@ -127,6 +133,8 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
   }
   if (tracking && response.ok)
     trackingReads.add(incoming.pathname.split('/').at(-1)!)
+  if (readingHistory && response.ok)
+    historyReads.push({ visitor, signedIn: headers.has('authorization'), orders: JSON.parse(result.toString('utf8')).data })
 
   reply.writeHead(response.status)
   reply.end(result)
@@ -224,6 +232,42 @@ try {
   assert(recoveries.some(receipt => receipt.key === interrupted?.key && receipt.orderId === delivery.id),
     'Checkout recovered the committed delivery by its original attempt key')
   console.log('Android recovered and tracked the same scheduled delivery after the response was lost and the app relaunched.')
+
+  const originalVisitor = submissions[0]?.visitor
+  assert(originalVisitor && submissions.every(attempt => attempt.visitor === originalVisitor), 'Both checkouts sent the same secure visitor')
+  await device.open('orders')
+  await device.visible('native-orders-scroll')
+  await device.visible(restaurant)
+  await device.visible(amount(delivery.total_amount))
+  const history = historyReads.at(-1)
+  assert(history && !history.signedIn && history.visitor === originalVisitor, 'Orders reopened the same guest after relaunch')
+  for (const order of [pickup, delivery])
+    assert(history.orders.some(item => item.id === order.id && item.trackingToken === order.tracking_token), 'Guest history contains both checkout receipts')
+
+  await device.press('Account')
+  await device.enterText('native-account-email', demoBuyerEmail)
+  await device.enterText('native-account-password', DEMO_PASSWORD, false)
+  await device.press('Sign in')
+  await device.visible('Sign out', 'down')
+  await device.press('Orders')
+  await device.visible('native-orders-scroll')
+  await device.visible(amount(delivery.total_amount))
+  const signedInHistory = historyReads.at(-1)
+  assert(signedInHistory?.signedIn && signedInHistory.orders.some(order => order.id === delivery.id), 'Sign-in carried the guest order into the account')
+  const linkedBuyer = database.query<{ email: string }, [number]>(
+    'SELECT users.email FROM customers JOIN users ON users.id = customers.user_id WHERE customers.id = ?',
+  ).get(delivery.customer_id)
+  assert.equal(linkedBuyer?.email, demoBuyerEmail, 'The checkout customer was linked to the signed-in account')
+
+  await device.press('Account')
+  await device.press('Sign out', 'down')
+  await device.visible('Sign in to Tipami')
+  await device.press('Orders')
+  await device.visible('You have not ordered anything yet.')
+  const newGuest = historyReads.at(-1)
+  assert(newGuest && !newGuest.signedIn && newGuest.visitor && newGuest.visitor !== originalVisitor, 'Sign-out created a different secure guest')
+  assert.equal(newGuest.orders.length, 0, 'The new guest cannot read the previous buyer’s receipts')
+  console.log('Android verified guest order history after relaunch, account linking across tabs, and buyer isolation after sign-out.')
 }
 catch (error) {
   const nodes = await device.uiNodes()
