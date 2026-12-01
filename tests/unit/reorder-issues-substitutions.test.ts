@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { walletCreditBalance } from '../../app/Actions/Loyalty/wallet-credit'
 import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
 import { recheckOrderIssueRefund, reconcileOrderIssueRefund } from '../../app/Actions/Order/issue-refund'
 import type { IssueRefundProvider } from '../../app/Actions/Order/issue-refund'
@@ -174,14 +175,23 @@ describe('self-serve partial refunds and issue resolution', () => {
 
   async function reportPaidIssue(walletCents = 0) {
     const order = await seedBuyerOrder({ status: 'SHIPPED', subtotalCents: 3000, taxCents: 300 })
-    if (walletCents)
+    if (walletCents) {
       await db.updateTable('orders').set({ checkout_wallet_cents: walletCents }).where('id', '=', order.orderId).execute()
+      const scoped = Math.min(400, walletCents)
+      const grants = [scoped, walletCents - scoped].filter(amount => amount > 0)
+      for (const [index, amount] of grants.entries()) {
+        const [grantId] = database.seed('store_credits', [{ uuid: crypto.randomUUID(), customer_id: order.customerId,
+          business_id: index === 0 ? order.businessId : null, currency: 'usd', amount_cents: amount }])
+        database.seed('order_wallet_allocations', [{ order_id: order.orderId, store_credit_id: grantId, amount_cents: amount,
+          captured_at: Math.floor(Date.now() / 1000) }])
+      }
+    }
     const intent: Awaited<ReturnType<IssueRefundProvider['intent']>> = {
       id: 'pi_orderSupport', amount: 4100 - walletCents, amount_received: 4100 - walletCents, currency: 'usd', livemode: false,
       status: 'succeeded', metadata: { orderId: String(order.orderId), orderUuid: order.orderUuid },
       transfer_data: null, latest_charge: null, application_fee_amount: null,
     }
-    database.seed('payments', [{
+    if (intent.amount > 0) database.seed('payments', [{
       uuid: crypto.randomUUID(), order_id: order.orderId, amount: intent.amount, transaction_id: intent.id,
       currency: 'USD', payment_provider: 'stripe', method: 'creditCard', status: 'succeeded',
     }])
@@ -200,6 +210,77 @@ describe('self-serve partial refunds and issue resolution', () => {
 
     return { ...order, intent, issue: result.issue }
   }
+
+  test.each([3000, 4100])('restores support refunds to the original grants with %d cents of captured wallet credit', async (walletCents) => {
+    const { orderId, trackingToken, buyer, businessId, customerId, itemOut, issue, intent } = await reportPaidIssue(walletCents)
+    const restored = refundAmount - intent.amount
+    expect(await walletCreditBalance([customerId], 'usd', businessId)).toBe(0)
+    let writes = 0
+    let providerLoads = 0
+    let reply: Awaited<ReturnType<IssueRefundProvider['create']>> | undefined
+    const requestedAt = Date.now()
+    const load = async (): Promise<IssueRefundProvider> => {
+      providerLoads++
+      return {
+        intent: async () => intent,
+        refunds: async () => reply ? [reply] : [],
+        create: async (id, amount, reference) => {
+          expect([id, amount, reference]).toEqual([intent.id, intent.amount, issue.uuid])
+          writes++
+          reply = { id: 're_mixedsupport', amount, currency: intent.currency, payment_intent: id, status: 'pending',
+            metadata: { tipamiOrderIssue: reference } }
+          return reply
+        },
+      }
+    }
+    await reconcileOrderIssueRefund(issue.id, requestedAt, 0, false, load)
+    if (reply) {
+      expect(await walletCreditBalance([customerId], 'usd', businessId)).toBe(0)
+      reply.status = 'succeeded'
+      await Promise.all([1, 1].map(attempt => reconcileOrderIssueRefund(issue.id, requestedAt, attempt, false, load)))
+    }
+    expect(writes).toBe(intent.amount ? 1 : 0)
+    if (!intent.amount) expect(providerLoads).toBe(0)
+    expect(await listOrderIssues(trackingToken, buyer)).toMatchObject({ ok: true,
+      issues: [{ id: issue.id, refundConfirmed: true, walletRestoredCents: restored }] })
+    expect(await walletCreditBalance([customerId], 'usd', businessId)).toBe(restored)
+    expect(await walletCreditBalance([customerId], 'usd', null)).toBe(restored - 400)
+    const restores = database.connection().query(`
+      SELECT credit.business_id, restoration.amount_cents
+      FROM order_wallet_restorations AS restoration
+      JOIN order_wallet_allocations AS allocation ON allocation.id = restoration.order_wallet_allocation_id
+      JOIN store_credits AS credit ON credit.id = allocation.store_credit_id
+      WHERE restoration.order_issue_id = ? ORDER BY allocation.id
+    `).all(issue.id)
+    expect(restores).toEqual([{ business_id: businessId, amount_cents: 400 }, { business_id: null, amount_cents: restored - 400 }])
+
+    if (intent.amount) {
+      const next = await reportOrderIssue(trackingToken, buyer, { category: 'missing_item', affectedItems: [{ orderItemId: itemOut, quantity: 1 }] })
+      if (!next.ok)
+        throw new Error(next.reason)
+      const approved = next.issue.status === 'needs_review' ? await decideAdminOrderIssue(next.issue.id, 'approve_refund') : next
+      if (!approved.ok)
+        throw new Error('The second refund could not be approved')
+      await reconcileOrderIssueRefund(next.issue.id, requestedAt, 0, false, load)
+      expect(writes).toBe(1)
+      expect(await walletCreditBalance([customerId], 'usd', businessId)).toBe(restored + approved.issue.approvedCents)
+      assertDatabaseHas('order_issues', { id: next.issue.id, status: 'refunded', stripe_refund_id: null })
+    }
+
+    const cancellation = await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())
+    if (intent.amount) {
+      const provider = await load()
+      await reconcileOrderCancellation(cancellation.id, 0, async () => ({
+        intent: provider.intent, refunds: provider.refunds,
+        cancel: async () => { throw new Error('A captured payment cannot be cancelled') },
+        refund: async () => { throw new Error('The card was already refunded completely') },
+      }))
+      assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'refunded' })
+    }
+    expect(await walletCreditBalance([customerId], 'usd', businessId)).toBe(walletCents)
+    expect(database.connection().query('SELECT SUM(amount_cents) AS cents FROM ledger_entries WHERE order_id = ?').get(orderId))
+      .toEqual({ cents: 0 })
+  })
 
   test.each([0, 1000])('reads back a lost Stripe reply once with %d cents of wallet credit', async (walletCents) => {
     const seeded = await reportPaidIssue(walletCents)

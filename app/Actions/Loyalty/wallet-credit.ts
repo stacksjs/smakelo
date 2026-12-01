@@ -34,7 +34,10 @@ async function availableGrants(customerIds: number[], currency: string, business
       credit.amount_cents AS amountCents, credit.expires_at IS NOT NULL AS isExpiring,
       julianday(credit.expires_at) AS expiresAt, julianday(credit.created_at) AS createdAt,
       credit.expires_at IS NULL OR julianday(credit.expires_at) > julianday('now') AS availableNow,
-      COALESCE((SELECT SUM(allocation.amount_cents) FROM order_wallet_allocations AS allocation
+      COALESCE((SELECT SUM(allocation.amount_cents - COALESCE((
+          SELECT SUM(restoration.amount_cents) FROM order_wallet_restorations AS restoration
+          WHERE restoration.order_wallet_allocation_id = allocation.id
+        ), 0)) FROM order_wallet_allocations AS allocation
         WHERE allocation.store_credit_id = credit.id AND allocation.released_at IS NULL), 0) AS allocatedCents
     FROM store_credits AS credit
     WHERE credit.customer_id IN (${placeholders}) AND LOWER(credit.currency) = ?
@@ -137,4 +140,40 @@ export async function captureOrderWalletCredit(orderId: number, expectedCents: n
 export async function releaseOrderWalletCredit(orderId: number): Promise<void> {
   await db.updateTable('order_wallet_allocations').set({ released_at: Math.floor(Date.now() / 1000) })
     .where('order_id', '=', orderId).where('released_at', 'is', null).execute()
+}
+
+/** Return credit to the original grants, in the transaction that resolves the issue. */
+export async function restoreOrderWalletCredit(orderId: number, issueId: number, cents: number): Promise<boolean> {
+  if (!Number.isSafeInteger(cents) || cents < 1)
+    return false
+  const existing = await db.selectFrom('order_wallet_restorations')
+    .innerJoin('order_wallet_allocations', 'order_wallet_allocations.id', '=', 'order_wallet_restorations.order_wallet_allocation_id')
+    .where('order_wallet_restorations.order_issue_id', '=', issueId)
+    .select(['order_wallet_restorations.amount_cents', 'order_wallet_allocations.order_id']).execute()
+  if (existing.length)
+    return existing.every(row => row.order_id === orderId) && existing.reduce((sum, row) => sum + Number(row.amount_cents), 0) === cents
+
+  const allocations = await db.unsafe(`
+    SELECT allocation.id, allocation.amount_cents - COALESCE(SUM(restoration.amount_cents), 0) AS remaining
+    FROM order_wallet_allocations AS allocation
+    LEFT JOIN order_wallet_restorations AS restoration ON restoration.order_wallet_allocation_id = allocation.id
+    WHERE allocation.order_id = ? AND allocation.captured_at IS NOT NULL AND allocation.released_at IS NULL
+    GROUP BY allocation.id ORDER BY allocation.id
+  `, [orderId]).execute() as Array<{ id: number, remaining: number }>
+  if (allocations.some(row => !Number.isSafeInteger(row.remaining) || row.remaining < 0)
+    || allocations.reduce((sum, row) => sum + row.remaining, 0) < cents)
+    return false
+
+  const entries = []
+  let remaining = cents
+  for (const allocation of allocations) {
+    const amount = Math.min(remaining, allocation.remaining)
+    if (amount > 0)
+      entries.push({ order_wallet_allocation_id: allocation.id, order_issue_id: issueId, amount_cents: amount })
+    remaining -= amount
+    if (!remaining)
+      break
+  }
+  await db.insertInto('order_wallet_restorations').values(entries).execute()
+  return true
 }

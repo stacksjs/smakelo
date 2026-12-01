@@ -21239,10 +21239,69 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "order_wallet_restorations",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "order_wallet_allocation_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "order_wallet_allocations",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "order_issue_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "amount_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "order_wallet_restorations_allocation_issue_unique",
+            "columns": [
+              "order_wallet_allocation_id",
+              "order_issue_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "order_wallet_restorations_issue_index",
+            "columns": [
+              "order_issue_id"
+            ],
+            "type": "index"
+          }
+        ]
       }
     ]
   },
-  "hash": "741792b7d896df3c9835cd7d8c39c582bf51101830f2d4721cd252e511087bd1",
+  "hash": "76ee25b2e9ce8f5610d9e9a9acd502310f971219a47591bd25a094f6ce881d50",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-01T08:30:59.072Z"
+  "updatedAt": "2026-12-01T18:01:51.257Z"
 }

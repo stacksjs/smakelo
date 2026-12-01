@@ -264,6 +264,9 @@ effect(() => {
             <strong :if="iss.status === 'credit_issued'" class="block">{{ t('order_support.credit_issued') }}</strong>
             <strong :if="iss.status === 'rejected'" class="block">{{ t('order_support.rejected') }}</strong>
             <strong :if="iss.refundConfirmed" class="block">{{ t('order_support.refund_issued') }}</strong>
+            <span :if="iss.refundConfirmed && iss.walletRestoredCents > 0" class="block text-xs" style="color: var(--ink-soft)">
+              {{ t('order_support.wallet_restored') }} <span class="tabular-nums">{{ money(iss.walletRestoredCents, order()?.currency || 'usd') }}</span>
+            </span>
             <strong :if="refundStatus(iss.status) === 'pending'" class="block">{{ t('order_support.refund_pending') }}</strong>
             <strong :if="refundStatus(iss.status) === 'review'" class="block">{{ t('order_support.refund_review') }}</strong>
             <strong :if="refundStatus(iss.status) === 'failed'" class="block">{{ t('order_support.refund_failed') }}</strong>

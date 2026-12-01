@@ -1739,6 +1739,15 @@ declare module '@stacksjs/database' {
       captured_at: number | null
       released_at: number | null
     }
+    order_wallet_restorations: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      order_wallet_allocation_id: number
+      order_issue_id: number
+      amount_cents: number
+    }
     orders: {
       // columns
       id: number

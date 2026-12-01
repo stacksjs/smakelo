@@ -37,6 +37,7 @@ export interface OrderIssueRecord {
   resolutionType: 'refund' | 'credit' | 'pending_review' | 'rejected'
   status: string
   refundConfirmed: boolean
+  walletRestoredCents: number
   riskScore: number
   createdAt: string | null
 }
@@ -78,6 +79,7 @@ function evaluateRisk(input: {
 }
 
 function shapeIssue(row: Record<string, unknown>): OrderIssueRecord {
+  const walletRestoredCents = Number(row.wallet_restored_cents ?? 0)
   return {
     id: Number(row.id),
     uuid: String(row.uuid),
@@ -92,7 +94,8 @@ function shapeIssue(row: Record<string, unknown>): OrderIssueRecord {
     faultParty: String(row.fault_party ?? 'platform') as IssueFaultParty,
     resolutionType: String(row.resolution_type ?? 'pending_review') as OrderIssueRecord['resolutionType'],
     status: String(row.status ?? 'open'),
-    refundConfirmed: row.status === 'refunded' && Boolean(row.stripe_refund_id),
+    refundConfirmed: row.status === 'refunded' && (Boolean(row.stripe_refund_id) || walletRestoredCents > 0),
+    walletRestoredCents,
     riskScore: Number(row.risk_score ?? 0),
     createdAt: row.created_at ? String(row.created_at) : null,
   }
@@ -257,11 +260,11 @@ export async function listOrderIssues(
   if (!order.customer_id || !customerIds.includes(Number(order.customer_id)))
     return { ok: false, status: 403, reason: 'Not authorized to view issues for this order.' }
 
-  const rows = await db.selectFrom('order_issues')
-    .where('order_id', '=', Number(order.id))
-    .orderBy('id', 'desc')
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
+  const rows = await db.unsafe(`
+    SELECT issue.*, COALESCE((SELECT SUM(restoration.amount_cents) FROM order_wallet_restorations AS restoration
+      WHERE restoration.order_issue_id = issue.id), 0) AS wallet_restored_cents
+    FROM order_issues AS issue WHERE issue.order_id = ? ORDER BY issue.id DESC
+  `, [order.id]).execute() as Array<Record<string, unknown>>
 
   const canReport = REPORTABLE_ORDER_STATUSES.includes(String(order.status))
   const lines = canReport

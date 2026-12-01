@@ -45,6 +45,7 @@ export { default as OrderItemModifier } from '../../../app/Models/OrderItemModif
 export { default as OrderMessage } from '../../../app/Models/OrderMessage'
 export { default as OrderPhoto } from '../../../app/Models/OrderPhoto'
 export { default as OrderWalletAllocation } from '../../../app/Models/OrderWalletAllocation'
+export { default as OrderWalletRestoration } from '../../../app/Models/OrderWalletRestoration'
 export { default as Payment } from '../../../app/Models/Payment'
 export { default as Product } from '../../../app/Models/Product'
 export { default as ReviewPhoto } from '../../../app/Models/ReviewPhoto'
