@@ -376,47 +376,42 @@ const canonicalPath = '/account'
     </main>
 
     <script client>
+      import type { AccountState, SocialButton } from '../../app/Actions/Account/session'
+      import type { previewCourierInvitation } from '../../app/Actions/Courier/invitations'
+      import type { AddressRow } from '../../app/Actions/Customer/addresses'
+      import type { MeState } from '../functions/session'
+      import { say } from '../functions/i18n'
       import {
-        apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, get, loadAuthToken, me,
+        apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, loadAuthToken, me,
         rememberSocialInvitation, send, setAuthToken, socialSignInUrl, takeSocialSignInReturn, visitorToken,
       } from '../functions/session'
 
-      /*
-       * The words this script writes, in the language the server served.
-       *
-       * The English text is the second argument rather than a fallback to the
-       * key, so a string no holder carries reads as English rather than as its
-       * own name. The page's holder is in the markup above; the shared bundle
-       * is in partials/head.stx.
-       */
-      function say(key, english) {
-        return window.Tipami && window.Tipami.t ? window.Tipami.t(key, english) : english
-      }
+      type InvitationPreview = Extract<Awaited<ReturnType<typeof previewCourierInvitation>>, { data: unknown }>['data']
 
-      const user = state(null)
+      const user = state<AccountState['user']>(null)
       const accountLoading = state(true)
       const showPassword = state(false)
       const socialReturn = takeSocialSignInReturn()
       const invitationChallenge = courierInvitationChallenge()
-      const invitation = state(null)
+      const invitation = state<InvitationPreview | null>(null)
       const invitationVehicle = state('')
       const invitationBusy = state(false)
       const invitationError = state('')
       const invitationProblem = state('')
-      const addresses = state([])
+      const addresses = state<AddressRow[]>([])
       const addressesLoading = state(true)
       const addressesFailed = state(false)
       const addressLine = state('')
       const addressLabel = state('')
       const addressBusy = state(false)
       const addressSaveFailed = state(false)
-      const providers = state([])
+      const providers = state<SocialButton[]>([])
       const appleProvider = derived(() => providers().find(p => p.name === 'apple') ?? null)
       const googleProvider = derived(() => providers().find(p => p.name === 'google') ?? null)
       const carries = state({ saved: 0, orders: 0, reviews: 0, shares: 0 })
 
       /* What this account runs, and the accounts anybody may try. */
-      const account = state(null)
+      const account = state<MeState | null>(null)
       const mode = state('login')
       const name = state('')
       const email = state('')
@@ -442,13 +437,13 @@ const canonicalPath = '/account'
       /* What a tile counts, singular or plural. Separate keys rather than an
          English rule, because "1 Bewertung" and "2 Bewertungen" do not differ
          by an s the way the English pair happens to. */
-      function tileLabel(kind, count, one, many) {
+      function tileLabel(kind: string, count: number, one: string, many: string) {
         return say(`account.tile_${kind}_${count === 1 ? 'one' : 'many'}`, count === 1 ? one : many)
       }
 
       /* An icon per operator screen, so the list reads at a glance rather
          than as six lines of similar text. */
-      const SURFACE_ICONS = {
+      const SURFACE_ICONS: Partial<Record<string, string>> = {
         kitchen: 'i-hugeicons-restaurant-01',
         manage: 'i-hugeicons-menu-restaurant',
         codes: 'i-hugeicons-qr-code',
@@ -473,7 +468,7 @@ const canonicalPath = '/account'
         if (!current)
           return []
 
-        const names = {}
+        const names: Partial<Record<string, string>> = {}
 
         for (const place of current.businesses)
           names[place.slug] = place.name
@@ -510,15 +505,15 @@ const canonicalPath = '/account'
          * languages, because "1 Bewertung" and "2 Bewertungen" do not differ
          * by an s the way the English pair happens to.
          */
-        const plural = (count, key, english) => say(
+        const plural = (count: number, key: string, english: [string, string]) => say(
           `account.${key}_${count === 1 ? 'one' : 'many'}`,
           `{count} ${count === 1 ? english[0] : english[1]}`,
-        ).replace('{count}', count)
+        ).replace('{count}', String(count))
 
         const parts = []
 
         if (carries().saved > 0)
-          parts.push(say('account.carry_saved', '{count} saved').replace('{count}', carries().saved))
+          parts.push(say('account.carry_saved', '{count} saved').replace('{count}', String(carries().saved)))
 
         if (carries().orders > 0)
           parts.push(plural(carries().orders, 'carry_orders', ['order', 'orders']))
@@ -539,7 +534,7 @@ const canonicalPath = '/account'
 
       async function load() {
         try {
-          const headers = { 'x-visitor': visitorToken() }
+          const headers: Record<string, string> = { 'x-visitor': visitorToken() }
           const token = await loadAuthToken()
 
           if (token)
@@ -550,7 +545,7 @@ const canonicalPath = '/account'
           if (!response.ok)
             return
 
-          const { data } = await response.json()
+          const { data }: { data: AccountState } = await response.json()
           const loadedAccount = data.user ? await me() : null
 
           if (authToken() !== token)
@@ -593,7 +588,9 @@ const canonicalPath = '/account'
           }
 
           if (accept) {
-            invitation.set({ ...invitation(), accepted: true })
+            const current = invitation()
+            if (current)
+              invitation.set({ ...current, accepted: true })
             forgetMe()
             account.set(await me())
           }
@@ -644,7 +641,7 @@ const canonicalPath = '/account'
         }
       }
 
-      async function addAddress(event) {
+      async function addAddress(event: SubmitEvent) {
         event.preventDefault()
         if (addressBusy())
           return
@@ -672,7 +669,7 @@ const canonicalPath = '/account'
         }
       }
 
-      async function deleteAddress(id) {
+      async function deleteAddress(id: number) {
         if (addressBusy())
           return
 
@@ -697,7 +694,7 @@ const canonicalPath = '/account'
         }
       }
 
-      async function submit(event) {
+      async function submit(event: SubmitEvent) {
         event.preventDefault()
         if (busy())
           return
@@ -734,7 +731,7 @@ const canonicalPath = '/account'
         }
       }
 
-      async function establishAccount(token) {
+      async function establishAccount(token: string) {
         await setAuthToken(token)
         forgetMe()
         await send('/api/account/link')

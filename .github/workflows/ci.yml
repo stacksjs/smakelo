@@ -94,7 +94,7 @@ jobs:
           resources/components/BuyerLoyaltyStrip.stx resources/components/KitchenBusyBar.stx
           resources/components/MerchantGrowthTools.stx resources/components/TrackOrderSupport.stx
           resources/components/PlaceWaitlistWidget.stx
-          resources/views/dashboard/marketplace.stx
+          resources/views/account.stx resources/views/dashboard/marketplace.stx
           'resources/views/places/*.stx' resources/partials/place-body.stx
 
       - name: Check translation keys
