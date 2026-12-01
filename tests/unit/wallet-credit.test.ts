@@ -61,13 +61,32 @@ test('a signed-in buyer can spend linked guest credit and cancellation restores 
   expect(await walletCreditBalance(await customerIdsForBuyer(null, userId), 'usd', two)).toBe(100)
 })
 
+test('concurrent reservations either preserve the exact reviewed tender or leave every grant untouched', async () => {
+  const { customerId, one, two, credit, order } = await fixtures()
+  credit(200, null)
+  credit(700, null)
+  const first = order(one)
+  const second = order(two)
+  const results = await Promise.all([
+    reserveOrderWalletCredit(first, buyer, 600), reserveOrderWalletCredit(second, buyer, 600),
+  ])
+
+  expect(results.filter(result => result === 600)).toHaveLength(1)
+  expect(results.filter(result => result === null)).toHaveLength(1)
+  const winner = results[0] === 600 ? first : second
+  expect(await reserveOrderWalletCredit(winner, buyer, 600)).toBe(600)
+  expect(await reserveOrderWalletCredit(winner, buyer, 700)).toBeNull()
+  expect(await walletCreditBalance([customerId], 'usd', two)).toBe(300)
+  expect(await captureOrderWalletCredit(winner === first ? second : first, 300)).toBe(false)
+})
+
 test('legacy merchant debits reduce global funds available at other merchants', async () => {
   const { customerId, one, two, credit, order } = await fixtures()
   credit(300, one)
   credit(500, null)
   credit(-400, one)
   expect(await walletCreditBalance([customerId], 'usd', two)).toBe(400)
-  expect(await reserveOrderWalletCredit(order(two, customerId, 'EUR'), buyer, 200)).toBe(0)
+  expect(await reserveOrderWalletCredit(order(two, customerId, 'EUR'), buyer, 200)).toBeNull()
   assertDatabaseCount('order_wallet_allocations', 0)
 })
 

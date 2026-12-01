@@ -73,9 +73,9 @@ export async function walletCreditBalance(customerIds: number[], currency = 'usd
   return grants.reduce((sum, grant) => sum + grant.availableCents, 0)
 }
 
-/** Reserve each grant once in the same write lock used to calculate availability. */
-export async function reserveOrderWalletCredit(orderId: number, buyer: WalletBuyer, maximumCents: number): Promise<number | null> {
-  if (!Number.isSafeInteger(maximumCents) || maximumCents < 1)
+/** Reserve the exact tender the buyer reviewed, under the write lock used to check availability. */
+export async function reserveOrderWalletCredit(orderId: number, buyer: WalletBuyer, expectedCents: number): Promise<number | null> {
+  if (!Number.isSafeInteger(expectedCents) || expectedCents < 1)
     return null
 
   return await db.transaction(async () => {
@@ -83,18 +83,18 @@ export async function reserveOrderWalletCredit(orderId: number, buyer: WalletBuy
       .select(['customer_id', 'business_id', 'status', 'order_type', 'currency', 'total_amount']).executeTakeFirst()
     const customers = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
     if (!order?.business_id || !customers.includes(Number(order.customer_id)) || order.order_type === 'DINE_IN'
-      || order.status !== 'PENDING' || maximumCents > Number(order.total_amount))
+      || order.status !== 'PENDING' || expectedCents > Number(order.total_amount))
       return null
 
     const existing = await db.selectFrom('order_wallet_allocations').where('order_id', '=', orderId)
       .select(['amount_cents', 'released_at']).execute()
     if (existing.length) {
       const reserved = existing.reduce((sum, row) => sum + row.amount_cents, 0)
-      return existing.some(row => row.released_at !== null) || reserved > maximumCents ? null : reserved
+      return existing.some(row => row.released_at !== null) || reserved !== expectedCents ? null : reserved
     }
 
     const grants = await availableGrants(customers, String(order.currency), Number(order.business_id))
-    let remaining = maximumCents
+    let remaining = expectedCents
     const allocations = []
     for (const grant of grants) {
       const amount = Math.min(remaining, grant.availableCents)
@@ -103,9 +103,10 @@ export async function reserveOrderWalletCredit(orderId: number, buyer: WalletBuy
       if (!remaining)
         break
     }
-    if (allocations.length)
-      await db.insertInto('order_wallet_allocations').values(allocations).execute()
-    return maximumCents - remaining
+    if (remaining)
+      return null
+    await db.insertInto('order_wallet_allocations').values(allocations).execute()
+    return expectedCents
   }, sqliteWriteOptions())
 }
 
