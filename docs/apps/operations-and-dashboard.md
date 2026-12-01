@@ -3,7 +3,7 @@
 Tipami provides two complementary views for marketplace operators:
 
 1. **Storefront operator screens (`/admin`, `/claims`, `/earnings`)** accessible to both `admin` and `demo-operator` accounts directly on the main site.
-2. **The Stacks Admin Dashboard (`https://smakelo-ops.stacksjs.com/marketplace` in production, or `./buddy dev --dashboard` locally)** restricted to users holding the framework `admin` role (`config/dashboard.ts`).
+2. **The Stacks Admin Dashboard (`https://smakelo-ops.stacksjs.com/marketplace` in production, or `./buddy dev --dashboard` locally)** hosts Marketplace operations for `admin` and `demo-operator` accounts. Framework administration requires the `admin` role.
 
 ## The Six Automated Safety Guards
 
@@ -22,7 +22,7 @@ Operators can inspect the live pass/fail status of all six guards on `/admin` an
 
 ## Marketplace Operations Tabs
 
-The native Stacks Dashboard view (`resources/views/dashboard/marketplace.stx`) groups nine operational work queues under **Marketplace -> Operations** (`/marketplace`):
+The native Stacks Dashboard view (`resources/views/dashboard/marketplace.stx`) groups ten operational work queues under **Marketplace → Operations** (`/marketplace`):
 
 1. **Claims (`claims.read`, `claims.decide`):** Review pending ownership, correction, and removal requests from businesses and approve or reject them (`GET /api/claims`, `POST /api/claims/{id}/{decision}`).
 2. **Listings (`listings.curate`, `listings.merge`):** Search all listings, edit listing metadata with revision checks (`GET/POST /api/admin/listings/{slug}/details`), hide or restore listings (`POST /api/admin/listings/{slug}/hide|restore`), inspect Stripe Connect readiness when enabled, and compare or permanently merge duplicate directory listings (`GET/POST /api/admin/listings/{slug}/merge`). Merged slugs automatically redirect with HTTP `308`.
@@ -33,6 +33,7 @@ The native Stacks Dashboard view (`resources/views/dashboard/marketplace.stx`) g
 7. **Payment Review (`payments.review`):** Inspect cancelled-order payment reconciliations (`GET /api/admin/cancellation-payments`, `POST .../retry`) and dine-in share refunds (`GET /api/admin/dine-refunds`, `POST .../recheck`).
 8. **Balances (`earnings.read.all`, `payouts.record`):** View outstanding ledger balances for every business, courier, platform, and tax party grouped by currency (`GET /api/money/balances`) and record idempotent payouts (`POST /api/money/{partyType}/{id}/payout`).
 9. **Demo Checks (`guards.read`):** Live output of the six automated safety guards.
+10. **Review Reports (`listings.curate`):** Read reports submitted from published reviews and dismiss them or hide the review (`GET /api/admin/review-flags`, `POST /api/admin/review-flags/{id}/decide`). Hiding a review removes it from the public page and recomputes the business rating from its published reviews.
 
 ## Dashboard Sidebar Configuration
 

@@ -399,7 +399,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const viewer = await viewerOf(request)
     if (!viewer || !can(viewer, 'listings.curate'))
       return refuse(viewer)
-    return response.json({ data: await pendingReviewFlags() })
+    return Response.json({ data: await pendingReviewFlags() }, { headers: { 'Cache-Control': 'private, no-store' } })
   })
 
   route.post('/admin/review-flags/{id}/decide', async (request: any) => {
@@ -408,7 +408,9 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
       return refuse(viewer)
     const flagId = Number(request?.getParam?.('id') ?? 0)
     const body = await readJsonBody(request)
-    const res = await decideReviewFlag(flagId, body.decision === 'hide_review' ? 'hide_review' : 'dismiss')
+    if (!Number.isSafeInteger(flagId) || flagId < 1 || (body.decision !== 'hide_review' && body.decision !== 'dismiss'))
+      return response.json({ message: 'Choose a valid review report and decision.' }, 422)
+    const res = await decideReviewFlag(flagId, body.decision)
     if (!res.ok)
       return response.json({ message: res.reason }, 422)
     return response.json({ data: res })

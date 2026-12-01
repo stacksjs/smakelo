@@ -472,6 +472,25 @@ review:
   dishes_label: "Ordered: {dishes}"
   stars_of_five: "{count} of 5"
 
+review_flag:
+  report: Report review
+  reason: Reason
+  details: Details (optional)
+  submit: Send report
+  sent: Report sent to Marketplace operations.
+  already_reported: You’ve already reported this review.
+  queue: Review reports
+  empty: No review reports are waiting.
+  dismiss: Dismiss report
+  dismiss_confirm: This report will be closed and the review will stay public.
+  hide: Hide review
+  hide_confirm: This review will be removed from the place page and its rating will be updated.
+  spam: Spam
+  off_topic: Off topic
+  harassment: Harassment
+  fake: Fake review
+  conflict_of_interest: Conflict of interest
+
 saved:
   title: Saved
   lede: Sign in to find your saved places on any device.

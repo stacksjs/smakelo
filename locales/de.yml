@@ -471,6 +471,25 @@ review:
   dishes_label: "Bestellt: {dishes}"
   stars_of_five: "{count} von 5"
 
+review_flag:
+  report: Bewertung melden
+  reason: Grund
+  details: Details (optional)
+  submit: Meldung senden
+  sent: Deine Meldung wurde an die Marktplatzverwaltung gesendet.
+  already_reported: Du hast diese Bewertung bereits gemeldet.
+  queue: Gemeldete Bewertungen
+  empty: Es liegen keine offenen Meldungen vor.
+  dismiss: Meldung schließen
+  dismiss_confirm: Die Meldung wird geschlossen und die Bewertung bleibt öffentlich.
+  hide: Bewertung ausblenden
+  hide_confirm: Die Bewertung wird von der Betriebsseite entfernt und die Gesamtbewertung neu berechnet.
+  spam: Spam
+  off_topic: Themenfremd
+  harassment: Belästigung
+  fake: Gefälschte Bewertung
+  conflict_of_interest: Interessenkonflikt
+
 saved:
   title: Gemerkt
   lede: Melde dich an, um deine gespeicherten Orte auf jedem Gerät zu finden.

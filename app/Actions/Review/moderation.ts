@@ -43,33 +43,35 @@ export async function flagReview(
   if (!customerId)
     return { ok: false, status: 403, reason: 'Sign in or enable cookies to report a review.' }
 
-  const review = await db.selectFrom('business_reviews')
-    .where('id', '=', reviewId)
-    .where('is_published', '=', 1)
-    .select(['id'])
-    .executeTakeFirst()
-  if (!review)
-    return { ok: false, status: 404, reason: 'Review not found.' }
+  return await db.transaction(async () => {
+    const review = await db.selectFrom('business_reviews')
+      .where('id', '=', reviewId)
+      .where('is_published', '=', 1)
+      .select(['id'])
+      .executeTakeFirst()
+    if (!review)
+      return { ok: false as const, status: 404 as const, reason: 'Review not found.' }
 
-  const duplicate = await db.selectFrom('review_flags')
-    .where('business_review_id', '=', reviewId)
-    .where('customer_id', '=', customerId)
-    .where('status', '=', 'pending')
-    .select(['id'])
-    .executeTakeFirst()
-  if (duplicate)
-    return { ok: false, status: 409, reason: 'You have already reported this review.' }
+    const duplicate = await db.selectFrom('review_flags')
+      .where('business_review_id', '=', reviewId)
+      .where('customer_id', '=', customerId)
+      .where('status', '=', 'pending')
+      .select(['id'])
+      .executeTakeFirst()
+    if (duplicate)
+      return { ok: false as const, status: 409 as const, reason: 'You have already reported this review.' }
 
-  const created = await db.insertInto('review_flags').values({
-    uuid: crypto.randomUUID(),
-    business_review_id: reviewId,
-    customer_id: customerId,
-    reason: input.reason,
-    details: String(input.details ?? '').trim().slice(0, 600),
-    status: 'pending',
-  } as never).returning(['id']).executeTakeFirst() as { id: number }
+    const created = await db.insertInto('review_flags').values({
+      uuid: crypto.randomUUID(),
+      business_review_id: reviewId,
+      customer_id: customerId,
+      reason: input.reason,
+      details: String(input.details ?? '').trim().slice(0, 600),
+      status: 'pending',
+    } as never).returning(['id']).executeTakeFirst() as { id: number }
 
-  return { ok: true, flagId: Number(created.id) }
+    return { ok: true as const, flagId: Number(created.id) }
+  }, sqliteWriteOptions())
 }
 
 export async function pendingReviewFlags(): Promise<ReviewFlagRecord[]> {

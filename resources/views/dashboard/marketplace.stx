@@ -13,6 +13,19 @@ export const operationLabels = {
   rejected: t('claims.reject'),
   hide: t('admin.take_down'),
   restore: t('admin.put_back'),
+  reviewFlags: {
+    dismiss: t('review_flag.dismiss'),
+    dismissConfirm: t('review_flag.dismiss_confirm'),
+    hide: t('review_flag.hide'),
+    hideConfirm: t('review_flag.hide_confirm'),
+    reasons: {
+      spam: t('review_flag.spam'),
+      off_topic: t('review_flag.off_topic'),
+      harassment: t('review_flag.harassment'),
+      fake: t('review_flag.fake'),
+      conflict_of_interest: t('review_flag.conflict_of_interest'),
+    },
+  },
   cancel: t('common.cancel'),
   failed: t('common.error'),
   pickupFailed: t('marketplace.pickup_failed'),
@@ -109,6 +122,7 @@ defineClientPayload({ operationLabels, showListingConnect })
   <div class="flex flex-wrap gap-2 mt-5" role="group" aria-label="{{ t('marketplace.operations') }}">
     <button type="button" :aria-pressed="active() === 'claims'" @click="select('claims')" class="{{ queueButton }}">{{ t('claims.title') }}</button>
     <button type="button" :aria-pressed="active() === 'listings'" @click="select('listings')" class="{{ queueButton }}">{{ t('admin.listings') }}</button>
+    <button type="button" :aria-pressed="active() === 'reviewFlags'" @click="select('reviewFlags')" class="{{ queueButton }}">{{ t('review_flag.queue') }}</button>
     <button type="button" :aria-pressed="active() === 'markets'" @click="select('markets')" class="{{ queueButton }}">{{ t('marketplace.markets') }}</button>
     <button type="button" :aria-pressed="active() === 'coverage'" @click="select('coverage')" class="{{ queueButton }}">{{ t('marketplace.coverage_title') }}</button>
     <button type="button" :aria-pressed="active() === 'deliveryIssues'" @click="select('deliveryIssues')" class="{{ queueButton }}">{{ t('marketplace.delivery_issues') }}</button>
@@ -476,6 +490,30 @@ defineClientPayload({ operationLabels, showListingConnect })
     </div>
   </section>
 
+  <section :if="active() === 'reviewFlags' && !failure() && !loading()" class="mt-7" aria-labelledby="marketplace-review-flags">
+    <h2 id="marketplace-review-flags" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('review_flag.queue') }}</h2>
+    <p :if="!reviewFlags().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('review_flag.empty') }}</p>
+    <ul :if="reviewFlags().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+      <li :for="flag in reviewFlags()" x-cloak class="py-4">
+        <div class="flex flex-wrap gap-3 items-start justify-between">
+          <div class="min-w-0 break-words">
+            <h3 class="font-semibold text-gray-900 dark:text-white">{{ flag.businessName }}</h3>
+            <p class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ reviewFlagReason(flag.reason) }}<time :if="flag.createdAt" :datetime="flag.createdAt"> · {{ issueTime(flag.createdAt) }}</time></p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" :disabled="working()" @click="askReviewDecision(flag, 'dismiss')">{{ t('review_flag.dismiss') }}</Button>
+            <Button type="button" variant="secondary" :disabled="working()" @click="askReviewDecision(flag, 'hide_review')">{{ t('review_flag.hide') }}</Button>
+          </div>
+        </div>
+        <blockquote :if="flag.reviewTitle || flag.reviewBody" class="mt-3 pl-3 break-words text-sm border-gray-300 border-l-2 dark:border-gray-700">
+          <p :if="flag.reviewTitle" class="font-medium text-gray-900 dark:text-gray-100">{{ flag.reviewTitle }}</p>
+          <p :if="flag.reviewBody" class="text-gray-700 dark:text-gray-300">{{ flag.reviewBody }}</p>
+        </blockquote>
+        <p :if="flag.details" class="mt-3 break-words text-gray-700 text-sm dark:text-gray-300">{{ flag.details }}</p>
+      </li>
+    </ul>
+  </section>
+
   <ConfirmDialog
     :isOpen="Boolean(task())"
     :title="task()?.title ?? ''"
@@ -705,6 +743,7 @@ import type { marketplaceDineRefunds } from '../../../app/Actions/Dine/refunds'
 import type { Balance, Statement } from '../../../app/Actions/Money/statements'
 import type { cancellationPayments } from '../../../app/Actions/Order/cancel'
 import type { merchantConnectStatus } from '../../../app/Actions/Payment/merchant-connect'
+import type { ReviewFlagRecord } from '../../../app/Actions/Review/moderation'
 import { dashboardApi, DashboardApiError } from '@stacksjs/defaults/functions/dashboard-api'
 import { useClipboard } from '@stacksjs/stx/composables/use-clipboard'
 import { balancesByCurrency, isPayableStatement, ledgerAmount, loadOlderStatement, payoutFor, statementPagePath } from '../../functions/ledger'
@@ -726,7 +765,7 @@ type Confirmation = Operation & { title: string, label: string, description: str
 
 const labels = operationLabels
 const searchParams = useSearchParams()
-const sections = ['claims', 'listings', 'markets', 'coverage', 'deliveryIssues', 'farmBoxHolds', 'paymentReview', 'balances', 'guards'] as const
+const sections = ['claims', 'listings', 'reviewFlags', 'markets', 'coverage', 'deliveryIssues', 'farmBoxHolds', 'paymentReview', 'balances', 'guards'] as const
 type Section = typeof sections[number]
 const active = derived(() => sections.find(section => section === searchParams.get('section')) ?? 'claims')
 const loading = state(true)
@@ -734,6 +773,7 @@ const failure = state<{ message: string, status: number } | null>(null)
 const notice = state(false)
 const claims = state<ClaimRow[]>([])
 const listings = state<CurationRow[]>([])
+const reviewFlags = state<ReviewFlagRecord[]>([])
 const report = state<GuardReport | null>(null)
 const coverage = state<Coverage | null>(null)
 const markets = state<MarketStatus[]>([])
@@ -830,6 +870,9 @@ async function load() {
       case 'claims':
         await receive(dashboardApi<Data<ClaimRow[]>>('/api/claims'), ({ data }) => claims.set(data))
         break
+      case 'reviewFlags':
+        await receive(dashboardApi<Data<ReviewFlagRecord[]>>('/api/admin/review-flags'), ({ data }) => reviewFlags.set(data))
+        break
       case 'guards':
         await receive(dashboardApi<Data<GuardReport>>('/api/admin/guards'), ({ data }) => report.set(data))
         break
@@ -923,6 +966,25 @@ function moveListingPage(forward: boolean) {
 
 function listingPath(listing: { slug: string }) {
   return `/api/admin/listings/${encodeURIComponent(listing.slug)}/details`
+}
+
+function reviewFlagReason(reason: ReviewFlagRecord['reason']): string {
+  return labels.reviewFlags.reasons[reason] ?? reason
+}
+
+function askReviewDecision(flag: ReviewFlagRecord, decision: 'dismiss' | 'hide_review') {
+  const hide = decision === 'hide_review'
+  const labelsForReview = labels.reviewFlags
+  const title = hide ? labelsForReview.hide : labelsForReview.dismiss
+  mutationError.set('')
+  task.set({
+    path: `/api/admin/review-flags/${flag.id}/decide`,
+    body: { decision },
+    title,
+    label: title,
+    description: hide ? labelsForReview.hideConfirm : labelsForReview.dismissConfirm,
+    danger: hide,
+  })
 }
 
 async function editListing(listing: CurationRow) {

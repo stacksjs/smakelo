@@ -1,0 +1,56 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+</script>
+
+<details class="mt-1" data-review-report>
+  <summary class="flex items-center w-fit min-h-11 cursor-pointer text-sm underline underline-offset-4" style="color: var(--ink-soft)">{{ t('review_flag.report') }}</summary>
+  <form :if="result() !== 'sent' && result() !== 'duplicate'" class="pt-2 max-w-sm space-y-3" @submit.prevent="report()">
+    <label class="grid gap-1 text-sm">
+      {{ t('review_flag.reason') }}
+      <select required x-model="reason" :disabled="working()" class="px-3 py-2 w-full min-h-11 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+        <option value=""></option>
+        <option value="spam">{{ t('review_flag.spam') }}</option>
+        <option value="off_topic">{{ t('review_flag.off_topic') }}</option>
+        <option value="harassment">{{ t('review_flag.harassment') }}</option>
+        <option value="fake">{{ t('review_flag.fake') }}</option>
+        <option value="conflict_of_interest">{{ t('review_flag.conflict_of_interest') }}</option>
+      </select>
+    </label>
+    <label class="grid gap-1 text-sm">
+      {{ t('review_flag.details') }}
+      <textarea rows="3" maxlength="600" x-model="details" :disabled="working()" class="px-3 py-2 w-full rounded-xl resize-y" style="background: var(--paper); border: 1px solid var(--line)"></textarea>
+    </label>
+    <button type="submit" :disabled="working() || !reason()" class="storefront-cta storefront-cta-small">{{ t('review_flag.submit') }}</button>
+    <p :if="result() === 'failed'" role="alert" class="text-sm" style="color: var(--accent)">{{ t('common.error') }}</p>
+  </form>
+  <p :if="result() === 'sent'" role="status" class="text-sm" style="color: var(--ink-soft)">{{ t('review_flag.sent') }}</p>
+  <p :if="result() === 'duplicate'" role="status" class="text-sm" style="color: var(--ink-soft)">{{ t('review_flag.already_reported') }}</p>
+</details>
+
+<script client>
+import { send } from '../functions/session'
+
+const reviewId = useReactiveProp('reviewId', 0)
+const reason = state('')
+const details = state('')
+const working = state(false)
+const result = state<'idle' | 'sent' | 'duplicate' | 'failed'>('idle')
+
+async function report() {
+  if (working() || !reason() || !Number.isSafeInteger(reviewId()) || reviewId() < 1)
+    return
+
+  working.set(true)
+  result.set('idle')
+  try {
+    const response = await send(`/api/reviews/${reviewId()}/flag`, { reason: reason(), details: details().trim() })
+    result.set(response.ok ? 'sent' : response.status === 409 ? 'duplicate' : 'failed')
+  }
+  catch {
+    result.set('failed')
+  }
+  finally {
+    working.set(false)
+  }
+}
+</script>

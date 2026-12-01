@@ -528,6 +528,7 @@ function menuAnchor(name: string): string {
                     >{{ review.votedByMe ? say('review.helpful_yours', 'You found this helpful') : say('review.helpful', 'Helpful') }}</button>
                     <span class="text-[12px]" style="color: var(--ink-soft)">{{ helpfulCount(review.helpfulCount) }}</span>
                   </div>
+                  <ReportReview :if="!review.mine" :reviewId="review.id" />
                 </div>
               </article>
             </div>

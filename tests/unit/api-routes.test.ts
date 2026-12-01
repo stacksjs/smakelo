@@ -2334,6 +2334,37 @@ describe('what a signed-in stranger still may not do', () => {
     assertDatabaseHas('delivery_offers', { id: expiredOfferId, delivery_retry_id: priorRetryId, status: 'expired' })
   })
 
+  test('reports a published review and gives only operators a private moderation decision', async () => {
+    const { businessId } = seedShop({ rating_average: 3, rating_count: 2 })
+    const [authorId] = database.seed('customers', [{ name: 'Reviewer', email: 'review-author@example.invalid', avatar: '' }])
+    const [reviewId] = database.seed('business_reviews', [
+      { uuid: crypto.randomUUID(), business_id: businessId, customer_id: authorId, rating: 1, title: 'An advert', body: 'Unrelated promotion', is_published: 1 },
+      { uuid: crypto.randomUUID(), business_id: businessId, customer_id: authorId, rating: 5, title: 'Great food', body: 'Fresh and tasty', is_published: 1 },
+    ])
+    const responses = await Promise.all(Array.from({ length: 2 }, () => post(
+      `/reviews/${reviewId}/flag`, { reason: 'spam', details: 'Promotional text' }, { 'x-visitor': 'reviewflagtipamifixture' },
+    )))
+    expect(responses.map(response => response.status).sort()).toEqual([201, 409])
+    const report = responses.find(response => response.status === 201)!
+
+    const operator = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+    const merchant = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const queue = '/admin/review-flags'
+    const decision = `${queue}/${report.body.data.flagId}/decide`
+    expect((await get(queue)).status).toBe(401)
+    expect((await get(queue, merchant)).status).toBe(403)
+    expect((await post(decision, { decision: 'hide_review' }, merchant)).status).toBe(403)
+    expect((await post(decision, { decision: 'invalid' }, operator)).status).toBe(422)
+
+    const response = await route.handleRequest(new Request(`http://localhost${queue}`, { headers: operator }))
+    expect(response?.headers.get('cache-control')).toBe('private, no-store')
+    expect((await read(response)).body.data).toMatchObject([{ businessName: 'A Shop', reason: 'spam', reviewTitle: 'An advert' }])
+    expect((await post(decision, { decision: 'hide_review' }, operator)).body.data.status).toBe('hidden')
+    expect((await get(queue, operator)).body.data).toEqual([])
+    expect((await get('/businesses/a-shop/reviews')).body.data.reviews.map((review: { title: string }) => review.title)).toEqual(['Great food'])
+    assertDatabaseHas('businesses', { id: businessId, rating_average: 5, rating_count: 1 })
+  })
+
   test('operations can grant and remove market coverage for a linked courier', async () => {
     const [marketId] = database.seed('markets', [factory.market()])
     const [userId] = database.seed('users', [{ name: 'Courier', email: 'coverage@example.invalid', password: 'x' }])
