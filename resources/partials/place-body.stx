@@ -267,35 +267,32 @@ function menuAnchor(name: string): string {
                     @foreach (section.items as item)
                       <div :if="matchesMenuFilter({{ item.id }})" data-menu-timed="{{ item.timed }}" data-menu-available="{{ item.availableAtMenuTime }}" class="place-dish-card p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
                         <div class="flex gap-4 items-start sm:gap-5 p-4 sm:p-5 rounded-[calc(1.5rem-0.375rem)]">
-                          {{-- A picture of the kind of dish. Stock, and chosen
-                            from the dish's own name, so it is honest about
-                            being illustrative rather than a photograph of this
-                            kitchen's plate.
-
-                            Tappable, because a photograph is the thing on a
-                            menu row people reach for first. It opens the same
-                            drawer the name does. --}}
                           <button
                             type="button"
                             @click="openItem({{ item.id }})"
-                            class="flex flex-none items-center justify-center h-20 w-20 sm:h-24 sm:w-24 rounded-[1rem] duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] transition-transform active:scale-[0.98] cover"
-                            data-blur="{{ item.photoBlur }}"
-                            style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}"
-                            aria-label="{{ item.name }}"
+                            class="flex flex-1 gap-4 items-start sm:gap-5 min-w-0 text-left rounded-[1rem] hover:opacity-80 motion-safe:transition-opacity"
+                            aria-labelledby="dish-name-{{ item.id }}"
+                            aria-describedby="dish-details-{{ item.id }}"
                           >
-                            <i class="cover-mark w-6 h-6 {{ vm.iconClass }}"></i>
-                            <img class="cover-photo" src="{{ item.photo }}" srcset="{{ item.photoSrcset }}" sizes="96px" alt="" loading="lazy" decoding="async" width="400" height="280">
+                            <span
+                              class="flex flex-none items-center justify-center h-20 w-20 sm:h-24 sm:w-24 rounded-[1rem] cover"
+                              data-blur="{{ item.photoBlur }}"
+                              style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}"
+                              aria-hidden="true"
+                            >
+                              <i class="cover-mark w-6 h-6 {{ vm.iconClass }}"></i>
+                              <img class="cover-photo" src="{{ item.photo }}" srcset="{{ item.photoSrcset }}" sizes="96px" alt="" loading="lazy" decoding="async" width="400" height="280">
+                            </span>
+                            <span class="min-w-0">
+                              <span id="dish-name-{{ item.id }}" class="block font-medium text-[15px]">{{ item.name }}</span>
+                              <span id="dish-details-{{ item.id }}" class="block">
+                                <span class="mt-1.5 leading-relaxed line-clamp-2 text-[14px]" style="color: var(--ink-soft)">{{ item.description }}</span>
+                                <span class="block mt-2 font-medium tabular-nums text-[15px]">{{ item.price }}</span>
+                                <span :if="menuReady() && itemById({{ item.id }})?.timed && itemById({{ item.id }})?.availableAtMenuTime === false && !checkout().menuTimingLoading"
+                                  class="block mt-1 text-xs" style="color: var(--ink-soft)">{{ t('menu_availability.unavailable') }}</span>
+                              </span>
+                            </span>
                           </button>
-
-                          <div class="flex-1 min-w-0">
-                            <button type="button" @click="openItem({{ item.id }})" class="text-left hover:opacity-70 duration-500 transition-opacity">
-                              <p class="font-medium text-[15px]">{{ item.name }}</p>
-                            </button>
-                            <p class="mt-1.5 leading-relaxed line-clamp-2 text-[14px]" style="color: var(--ink-soft)">{{ item.description }}</p>
-                            <p class="mt-2 font-medium tabular-nums text-[15px]">{{ item.price }}</p>
-                            <p :if="menuReady() && itemById({{ item.id }})?.timed && itemById({{ item.id }})?.availableAtMenuTime === false && !checkout().menuTimingLoading"
-                              class="mt-1 text-xs" style="color: var(--ink-soft)">{{ t('menu_availability.unavailable') }}</p>
-                          </div>
 
                           {{-- Add, or change how many.
 
