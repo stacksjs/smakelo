@@ -76,20 +76,23 @@ function shop(options: { tax?: 'exclusive' | 'inclusive', connect?: boolean, mer
   const [nearId, farId, beyondId] = database.seed('addresses', [
     address('10 Near Avenue', 34.0245), address('20 Far Avenue', 34.0595), address('30 Beyond Avenue', 34.1395),
   ])
-  if (options.connect) {
-    database.seed('business_connect_accounts', [{
+  const [associationId] = options.connect
+    ? database.seed('business_connect_accounts', [{
       uuid: crypto.randomUUID(), business_id: businessId, country: inclusive ? 'DE' : 'US', stripe_account_id: 'acct_changes',
     }])
-  }
+    : []
 
-  return { marketId: marketId!, marketSlug, businessId: businessId!, dishId: dishId!, sideId: sideId!, customerId: customerId!, nearId: nearId!, farId: farId!, beyondId: beyondId! }
+  return { marketId: marketId!, marketSlug, businessId: businessId!, dishId: dishId!, sideId: sideId!, customerId: customerId!, nearId: nearId!, farId: farId!, beyondId: beyondId!, associationId }
 }
 
 async function place(fixture: Shop, overrides: Record<string, unknown> = {}) {
   const placed = await placeOrder({
     ...buyer, businessSlug: 'a-shop', fulfilment: 'delivery', deliveryAddressId: fixture.nearId, tipCents: 300,
     lines: [{ productId: fixture.dishId, quantity: 2 }], ...overrides,
-  } as never)
+  } as never, undefined, fixture.associationId
+    ? async (businessId, associationId, stripeAccountId) => businessId === fixture.businessId
+      && associationId === fixture.associationId && stripeAccountId === 'acct_changes'
+    : undefined)
   if (!placed.ok)
     throw new Error(placed.reason)
   return placed
