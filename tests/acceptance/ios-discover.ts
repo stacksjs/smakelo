@@ -157,8 +157,8 @@ const controller = Bun.serve({
   },
 })
 
-async function run(args: string[]) {
-  const child = Bun.spawn(args, { stdout: 'inherit', stderr: 'inherit', signal: AbortSignal.timeout(600_000) })
+async function run(args: string[], timeout = 600_000) {
+  const child = Bun.spawn(args, { stdout: 'inherit', stderr: 'inherit', signal: AbortSignal.timeout(timeout) })
   assert.equal(await child.exited, 0, `${args.slice(0, 3).join(' ')} failed`)
 }
 
@@ -198,6 +198,17 @@ try {
   await Bun.write(join(artifacts, 'courier-journey.json'), JSON.stringify(courier.verify(), null, 2))
   await Bun.write(join(artifacts, 'buyer-session.json'), JSON.stringify(buyer.verify(), null, 2))
   await Bun.write(join(artifacts, 'localized-orders.json'), JSON.stringify(localization.verify(), null, 2))
+}
+catch (error) {
+  if (device) {
+    try {
+      await run(['xcrun', 'simctl', 'io', device, 'screenshot', join(artifacts, 'failed-simulator-screen.png')], 15_000)
+    }
+    catch (screenshotError) {
+      console.error('Could not capture the failed simulator screen', screenshotError)
+    }
+  }
+  throw error
 }
 finally {
   await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({ all: all.total, filtered: filtered.total, traffic }, null, 2))
