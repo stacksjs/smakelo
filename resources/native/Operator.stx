@@ -502,7 +502,7 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-10" :refreshing="loading" @refresh="load(true)" testID="native-operator-scroll">
-    <View :show="loading() && !manage()">
+    <View :if="loading() && !manage()">
       <LoadingScreen variant="cards" testID="native-operator-loading" />
     </View>
 

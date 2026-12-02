@@ -109,7 +109,7 @@ onMount(() => {
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-saved-scroll">
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
-    <View :show="loading() && !places().length">
+    <View :if="loading() && !places().length">
       <LoadingScreen variant="cards" />
     </View>
 

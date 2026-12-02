@@ -358,7 +358,7 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView :show="!dish() && !joiningPlan()" class="flex-1 pb-10" :refreshing="loading" @refresh="load()" testID="native-place-scroll">
-    <View :show="loading() && !place()">
+    <View :if="loading() && !place()">
       <LoadingScreen variant="cards" />
     </View>
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />

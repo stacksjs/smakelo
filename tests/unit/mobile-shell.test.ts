@@ -154,6 +154,7 @@ test('Home displays the public directory without creating a guest session', asyn
     root: process.cwd(),
   })
   const visitorWrites: unknown[] = []
+  const { promise: placesReady, resolve: finishLoading } = Promise.withResolvers<void>()
   const screen = mountNativeScreen(code, 'Home', {
     appURL: origin,
     apiBase: origin,
@@ -161,17 +162,22 @@ test('Home displays the public directory without creating a guest session', asyn
       if (module === 'SecureStorage' && (method === 'set' || method === 'setIfAbsent') && args[0] === 'tipami.visitor')
         visitorWrites.push(args[1])
     },
-    api(path, request) {
+    async api(path, request) {
       expect(path).toStartWith('/api/businesses?')
       expect(request.headers?.['X-Visitor']).toBeUndefined()
+      await placesReady
       return { data: [{ name: 'Fixture Kitchen', slug: 'fixture-kitchen', isPartner: true, type: 'restaurant' }] }
     },
   })
   try {
+    await screen.waitFor(() => Boolean(screen.byTestID('native-home-loading')), 'Home shows the loading skeleton while places are requested')
+    finishLoading()
     await screen.waitFor(() => screen.texts().includes('Fixture Kitchen'), 'Home displays a public restaurant')
+    expect(screen.byTestID('native-home-loading')).toBeUndefined()
     expect(visitorWrites).toEqual([])
   }
   finally {
+    finishLoading()
     screen.unmount()
   }
 }, 30_000)

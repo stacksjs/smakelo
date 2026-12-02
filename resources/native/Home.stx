@@ -209,7 +209,7 @@ onMount(() => {
     </ScrollView>
 
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="mt-4 mx-4" testID="native-home-error" />
-    <View :show="loading() && !places().length" testID="native-home-loading">
+    <View :if="loading() && !places().length" testID="native-home-loading">
       <LoadingScreen variant="cards" />
     </View>
 

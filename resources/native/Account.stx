@@ -224,7 +224,7 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-account-scroll">
-    <View :show="loading() && !account()">
+    <View :if="loading() && !account()">
       <LoadingScreen variant="account" />
     </View>
     <Text :show="error() && surfaces()?.user" :text="error() && copy.t(error())" :class="ui.danger" class="mt-3 mx-4" />

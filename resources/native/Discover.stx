@@ -323,7 +323,7 @@ onMount(() => {
     </View>
 
     <Text :show="loadFailed" :text="copy.t('native.browse.load_failed')" :class="ui.danger" class="mx-4 my-2" />
-    <View :show="loading() && !places().length">
+    <View :if="loading() && !places().length">
       <LoadingScreen variant="cards" />
     </View>
 

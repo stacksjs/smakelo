@@ -454,10 +454,10 @@ onMount(() => {
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" testID="native-checkout-scroll">
     <Text :show="shop()" :text="shop()?.name" :class="ui.sectionHeader" />
-    <View :show="busy() && !shop() && !receipt() && !paymentPending()">
+    <View :if="busy() && !shop() && !receipt() && !paymentPending()">
       <LoadingScreen variant="cards" />
     </View>
-    <ActivityIndicator :show="busy() && (shop() || receipt() || paymentPending())" class="my-4" />
+    <ActivityIndicator :if="busy() && (shop() || receipt() || paymentPending())" class="my-4" />
     <Text :show="error()" :text="error() && copy.t(error(), { business: shop()?.name ?? '' })" :class="ui.danger" class="mx-4 my-2" />
     <Button variant="secondary" :show="!busy() && !shop() && !receipt() && !paymentPending()" :class="ui.secondary" class="mx-4" :title="copy.t('common.retry')" @click="load()" />
 

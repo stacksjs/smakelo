@@ -63,7 +63,7 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()">
-    <View :show="loading()">
+    <View :if="loading()">
       <LoadingScreen variant="table" />
     </View>
     <Text :show="error()" :text="error() && copy.t(error())" :class="ui.danger" class="mx-4 my-3" />
