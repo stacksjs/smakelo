@@ -182,6 +182,7 @@ jobs:
             ${{ runner.temp }}/tipami-ios-acceptance/discover-requests.json
             ${{ runner.temp }}/tipami-ios-acceptance/tracking-stream.json
             ${{ runner.temp }}/tipami-ios-acceptance/buyer-session.json
+            ${{ runner.temp }}/tipami-ios-acceptance/localized-orders.json
             ${{ runner.temp }}/tipami-ios-acceptance/courier-journey.json
           retention-days: 7
 

@@ -3,8 +3,9 @@ import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
+import { nativeLanguageOptions } from '../../resources/functions/native-language'
 import { nativeMoney } from '../../resources/functions/native-api'
-import { buyerSchedule, restaurant, reviewBuyerCheckout, slug } from './android-checkout'
+import { acceptanceCopy, acceptanceLocales, buyerSchedule, restaurant, reviewBuyerCheckout, slug } from './android-checkout'
 import { startAndroidDevice } from './android-device'
 
 const [apk, databasePath, artifactsDirectory] = Bun.argv.slice(2)
@@ -42,8 +43,8 @@ const customerId = db.transaction(() => {
     .run(crypto.randomUUID(), customer.id, business.id, fixtureCreditCents)
   return customer.id
 })()
-const firstOrderId = db.query<{ id: number }, []>('SELECT COALESCE(MAX(id), 0) AS id FROM orders').get()!.id
-const amount = (cents: number) => nativeMoney(cents, '€', 'en')
+let previousOrderId = db.query<{ id: number }, []>('SELECT COALESCE(MAX(id), 0) AS id FROM orders').get()!.id
+let availableCents = fixtureCreditCents
 
 const device = await startAndroidDevice(sdk, artifactsDirectory)
 try {
@@ -55,38 +56,58 @@ try {
   await device.press('Sign in')
   await device.visible('Sign out', 'down')
 
-  await reviewBuyerCheckout(device, 'pickup', await buyerSchedule(origin))
-  await device.visible(`${amount(fixtureCreditCents)} available`, 'down')
-  await device.press('native-checkout-credit', 'down')
-  await device.visible(`Amount due · ${amount(0)}`, 'down')
-  await device.press('Remove credit', 'up')
-  await device.press('native-checkout-credit', 'down')
-  await device.visible(`Amount due · ${amount(0)}`, 'down')
-  await device.press('native-place-order', 'down')
-  await device.visible('Order received')
-  await device.visible(`Card amount · ${amount(0)}`, 'down')
-  await device.visible('Track order', 'down')
+  for (const locale of acceptanceLocales) {
+    const copy = acceptanceCopy(locale)
+    const language = nativeLanguageOptions.find(entry => entry.code === locale)
+    assert(language)
+    if (locale !== 'en')
+      await device.open('account')
+    await device.press(`native-language-${locale}`, 'down')
+    await device.visible(copy.t('native.account.language_selected', { language: language.label }))
+    const amount = (cents: number) => nativeMoney(cents, '€', locale)
 
-  const orders = db.query<{
-    id: number, total_cents: number, wallet_cents: number, captured_cents: number, card_payments: number
-  }, [number, number, number]>(`
-    SELECT orders.id, total_amount AS total_cents, checkout_wallet_cents AS wallet_cents,
-      (SELECT COALESCE(SUM(amount_cents), 0) FROM order_wallet_allocations
-        WHERE order_id = orders.id AND captured_at IS NOT NULL AND released_at IS NULL) AS captured_cents,
-      (SELECT COUNT(*) FROM payments WHERE order_id = orders.id) AS card_payments
-    FROM orders WHERE id > ? AND customer_id = ? AND business_id = ? AND order_type = 'PICKUP'
-  `).all(firstOrderId, customerId, business.id)
-  assert.equal(orders.length, 1)
-  const order = orders[0]!
-  assert(order.total_cents > 0 && order.total_cents <= fixtureCreditCents)
-  assert.equal(order.wallet_cents, order.total_cents)
-  assert.equal(order.captured_cents, order.total_cents)
-  assert.equal(order.card_payments, 0)
-  await device.press('Track order', 'down')
-  await device.visible('native-track-scroll')
-  await device.visible(restaurant)
-  await device.visible(amount(order.total_cents), 'down')
-  console.log(JSON.stringify(order))
+    const schedule = await buyerSchedule(origin)
+    await reviewBuyerCheckout(device, 'pickup', schedule, undefined, locale)
+    await device.visible(copy.t('checkout.wallet_credit_balance', { amount: amount(availableCents) }), 'down')
+    await device.press('native-checkout-credit', 'down')
+    await device.visible(`${copy.t('checkout.wallet_cash_due')} · ${amount(0)}`, 'down')
+    await device.press(copy.t('checkout.wallet_credit_remove'), 'up')
+    await device.press('native-checkout-credit', 'down')
+    await device.visible(`${copy.t('checkout.wallet_cash_due')} · ${amount(0)}`, 'down')
+    await device.press('native-place-order', 'down')
+    await device.visible(copy.t('status.pending'))
+    await device.visible(`${copy.t('checkout.wallet_card_amount')} · ${amount(0)}`, 'down')
+    await device.visible(copy.t('tracking.track_order'), 'down')
+
+    const orders = db.query<{
+      id: number, total_cents: number, wallet_cents: number, captured_cents: number, card_payments: number, currency: string, scheduled_for: string
+    }, [number, number, number]>(`
+      SELECT orders.id, orders.currency, orders.scheduled_for, total_amount AS total_cents, checkout_wallet_cents AS wallet_cents,
+        (SELECT COALESCE(SUM(amount_cents), 0) FROM order_wallet_allocations
+          WHERE order_id = orders.id AND captured_at IS NOT NULL AND released_at IS NULL) AS captured_cents,
+        (SELECT COUNT(*) FROM payments WHERE order_id = orders.id) AS card_payments
+      FROM orders WHERE id > ? AND customer_id = ? AND business_id = ? AND order_type = 'PICKUP'
+    `).all(previousOrderId, customerId, business.id)
+    assert.equal(orders.length, 1)
+    const order = orders[0]!
+    assert(order.total_cents > 0 && order.total_cents <= availableCents)
+    assert.equal(order.wallet_cents, order.total_cents)
+    assert.equal(order.captured_cents, order.total_cents)
+    assert.equal(order.card_payments, 0)
+    assert.equal(order.currency, 'eur')
+    assert.equal(order.scheduled_for, schedule.slot)
+    availableCents -= order.captured_cents
+    previousOrderId = order.id
+
+    await device.press(copy.t('tracking.track_order'), 'down')
+    await device.visible('native-track-scroll')
+    await device.visible(restaurant)
+    await device.visible(amount(order.total_cents), 'down')
+    await device.press(copy.t('nav.orders'))
+    await device.visible('native-orders-scroll')
+    await device.visible(restaurant, 'down')
+    console.log(JSON.stringify({ locale, ...order }))
+  }
 }
 finally {
   await device.dispose()

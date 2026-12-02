@@ -9,6 +9,7 @@ import mobile from '../../config/mobile'
 import { NATIVE_REGIONS } from '../../resources/functions/native-api'
 import { prepareBuyerSessionJourney } from './ios-buyer-session'
 import { prepareCourierJourney } from './ios-courier'
+import { prepareIosLocalization } from './ios-localization'
 import { prepareTrackingJourney } from './ios-tracking'
 
 const [appPath, databasePath, artifactPath] = Bun.argv.slice(2)
@@ -60,6 +61,7 @@ const fromOrders: SimulatorStep[] = [
 ]
 const tracking = await prepareTrackingJourney(database, origin)
 const buyer = await prepareBuyerSessionJourney(database, origin)
+const localization = await prepareIosLocalization(database, origin)
 let device: string | undefined
 const courier = prepareCourierJourney(database, () => device, mobile.ios.bundleId)
 const script = serializeSimulatorSteps([
@@ -73,6 +75,7 @@ const script = serializeSimulatorSteps([
   { command: 'shot', name: 'warm-discover-filtered' },
   ...tracking.steps,
   ...buyer.steps,
+  ...localization.steps,
   ...courier.steps,
 ])
 
@@ -108,6 +111,7 @@ const transport = Bun.serve({
     }
     await buyer.observe(incoming.pathname, headers, response)
     await courier.observe(incoming.pathname, request.method, headers, response)
+    await localization.observe(incoming.pathname, request.method, headers, response)
     return tracking.observe(incoming.pathname, headers, startedAt, response)
   },
 })
@@ -189,6 +193,7 @@ try {
   await Bun.write(join(artifacts, 'tracking-stream.json'), JSON.stringify(await tracking.verify(), null, 2))
   await Bun.write(join(artifacts, 'courier-journey.json'), JSON.stringify(courier.verify(), null, 2))
   await Bun.write(join(artifacts, 'buyer-session.json'), JSON.stringify(buyer.verify(), null, 2))
+  await Bun.write(join(artifacts, 'localized-orders.json'), JSON.stringify(localization.verify(), null, 2))
 }
 finally {
   await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({ all: all.total, filtered: filtered.total, traffic }, null, 2))

@@ -1,6 +1,10 @@
 import type { OrderTimes } from '../../app/Actions/Order/order-times'
 import type { startAndroidDevice } from './android-device'
 import { strict as assert } from 'node:assert'
+import { createI18n, type Translations } from '@stacksjs/i18n/client'
+import de from '../../locales/de.yml'
+import en from '../../locales/en.yml'
+import nl from '../../locales/nl.yml'
 import { orderDayLabel, orderSlotLabel } from '../../resources/lib/order-time'
 
 export const slug = 'zur-schwebenden-laterne'
@@ -9,6 +13,13 @@ export const dish = 'Bergische Kartoffelsuppe'
 export const street = 'Neumarkt 10'
 export const city = 'Wuppertal'
 export const confirmation = `${street}, ${city}`
+
+export const acceptanceLocales = ['en', 'de', 'nl'] as const
+export type AcceptanceLocale = typeof acceptanceLocales[number]
+
+export function acceptanceCopy(locale: AcceptanceLocale) {
+  return createI18n({ locale, messages: { en, de, nl } as Translations })
+}
 
 export async function buyerSchedule(origin: string) {
   const response = await fetch(`${origin}/api/businesses/${slug}/order-times`, { signal: AbortSignal.timeout(20_000) })
@@ -24,7 +35,9 @@ export async function reviewBuyerCheckout(
   fulfilment: 'pickup' | 'delivery',
   { slot, timeZone }: Awaited<ReturnType<typeof buyerSchedule>>,
   note?: string,
+  locale: AcceptanceLocale = 'en',
 ) {
+  const copy = acceptanceCopy(locale)
   await device.open(`places/${slug}`)
   await device.visible('native-place-scroll')
   await device.visible(restaurant)
@@ -32,28 +45,28 @@ export async function reviewBuyerCheckout(
   if (search.text !== dish)
     await device.enterText('native-menu-search', dish)
   await device.visible(dish, 'down')
-  await device.press('Add', 'down')
-  await device.press('Add to basket', 'down')
+  await device.press(copy.t('cart.add'), 'down')
+  await device.press(copy.t('native.basket.add'), 'down')
   await device.press('native-review-checkout')
   await device.visible('native-checkout-scroll')
-  await device.press(fulfilment === 'pickup' ? 'Pickup' : 'Delivery', 'down')
+  await device.press(copy.t('order.' + fulfilment), 'down')
 
   if (fulfilment === 'delivery') {
-    await device.press('Use another address', 'down')
+    await device.press(copy.t('native.checkout.other_address'), 'down')
     await device.visible('native-address-street', 'down')
     await device.enterText('native-address-street', street)
     await device.enterText('native-address-city', city)
-    await device.press('Confirm address', 'down')
+    await device.press(copy.t('checkout.address_check'), 'down')
     await device.visible(confirmation, 'up')
   }
 
-  await device.press('Schedule', 'down')
-  await device.press(orderDayLabel(slot, timeZone, 'en'), 'down')
-  await device.press(orderSlotLabel(slot, timeZone, 'en'), 'down')
+  await device.press(copy.t('checkout.schedule'), 'down')
+  await device.press(orderDayLabel(slot, timeZone, locale), 'down')
+  await device.press(orderSlotLabel(slot, timeZone, locale), 'down')
   if (note) {
     await device.visible('native-order-note', 'down')
     await device.enterText('native-order-note', note)
   }
   await device.press('native-quote-order', 'down')
-  await device.visible('Review your order', 'up')
+  await device.visible(copy.t('native.checkout.review_title'), 'up')
 }

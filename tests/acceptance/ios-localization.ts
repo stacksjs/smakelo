@@ -1,0 +1,115 @@
+import type { Database } from 'bun:sqlite'
+import type { SimulatorStep } from '@stacksjs/mobile/testing'
+import { strict as assert } from 'node:assert'
+import { nativeLanguageOptions } from '../../resources/functions/native-language'
+import { nativeMoney } from '../../resources/functions/native-api'
+import { orderDayLabel, orderSlotLabel } from '../../resources/lib/order-time'
+import { acceptanceCopy, acceptanceLocales, buyerSchedule, dish, restaurant, slug } from './android-checkout'
+
+export async function prepareIosLocalization(database: Database, origin: string) {
+  const schedule = await buyerSchedule(origin)
+  const orders: Array<{ locale: string, id: number, code: string, totalCents: number, scheduledFor: string }> = []
+  const tracked = new Set<number>()
+  const steps: SimulatorStep[] = []
+  let locale: typeof acceptanceLocales[number] = 'en'
+
+  for (const language of acceptanceLocales) {
+    const current = acceptanceCopy(locale)
+    const copy = acceptanceCopy(language)
+    if (language !== locale) {
+      const option = nativeLanguageOptions.find(entry => entry.code === language)
+      assert(option)
+      steps.push(
+        { command: 'tab', text: current.t('nav.account') },
+        { command: 'scrollto', text: `native-language-${language}` },
+        { command: 'tapexact', text: option.label },
+        { command: 'expectexact', text: copy.t('native.account.language_selected', { language: option.label }), seconds: 30 },
+      )
+    }
+    locale = language
+    steps.push(
+      { command: 'openurl', url: `tipami://places/${slug}` },
+      { command: 'expectid', text: 'native-place-scroll', seconds: 40 },
+      { command: 'expectexact', text: restaurant, seconds: 30 },
+      { command: 'scrollto', text: 'native-menu-search' },
+      { command: 'typeid', id: 'native-menu-search', text: dish },
+      { command: 'return' },
+      { command: 'expectexact', text: dish, seconds: 25 },
+      { command: 'scrollto', text: copy.t('cart.add') },
+      { command: 'tapexact', text: copy.t('cart.add') },
+      { command: 'tapexact', text: copy.t('native.basket.add') },
+      { command: 'tapexact', text: copy.t('native.basket.view', { count: 1 }) },
+      { command: 'expectid', text: 'native-checkout-scroll', seconds: 35 },
+      { command: 'tapexact', text: copy.t('order.pickup') },
+      { command: 'scrollto', text: copy.t('checkout.schedule') },
+      { command: 'tapexact', text: copy.t('checkout.schedule') },
+      { command: 'scrollto', text: orderDayLabel(schedule.slot, schedule.timeZone, language) },
+      { command: 'tapexact', text: orderDayLabel(schedule.slot, schedule.timeZone, language) },
+      { command: 'scrollto', text: orderSlotLabel(schedule.slot, schedule.timeZone, language) },
+      { command: 'tapexact', text: orderSlotLabel(schedule.slot, schedule.timeZone, language) },
+      { command: 'scrollto', text: copy.t('native.checkout.review_total') },
+      { command: 'tapexact', text: copy.t('native.checkout.review_total') },
+      { command: 'expectexact', text: copy.t('native.checkout.review_title'), seconds: 35 },
+      { command: 'scrollto', text: copy.t('order.place_order') },
+      { command: 'tapexact', text: copy.t('order.place_order') },
+      { command: 'expectexact', text: copy.t('status.pending'), seconds: 40 },
+      { command: 'scrollto', text: copy.t('tracking.track_order') },
+      { command: 'tapexact', text: copy.t('tracking.track_order') },
+      { command: 'expectid', text: 'native-track-scroll', seconds: 40 },
+      { command: 'expectexact', text: copy.t('status.pending'), seconds: 30 },
+      { command: 'expectexact', text: copy.t('native.tracking.items'), seconds: 30 },
+      { command: 'shot', name: `localized-pickup-${language}` },
+      { command: 'tab', text: copy.t('nav.orders') },
+      { command: 'expectid', text: 'native-orders-scroll', seconds: 35 },
+      { command: 'expectexact', text: restaurant, seconds: 30 },
+    )
+  }
+  steps.push(
+    { command: 'tab', text: acceptanceCopy(locale).t('nav.account') },
+    { command: 'scrollto', text: 'native-language-en' },
+    { command: 'tapexact', text: 'English' },
+    { command: 'expectexact', text: 'Sign in to Tipami', seconds: 30 },
+  )
+
+  return {
+    steps,
+    async observe(path: string, method: string, headers: Headers, response: Response) {
+      if (!response.ok)
+        return
+      if (method === 'POST' && path === '/api/orders' && response.status === 201) {
+        const order = (await response.clone().json()).data
+        orders.push({
+          locale: headers.get('accept-language') ?? '',
+          id: order.orderId,
+          code: order.trackingToken,
+          totalCents: order.pricing.totalCents,
+          scheduledFor: order.scheduledFor,
+        })
+      }
+      if (method === 'GET' && path.startsWith('/api/orders/track/')) {
+        const order = orders.find(order => path === '/api/orders/track/' + order.code)
+        if (order && headers.get('accept-language') === order.locale) {
+          const body = (await response.clone().json()).data
+          if (body?.currency === 'eur' && body.timeZone === schedule.timeZone && body.totalCents === order.totalCents)
+            tracked.add(order.id)
+        }
+      }
+    },
+    verify() {
+      assert.deepEqual(orders.map(order => order.locale), [...acceptanceLocales], 'Place one installed pickup in each selected language')
+      for (const order of orders) {
+        const stored = database.query<{ currency: string, total_amount: number, scheduled_for: string }, [number]>(
+          'SELECT currency, total_amount, scheduled_for FROM orders WHERE id = ?',
+        ).get(order.id)
+        assert(stored && tracked.has(order.id), 'The app tracked the same receipt it placed')
+        assert.equal(stored.currency, 'eur')
+        assert.equal(stored.total_amount, order.totalCents)
+        assert.equal(stored.scheduled_for, schedule.slot)
+        assert.equal(order.scheduledFor, schedule.slot)
+      }
+      return orders.map(({ locale, id, totalCents }) => ({
+        locale, orderId: id, currency: 'eur', timeZone: schedule.timeZone, total: nativeMoney(totalCents, '€', locale),
+      }))
+    },
+  }
+}
