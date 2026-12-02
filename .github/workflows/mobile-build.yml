@@ -45,6 +45,7 @@ on:
       - routes/api.ts
       - routes/platform-extensions.ts
       - tests/acceptance/android-*.ts
+      - tests/acceptance/ios-*.ts
   pull_request:
     branches: [main]
     paths:
@@ -89,6 +90,7 @@ on:
       - routes/api.ts
       - routes/platform-extensions.ts
       - tests/acceptance/android-*.ts
+      - tests/acceptance/ios-*.ts
   workflow_dispatch:
     inputs:
       hosted_android_payment:
@@ -130,6 +132,55 @@ jobs:
           -scheme Tipami -destination 'generic/platform=iOS Simulator'
           -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-ios"
           CODE_SIGNING_ALLOWED=NO
+      - name: Verify the installed iOS Discover journey
+        env:
+          APP_URL: http://127.0.0.1:47227
+          APP_ENV: development
+          PORT: '47227'
+          PORT_API: '47228'
+          DB_CONNECTION: sqlite
+          DB_DATABASE_PATH: ${{ runner.temp }}/tipami-ios-test.sqlite
+        run: |
+          set -euo pipefail
+          logs="$RUNNER_TEMP/tipami-ios-acceptance"
+          mkdir -p "$logs"
+          cp .env.example .env
+          ./buddy key:generate
+          ./buddy migrate > "$logs/migrate.log" 2>&1
+          ./buddy seed:demo > "$logs/seed.log" 2>&1
+          ./buddy dev api --no-schedule > "$logs/api.log" 2>&1 &
+          api_pid=$!
+          ./buddy serve --port "$PORT" > "$logs/web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 45); do
+            if curl -fsS --max-time 3 "$APP_URL/api/businesses?partners_only=1" -o /dev/null; then
+              break
+            fi
+            if [ "$attempt" = 45 ]; then
+              tail -n 30 "$logs/api.log" "$logs/web.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          APP_URL=http://127.0.0.1:47229 ./buddy build:ios > "$logs/build.log" 2>&1
+          xcodebuild build -project storage/framework/mobile/ios/Tipami.xcodeproj \
+            -scheme Tipami -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-ios" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$logs/xcode-build.log" 2>&1
+          bun tests/acceptance/ios-discover.ts \
+            "$RUNNER_TEMP/tipami-ios/Build/Products/Debug-iphonesimulator/Tipami.app" \
+            "$DB_DATABASE_PATH" "$logs"
+      - name: Upload iOS acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tipami-ios-discover-acceptance
+          path: |
+            ${{ runner.temp }}/tipami-ios-acceptance/*.log
+            ${{ runner.temp }}/tipami-ios-acceptance/*.png
+            ${{ runner.temp }}/tipami-ios-acceptance/discover-requests.json
+          retention-days: 7
 
   android:
     name: Build the Android APKs

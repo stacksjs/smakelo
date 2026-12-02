@@ -1,0 +1,161 @@
+import type { SimulatorStep } from '@stacksjs/mobile/testing'
+import { Database } from 'bun:sqlite'
+import { strict as assert } from 'node:assert'
+import { mkdir } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { generateXcodeProject, resolveXcodegen } from '@stacksjs/actions/build/ios-toolchain'
+import { prepareIosSimulatorDriver, serializeSimulatorSteps } from '@stacksjs/mobile/testing'
+import mobile from '../../config/mobile'
+import { NATIVE_REGIONS } from '../../resources/functions/native-api'
+
+const [appPath, databasePath, artifactPath] = Bun.argv.slice(2)
+assert(appPath && databasePath && artifactPath, 'Supply the simulator app, seeded database, and artifact directory')
+const artifacts = resolve(artifactPath)
+await mkdir(artifacts, { recursive: true })
+
+const origin = 'http://127.0.0.1:47227'
+const region = NATIVE_REGIONS.find(region => region.slug === 'los-angeles')!
+const query = new URLSearchParams({
+  lat: String(region.latitude),
+  lng: String(region.longitude),
+  radius: String(region.radiusMeters),
+  sort: 'distance',
+  limit: '20',
+  offset: '0',
+})
+
+interface SearchPage {
+  data: { slug: string, name: string }[]
+  total: number
+}
+async function catalog(query: URLSearchParams): Promise<SearchPage> {
+  const response = await fetch(`${origin}/api/businesses?${query}`, { signal: AbortSignal.timeout(15_000) })
+  assert.equal(response.status, 200)
+  return response.json()
+}
+
+const all = await catalog(query)
+query.set('partners_only', '1')
+const filtered = await catalog(query)
+const first = filtered.data[0]
+assert(first && filtered.total > 0 && filtered.total < all.total, 'The fixture must distinguish filtered and unfiltered results')
+
+using database = new Database(resolve(databasePath), { readonly: true })
+const lookup = database.query<{ partner: number }, [string]>('SELECT is_partner AS partner FROM businesses WHERE slug = ?')
+const orderable = (page: SearchPage) => page.data.length > 0 && page.data.every(row => lookup.get(row.slug)?.partner === 1)
+assert(orderable(filtered), 'Every filtered result belongs to an orderable partner')
+const count = (total: number) => `${total} ${total === 1 ? 'place' : 'places'}`
+const fromOrders: SimulatorStep[] = [
+  { command: 'tab', text: 'Orders' },
+  { command: 'expectid', text: 'native-orders-scroll', seconds: 40 },
+  { command: 'expectexact', text: 'You have not ordered anything yet.', seconds: 40 },
+  { command: 'tapexact', text: 'Find somewhere to order from' },
+  { command: 'expectid', text: 'native-discover-scroll', seconds: 45 },
+  { command: 'expectexact', text: count(filtered.total), seconds: 40 },
+  { command: 'expectexact', text: 'Reset filters', seconds: 25 },
+  { command: 'expectexact', text: first.name, seconds: 30 },
+]
+const script = serializeSimulatorSteps([
+  { command: 'launch' },
+  { command: 'expectid', text: 'native-home-scroll', seconds: 55 },
+  ...fromOrders,
+  { command: 'shot', name: 'cold-discover-filtered' },
+  { command: 'tapexact', text: 'Reset filters' },
+  { command: 'expectexact', text: count(all.total), seconds: 40 },
+  ...fromOrders,
+  { command: 'shot', name: 'warm-discover-filtered' },
+])
+
+const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
+const transport = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 47229,
+  async fetch(request) {
+    const incoming = new URL(request.url)
+    const upstream = new URL(origin)
+    upstream.pathname = incoming.pathname
+    upstream.search = incoming.search
+    const headers = new Headers(request.headers)
+    for (const name of ['host', 'connection', 'content-length', 'transfer-encoding'])
+      headers.delete(name)
+    headers.set('accept-encoding', 'identity')
+    const response = await fetch(upstream, {
+      method: request.method,
+      headers,
+      body: request.body,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(20_000),
+    })
+    const params = incoming.searchParams
+    if (response.ok && request.method === 'GET' && incoming.pathname === '/api/businesses'
+      && params.get('lat') === String(region.latitude) && params.get('lng') === String(region.longitude)
+      && params.get('limit') === '20' && params.get('offset') === '0') {
+      const result = await response.clone().json() as SearchPage
+      traffic.push({ filtered: params.get('partners_only') === '1', total: result.total, orderable: orderable(result) })
+    }
+    return response
+  },
+})
+const controller = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  async fetch(request) {
+    const url = new URL(request.url)
+    if (url.pathname === '/script')
+      return new Response(script)
+    if (url.pathname === '/note')
+      console.log(await request.text())
+    if (url.pathname === '/save') {
+      const name = url.searchParams.get('name') ?? ''
+      if (/^[\w-]+\.png$/.test(name))
+        await Bun.write(join(artifacts, name), await request.arrayBuffer())
+    }
+    return new Response('ok')
+  },
+})
+
+async function run(args: string[]) {
+  const child = Bun.spawn(args, { stdout: 'inherit', stderr: 'inherit', signal: AbortSignal.timeout(600_000) })
+  assert.equal(await child.exited, 0, `${args.slice(0, 3).join(' ')} failed`)
+}
+
+let device: string | undefined
+try {
+  const available = Bun.spawnSync(['xcrun', 'simctl', 'list', '-j', 'devices', 'available'])
+  assert.equal(available.exitCode, 0, available.stderr.toString())
+  const { devices } = JSON.parse(available.stdout.toString()) as {
+    devices: Record<string, { udid: string, name: string, isAvailable: boolean }[]>
+  }
+  device = Object.entries(devices).filter(([runtime]) => runtime.includes('.iOS-')).reverse()
+    .flatMap(([, entries]) => entries)
+    .find(entry => entry.isAvailable && entry.name.startsWith('iPhone'))?.udid
+  assert(device, 'The macOS runner needs an available iPhone simulator')
+  const { output, projectName } = prepareIosSimulatorDriver({
+    ...mobile.ios,
+    simulator: { output: join(artifacts, 'driver'), controlUrl: controller.url.href },
+  })
+  generateXcodeProject(await resolveXcodegen(process.cwd()), output)
+  await run(['xcrun', 'simctl', 'boot', device])
+  await run(['xcrun', 'simctl', 'bootstatus', device, '-b'])
+  await run(['xcrun', 'simctl', 'install', device, resolve(appPath)])
+  await run([
+    'xcodebuild', 'test', '-project', join(output, projectName + '.xcodeproj'),
+    '-scheme', projectName, '-destination', `id=${device}`, '-parallel-testing-enabled', 'NO',
+    '-derivedDataPath', join(artifacts, 'driver-build'),
+    '-resultBundlePath', join(artifacts, 'discover.xcresult'),
+    '-test-timeouts-enabled', 'YES', '-maximum-test-execution-time-allowance', '300',
+    'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'ONLY_ACTIVE_ARCH=YES',
+  ])
+  const cold = traffic.findIndex(row => row.filtered && row.total === filtered.total && row.orderable)
+  const reset = traffic.findIndex((row, index) => index > cold && !row.filtered && row.total === all.total)
+  const warm = traffic.findIndex((row, index) => index > reset && row.filtered && row.total === filtered.total && row.orderable)
+  assert(cold >= 0 && reset > cold && warm > reset, 'The device must request filtered, reset, and filtered results in that order')
+  console.log(`iOS opened ${filtered.total} orderable places from Orders on both the first and retained Discover visit.`)
+}
+finally {
+  await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({ all: all.total, filtered: filtered.total, traffic }, null, 2))
+  controller.stop(true)
+  transport.stop(true)
+  if (device)
+    await Bun.spawn(['xcrun', 'simctl', 'shutdown', device], { signal: AbortSignal.timeout(20_000) }).exited
+}
