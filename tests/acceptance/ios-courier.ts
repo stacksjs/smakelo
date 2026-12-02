@@ -137,8 +137,11 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
         acceptedLogin = (await response.clone().json()).access_token
       if (path === consolePath && relaunch && acceptedLogin)
         sessionRestored ||= headers.get('authorization') === `Bearer ${acceptedLogin}`
-      if (path === trackingPath && method === 'GET')
-        delivered ||= (await response.clone().json()).data.status === 'DELIVERED'
+      if (!delivered && path === trackingPath && method === 'GET') {
+        const result = await response.clone().json()
+        if (result.data.status === 'DELIVERED')
+          delivered = true
+      }
     },
     async checkpoint(name: string) {
       switch (name) {
@@ -186,7 +189,10 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
       return true
     },
     verify() {
-      assert(foregroundFix && backgroundFix && sessionRestored && confirmedStop && delivered)
+      assert(sessionRestored, 'Restore the courier session after relaunch')
+      assert(foregroundFix && backgroundFix, 'Record both foreground and background positions')
+      assert(confirmedStop, 'Stop position uploads after disabling sharing')
+      assert(delivered, 'Read the assigned order’s delivered status through the buyer tracking endpoint')
       assert.equal(stored(foregroundFix), 1)
       assert.equal(stored(backgroundFix), 1)
       return { sessionRestored, foregroundFixes: 1, replayedBackgroundFixes: 1, failedUploads, confirmedStop, delivered }

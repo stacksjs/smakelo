@@ -129,7 +129,7 @@ const controller = Bun.serve({
     if (url.pathname === '/exec') {
       const name = url.searchParams.get('name') ?? ''
       try {
-        if (await courier.checkpoint(name))
+        if (await buyer.exec(name) || await courier.checkpoint(name))
           return new Response('ok')
       }
       catch (error) {
@@ -187,8 +187,8 @@ try {
   assert(cold >= 0 && reset > cold && warm > reset, 'The device must request filtered, reset, and filtered results in that order')
   console.log(`iOS opened ${filtered.total} orderable places from Orders on both the first and retained Discover visit.`)
   await Bun.write(join(artifacts, 'tracking-stream.json'), JSON.stringify(await tracking.verify(), null, 2))
-  await Bun.write(join(artifacts, 'buyer-session.json'), JSON.stringify(buyer.verify(), null, 2))
   await Bun.write(join(artifacts, 'courier-journey.json'), JSON.stringify(courier.verify(), null, 2))
+  await Bun.write(join(artifacts, 'buyer-session.json'), JSON.stringify(buyer.verify(), null, 2))
 }
 finally {
   await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({ all: all.total, filtered: filtered.total, traffic }, null, 2))

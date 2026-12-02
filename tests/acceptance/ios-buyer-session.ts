@@ -90,6 +90,7 @@ export function prepareBuyerSessionJourney(database: Database, origin: string) {
     { command: 'expectexact', text: 'Sign in to Tipami', seconds: 45 },
     { command: 'tab', text: 'Orders' },
     { command: 'expectexact', text: empty, seconds: 45 },
+    { command: 'exec', name: 'buyer-new-guest-history' },
     { command: 'shot', name: 'new-guest-receipt' },
     { command: 'wait', seconds: 1 },
     { command: 'expectexact', text: empty, seconds: 25 },
@@ -114,6 +115,23 @@ export function prepareBuyerSessionJourney(database: Database, origin: string) {
         oldResponseReleased = true
       }
     },
+    async exec(name: string) {
+      if (name !== 'buyer-new-guest-history')
+        return false
+
+      assert(original && heldHistory && releaseOld, 'The signed-in response must stay pending across sign-out')
+      const oldVisitor = original.visitor
+      const since = history.indexOf(heldHistory) + 1
+      newGuest = await waitFor(
+        () => history.slice(since).find(read => !read.signedIn && Boolean(read.visitor) && read.visitor !== oldVisitor),
+        12_000,
+        { label: 'The installed buyer requested history with a fresh guest identity after signing out' },
+      )
+      assert.equal(newGuest.orders.length, 0, 'The fresh guest history must be empty')
+      releaseOld()
+      await waitFor(() => oldResponseReleased, 5_000, { label: 'The delayed signed-in response was released to the app' })
+      return true
+    },
     close() {
       releaseOld?.()
     },
@@ -130,10 +148,6 @@ export function prepareBuyerSessionJourney(database: Database, origin: string) {
       }
       if (name === 'account-read-pending.png')
         await waitFor(() => heldHistory, 8_000, { label: 'The installed app started a second signed-in history request' })
-      if (name === 'new-guest-receipt.png') {
-        newGuest = history.at(-1)
-        releaseOld?.()
-      }
     },
     verify() {
       for (const read of [guestBeforeRelaunch, guestAfterRelaunch])
@@ -148,7 +162,7 @@ export function prepareBuyerSessionJourney(database: Database, origin: string) {
       `).get(original.orderId)
       assert.equal(buyer?.email, email)
       assert(heldHistory && oldResponseReleased, 'Release the old authenticated history response after sign-out')
-      assert(newGuest?.visitor && !newGuest.signedIn && newGuest.visitor !== original.visitor && !newGuest.orders.length)
+      assert(newGuest, 'Observe the fresh guest’s empty history before verifying the sign-out journey')
       return { sameGuestAfterRelaunch: true, receiptLinked: true, previousResponseReleased: true, newGuestHistoryCount: newGuest.orders.length }
     },
   }
