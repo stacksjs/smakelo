@@ -227,6 +227,7 @@ declare global {
   const RollCsaBoxes: typeof import('../../../app/Jobs/RollCsaBoxes')['default']
   const SendCourierOfferPush: typeof import('../../../app/Jobs/SendCourierOfferPush')['default']
   const SendWelcomeEmail: typeof import('../../../app/Jobs/SendWelcomeEmail')['default']
+  const DeliverWebhookJob: typeof import('@stacksjs/defaults/app/Jobs/DeliverWebhookJob.ts')['default']
   const ExampleJob: typeof import('@stacksjs/defaults/app/Jobs/ExampleJob.ts')['default']
   const ExampleTwoJob: typeof import('@stacksjs/defaults/app/Jobs/ExampleTwoJob.ts')['default']
   const GenerateStoragePreviewJob: typeof import('@stacksjs/defaults/app/Jobs/GenerateStoragePreviewJob.ts')['default']

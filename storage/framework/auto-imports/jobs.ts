@@ -11,6 +11,7 @@ export { default as ReconcileWalletTransfer } from '../../../app/Jobs/ReconcileW
 export { default as RollCsaBoxes } from '../../../app/Jobs/RollCsaBoxes'
 export { default as SendCourierOfferPush } from '../../../app/Jobs/SendCourierOfferPush'
 export { default as SendWelcomeEmail } from '../../../app/Jobs/SendWelcomeEmail'
+export { default as DeliverWebhookJob } from '@stacksjs/defaults/app/Jobs/DeliverWebhookJob.ts'
 export { default as ExampleJob } from '@stacksjs/defaults/app/Jobs/ExampleJob.ts'
 export { default as ExampleTwoJob } from '@stacksjs/defaults/app/Jobs/ExampleTwoJob.ts'
 export { default as GenerateStoragePreviewJob } from '@stacksjs/defaults/app/Jobs/GenerateStoragePreviewJob.ts'

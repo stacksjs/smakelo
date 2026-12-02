@@ -2071,6 +2071,18 @@ declare module '@stacksjs/database' {
       dietary_tags: string | null
       age_restricted: number
     }
+    profiles: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      handle: string
+      bio: string
+      city: string
+      is_public: number
+      shows_saved: number
+      user_id: number
+    }
     push_devices: {
       // columns
       id: number
@@ -2466,6 +2478,8 @@ declare module '@stacksjs/database' {
       trial_ends_at: string
       ends_at: string
       last_used_at: string
+      owner_type: string
+      owner_id: string
       user_id: number
     }
     tables: {
