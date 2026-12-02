@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "configHash": "1af354de3823315317cd3b5e12d9dd07fafe1e83bab0f6135eac660b5d1c160c",
+  "configHash": "8ee10d98244c89f0514b3d385994871f9512cff8c0be41639d06e677d5025660",
   "outDir": "docs/stories",
   "mediaDir": "docs/public/stories",
   "inventory": [
@@ -337,229 +337,229 @@
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/home.png",
-            "sha256": "babd79084a0a99ffa4f91ef47b34aedf9fdc92578d14eabd1da54917792877f9",
-            "bytes": 566212
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/home.png",
+            "sha256": "3b44f51a660e2124caddfa4090de540ec9f6575fafb14a4f7d13960118c86674",
+            "bytes": 566247
           },
-          "endedMs": 1497
+          "endedMs": 1625
         },
         {
           "id": "discover",
           "title": "Discover",
           "description": "Every listing in the market, with filters for what it is, when it is open and whether it takes orders.",
           "status": "passed",
-          "startedMs": 1497,
+          "startedMs": 1625,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/discover.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/discover.png",
             "sha256": "9788910eab03168505453e98ab63125db6ece5b7a5a81af9b1a56f610d1cc965",
             "bytes": 650975
           },
-          "endedMs": 3014
+          "endedMs": 3199
         },
         {
           "id": "discover-map",
           "title": "Discover, on the map",
           "description": "The same results on a map that can be searched as it moves.",
           "status": "passed",
-          "startedMs": 3014,
+          "startedMs": 3199,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/discover-map.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/discover-map.png",
             "sha256": "1add920eac87f6a7460b0c9cc5f1ec286122f3d1fa15f817e42f4744418bf51f",
             "bytes": 533688
           },
-          "endedMs": 4774
+          "endedMs": 4964
         },
         {
           "id": "place",
           "title": "A place that takes orders",
           "description": "The menu, hours, how to get it, and what people said.",
           "status": "passed",
-          "startedMs": 4774,
+          "startedMs": 4964,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/place.png",
-            "sha256": "febbc1921c6f72b2c2892a3a9a6fa4c09b2aacee184f0d823e4d58ac37e4f943",
-            "bytes": 352327
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/place.png",
+            "sha256": "fa93810b8fa9f507960af1a2a3f0bda8c257091290a6116ecc92ca54a313adfe",
+            "bytes": 352711
           },
-          "endedMs": 6406
+          "endedMs": 6720
         },
         {
           "id": "dish",
           "title": "Choosing a dish",
           "description": "A dish with choices opens them first: the portion, what to add, a note for the kitchen.",
           "status": "passed",
-          "startedMs": 6406,
+          "startedMs": 6720,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/dish.png",
-            "sha256": "aa80a3484ae74c36d308d1d2dfe3372668021827cb939b5cd300e8fb05c2d599",
-            "bytes": 262926
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/dish.png",
+            "sha256": "3a1a2f47c0441a77288327362b95b798cef21bbcb7ae3057c04a4e442ce56507",
+            "bytes": 262513
           },
-          "endedMs": 8088
+          "endedMs": 8433
         },
         {
           "id": "cart",
           "title": "The cart",
           "description": "What has been added, how it arrives, and what it will cost before anything is charged.",
           "status": "passed",
-          "startedMs": 8088,
+          "startedMs": 8433,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/cart.png",
-            "sha256": "11629e80733a30c930078d0fbb81b877b437b1150026867c2be872b66bdc2826",
-            "bytes": 112151
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/cart.png",
+            "sha256": "648f3cf730ad861adde7718b22acfdfec433db64688b09d8ed3d83a46f2be00a",
+            "bytes": 111797
           },
-          "endedMs": 10844
+          "endedMs": 11232
         },
         {
           "id": "farm",
           "title": "A farm",
           "description": "A farm sells a share of the season as well as single items.",
           "status": "passed",
-          "startedMs": 10844,
+          "startedMs": 11232,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/farm.png",
-            "sha256": "24fe0d256abf31b58270278951b274d41613e82396b352f793e4d8aebefa584d",
-            "bytes": 346246
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/farm.png",
+            "sha256": "698812182a79e74cc9012bf9383514f85bd7491437bd0e83c2723c2541bfdc79",
+            "bytes": 347361
           },
-          "endedMs": 12376
+          "endedMs": 12858
         },
         {
           "id": "home-kitchens",
           "title": "Home kitchens",
           "description": "What cooking from home for neighbours involves, and what the law asks.",
           "status": "passed",
-          "startedMs": 12376,
+          "startedMs": 12858,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/home-kitchens.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/home-kitchens.png",
             "sha256": "d63eb3f1ab503565112b83be491fd203ef3a97ee16172bf0dbb7a77637f82cf1",
             "bytes": 104150
           },
-          "endedMs": 13656
+          "endedMs": 14167
         },
         {
           "id": "saved",
           "title": "Saved, empty",
           "description": "Saved places belong to this browser until an account carries them elsewhere.",
           "status": "passed",
-          "startedMs": 13656,
+          "startedMs": 14167,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/saved.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/saved.png",
             "sha256": "d2ccb6ba15e2fb9bcc7e6d988d8272004e58166e3bf30b92de23347858e288d8",
             "bytes": 86431
           },
-          "endedMs": 14954
+          "endedMs": 15474
         },
         {
           "id": "orders",
           "title": "Orders, empty",
           "description": "A guest's orders are kept in this browser.",
           "status": "passed",
-          "startedMs": 14954,
+          "startedMs": 15474,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/orders.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/orders.png",
             "sha256": "05b8930c48cb2ffa32ded90eb2181d7ee703a51e964de77ff20151f9b5ea8495",
             "bytes": 88068
           },
-          "endedMs": 16274
+          "endedMs": 16923
         },
         {
           "id": "shares",
           "title": "Shares, empty",
           "description": "Farm shares somebody has taken would be listed here.",
           "status": "passed",
-          "startedMs": 16274,
+          "startedMs": 16923,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/shares.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/shares.png",
             "sha256": "b5b5a51f9bb0d32d100efcd67891121a15ba4770049e9a63de5fcc07000310c3",
             "bytes": 86452
           },
-          "endedMs": 17559
+          "endedMs": 18223
         },
         {
           "id": "track",
           "title": "Following an order",
           "description": "The link an order is followed by. Whoever has it can watch the order, signed in or not.",
           "status": "passed",
-          "startedMs": 17559,
+          "startedMs": 18223,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/track.png",
-            "sha256": "232264299ae5feafc4746bc72b6edc1ade130f9076694f7b43c15817322a0eea",
-            "bytes": 201049
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/track.png",
+            "sha256": "909774d73c2c77ad567a98c54d563a90c5e92b55ae9c9d7bb8147516c0a5a8d6",
+            "bytes": 201171
           },
-          "endedMs": 19415
+          "endedMs": 20218
         },
         {
           "id": "partner",
           "title": "For businesses",
           "description": "What a business gets, and how it joins.",
           "status": "passed",
-          "startedMs": 19415,
+          "startedMs": 20218,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/partner.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/partner.png",
             "sha256": "38829f708eac44f6e93ee45b8b30a1452c60ae52825fb5022939833b563ecfef",
             "bytes": 96487
           },
-          "endedMs": 20706
+          "endedMs": 21533
         },
         {
           "id": "sign-in",
           "title": "Sign in",
           "description": "One page for signing in and for making an account.",
           "status": "passed",
-          "startedMs": 20706,
+          "startedMs": 21533,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/sign-in.png",
-            "sha256": "b1cb7bddd10605b4618f2143dc3fbc3b3237d2186df2c8d83024d78f5f73a8f1",
-            "bytes": 115482
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/sign-in.png",
+            "sha256": "136ffa4813e9ced066ceb7a09e953abb92cee66ebe6e086d491ab1bce7233f29",
+            "bytes": 115307
           },
-          "endedMs": 21994
+          "endedMs": 22847
         },
         {
           "id": "create-account",
           "title": "Create an account",
           "description": "The same page with one more field.",
           "status": "passed",
-          "startedMs": 21994,
+          "startedMs": 22847,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/create-account.png",
-            "sha256": "46cb1f0ec51076ebcf576fdae80f60a559765f440f5fbf3e45405b07cba46bcf",
-            "bytes": 92440
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/create-account.png",
+            "sha256": "0f2e842074705f4cc63f9a34f0ba0a9db1c0265a02fdfc04ac0793c4ed39cfe0",
+            "bytes": 92216
           },
-          "endedMs": 23236
+          "endedMs": 24101
         },
         {
           "id": "terms",
           "title": "Terms of service",
           "description": "The terms.",
           "status": "passed",
-          "startedMs": 23236,
+          "startedMs": 24101,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/terms.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/terms.png",
             "sha256": "0732675ee5046bce80bc0ce48e58b6273c43630b91045a176ba7b364848deed1",
             "bytes": 101824
           },
-          "endedMs": 24519
+          "endedMs": 25400
         },
         {
           "id": "privacy",
           "title": "Privacy policy",
           "description": "What is stored, and why.",
           "status": "passed",
-          "startedMs": 24519,
+          "startedMs": 25400,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/privacy.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/privacy.png",
             "sha256": "72d406e5d7aa388427771d3ac22f5194c1a65779d6ed669baf3bbf1d74d59dae",
             "bytes": 121103
           },
-          "endedMs": 25790
+          "endedMs": 26687
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/video.mp4",
-        "sha256": "25ae3674850045232a256a3c146579adfcd3f33a6f15b418fedf1de1e9d681ad",
-        "bytes": 3539287
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/video.mp4",
+        "sha256": "e901497cbedb0628335e7786ab9c8f53702a96d4955ae34765a85020f43bc32f",
+        "bytes": 3514492
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/index.md",
-        "sha256": "1f268699b4bcdb51e96a0dc325da3b6b0eef167446d28ed17ff7bb752dcda0c8",
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/index.md",
+        "sha256": "1a07862031acbea8deebc6ea1c572c3e6978dfb2394cee7d52461b799078b863",
         "bytes": 4551
       }
     },
@@ -573,78 +573,78 @@
         {
           "id": "account",
           "title": "Your account",
-          "description": "What the account holds, the delivery addresses, and the way out.",
+          "description": "What the account holds, your public profile, and the way out.",
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/account.png",
-            "sha256": "21938a4c88b2ddbea8a35a478ac65235b65360056de36d9dd7ef1a46887cc955",
-            "bytes": 49095
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/account.png",
+            "sha256": "41ffc55f21af18f94fa0b655c1554e2e7d078662823bb825ea4994bba7be9db0",
+            "bytes": 57304
           },
-          "endedMs": 3936
+          "endedMs": 4182
         },
         {
           "id": "save",
           "title": "Saving a place",
           "description": "One click on a place page.",
           "status": "passed",
-          "startedMs": 3936,
+          "startedMs": 4182,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/save.png",
-            "sha256": "7340cc5f15fa0eb81925525a4189c6ce7e86b902dcbcafa1d9b3ddae5754e04d",
-            "bytes": 357475
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/save.png",
+            "sha256": "b7bb46a7ab936a9846dffc9a64584849e496c881fb0a6f966739a2b7c516c08e",
+            "bytes": 357201
           },
-          "endedMs": 6673
+          "endedMs": 7040
         },
         {
           "id": "saved",
           "title": "Saved",
           "description": "The place saved a moment ago, on the account.",
           "status": "passed",
-          "startedMs": 6673,
+          "startedMs": 7040,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/saved.png",
-            "sha256": "8f7ccf5e64a4597127ea103ca8bfe25108c6bdaa054127ba0e007d0dd89427c7",
-            "bytes": 46275
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/saved.png",
+            "sha256": "600c19fb82e27eda94d194f97a2bb7a1bbe70f652dc0184ba2dc97d52904f1fc",
+            "bytes": 47183
           },
-          "endedMs": 7948
+          "endedMs": 8335
         },
         {
           "id": "orders",
           "title": "Your orders",
           "description": "Orders from the account, with a link to follow any that are still on their way.",
           "status": "passed",
-          "startedMs": 7948,
+          "startedMs": 8335,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/orders.png",
-            "sha256": "924a9d5cdfb2f1005ed58675021d0690caec724a2b366ab15ea2636a0e2a9db0",
-            "bytes": 85368
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/orders.png",
+            "sha256": "5e452ad3dbd48066421eff4719a59a14834749fc7e5a389d4eb44c51758ab486",
+            "bytes": 85055
           },
-          "endedMs": 9266
+          "endedMs": 9680
         },
         {
           "id": "shares",
           "title": "Your shares",
           "description": "Farm shares, which can be paused when away.",
           "status": "passed",
-          "startedMs": 9266,
+          "startedMs": 9680,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/shares.png",
-            "sha256": "be078217d9c5a5c25b306e787605a34597ebf99e0375310ae429aebd5875ed6d",
-            "bytes": 86157
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/shares.png",
+            "sha256": "79a122aeaa9cffcf3a03371cf50e3dd0d4b9035acf149aa833193e7d403abc1a",
+            "bytes": 86184
           },
-          "endedMs": 10557
+          "endedMs": 10980
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/video.mp4",
-        "sha256": "3ad146f732b0d293a44a80f7ae6670920ee4302f814fedff3756eaf4bd5b57bf",
-        "bytes": 1008648
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/video.mp4",
+        "sha256": "425402af6c2d933e0a0cb16f798fa573fc4e3fade604b1b5e31b4a570aaea7ee",
+        "bytes": 1090102
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/index.md",
-        "sha256": "0aaa4c95f32d964c3f4a9a342bc24953f5472ca1682f58ae56904fc7b44d658e",
-        "bytes": 1730
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/index.md",
+        "sha256": "4eae438c67394f8ad823bb8894dfd711deeac0d3e90a86b60d5068563ab4e41e",
+        "bytes": 1727
       }
     },
     {
@@ -661,86 +661,86 @@
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/account.png",
-            "sha256": "f87dc63e4b0cf3efba35ede491f545aeee8920915ffa6f9e56f744215d2cb5e7",
-            "bytes": 56456
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/account.png",
+            "sha256": "dfc7ec4ab37febb9df360552a2d33491bdd6d261085fd65d3316b4e57c97aded",
+            "bytes": 59408
           },
-          "endedMs": 5446
+          "endedMs": 4788
         },
         {
           "id": "kitchen",
           "title": "Orders board",
           "description": "What is cooking now, oldest first, and the reviews still waiting for a reply.",
           "status": "passed",
-          "startedMs": 5446,
+          "startedMs": 4788,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/kitchen.png",
-            "sha256": "ca53e01d432b8a54281ef4273cf8234124fd288cda9c7066df038559cf635b42",
-            "bytes": 68227
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/kitchen.png",
+            "sha256": "9836dabe5995a0acbab1ddf8aad1f195d1edcaef076b962b98529b788687803f",
+            "bytes": 68748
           },
-          "endedMs": 7881
+          "endedMs": 7274
         },
         {
           "id": "manage",
           "title": "Menu and hours",
           "description": "Prices, what is on the menu today, opening hours, how orders arrive, and the dining tabs.",
           "status": "passed",
-          "startedMs": 7882,
+          "startedMs": 7274,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/manage.png",
-            "sha256": "396a2bdeae78a08b3e0ff7d7ce5143cc5510f1c95a1814a88aff688831f60cb0",
-            "bytes": 71186
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/manage.png",
+            "sha256": "5137a0dc230c7929bfc8e4e10af80533bf977d4172aac4f18856f1844140f6ee",
+            "bytes": 72581
           },
-          "endedMs": 10329
+          "endedMs": 10014
         },
         {
           "id": "menu-options",
           "title": "Menu options",
           "description": "The choices a dish is ordered with: portions, extras, what can be left out.",
           "status": "passed",
-          "startedMs": 10329,
+          "startedMs": 10014,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/menu-options.png",
-            "sha256": "db1c2c0ee9a94bf22830adda547395cdf4e5fb1276ba3fb984c07386ad8492a2",
-            "bytes": 60370
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/menu-options.png",
+            "sha256": "7419097106c256cf7a7dfc0c8a32b1c66c360a7df0c0943c47240f3729895f53",
+            "bytes": 60374
           },
-          "endedMs": 11981
+          "endedMs": 11673
         },
         {
           "id": "codes",
           "title": "Table codes",
           "description": "One code per table. Scanning it opens the menu and starts a tab for that table.",
           "status": "passed",
-          "startedMs": 11981,
+          "startedMs": 11673,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/codes.png",
-            "sha256": "2132eea4a63986bde4f9c5fe10fd61ee77a8169dc2c683549d012fb0bc29263d",
-            "bytes": 60521
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/codes.png",
+            "sha256": "3ee9d61f165afdde815eb0f264de8644d7e1b65c9798a18cddc5969a65bde6e5",
+            "bytes": 60551
           },
-          "endedMs": 14410
+          "endedMs": 14103
         },
         {
           "id": "earnings",
           "title": "Earnings",
           "description": "What the business has earned, what has been paid out, and every row behind the totals.",
           "status": "passed",
-          "startedMs": 14410,
+          "startedMs": 14103,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/earnings.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/earnings.png",
             "sha256": "5495bf6b1a96b31939cf1f6999fdc806ac2ecda1145c4ef5d5a0318c52fc3fb4",
             "bytes": 58381
           },
-          "endedMs": 16810
+          "endedMs": 16638
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/video.mp4",
-        "sha256": "ae870b5bb800967efdb73e0415355d0ef7677579855f19abb5d6a6ce747d473c",
-        "bytes": 1607316
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/video.mp4",
+        "sha256": "d44de2f8f25ec8b5f36cf6f62fcf65975ba1afcdcb557d5db110c37f3e353862",
+        "bytes": 1641624
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/index.md",
-        "sha256": "6e7db77eae6712bdcb9734a39b45f34718967929ed5eea93821da1f0835a21a7",
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/index.md",
+        "sha256": "6153f73f5c1045ea47a9296f185567022519f23bce5c6da6720f453e443272ff",
         "bytes": 2138
       }
     },
@@ -758,73 +758,73 @@
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/account.png",
-            "sha256": "e9cc85488ece12fcdada8f04180685ecd4a50c60e4c8e41ad5e8ba71c548e998",
-            "bytes": 57315
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/account.png",
+            "sha256": "d09b75896207ac954d4797fc76109c96eccc61aa714b5dc96ffe7a92cbb3fdcb",
+            "bytes": 59838
           },
-          "endedMs": 3956
+          "endedMs": 4004
         },
         {
           "id": "choose",
           "title": "Which place?",
           "description": "Opened without naming one, the manage screen offers both.",
           "status": "passed",
-          "startedMs": 3956,
+          "startedMs": 4004,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/choose.png",
-            "sha256": "7f481020f189aed5607350ece6bd8839c12acd14fb69c31c08fce06e818b6cc9",
-            "bytes": 31545
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/choose.png",
+            "sha256": "ebb685bf3a5c34bebb65a71c074a960fd4c42b3062964013cbcec6a3071d5e54",
+            "bytes": 32709
           },
-          "endedMs": 5336
+          "endedMs": 5429
         },
         {
           "id": "kitchen-marisol",
           "title": "Orders board, Marisol Cocina",
           "description": "The Oaxacan kitchen on Main.",
           "status": "passed",
-          "startedMs": 5336,
+          "startedMs": 5429,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/kitchen-marisol.png",
-            "sha256": "76ed18cede2c59a42c0ff955c026f798f81fa4b0bce8f4a9f1b4beafe322e99e",
-            "bytes": 68459
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/kitchen-marisol.png",
+            "sha256": "2a58b460271e00f048c9a6b5dfa377abccb289a68822f9675bcc0f380e4ea601",
+            "bytes": 68774
           },
-          "endedMs": 7740
+          "endedMs": 7851
         },
         {
           "id": "kitchen-anchor",
           "title": "Orders board, The Salted Anchor",
           "description": "The raw bar on Broadway, from the same account.",
           "status": "passed",
-          "startedMs": 7740,
+          "startedMs": 7851,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/kitchen-anchor.png",
-            "sha256": "02e142acefff2a9f1b6f410ad40302947d8f794a8f29072e4535832f4e8eaae5",
-            "bytes": 70060
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/kitchen-anchor.png",
+            "sha256": "9a89a3445e882b30354134ea5e878a3d6da529c1f3cba1b3cf254b13bdf5a33d",
+            "bytes": 70802
           },
-          "endedMs": 10142
+          "endedMs": 10251
         },
         {
           "id": "manage-anchor",
           "title": "Menu and hours, The Salted Anchor",
           "description": "Each place has its own menu, hours and tabs.",
           "status": "passed",
-          "startedMs": 10142,
+          "startedMs": 10251,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/manage-anchor.png",
-            "sha256": "ec3cc50975fa53d4ff3fb347242207989ec57ac9106c25c93af861026dd1cdf7",
-            "bytes": 74873
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/manage-anchor.png",
+            "sha256": "cd86f840d3e5f9a06455ee8e8a6aa68c1c0a846a91574523767089c56f2ba555",
+            "bytes": 75860
           },
-          "endedMs": 12676
+          "endedMs": 12814
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/video.mp4",
-        "sha256": "6faf037c1bfe6aa3ba2d8bb91cfd1e7dc083e08af9c2ed183f02bc603619a6d2",
-        "bytes": 1237535
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/video.mp4",
+        "sha256": "a5ef8943b2eb01c092a575ee75f530748c2ef31d17176004bddd7c1cfa50b5c0",
+        "bytes": 1229659
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/index.md",
-        "sha256": "9d0a75b5394f6d4bdb3840fba543916417b362b1b748fc2a4db4626fd20da232",
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/index.md",
+        "sha256": "0de5064c904a6bd5f7db6e23b07b516ec7da82c394a4fc023be41e06d7f48b22",
         "bytes": 1914
       }
     },
@@ -842,86 +842,86 @@
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/account.png",
-            "sha256": "6a065a4e7f7035dd32c930adfddcf71bb13b2f62c876c4b85a3b795667d16eb1",
-            "bytes": 59056
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/account.png",
+            "sha256": "0cc33b4d7897f5b464f6300f0d3b4e2490f65e75cc8d4eb3cbec8e1a1bd51518",
+            "bytes": 62034
           },
-          "endedMs": 3907
+          "endedMs": 4048
         },
         {
           "id": "kitchen",
           "title": "Orders board",
           "description": "What is cooking now, oldest first, and the reviews still waiting for a reply.",
           "status": "passed",
-          "startedMs": 3907,
+          "startedMs": 4048,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/kitchen.png",
-            "sha256": "3ed5f9f5b84655f1cd47fe6bbd75e3bcc8923ad5f6b5000d8d1b94bbf0e2ae3c",
-            "bytes": 78143
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/kitchen.png",
+            "sha256": "6898cc025a787823809ae4d46a41fbbf5e1ee93f92eeb60fb9d5131ab2ea24bd",
+            "bytes": 78747
           },
-          "endedMs": 6337
+          "endedMs": 6522
         },
         {
           "id": "manage",
           "title": "Menu and hours",
           "description": "Prices, what is on the menu today, opening hours, how orders arrive, and the dining tabs.",
           "status": "passed",
-          "startedMs": 6337,
+          "startedMs": 6522,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/manage.png",
-            "sha256": "ead3f39726bdeba93182fd400f12634d8fc2043881542dba3e2e781f348eb53e",
-            "bytes": 77747
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/manage.png",
+            "sha256": "895a9128886d226eb15bd39c05dbc7e8a7af098ae509169140b6c32c8d909147",
+            "bytes": 79198
           },
-          "endedMs": 8888
+          "endedMs": 9107
         },
         {
           "id": "menu-options",
           "title": "Menu options",
           "description": "The choices a dish is ordered with: portions, extras, what can be left out.",
           "status": "passed",
-          "startedMs": 8888,
+          "startedMs": 9107,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/menu-options.png",
-            "sha256": "3c4123ea2910d0c83367b51268ff8eace948b01a275065a5dd3283190c2543b1",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/menu-options.png",
+            "sha256": "f41f6ad8411d439fb74ed416ad3c3701c06d173f29a27c5352001b93c059c1ca",
             "bytes": 66321
           },
-          "endedMs": 10540
+          "endedMs": 10757
         },
         {
           "id": "codes",
           "title": "Table codes",
           "description": "One code per table. Scanning it opens the menu and starts a tab for that table.",
           "status": "passed",
-          "startedMs": 10540,
+          "startedMs": 10757,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/codes.png",
-            "sha256": "46fad1a770fa737e7d6b2bb935c2607f9b8f437d0a85779559ba72276eba97fd",
-            "bytes": 65678
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/codes.png",
+            "sha256": "1eda4c4e492ccf8c68bc2612a714f8f54ac3fb45ceae5353f826b739b5e746ff",
+            "bytes": 65696
           },
-          "endedMs": 12988
+          "endedMs": 13302
         },
         {
           "id": "earnings",
           "title": "Earnings",
           "description": "What the business has earned, what has been paid out, and every row behind the totals.",
           "status": "passed",
-          "startedMs": 12988,
+          "startedMs": 13302,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/earnings.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/earnings.png",
             "sha256": "9676af3f3e8b81cb003d3d9c99ccc5967b40e8648f9c13305c56b02570af08a4",
             "bytes": 44731
           },
-          "endedMs": 15386
+          "endedMs": 15731
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/video.mp4",
-        "sha256": "a4901b99c5cc0509bfc8a5a0fa0bb05c649cd481f89dbcd7586bcb71326448fa",
-        "bytes": 1610102
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/video.mp4",
+        "sha256": "723e6b8100a865138fcd037b61811814c6f4c294a8fadabd9feee99e37a8952f",
+        "bytes": 1804530
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/index.md",
-        "sha256": "5b1864b3ad2d48d676885019ddc89daa4cac73296cdf1e26240addc91088d17e",
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/index.md",
+        "sha256": "4b5a2a98ddc9e0c7de6e17651a393772e20f29a295572f4a8d1b3865af9725df",
         "bytes": 2145
       }
     },
@@ -939,60 +939,60 @@
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/account.png",
-            "sha256": "c87694dd9ba906dd4afe2ac5e92ba408b2b164da1a8846b8973fa1195add378e",
-            "bytes": 57437
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/account.png",
+            "sha256": "5be2341f0b3b999dd6448a6c608ef35ece1b5d8ea2314da10e6dcf251ee95262",
+            "bytes": 59837
           },
-          "endedMs": 3888
+          "endedMs": 4092
         },
         {
           "id": "kitchen",
           "title": "Orders and boxes",
           "description": "Orders to prepare, and the boxes going out.",
           "status": "passed",
-          "startedMs": 3888,
+          "startedMs": 4092,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/kitchen.png",
-            "sha256": "05bad2ab43e9fd091b15321e6fbba8eee4add40e8627fdbab004e935b1e508f7",
-            "bytes": 72824
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/kitchen.png",
+            "sha256": "01b54d2d8071423694c938f207668f9a7a94e0f683962d1b2378a3acdfa992bf",
+            "bytes": 73950
           },
-          "endedMs": 6321
+          "endedMs": 6540
         },
         {
           "id": "manage",
           "title": "Menu, hours and the season",
           "description": "Below the menu and hours: the season, the plans, and everybody who has a share.",
           "status": "passed",
-          "startedMs": 6321,
+          "startedMs": 6540,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/manage.png",
-            "sha256": "57fc18b9482dd93815f071631ddfd05dd7910e742e087cc25f9a3e5cd5d64361",
-            "bytes": 70234
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/manage.png",
+            "sha256": "da9adbca13a8fc8dd9abc763bb57dc9e1a54c6b463724f5cb89ee6908efe6b08",
+            "bytes": 71134
           },
-          "endedMs": 8842
+          "endedMs": 8961
         },
         {
           "id": "earnings",
           "title": "Earnings",
           "description": "What the farm has earned from orders and from shares.",
           "status": "passed",
-          "startedMs": 8842,
+          "startedMs": 8961,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/earnings.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/earnings.png",
             "sha256": "1eaa81bbbd4fcdfed2425c2427dee20120646229b56450ca1ab8811aec423964",
             "bytes": 41999
           },
-          "endedMs": 11256
+          "endedMs": 11375
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/video.mp4",
-        "sha256": "f935b2c7cf8bfde6a9c722221fc5b93f92ee1f69e9b76b7cd33399fa2762edb6",
-        "bytes": 1099157
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/video.mp4",
+        "sha256": "79e1044f408ec0680b1a3b3f661dc4e9bb9f1785f73b539b03613977eb677879",
+        "bytes": 1111915
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/index.md",
-        "sha256": "ca0ce287cb4553ac2986d723514b5909baa9e6a0334af1714606e1374968fed9",
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/index.md",
+        "sha256": "a44e76bc99898c85d6a36c94ba1e9609fe213f6233c3de459cbfbd21569e2028",
         "bytes": 1570
       }
     },
@@ -1010,60 +1010,60 @@
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/account.png",
-            "sha256": "a59216b129f707cf1331cad65218c2c79782767492437cd1a6b0e88198e0e55d",
-            "bytes": 59400
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/account.png",
+            "sha256": "c3a41373458eefcf585934c247094f98d7b2ed44b8aef09914054c79ec279f97",
+            "bytes": 62328
           },
-          "endedMs": 4667
+          "endedMs": 4429
         },
         {
           "id": "kitchen",
           "title": "Orders and boxes",
           "description": "Orders to prepare, and the boxes going out.",
           "status": "passed",
-          "startedMs": 4667,
+          "startedMs": 4429,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/kitchen.png",
-            "sha256": "bbdaa30ddbbecb5c189872a08727bf0bbdd23f48eb7561a57cdfe04d89e776ff",
-            "bytes": 72364
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/kitchen.png",
+            "sha256": "6f30535a8cdcb31437076215f1d4f1134f0a9d125b59a090dfc293a701570b54",
+            "bytes": 73495
           },
-          "endedMs": 7087
+          "endedMs": 6886
         },
         {
           "id": "manage",
           "title": "Menu, hours and the season",
           "description": "Below the menu and hours: the season, the plans, and everybody who has a share.",
           "status": "passed",
-          "startedMs": 7087,
+          "startedMs": 6886,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/manage.png",
-            "sha256": "0a335e67cbe15819bfc810253ea300574b5dd37d8c59dbebfedf933f227ae5c1",
-            "bytes": 74079
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/manage.png",
+            "sha256": "813a75a73a334723423634fbac44240c7de1e5fbc6b9ba1e97a439918c4fe913",
+            "bytes": 74945
           },
-          "endedMs": 9613
+          "endedMs": 9333
         },
         {
           "id": "earnings",
           "title": "Earnings",
           "description": "What the farm has earned from orders and from shares.",
           "status": "passed",
-          "startedMs": 9613,
+          "startedMs": 9333,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/earnings.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/earnings.png",
             "sha256": "a94babf2259a93536d840ee848b032912d9f4f5ee1e17aa29a75646b723c635e",
             "bytes": 43544
           },
-          "endedMs": 12013
+          "endedMs": 11744
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/video.mp4",
-        "sha256": "0de6d70da505dda7031756d2abba154b79c0e5a3dd4efa11c8520b379318b375",
-        "bytes": 1218772
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/video.mp4",
+        "sha256": "b711013496016b9673046bcd941e20ace9741182e920ed34cd1a4c0cda6be360",
+        "bytes": 1261501
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/index.md",
-        "sha256": "338d041bf12388546c904843031ebd4ecaa020f61b1629625e09d2db5264f899",
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/index.md",
+        "sha256": "d92176a498a6dc3e816bbe0e07a76cf89b0175c16599d25ecc12215f2bf4afa1",
         "bytes": 1559
       }
     },
@@ -1081,47 +1081,47 @@
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/home-kitchen/account.png",
-            "sha256": "f2a6a4ecdd44005e49eb4511477b38bd3a92371b6d5a356bbc9928bf12c93643",
-            "bytes": 58087
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/home-kitchen/account.png",
+            "sha256": "e0d4ee9a8eeaf41234c997ae724fd9022042a3829ffe0011bcd34095542bc5f5",
+            "bytes": 60107
           },
-          "endedMs": 4774
+          "endedMs": 4540
         },
         {
           "id": "kitchen",
           "title": "Orders board",
           "description": "Incoming home kitchen orders and prep controls.",
           "status": "passed",
-          "startedMs": 4774,
+          "startedMs": 4540,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/home-kitchen/kitchen.png",
-            "sha256": "d7365025e15bd1bac0c0f84f8315365cf8d36266e96be0a40172fc03f79ed22b",
-            "bytes": 65366
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/home-kitchen/kitchen.png",
+            "sha256": "de8a16c720584cc13822b1a3cf808fcdee9e1e4ebecc4ca51f71e3265edb7477",
+            "bytes": 65521
           },
-          "endedMs": 7207
+          "endedMs": 6985
         },
         {
           "id": "manage",
           "title": "Home kitchen studio",
           "description": "Cooking days, prep lead time, neighborhood delivery radius, and address privacy.",
           "status": "passed",
-          "startedMs": 7207,
+          "startedMs": 6985,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/home-kitchen/manage.png",
-            "sha256": "75fa7cd94863e2c57d0856cb054b6bf3e9dd4cd3296344590cd24967bc19d604",
-            "bytes": 75747
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/home-kitchen/manage.png",
+            "sha256": "c596f62c8be87336b4c5c81f3ca6cbe684a8db5477ec0d6cb97bbaa545d638f6",
+            "bytes": 76663
           },
-          "endedMs": 9738
+          "endedMs": 9520
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/home-kitchen/video.mp4",
-        "sha256": "10bccd3297701b9e3ffa224898114964c057e28be63c40a0e249d269714e03ea",
-        "bytes": 954797
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/home-kitchen/video.mp4",
+        "sha256": "3021ab6e40732e42cb577adefafde910363e74ef879ea2d624028327be67043f",
+        "bytes": 956452
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/home-kitchen/index.md",
-        "sha256": "74594f255607b15dcd5294921272c57411ca80829cd84b4cd8a0d6b88f8cbdfd",
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/home-kitchen/index.md",
+        "sha256": "3f499937ddeba1a76290c0c9352452a8c508286cfec124f36b9e0309fab10695",
         "bytes": 1418
       }
     },
@@ -1139,47 +1139,47 @@
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier/account.png",
-            "sha256": "7358e45967b7f717f745f4f35d0fe4eb1abf02629965965eed6181bc4de9bdcb",
-            "bytes": 36986
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier/account.png",
+            "sha256": "b7115b0973d1d717752960b5e9f3428049fb879aa36fead2450aef51ca4007ce",
+            "bytes": 39953
           },
-          "endedMs": 7105
+          "endedMs": 6811
         },
         {
           "id": "console",
           "title": "Courier console",
           "description": "Whether they are online, the order to collect, the drop after it, and the day so far.",
           "status": "passed",
-          "startedMs": 7105,
+          "startedMs": 6811,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier/console.png",
-            "sha256": "f3c3440eef4c299eed73f018843ef01d881253b8224d6191f4afd06e99a3b266",
-            "bytes": 50257
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier/console.png",
+            "sha256": "0970d37169bdda54176739f1136c7a03af09f3a432a89065685770d47c543f8b",
+            "bytes": 51742
           },
-          "endedMs": 9490
+          "endedMs": 9210
         },
         {
           "id": "earnings",
           "title": "Earnings",
           "description": "Fees and tips, and every delivery behind them.",
           "status": "passed",
-          "startedMs": 9490,
+          "startedMs": 9210,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier/earnings.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier/earnings.png",
             "sha256": "e8f2f46b3cf8e55a7c52f9bf7ff88184e71c62e36b2d9fce652fd10154f363a2",
             "bytes": 42356
           },
-          "endedMs": 11872
+          "endedMs": 11609
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier/video.mp4",
-        "sha256": "34992e7eab15ffc648681d0048e8f0e18a3a6733c62fa3a67aa9b155b386902f",
-        "bytes": 632216
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier/video.mp4",
+        "sha256": "4d05b3f2f34664bd2ccfbe8ed19053a96ad100a16d66ac79397f2973c91cf07c",
+        "bytes": 665850
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier/index.md",
-        "sha256": "da9e5db4185c6e6093e3199c904d88669363351d8c13bdb08a00d2969ae7c95b",
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier/index.md",
+        "sha256": "639765dc23c0d20f9d4c9a857239d10b3baba0ce58da858e1cfaf240887ee3a2",
         "bytes": 1299
       }
     },
@@ -1197,47 +1197,47 @@
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier-de/account.png",
-            "sha256": "6d9d9af73c2d54d8da5c1a6f2c9c4f5334ca3691e8a9b02ccd3e7483cef8066c",
-            "bytes": 38334
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier-de/account.png",
+            "sha256": "cc28b455435fc2be2673734083a8c1420a46bf234cbd452dbbc970849fe0f99c",
+            "bytes": 41249
           },
-          "endedMs": 7386
+          "endedMs": 7147
         },
         {
           "id": "console",
           "title": "Courier console",
           "description": "Whether they are online, the order to collect, the drop after it, and the day so far.",
           "status": "passed",
-          "startedMs": 7386,
+          "startedMs": 7147,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier-de/console.png",
-            "sha256": "f7f973b820456e0f136946ecfb6ebc304605ccce17ae4f72896c5a9469e126ed",
-            "bytes": 46896
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier-de/console.png",
+            "sha256": "f568c90eaf58b6f3b092678bdf80ca570c3512b60d1d7c96cfa4cb6f991d9da3",
+            "bytes": 49033
           },
-          "endedMs": 9769
+          "endedMs": 9530
         },
         {
           "id": "earnings",
           "title": "Earnings",
           "description": "Fees and tips, and every delivery behind them.",
           "status": "passed",
-          "startedMs": 9769,
+          "startedMs": 9530,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier-de/earnings.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier-de/earnings.png",
             "sha256": "74b5a1e3b42adc4e86a0935b9b7fe101ecb26bb36d4dd6ee2d76332b64f04387",
             "bytes": 34210
           },
-          "endedMs": 12151
+          "endedMs": 11912
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier-de/video.mp4",
-        "sha256": "77b7c38368fd265087f2b7253a3b9cc14fbbc3d201f441664eec8ce3160c9d12",
-        "bytes": 695727
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier-de/video.mp4",
+        "sha256": "941cb9491181624b5e033f882fba41a575b0ec4e18ac76436310ed0cd35344d6",
+        "bytes": 729864
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier-de/index.md",
-        "sha256": "3e709490d1b2abf31c9b507ea26e4f55276d2544cc57b46d1b461a11c6535b6c",
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier-de/index.md",
+        "sha256": "1ea7cd6750505057fa2ee183fef9869fa5c00b48a51fb382095f0b70d455266e",
         "bytes": 1270
       }
     },
@@ -1255,425 +1255,425 @@
           "status": "passed",
           "startedMs": 0,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/account.png",
-            "sha256": "d8c642c878c2f01c3e798a2c47c849a455a22c9cd1c6d895350380a3ce09c77b",
-            "bytes": 55582
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/account.png",
+            "sha256": "4a6d81fdbb62a4b4812e32fddc8a2633744b786bf63514e02b69c2a306ed4cc4",
+            "bytes": 59581
           },
-          "endedMs": 7293
+          "endedMs": 7213
         },
         {
           "id": "admin",
           "title": "Guards and listings",
           "description": "What the site promises about itself, checked against what is stored, and every listing with the means to take it down.",
           "status": "passed",
-          "startedMs": 7293,
+          "startedMs": 7213,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/admin.png",
-            "sha256": "42ca1e868791d6ffd4d218eb741cb8b7c520a2a49792aed5d3890f05b7710d35",
-            "bytes": 74254
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/admin.png",
+            "sha256": "315978d5d12f74ca9d7dccec3381d35a61bfc79312a18358e331dbca54572f4a",
+            "bytes": 75862
           },
-          "endedMs": 9678
+          "endedMs": 9648
         },
         {
           "id": "claims",
           "title": "Claims",
           "description": "Businesses asking to take over their listing, or to come off it.",
           "status": "passed",
-          "startedMs": 9678,
+          "startedMs": 9648,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/claims.png",
-            "sha256": "04e81949053d6e141c5b2e024ddb4b59f6d0feb429723dda36b4c33d8bd542c4",
-            "bytes": 109875
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/claims.png",
+            "sha256": "0daafcba9f4e93eb278e0649968bdc92a0f915b3b9c987ed1c45125f5fbb23a7",
+            "bytes": 110398
           },
-          "endedMs": 12093
+          "endedMs": 12097
         },
         {
           "id": "earnings",
           "title": "Every ledger",
           "description": "Balances for every business and courier, grouped by currency.",
           "status": "passed",
-          "startedMs": 12093,
+          "startedMs": 12097,
           "screenshot": {
-            "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/earnings.png",
+            "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/earnings.png",
             "sha256": "3641d4a2c76d8b49e82206aa8d548c98705c53c861012f31c5e265836bea392f",
             "bytes": 61591
           },
-          "endedMs": 14496
+          "endedMs": 14509
         }
       ],
       "video": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/video.mp4",
-        "sha256": "5debd3f73d30ed01d8c6ee28763d2795ebb53422d6f194e24c72ceb4c08e877e",
-        "bytes": 1256522
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/video.mp4",
+        "sha256": "2239aaa69a74697720aec835652d9dafe6405995c78b6fa7901e4f3715212ccd",
+        "bytes": 1295314
       },
       "page": {
-        "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/index.md",
-        "sha256": "92c6aaa080646381bcf7e9f424e48c7e994fbd5ee7052a51353c28077e8d116e",
+        "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/index.md",
+        "sha256": "bd695ace7f5f8bdb52850e17828367efc882ab18fa381ac8181d6d8dcb464fb0",
         "bytes": 1691
       }
     }
   ],
-  "runId": "2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1",
+  "runId": "2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd",
   "published": [
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/video.mp4",
-      "sha256": "25ae3674850045232a256a3c146579adfcd3f33a6f15b418fedf1de1e9d681ad",
-      "bytes": 3539287
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/video.mp4",
+      "sha256": "e901497cbedb0628335e7786ab9c8f53702a96d4955ae34765a85020f43bc32f",
+      "bytes": 3514492
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/home.png",
-      "sha256": "babd79084a0a99ffa4f91ef47b34aedf9fdc92578d14eabd1da54917792877f9",
-      "bytes": 566212
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/home.png",
+      "sha256": "3b44f51a660e2124caddfa4090de540ec9f6575fafb14a4f7d13960118c86674",
+      "bytes": 566247
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/discover.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/discover.png",
       "sha256": "9788910eab03168505453e98ab63125db6ece5b7a5a81af9b1a56f610d1cc965",
       "bytes": 650975
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/discover-map.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/discover-map.png",
       "sha256": "1add920eac87f6a7460b0c9cc5f1ec286122f3d1fa15f817e42f4744418bf51f",
       "bytes": 533688
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/place.png",
-      "sha256": "febbc1921c6f72b2c2892a3a9a6fa4c09b2aacee184f0d823e4d58ac37e4f943",
-      "bytes": 352327
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/place.png",
+      "sha256": "fa93810b8fa9f507960af1a2a3f0bda8c257091290a6116ecc92ca54a313adfe",
+      "bytes": 352711
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/dish.png",
-      "sha256": "aa80a3484ae74c36d308d1d2dfe3372668021827cb939b5cd300e8fb05c2d599",
-      "bytes": 262926
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/dish.png",
+      "sha256": "3a1a2f47c0441a77288327362b95b798cef21bbcb7ae3057c04a4e442ce56507",
+      "bytes": 262513
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/cart.png",
-      "sha256": "11629e80733a30c930078d0fbb81b877b437b1150026867c2be872b66bdc2826",
-      "bytes": 112151
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/cart.png",
+      "sha256": "648f3cf730ad861adde7718b22acfdfec433db64688b09d8ed3d83a46f2be00a",
+      "bytes": 111797
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/farm.png",
-      "sha256": "24fe0d256abf31b58270278951b274d41613e82396b352f793e4d8aebefa584d",
-      "bytes": 346246
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/farm.png",
+      "sha256": "698812182a79e74cc9012bf9383514f85bd7491437bd0e83c2723c2541bfdc79",
+      "bytes": 347361
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/home-kitchens.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/home-kitchens.png",
       "sha256": "d63eb3f1ab503565112b83be491fd203ef3a97ee16172bf0dbb7a77637f82cf1",
       "bytes": 104150
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/saved.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/saved.png",
       "sha256": "d2ccb6ba15e2fb9bcc7e6d988d8272004e58166e3bf30b92de23347858e288d8",
       "bytes": 86431
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/orders.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/orders.png",
       "sha256": "05b8930c48cb2ffa32ded90eb2181d7ee703a51e964de77ff20151f9b5ea8495",
       "bytes": 88068
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/shares.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/shares.png",
       "sha256": "b5b5a51f9bb0d32d100efcd67891121a15ba4770049e9a63de5fcc07000310c3",
       "bytes": 86452
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/track.png",
-      "sha256": "232264299ae5feafc4746bc72b6edc1ade130f9076694f7b43c15817322a0eea",
-      "bytes": 201049
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/track.png",
+      "sha256": "909774d73c2c77ad567a98c54d563a90c5e92b55ae9c9d7bb8147516c0a5a8d6",
+      "bytes": 201171
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/partner.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/partner.png",
       "sha256": "38829f708eac44f6e93ee45b8b30a1452c60ae52825fb5022939833b563ecfef",
       "bytes": 96487
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/sign-in.png",
-      "sha256": "b1cb7bddd10605b4618f2143dc3fbc3b3237d2186df2c8d83024d78f5f73a8f1",
-      "bytes": 115482
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/sign-in.png",
+      "sha256": "136ffa4813e9ced066ceb7a09e953abb92cee66ebe6e086d491ab1bce7233f29",
+      "bytes": 115307
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/create-account.png",
-      "sha256": "46cb1f0ec51076ebcf576fdae80f60a559765f440f5fbf3e45405b07cba46bcf",
-      "bytes": 92440
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/create-account.png",
+      "sha256": "0f2e842074705f4cc63f9a34f0ba0a9db1c0265a02fdfc04ac0793c4ed39cfe0",
+      "bytes": 92216
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/terms.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/terms.png",
       "sha256": "0732675ee5046bce80bc0ce48e58b6273c43630b91045a176ba7b364848deed1",
       "bytes": 101824
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/guest/privacy.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/guest/privacy.png",
       "sha256": "72d406e5d7aa388427771d3ac22f5194c1a65779d6ed669baf3bbf1d74d59dae",
       "bytes": 121103
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/video.mp4",
-      "sha256": "3ad146f732b0d293a44a80f7ae6670920ee4302f814fedff3756eaf4bd5b57bf",
-      "bytes": 1008648
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/video.mp4",
+      "sha256": "425402af6c2d933e0a0cb16f798fa573fc4e3fade604b1b5e31b4a570aaea7ee",
+      "bytes": 1090102
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/account.png",
-      "sha256": "21938a4c88b2ddbea8a35a478ac65235b65360056de36d9dd7ef1a46887cc955",
-      "bytes": 49095
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/account.png",
+      "sha256": "41ffc55f21af18f94fa0b655c1554e2e7d078662823bb825ea4994bba7be9db0",
+      "bytes": 57304
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/save.png",
-      "sha256": "7340cc5f15fa0eb81925525a4189c6ce7e86b902dcbcafa1d9b3ddae5754e04d",
-      "bytes": 357475
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/save.png",
+      "sha256": "b7bb46a7ab936a9846dffc9a64584849e496c881fb0a6f966739a2b7c516c08e",
+      "bytes": 357201
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/saved.png",
-      "sha256": "8f7ccf5e64a4597127ea103ca8bfe25108c6bdaa054127ba0e007d0dd89427c7",
-      "bytes": 46275
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/saved.png",
+      "sha256": "600c19fb82e27eda94d194f97a2bb7a1bbe70f652dc0184ba2dc97d52904f1fc",
+      "bytes": 47183
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/orders.png",
-      "sha256": "924a9d5cdfb2f1005ed58675021d0690caec724a2b366ab15ea2636a0e2a9db0",
-      "bytes": 85368
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/orders.png",
+      "sha256": "5e452ad3dbd48066421eff4719a59a14834749fc7e5a389d4eb44c51758ab486",
+      "bytes": 85055
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/customer/shares.png",
-      "sha256": "be078217d9c5a5c25b306e787605a34597ebf99e0375310ae429aebd5875ed6d",
-      "bytes": 86157
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/customer/shares.png",
+      "sha256": "79a122aeaa9cffcf3a03371cf50e3dd0d4b9035acf149aa833193e7d403abc1a",
+      "bytes": 86184
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/video.mp4",
-      "sha256": "ae870b5bb800967efdb73e0415355d0ef7677579855f19abb5d6a6ce747d473c",
-      "bytes": 1607316
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/video.mp4",
+      "sha256": "d44de2f8f25ec8b5f36cf6f62fcf65975ba1afcdcb557d5db110c37f3e353862",
+      "bytes": 1641624
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/account.png",
-      "sha256": "f87dc63e4b0cf3efba35ede491f545aeee8920915ffa6f9e56f744215d2cb5e7",
-      "bytes": 56456
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/account.png",
+      "sha256": "dfc7ec4ab37febb9df360552a2d33491bdd6d261085fd65d3316b4e57c97aded",
+      "bytes": 59408
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/kitchen.png",
-      "sha256": "ca53e01d432b8a54281ef4273cf8234124fd288cda9c7066df038559cf635b42",
-      "bytes": 68227
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/kitchen.png",
+      "sha256": "9836dabe5995a0acbab1ddf8aad1f195d1edcaef076b962b98529b788687803f",
+      "bytes": 68748
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/manage.png",
-      "sha256": "396a2bdeae78a08b3e0ff7d7ce5143cc5510f1c95a1814a88aff688831f60cb0",
-      "bytes": 71186
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/manage.png",
+      "sha256": "5137a0dc230c7929bfc8e4e10af80533bf977d4172aac4f18856f1844140f6ee",
+      "bytes": 72581
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/menu-options.png",
-      "sha256": "db1c2c0ee9a94bf22830adda547395cdf4e5fb1276ba3fb984c07386ad8492a2",
-      "bytes": 60370
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/menu-options.png",
+      "sha256": "7419097106c256cf7a7dfc0c8a32b1c66c360a7df0c0943c47240f3729895f53",
+      "bytes": 60374
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/codes.png",
-      "sha256": "2132eea4a63986bde4f9c5fe10fd61ee77a8169dc2c683549d012fb0bc29263d",
-      "bytes": 60521
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/codes.png",
+      "sha256": "3ee9d61f165afdde815eb0f264de8644d7e1b65c9798a18cddc5969a65bde6e5",
+      "bytes": 60551
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant/earnings.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant/earnings.png",
       "sha256": "5495bf6b1a96b31939cf1f6999fdc806ac2ecda1145c4ef5d5a0318c52fc3fb4",
       "bytes": 58381
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/video.mp4",
-      "sha256": "6faf037c1bfe6aa3ba2d8bb91cfd1e7dc083e08af9c2ed183f02bc603619a6d2",
-      "bytes": 1237535
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/video.mp4",
+      "sha256": "a5ef8943b2eb01c092a575ee75f530748c2ef31d17176004bddd7c1cfa50b5c0",
+      "bytes": 1229659
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/account.png",
-      "sha256": "e9cc85488ece12fcdada8f04180685ecd4a50c60e4c8e41ad5e8ba71c548e998",
-      "bytes": 57315
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/account.png",
+      "sha256": "d09b75896207ac954d4797fc76109c96eccc61aa714b5dc96ffe7a92cbb3fdcb",
+      "bytes": 59838
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/choose.png",
-      "sha256": "7f481020f189aed5607350ece6bd8839c12acd14fb69c31c08fce06e818b6cc9",
-      "bytes": 31545
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/choose.png",
+      "sha256": "ebb685bf3a5c34bebb65a71c074a960fd4c42b3062964013cbcec6a3071d5e54",
+      "bytes": 32709
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/kitchen-marisol.png",
-      "sha256": "76ed18cede2c59a42c0ff955c026f798f81fa4b0bce8f4a9f1b4beafe322e99e",
-      "bytes": 68459
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/kitchen-marisol.png",
+      "sha256": "2a58b460271e00f048c9a6b5dfa377abccb289a68822f9675bcc0f380e4ea601",
+      "bytes": 68774
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/kitchen-anchor.png",
-      "sha256": "02e142acefff2a9f1b6f410ad40302947d8f794a8f29072e4535832f4e8eaae5",
-      "bytes": 70060
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/kitchen-anchor.png",
+      "sha256": "9a89a3445e882b30354134ea5e878a3d6da529c1f3cba1b3cf254b13bdf5a33d",
+      "bytes": 70802
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/two-restaurants/manage-anchor.png",
-      "sha256": "ec3cc50975fa53d4ff3fb347242207989ec57ac9106c25c93af861026dd1cdf7",
-      "bytes": 74873
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/two-restaurants/manage-anchor.png",
+      "sha256": "cd86f840d3e5f9a06455ee8e8a6aa68c1c0a846a91574523767089c56f2ba555",
+      "bytes": 75860
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/video.mp4",
-      "sha256": "a4901b99c5cc0509bfc8a5a0fa0bb05c649cd481f89dbcd7586bcb71326448fa",
-      "bytes": 1610102
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/video.mp4",
+      "sha256": "723e6b8100a865138fcd037b61811814c6f4c294a8fadabd9feee99e37a8952f",
+      "bytes": 1804530
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/account.png",
-      "sha256": "6a065a4e7f7035dd32c930adfddcf71bb13b2f62c876c4b85a3b795667d16eb1",
-      "bytes": 59056
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/account.png",
+      "sha256": "0cc33b4d7897f5b464f6300f0d3b4e2490f65e75cc8d4eb3cbec8e1a1bd51518",
+      "bytes": 62034
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/kitchen.png",
-      "sha256": "3ed5f9f5b84655f1cd47fe6bbd75e3bcc8923ad5f6b5000d8d1b94bbf0e2ae3c",
-      "bytes": 78143
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/kitchen.png",
+      "sha256": "6898cc025a787823809ae4d46a41fbbf5e1ee93f92eeb60fb9d5131ab2ea24bd",
+      "bytes": 78747
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/manage.png",
-      "sha256": "ead3f39726bdeba93182fd400f12634d8fc2043881542dba3e2e781f348eb53e",
-      "bytes": 77747
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/manage.png",
+      "sha256": "895a9128886d226eb15bd39c05dbc7e8a7af098ae509169140b6c32c8d909147",
+      "bytes": 79198
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/menu-options.png",
-      "sha256": "3c4123ea2910d0c83367b51268ff8eace948b01a275065a5dd3283190c2543b1",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/menu-options.png",
+      "sha256": "f41f6ad8411d439fb74ed416ad3c3701c06d173f29a27c5352001b93c059c1ca",
       "bytes": 66321
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/codes.png",
-      "sha256": "46fad1a770fa737e7d6b2bb935c2607f9b8f437d0a85779559ba72276eba97fd",
-      "bytes": 65678
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/codes.png",
+      "sha256": "1eda4c4e492ccf8c68bc2612a714f8f54ac3fb45ceae5353f826b739b5e746ff",
+      "bytes": 65696
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/restaurant-de/earnings.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/restaurant-de/earnings.png",
       "sha256": "9676af3f3e8b81cb003d3d9c99ccc5967b40e8648f9c13305c56b02570af08a4",
       "bytes": 44731
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/video.mp4",
-      "sha256": "f935b2c7cf8bfde6a9c722221fc5b93f92ee1f69e9b76b7cd33399fa2762edb6",
-      "bytes": 1099157
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/video.mp4",
+      "sha256": "79e1044f408ec0680b1a3b3f661dc4e9bb9f1785f73b539b03613977eb677879",
+      "bytes": 1111915
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/account.png",
-      "sha256": "c87694dd9ba906dd4afe2ac5e92ba408b2b164da1a8846b8973fa1195add378e",
-      "bytes": 57437
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/account.png",
+      "sha256": "5be2341f0b3b999dd6448a6c608ef35ece1b5d8ea2314da10e6dcf251ee95262",
+      "bytes": 59837
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/kitchen.png",
-      "sha256": "05bad2ab43e9fd091b15321e6fbba8eee4add40e8627fdbab004e935b1e508f7",
-      "bytes": 72824
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/kitchen.png",
+      "sha256": "01b54d2d8071423694c938f207668f9a7a94e0f683962d1b2378a3acdfa992bf",
+      "bytes": 73950
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/manage.png",
-      "sha256": "57fc18b9482dd93815f071631ddfd05dd7910e742e087cc25f9a3e5cd5d64361",
-      "bytes": 70234
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/manage.png",
+      "sha256": "da9adbca13a8fc8dd9abc763bb57dc9e1a54c6b463724f5cb89ee6908efe6b08",
+      "bytes": 71134
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm/earnings.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm/earnings.png",
       "sha256": "1eaa81bbbd4fcdfed2425c2427dee20120646229b56450ca1ab8811aec423964",
       "bytes": 41999
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/video.mp4",
-      "sha256": "0de6d70da505dda7031756d2abba154b79c0e5a3dd4efa11c8520b379318b375",
-      "bytes": 1218772
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/video.mp4",
+      "sha256": "b711013496016b9673046bcd941e20ace9741182e920ed34cd1a4c0cda6be360",
+      "bytes": 1261501
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/account.png",
-      "sha256": "a59216b129f707cf1331cad65218c2c79782767492437cd1a6b0e88198e0e55d",
-      "bytes": 59400
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/account.png",
+      "sha256": "c3a41373458eefcf585934c247094f98d7b2ed44b8aef09914054c79ec279f97",
+      "bytes": 62328
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/kitchen.png",
-      "sha256": "bbdaa30ddbbecb5c189872a08727bf0bbdd23f48eb7561a57cdfe04d89e776ff",
-      "bytes": 72364
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/kitchen.png",
+      "sha256": "6f30535a8cdcb31437076215f1d4f1134f0a9d125b59a090dfc293a701570b54",
+      "bytes": 73495
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/manage.png",
-      "sha256": "0a335e67cbe15819bfc810253ea300574b5dd37d8c59dbebfedf933f227ae5c1",
-      "bytes": 74079
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/manage.png",
+      "sha256": "813a75a73a334723423634fbac44240c7de1e5fbc6b9ba1e97a439918c4fe913",
+      "bytes": 74945
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/farm-de/earnings.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/farm-de/earnings.png",
       "sha256": "a94babf2259a93536d840ee848b032912d9f4f5ee1e17aa29a75646b723c635e",
       "bytes": 43544
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/home-kitchen/video.mp4",
-      "sha256": "10bccd3297701b9e3ffa224898114964c057e28be63c40a0e249d269714e03ea",
-      "bytes": 954797
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/home-kitchen/video.mp4",
+      "sha256": "3021ab6e40732e42cb577adefafde910363e74ef879ea2d624028327be67043f",
+      "bytes": 956452
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/home-kitchen/account.png",
-      "sha256": "f2a6a4ecdd44005e49eb4511477b38bd3a92371b6d5a356bbc9928bf12c93643",
-      "bytes": 58087
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/home-kitchen/account.png",
+      "sha256": "e0d4ee9a8eeaf41234c997ae724fd9022042a3829ffe0011bcd34095542bc5f5",
+      "bytes": 60107
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/home-kitchen/kitchen.png",
-      "sha256": "d7365025e15bd1bac0c0f84f8315365cf8d36266e96be0a40172fc03f79ed22b",
-      "bytes": 65366
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/home-kitchen/kitchen.png",
+      "sha256": "de8a16c720584cc13822b1a3cf808fcdee9e1e4ebecc4ca51f71e3265edb7477",
+      "bytes": 65521
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/home-kitchen/manage.png",
-      "sha256": "75fa7cd94863e2c57d0856cb054b6bf3e9dd4cd3296344590cd24967bc19d604",
-      "bytes": 75747
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/home-kitchen/manage.png",
+      "sha256": "c596f62c8be87336b4c5c81f3ca6cbe684a8db5477ec0d6cb97bbaa545d638f6",
+      "bytes": 76663
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier/video.mp4",
-      "sha256": "34992e7eab15ffc648681d0048e8f0e18a3a6733c62fa3a67aa9b155b386902f",
-      "bytes": 632216
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier/video.mp4",
+      "sha256": "4d05b3f2f34664bd2ccfbe8ed19053a96ad100a16d66ac79397f2973c91cf07c",
+      "bytes": 665850
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier/account.png",
-      "sha256": "7358e45967b7f717f745f4f35d0fe4eb1abf02629965965eed6181bc4de9bdcb",
-      "bytes": 36986
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier/account.png",
+      "sha256": "b7115b0973d1d717752960b5e9f3428049fb879aa36fead2450aef51ca4007ce",
+      "bytes": 39953
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier/console.png",
-      "sha256": "f3c3440eef4c299eed73f018843ef01d881253b8224d6191f4afd06e99a3b266",
-      "bytes": 50257
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier/console.png",
+      "sha256": "0970d37169bdda54176739f1136c7a03af09f3a432a89065685770d47c543f8b",
+      "bytes": 51742
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier/earnings.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier/earnings.png",
       "sha256": "e8f2f46b3cf8e55a7c52f9bf7ff88184e71c62e36b2d9fce652fd10154f363a2",
       "bytes": 42356
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier-de/video.mp4",
-      "sha256": "77b7c38368fd265087f2b7253a3b9cc14fbbc3d201f441664eec8ce3160c9d12",
-      "bytes": 695727
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier-de/video.mp4",
+      "sha256": "941cb9491181624b5e033f882fba41a575b0ec4e18ac76436310ed0cd35344d6",
+      "bytes": 729864
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier-de/account.png",
-      "sha256": "6d9d9af73c2d54d8da5c1a6f2c9c4f5334ca3691e8a9b02ccd3e7483cef8066c",
-      "bytes": 38334
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier-de/account.png",
+      "sha256": "cc28b455435fc2be2673734083a8c1420a46bf234cbd452dbbc970849fe0f99c",
+      "bytes": 41249
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier-de/console.png",
-      "sha256": "f7f973b820456e0f136946ecfb6ebc304605ccce17ae4f72896c5a9469e126ed",
-      "bytes": 46896
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier-de/console.png",
+      "sha256": "f568c90eaf58b6f3b092678bdf80ca570c3512b60d1d7c96cfa4cb6f991d9da3",
+      "bytes": 49033
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/courier-de/earnings.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/courier-de/earnings.png",
       "sha256": "74b5a1e3b42adc4e86a0935b9b7fe101ecb26bb36d4dd6ee2d76332b64f04387",
       "bytes": 34210
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/video.mp4",
-      "sha256": "5debd3f73d30ed01d8c6ee28763d2795ebb53422d6f194e24c72ceb4c08e877e",
-      "bytes": 1256522
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/video.mp4",
+      "sha256": "2239aaa69a74697720aec835652d9dafe6405995c78b6fa7901e4f3715212ccd",
+      "bytes": 1295314
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/account.png",
-      "sha256": "d8c642c878c2f01c3e798a2c47c849a455a22c9cd1c6d895350380a3ce09c77b",
-      "bytes": 55582
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/account.png",
+      "sha256": "4a6d81fdbb62a4b4812e32fddc8a2633744b786bf63514e02b69c2a306ed4cc4",
+      "bytes": 59581
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/admin.png",
-      "sha256": "42ca1e868791d6ffd4d218eb741cb8b7c520a2a49792aed5d3890f05b7710d35",
-      "bytes": 74254
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/admin.png",
+      "sha256": "315978d5d12f74ca9d7dccec3381d35a61bfc79312a18358e331dbca54572f4a",
+      "bytes": 75862
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/claims.png",
-      "sha256": "04e81949053d6e141c5b2e024ddb4b59f6d0feb429723dda36b4c33d8bd542c4",
-      "bytes": 109875
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/claims.png",
+      "sha256": "0daafcba9f4e93eb278e0649968bdc92a0f915b3b9c987ed1c45125f5fbb23a7",
+      "bytes": 110398
     },
     {
-      "path": "runs/2026-12-02T19-11-37-127Z-9626ca83-32a4-4995-8c4c-a89cd2b6cbb1/operations/earnings.png",
+      "path": "runs/2026-12-02T23-15-28-898Z-c1689b0e-8a91-466f-88c7-cf323e1e6cfd/operations/earnings.png",
       "sha256": "3641d4a2c76d8b49e82206aa8d548c98705c53c861012f31c5e265836bea392f",
       "bytes": 61591
     }
   ],
   "index": {
     "path": "index.md",
-    "sha256": "8c0f9ace553b9ee60a960c2bb6f978c68476589a29055e224a8f46410a0b0e6f",
+    "sha256": "20cbc8072e685922853ab498617e035d0ed783eb71a161b9573a57fd96641958",
     "bytes": 1742
   }
 }

@@ -62,6 +62,12 @@ The Payment / native screen, served at /payment/native.
 
 **skipped:** Native iOS/Android Stripe browser handoff screen; opened only with a live native checkout handoff token.
 
+## People / by handle (guest, desktop)
+
+The People / by handle screen, served at /people/\[handle\].
+
+**skipped:** Needs a seeded example: give /people/\[handle\] a concrete path, fixture resolver or model.
+
 ## Restaurant storefront (guest, desktop)
 
 Partner restaurant page with menu, modifiers, popular highlights, live dine-in waitlist widget, opening hours, and reviews.
@@ -169,6 +175,12 @@ Zero-commission merchant onboarding overview for restaurants, farms, and home ki
 The Payment / native screen, served at /payment/native.
 
 **skipped:** Native iOS/Android Stripe browser handoff screen; opened only with a live native checkout handoff token.
+
+## People / by handle (guest, mobile)
+
+The People / by handle screen, served at /people/\[handle\].
+
+**skipped:** Needs a seeded example: give /people/\[handle\] a concrete path, fixture resolver or model.
 
 ## Restaurant storefront (guest, mobile)
 
