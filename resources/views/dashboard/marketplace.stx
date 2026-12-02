@@ -158,7 +158,7 @@ defineClientPayload({ operationLabels, showListingConnect })
       <nav class="inline-flex gap-1 p-1 bg-gray-100/90 dark:bg-gray-950/70 border border-gray-200/80 dark:border-gray-800 rounded-xl" aria-label="{{ t('footer.language') }}">
         @foreach (dashboardLanguages as language)
           <a
-            :href="'/marketplace?section=' + active() + '&locale={{ language.code }}'"
+            :href="marketplaceLanguageUrl('{{ language.code }}')"
             lang="{{ language.code }}"
             hreflang="{{ language.code }}"
             @if (marketplaceLanguage === language.code) aria-current="true" @endif
@@ -652,12 +652,12 @@ defineClientPayload({ operationLabels, showListingConnect })
         <Input v-model:value="supportOrderDraft" label="{{ t('support_queue.order_number') }}" inputmode="numeric" size="lg" class="min-h-11" :spellcheck="false" />
       </div>
       <Button type="submit" variant="secondary" class="min-h-11" :disabled="working()">{{ t('support_queue.find_order') }}</Button>
-      <Button :if="supportOrderFilter() !== null || supportOrderDraft()" type="button" variant="ghost" class="min-h-11" :disabled="working()" @click="clearSupportOrder">{{ t('support_queue.clear_search') }}</Button>
+      <Button :if="supportOrderParam() !== undefined || supportOrderDraft()" type="button" variant="ghost" class="min-h-11" :disabled="working()" @click="clearSupportOrder">{{ t('support_queue.clear_search') }}</Button>
     </form>
     <p :if="supportOrderError()" role="alert" class="mt-2 text-red-700 text-sm dark:text-red-300">{{ supportOrderError() }}</p>
     <p :if="loading()" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('common.loading') }}</p>
     <p :if="!loading() && !failure() && supportOrderFilter() !== null && !supportIssues().length" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.order_empty') }}</p>
-    <p :if="!loading() && !failure() && supportOrderFilter() === null && !openSupportIssues().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.empty') }}</p>
+    <p :if="!loading() && !failure() && supportOrderParam() === undefined && !openSupportIssues().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.empty') }}</p>
     <ul :if="!loading() && !failure() && openSupportIssues().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
       <li :for="issue in openSupportIssues()" x-cloak :id="'support-report-' + issue.id" tabindex="-1" class="py-4 scroll-mt-20">
         <div class="flex flex-wrap gap-3 items-start justify-between">
@@ -1056,8 +1056,9 @@ const claims = state<ClaimRow[]>([])
 const listings = state<CurationRow[]>([])
 const reviewFlags = state<ReviewFlagRecord[]>([])
 const supportIssues = state<SupportIssue[]>([])
-const supportOrderFilter = state<number | null>(null)
-const supportOrderDraft = state('')
+const supportOrderParam = derived(() => active() === 'orderSupport' ? searchParams.get('orderId') : undefined)
+const supportOrderFilter = derived(() => supportOrderNumber(supportOrderParam()))
+const supportOrderDraft = state(supportOrderParam() ?? '')
 const supportOrderError = state('')
 const settlementCheck = state<{ issueId: number, data: SupportRefundSettlement | null } | null>(null)
 const checkingSettlement = state(false)
@@ -1165,6 +1166,14 @@ function select(section: Section) {
     searchParams.set('section', section)
 }
 
+function marketplaceLanguageUrl(locale: string) {
+  const query = new URLSearchParams({ section: active(), locale })
+  const order = supportOrderFilter()
+  if (order !== null)
+    query.set('orderId', String(order))
+  return `/marketplace?${query}`
+}
+
 async function load() {
   const section = active()
   const request = ++requestNumber
@@ -1205,6 +1214,10 @@ async function load() {
       case 'orderSupport': {
         const query = new URLSearchParams({ includeResolved: '1' })
         const order = supportOrderFilter()
+        if (supportOrderParam() !== undefined && order === null) {
+          supportIssues.set([])
+          break
+        }
         if (order !== null)
           query.set('orderId', String(order))
         await receive(dashboardApi<Data<SupportIssue[]>>(`/api/admin/issues?${query}`), ({ data }) => supportIssues.set(data))
@@ -1290,32 +1303,38 @@ async function load() {
   }
 }
 
-function findSupportOrder() {
-  const value = supportOrderDraft().trim()
+function supportOrderNumber(value: string | undefined) {
+  if (value === undefined || !/^[0-9]+$/.test(value))
+    return null
   const order = Number(value)
-  if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(order) || order < 1) {
+  return Number.isSafeInteger(order) && order > 0 ? order : null
+}
+
+function findSupportOrder() {
+  const order = supportOrderNumber(supportOrderDraft().trim())
+  if (order === null) {
     supportOrderError.set(labels.orderSupport.invalidOrder)
     return
   }
 
   supportOrderError.set('')
-  supportOrderFilter.set(order)
-  supportOrderDraft.set(String(order))
-  notice.set(false)
-  settlementCheck.set(null)
-  void load()
+  const value = String(order)
+  supportOrderDraft.set(value)
+  if (supportOrderParam() === value) {
+    notice.set(false)
+    settlementCheck.set(null)
+    void load()
+  }
+  else {
+    searchParams.set('orderId', value)
+  }
 }
 
 function clearSupportOrder() {
   supportOrderDraft.set('')
   supportOrderError.set('')
-  if (supportOrderFilter() === null)
-    return
-
-  supportOrderFilter.set(null)
-  notice.set(false)
-  settlementCheck.set(null)
-  void load()
+  if (supportOrderParam() !== undefined)
+    searchParams.delete('orderId')
 }
 
 function searchListings(event: Event) {
@@ -1889,7 +1908,12 @@ async function postChange(change: Operation | null, close: () => void) {
   }
 }
 
-watch(active, () => {
+watch([active, supportOrderParam], () => {
+  const order = supportOrderFilter()
+  const param = supportOrderParam()
+  supportOrderDraft.set(order === null ? param ?? '' : String(order))
+  supportOrderError.set(param !== undefined && order === null ? labels.orderSupport.invalidOrder : '')
+  settlementCheck.set(null)
   cancellationRefundCheck.set(null)
   task.set(null)
   editingListing.set(null)
@@ -1898,7 +1922,6 @@ watch(active, () => {
   releasing.set(null)
   notice.set(false)
   void load()
-})
-load()
+}, { immediate: true })
 </script>
 @endsection
