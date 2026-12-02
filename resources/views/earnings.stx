@@ -74,7 +74,9 @@ const canonicalPath = '/earnings'
         {{-- What this page's own script writes, already translated. --}}
         <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
-        <p :if="loading()" class="text-[15px]" style="color: var(--ink-soft)">{{ t('common.loading') }}…</p>
+        <div :if="loading()">
+          <LoadingScreen variant="list" compact="true" label="{{ t('common.loading') }}" />
+        </div>
 
         {{-- Everyone's balance, for the operator. --}}
         @include('operator-empty')
@@ -129,26 +131,32 @@ const canonicalPath = '/earnings'
 
         {{-- One party's statement. --}}
         <div :if="!loading() && party() && statement()">
-          {{-- Only operations has a list of every balance to go back to. --}}
-          <a :if="canSeeAll()" href="/earnings" class="text-[13px] transition-opacity duration-500 hover:opacity-70" style="color: var(--ink-soft)">← {{ t('earnings.all_balances') }}</a>
+          <div class="console-hero">
+            {{-- Only operations has a list of every balance to go back to. --}}
+            <a :if="canSeeAll()" href="/earnings" class="inline-flex gap-1.5 items-center text-[13px] font-medium transition-opacity duration-500 hover:opacity-70" style="color: var(--ink-soft)">← {{ t('earnings.all_balances') }}</a>
 
-          <h1 class="mt-4 text-[clamp(1.9rem,4vw,2.75rem)] font-semibold tracking-[-0.03em]">{{ partyName(statement().party) }}</h1>
-          <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ partyKind(statement().party.partyType) }} · {{ statement().currency.toUpperCase() }}</p>
+            <div class="flex flex-wrap gap-4 items-end justify-between mt-2">
+              <div>
+                <p class="text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ partyKind(statement().party.partyType) }} · {{ statement().currency.toUpperCase() }}</p>
+                <h1 class="mt-1 text-[clamp(1.9rem,4vw,2.75rem)] font-bold tracking-[-0.03em]">{{ partyName(statement().party) }}</h1>
+              </div>
 
-          <nav :if="statement().currencies.length > 1" class="flex flex-wrap gap-2 mt-5" aria-label="{{ t('earnings.statement_currency') }}">
-            <a
-              :for="currency in statement().currencies" x-cloak
-              :href="statementLink(statement().party, currency)"
-              :aria-current="currency === statement().currency ? 'true' : undefined"
-              class="px-4 py-2 font-medium text-[14px] rounded-full"
-              :style="currency === statement().currency ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'"
-            >{{ currency.toUpperCase() }}</a>
-          </nav>
+              <nav :if="statement().currencies.length > 1" class="flex flex-wrap gap-2" aria-label="{{ t('earnings.statement_currency') }}">
+                <a
+                  :for="currency in statement().currencies" x-cloak
+                  :href="statementLink(statement().party, currency)"
+                  :aria-current="currency === statement().currency ? 'true' : undefined"
+                  class="px-4 py-2 font-medium text-[14px] rounded-full"
+                  :style="currency === statement().currency ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'"
+                >{{ currency.toUpperCase() }}</a>
+              </nav>
+            </div>
 
-          <div class="grid grid-cols-1 gap-3 mt-8 sm:grid-cols-3">
-            <div :for="tile in statementTiles()" x-cloak class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
-              <p class="text-[26px] font-semibold tracking-[-0.02em] tabular-nums">{{ amount(tile.cents, statement().currency) }}</p>
-              <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
+            <div class="grid grid-cols-1 gap-3 mt-6 sm:grid-cols-3">
+              <div :for="tile in statementTiles()" x-cloak class="console-stat-card">
+                <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ tile.label }}</p>
+                <p class="mt-1 text-[26px] font-bold tracking-[-0.02em] tabular-nums">{{ amount(tile.cents, statement().currency) }}</p>
+              </div>
             </div>
           </div>
 
@@ -156,18 +164,18 @@ const canonicalPath = '/earnings'
             {{ t('earnings.pending_settlement') }} · {{ amount(statement().pendingCents, statement().currency) }}
           </p>
 
-          <section :if="earned().length > 0" class="mt-10">
-            <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('earnings.where_from') }}</h2>
-            <ul class="mt-4 space-y-2 text-[15px]">
+          <section :if="earned().length > 0" class="mt-8 console-section-card">
+            <h2 class="text-[12px] font-semibold tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('earnings.where_from') }}</h2>
+            <ul class="mt-4 space-y-2.5 text-[15px]">
               <li :for="row in earned()" x-cloak class="flex gap-4 justify-between">
-                <span>{{ label(row.kind) }}</span>
-                <span class="tabular-nums">{{ amount(row.cents, statement().currency) }}</span>
+                <span class="font-medium">{{ label(row.kind) }}</span>
+                <span class="font-semibold tabular-nums">{{ amount(row.cents, statement().currency) }}</span>
               </li>
             </ul>
           </section>
 
           <p :if="choosePayoutCurrency()" class="mt-8 text-[14px]" style="color: var(--ink-soft)">{{ t('earnings.payout_error_select_currency') }}</p>
-          <div :if="canPayOut()" class="mt-8 p-6 rounded-[1.5rem]" style="background: var(--accent-soft)">
+          <div :if="canPayOut()" class="mt-8 p-6 rounded-[1.5rem]" style="background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--action) 20%, transparent)">
             <p class="text-[14px] leading-relaxed" style="color: var(--ink)">
               {{ t('earnings.payout_note') }}
             </p>
@@ -176,8 +184,8 @@ const canonicalPath = '/earnings'
             </button>
           </div>
 
-          <section class="mt-10" aria-labelledby="statement-activity">
-            <h2 id="statement-activity" class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('earnings.activity') }}</h2>
+          <section class="mt-8 console-section-card" aria-labelledby="statement-activity">
+            <h2 id="statement-activity" class="text-[12px] font-semibold tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('earnings.activity') }}</h2>
 
             <p :if="statement().lines.length === 0" class="mt-4 text-[15px]" style="color: var(--ink-soft)">{{ t('earnings.nothing_yet') }}</p>
 

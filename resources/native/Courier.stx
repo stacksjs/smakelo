@@ -328,7 +328,9 @@ onMount(() => {
       <Text :text="error() && copy.t(error())" :class="ui.danger" />
       <Button variant="secondary" :title="copy.t('native.courier.refresh')" :disabled="loading || working" @click="refresh()" />
     </View>
-    <ActivityIndicator :show="loading() && !view()" class="my-8" />
+    <View :show="loading() && !view()">
+      <LoadingScreen variant="list" />
+    </View>
 
     <View :show="unavailable() && !loading()" :class="ui.card" class="gap-3 mt-4">
       <Text :class="ui.titleStrong" :text="copy.t('native.courier.access')" />

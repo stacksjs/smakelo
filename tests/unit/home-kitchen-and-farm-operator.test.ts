@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { processDirectives } from '@stacksjs/stx'
 import { compileNativeBundle, compileScreenSource } from '@stacksjs/stx/native'
 import { mountNativeScreen } from '@stacksjs/stx/native/testing'
+import { publicLocation } from '../../app/Actions/Business/privacy'
 import { createCsaPlan, updateCsaPlan } from '../../app/Actions/Csa/manage-plans'
 import { manageView, updateKitchenProfile } from '../../app/Actions/Merchant/manage'
 import mobile from '../../config/mobile'
@@ -31,9 +32,18 @@ async function renderWebSnippet(snippet: string): Promise<string> {
 }
 
 describe('home kitchen and farmer native + web operator experience', () => {
-  test('registers native /operator/:slug screen on both iOS and Android shells', () => {
+  test('registers native /operator/:slug and /shares screens on both iOS and Android shells', () => {
     expect(mobile.ios.nativeScreens?.['/operator/:slug']).toBe('Operator')
     expect(mobile.android.nativeScreens?.['/operator/:slug']).toBe('Operator')
+    expect(mobile.ios.nativeScreens?.['/shares']).toBe('Shares')
+    expect(mobile.android.nativeScreens?.['/shares']).toBe('Shares')
+  })
+
+  test('publicLocation avoids duplicating city names and still hides home kitchen street addresses', () => {
+    expect(publicLocation('Moorpark', 'Moorpark', 'farm')).toBe('Moorpark')
+    expect(publicLocation('806 Broadway, Santa Monica', 'Santa Monica', 'restaurant')).toBe('806 Broadway, Santa Monica')
+    expect(publicLocation('806 Broadway', 'Santa Monica', 'restaurant')).toBe('806 Broadway, Santa Monica')
+    expect(publicLocation('123 Private Ln', 'Mar Vista', 'home_kitchen')).toBe('Mar Vista')
   })
 
   test('shared studio STX components branch on $native and render cleanly on both targets', async () => {

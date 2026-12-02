@@ -327,6 +327,13 @@ onMount(() => {
         <Text class="flex-1" :class="ui.title" :text="copy.t('orders.title')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
+      <Pressable :class="ui.row" class="border-b border-line" testID="native-account-shares" @click="craft.navigation.open('/shares')">
+        <View :class="ui.iconTileSuccess">
+          <Icon symbol="leaf.fill" :class="ui.iconGlyph" />
+        </View>
+        <Text class="flex-1" :class="ui.title" :text="copy.t('shares.title')" />
+        <Icon symbol="chevron.right" :class="ui.chevron" />
+      </Pressable>
       <Pressable :show="surfaces()?.courier" :class="ui.row" @click="craft.navigation.open('/courier')">
         <View :class="ui.iconTileAccent">
           <Icon symbol="bicycle" :class="ui.iconGlyph" />

@@ -54,7 +54,20 @@ export function publicAddress(address: unknown, type: unknown): string {
  * withheld address is indistinguishable from an absent one at this point.
  */
 export function publicLocation(address: unknown, city: unknown, type: unknown): string {
-  return [publicAddress(address, type), String(city ?? '').trim()].filter(Boolean).join(', ')
+  const street = publicAddress(address, type)
+  const locality = String(city ?? '').trim()
+
+  if (!street)
+    return locality
+  if (!locality)
+    return street
+
+  const normalizedStreet = street.toLowerCase()
+  const normalizedLocality = locality.toLowerCase()
+  if (normalizedStreet === normalizedLocality || normalizedStreet.endsWith(`, ${normalizedLocality}`))
+    return street
+
+  return `${street}, ${locality}`
 }
 
 /**

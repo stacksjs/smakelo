@@ -105,22 +105,39 @@ const canonicalPath = '/t'
 
         {{-- The tab, while it is open. --}}
         <div :if="session() && !bill()">
-          <p class="text-[13px]" style="color: var(--ink-soft)">{{ session().business.name }}</p>
-          <h1 class="mt-1 font-semibold text-[clamp(2rem,4.5vw,3rem)] tracking-[-0.035em]">{{ t('kitchen.table') }} {{ session().table.label }}</h1>
-          <a :href="'tipami://t/' + encodeURIComponent(token())" class="mt-2 inline-flex min-h-11 items-center text-sm underline md:hidden">{{ t('checkout.native_payment_return') }}</a>
-          <p class="mt-3 text-[15px]" style="color: var(--ink-soft)">
-            {{ t('table.tab_open_lede') }}
-          </p>
+          <section class="console-hero">
+            <div class="flex flex-wrap gap-2 items-center mb-3">
+              <span class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-semibold tracking-[0.06em] uppercase rounded-full" style="background: var(--accent-soft); color: var(--action)">
+                <i class="w-3.5 h-3.5 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+                {{ t('order.dine_in') }}
+              </span>
+              <span :if="session()?.table?.zone" class="px-2.5 py-1 text-[11px] font-medium rounded-full" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft)">
+                {{ session().table.zone }}
+              </span>
+              <span :if="session()?.table?.seats" class="px-2.5 py-1 text-[11px] font-medium rounded-full" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft)">
+                {{ session().table.seats }} seats
+              </span>
+            </div>
 
-          <a
-            :href="menuLink()"
-            class="mt-6 group storefront-cta"
-          >
-            <span>{{ session().rounds.length > 0 ? say('table.add_round', 'Order more') : say('table.see_menu', 'See the menu') }}</span>
-            <span class="flex items-center justify-center h-7 w-7 rounded-full duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] transition-transform group-hover:translate-x-0.5" style="background: rgba(255,255,255,0.2)">
-              <i class="h-3.5 w-3.5 i-hugeicons-arrow-right-01"></i>
-            </span>
-          </a>
+            <p class="text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ session().business.name }}</p>
+            <h1 class="mt-1 font-bold text-[clamp(2rem,4.5vw,3rem)] tracking-[-0.035em]">{{ t('kitchen.table') }} {{ session().table.label }}</h1>
+            <a :href="'tipami://t/' + encodeURIComponent(token())" class="mt-2 inline-flex min-h-11 items-center text-sm underline md:hidden">{{ t('checkout.native_payment_return') }}</a>
+            <p class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
+              {{ t('table.tab_open_lede') }}
+            </p>
+
+            <div class="flex flex-wrap gap-3 items-center mt-6">
+              <a
+                :href="menuLink()"
+                class="group storefront-cta"
+              >
+                <span>{{ session().rounds.length > 0 ? say('table.add_round', 'Order more') : say('table.see_menu', 'See the menu') }}</span>
+                <span class="flex items-center justify-center h-7 w-7 rounded-full duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] transition-transform group-hover:translate-x-0.5" style="background: rgba(255,255,255,0.2)">
+                  <i class="h-3.5 w-3.5 i-hugeicons-arrow-right-01"></i>
+                </span>
+              </a>
+            </div>
+          </section>
 
           <section :if="session().rounds.length > 0" class="mt-12">
             <h2 class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('table.tab_open') }}</h2>

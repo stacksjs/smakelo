@@ -1,0 +1,192 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { nativeUi as ui } from '../functions/native-ui'
+
+interface NativeShare {
+  id: number
+  farmName: string
+  farmSlug: string
+  planName: string
+  cadence: string
+  priceCents: number
+  currency: string
+  status: string
+  fulfilment: string
+  nextBoxAt: string
+  pausedUntil: string
+  boxesDelivered: number
+  latestBox?: { trackingToken: string } | null
+}
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'shares.title')
+
+const shares = state<NativeShare[]>([])
+const loading = state(true)
+const working = state<number | null>(null)
+const error = state('')
+let active = true
+let loadVersion = 0
+let shareBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
+
+const liveShares = derived(() => shares().filter(share => share.status !== 'cancelled'))
+
+function cadenceLabel(cadence: string): string {
+  if (cadence === 'biweekly')
+    return copy.t('shares.cadence_biweekly')
+  if (cadence === 'monthly')
+    return copy.t('shares.cadence_monthly')
+  return copy.t('shares.cadence_weekly')
+}
+
+function statusPill(share: NativeShare): string {
+  if (share.status === 'paused')
+    return `${copy.t('shares.paused_until')} ${String(share.pausedUntil || '').slice(0, 10)}`
+  return `${copy.t('shares.next_box')} ${String(share.nextBoxAt || '').slice(0, 10)}`
+}
+
+function shareMeta(share: NativeShare): string {
+  const delivery = share.fulfilment === 'delivery' ? copy.t('shares.delivered') : copy.t('shares.collected')
+  const count = share.boxesDelivered > 0 ? copy.t('shares.boxes_so_far', { count: share.boxesDelivered }) : ''
+  return [delivery, count].filter(Boolean).join(' · ')
+}
+
+async function load() {
+  const version = ++loadVersion
+  loading.set(true)
+  error.set('')
+  try {
+    const buyer = await api.bindSession()
+    if (!active || version !== loadVersion)
+      return
+    const res = await buyer.send('/api/csa/mine')
+    const current = await buyer.current()
+    if (!active || version !== loadVersion)
+      return
+    if (!current) {
+      shareBuyer = null
+      shares.set([])
+      return
+    }
+    if (!res.ok)
+      throw new Error('Could not load farm shares')
+    shareBuyer = buyer
+    shares.set(Array.isArray(res.body?.data) ? res.body.data : [])
+  }
+  catch {
+    if (active && version === loadVersion)
+      error.set('shares.request_failed')
+  }
+  finally {
+    if (active && version === loadVersion)
+      loading.set(false)
+  }
+}
+
+async function togglePause(share: NativeShare) {
+  const buyer = shareBuyer
+  if (!buyer || working() !== null)
+    return
+  working.set(share.id)
+  error.set('')
+  try {
+    const action = share.status === 'paused' ? 'resume' : 'pause'
+    const body = action === 'pause'
+      ? { until: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) }
+      : {}
+    const res = await buyer.send(`/api/csa/${share.id}/${action}`, 'POST', body)
+    if (!res.ok) {
+      error.set('shares.request_failed')
+      return
+    }
+    void craft.haptics?.selection?.()
+    await load()
+  }
+  catch {
+    if (active)
+      error.set('shares.request_failed')
+  }
+  finally {
+    if (active)
+      working.set(null)
+  }
+}
+
+onMount(() => {
+  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => {
+    loadVersion++
+    shareBuyer = null
+    shares.set([])
+    void load()
+  })
+  if (craft.navigation.isFocused())
+    void load()
+  return () => {
+    active = false
+    unsubAppear()
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-shares-scroll">
+    <Text :show="error()" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
+
+    <View :show="loading() && !liveShares().length">
+      <LoadingScreen variant="list" />
+    </View>
+
+    <View :show="!loading() && !liveShares().length">
+      <EmptyStateCard
+        symbol="leaf.fill"
+        icon="i-hugeicons-leaf-01"
+        testID="native-shares-empty"
+        :title="copy.t('shares.none')"
+        :description="copy.t('shares.lede')"
+        :actionLabel="copy.t('shares.see_farms')"
+        @action="craft.navigation.open('/discover?type=farm')"
+      />
+    </View>
+
+    <View class="gap-3 mt-4">
+      <View
+        :for="share in liveShares()"
+        :key="share.id"
+        :class="ui.card"
+        class="gap-2.5 border border-line"
+        :testID="'native-share-' + share.id"
+      >
+        <View class="flex-row gap-2 items-center justify-between">
+          <Pressable class="flex-1" @click="craft.navigation.open('/places/' + encodeURIComponent(share.farmSlug))">
+            <Text class="font-bold text-[18px] text-fg" :text="share.farmName" />
+          </Pressable>
+          <Text :class="share.status === 'paused' ? ui.pill : ui.ratingBadge" :text="statusPill(share)" />
+        </View>
+        <Text :class="ui.subtitle" :text="share.planName + ' · ' + nativeMoney(share.priceCents, share.currency === 'eur' ? '€' : '$', copy.locale) + ' ' + cadenceLabel(share.cadence)" />
+        <Text :class="ui.caption" :text="shareMeta(share)" />
+
+        <View class="flex-row flex-wrap gap-2 mt-1">
+          <Button
+            :show="Boolean(share.latestBox?.trackingToken)"
+            :class="ui.action"
+            :title="copy.t('shares.view_box')"
+            @click="share.latestBox?.trackingToken && craft.navigation.open('/track?code=' + encodeURIComponent(share.latestBox.trackingToken))"
+          />
+          <Button
+            variant="secondary"
+            :disabled="working() !== null"
+            :class="ui.secondary"
+            :testID="'native-share-toggle-' + share.id"
+            :title="share.status === 'paused' ? copy.t('shares.start_again') : 'Pause 2 weeks'"
+            @click="togglePause(share)"
+          />
+        </View>
+      </View>
+    </View>
+  </ScrollView>
+</View>

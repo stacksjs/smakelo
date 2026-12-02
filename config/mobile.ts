@@ -17,6 +17,7 @@ const nativeScreens = {
   '/t/:token': 'Table',
   '/saved': 'Saved',
   '/orders': 'Orders',
+  '/shares': 'Shares',
   '/track': 'Track',
   '/account': 'Account',
   '/courier': 'Courier',

@@ -13,6 +13,18 @@ const canonicalPath = '/partner'
 
 const surfaces = [
   {
+    name: t('home_kitchen.nav'),
+    icon: 'i-hugeicons-pot-01',
+    detail: t('home_kitchen.cooks_address_body'),
+    href: '/home-kitchens',
+  },
+  {
+    name: t('season.title'),
+    icon: 'i-hugeicons-leaf-01',
+    detail: t('shares.lede'),
+    href: '/places/cardoon-farm',
+  },
+  {
     name: t('partner.menu_title'),
     icon: 'i-hugeicons-menu-restaurant',
     detail: t('partner.menu_body'),

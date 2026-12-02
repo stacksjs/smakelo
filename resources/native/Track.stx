@@ -321,7 +321,9 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="refreshTracking()" testID="native-track-scroll">
-    <ActivityIndicator :show="loading() && !order()" class="my-8" />
+    <View :show="loading() && !order()">
+      <LoadingScreen variant="table" />
+    </View>
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
 
     <View :show="order" class="gap-4 mt-4">
