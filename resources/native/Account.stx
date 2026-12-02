@@ -47,10 +47,10 @@ const operatedBusinesses = derived(() => {
 
 function operatorSubtitle(business: { type?: string, city?: string }): string {
   if (business.type === 'home_kitchen')
-    return ['Home kitchen', business.city].filter(Boolean).join(' · ')
+    return [copy.t('studio.home_kitchen'), business.city].filter(Boolean).join(' · ')
   if (business.type === 'farm')
-    return ['Local farm', business.city].filter(Boolean).join(' · ')
-  return [business.city || 'Manage orders & menu'].filter(Boolean).join(' · ')
+    return [copy.t('studio.local_farm'), business.city].filter(Boolean).join(' · ')
+  return [business.city || copy.t('manage.title')].filter(Boolean).join(' · ')
 }
 
 async function signInWithProvider(provider: { name: string, configured?: boolean }) {
@@ -288,7 +288,7 @@ onMount(() => {
       <Button :class="ui.action" :disabled="busy" :title="copy.t(busy() ? 'account.one_moment' : 'account.sign_in')" @click="signIn()" />
     </View>
 
-    <Text :show="operatedBusinesses().length" :class="ui.header" text="YOUR KITCHENS & FARMS" />
+    <Text :show="operatedBusinesses().length" :class="ui.header" :text="copy.t('studio.your_places').toUpperCase()" />
     <View :show="operatedBusinesses().length" :class="ui.group" testID="native-account-businesses">
       <Pressable
         :for="biz in operatedBusinesses()"

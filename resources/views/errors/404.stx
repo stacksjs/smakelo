@@ -1,0 +1,48 @@
+<script server>
+import { currentLocale, t } from '../../../app/Actions/Locale/translate'
+
+setResponseStatus(404)
+
+const pageTitle = '404 - Tipami'
+const pageDescription = t('studio.not_found_body')
+const canonicalPath = '/404'
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+  </head>
+
+  <body>
+    @include('chrome')
+
+    <main class="mx-auto px-4 sm:px-8 max-w-3xl" data-stx-content>
+      <div class="py-16 sm:py-24">
+        <section class="text-center console-hero">
+          <div class="inline-flex items-center justify-center mx-auto h-14 w-14 rounded-2xl" style="background: var(--accent-soft); color: var(--action)">
+            <i class="h-7 w-7 i-hugeicons-compass-01" aria-hidden="true"></i>
+          </div>
+
+          <p class="mt-5 font-semibold text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">404</p>
+          <h1 class="mt-2 font-bold text-[clamp(1.9rem,4vw,2.75rem)] tracking-[-0.03em]">{{ t('studio.not_found_title') }}</h1>
+          <p class="mt-3 mx-auto max-w-md leading-relaxed text-[15px]" style="color: var(--ink-soft)">
+            {{ t('studio.not_found_body') }}
+          </p>
+
+          <div class="flex flex-wrap gap-3 items-center justify-center mt-8">
+            <a href="/discover" class="storefront-cta">
+              <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
+              <span>{{ t('studio.browse_discover') }}</span>
+            </a>
+            <a href="/" class="storefront-cta-small storefront-secondary">
+              {{ t('studio.back_home') }}
+            </a>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    @include('footer')
+  </body>
+</html>

@@ -11,6 +11,9 @@ export const cookingDaysLabel = $props.cookingDaysLabel || 'Cooking days'
 export const cookingDaysHint = $props.cookingDaysHint || 'Tap any day to open or close your kitchen.'
 export const prepLabel = $props.prepLabel || 'Prep lead time'
 export const radiusLabel = $props.radiusLabel || 'Neighborhood delivery radius'
+export const studioLabel = $props.studioLabel || 'Home kitchen studio'
+export const publicAreaLabel = $props.publicAreaLabel || 'Public area'
+export const publicNeighborhoodLabel = $props.publicNeighborhoodLabel || 'Public neighborhood'
 export const testID = $props.testID || ''
 </script>
 
@@ -29,6 +32,9 @@ const daysHeading = useReactiveProp('cookingDaysLabel', {{ cookingDaysLabel }})
 const daysHint = useReactiveProp('cookingDaysHint', {{ cookingDaysHint }})
 const prepHeading = useReactiveProp('prepLabel', {{ prepLabel }})
 const radiusHeading = useReactiveProp('radiusLabel', {{ radiusLabel }})
+const studioBadge = useReactiveProp('studioLabel', {{ studioLabel }})
+const publicAreaHeading = useReactiveProp('publicAreaLabel', {{ publicAreaLabel }})
+const publicHoodHeading = useReactiveProp('publicNeighborhoodLabel', {{ publicNeighborhoodLabel }})
 
 const dayChips = [
   { dayOfWeek: 1, short: 'Mon' },
@@ -89,7 +95,7 @@ function onSelectRadius(meters: number) {
       <div data-native="View" class="flex-1 gap-1">
         <span data-native="Text" class="font-bold text-[15px] text-fg" :text="privacyHeading()"></span>
         <span data-native="Text" class="text-[13px] text-fg-muted" :text="privacyCopy()"></span>
-        <span data-native="Text" :show="cityText()" class="font-semibold text-[12px] text-success" :text="'Public area: ' + cityText()"></span>
+        <span data-native="Text" :show="cityText()" class="font-semibold text-[12px] text-success" :text="publicAreaHeading() + ': ' + cityText()"></span>
       </div>
     </div>
 
@@ -154,7 +160,7 @@ function onSelectRadius(meters: number) {
       <div>
         <span class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-semibold tracking-[0.08em] uppercase rounded-full" style="background: var(--accent-soft); color: var(--action)">
           <i class="w-3.5 h-3.5 i-hugeicons-pot-01" aria-hidden="true"></i>
-          Home kitchen studio
+          <span :text="studioBadge()">{{ studioLabel }}</span>
         </span>
         <h2 id="home-kitchen-studio-title" class="mt-2 font-bold text-[20px] tracking-[-0.02em]" :text="daysHeading()">{{ cookingDaysLabel }}</h2>
         <p class="mt-1 text-[14px]" style="color: var(--ink-soft)" :text="daysHint()">{{ cookingDaysHint }}</p>
@@ -170,7 +176,7 @@ function onSelectRadius(meters: number) {
         <p class="font-semibold text-[14px]" :text="privacyHeading()">{{ privacyTitle }}</p>
         <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)" :text="privacyCopy()">{{ privacyBody }}</p>
         <p :if="cityText()" class="mt-1.5 text-[12px] font-semibold" style="color: var(--mint-ink)">
-          Public neighborhood: <span :text="cityText()">{{ city }}</span>
+          <span :text="publicHoodHeading()">{{ publicNeighborhoodLabel }}</span>: <span :text="cityText()">{{ city }}</span>
         </p>
       </div>
     </div>

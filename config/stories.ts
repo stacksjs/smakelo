@@ -260,6 +260,24 @@ function farm(id: string, email: string, person: string, slug: string, place: st
   )
 }
 
+const homeKitchen = story(
+  'home-kitchen',
+  "Amma's Table: running a home kitchen",
+  'Priya Sundaram. Privacy-first neighborhood home kitchen with cooking days, prep lead time, and delivery radius controls, with no dining room tables.',
+  DESKTOP,
+  [
+    scene('account', 'The account page', 'A home kitchen is offered orders, menu management, and earnings without table codes.', async (view) => {
+      await signIn(view, 'amma@tipami.test', 'Priya Sundaram', '')
+      await until(view, `document.querySelector('a[href^="/kitchen"]') && !document.querySelector('a[href^="/codes/"]')`, 'a home kitchen\'s links, without table codes')
+    }),
+    scene('kitchen', 'Orders board', 'Incoming home kitchen orders and prep controls.', view => follow(view, '/kitchen?business=ammas-table', '')),
+    scene('manage', 'Home kitchen studio', 'Cooking days, prep lead time, neighborhood delivery radius, and address privacy.', async (view) => {
+      await follow(view, '/manage?business=ammas-table', '')
+      await until(view, `Boolean(document.querySelector('#home-kitchen-studio'))`, 'the home kitchen studio controls to render')
+    }),
+  ],
+)
+
 function courier(id: string, email: string, person: string, prefix = ''): Story<View> {
   return story(
     id,
@@ -318,6 +336,7 @@ export default defineStoryConfig({
     restaurant('restaurant-de', 'laterne@tipami.test', 'Sabine Wirtz', 'zur-schwebenden-laterne', 'Zur Schwebenden Laterne', '/de'),
     farm('farm', 'cardoon@tipami.test', 'Iris Calloway', 'cardoon-farm', 'Cardoon Farm'),
     farm('farm-de', 'berkelaue@tipami.test', 'Jost Wiggering', 'hofladen-berkelaue', 'Hofladen Berkelaue', '/de'),
+    homeKitchen,
     courier('courier', 'courier@tipami.test', 'Rosa Delgado'),
     courier('courier-de', 'courier-de@tipami.test', 'Mara Stein', '/de'),
     operations,

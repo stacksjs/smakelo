@@ -42,6 +42,8 @@ const clientStrings = JSON.stringify({
   'account.hide_password': t('account.hide_password'),
   'account.did_not_work': t('account.did_not_work'),
   'account.social_sign_in_failed': t('account.social_sign_in_failed'),
+  'studio.home_kitchen': t('studio.home_kitchen'),
+  'studio.local_farm': t('studio.local_farm'),
   'account.carries_none': t('account.carries_none'),
   'account.carries_prefix': t('account.carries_prefix'),
   'account.carry_saved': t('account.carry_saved', { count: '{count}' }),
@@ -475,7 +477,7 @@ const canonicalPath = '/account'
 
         return current.surfaces.map((surface) => {
           const place = surface.businessSlug ? placesBySlug[surface.businessSlug] : undefined
-          const typeLabel = place?.type === 'home_kitchen' ? 'Home kitchen' : place?.type === 'farm' ? 'Local farm' : ''
+          const typeLabel = place?.type === 'home_kitchen' ? say('studio.home_kitchen', 'Home kitchen') : place?.type === 'farm' ? say('studio.local_farm', 'Local farm') : ''
           const icon = place?.type === 'farm' && (surface.key === 'kitchen' || surface.key === 'manage')
             ? 'i-hugeicons-leaf-01'
             : place?.type === 'home_kitchen' && (surface.key === 'kitchen' || surface.key === 'manage')

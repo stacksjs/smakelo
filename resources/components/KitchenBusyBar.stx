@@ -1,7 +1,7 @@
 <script client lang="ts">
 import { apiGet, send } from '../functions/session'
 
-const props = defineProps<{ slug: string }>()
+const slug = useReactiveProp<string>('slug', '')
 
 interface KitchenStatus {
   basePrepMinutes: number
@@ -18,10 +18,11 @@ const saving = state(false)
 const notice = state('')
 
 async function loadStatus() {
-  if (!props.slug)
+  const currentSlug = slug()
+  if (!currentSlug)
     return
   try {
-    const res = await apiGet(`/api/merchant/${encodeURIComponent(props.slug)}/kitchen-status`)
+    const res = await apiGet(`/api/merchant/${encodeURIComponent(currentSlug)}/kitchen-status`)
     if (res.ok) {
       const json = await res.json()
       status.set(json.data ?? null)
@@ -31,12 +32,13 @@ async function loadStatus() {
 }
 
 async function applyBusy(payload: { pauseMinutes?: number, pauseRestOfDay?: boolean, busyPrepBumpMinutes?: number }) {
-  if (!props.slug || saving())
+  const currentSlug = slug()
+  if (!currentSlug || saving())
     return
   saving.set(true)
   notice.set('')
   try {
-    const res = await send(`/api/merchant/${encodeURIComponent(props.slug)}/busy-mode`, payload)
+    const res = await send(`/api/merchant/${encodeURIComponent(currentSlug)}/busy-mode`, payload)
     const json = await res.json().catch(() => ({}))
     if (!res.ok) {
       notice.set(json.message ?? 'Could not update kitchen status.')
@@ -51,7 +53,7 @@ async function applyBusy(payload: { pauseMinutes?: number, pauseRestOfDay?: bool
 }
 
 effect(() => {
-  if (props.slug)
+  if (slug())
     loadStatus()
 })
 </script>

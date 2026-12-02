@@ -16,12 +16,19 @@ defineClientPayload({ editorLocale })
   <body>
     @include('chrome')
     <main class="mx-auto pb-20 pt-8 px-4 sm:pt-12 sm:px-8 max-w-3xl w-full" data-stx-content>
-      <a :href="backPath" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('menu_options.back') }}</a>
-      <header class="mt-3">
-        <p :if="item()" class="text-sm menu-options-muted">{{ item().name }} · {{ basePrice() }}</p>
-        <h1 class="mt-1 font-semibold text-3xl tracking-tight">{{ t('menu_options.title') }}</h1>
-      </header>
-      <p :if="loading()" role="status" class="mt-6 text-sm menu-options-muted">{{ t('common.loading') }}</p>
+      <div class="console-hero">
+        <a :href="backPath" class="inline-flex gap-1.5 items-center font-medium text-[13px] hover:opacity-75 transition-opacity" style="color: var(--action)">
+          <i class="h-4 w-4 i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+          {{ t('menu_options.back') }}
+        </a>
+        <header class="mt-3">
+          <p :if="item()" class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ item().name }} · {{ basePrice() }}</p>
+          <h1 class="mt-1 font-bold text-[clamp(1.75rem,3.5vw,2.35rem)] tracking-[-0.03em]">{{ t('menu_options.title') }}</h1>
+        </header>
+      </div>
+      <div :if="loading()" class="mt-6" role="status">
+        <LoadingScreen variant="list" compact="true" label="{{ t('common.loading') }}" />
+      </div>
       <p :if="!loading() && failure() === 'access'" role="alert" class="mt-6">{{ t('menu_options.access') }}</p>
       <p :if="!loading() && !item() && failure() === 'missing'" role="alert" class="mt-6">{{ t('menu_options.missing') }}</p>
       <div :if="!loading() && !item() && failure() === 'network'" class="mt-6">

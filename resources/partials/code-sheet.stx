@@ -17,35 +17,43 @@ const operatorNothing = t('operator.nothing_to_manage')
   Each QR code is fetched from the merchant-only codes API. The server creates
   an SVG so a printout remains sharp at any size. --}}
     <main class="mx-auto px-4 sm:px-8 max-w-5xl" data-stx-content>
-      <section class="pt-10 pb-8 no-print">
-        <h1 class="text-[clamp(1.9rem,4vw,2.75rem)] font-semibold tracking-[-0.03em]">{{ t('manage.table_codes') }}</h1>
+      <section class="pb-8 pt-8 no-print">
+        <a :if="slug()" :href="'/manage?business=' + encodeURIComponent(slug())" class="inline-flex gap-1.5 items-center mb-3 font-medium text-[13px] hover:opacity-75 transition-opacity" style="color: var(--action)">
+          <i class="h-4 w-4 i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+          {{ t('manage.title') }}
+        </a>
+        <h1 :if="!tableSetup()" class="font-semibold text-[clamp(1.9rem,4vw,2.75rem)] tracking-[-0.03em]">{{ t('manage.table_codes') }}</h1>
 
         @include('operator-empty')
         @include('table-manager')
 
-        <div :if="sheet().length > 0">
-          <p class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
-            {{ t('table.codes_lede') }}
-          </p>
-          <button onclick="window.print()" class="storefront-cta mt-6">
-            {{ t('table.print') }}
+        <div :if="sheet().length > 0" class="flex flex-wrap gap-4 items-center justify-between mt-8 p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div>
+            <h2 class="font-semibold text-[16px]">{{ t('manage.table_codes') }}</h2>
+            <p class="mt-1 max-w-xl leading-relaxed text-[14px]" style="color: var(--ink-soft)">
+              {{ t('table.codes_lede') }}
+            </p>
+          </div>
+          <button onclick="window.print()" class="storefront-cta storefront-cta-small">
+            <i class="h-4 w-4 i-hugeicons-printer" aria-hidden="true"></i>
+            <span>{{ t('table.print') }}</span>
           </button>
         </div>
 
         <p :if="!loading() && signedIn() && !denied() && sheet().length === 0" class="mt-3 text-[15px]" style="color: var(--ink-soft)">{{ t('table.no_codes') }}</p>
       </section>
 
-      <section class="grid grid-cols-1 gap-5 pb-24 sm:grid-cols-2 lg:grid-cols-3">
-        <div :for="code in sheet()" x-cloak class="code-card p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
+      <section class="grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 pb-24">
+        <div :for="code in sheet()" x-cloak class="p-1.5 rounded-[1.5rem] code-card" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
           <div class="p-6 text-center rounded-[calc(1.5rem-0.375rem)]">
-            <p class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('kitchen.table') }}</p>
-            <p class="text-[38px] font-semibold leading-none tracking-[-0.03em]">{{ code.label }}</p>
+            <p class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('kitchen.table') }}</p>
+            <p class="font-semibold leading-none text-[38px] tracking-[-0.03em]">{{ code.label }}</p>
 
             {{-- The SVG the server built, dropped in whole. --}}
             <div class="flex justify-center mt-5" :html="code.svg"></div>
 
-            <p class="mt-4 text-[13px] font-medium">{{ t('table.scan_prompt') }}</p>
-            <p class="mt-1 text-[11px] break-all" style="color: var(--ink-soft)">{{ code.url }}</p>
+            <p class="mt-4 font-medium text-[13px]">{{ t('table.scan_prompt') }}</p>
+            <p class="mt-1 break-all text-[11px]" style="color: var(--ink-soft)">{{ code.url }}</p>
           </div>
         </div>
       </section>

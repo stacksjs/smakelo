@@ -171,6 +171,7 @@ describe('home kitchen and farmer native + web operator experience', () => {
       screens: {
         Operator: join(ROOT, 'resources/native/Operator.stx'),
         Account: join(ROOT, 'resources/native/Account.stx'),
+        Place: join(ROOT, 'resources/native/Place.stx'),
       },
       initialScreen: 'Operator',
       root: ROOT,
@@ -376,6 +377,66 @@ describe('home kitchen and farmer native + web operator experience', () => {
     }
     finally {
       farmScreen.unmount()
+    }
+
+    const placeCalls: Array<{ method: string, path: string, body?: unknown }> = []
+    const placeScreen = mountNativeScreen(compiled.code, 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'cardoon-farm' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && String(args[0] ?? '').startsWith('tipami.session:'))
+          return 'buyer-demo-token'
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativebuyervisitorfixture'
+      },
+      api(path, request) {
+        const method = request?.method ?? 'GET'
+        const body = request?.body ? JSON.parse(String(request.body)) : undefined
+        placeCalls.push({ method, path, body })
+
+        if (path === '/api/businesses/cardoon-farm') {
+          return {
+            data: {
+              business: { id: 8, slug: 'cardoon-farm', name: 'Cardoon Farm', type: 'farm', city: 'Moorpark', address: 'Moorpark', description: 'Weekly harvest boxes.', is_partner: 1, price_tier: 2, rating_average: 4.5, rating_count: 2 },
+              status: { state: 'open' },
+              ordersPaused: false,
+              currency: 'usd',
+            },
+          }
+        }
+        if (path === '/api/businesses/cardoon-farm/menu')
+          return { data: { business: { id: 8, slug: 'cardoon-farm', currency: 'usd', offersDelivery: true, offersPickup: true, offersDineIn: false }, sections: [] } }
+        if (path === '/api/csa/cardoon-farm/plans') {
+          return {
+            data: [
+              { id: 55, name: 'Small Harvest Box', description: 'Fresh greens and roots.', priceCents: 3200, cadence: 'weekly', feeds: '1-2 people', dayOfWeek: 3, offersPickup: true, offersDelivery: true, ordersPaused: false, market: 'los-angeles', testCheckout: false },
+            ],
+          }
+        }
+        if (path === '/api/businesses/cardoon-farm/reviews')
+          return { data: { reviews: [] } }
+        if (path === '/api/csrf')
+          return { token: 'csrf-test-token' }
+        if (path === '/api/saved')
+          return { data: [] }
+        if (path === '/api/csa/join')
+          return { data: { subscriptionId: 77, nextBoxAt: '2026-12-03' } }
+        return { data: {} }
+      },
+    })
+
+    try {
+      await placeScreen.waitFor(() => Boolean(placeScreen.byTestID('native-join-share-55')), 'native farm CSA share button renders')
+      await placeScreen.settle()
+      placeScreen.press(placeScreen.byTestID('native-join-share-55')!)
+      await placeScreen.settle()
+      placeScreen.press(placeScreen.byTestID('native-share-confirm')!)
+      await placeScreen.waitFor(() => placeCalls.some(c => c.path === '/api/csa/join'), 'native farm CSA join submits')
+      await placeScreen.waitFor(() => Boolean(placeScreen.byTestID('native-share-joined')), 'native farm CSA confirmation renders')
+    }
+    finally {
+      placeScreen.unmount()
     }
   }, 60_000)
 })

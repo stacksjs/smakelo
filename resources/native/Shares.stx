@@ -182,7 +182,7 @@ onMount(() => {
             :disabled="working() !== null"
             :class="ui.secondary"
             :testID="'native-share-toggle-' + share.id"
-            :title="share.status === 'paused' ? copy.t('shares.start_again') : 'Pause 2 weeks'"
+            :title="share.status === 'paused' ? copy.t('shares.start_again') : copy.t('studio.pause_two_weeks')"
             @click="togglePause(share)"
           />
         </View>

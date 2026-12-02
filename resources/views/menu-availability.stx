@@ -21,19 +21,26 @@ defineClientPayload({ menuHoursLocale, menuHoursCopy })
   </head>
   <body>
     @include('chrome')
-    <main class="mx-auto pb-20 pt-8 px-4 sm:pt-12 sm:px-8 max-w-2xl w-full" data-stx-content>
-      <a :href="backPath" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('menu_item.back') }}</a>
-      <header class="mt-3">
-        <p :if="view()" class="text-sm" style="color: var(--ink-soft)">{{ view().business.name }}</p>
-        <h1 class="mt-1 font-semibold text-3xl tracking-tight">{{ t('menu_availability.title') }}</h1>
-        <p class="mt-3 text-sm" style="color: var(--ink-soft)">{{ t('menu_availability.hint') }}</p>
-      </header>
+    <main class="mx-auto pb-20 pt-8 px-4 sm:pt-12 sm:px-8 max-w-3xl w-full" data-stx-content>
+      <div class="console-hero">
+        <a :href="backPath" class="inline-flex gap-1.5 items-center font-medium text-[13px] hover:opacity-75 transition-opacity" style="color: var(--action)">
+          <i class="h-4 w-4 i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+          {{ t('menu_item.back') }}
+        </a>
+        <header class="mt-3">
+          <p :if="view()" class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ view().business.name }}</p>
+          <h1 class="mt-1 font-bold text-[clamp(1.75rem,3.5vw,2.35rem)] tracking-[-0.03em]">{{ t('menu_availability.title') }}</h1>
+          <p class="mt-2 max-w-xl leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ t('menu_availability.hint') }}</p>
+        </header>
+      </div>
 
-      <p :if="loading()" role="status" class="mt-6 text-sm">{{ t('common.loading') }}</p>
+      <div :if="loading()" class="mt-6" role="status">
+        <LoadingScreen variant="list" compact="true" label="{{ t('common.loading') }}" />
+      </div>
       <p :if="loadError()" role="alert" class="mt-6 text-sm" style="color: var(--accent)">{{ loadError() }}</p>
       <p :if="view() && !view().targets.length" class="mt-6 text-sm">{{ t('menu_availability.no_targets') }}</p>
 
-      <div :if="active()" class="mt-6">
+      <div :if="active()" class="mt-6 console-section-card">
         <div class="grid gap-2 max-w-sm text-sm">
           <label for="menu-availability-target">{{ t('menu_availability.choose') }}</label>
           <select id="menu-availability-target" :value="selected()" @change="selected.set($event.target.value)" class="px-3 min-h-11 w-full rounded-xl" style="background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink)">

@@ -1,10 +1,8 @@
 <script client lang="ts">
 import { apiGet, money, send, upload } from '../functions/session'
 
-const props = defineProps<{
-  slug: string
-  currency: string
-}>()
+const slug = useReactiveProp<string>('slug', '')
+const currency = useReactiveProp<string>('currency', 'usd')
 
 const analytics = state<any>(null)
 const menuRaw = state('')
@@ -31,13 +29,14 @@ const waitlistEntries = state<any[]>([])
 const waitlistNotice = state('')
 
 async function loadGrowthTools() {
-  if (!props.slug)
+  const currentSlug = slug()
+  if (!currentSlug)
     return
   try {
     const [anRes, statusRes, wlRes] = await Promise.all([
-      apiGet(`/api/merchant/${encodeURIComponent(props.slug)}/analytics?days=30`),
-      apiGet(`/api/merchant/${encodeURIComponent(props.slug)}/kitchen-status`),
-      apiGet(`/api/merchant/${encodeURIComponent(props.slug)}/waitlist`),
+      apiGet(`/api/merchant/${encodeURIComponent(currentSlug)}/analytics?days=30`),
+      apiGet(`/api/merchant/${encodeURIComponent(currentSlug)}/kitchen-status`),
+      apiGet(`/api/merchant/${encodeURIComponent(currentSlug)}/waitlist`),
     ])
     if (anRes.ok)
       analytics.set((await anRes.json()).data ?? null)
@@ -58,21 +57,23 @@ async function loadGrowthTools() {
 }
 
 async function runImportPreview() {
-  if (!menuRaw().trim())
+  const currentSlug = slug()
+  if (!currentSlug || !menuRaw().trim())
     return
   importNotice.set('')
-  const res = await send(`/api/merchant/${encodeURIComponent(props.slug)}/menu/import-preview`, { rawText: menuRaw() })
+  const res = await send(`/api/merchant/${encodeURIComponent(currentSlug)}/menu/import-preview`, { rawText: menuRaw() })
   if (res.ok)
     importPreview.set((await res.json()).data ?? null)
 }
 
 async function confirmMenuImport() {
+  const currentSlug = slug()
   const preview = importPreview()
-  if (!preview || importing())
+  if (!currentSlug || !preview || importing())
     return
   importing.set(true)
   try {
-    const res = await send(`/api/merchant/${encodeURIComponent(props.slug)}/menu/import-apply`, { sections: preview.sections })
+    const res = await send(`/api/merchant/${encodeURIComponent(currentSlug)}/menu/import-apply`, { sections: preview.sections })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) {
       importNotice.set(json.message ?? 'Could not import menu.')
@@ -88,9 +89,10 @@ async function confirmMenuImport() {
 }
 
 async function handlePhotoUpload(event: Event) {
+  const currentSlug = slug()
   const input = event.target as HTMLInputElement
   const file = input?.files?.[0]
-  if (!file || uploadingPhoto())
+  if (!currentSlug || !file || uploadingPhoto())
     return
   uploadingPhoto.set(true)
   photoNotice.set('')
@@ -99,7 +101,7 @@ async function handlePhotoUpload(event: Event) {
     form.append('photo', file)
     form.append('caption', photoCaption())
     form.append('isHero', photoIsHero() ? '1' : '0')
-    const res = await upload(`/api/merchant/${encodeURIComponent(props.slug)}/photos`, form)
+    const res = await upload(`/api/merchant/${encodeURIComponent(currentSlug)}/photos`, form)
     const json = await res.json().catch(() => ({}))
     if (!res.ok) {
       photoNotice.set(json.message ?? 'Photo upload failed.')
@@ -114,8 +116,11 @@ async function handlePhotoUpload(event: Event) {
 }
 
 async function savePrinter() {
+  const currentSlug = slug()
+  if (!currentSlug)
+    return
   printerNotice.set('')
-  const res = await send(`/api/merchant/${encodeURIComponent(props.slug)}/printer`, {
+  const res = await send(`/api/merchant/${encodeURIComponent(currentSlug)}/printer`, {
     host: printerHost(),
     port: Number(printerPort()) || 9100,
   })
@@ -123,8 +128,11 @@ async function savePrinter() {
 }
 
 async function saveLoyalty() {
+  const currentSlug = slug()
+  if (!currentSlug)
+    return
   loyaltyNotice.set('')
-  const res = await send(`/api/merchant/${encodeURIComponent(props.slug)}/loyalty`, {
+  const res = await send(`/api/merchant/${encodeURIComponent(currentSlug)}/loyalty`, {
     targetStamps: Number(loyaltyStamps()) || 0,
     rewardCents: Math.round((Number(loyaltyRewardDollars()) || 0) * 100),
     minOrderCents: Math.round((Number(loyaltyMinDollars()) || 0) * 100),
@@ -133,8 +141,11 @@ async function saveLoyalty() {
 }
 
 async function toggleWaitlist() {
+  const currentSlug = slug()
+  if (!currentSlug)
+    return
   const next = !waitlistEnabled()
-  const res = await send(`/api/merchant/${encodeURIComponent(props.slug)}/waitlist/toggle`, { enabled: next })
+  const res = await send(`/api/merchant/${encodeURIComponent(currentSlug)}/waitlist/toggle`, { enabled: next })
   if (res.ok) {
     waitlistEnabled.set(next)
     waitlistNotice.set(next ? 'Live waitlist enabled.' : 'Waitlist paused.')
@@ -142,13 +153,16 @@ async function toggleWaitlist() {
 }
 
 async function updateParty(uuid: string, status: string) {
-  const res = await send(`/api/merchant/${encodeURIComponent(props.slug)}/waitlist/${encodeURIComponent(uuid)}/status`, { status })
+  const currentSlug = slug()
+  if (!currentSlug)
+    return
+  const res = await send(`/api/merchant/${encodeURIComponent(currentSlug)}/waitlist/${encodeURIComponent(uuid)}/status`, { status })
   if (res.ok)
     await loadGrowthTools()
 }
 
 effect(() => {
-  if (props.slug)
+  if (slug())
     loadGrowthTools()
 })
 </script>
@@ -164,7 +178,7 @@ effect(() => {
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Orders</p>
         </div>
         <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <p class="font-semibold tabular-nums text-[22px]">{{ money(analytics().grossRevenueCents, props.currency || 'usd') }}</p>
+          <p class="font-semibold tabular-nums text-[22px]">{{ money(analytics().grossRevenueCents, currency() || 'usd') }}</p>
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Gross menu sales</p>
         </div>
         <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
@@ -172,7 +186,7 @@ effect(() => {
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Repeat diners</p>
         </div>
         <div class="p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <p class="font-semibold tabular-nums text-[22px]" style="color: var(--accent)">{{ money(analytics().estimatedCommissionSavedCents, props.currency || 'usd') }}</p>
+          <p class="font-semibold tabular-nums text-[22px]" style="color: var(--accent)">{{ money(analytics().estimatedCommissionSavedCents, currency() || 'usd') }}</p>
           <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">Saved vs 25% apps</p>
         </div>
       </div>

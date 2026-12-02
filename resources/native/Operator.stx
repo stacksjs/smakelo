@@ -42,40 +42,88 @@ const activeOrders = derived(() => board()?.active ?? [])
 
 const roleBadge = derived(() => {
   if (isFarm())
-    return 'Local farm'
+    return copy.t('studio.local_farm')
   if (isHomeKitchen())
-    return 'Home kitchen'
-  return 'Merchant'
+    return copy.t('studio.home_kitchen')
+  return copy.t('studio.merchant')
 })
 
 const headerSubtitle = derived(() => {
   if (isHomeKitchen())
-    return 'Home address hidden until order confirmed'
+    return copy.t('studio.home_address_hidden')
   if (isFarm())
     return season()?.market || biz()?.city || ''
   return biz()?.city || ''
 })
 
-const stat1Label = derived(() => isFarm() ? 'Boxes next' : 'Live orders')
+const stat1Label = derived(() => isFarm() ? copy.t('studio.boxes_next') : copy.t('studio.live_orders'))
 const stat1Value = derived(() => isFarm() ? (season()?.boxesNext ?? activeOrders().length) : activeOrders().length)
-const stat2Label = derived(() => isFarm() ? 'Active members' : isHomeKitchen() ? 'Active dishes' : 'Menu items')
+const stat2Label = derived(() => isFarm() ? copy.t('studio.active_members') : isHomeKitchen() ? copy.t('studio.active_dishes') : copy.t('studio.menu_items'))
 const stat2Value = derived(() => isFarm()
   ? (season()?.activeMembers ?? 0)
   : activeItems().filter(i => i.isAvailable).length)
-const stat3Label = derived(() => isFarm() ? 'Farm stand' : isHomeKitchen() ? 'Cooking days' : 'Tables')
+const stat3Label = derived(() => isFarm() ? copy.t('studio.farm_stand') : isHomeKitchen() ? copy.t('studio.cooking_days') : copy.t('table_management.total_tables'))
 const stat3Value = derived(() => isFarm()
   ? activeItems().length
   : isHomeKitchen()
     ? `${openDays().length} / 7`
     : (manage()?.counts.tables ?? 0))
-const stat4Label = derived(() => isHomeKitchen() ? 'Prep lead' : 'Today net')
+const stat4Label = derived(() => isHomeKitchen() ? copy.t('studio.prep_lead') : copy.t('studio.today_net'))
 const stat4Value = derived(() => isHomeKitchen()
   ? `${biz()?.prepTimeMinutes ?? 45} min`
   : nativeMoney(board()?.today.netCents ?? 0, biz()?.currency === 'eur' ? '€' : '$', copy.locale))
 
-const studioTabLabel = derived(() => isFarm() ? 'Season' : isHomeKitchen() ? 'Kitchen' : 'Modes')
-const menuTabLabel = derived(() => isFarm() ? 'Stand' : isHomeKitchen() ? 'Dishes' : 'Menu')
-const ordersTabLabel = derived(() => isFarm() ? 'Boxes' : 'Orders')
+const studioTabLabel = derived(() => isFarm() ? copy.t('studio.tab_season') : isHomeKitchen() ? copy.t('studio.tab_kitchen') : copy.t('studio.tab_modes'))
+const menuTabLabel = derived(() => isFarm() ? copy.t('studio.tab_stand') : isHomeKitchen() ? copy.t('studio.tab_dishes') : copy.t('studio.tab_menu'))
+const ordersTabLabel = derived(() => isFarm() ? copy.t('studio.tab_boxes') : copy.t('studio.tab_orders'))
+
+const farmPanelLabels = derived(() => ({
+  boxes_next: copy.t('studio.boxes_next'),
+  boxes_to_pack_next: copy.t('studio.boxes_to_pack_next'),
+  active: copy.t('studio.active'),
+  active_members: copy.t('studio.active_members'),
+  paused: copy.t('studio.paused'),
+  paused_members: copy.t('studio.paused_members'),
+  packing_holds: copy.t('studio.packing_holds'),
+  held: copy.t('studio.held'),
+  all: copy.t('studio.all'),
+  csa_share_plans: copy.t('studio.csa_share_plans'),
+  new_box: copy.t('studio.new_box'),
+  new_share_box: copy.t('studio.new_share_box'),
+  close: copy.t('studio.close'),
+  close_form: copy.t('studio.close_form'),
+  box_name: copy.t('studio.box_name'),
+  box_name_placeholder: copy.t('studio.box_name_placeholder'),
+  price_per_box: copy.t('studio.price_per_box'),
+  feeds: copy.t('studio.feeds'),
+  feeds_placeholder: copy.t('studio.feeds_placeholder'),
+  cadence: copy.t('studio.cadence'),
+  packing_day: copy.t('studio.packing_day'),
+  seasonal_note: copy.t('studio.seasonal_note'),
+  seasonal_note_placeholder: copy.t('studio.seasonal_note_placeholder'),
+  offer_delivery: copy.t('studio.offer_delivery'),
+  save_share_box: copy.t('studio.save_share_box'),
+  save_share_plan: copy.t('studio.save_share_plan'),
+  open_for_members: copy.t('studio.open_for_members'),
+  pause_plan: copy.t('studio.pause_plan'),
+  activate_plan: copy.t('studio.activate_plan'),
+  members_roster: copy.t('studio.members_roster'),
+  share_members: copy.t('studio.share_members'),
+  no_members_match: copy.t('studio.no_members_match'),
+  packing_hold: copy.t('studio.packing_hold'),
+  review_ordering: copy.t('studio.review_ordering'),
+  weekly: copy.t('studio.weekly'),
+  every_2_weeks: copy.t('studio.every_2_weeks'),
+  monthly: copy.t('studio.monthly'),
+  packs: copy.t('studio.packs'),
+  farm_pickup: copy.t('studio.farm_pickup'),
+  delivery: copy.t('order.delivery'),
+  next_box: copy.t('shares.next_box'),
+  packed: copy.t('studio.packed'),
+  csa_member: copy.t('studio.csa_member'),
+  farm_season_studio: copy.t('studio.farm_season_studio'),
+  harvest_shares_heading: copy.t('studio.harvest_shares_heading'),
+}))
 
 function formatOrderItems(order: BoardOrder): string {
   if (order.csaBox)
@@ -88,29 +136,29 @@ function nextOrderAction(order: BoardOrder): { status: string, label: string } |
     return null
   const isBox = Boolean(order.csaBox)
   if (order.status === 'PENDING')
-    return { status: 'PROCESSING', label: isBox ? 'Start packing' : 'Start cooking' }
+    return { status: 'PROCESSING', label: isBox ? copy.t('shares.start_packing') : copy.t('studio.start_cooking') }
   if (order.status === 'PROCESSING')
-    return { status: 'SHIPPED', label: isBox ? 'Box ready' : 'Mark ready' }
+    return { status: 'SHIPPED', label: isBox ? copy.t('shares.box_ready') : copy.t('studio.mark_ready') }
   if (order.status === 'SHIPPED') {
     if (order.orderType === 'PICKUP')
-      return { status: 'DELIVERED', label: 'Picked up' }
+      return { status: 'DELIVERED', label: copy.t('studio.picked_up') }
     if (order.orderType === 'DINE_IN')
-      return { status: 'DELIVERED', label: 'Served' }
+      return { status: 'DELIVERED', label: copy.t('studio.served') }
     if (order.selfDelivery)
-      return { status: 'DELIVERED', label: 'Delivered' }
+      return { status: 'DELIVERED', label: copy.t('studio.delivered') }
   }
   return null
 }
 
 function orderBadgeText(order: BoardOrder): string {
   if (order.csaBox)
-    return `CSA Box · ${order.csaBox.packingDate}`
+    return `${copy.t('shares.box')} · ${order.csaBox.packingDate}`
   if (order.tableLabel)
-    return `Table ${order.tableLabel}`
+    return `${copy.t('kitchen.table')} ${order.tableLabel}`
   if (order.orderType === 'PICKUP')
-    return 'Pickup'
+    return copy.t('order.pickup')
   if (order.orderType === 'DELIVERY')
-    return order.selfDelivery ? 'Own delivery' : 'Delivery'
+    return order.selfDelivery ? copy.t('studio.own_delivery') : copy.t('order.delivery')
   return order.orderType
 }
 
@@ -462,9 +510,9 @@ onMount(() => {
       <EmptyStateCard
         symbol="lock.fill"
         icon="i-hugeicons-lock-key"
-        title="Operator access needed"
-        description="Sign in with your home kitchen, farm, or merchant account to manage orders and offerings."
-        actionLabel="Go to account"
+        :title="copy.t('studio.access_needed')"
+        :description="copy.t('studio.access_needed_body')"
+        :actionLabel="copy.t('studio.go_to_account')"
         testID="native-operator-denied"
         @action="craft.navigation.open('/account')"
       />
@@ -538,18 +586,18 @@ onMount(() => {
             <Text
               class="font-bold text-[15px]"
               :class="kitchenStatus()?.ordersPaused ? 'text-accent' : 'text-fg'"
-              :text="kitchenStatus()?.ordersPaused ? 'Incoming orders paused' : 'Live · ' + (kitchenStatus()?.effectivePrepMinutes ?? 20) + ' min prep'"
+              :text="kitchenStatus()?.ordersPaused ? copy.t('studio.incoming_paused') : copy.t('studio.live_prep', { minutes: kitchenStatus()?.effectivePrepMinutes ?? 20 })"
             />
             <Button
               variant="outline"
               :disabled="working()"
               :class="kitchenStatus()?.ordersPaused ? ui.pillAccent : ui.pill"
-              :title="kitchenStatus()?.ordersPaused ? 'Resume' : 'Pause 30m'"
+              :title="kitchenStatus()?.ordersPaused ? copy.t('studio.resume') : copy.t('studio.pause_30m')"
               @click="applyBusyMode(kitchenStatus()?.ordersPaused ? { pauseMinutes: null } : { pauseMinutes: 30 })"
             />
           </View>
           <View class="flex-row flex-wrap gap-2">
-            <Button variant="outline" :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 0 ? ui.chipActive : ui.chip" title="Normal" @click="applyBusyMode({ busyPrepBumpMinutes: 0 })" />
+            <Button variant="outline" :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 0 ? ui.chipActive : ui.chip" :title="copy.t('studio.normal')" @click="applyBusyMode({ busyPrepBumpMinutes: 0 })" />
             <Button variant="outline" :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 10 ? ui.chipActive : ui.chip" title="+10m" @click="applyBusyMode({ busyPrepBumpMinutes: 10 })" />
             <Button variant="outline" :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 20 ? ui.chipActive : ui.chip" title="+20m" @click="applyBusyMode({ busyPrepBumpMinutes: 20 })" />
           </View>
@@ -559,8 +607,8 @@ onMount(() => {
           <EmptyStateCard
             :symbol="isFarm() ? 'shippingbox' : 'flame'"
             icon="i-hugeicons-checkmark-circle-02"
-            :title="isFarm() ? 'All boxes packed' : 'All caught up'"
-            :description="isFarm() ? 'New CSA box runs and farm stand orders will show up here.' : 'New incoming orders will appear here live.'"
+            :title="isFarm() ? copy.t('studio.all_boxes_packed') : copy.t('studio.all_caught_up')"
+            :description="isFarm() ? copy.t('studio.all_boxes_packed_body') : copy.t('studio.all_caught_up_body')"
             :actionShow="false"
           />
         </View>
@@ -595,8 +643,8 @@ onMount(() => {
           <EmptyStateCard
             :symbol="isFarm() ? 'leaf' : 'fork.knife'"
             icon="i-hugeicons-menu-restaurant"
-            :title="isFarm() ? 'No farm stand items yet' : 'No dishes listed yet'"
-            description="Add items from the web editor and toggle availability here during service."
+            :title="isFarm() ? copy.t('studio.no_stand_items') : copy.t('studio.no_dishes_yet')"
+            :description="copy.t('studio.add_items_hint')"
             :actionShow="false"
           />
         </View>
@@ -617,7 +665,7 @@ onMount(() => {
             :disabled="working()"
             :testID="'native-operator-item-toggle-' + item.id"
             :class="item.isAvailable ? ui.ratingBadge : ui.pill"
-            :title="item.isAvailable ? 'Available' : 'Sold out'"
+            :title="item.isAvailable ? copy.t('studio.available') : copy.t('studio.sold_out')"
             @click="toggleMenuItem(item)"
           />
         </View>
@@ -633,6 +681,14 @@ onMount(() => {
             :openDays="openDays()"
             :busy="working()"
             :notice="profileNotice()"
+            :privacyTitle="copy.t('studio.privacy_title')"
+            :privacyBody="copy.t('studio.privacy_body')"
+            :cookingDaysLabel="copy.t('studio.cooking_days')"
+            :cookingDaysHint="copy.t('studio.cooking_days_hint')"
+            :prepLabel="copy.t('studio.prep_lead_time')"
+            :radiusLabel="copy.t('studio.delivery_radius')"
+            :studioLabel="copy.t('studio.home_kitchen_studio')"
+            :publicAreaLabel="copy.t('studio.public_area')"
             @toggleDay="toggleCookingDay($event)"
             @selectPrep="updateProfile({ prepTimeMinutes: $event })"
             @selectRadius="updateProfile({ deliveryRadiusMeters: $event })"
@@ -649,6 +705,7 @@ onMount(() => {
             :pausedMembers="season()?.pausedMembers ?? 0"
             :plans="season()?.plans ?? []"
             :members="season()?.members ?? []"
+            :labels="farmPanelLabels()"
             :saving="working()"
             :error="seasonError()"
             :notice="seasonNotice()"
@@ -658,17 +715,17 @@ onMount(() => {
         </View>
 
         <View :class="ui.card" class="gap-3 border border-line">
-          <Text class="font-bold text-[16px] text-fg" text="How people order" />
+          <Text class="font-bold text-[16px] text-fg" :text="copy.t('studio.how_people_order')" />
           <View class="flex-row flex-wrap gap-2">
-            <Button variant="outline" :disabled="working()" :class="biz()?.offersPickup ? ui.chipActive : ui.chip" title="Pickup" @click="toggleFulfilment('pickup', !biz()?.offersPickup)" />
-            <Button variant="outline" :disabled="working()" :class="biz()?.offersDelivery ? ui.chipActive : ui.chip" title="Delivery" @click="toggleFulfilment('delivery', !biz()?.offersDelivery)" />
-            <Button variant="outline" :show="!isHomeKitchen() && !isFarm()" :disabled="working()" :class="biz()?.offersDineIn ? ui.chipActive : ui.chip" title="Dine in" @click="toggleFulfilment('dineIn', !biz()?.offersDineIn)" />
+            <Button variant="outline" :disabled="working()" :class="biz()?.offersPickup ? ui.chipActive : ui.chip" :title="copy.t('order.pickup')" @click="toggleFulfilment('pickup', !biz()?.offersPickup)" />
+            <Button variant="outline" :disabled="working()" :class="biz()?.offersDelivery ? ui.chipActive : ui.chip" :title="copy.t('order.delivery')" @click="toggleFulfilment('delivery', !biz()?.offersDelivery)" />
+            <Button variant="outline" :show="!isHomeKitchen() && !isFarm()" :disabled="working()" :class="biz()?.offersDineIn ? ui.chipActive : ui.chip" :title="copy.t('order.dine_in')" @click="toggleFulfilment('dineIn', !biz()?.offersDineIn)" />
           </View>
           <View :show="biz()?.offersDelivery" class="gap-2 pt-2 border-t border-line">
-            <Text :class="ui.caption" text="Who delivers" />
+            <Text :class="ui.caption" :text="copy.t('studio.who_delivers')" />
             <View class="flex-row flex-wrap gap-2">
-              <Button variant="outline" :disabled="working()" :class="biz()?.selfDelivery ? ui.chipActive : ui.chip" title="Own delivery" @click="toggleFulfilment('selfDelivery', true)" />
-              <Button variant="outline" :disabled="working()" :class="!biz()?.selfDelivery ? ui.chipActive : ui.chip" title="Tipami couriers" @click="toggleFulfilment('selfDelivery', false)" />
+              <Button variant="outline" :disabled="working()" :class="biz()?.selfDelivery ? ui.chipActive : ui.chip" :title="copy.t('studio.own_delivery')" @click="toggleFulfilment('selfDelivery', true)" />
+              <Button variant="outline" :disabled="working()" :class="!biz()?.selfDelivery ? ui.chipActive : ui.chip" :title="copy.t('studio.tipami_couriers')" @click="toggleFulfilment('selfDelivery', false)" />
             </View>
           </View>
         </View>

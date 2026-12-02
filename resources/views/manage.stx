@@ -92,7 +92,73 @@ const clientStrings = JSON.stringify({
   'season.member_unnamed': t('season.member_unnamed'),
   'season.status_active': t('season.status_active'),
   'season.status_paused': t('season.status_paused'),
+  'studio.local_farm': t('studio.local_farm'),
+  'studio.home_kitchen': t('studio.home_kitchen'),
+  'studio.merchant': t('studio.merchant'),
+  'studio.home_address_hidden': t('studio.home_address_hidden'),
+  'studio.live_orders': t('studio.live_orders'),
+  'studio.active_dishes': t('studio.active_dishes'),
+  'studio.cooking_days': t('studio.cooking_days'),
+  'studio.prep_lead_time': t('studio.prep_lead_time'),
+  'studio.boxes_next': t('studio.boxes_next'),
+  'studio.active_members': t('studio.active_members'),
+  'studio.farm_stand': t('studio.farm_stand'),
+  'studio.paused': t('studio.paused'),
+  'studio.held': t('studio.held'),
+  'studio.tab_orders': t('studio.tab_orders'),
+  'studio.tab_menu': t('studio.tab_menu'),
+  'table_management.total_tables': t('table_management.total_tables'),
+  'merchant_tabs.title': t('merchant_tabs.title'),
 })
+
+const farmPanelLabels = {
+  boxes_next: t('studio.boxes_next'),
+  boxes_to_pack_next: t('studio.boxes_to_pack_next'),
+  active: t('studio.active'),
+  active_members: t('studio.active_members'),
+  paused: t('studio.paused'),
+  paused_members: t('studio.paused_members'),
+  packing_holds: t('studio.packing_holds'),
+  held: t('studio.held'),
+  all: t('studio.all'),
+  csa_share_plans: t('studio.csa_share_plans'),
+  new_box: t('studio.new_box'),
+  new_share_box: t('studio.new_share_box'),
+  close: t('studio.close'),
+  close_form: t('studio.close_form'),
+  box_name: t('studio.box_name'),
+  box_name_placeholder: t('studio.box_name_placeholder'),
+  price_per_box: t('studio.price_per_box'),
+  feeds: t('studio.feeds'),
+  feeds_placeholder: t('studio.feeds_placeholder'),
+  cadence: t('studio.cadence'),
+  packing_day: t('studio.packing_day'),
+  seasonal_note: t('studio.seasonal_note'),
+  seasonal_note_placeholder: t('studio.seasonal_note_placeholder'),
+  offer_delivery: t('studio.offer_delivery'),
+  save_share_box: t('studio.save_share_box'),
+  save_share_plan: t('studio.save_share_plan'),
+  open_for_members: t('studio.open_for_members'),
+  pause_plan: t('studio.pause_plan'),
+  activate_plan: t('studio.activate_plan'),
+  members_roster: t('studio.members_roster'),
+  share_members: t('studio.share_members'),
+  no_members_match: t('studio.no_members_match'),
+  packing_hold: t('studio.packing_hold'),
+  review_ordering: t('studio.review_ordering'),
+  weekly: t('studio.weekly'),
+  every_2_weeks: t('studio.every_2_weeks'),
+  monthly: t('studio.monthly'),
+  packs: t('studio.packs'),
+  farm_pickup: t('studio.farm_pickup'),
+  delivery: t('order.delivery'),
+  next_box: t('shares.next_box'),
+  packed: t('studio.packed'),
+  csa_member: t('studio.csa_member'),
+  farm_season_studio: t('studio.farm_season_studio'),
+  harvest_shares_heading: t('studio.harvest_shares_heading'),
+}
+defineClientPayload({ farmPanelLabels })
 
 /* The empty state's own sentence; see partials/operator-empty.stx. */
 const operatorNothing = t('operator.nothing_to_manage')
@@ -166,7 +232,7 @@ const canonicalPath = '/manage'
               </a>
               <a :if="view()?.business?.type === 'home_kitchen'" href="#home-kitchen-studio" class="storefront-cta-small storefront-secondary">
                 <i class="h-4 w-4 i-hugeicons-pot-01" aria-hidden="true"></i>
-                Home kitchen studio
+                {{ t('studio.home_kitchen_studio') }}
               </a>
               <a :if="season()" href="#farm-season" class="storefront-cta-small storefront-secondary">
                 <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
@@ -194,6 +260,14 @@ const canonicalPath = '/manage'
               :openDays="openCookingDays()"
               :busy="profileSaving()"
               :notice="profileNotice()"
+              privacyTitle="{{ t('studio.privacy_title') }}"
+              privacyBody="{{ t('studio.privacy_body') }}"
+              cookingDaysLabel="{{ t('studio.cooking_days') }}"
+              cookingDaysHint="{{ t('studio.cooking_days_hint') }}"
+              prepLabel="{{ t('studio.prep_lead_time') }}"
+              radiusLabel="{{ t('studio.delivery_radius') }}"
+              studioLabel="{{ t('studio.home_kitchen_studio') }}"
+              publicNeighborhoodLabel="{{ t('studio.public_neighborhood') }}"
               @toggleDay="toggleCookingDay($event)"
               @selectPrep="saveKitchenProfile({ prepTimeMinutes: $event })"
               @selectRadius="saveKitchenProfile({ deliveryRadiusMeters: $event })"
@@ -209,6 +283,7 @@ const canonicalPath = '/manage'
               :pausedMembers="season()?.pausedMembers ?? 0"
               :plans="season()?.plans ?? []"
               :members="season()?.members ?? []"
+              :labels="farmPanelLabels"
               :saving="seasonSaving()"
               :error="seasonError()"
               :notice="seasonNotice()"
@@ -569,10 +644,10 @@ const canonicalPath = '/manage'
       const operatorRoleBadge = derived(() => {
         const type = view()?.business?.type
         if (type === 'home_kitchen')
-          return 'Home kitchen'
+          return say('studio.home_kitchen', 'Home kitchen')
         if (type === 'farm')
-          return 'Local farm'
-        return 'Merchant'
+          return say('studio.local_farm', 'Local farm')
+        return say('studio.merchant', 'Merchant')
       })
 
       const operatorSubtitle = derived(() => {
@@ -580,7 +655,7 @@ const canonicalPath = '/manage'
         if (!current)
           return ''
         if (current.type === 'home_kitchen')
-          return 'Home address hidden until order confirmed'
+          return say('studio.home_address_hidden', 'Home address hidden until order confirmed')
         if (current.type === 'farm')
           return season()?.market || current.city || ''
         return current.city || ''
@@ -599,28 +674,28 @@ const canonicalPath = '/manage'
         const type = current.business.type
         if (type === 'home_kitchen') {
           return {
-            s1: { label: 'Open orders', value: current.counts.openOrders, accent: current.counts.openOrders > 0 },
-            s2: { label: 'Active dishes', value: activeItems().filter(item => item.isAvailable).length, accent: true },
-            s3: { label: 'Cooking days', value: `${openCookingDays().length} / 7`, accent: false },
-            s4: { label: 'Prep lead time', value: `${current.business.prepTimeMinutes ?? 45} min`, accent: false },
+            s1: { label: say('studio.live_orders', 'Live orders'), value: current.counts.openOrders, accent: current.counts.openOrders > 0 },
+            s2: { label: say('studio.active_dishes', 'Active dishes'), value: activeItems().filter(item => item.isAvailable).length, accent: true },
+            s3: { label: say('studio.cooking_days', 'Cooking days'), value: `${openCookingDays().length} / 7`, accent: false },
+            s4: { label: say('studio.prep_lead_time', 'Prep lead time'), value: `${current.business.prepTimeMinutes ?? 45} min`, accent: false },
           }
         }
         if (type === 'farm') {
           const s = season()
           const held = s ? s.members.filter(member => member.hold).length : 0
           return {
-            s1: { label: 'Boxes next', value: s?.boxesNext ?? current.counts.openOrders, accent: (s?.boxesNext ?? 0) > 0 },
-            s2: { label: 'Active members', value: s?.activeMembers ?? 0, accent: true },
-            s3: { label: 'Farm stand items', value: activeItems().length, accent: false },
-            s4: { label: 'Paused / held', value: (s?.pausedMembers ?? 0) + held, accent: held > 0 },
+            s1: { label: say('studio.boxes_next', 'Boxes next'), value: s?.boxesNext ?? current.counts.openOrders, accent: (s?.boxesNext ?? 0) > 0 },
+            s2: { label: say('studio.active_members', 'Active members'), value: s?.activeMembers ?? 0, accent: true },
+            s3: { label: say('studio.farm_stand', 'Farm stand'), value: activeItems().length, accent: false },
+            s4: { label: `${say('studio.paused', 'Paused')} / ${say('studio.held', 'Held')}`, value: (s?.pausedMembers ?? 0) + held, accent: held > 0 },
           }
         }
         const openBills = tableSetup()?.summary?.openBills ?? 0
         return {
-          s1: { label: 'Orders', value: current.counts.openOrders, accent: current.counts.openOrders > 0 },
-          s2: { label: 'Menu', value: activeItems().length, accent: false },
-          s3: { label: 'Tables', value: tableSetup()?.summary?.total ?? current.counts.tables ?? 0, accent: false },
-          s4: { label: 'Open bills', value: openBills, accent: openBills > 0 },
+          s1: { label: say('studio.tab_orders', 'Orders'), value: current.counts.openOrders, accent: current.counts.openOrders > 0 },
+          s2: { label: say('studio.tab_menu', 'Menu'), value: activeItems().length, accent: false },
+          s3: { label: say('table_management.total_tables', 'Tables'), value: tableSetup()?.summary?.total ?? current.counts.tables ?? 0, accent: false },
+          s4: { label: say('merchant_tabs.title', 'Open bills'), value: openBills, accent: openBills > 0 },
         }
       })
 

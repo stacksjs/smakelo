@@ -36,24 +36,37 @@ defineClientPayload({ editorLocale, itemCopy })
   </head>
   <body>
     @include('chrome')
-    <main class="mx-auto pb-20 pt-8 px-4 sm:pt-12 sm:px-8 max-w-2xl w-full" data-stx-content>
-      <a :href="backPath" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('menu_item.back') }}</a>
+    <main class="mx-auto pb-20 pt-8 px-4 sm:pt-12 sm:px-8 max-w-3xl w-full" data-stx-content>
+      <div class="console-hero">
+        <a :href="backPath" class="inline-flex gap-1.5 items-center font-medium text-[13px] hover:opacity-75 transition-opacity" style="color: var(--action)">
+          <i class="h-4 w-4 i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+          {{ t('menu_item.back') }}
+        </a>
 
-      <header class="mt-3">
-        <p :if="view()" class="text-sm" style="color: var(--ink-soft)">{{ view().business.name }}</p>
-        <h1 class="mt-1 font-semibold text-3xl tracking-tight">{{ editing() ? labels.edit : labels.add }}</h1>
-      </header>
+        <div class="flex flex-wrap gap-4 items-end justify-between mt-3">
+          <header>
+            <p :if="view()" class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ view().business.name }}</p>
+            <h1 class="mt-1 font-bold text-[clamp(1.75rem,3.5vw,2.35rem)] tracking-[-0.03em]">{{ editing() ? labels.edit : labels.add }}</h1>
+          </header>
 
-      <p :if="loading()" role="status" class="mt-6 text-sm">{{ t('common.loading') }}</p>
+          <div :if="view()?.item" class="flex flex-wrap gap-2 items-center">
+            <span
+              class="px-3 py-1 font-semibold text-[12px] rounded-full"
+              :style="view().item.isAvailable && !view().item.archived ? 'background: var(--mint-soft); color: var(--mint-ink)' : 'background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft)'"
+            >{{ statusLabel() }}</span>
+            <a :if="!view().item.archived" :href="optionsPath()" class="storefront-cta-small storefront-secondary">{{ t('menu_options.title') }}</a>
+            <a :if="!view().item.archived" :href="hoursPath()" class="storefront-cta-small storefront-secondary">{{ t('menu_availability.title') }}</a>
+          </div>
+        </div>
+      </div>
+
+      <div :if="loading()" class="mt-6" role="status">
+        <LoadingScreen variant="list" compact="true" label="{{ t('common.loading') }}" />
+      </div>
       <p :if="loadError()" role="alert" class="mt-6 text-sm">{{ labels[loadError()] }}</p>
       <button :if="loadError() === 'network'" type="button" @click="load()" class="mt-3 storefront-cta-small storefront-secondary">{{ t('menu_options.reload') }}</button>
 
       <div :if="view()" class="mt-6">
-        <div :if="view().item" class="flex flex-wrap gap-2 items-center justify-between mb-5">
-          <p class="font-medium text-sm">{{ statusLabel() }}</p>
-          <a :if="!view().item.archived" :href="optionsPath()" class="storefront-cta-small storefront-secondary">{{ t('menu_options.title') }}</a>
-          <a :if="!view().item.archived" :href="hoursPath()" class="storefront-cta-small storefront-secondary">{{ t('menu_availability.title') }}</a>
-        </div>
 
         <div :if="view().item?.archived" class="p-5 border rounded-2xl menu-item-panel">
           <h2 class="break-words font-semibold text-lg">{{ view().item.name }}</h2>
