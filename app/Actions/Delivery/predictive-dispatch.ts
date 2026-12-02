@@ -83,7 +83,7 @@ export async function marketPeakIncentiveCents(marketId: number): Promise<number
     SELECT COUNT(*) AS cnt
     FROM orders
     JOIN businesses ON businesses.id = orders.business_id
-    WHERE businesses.market_id = ?
+    WHERE COALESCE(orders.market_id, businesses.market_id) = ?
       AND orders.order_type = 'DELIVERY'
       AND orders.status IN ('PROCESSING', 'SHIPPED')
       AND COALESCE(orders.merchant_delivery, businesses.self_delivery) = 0
@@ -110,7 +110,7 @@ export async function schedulePredictiveDispatch(orderId: number): Promise<{ sch
   const [row] = await db.unsafe(`
     SELECT orders.id, orders.order_type, orders.status, orders.scheduled_for,
       COALESCE(orders.merchant_delivery, businesses.self_delivery) AS merchant_delivery,
-      businesses.market_id, businesses.prep_time_minutes, businesses.busy_prep_bump_minutes,
+      COALESCE(orders.market_id, businesses.market_id) AS market_id, businesses.prep_time_minutes, businesses.busy_prep_bump_minutes,
       businesses.latitude, businesses.longitude
     FROM orders
     JOIN businesses ON businesses.id = orders.business_id
@@ -266,11 +266,11 @@ export async function offerPredictiveDelivery(orderId: number): Promise<{ offere
         orders.delivery_fee, orders.tip_amount, orders.currency, orders.delivery_address,
         orders.delivery_latitude, orders.delivery_longitude,
         COALESCE(orders.merchant_delivery, businesses.self_delivery) AS merchant_delivery,
-        businesses.market_id, businesses.name AS business_name, businesses.address AS pickup_address,
+        markets.id AS market_id, businesses.name AS business_name, businesses.address AS pickup_address,
         businesses.latitude AS pickup_lat, businesses.longitude AS pickup_lng
       FROM orders
       JOIN businesses ON businesses.id = orders.business_id
-      JOIN markets ON markets.id = businesses.market_id AND markets.is_active = 1
+      JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id) AND markets.is_active = 1
       WHERE orders.id = ?
     `, [orderId]).execute() as Array<Record<string, unknown>>
 
@@ -398,7 +398,7 @@ export async function richOfferForCourier(courierId: number): Promise<RichCourie
     JOIN orders ON orders.id = delivery_offers.order_id
     JOIN businesses ON businesses.id = orders.business_id
     JOIN couriers ON couriers.id = delivery_offers.courier_id
-    JOIN markets ON markets.id = businesses.market_id AND markets.is_active = 1
+    JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id) AND markets.is_active = 1
     JOIN courier_markets ON courier_markets.courier_id = couriers.id AND courier_markets.market_id = markets.id
     WHERE delivery_offers.courier_id = ?
       AND delivery_offers.status = 'pending'

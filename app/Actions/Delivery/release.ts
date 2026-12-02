@@ -4,7 +4,7 @@ import { marketplaceDeliveryOrder } from './issues'
 
 const recoverable = `
   SELECT route.id AS routeId, orders.id AS orderId, courier.id AS courierId, courier.name AS courierName,
-    pickup.id AS pickupId, businesses.name AS businessName, businesses.market_id AS marketId,
+    pickup.id AS pickupId, businesses.name AS businessName, markets.id AS marketId,
     strftime('%Y-%m-%dT%H:%M:%fZ', route.created_at) AS assignedAt
   FROM delivery_routes AS route
   JOIN delivery_stops AS pickup ON pickup.delivery_route_id = route.id AND pickup.type = 'pickup' AND pickup.status = 'pending'
@@ -12,7 +12,7 @@ const recoverable = `
     AND dropoff.type = 'dropoff' AND dropoff.status = 'pending'
   JOIN orders ON orders.id = pickup.order_id
   JOIN businesses ON businesses.id = orders.business_id
-  JOIN markets ON markets.id = businesses.market_id
+  JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id)
   JOIN couriers AS courier ON courier.id = route.courier_id
   WHERE route.status = 'planned' AND route.started_at IS NULL AND route.completed_at IS NULL
     AND orders.status = 'SHIPPED' AND orders.order_type = 'DELIVERY' AND ${marketplaceDeliveryOrder}

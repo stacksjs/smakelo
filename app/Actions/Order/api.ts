@@ -219,11 +219,14 @@ async function readTrackedOrder(token: string) {
   const csaBox = await db.selectFrom('csa_boxes').where('order_id', '=', Number(order.id))
     .select(['plan_name', 'packing_date']).executeTakeFirst()
 
-  const business = await db.selectFrom('businesses')
-    .where('businesses.id', '=', Number(order.business_id))
-    .leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
-    .select(['businesses.name', 'businesses.slug', 'businesses.address', 'businesses.city', 'businesses.latitude', 'businesses.longitude', 'businesses.is_partner', 'markets.timezone'])
-    .executeTakeFirst() as Record<string, unknown> | undefined
+  const [business] = await db.unsafe(`
+    SELECT businesses.name, businesses.slug, businesses.address, businesses.city,
+      businesses.latitude, businesses.longitude, businesses.is_partner, markets.timezone
+    FROM orders
+    JOIN businesses ON businesses.id = orders.business_id
+    LEFT JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id)
+    WHERE orders.id = ?
+  `, [Number(order.id)]).execute() as Array<Record<string, unknown>>
 
   const stops = await db.unsafe(`
     SELECT stop.id, stop.latitude AS stop_latitude, stop.longitude AS stop_longitude,
@@ -239,7 +242,7 @@ async function readTrackedOrder(token: string) {
     FROM delivery_stops AS stop
     JOIN orders ON orders.id = stop.order_id
     LEFT JOIN businesses ON businesses.id = orders.business_id
-    LEFT JOIN markets ON markets.id = businesses.market_id
+    LEFT JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id)
     LEFT JOIN delivery_routes AS delivery ON delivery.id = stop.delivery_route_id
     LEFT JOIN delivery_assignment_releases AS release ON release.delivery_stop_id = stop.id
     LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = stop.id AND ${currentRetry}
@@ -462,11 +465,13 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
 
   for (const row of rows) {
     const csaBox = boxByOrder.get(Number(row.id))
-    const business = await db.selectFrom('businesses')
-      .where('businesses.id', '=', Number(row.business_id))
-      .leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
-      .select(['businesses.name', 'businesses.slug', 'businesses.type', 'businesses.cuisine', 'businesses.is_partner', 'markets.timezone'])
-      .executeTakeFirst() as Record<string, unknown> | undefined
+    const [business] = await db.unsafe(`
+      SELECT businesses.name, businesses.slug, businesses.type, businesses.cuisine, businesses.is_partner, markets.timezone
+      FROM orders
+      JOIN businesses ON businesses.id = orders.business_id
+      LEFT JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id)
+      WHERE orders.id = ?
+    `, [Number(row.id)]).execute() as Array<Record<string, unknown>>
 
     const items = await db.selectFrom('order_items')
       .leftJoin('products', 'products.id', '=', 'order_items.product_id')

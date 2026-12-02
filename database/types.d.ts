@@ -1808,6 +1808,7 @@ declare module '@stacksjs/database' {
       table_id: number
       tab_id: number
       group_order_id: number
+      market_id: number
       kitchen_acknowledged_at: string | null
       dropoff_pin_code: string | null
       age_verification_required: number

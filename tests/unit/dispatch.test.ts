@@ -264,6 +264,22 @@ describe('market coverage', () => {
     }
   })
 
+  test('uses the delivery order’s saved market to offer and accept the assignment', async () => {
+    const placedMarket = defaultMarket()
+    const [listingMarket] = database.seed('markets', [factory.market({ name: 'Another market' })])
+    const { orderId } = seedDelivery({ status: 'SHIPPED', market_id: placedMarket }, listingMarket!)
+    const placedMarketCourier = linkedCourier({}, placedMarket)
+    linkedCourier({}, listingMarket!)
+
+    await dispatchReadyDeliveries()
+
+    assertDatabaseCount('delivery_offers', 1)
+    assertDatabaseHas('delivery_offers', { order_id: orderId, courier_id: placedMarketCourier, status: 'pending' })
+    const offer = (await consoleFor(placedMarketCourier))!.offer!
+    expect((await respondToDeliveryOffer(offer.id, placedMarketCourier, true))?.ok).toBe(true)
+    assertDatabaseHas('delivery_stops', { order_id: orderId, type: 'dropoff' })
+  })
+
   test('an uncovered order stays visible and gets an offer when operations assigns coverage', async () => {
     const us = defaultMarket()
     const [de] = database.seed('markets', [factory.market({ name: 'Nordrhein-Westfalen', country_code: 'DE' })])

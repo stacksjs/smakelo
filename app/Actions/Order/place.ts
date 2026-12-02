@@ -115,6 +115,7 @@ export interface RejectedOrder {
 interface PreparedOrder {
   ok: true
   business: Record<string, unknown>
+  marketId: number | null
   lines: PricedLine[]
   pricing: ReturnType<typeof priceOrder>
   currency: string
@@ -234,7 +235,7 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
     if (!prepared.ok)
       return prepared
 
-    const { business, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo, requested, groupId } = prepared
+    const { business, marketId, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo, requested, groupId } = prepared
 
     if (input.expectedTotalCents !== undefined && input.expectedTotalCents !== pricing.totalCents)
       return { ok: false, reason: t('checkout.total_changed'), code: 'order_total_changed' }
@@ -274,6 +275,7 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
     await db.insertInto('orders').values({
       uuid,
       business_id: Number(business.id),
+      market_id: marketId,
       status: 'PENDING',
       order_type: input.fulfilment.toUpperCase(),
       merchant_delivery: delivered ? Number(pricing.merchantDelivery) : null,
@@ -510,7 +512,7 @@ async function prepareOrder(input: PlaceOrderInput, cardCheckout: boolean, now?:
   if (cardCheckout && pricing.totalCents > 0 && pricing.totalCents < MIN_STRIPE_CHARGE_CENTS)
     return { ok: false, reason: t('checkout.card_minimum') }
 
-  return { ok: true, business, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo: promoAnswer.promo, requested, groupId }
+  return { ok: true, business, marketId: market ? Number(market.id) : null, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo: promoAnswer.promo, requested, groupId }
 }
 
 

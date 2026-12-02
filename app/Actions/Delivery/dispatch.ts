@@ -66,7 +66,7 @@ export async function dispatchOrder(orderId: number, courierId?: number): Promis
       JOIN markets ON markets.id = courier_markets.market_id AND markets.is_active = 1
       WHERE courier_markets.market_id = ? AND couriers.status = 'active' AND (? IS NULL OR couriers.id = ?)
       ORDER BY couriers.id
-    `, [business.market_id, courierId ?? null, courierId ?? null]).execute() as Array<Record<string, unknown>>
+    `, [order.market_id ?? business.market_id, courierId ?? null, courierId ?? null]).execute() as Array<Record<string, unknown>>
     const courier = nearestCourier(business, couriers)
     return courier
       ? await createRoute(order, business, courier)
@@ -167,7 +167,7 @@ export async function withdrawCourierOffer(courierId: number, marketId?: number)
 
   if (marketId !== undefined) {
     const [pickup] = await db.unsafe(`
-      SELECT businesses.market_id
+      SELECT COALESCE(orders.market_id, businesses.market_id) AS market_id
       FROM orders
       JOIN businesses ON businesses.id = orders.business_id
       WHERE orders.id = ?
@@ -250,7 +250,7 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
       JOIN markets ON markets.id = courier_markets.market_id AND markets.is_active = 1
       WHERE couriers.id = ? AND courier_markets.market_id = ?
         AND couriers.status IN ('active', 'on_delivery') AND couriers.user_id IS NOT NULL
-    `, [courierId, business.market_id]).execute() as Array<Record<string, unknown>> | undefined
+    `, [courierId, order?.market_id ?? business.market_id]).execute() as Array<Record<string, unknown>> | undefined
     const courier = couriers?.[0]
     const [available] = order?.status === 'PROCESSING'
       ? [{ order_id: offer.order_id }]
@@ -310,7 +310,7 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
         WHEN EXISTS (
           SELECT 1 FROM delivery_offers
           JOIN courier_markets ON courier_markets.courier_id = delivery_offers.courier_id
-            AND courier_markets.market_id = businesses.market_id
+            AND courier_markets.market_id = markets.id
           JOIN couriers ON couriers.id = courier_markets.courier_id
           WHERE delivery_offers.order_id = orders.id AND delivery_offers.status = 'pending'
             AND delivery_offers.delivery_retry_id IS retry.id
@@ -321,7 +321,7 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
         WHEN EXISTS (
           SELECT 1 FROM courier_markets
           JOIN couriers ON couriers.id = courier_markets.courier_id
-          WHERE courier_markets.market_id = businesses.market_id AND markets.is_active = 1
+          WHERE courier_markets.market_id = markets.id AND markets.is_active = 1
             AND couriers.user_id IS NOT NULL AND NOT EXISTS (
               SELECT 1 FROM delivery_offers
               WHERE delivery_offers.order_id = orders.id AND delivery_offers.courier_id = couriers.id
@@ -332,7 +332,7 @@ export async function dispatchProgressFor(businessId: number): Promise<Array<{ i
       END AS progress
     FROM orders
     JOIN businesses ON businesses.id = orders.business_id
-    LEFT JOIN markets ON markets.id = businesses.market_id
+    LEFT JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id)
     LEFT JOIN delivery_stops AS failed ON failed.order_id = orders.id AND ${currentInterruptedStop}
     LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
     WHERE businesses.id = ? AND ${marketplaceDeliveryOrder}

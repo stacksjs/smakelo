@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { config } from '@stacksjs/config'
-import { createOrder, quoteOrder, trackOrder, updateTrackedDelivery } from '../../app/Actions/Order/api'
+import { createOrder, ordersForBuyer, quoteOrder, trackOrder, updateTrackedDelivery } from '../../app/Actions/Order/api'
 import { expireWalletCheckout } from '../../app/Actions/Order/wallet-checkout'
 import { PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { placeOrder, previewOrder } from '../../app/Actions/Order/place'
@@ -511,6 +511,23 @@ describe('what an accepted order leaves behind', () => {
       tracking_token: result.trackingToken,
       special_instructions: 'Ring the bell',
     })
+  })
+
+  test('keeps the checkout market and buyer receipt timezone if the listing changes markets', async () => {
+    const { businessId, productId, marketId } = seedShop()
+    const visitorToken = 'buyerordersmarket1234'
+    const placed = await placeOrder(order({ visitorToken }, [{ productId, quantity: 1 }]))
+    expect(placed.ok).toBe(true)
+    if (!placed.ok)
+      return
+
+    const otherMarket = seedMarket({ currency: 'eur', timezone: 'Europe/Berlin' })
+    database.connection().query('UPDATE businesses SET market_id = ? WHERE id = ?').run(otherMarket, businessId)
+    assertDatabaseHas('orders', { id: placed.orderId, market_id: marketId, currency: 'usd' })
+    expect(await trackOrder(placed.trackingToken)).toMatchObject({ timeZone: 'America/Los_Angeles', currency: 'usd' })
+    expect(await ordersForBuyer(visitorToken, null)).toMatchObject([
+      { id: placed.orderId, timeZone: 'America/Los_Angeles', currency: 'usd' },
+    ])
   })
 
   test('a line per item, priced with its options folded in', async () => {

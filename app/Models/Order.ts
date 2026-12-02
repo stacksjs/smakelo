@@ -38,7 +38,15 @@ export default defineModel({
   },
 
   hasMany: ['OrderItem', 'Payment', 'LicenseKey', 'DeliveryStop'],
-  belongsTo: ['Business', 'Customer', 'Coupon', 'Table', 'Tab', 'GroupOrder'],
+  belongsTo: [
+    'Business',
+    'Customer',
+    'Coupon',
+    'Table',
+    'Tab',
+    'GroupOrder',
+    { model: 'Market', onDelete: 'restrict' },
+  ],
 
   attributes: {
     status: {

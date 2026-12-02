@@ -148,11 +148,14 @@ async function ownedOrder(token: string, buyer: Buyer): Promise<{ ok: true, owne
   if (order.customer_id == null || !customerIds.includes(Number(order.customer_id)))
     return { ok: false, status: 403, reason: t('rating.not_yours') }
 
-  const business = await db.selectFrom('businesses')
-    .where('businesses.id', '=', Number(order.business_id))
-    .leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
-    .select(['businesses.id', 'businesses.name', 'businesses.slug', 'businesses.type', 'businesses.cuisine', 'businesses.is_partner', 'markets.timezone'])
-    .executeTakeFirst() as Record<string, unknown> | undefined
+  const [business] = await db.unsafe(`
+    SELECT businesses.id, businesses.name, businesses.slug, businesses.type,
+      businesses.cuisine, businesses.is_partner, markets.timezone
+    FROM orders
+    JOIN businesses ON businesses.id = orders.business_id
+    LEFT JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id)
+    WHERE orders.id = ?
+  `, [Number(order.id)]).execute() as Array<Record<string, unknown>>
   const csaBox = await db.selectFrom('csa_boxes').where('order_id', '=', Number(order.id)).select(['id']).executeTakeFirst()
 
   if (!business || !orderIsRateable(order, business, csaBox))

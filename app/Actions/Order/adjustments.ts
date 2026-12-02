@@ -193,7 +193,7 @@ async function subjectFor(order: Record<string, unknown>): Promise<Subject | nul
   if (!business)
     return null
 
-  const market = await db.selectFrom('markets').where('id', '=', Number(business.market_id)).selectAll()
+  const market = await db.selectFrom('markets').where('id', '=', Number(order.market_id ?? business.market_id)).selectAll()
     .executeTakeFirst() as Record<string, unknown> | undefined
 
   const stops = await db.unsafe(`

@@ -9416,6 +9416,19 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "market_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "markets",
+              "column": "id",
+              "onDelete": "restrict"
+            }
           }
         ],
         "indexes": [
@@ -13810,6 +13823,57 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "zone",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "Main Dining",
+            "maxLength": 40
+          },
+          {
+            "name": "shape",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "square",
+            "enumValues": [
+              "round",
+              "square",
+              "rectangle",
+              "booth",
+              "bar"
+            ]
+          },
+          {
+            "name": "pos_x",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "pos_y",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "notes",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 160
           }
         ],
         "indexes": [
@@ -21392,7 +21456,7 @@
       }
     ]
   },
-  "hash": "41a778a03e356af7a1e50147017ea9217327424e387c4fa81551e9c5f9b910f6",
+  "hash": "62b6be7cd62386dc909eb9ed93d81cff6e6293b1ee682d7efc76d6323478470e",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-01T19:18:28.464Z"
+  "updatedAt": "2026-12-02T05:15:40.325Z"
 }

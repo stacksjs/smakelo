@@ -33,7 +33,7 @@ test('Stripe resumes on the farm-local date across clock changes', () => {
   expect(collectionResumesAt('2026-02-30', 'Europe/Berlin')).toBeNull()
 })
 
-function seedFarm(plan: Record<string, unknown> = {}): { businessId: number, planId: number } {
+function seedFarm(plan: Record<string, unknown> = {}): { businessId: number, planId: number, marketId: number } {
   const [marketId] = database.seed('markets', [factory.market()])
   const [businessId] = database.seed('businesses', [factory.business({
     slug: 'a-farm',
@@ -48,7 +48,7 @@ function seedFarm(plan: Record<string, unknown> = {}): { businessId: number, pla
 
   const [planId] = database.seed('csa_plans', [factory.csaPlan({ business_id: businessId, ...plan })])
 
-  return { businessId, planId }
+  return { businessId, planId, marketId }
 }
 
 describe('the shares on offer', () => {
@@ -338,7 +338,7 @@ describe('packing and handing off real boxes', () => {
   })
 
   test('the scheduler creates one packing ticket and staff count the box at pickup', async () => {
-    const { planId } = seedFarm({ name: 'Weekly harvest', feeds: 'For two', day_of_week: 3 })
+    const { planId, marketId } = seedFarm({ name: 'Weekly harvest', feeds: 'For two', day_of_week: 3 })
     const joined = await join({ planId, visitorToken: VISITOR, name: 'A member', fulfilment: 'pickup' })
     database.connection().query("UPDATE csa_subscriptions SET next_box_at = ? WHERE id = ?").run('2026-08-26', joined.subscriptionId!)
     expect((await packCsaBoxes(new Date('2026-08-26T11:00:00Z'))).packed).toBe(0)
@@ -346,6 +346,7 @@ describe('packing and handing off real boxes', () => {
     expect(runs.reduce((total, run) => total + run.packed, 0)).toBe(1)
     assertDatabaseCount('csa_boxes', 1)
     assertDatabaseCount('orders', 1)
+    assertDatabaseHas('orders', { market_id: marketId })
     assertDatabaseCount('ledger_entries', 0)
 
     const board = await boardFor('a-farm')

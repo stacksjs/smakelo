@@ -8,6 +8,7 @@ interface PackingShare extends Record<string, unknown> {
   id: number
   customer_id: number
   business_id: number
+  market_id: number
   farm_name: string
   market_name: string
   billed_subscription: string | null
@@ -40,7 +41,7 @@ const packingShares = `
     COALESCE(e.plan_name, p.name) AS plan_name, COALESCE(e.cadence, p.cadence) AS cadence, p.feeds, p.day_of_week,
     p.offers_delivery AS plan_offers_delivery, b.offers_delivery, b.offers_pickup, b.self_delivery,
     b.id AS business_id, b.name AS farm_name, b.latitude, b.longitude, b.delivery_radius_meters,
-    m.name AS market_name, COALESCE(e.currency, m.currency) AS currency, m.timezone,
+    m.id AS market_id, m.name AS market_name, COALESCE(e.currency, m.currency) AS currency, m.timezone,
     e.stripe_subscription_id AS billed_subscription
   FROM csa_subscriptions AS s
   JOIN csa_plans AS p ON p.id = s.csa_plan_id
@@ -227,6 +228,7 @@ async function createBox(share: PackingShare, packingDate: string): Promise<numb
   const order = await db.insertInto('orders').values({
     uuid: crypto.randomUUID(),
     business_id: share.business_id,
+    market_id: share.market_id,
     customer_id: share.customer_id,
     status: 'PENDING',
     order_type: delivery ? 'DELIVERY' : 'PICKUP',

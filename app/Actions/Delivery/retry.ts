@@ -37,7 +37,7 @@ export async function retryDelivery(stopId: number, userId: number, confirmation
       FROM delivery_stops AS failed
       JOIN orders ON orders.id = failed.order_id
       JOIN businesses ON businesses.id = orders.business_id
-      LEFT JOIN markets ON markets.id = businesses.market_id
+      LEFT JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id)
       LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
       WHERE failed.id = ? AND ${currentInterruptedStop} AND ${orderHasNoOpenStops}
         AND orders.order_type = 'DELIVERY' AND orders.status = 'SHIPPED' AND ${marketplaceDeliveryOrder}

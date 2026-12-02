@@ -53,12 +53,12 @@ export const retryRoundExhausted = `
   AND EXISTS (
     SELECT 1 FROM courier_markets
     JOIN couriers ON couriers.id = courier_markets.courier_id AND couriers.user_id IS NOT NULL
-    WHERE courier_markets.market_id = businesses.market_id
+    WHERE courier_markets.market_id = markets.id
   )
   AND NOT EXISTS (
     SELECT 1 FROM courier_markets
     JOIN couriers ON couriers.id = courier_markets.courier_id AND couriers.user_id IS NOT NULL
-    WHERE courier_markets.market_id = businesses.market_id AND ${courierEligibleForRetry}
+    WHERE courier_markets.market_id = markets.id AND ${courierEligibleForRetry}
       AND NOT EXISTS (SELECT 1 FROM delivery_offers AS offered WHERE offered.delivery_retry_id = retry.id
         AND offered.courier_id = couriers.id AND offered.status IN ('declined', 'expired', 'withdrawn'))
   )
@@ -68,10 +68,10 @@ export const retryRoundExhausted = `
 export const marketplaceDeliveryOrder = 'COALESCE(orders.merchant_delivery, businesses.self_delivery) = 0'
 
 export const dispatchableOrders = `
-  SELECT orders.id AS order_id, retry.id AS retry_id, businesses.market_id, businesses.latitude, businesses.longitude
+  SELECT orders.id AS order_id, retry.id AS retry_id, markets.id AS market_id, businesses.latitude, businesses.longitude
   FROM orders
   JOIN businesses ON businesses.id = orders.business_id
-  JOIN markets ON markets.id = businesses.market_id AND markets.is_active = 1
+  JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id) AND markets.is_active = 1
   LEFT JOIN delivery_stops AS failed ON failed.order_id = orders.id AND ${currentInterruptedStop}
   LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
   WHERE orders.order_type = 'DELIVERY' AND orders.status = 'SHIPPED' AND ${marketplaceDeliveryOrder}
@@ -115,7 +115,7 @@ export async function openDeliveryIssues(): Promise<DeliveryIssue[]> {
     FROM delivery_stops AS failed
     JOIN orders ON orders.id = failed.order_id
     JOIN businesses ON businesses.id = orders.business_id
-    LEFT JOIN markets ON markets.id = businesses.market_id
+    LEFT JOIN markets ON markets.id = COALESCE(orders.market_id, businesses.market_id)
     JOIN delivery_routes AS delivery ON delivery.id = failed.delivery_route_id
     LEFT JOIN delivery_assignment_releases AS release ON release.delivery_stop_id = failed.id
     LEFT JOIN delivery_retries AS retry ON retry.delivery_stop_id = failed.id AND ${currentRetry}
