@@ -177,6 +177,18 @@ test('production startup initializes empty data and preserves marketplace record
     expect(await Bun.password.verify('tipami-demo', migratedOperator!.password)).toBe(true)
 
     const orderId = curated.orders[0]!.id
+    const walletCustomer = database.query<{ id: number }, [string]>(`
+      INSERT INTO customers (name, email, avatar) VALUES ('Reset buyer', ?, '') RETURNING id
+    `).get('reset-wallet@tipami.test')!
+    const grant = database.query<{ id: number }, [string, number, number, number]>(`
+      INSERT INTO store_credits (uuid, customer_id, business_id, order_id, amount_cents)
+      SELECT ?, ?, business_id, ?, 500 FROM orders WHERE id = ? RETURNING id
+    `).get(crypto.randomUUID(), walletCustomer.id, orderId, orderId)!
+    const allocation = database.query<{ id: number }, [number, number]>(`
+      INSERT INTO order_wallet_allocations (order_id, store_credit_id, amount_cents) VALUES (?, ?, 500) RETURNING id
+    `).get(orderId, grant.id)!
+    database.run('INSERT INTO order_wallet_restorations (order_wallet_allocation_id, order_issue_id, amount_cents) VALUES (?, ?, 100)', [allocation.id, 1])
+
     database.query('INSERT INTO delivery_cancellations (uuid, order_id, source, payment_state) VALUES (?, ?, ?, ?)')
       .run(crypto.randomUUID(), orderId, 'kitchen', 'none')
     database.run('CREATE TABLE reset_fixture_guard (order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE RESTRICT)')
@@ -190,10 +202,15 @@ test('production startup initializes empty data and preserves marketplace record
     expect(database.query('SELECT COUNT(*) AS count FROM business_reviews').get()).toEqual(reviewsBeforeReset)
     expect(database.query('SELECT COUNT(*) AS count FROM delivery_cancellations').get()).toEqual({ count: 1 })
     expect(readMarketplace(path)).toEqual(curated)
+    expect(database.query('SELECT store_credit_id FROM order_wallet_allocations WHERE id = ?').get(allocation.id))
+      .toEqual({ store_credit_id: grant.id })
 
     database.run('DROP TABLE reset_fixture_guard')
     await reset()
     expect(readMarketplace(path).orders).toHaveLength(600)
+    expect(database.query('SELECT COUNT(*) AS count FROM store_credits').get()).toEqual({ count: 0 })
+    expect(database.query('SELECT COUNT(*) AS count FROM order_wallet_allocations').get()).toEqual({ count: 0 })
+    expect(database.query('SELECT COUNT(*) AS count FROM order_wallet_restorations').get()).toEqual({ count: 0 })
     expect(database.query('SELECT COUNT(*) AS count FROM delivery_cancellations').get()).toEqual({ count: 0 })
     expect(database.query('SELECT COUNT(*) AS count FROM business_hours').get()).toEqual(hoursBeforeReset)
     expect(database.query('SELECT COUNT(*) AS count FROM business_reviews').get()).toEqual(reviewsBeforeReset)

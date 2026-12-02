@@ -678,7 +678,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
   route.post('/referrals/redeem', async (request: any) => {
     const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
     const body = await readJsonBody(request)
-    const res = await redeemReferralCode(String(body.code ?? ''), buyer, Number(body.orderId ?? 0), Number(body.orderSubtotalCents ?? 0))
+    const res = await redeemReferralCode(String(body.code ?? ''), buyer, Number(body.orderId ?? 0))
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
     return response.json({ data: res })

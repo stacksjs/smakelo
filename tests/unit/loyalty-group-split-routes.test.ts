@@ -133,25 +133,43 @@ describe('loyalty punch cards, store credits, Co-op Membership Pass, referrals, 
     expect(afterCancel.active).toBe(false)
   })
 
-  test('issues dual-sided referral credits and blocks self-referral', async () => {
+  test('issues referral credit once for the buyer’s first completed qualifying order', async () => {
     const referrer = { visitorToken: 'referrervisitor12345', userId: null }
     const friend = { visitorToken: 'friendvisitor1234567', userId: null }
-
+    const other = { visitorToken: 'othervisitor12345678', userId: null }
     const issued = await getOrCreateReferralCode(referrer, 'usd')
-    expect(issued.ok).toBe(true)
-    if (!issued.ok)
-      return
+    const secondCode = await getOrCreateReferralCode(other, 'usd')
+    if (!issued.ok || !secondCode.ok)
+      throw new Error('The two referrers need valid codes.')
 
-    // Self-referral rejected
-    const selfTry = await redeemReferralCode(issued.code, referrer, 101, 2500)
-    expect(selfTry.ok).toBe(false)
+    const referrerId = await customerForVisitor(referrer.visitorToken)
+    const friendId = await customerForVisitor(friend.visitorToken)
+    const [ownId, unpaidId, smallId, qualifyingId, laterId] = database.seed('orders', [
+      { customer_id: referrerId, status: 'DELIVERED', subtotal_cents: 2500 },
+      { customer_id: friendId, status: 'PENDING', subtotal_cents: 2500 },
+      { customer_id: friendId, status: 'DELIVERED', subtotal_cents: 1900 },
+      { customer_id: friendId, status: 'DELIVERED', subtotal_cents: 2500 },
+      { customer_id: friendId, status: 'DELIVERED', subtotal_cents: 2500 },
+    ].map(order => ({ uuid: crypto.randomUUID(), order_type: 'PICKUP', currency: 'usd', total_amount: order.subtotal_cents, ...order })))
 
-    // Qualifying friend order rewards both
-    const ok = await redeemReferralCode(issued.code, friend, 102, 2500)
-    expect(ok.ok).toBe(true)
+    expect(await redeemReferralCode(issued.code, referrer, ownId!)).toMatchObject({ ok: false, status: 409 })
+    expect(await redeemReferralCode(issued.code, other, qualifyingId!)).toMatchObject({ ok: false, status: 404 })
+    expect(await redeemReferralCode(issued.code, friend, unpaidId!)).toMatchObject({ ok: false, status: 422 })
+    expect(await redeemReferralCode(issued.code, friend, smallId!)).toMatchObject({ ok: false, status: 422 })
+    expect(await redeemReferralCode(issued.code, friend, laterId!)).toMatchObject({ ok: false, status: 409 })
+    const attempts = await Promise.all([
+      redeemReferralCode(issued.code, friend, qualifyingId!),
+      redeemReferralCode(issued.code, friend, qualifyingId!),
+    ])
+    expect(attempts.filter(result => result.ok)).toEqual([{ ok: true, rewardCents: 1000 }])
+    expect(attempts.filter(result => !result.ok)).toMatchObject([{ ok: false, status: 409 }])
+    expect(await redeemReferralCode(secondCode.code, friend, qualifyingId!)).toMatchObject({ ok: false, status: 409 })
 
-    const overview = await buyerLoyaltyOverview(referrer, 'usd')
-    expect(overview.walletBalanceCents).toBe(1000)
+    expect((await buyerLoyaltyOverview(referrer, 'usd')).walletBalanceCents).toBe(1000)
+    expect((await buyerLoyaltyOverview(friend, 'usd')).walletBalanceCents).toBe(1000)
+    expect(database.connection().query('SELECT order_id FROM store_credits ORDER BY id').all()).toEqual([
+      { order_id: qualifyingId }, { order_id: qualifyingId },
+    ])
   })
 
   test('links a neighborhood add-on order to a parent delivery and waives the second delivery fee', async () => {

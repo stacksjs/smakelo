@@ -20990,7 +20990,7 @@
             "name": "uuid",
             "type": "string",
             "isPrimaryKey": false,
-            "isUnique": false,
+            "isUnique": true,
             "isNullable": false,
             "hasDefault": false
           },
@@ -21003,7 +21003,8 @@
             "hasDefault": false,
             "references": {
               "table": "customers",
-              "column": "id"
+              "column": "id",
+              "onDelete": "restrict"
             }
           },
           {
@@ -21015,7 +21016,8 @@
             "hasDefault": false,
             "references": {
               "table": "businesses",
-              "column": "id"
+              "column": "id",
+              "onDelete": "restrict"
             }
           },
           {
@@ -21053,7 +21055,8 @@
             "hasDefault": false,
             "references": {
               "table": "orders",
-              "column": "id"
+              "column": "id",
+              "onDelete": "restrict"
             }
           },
           {
@@ -21082,6 +21085,13 @@
               "currency"
             ],
             "type": "index"
+          },
+          {
+            "name": "store_credits_uuid_unique",
+            "columns": [
+              "uuid"
+            ],
+            "type": "unique"
           }
         ]
       },
@@ -21456,7 +21466,7 @@
       }
     ]
   },
-  "hash": "62b6be7cd62386dc909eb9ed93d81cff6e6293b1ee682d7efc76d6323478470e",
+  "hash": "7aaed40710e4631abeca428984fcd4cba4e77ad4d634d0966eb3187bd18b3910",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-02T05:15:40.325Z"
+  "updatedAt": "2026-12-02T05:47:50.117Z"
 }

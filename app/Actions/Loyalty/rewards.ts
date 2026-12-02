@@ -293,54 +293,70 @@ export async function redeemReferralCode(
   code: string,
   refereeBuyer: { visitorToken: unknown, userId: number | null },
   orderId: number,
-  orderSubtotalCents: number,
 ): Promise<{ ok: true, rewardCents: number } | { ok: false, status: 403 | 404 | 409 | 422, reason: string }> {
   const cleanCode = String(code ?? '').trim().toUpperCase()
   if (!cleanCode)
     return { ok: false, status: 422, reason: 'Enter a referral code.' }
-  if (orderSubtotalCents < 2000)
-    return { ok: false, status: 422, reason: 'Referral rewards require a qualifying order of at least 20.00.' }
+  if (!Number.isSafeInteger(orderId) || orderId < 1)
+    return { ok: false, status: 422, reason: 'Choose a qualifying order.' }
 
-  const refereeCustomerId = await customerForBuyer(refereeBuyer.visitorToken, refereeBuyer.userId, 'New Diner')
-  if (!refereeCustomerId)
-    return { ok: false, status: 403, reason: 'Sign in to redeem a referral.' }
-
+  const minimumSubtotal = 2000
   return await db.transaction(async () => {
-    const ref = await db.selectFrom('order_referrals' as never)
-      .where('code' as never, '=', cleanCode as never)
-      .selectAll()
-      .executeTakeFirst() as Record<string, unknown> | undefined
+    const buyerIds = await customerIdsForBuyer(refereeBuyer.visitorToken, refereeBuyer.userId)
+    if (!buyerIds.length)
+      return { ok: false as const, status: 403 as const, reason: 'Place an order before redeeming a referral.' }
+
+    const order = await db.selectFrom('orders')
+      .where('id', '=', orderId)
+      .where('customer_id', 'in', buyerIds)
+      .select(['customer_id', 'status', 'subtotal_cents', 'currency'])
+      .executeTakeFirst()
+    if (order?.customer_id == null)
+      return { ok: false as const, status: 404 as const, reason: 'Order not found.' }
+    const subtotal = Number(order.subtotal_cents)
+    if (order.status !== 'DELIVERED' || !Number.isSafeInteger(subtotal) || subtotal < minimumSubtotal)
+      return { ok: false as const, status: 422 as const, reason: 'Referral rewards require a completed order with a subtotal of at least 20.00.' }
+
+    const ref = await db.selectFrom('order_referrals').where('code', '=', cleanCode).selectAll().executeTakeFirst()
     if (!ref)
       return { ok: false as const, status: 404 as const, reason: 'Referral code not found.' }
     if (ref.status !== 'pending' || ref.referee_customer_id != null)
       return { ok: false as const, status: 409 as const, reason: 'This referral code has already been used.' }
-    if (Number(ref.referrer_customer_id) === refereeCustomerId)
+    if (buyerIds.includes(ref.referrer_customer_id))
       return { ok: false as const, status: 409 as const, reason: 'You cannot redeem your own referral code.' }
 
-    const rewardCents = Number(ref.reward_cents ?? 1000)
-    const currency = String(ref.currency ?? 'usd')
+    const currency = ref.currency.toLowerCase()
+    if (order.currency?.toLowerCase() !== currency)
+      return { ok: false as const, status: 422 as const, reason: 'Choose an order in the referral code’s currency.' }
 
-    await db.updateTable('order_referrals' as never).set({
-      referee_customer_id: refereeCustomerId,
+    const previousOrder = await db.selectFrom('orders').where('customer_id', 'in', buyerIds)
+      .where('status', '=', 'DELIVERED').where('subtotal_cents', '>=', minimumSubtotal)
+      .where('id', '<', orderId).select('id').executeTakeFirst()
+    const previousReward = await db.selectFrom('order_referrals').where('referee_customer_id', 'in', buyerIds)
+      .where('status', '=', 'rewarded').select('id').executeTakeFirst()
+    if (previousOrder || previousReward)
+      return { ok: false as const, status: 409 as const, reason: 'A referral can only reward your first qualifying order.' }
+
+    await db.updateTable('order_referrals').set({
+      referee_customer_id: order.customer_id,
       status: 'rewarded',
       order_id: orderId,
       updated_at: new Date().toISOString(),
-    } as never).where('id' as never, '=', Number(ref.id) as never).execute()
+    }).where('id', '=', ref.id).execute()
 
-    // Dual-sided credit: both friend and referrer get instant Tipami wallet credit
-    for (const targetCustomerId of [Number(ref.referrer_customer_id), refereeCustomerId]) {
+    for (const targetCustomerId of [ref.referrer_customer_id, order.customer_id]) {
       await db.insertInto('store_credits').values({
         uuid: crypto.randomUUID(),
         customer_id: targetCustomerId,
         business_id: null,
-        amount_cents: rewardCents,
+        amount_cents: ref.reward_cents,
         currency,
-        reason: targetCustomerId === refereeCustomerId ? `Welcome referral reward (${cleanCode})` : `Friend referral reward (${cleanCode})`,
+        reason: targetCustomerId === order.customer_id ? `Welcome referral reward (${cleanCode})` : `Friend referral reward (${cleanCode})`,
         order_id: orderId,
-      } as never).executeTakeFirst()
+      }).executeTakeFirst()
     }
 
-    return { ok: true as const, rewardCents }
+    return { ok: true as const, rewardCents: ref.reward_cents }
   }, sqliteWriteOptions())
 }
 
