@@ -7,19 +7,19 @@ description: "Every Tipami view captured automatically across guest, buyer, merc
 
 # Every Screen
 
-25 of 30 screens, captured automatically from the application's views with @stacksjs/docs 0.75.755. A new view appears here after the next capture.
+27 of 33 screens, captured automatically from the application's views with @stacksjs/docs 0.75.755. A new view appears here after the next capture.
 
 ## Walkthrough video (desktop)
 
 <video controls playsinline preload="none" src="/screens/film-desktop.mp4" poster="/screens/index/guest-desktop.png" style="width:100%;max-width:1100px;height:auto"></video>
 
-26 screens in 52 seconds. [Download the video](/screens/film-desktop.mp4).
+28 screens in 56 seconds. [Download the video](/screens/film-desktop.mp4).
 
 ## Walkthrough video (mobile)
 
 <video controls playsinline preload="none" src="/screens/film-mobile.mp4" poster="/screens/index/guest-mobile.png" style="width:100%;max-width:390px;height:auto"></video>
 
-18 screens in 36 seconds. [Download the video](/screens/film-mobile.mp4).
+20 screens in 40 seconds. [Download the video](/screens/film-mobile.mp4).
 
 ## Account
 
@@ -217,6 +217,38 @@ Address: `/manage`
 <figure>
   <img src="/screens/manage/merchant-mobile.png" alt="Merchant management and growth tools, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
   <figcaption>mobile, 390 by 844, signed in as merchant</figcaption>
+</figure>
+
+### Home kitchen operator studio
+
+Home kitchen management view with privacy shield, cooking-day toggles, prep lead time, and neighborhood delivery radius.
+
+Address: `/manage`
+
+<figure>
+  <img src="/screens/home-kitchen-studio/home_kitchen-desktop.png" alt="Home kitchen operator studio, desktop" width="1280" height="800" loading="lazy" style="display:block;width:100%;max-width:1280px;height:auto">
+  <figcaption>desktop, 1280 by 800, signed in as home_kitchen</figcaption>
+</figure>
+
+<figure>
+  <img src="/screens/home-kitchen-studio/home_kitchen-mobile.png" alt="Home kitchen operator studio, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
+  <figcaption>mobile, 390 by 844, signed in as home_kitchen</figcaption>
+</figure>
+
+### Farm season and CSA studio
+
+Local farm management view with CSA share box composer, active/paused plan controls, and member packing roster.
+
+Address: `/manage`
+
+<figure>
+  <img src="/screens/farm-studio/farm-desktop.png" alt="Farm season and CSA studio, desktop" width="1280" height="800" loading="lazy" style="display:block;width:100%;max-width:1280px;height:auto">
+  <figcaption>desktop, 1280 by 800, signed in as farm</figcaption>
+</figure>
+
+<figure>
+  <img src="/screens/farm-studio/farm-mobile.png" alt="Farm season and CSA studio, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
+  <figcaption>mobile, 390 by 844, signed in as farm</figcaption>
 </figure>
 
 ## Menu availability
@@ -444,6 +476,7 @@ Address: `/track`
 These screens are part of the application and have no picture here.
 
 - Dashboard / marketplace (`/dashboard/marketplace`): Hosted separately on the Stacks Admin Dashboard (https://smakelo-ops.stacksjs.com/marketplace), not the storefront origin.
+- Errors / 404 (`/errors/404`): HTTP 404 fallback view rendered for unmatched routes.
 - Order (`/order`): Single-order tokenized receipt view reached from an order confirmation link or /orders.
 - Payment / native (`/payment/native`): Native iOS/Android Stripe browser handoff screen; opened only with a live native checkout handoff token.
 - Rate (`/rate`): Post-delivery tokenized dish and courier rating page requiring a completed order review token.

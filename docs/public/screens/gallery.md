@@ -26,6 +26,12 @@ Full local marketplace directory with dish search, dietary tags, open-now market
 
 ![Discover](discover/guest-desktop.png)
 
+## Errors / 404 (guest, desktop)
+
+The Errors / 404 screen, served at /errors/404.
+
+**skipped:** HTTP 404 fallback view rendered for unmatched routes.
+
 ## Home kitchens (guest, desktop)
 
 Privacy-first neighborhood home kitchens program and local permit guidance.
@@ -121,6 +127,12 @@ The Dashboard / marketplace screen, served at /dashboard/marketplace.
 Full local marketplace directory with dish search, dietary tags, open-now market-time filtering, Bayesian sorting, and interactive map.
 
 ![Discover](discover/guest-mobile.png)
+
+## Errors / 404 (guest, mobile)
+
+The Errors / 404 screen, served at /errors/404.
+
+**skipped:** HTTP 404 fallback view rendered for unmatched routes.
 
 ## Home kitchens (guest, mobile)
 
@@ -301,6 +313,30 @@ Live partner kitchen order queue with one-click busy prep bumps, pause controls,
 Menu and hours editor paired with 30-day analytics, quick menu text import, real photo uploads, loyalty punch cards, ESC/POS printer config, and live waitlist host stand.
 
 ![Merchant management and growth tools](manage/merchant-mobile.png)
+
+## Home kitchen operator studio (home_kitchen, desktop)
+
+Home kitchen management view with privacy shield, cooking-day toggles, prep lead time, and neighborhood delivery radius.
+
+![Home kitchen operator studio](home-kitchen-studio/home_kitchen-desktop.png)
+
+## Home kitchen operator studio (home_kitchen, mobile)
+
+Home kitchen management view with privacy shield, cooking-day toggles, prep lead time, and neighborhood delivery radius.
+
+![Home kitchen operator studio](home-kitchen-studio/home_kitchen-mobile.png)
+
+## Farm season and CSA studio (farm, desktop)
+
+Local farm management view with CSA share box composer, active/paused plan controls, and member packing roster.
+
+![Farm season and CSA studio](farm-studio/farm-desktop.png)
+
+## Farm season and CSA studio (farm, mobile)
+
+Local farm management view with CSA share box composer, active/paused plan controls, and member packing roster.
+
+![Farm season and CSA studio](farm-studio/farm-mobile.png)
 
 ## Courier dispatch console (courier, desktop)
 
