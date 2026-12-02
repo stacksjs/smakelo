@@ -322,6 +322,50 @@ describe('native buyer changes', () => {
     ))
   }
 
+  test('native Account stays usable while its public profile is loading', async () => {
+    const previousProfile = Promise.withResolvers<{ data: { handle: string } }>()
+    const screen = mountNativeScreen(await screens(), 'Account', {
+      appURL: origin,
+      apiBase: origin,
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'first-fixture', 'tipami.visitor': 'nativebuyerfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        const previous = request.headers?.Authorization === 'Bearer first-fixture'
+        if (path === '/api/me')
+          return { data: { user: { name: previous ? 'First buyer' : 'Second buyer' } } }
+        if (path === '/api/profile')
+          return previous ? previousProfile.promise : { data: { handle: 'second-buyer' } }
+        return { data: {} }
+      },
+    })
+
+    try {
+      const profileRequests = () => screen.requests.filter(request => request.endsWith('/api/profile')).length
+      const scroll = () => screen.byTestID('native-account-scroll')!
+      await screen.waitFor(() => profileRequests() === 1, 'the initial profile request is pending')
+      screen.press(scroll(), 'onRefresh')
+      await screen.waitFor(() => profileRequests() === 2, 'the refreshed profile request is pending')
+      await screen.waitFor(() => scroll().props.refreshing === false, 'account refresh completes while the profile is pending')
+      screen.setSessionToken('second-fixture')
+      screen.keepSnapshot(SESSION_SNAPSHOT, { signedIn: true })
+      await screen.waitFor(() => screen.texts().includes('Second buyer'), 'the next account is shown')
+      const profile = () => screen.byTestID('native-account-profile')
+      await screen.waitFor(() => profile()?.style.display !== 'none' && profile(), 'the next account profile is available')
+      previousProfile.resolve({ data: { handle: 'first-buyer' } })
+      await screen.settle()
+      screen.press(profile()!)
+      expect(screen.opened).toEqual(['/people/second-buyer'])
+    }
+    finally {
+      screen.unmount()
+      previousProfile.resolve({ data: { handle: 'first-buyer' } })
+    }
+  }, 45_000)
+
   test('native Orders creates and copies a referral code, then redeems an eligible receipt', async () => {
     const offer = { currency: 'eur', rewardCents: 1000, code: null as string | null, walletBalanceCents: 0 }
     let eligibleOrder: { id: number, currency: string, businessName: string } | null =

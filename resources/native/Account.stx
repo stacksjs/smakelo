@@ -167,6 +167,7 @@ async function signOut() {
     void craft.haptics?.selection?.()
     account.set(null)
     surfaces.set(null)
+    publicHandle.set('')
   }
   catch {
     error.set('account.sign_out_failed')
@@ -174,6 +175,15 @@ async function signOut() {
   finally {
     busy.set(false)
   }
+}
+
+async function loadPublicProfile(buyer: NonNullable<typeof accountBuyer>, version: number) {
+  const profile = await buyer.send('/api/profile').catch(() => null)
+  const current = await buyer.current().catch(() => false)
+  if (!active || version !== loadVersion || !current)
+    return
+
+  publicHandle.set(profile?.ok ? String(profile.body?.data?.handle ?? '') : '')
 }
 
 async function load() {
@@ -194,11 +204,10 @@ async function load() {
     account.set(current && accRes.ok ? accRes.body?.data ?? null : null)
     surfaces.set(current && meRes?.ok ? meRes.body?.data ?? null : null)
     accountBuyer = surfaces()?.user ? buyer : null
-    // Only an account has a public profile to link to.
-    const profileRes = accountBuyer ? await buyer.send('/api/profile').catch(() => null) : null
-    if (!active || version !== loadVersion)
-      return
-    publicHandle.set(profileRes?.ok ? String(profileRes.body?.data?.handle ?? '') : '')
+    if (accountBuyer)
+      void loadPublicProfile(accountBuyer, version)
+    else
+      publicHandle.set('')
   }
   catch {
     if (active && version === loadVersion)
@@ -217,6 +226,7 @@ onMount(() => {
     accountBuyer = null
     account.set(null)
     surfaces.set(null)
+    publicHandle.set('')
     email.set('')
     password.set('')
     loading.set(true)
