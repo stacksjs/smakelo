@@ -16,6 +16,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Danny's Bistro and Cafe",
     "slug": "danny-s-bistro-and-cafe",
+    "sourceId": "node/416766635",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -30,6 +31,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Cafe Berlina",
     "slug": "cafe-berlina",
+    "sourceId": "node/439817143",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -75,6 +77,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "17th Street Cafe",
     "slug": "17th-street-cafe",
+    "sourceId": "node/439931638",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -89,6 +92,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Margo's",
     "slug": "margo-s",
+    "sourceId": "node/439931915",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -139,6 +143,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "La La Land",
     "slug": "la-la-land",
+    "sourceId": "node/439932222",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -189,6 +194,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Via Dolce",
     "slug": "via-dolce",
+    "sourceId": "node/439932447",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -203,6 +209,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Pradeep's",
     "slug": "pradeep-s",
+    "sourceId": "node/439932752",
     "type": "restaurant",
     "cuisine": "Indian",
     "description": "",
@@ -217,6 +224,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Art's Table",
     "slug": "art-s-table",
+    "sourceId": "node/439949411",
     "type": "restaurant",
     "cuisine": "American, Seafood",
     "description": "",
@@ -231,6 +239,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Louise's Trattoria",
     "slug": "louise-s-trattoria",
+    "sourceId": "node/439949561",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -245,6 +254,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Rosti",
     "slug": "rosti",
+    "sourceId": "node/439949564",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -295,6 +305,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Starbucks",
     "slug": "starbucks",
+    "sourceId": "node/439949776",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -345,6 +356,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Ronnies's Diner",
     "slug": "ronnies-s-diner",
+    "sourceId": "node/506537817",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -359,6 +371,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Fromin's Deli",
     "slug": "fromin-s-deli",
+    "sourceId": "node/537893661",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -373,6 +386,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Quiadaiyn",
     "slug": "quiadaiyn",
+    "sourceId": "node/547239376",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -387,6 +401,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Unurban Cafe",
     "slug": "unurban-cafe",
+    "sourceId": "node/559279241",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -401,6 +416,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "El Cholo",
     "slug": "el-cholo",
+    "sourceId": "node/623431546",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -429,6 +445,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Bagel Nosh",
     "slug": "bagel-nosh",
+    "sourceId": "node/688280156",
     "type": "cafe",
     "cuisine": "Bagel",
     "description": "",
@@ -479,6 +496,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "La Vecchia Cucina",
     "slug": "la-vecchia-cucina",
+    "sourceId": "node/1028734933",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -493,6 +511,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Hermanito",
     "slug": "hermanito",
+    "sourceId": "node/1028757160",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -507,6 +526,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Solidarity",
     "slug": "solidarity",
+    "sourceId": "node/1028757198",
     "type": "restaurant",
     "cuisine": "Polish",
     "description": "",
@@ -521,6 +541,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Fritto Misto",
     "slug": "fritto-misto",
+    "sourceId": "node/1028757208",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -535,6 +556,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Lattitude Thai",
     "slug": "lattitude-thai",
+    "sourceId": "node/1028759135",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -549,6 +571,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Poom Thai",
     "slug": "poom-thai",
+    "sourceId": "node/1028759145",
     "type": "restaurant",
     "cuisine": "Thai",
     "description": "",
@@ -563,6 +586,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Sushi Hanashi",
     "slug": "sushi-hanashi",
+    "sourceId": "node/1028770779",
     "type": "restaurant",
     "cuisine": "Japanese",
     "description": "",
@@ -577,6 +601,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Cafe Lovi",
     "slug": "cafe-lovi",
+    "sourceId": "node/1060439328",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -591,6 +616,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Uppers Cafe",
     "slug": "uppers-cafe",
+    "sourceId": "node/1084058035",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -605,6 +631,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Chez Jay",
     "slug": "chez-jay",
+    "sourceId": "node/1086097965",
     "type": "restaurant",
     "cuisine": "Steak House, Steak",
     "description": "",
@@ -619,6 +646,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Outdoor Grill",
     "slug": "outdoor-grill",
+    "sourceId": "node/1637801472",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -633,6 +661,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "C&O Cucina",
     "slug": "c-and-o-cucina",
+    "sourceId": "node/1724460346",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -647,6 +676,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "C& O Trattoria",
     "slug": "c-and-o-trattoria",
+    "sourceId": "node/1724460350",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -661,6 +691,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Maxwell's",
     "slug": "maxwell-s",
+    "sourceId": "node/1727169649",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -675,6 +706,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Levain Bakery",
     "slug": "levain-bakery",
+    "sourceId": "node/1889393057",
     "type": "bakery",
     "cuisine": "Cookies",
     "description": "",
@@ -689,6 +721,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "UCLA Hospital Cafeteria",
     "slug": "ucla-hospital-cafeteria",
+    "sourceId": "node/2048544111",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -703,6 +736,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Cafe zella",
     "slug": "cafe-zella",
+    "sourceId": "node/2048544118",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -753,6 +787,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Silver Lake Ramen",
     "slug": "silver-lake-ramen",
+    "sourceId": "node/2048544120",
     "type": "restaurant",
     "cuisine": "Noodle",
     "description": "",
@@ -767,6 +802,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Chandni",
     "slug": "chandni",
+    "sourceId": "node/2048544134",
     "type": "restaurant",
     "cuisine": "Indian",
     "description": "",
@@ -817,6 +853,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "iSno",
     "slug": "isno",
+    "sourceId": "node/2048544139",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -867,6 +904,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Ospi",
     "slug": "ospi",
+    "sourceId": "node/2076727530",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -881,6 +919,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Blue Bottle Coffee",
     "slug": "blue-bottle-coffee",
+    "sourceId": "node/2329493333",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -931,6 +970,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Le Pain Quotidien",
     "slug": "le-pain-quotidien",
+    "sourceId": "node/2329493334",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -945,6 +985,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Pioneer Boulangerie",
     "slug": "pioneer-boulangerie",
+    "sourceId": "node/2336115086",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -959,6 +1000,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Smith House Restaurant",
     "slug": "smith-house-restaurant",
+    "sourceId": "node/2352270821",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -973,6 +1015,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Sakura Japanese Restaurant & Sushi Bar",
     "slug": "sakura-japanese-restaurant-and-sushi-bar",
+    "sourceId": "node/2403008528",
     "type": "restaurant",
     "cuisine": "Sushi",
     "description": "",
@@ -987,6 +1030,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Thyme Cafe",
     "slug": "thyme-cafe",
+    "sourceId": "node/2461998176",
     "type": "cafe",
     "cuisine": "American",
     "description": "",
@@ -1001,6 +1045,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Shamshiri Grill",
     "slug": "shamshiri-grill",
+    "sourceId": "node/2490559041",
     "type": "restaurant",
     "cuisine": "Persian",
     "description": "",
@@ -1051,6 +1096,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Cafe Gratitude",
     "slug": "cafe-gratitude",
+    "sourceId": "node/2570992272",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1065,6 +1111,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "The Cow's End Cafe",
     "slug": "the-cow-s-end-cafe",
+    "sourceId": "node/2622736411",
     "type": "cafe",
     "cuisine": "Coffee Shop, Sandwich",
     "description": "",
@@ -1124,6 +1171,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Frankie & Johnnie's New York Pizza",
     "slug": "frankie-and-johnnie-s-new-york-pizza",
+    "sourceId": "node/2890308001",
     "type": "restaurant",
     "cuisine": "Pizza",
     "description": "",
@@ -1138,6 +1186,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Tahntawan Thai Kitchen",
     "slug": "tahntawan-thai-kitchen",
+    "sourceId": "node/2890308218",
     "type": "restaurant",
     "cuisine": "Thai",
     "description": "",
@@ -1152,6 +1201,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Beachside Restaurant - Bar",
     "slug": "beachside-restaurant-bar",
+    "sourceId": "node/2890444651",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1166,6 +1216,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Killer Cafe",
     "slug": "killer-cafe",
+    "sourceId": "node/2890444652",
     "type": "cafe",
     "cuisine": "American, Seafood",
     "description": "",
@@ -1216,6 +1267,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Killer Shrimp",
     "slug": "killer-shrimp",
+    "sourceId": "node/2890444653",
     "type": "restaurant",
     "cuisine": "American, Seafood",
     "description": "",
@@ -1266,6 +1318,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "TonyP's Dockside Grill",
     "slug": "tonyp-s-dockside-grill",
+    "sourceId": "node/2890465829",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1280,6 +1333,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Marina Grill",
     "slug": "marina-grill",
+    "sourceId": "node/2892740319",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1294,6 +1348,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Monte Alban Restaurant",
     "slug": "monte-alban-restaurant",
+    "sourceId": "node/2946849779",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -1308,6 +1363,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Sweet Lady Jane",
     "slug": "sweet-lady-jane",
+    "sourceId": "node/2986509136",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -1358,6 +1414,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Superba",
     "slug": "superba",
+    "sourceId": "node/3050879734",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1372,6 +1429,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Simmzy's",
     "slug": "simmzy-s",
+    "sourceId": "node/3397608468",
     "type": "restaurant",
     "cuisine": "Burger, American",
     "description": "",
@@ -1422,6 +1480,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Mercede's Grille",
     "slug": "mercede-s-grille",
+    "sourceId": "node/3418063699",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1436,6 +1495,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Cabo Cantina",
     "slug": "cabo-cantina",
+    "sourceId": "node/3418072340",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -1450,6 +1510,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Mariasol",
     "slug": "mariasol",
+    "sourceId": "node/3439710000",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1464,6 +1525,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Carousel Cafe",
     "slug": "carousel-cafe",
+    "sourceId": "node/3439778858",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -1478,6 +1540,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Piece O' Pizza",
     "slug": "piece-o-pizza",
+    "sourceId": "node/3487358005",
     "type": "restaurant",
     "cuisine": "Pizza",
     "description": "",
@@ -1492,6 +1555,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "IHOP",
     "slug": "ihop",
+    "sourceId": "node/3549175996",
     "type": "restaurant",
     "cuisine": "Breakfast, Pancake",
     "description": "",
@@ -1542,6 +1606,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "The Cheesecake Factory",
     "slug": "the-cheesecake-factory",
+    "sourceId": "node/3755307025",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -1556,6 +1621,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Santa Monica Seafood",
     "slug": "santa-monica-seafood",
+    "sourceId": "node/3812003952",
     "type": "restaurant",
     "cuisine": "Seafood",
     "description": "",
@@ -1606,6 +1672,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Primo Passo Coffee",
     "slug": "primo-passo-coffee",
+    "sourceId": "node/3812008265",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -1634,6 +1701,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Intelligentsia Coffee",
     "slug": "intelligentsia-coffee",
+    "sourceId": "node/3855965601",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -1648,6 +1716,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "California Pizza Kitchen",
     "slug": "california-pizza-kitchen",
+    "sourceId": "node/3877034397",
     "type": "restaurant",
     "cuisine": "Pizza",
     "description": "",
@@ -1662,6 +1731,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Siam Chan",
     "slug": "siam-chan",
+    "sourceId": "node/4110419489",
     "type": "restaurant",
     "cuisine": "Thai",
     "description": "",
@@ -1712,6 +1782,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Amai Coffee",
     "slug": "amai-coffee",
+    "sourceId": "node/4121804017",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -1762,6 +1833,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Trimana",
     "slug": "trimana",
+    "sourceId": "node/4160746189",
     "type": "cafe",
     "cuisine": "Burger, Italian",
     "description": "",
@@ -1802,6 +1874,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Qin West Chinese Cusine",
     "slug": "qin-west-chinese-cusine",
+    "sourceId": "node/4162336836",
     "type": "restaurant",
     "cuisine": "Chinese",
     "description": "",
@@ -1816,6 +1889,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Aroma Cafe",
     "slug": "aroma-cafe",
+    "sourceId": "node/4213575695",
     "type": "cafe",
     "cuisine": "Balkan",
     "description": "",
@@ -1830,6 +1904,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Wallflower",
     "slug": "wallflower",
+    "sourceId": "node/4234987094",
     "type": "restaurant",
     "cuisine": "Indonesian",
     "description": "",
@@ -1844,6 +1919,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Mao's Kitchen",
     "slug": "mao-s-kitchen",
+    "sourceId": "node/4259744398",
     "type": "restaurant",
     "cuisine": "Chinese",
     "description": "",
@@ -1858,6 +1934,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Zelda's Corner",
     "slug": "zelda-s-corner",
+    "sourceId": "node/4259744399",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -1886,6 +1963,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "N'ice cream",
     "slug": "n-ice-cream",
+    "sourceId": "node/4259746796",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -1900,6 +1978,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Poke-Poke",
     "slug": "poke-poke",
+    "sourceId": "node/4259747297",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1914,6 +1993,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Thai Dishes on Broadway",
     "slug": "thai-dishes-on-broadway",
+    "sourceId": "node/4259756489",
     "type": "restaurant",
     "cuisine": "Thai",
     "description": "",
@@ -1928,6 +2008,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Greenleaf",
     "slug": "greenleaf",
+    "sourceId": "node/4278753911",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1942,6 +2023,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "The Butcher's Daughter",
     "slug": "the-butcher-s-daughter",
+    "sourceId": "node/4278753916",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1992,6 +2074,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Bluey's",
     "slug": "bluey-s",
+    "sourceId": "node/4278772246",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -2032,6 +2115,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Clutch",
     "slug": "clutch",
+    "sourceId": "node/4280190228",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -2082,6 +2166,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Liwan Restaurant and Hookah",
     "slug": "liwan-restaurant-and-hookah",
+    "sourceId": "node/4284812289",
     "type": "restaurant",
     "cuisine": "Mediterranean",
     "description": "",
@@ -2110,6 +2195,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "The Brixton",
     "slug": "the-brixton",
+    "sourceId": "node/4317376272",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -2174,6 +2260,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Cafe 50's",
     "slug": "cafe-50-s",
+    "sourceId": "node/4340833492",
     "type": "cafe",
     "cuisine": "American",
     "description": "",
@@ -2224,6 +2311,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Menotti's Coffee Stop",
     "slug": "menotti-s-coffee-stop",
+    "sourceId": "node/4361572701",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -2238,6 +2326,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Mavro",
     "slug": "mavro",
+    "sourceId": "node/4366620389",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -2252,6 +2341,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "R+D Kitchen",
     "slug": "r-d-kitchen",
+    "sourceId": "node/4396767268",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -2302,6 +2392,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Plancha Tacos",
     "slug": "plancha-tacos",
+    "sourceId": "node/4416915712",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -2352,6 +2443,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Nonstop Sushi",
     "slug": "nonstop-sushi",
+    "sourceId": "node/4417369197",
     "type": "restaurant",
     "cuisine": "Sushi",
     "description": "",
@@ -2366,6 +2458,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Bellissimo Venice",
     "slug": "bellissimo-venice",
+    "sourceId": "node/4419871432",
     "type": "cafe",
     "cuisine": "Sandwich",
     "description": "",
@@ -2380,6 +2473,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Si! Mon",
     "slug": "si-mon",
+    "sourceId": "node/4419872571",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -2430,6 +2524,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Fresh Brothers",
     "slug": "fresh-brothers",
+    "sourceId": "node/4424980690",
     "type": "restaurant",
     "cuisine": "Pizza",
     "description": "",
@@ -2444,6 +2539,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Del Frisco's Grille",
     "slug": "del-frisco-s-grille",
+    "sourceId": "node/4438142789",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -2458,6 +2554,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Groundwork Coffee",
     "slug": "groundwork-coffee",
+    "sourceId": "node/4438348995",
     "type": "cafe",
     "cuisine": "Coffee Shop, Pastry",
     "description": "",
@@ -2472,6 +2569,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Samosa House Santa Monica",
     "slug": "samosa-house-santa-monica",
+    "sourceId": "node/4450652129",
     "type": "restaurant",
     "cuisine": "Indian",
     "description": "",
@@ -2522,6 +2620,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "BOA Steakhouse",
     "slug": "boa-steakhouse",
+    "sourceId": "node/4494944890",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -2572,6 +2671,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Flake",
     "slug": "flake",
+    "sourceId": "node/4551228289",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -2600,6 +2700,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "The Coffee Bean & Tea Leaf",
     "slug": "the-coffee-bean-and-tea-leaf",
+    "sourceId": "node/4727204318",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -2650,6 +2751,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Shoop's",
     "slug": "shoop-s",
+    "sourceId": "node/4777195221",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -2664,6 +2766,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Enterprise cafe",
     "slug": "enterprise-cafe",
+    "sourceId": "node/4817064723",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -2678,6 +2781,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Starbucks (Inside Ralphs)",
     "slug": "starbucks-inside-ralphs",
+    "sourceId": "node/4833777021",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -2728,6 +2832,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Kassi Venice Beach",
     "slug": "kassi-venice-beach",
+    "sourceId": "node/4980785870",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -2763,6 +2868,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Cookie Good",
     "slug": "cookie-good",
+    "sourceId": "node/4987068426",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -2777,6 +2883,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Wurstküche",
     "slug": "wurstkuche",
+    "sourceId": "node/5002094846",
     "type": "restaurant",
     "cuisine": "German, International",
     "description": "",
@@ -2827,6 +2934,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Venice Ramen",
     "slug": "venice-ramen",
+    "sourceId": "node/5002110495",
     "type": "restaurant",
     "cuisine": "Noodle",
     "description": "",
@@ -2841,6 +2949,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "T's Thai Restaurant",
     "slug": "t-s-thai-restaurant",
+    "sourceId": "node/5003990303",
     "type": "restaurant",
     "cuisine": "Thai",
     "description": "",
@@ -2855,6 +2964,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Poké me",
     "slug": "poke-me",
+    "sourceId": "node/5021314921",
     "type": "restaurant",
     "cuisine": "Poke",
     "description": "",
@@ -2905,6 +3015,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Hillstone Restaurant",
     "slug": "hillstone-restaurant",
+    "sourceId": "node/5032115122",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -2955,6 +3066,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Ramen Yamadaya",
     "slug": "ramen-yamadaya",
+    "sourceId": "node/5044879721",
     "type": "restaurant",
     "cuisine": "Noodle",
     "description": "",
@@ -2980,6 +3092,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Emporium Thai",
     "slug": "emporium-thai",
+    "sourceId": "node/5044879722",
     "type": "restaurant",
     "cuisine": "Thai",
     "description": "",
@@ -2994,6 +3107,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Good People",
     "slug": "good-people",
+    "sourceId": "node/5101066695",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -3044,6 +3158,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Peet's Coffee",
     "slug": "peet-s-coffee",
+    "sourceId": "node/5101879201",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -3058,6 +3173,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Johnny Rockets",
     "slug": "johnny-rockets",
+    "sourceId": "node/5111896523",
     "type": "restaurant",
     "cuisine": "Burger",
     "description": "",
@@ -3072,6 +3188,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Crepe Maker",
     "slug": "crepe-maker",
+    "sourceId": "node/5111900621",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -3086,6 +3203,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Dayglo",
     "slug": "dayglo",
+    "sourceId": "node/5124572428",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -3100,6 +3218,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Star of Siam",
     "slug": "star-of-siam",
+    "sourceId": "node/5124574923",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3114,6 +3233,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Pho MdR | Noodle Culture",
     "slug": "pho-mdr-noodle-culture",
+    "sourceId": "node/5187396921",
     "type": "restaurant",
     "cuisine": "Asian",
     "description": "",
@@ -3128,6 +3248,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Water Grill",
     "slug": "water-grill",
+    "sourceId": "node/5215424223",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3142,6 +3263,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Ugo",
     "slug": "ugo",
+    "sourceId": "node/5216141539",
     "type": "cafe",
     "cuisine": "Burger, Italian",
     "description": "",
@@ -3156,6 +3278,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "French Market Café",
     "slug": "french-market-cafe",
+    "sourceId": "node/5216761521",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3170,6 +3293,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Hatchet Hall",
     "slug": "hatchet-hall",
+    "sourceId": "node/5285630438",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3184,6 +3308,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Alisa: Wine & Friends",
     "slug": "alisa-wine-and-friends",
+    "sourceId": "node/5287806623",
     "type": "restaurant",
     "cuisine": "Greek",
     "description": "",
@@ -3198,6 +3323,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Odd One Out Tea",
     "slug": "odd-one-out-tea",
+    "sourceId": "node/5294488109",
     "type": "cafe",
     "cuisine": "Bubble Tea",
     "description": "",
@@ -3248,6 +3374,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Felix",
     "slug": "felix",
+    "sourceId": "node/5308707008",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -3262,6 +3389,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Dialogue Restaurant",
     "slug": "dialogue-restaurant",
+    "sourceId": "node/5308753005",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3276,6 +3404,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Uovo",
     "slug": "uovo",
+    "sourceId": "node/5308835516",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3290,6 +3419,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Hasi",
     "slug": "hasi",
+    "sourceId": "node/5354859221",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -3304,6 +3434,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Coffee Connection",
     "slug": "coffee-connection",
+    "sourceId": "node/5355703024",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -3318,6 +3449,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Casa Sanchez",
     "slug": "casa-sanchez",
+    "sourceId": "node/5355709530",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -3332,6 +3464,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "East Coast Bagels",
     "slug": "east-coast-bagels",
+    "sourceId": "node/5433911235",
     "type": "cafe",
     "cuisine": "Bagel, Coffee",
     "description": "",
@@ -3346,6 +3479,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "J Nichols Kitchen",
     "slug": "j-nichols-kitchen",
+    "sourceId": "node/5433911236",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3360,6 +3494,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "O Sushi",
     "slug": "o-sushi",
+    "sourceId": "node/5438714849",
     "type": "restaurant",
     "cuisine": "Japanese, Sushi",
     "description": "",
@@ -3374,6 +3509,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Marmalade Cafe",
     "slug": "marmalade-cafe",
+    "sourceId": "node/5444373917",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3388,6 +3524,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Moon House",
     "slug": "moon-house",
+    "sourceId": "node/5444420435",
     "type": "restaurant",
     "cuisine": "Chinese",
     "description": "",
@@ -3416,6 +3553,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Sichuan Impression",
     "slug": "sichuan-impression",
+    "sourceId": "node/5455392260",
     "type": "restaurant",
     "cuisine": "Chinese",
     "description": "",
@@ -3430,6 +3568,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Calif. Chicken Cafe",
     "slug": "calif-chicken-cafe",
+    "sourceId": "node/5457981862",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3480,6 +3619,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Blue Plate Taco",
     "slug": "blue-plate-taco",
+    "sourceId": "node/5458174065",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -3530,6 +3670,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "SUGARFISH by sushi nozawa",
     "slug": "sugarfish-by-sushi-nozawa",
+    "sourceId": "node/5458174079",
     "type": "restaurant",
     "cuisine": "Sushi, Japanese",
     "description": "",
@@ -3580,6 +3721,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Daikokuya",
     "slug": "daikokuya",
+    "sourceId": "node/5459585679",
     "type": "restaurant",
     "cuisine": "Noodle, Japanese",
     "description": "",
@@ -3630,6 +3772,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Scopa Italian Roots",
     "slug": "scopa-italian-roots",
+    "sourceId": "node/5474432221",
     "type": "restaurant",
     "cuisine": "Italian, Pasta",
     "description": "",
@@ -3680,6 +3823,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Nueva",
     "slug": "nueva",
+    "sourceId": "node/5474434421",
     "type": "restaurant",
     "cuisine": "Tacos, Breakfast",
     "description": "",
@@ -3730,6 +3874,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Tar and Roses",
     "slug": "tar-and-roses",
+    "sourceId": "node/5475557224",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3744,6 +3889,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Benny's Tacos",
     "slug": "benny-s-tacos",
+    "sourceId": "node/5540580323",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -3758,6 +3904,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Vito Restaurant",
     "slug": "vito-restaurant",
+    "sourceId": "node/5558116026",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -3772,6 +3919,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Blossom",
     "slug": "blossom",
+    "sourceId": "node/5558116029",
     "type": "restaurant",
     "cuisine": "Vietnamese",
     "description": "",
@@ -3786,6 +3934,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Miyako",
     "slug": "miyako",
+    "sourceId": "node/5558116030",
     "type": "restaurant",
     "cuisine": "Japanese",
     "description": "",
@@ -3800,6 +3949,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Pomodoro Trattoria-Pizzeria",
     "slug": "pomodoro-trattoria-pizzeria",
+    "sourceId": "node/5567889377",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -3814,6 +3964,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Muma Kitchen",
     "slug": "muma-kitchen",
+    "sourceId": "node/5572086622",
     "type": "restaurant",
     "cuisine": "Mediterranean, Turkish",
     "description": "",
@@ -3842,6 +3993,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Castanea Sicilian Cafe",
     "slug": "castanea-sicilian-cafe",
+    "sourceId": "node/5650660025",
     "type": "cafe",
     "cuisine": "Italian, Sicilian",
     "description": "",
@@ -3892,6 +4044,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Pizza Hut",
     "slug": "pizza-hut",
+    "sourceId": "node/5691774921",
     "type": "restaurant",
     "cuisine": "Pizza",
     "description": "",
@@ -3920,6 +4073,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Fig Tree",
     "slug": "fig-tree",
+    "sourceId": "node/5764090853",
     "type": "cafe",
     "cuisine": "Breakfast, Burger",
     "description": "",
@@ -3970,6 +4124,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Kreation Organic",
     "slug": "kreation-organic",
+    "sourceId": "node/5901148787",
     "type": "cafe",
     "cuisine": "Juice",
     "description": "",
@@ -3984,6 +4139,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Seoul House of Tofu",
     "slug": "seoul-house-of-tofu",
+    "sourceId": "node/5960142565",
     "type": "restaurant",
     "cuisine": "Korean",
     "description": "",
@@ -4034,6 +4190,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Chinchikurin",
     "slug": "chinchikurin",
+    "sourceId": "node/5960149358",
     "type": "restaurant",
     "cuisine": "Japanese, Okonomiyaki",
     "description": "",
@@ -4048,6 +4205,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "goodboybob coffee",
     "slug": "goodboybob-coffee",
+    "sourceId": "node/6096814327",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -4098,6 +4256,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "The Bungalow",
     "slug": "the-bungalow",
+    "sourceId": "node/6099996319",
     "type": "restaurant",
     "cuisine": "American, Small Plates",
     "description": "",
@@ -4148,6 +4307,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "FIG",
     "slug": "fig",
+    "sourceId": "node/6100016226",
     "type": "restaurant",
     "cuisine": "Bistro, Seasonal",
     "description": "",
@@ -4162,6 +4322,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Leona",
     "slug": "leona",
+    "sourceId": "node/6171149585",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -4176,6 +4337,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Churros Calientes",
     "slug": "churros-calientes",
+    "sourceId": "node/6450887874",
     "type": "cafe",
     "cuisine": "Mexican",
     "description": "",
@@ -4221,6 +4383,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Tocaya Organica",
     "slug": "tocaya-organica",
+    "sourceId": "node/6462832678",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -4235,6 +4398,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Elephante",
     "slug": "elephante",
+    "sourceId": "node/6600053327",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -4249,6 +4413,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "HiHo Cheeseburger",
     "slug": "hiho-cheeseburger",
+    "sourceId": "node/6600418515",
     "type": "restaurant",
     "cuisine": "New American, American",
     "description": "",
@@ -4263,6 +4428,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Ivy at the Shore",
     "slug": "ivy-at-the-shore",
+    "sourceId": "node/6622667117",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -4277,6 +4443,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Ma'kai Restaurant & Lounge",
     "slug": "ma-kai-restaurant-and-lounge",
+    "sourceId": "node/6622700150",
     "type": "restaurant",
     "cuisine": "Sushi, Asian",
     "description": "",
@@ -4291,6 +4458,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "North Italia",
     "slug": "north-italia",
+    "sourceId": "node/6622714842",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -4305,6 +4473,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "KazuNori",
     "slug": "kazunori",
+    "sourceId": "node/6622747029",
     "type": "restaurant",
     "cuisine": "Sushi, Japanese",
     "description": "",
@@ -4319,6 +4488,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Red O - Taste of Mexico",
     "slug": "red-o-taste-of-mexico",
+    "sourceId": "node/6622855535",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -4333,6 +4503,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Bruno's Italian Restaurant",
     "slug": "bruno-s-italian-restaurant",
+    "sourceId": "node/6622855913",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -4347,6 +4518,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Casa Martin",
     "slug": "casa-martin",
+    "sourceId": "node/6622856060",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -4361,6 +4533,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Azulé Taqueria",
     "slug": "azule-taqueria",
+    "sourceId": "node/6644552485",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -4411,6 +4584,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Niko Niko Sushi",
     "slug": "niko-niko-sushi",
+    "sourceId": "node/6644905413",
     "type": "restaurant",
     "cuisine": "Sushi",
     "description": "",
@@ -4475,6 +4649,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "SushiStop Sawtelle South",
     "slug": "sushistop-sawtelle-south",
+    "sourceId": "node/6655857586",
     "type": "restaurant",
     "cuisine": "Sushi",
     "description": "",
@@ -4525,6 +4700,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Mercedes",
     "slug": "mercedes",
+    "sourceId": "node/6742742778",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -4539,6 +4715,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Ramenya",
     "slug": "ramenya",
+    "sourceId": "node/6835876246",
     "type": "restaurant",
     "cuisine": "Japanese",
     "description": "",
@@ -4553,6 +4730,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Kye's",
     "slug": "kye-s",
+    "sourceId": "node/6835884682",
     "type": "restaurant",
     "cuisine": "Health Food",
     "description": "",
@@ -4567,6 +4745,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Forma Restaurant & Cheese Bar",
     "slug": "forma-restaurant-and-cheese-bar",
+    "sourceId": "node/6835921793",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -4581,6 +4760,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "NIGHT + MARKET Sahm",
     "slug": "night-market-sahm",
+    "sourceId": "node/6835928211",
     "type": "restaurant",
     "cuisine": "Thai, Asian",
     "description": "",
@@ -4595,6 +4775,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "1 Pico",
     "slug": "1-pico",
+    "sourceId": "node/6835949718",
     "type": "restaurant",
     "cuisine": "Seafood",
     "description": "",
@@ -4609,6 +4790,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Coast",
     "slug": "coast",
+    "sourceId": "node/6835949882",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -4623,6 +4805,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Ippudo",
     "slug": "ippudo",
+    "sourceId": "node/6949976090",
     "type": "restaurant",
     "cuisine": "Ramen",
     "description": "",
@@ -4637,6 +4820,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Espresso Cielo",
     "slug": "espresso-cielo",
+    "sourceId": "node/6949976091",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -4687,6 +4871,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Sweetfin",
     "slug": "sweetfin",
+    "sourceId": "node/6965181985",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -4701,6 +4886,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Abbot's Pizza Company",
     "slug": "abbot-s-pizza-company",
+    "sourceId": "node/6994355885",
     "type": "restaurant",
     "cuisine": "Pizza",
     "description": "",
@@ -4751,6 +4937,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Rae's Restaurant",
     "slug": "rae-s-restaurant",
+    "sourceId": "node/7050325491",
     "type": "restaurant",
     "cuisine": "Diner",
     "description": "",
@@ -4801,6 +4988,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "House of Bread",
     "slug": "house-of-bread",
+    "sourceId": "node/7139765747",
     "type": "bakery",
     "cuisine": "Bread",
     "description": "",
@@ -4846,6 +5034,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Top Tier Treats",
     "slug": "top-tier-treats",
+    "sourceId": "node/7229098287",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -4896,6 +5085,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Hop Li",
     "slug": "hop-li",
+    "sourceId": "node/7237389500",
     "type": "restaurant",
     "cuisine": "Chinese, Seafood",
     "description": "",
@@ -4910,6 +5100,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Chilli Thai",
     "slug": "chilli-thai",
+    "sourceId": "node/7237473176",
     "type": "restaurant",
     "cuisine": "Thai",
     "description": "",
@@ -4924,6 +5115,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Nizam",
     "slug": "nizam",
+    "sourceId": "node/7237473178",
     "type": "restaurant",
     "cuisine": "Indian",
     "description": "",
@@ -4938,6 +5130,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "The Bagel Factory",
     "slug": "the-bagel-factory",
+    "sourceId": "node/7338313054",
     "type": "bakery",
     "cuisine": "Bagel",
     "description": "",
@@ -4952,6 +5145,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "La Fiesta Brava",
     "slug": "la-fiesta-brava",
+    "sourceId": "node/7361695485",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -4966,6 +5160,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Poquito Mas",
     "slug": "poquito-mas",
+    "sourceId": "node/8285304710",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -4980,6 +5175,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Taste of Tehran",
     "slug": "taste-of-tehran",
+    "sourceId": "node/8285304713",
     "type": "restaurant",
     "cuisine": "Persian",
     "description": "",
@@ -4994,6 +5190,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Cafe Chez Marie",
     "slug": "cafe-chez-marie",
+    "sourceId": "node/8285344917",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -5008,6 +5205,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Hannosuke",
     "slug": "hannosuke",
+    "sourceId": "node/8300188876",
     "type": "restaurant",
     "cuisine": "Japanese",
     "description": "",
@@ -5022,6 +5220,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Santouka Ramen",
     "slug": "santouka-ramen",
+    "sourceId": "node/8300188877",
     "type": "restaurant",
     "cuisine": "Noodle",
     "description": "",
@@ -5036,6 +5235,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Jinky's Café",
     "slug": "jinky-s-cafe",
+    "sourceId": "node/8321135717",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -5050,6 +5250,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Joe's Pizza",
     "slug": "joe-s-pizza",
+    "sourceId": "node/8321579217",
     "type": "restaurant",
     "cuisine": "Pizza",
     "description": "",
@@ -5064,6 +5265,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Palms Ramen Yumeya",
     "slug": "palms-ramen-yumeya",
+    "sourceId": "node/8322266842",
     "type": "restaurant",
     "cuisine": "Noodle",
     "description": "",
@@ -5078,6 +5280,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "New York Bagel and Deli",
     "slug": "new-york-bagel-and-deli",
+    "sourceId": "node/8322266864",
     "type": "cafe",
     "cuisine": "Bagel",
     "description": "",
@@ -5092,6 +5295,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Galbi King",
     "slug": "galbi-king",
+    "sourceId": "node/8322266871",
     "type": "restaurant",
     "cuisine": "Korean, Barbecue",
     "description": "",
@@ -5106,6 +5310,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Campos Tacos",
     "slug": "campos-tacos",
+    "sourceId": "node/8328997927",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -5120,6 +5325,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Nishi Poké and Ramen",
     "slug": "nishi-poke-and-ramen",
+    "sourceId": "node/8339846694",
     "type": "restaurant",
     "cuisine": "Japanese",
     "description": "",
@@ -5134,6 +5340,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Market Cafe",
     "slug": "market-cafe",
+    "sourceId": "node/8356082440",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -5198,6 +5405,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Beard Papa's",
     "slug": "beard-papa-s",
+    "sourceId": "node/8356082497",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -5248,6 +5456,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Boba Time",
     "slug": "boba-time",
+    "sourceId": "node/8356082517",
     "type": "cafe",
     "cuisine": "Bubble Tea",
     "description": "",
@@ -5262,6 +5471,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Nina's",
     "slug": "nina-s",
+    "sourceId": "node/8356232917",
     "type": "restaurant",
     "cuisine": "Mexican",
     "description": "",
@@ -5276,6 +5486,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Tuk Tuk Thai",
     "slug": "tuk-tuk-thai",
+    "sourceId": "node/8356232918",
     "type": "restaurant",
     "cuisine": "Mediterranean",
     "description": "",
@@ -5340,6 +5551,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "310 Coffee",
     "slug": "310-coffee",
+    "sourceId": "node/8365286757",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -5354,6 +5566,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Food",
     "slug": "food",
+    "sourceId": "node/8379778597",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -5404,6 +5617,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Oops! Sushi and Sake",
     "slug": "oops-sushi-and-sake",
+    "sourceId": "node/8395117980",
     "type": "restaurant",
     "cuisine": "Sushi",
     "description": "",
@@ -5454,6 +5668,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Bueller's Bagels",
     "slug": "bueller-s-bagels",
+    "sourceId": "node/8409854704",
     "type": "cafe",
     "cuisine": "Bagel",
     "description": "",
@@ -5468,6 +5683,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Hop Woo",
     "slug": "hop-woo",
+    "sourceId": "node/8409854710",
     "type": "restaurant",
     "cuisine": "Seafood",
     "description": "",
@@ -5482,6 +5698,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Hiko Sushi",
     "slug": "hiko-sushi",
+    "sourceId": "node/8423617112",
     "type": "restaurant",
     "cuisine": "Sushi",
     "description": "",
@@ -5496,6 +5713,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Rustic Kitchen",
     "slug": "rustic-kitchen",
+    "sourceId": "node/8423626429",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -5510,6 +5728,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Attari",
     "slug": "attari",
+    "sourceId": "node/8425675312",
     "type": "restaurant",
     "cuisine": "Sandwich",
     "description": "",
@@ -5530,6 +5749,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Julie Goes Green",
     "slug": "julie-goes-green",
+    "sourceId": "node/8430443779",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -5544,6 +5764,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Ugly Roll",
     "slug": "ugly-roll",
+    "sourceId": "node/8430443780",
     "type": "restaurant",
     "cuisine": "Sushi",
     "description": "",
@@ -5558,6 +5779,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Sunnin Lebanese Café",
     "slug": "sunnin-lebanese-cafe",
+    "sourceId": "node/8441556945",
     "type": "restaurant",
     "cuisine": "Lebanese",
     "description": "",
@@ -5608,6 +5830,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Pho Shop",
     "slug": "pho-shop",
+    "sourceId": "node/8441556948",
     "type": "restaurant",
     "cuisine": "Vietnamese",
     "description": "",
@@ -5622,6 +5845,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Pink Orchid",
     "slug": "pink-orchid",
+    "sourceId": "node/8441556951",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -5636,6 +5860,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "California Fresh",
     "slug": "california-fresh",
+    "sourceId": "node/8441556962",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -5650,6 +5875,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Pitfire",
     "slug": "pitfire",
+    "sourceId": "node/8441556963",
     "type": "restaurant",
     "cuisine": "Pizza",
     "description": "",
@@ -5664,6 +5890,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Amici",
     "slug": "amici",
+    "sourceId": "node/8444258546",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -5678,6 +5905,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Bru's Wiffle",
     "slug": "bru-s-wiffle",
+    "sourceId": "node/8444283948",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -5692,6 +5920,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "The Six",
     "slug": "the-six",
+    "sourceId": "node/8490032373",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -5706,6 +5935,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Naab Café",
     "slug": "naab-cafe",
+    "sourceId": "node/8501743888",
     "type": "restaurant",
     "cuisine": "Mediterranean",
     "description": "",
@@ -5720,6 +5950,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Byblos",
     "slug": "byblos",
+    "sourceId": "node/8501743893",
     "type": "restaurant",
     "cuisine": "Mediterranean, Hookah",
     "description": "",
@@ -5770,6 +6001,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Westwood Thai Cafe",
     "slug": "westwood-thai-cafe",
+    "sourceId": "node/8504797830",
     "type": "restaurant",
     "cuisine": "Thai",
     "description": "",
@@ -5784,6 +6016,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Poke Bar",
     "slug": "poke-bar",
+    "sourceId": "node/8508036712",
     "type": "restaurant",
     "cuisine": "Poke",
     "description": "",
@@ -5798,6 +6031,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Pan Dulce",
     "slug": "pan-dulce",
+    "sourceId": "node/8508036716",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -5812,6 +6046,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Grandview Cafe and Store",
     "slug": "grandview-cafe-and-store",
+    "sourceId": "node/8508057817",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -5826,6 +6061,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "SusieCakes",
     "slug": "susiecakes",
+    "sourceId": "node/8542665996",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -5840,6 +6076,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Açai Nation",
     "slug": "acai-nation",
+    "sourceId": "node/8542665998",
     "type": "cafe",
     "cuisine": "AçAí",
     "description": "",

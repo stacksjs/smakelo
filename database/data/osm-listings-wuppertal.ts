@@ -16,6 +16,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Cafe Extrablatt",
     "slug": "wuppertal-cafe-extrablatt",
+    "sourceId": "node/50006165",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -31,6 +32,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Kleine Schweiz",
     "slug": "wuppertal-kleine-schweiz",
+    "sourceId": "node/255824937",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -46,6 +48,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Gut Hahn",
     "slug": "wuppertal-gut-hahn",
+    "sourceId": "node/282559378",
     "type": "restaurant",
     "cuisine": "International",
     "description": "",
@@ -87,6 +90,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Haus Sondermann",
     "slug": "wuppertal-haus-sondermann",
+    "sourceId": "node/291248444",
     "type": "restaurant",
     "cuisine": "Regional",
     "description": "",
@@ -102,6 +106,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Haaner Hof",
     "slug": "wuppertal-haaner-hof",
+    "sourceId": "node/298079915",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -128,6 +133,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Königshöhe",
     "slug": "wuppertal-konigshohe",
+    "sourceId": "node/304247056",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -143,6 +149,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Akropolis",
     "slug": "wuppertal-akropolis",
+    "sourceId": "node/306233226",
     "type": "restaurant",
     "cuisine": "Greek, International",
     "description": "",
@@ -158,6 +165,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Mykonos",
     "slug": "wuppertal-mykonos",
+    "sourceId": "node/313972650",
     "type": "restaurant",
     "cuisine": "Greek",
     "description": "",
@@ -209,6 +217,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Hardt-Stübchen",
     "slug": "wuppertal-hardt-stubchen",
+    "sourceId": "node/384944272",
     "type": "restaurant",
     "cuisine": "Regional, German",
     "description": "",
@@ -224,6 +233,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "KYTO Coffee Wuppertal",
     "slug": "wuppertal-kyto-coffee-wuppertal",
+    "sourceId": "node/391682527",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -275,6 +285,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Cafe Podzelny",
     "slug": "wuppertal-cafe-podzelny",
+    "sourceId": "node/394983943",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -290,6 +301,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Laurenz",
     "slug": "wuppertal-laurenz",
+    "sourceId": "node/406643790",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -305,6 +317,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Haus Mees",
     "slug": "wuppertal-haus-mees",
+    "sourceId": "node/410415612",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -320,6 +333,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Haus Zillertal",
     "slug": "wuppertal-haus-zillertal",
+    "sourceId": "node/411909707",
     "type": "restaurant",
     "cuisine": "German",
     "description": "",
@@ -335,6 +349,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Der Grund",
     "slug": "wuppertal-der-grund",
+    "sourceId": "node/413732458",
     "type": "restaurant",
     "cuisine": "German",
     "description": "",
@@ -376,6 +391,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Fiorello",
     "slug": "wuppertal-fiorello",
+    "sourceId": "node/415783258",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -391,6 +407,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Milia's Coffee",
     "slug": "wuppertal-milia-s-coffee",
+    "sourceId": "node/418201337",
     "type": "cafe",
     "cuisine": "Coffee Shop",
     "description": "",
@@ -442,6 +459,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "SOMA Rest-o-Bar",
     "slug": "wuppertal-soma-rest-o-bar",
+    "sourceId": "node/440970886",
     "type": "restaurant",
     "cuisine": "Tapas",
     "description": "",
@@ -457,6 +475,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Il Tarantino",
     "slug": "wuppertal-il-tarantino",
+    "sourceId": "node/444332806",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -472,6 +491,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Ganesh",
     "slug": "wuppertal-ganesh",
+    "sourceId": "node/470939069",
     "type": "restaurant",
     "cuisine": "Indian",
     "description": "",
@@ -523,6 +543,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Cay Ocegi",
     "slug": "wuppertal-cay-ocegi",
+    "sourceId": "node/474458158",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -538,6 +559,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Mezra",
     "slug": "wuppertal-mezra",
+    "sourceId": "node/476282750",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -553,6 +575,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Havanna",
     "slug": "wuppertal-havanna",
+    "sourceId": "node/480444147",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -568,6 +591,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Bäckerei Steinbrink",
     "slug": "wuppertal-backerei-steinbrink",
+    "sourceId": "node/480450095",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -619,6 +643,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Café Bistro Hammerstein",
     "slug": "wuppertal-cafe-bistro-hammerstein",
+    "sourceId": "node/482754857",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -634,6 +659,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Eiscafe Mandolino",
     "slug": "wuppertal-eiscafe-mandolino",
+    "sourceId": "node/482903010",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -649,6 +675,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Cafe Engel",
     "slug": "wuppertal-cafe-engel",
+    "sourceId": "node/482903040",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -664,6 +691,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Juce Breakfast all day",
     "slug": "wuppertal-juce-breakfast-all-day",
+    "sourceId": "node/482903083",
     "type": "restaurant",
     "cuisine": "Breakfast, Indian",
     "description": "",
@@ -679,6 +707,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "La Bottega 46",
     "slug": "wuppertal-la-bottega-46",
+    "sourceId": "node/491524116",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -694,6 +723,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Santorini Grill",
     "slug": "wuppertal-santorini-grill",
+    "sourceId": "node/494265260",
     "type": "restaurant",
     "cuisine": "Greek",
     "description": "",
@@ -740,6 +770,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Kulisse",
     "slug": "wuppertal-kulisse",
+    "sourceId": "node/497319214",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -755,6 +786,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Windrather Hof",
     "slug": "wuppertal-windrather-hof",
+    "sourceId": "node/498837109",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -770,6 +802,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Taormina",
     "slug": "wuppertal-taormina",
+    "sourceId": "node/516432454",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -785,6 +818,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Croatien",
     "slug": "wuppertal-croatien",
+    "sourceId": "node/516432457",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -800,6 +834,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Schlosscafé Lüntenbeck",
     "slug": "wuppertal-schlosscafe-luntenbeck",
+    "sourceId": "node/570756541",
     "type": "restaurant",
     "cuisine": "International",
     "description": "",
@@ -815,6 +850,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Steinbrink",
     "slug": "wuppertal-steinbrink",
+    "sourceId": "node/573367528",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -866,6 +902,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Pizzeria Picco Bello",
     "slug": "wuppertal-pizzeria-picco-bello",
+    "sourceId": "node/573694963",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -881,6 +918,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Alaturka",
     "slug": "wuppertal-alaturka",
+    "sourceId": "node/599355284",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -896,6 +934,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Ristorante Da Pino",
     "slug": "wuppertal-ristorante-da-pino",
+    "sourceId": "node/601113500",
     "type": "restaurant",
     "cuisine": "Pizza, Italian",
     "description": "",
@@ -911,6 +950,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Eisenwerkschänke",
     "slug": "wuppertal-eisenwerkschanke",
+    "sourceId": "node/601123963",
     "type": "restaurant",
     "cuisine": "Steak House",
     "description": "",
@@ -952,6 +992,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Devrans",
     "slug": "wuppertal-devrans",
+    "sourceId": "node/601602340",
     "type": "restaurant",
     "cuisine": "Turkish",
     "description": "",
@@ -967,6 +1008,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Bäckerei Poguntke",
     "slug": "wuppertal-backerei-poguntke",
+    "sourceId": "node/619171119",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -982,6 +1024,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Cafeteria im Amtsgericht",
     "slug": "wuppertal-cafeteria-im-amtsgericht",
+    "sourceId": "node/620077186",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -997,6 +1040,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Sonnengruß",
     "slug": "wuppertal-sonnengru",
+    "sourceId": "node/664101414",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -1012,6 +1056,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Elfriedenhöhe",
     "slug": "wuppertal-elfriedenhohe",
+    "sourceId": "node/671195687",
     "type": "restaurant",
     "cuisine": "German",
     "description": "",
@@ -1033,6 +1078,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Trassenstube",
     "slug": "wuppertal-trassenstube",
+    "sourceId": "node/693080825",
     "type": "restaurant",
     "cuisine": "German",
     "description": "",
@@ -1048,6 +1094,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Cafe Du Congo",
     "slug": "wuppertal-cafe-du-congo",
+    "sourceId": "node/738131707",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1094,6 +1141,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Brusco",
     "slug": "wuppertal-brusco",
+    "sourceId": "node/787911536",
     "type": "restaurant",
     "cuisine": "Greek",
     "description": "",
@@ -1115,6 +1163,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Essen'z Restaurant am Jägerhaus",
     "slug": "wuppertal-essen-z-restaurant-am-jagerhaus",
+    "sourceId": "node/798490500",
     "type": "restaurant",
     "cuisine": "Fine Dining",
     "description": "",
@@ -1130,6 +1179,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Nonna di Mia",
     "slug": "wuppertal-nonna-di-mia",
+    "sourceId": "node/861310737",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1145,6 +1195,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Katzengold",
     "slug": "wuppertal-katzengold",
+    "sourceId": "node/861317215",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1160,6 +1211,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Ristorante Paciello",
     "slug": "wuppertal-ristorante-paciello",
+    "sourceId": "node/868586998",
     "type": "restaurant",
     "cuisine": "Italian, Regional",
     "description": "",
@@ -1247,6 +1299,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Casa Pedro",
     "slug": "wuppertal-casa-pedro",
+    "sourceId": "node/908971168",
     "type": "restaurant",
     "cuisine": "Spanish",
     "description": "",
@@ -1298,6 +1351,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Don Camillo & Peppone",
     "slug": "wuppertal-don-camillo-and-peppone",
+    "sourceId": "node/920188301",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -1349,6 +1403,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Amalfi",
     "slug": "wuppertal-amalfi",
+    "sourceId": "node/937539176",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -1364,6 +1419,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Scarpati",
     "slug": "wuppertal-scarpati",
+    "sourceId": "node/958268246",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -1379,6 +1435,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Schliepershäuschen",
     "slug": "wuppertal-schliepershauschen",
+    "sourceId": "node/992582768",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1394,6 +1451,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Shiraz",
     "slug": "wuppertal-shiraz",
+    "sourceId": "node/1005265728",
     "type": "restaurant",
     "cuisine": "Polish",
     "description": "",
@@ -1435,6 +1493,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Kaffeehaus",
     "slug": "wuppertal-kaffeehaus",
+    "sourceId": "node/1048565112",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -1450,6 +1509,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Rainbow Park Restaurant",
     "slug": "wuppertal-rainbow-park-restaurant",
+    "sourceId": "node/1076988998",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1465,6 +1525,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Bäcker Schüren",
     "slug": "wuppertal-backer-schuren",
+    "sourceId": "node/1088649042",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -1511,6 +1572,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Il Ghiotto Osteria",
     "slug": "wuppertal-il-ghiotto-osteria",
+    "sourceId": "node/1098064852",
     "type": "restaurant",
     "cuisine": "International",
     "description": "",
@@ -1557,6 +1619,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Incontro",
     "slug": "wuppertal-incontro",
+    "sourceId": "node/1098065522",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1572,6 +1635,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Haveli",
     "slug": "wuppertal-haveli",
+    "sourceId": "node/1098086024",
     "type": "restaurant",
     "cuisine": "Indian",
     "description": "",
@@ -1593,6 +1657,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "The Loft",
     "slug": "wuppertal-the-loft",
+    "sourceId": "node/1100038570",
     "type": "restaurant",
     "cuisine": "Burger, Mediterranean",
     "description": "",
@@ -1644,6 +1709,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Landgasthof Sondermann's Zur Bergeshöh",
     "slug": "wuppertal-landgasthof-sondermann-s-zur-bergeshoh",
+    "sourceId": "node/1123654986",
     "type": "restaurant",
     "cuisine": "Regional",
     "description": "",
@@ -1659,6 +1725,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Bergischer Hof",
     "slug": "wuppertal-bergischer-hof",
+    "sourceId": "node/1167027823",
     "type": "restaurant",
     "cuisine": "Balkan",
     "description": "",
@@ -1674,6 +1741,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Tai Lake",
     "slug": "wuppertal-tai-lake",
+    "sourceId": "node/1174658764",
     "type": "restaurant",
     "cuisine": "Chinese",
     "description": "",
@@ -1689,6 +1757,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Café Norrenberg",
     "slug": "wuppertal-cafe-norrenberg",
+    "sourceId": "node/1186065325",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -1704,6 +1773,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Vereinsheim KGV Springen e.V.",
     "slug": "wuppertal-vereinsheim-kgv-springen-e-v",
+    "sourceId": "node/1210611392",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1719,6 +1789,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "central",
     "slug": "wuppertal-central",
+    "sourceId": "node/1234655158",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1745,6 +1816,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Schönebeck",
     "slug": "wuppertal-schonebeck",
+    "sourceId": "node/1279328271",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -1796,6 +1868,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Hopfengarten",
     "slug": "wuppertal-hopfengarten",
+    "sourceId": "node/1315205874",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -1811,6 +1884,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Caffè³",
     "slug": "wuppertal-caffe",
+    "sourceId": "node/1366126791",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -1826,6 +1900,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "W. Behmer",
     "slug": "wuppertal-w-behmer",
+    "sourceId": "node/1373309675",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -1841,6 +1916,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Alt und neu",
     "slug": "wuppertal-alt-und-neu",
+    "sourceId": "node/1418926350",
     "type": "restaurant",
     "cuisine": "German",
     "description": "",
@@ -1856,6 +1932,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Mama Malamo",
     "slug": "wuppertal-mama-malamo",
+    "sourceId": "node/1433236920",
     "type": "restaurant",
     "cuisine": "Greek",
     "description": "",
@@ -1871,6 +1948,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Taverne Knossos",
     "slug": "wuppertal-taverne-knossos",
+    "sourceId": "node/1440815420",
     "type": "restaurant",
     "cuisine": "Greek",
     "description": "",
@@ -1886,6 +1964,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Bei Elisabeth und Lefti",
     "slug": "wuppertal-bei-elisabeth-und-lefti",
+    "sourceId": "node/1448845200",
     "type": "restaurant",
     "cuisine": "Regional",
     "description": "",
@@ -1927,6 +2006,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "El Rancho",
     "slug": "wuppertal-el-rancho",
+    "sourceId": "node/1469279508",
     "type": "restaurant",
     "cuisine": "Steak House",
     "description": "",
@@ -1942,6 +2022,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Simons36",
     "slug": "wuppertal-simons36",
+    "sourceId": "node/1496629358",
     "type": "restaurant",
     "cuisine": "Regional",
     "description": "",
@@ -1988,6 +2069,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Apollo",
     "slug": "wuppertal-apollo",
+    "sourceId": "node/1499746547",
     "type": "restaurant",
     "cuisine": "Greek",
     "description": "",
@@ -2003,6 +2085,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Bäckerei Evertzberg",
     "slug": "wuppertal-backerei-evertzberg",
+    "sourceId": "node/1578275762",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -2044,6 +2127,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Indian Palace",
     "slug": "wuppertal-indian-palace",
+    "sourceId": "node/1578534263",
     "type": "restaurant",
     "cuisine": "Indian",
     "description": "",
@@ -2095,6 +2179,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Pizzeria Akropolis",
     "slug": "wuppertal-pizzeria-akropolis",
+    "sourceId": "node/1578555504",
     "type": "restaurant",
     "cuisine": "Greek",
     "description": "",
@@ -2146,6 +2231,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Oebel",
     "slug": "wuppertal-oebel",
+    "sourceId": "node/1586535431",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -2197,6 +2283,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Bäckerei Schüren",
     "slug": "wuppertal-backerei-schuren",
+    "sourceId": "node/1590646689",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -2212,6 +2299,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Bäckerei Stöcker",
     "slug": "wuppertal-backerei-stocker",
+    "sourceId": "node/1591037645",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -2258,6 +2346,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Kamps",
     "slug": "wuppertal-kamps",
+    "sourceId": "node/1600577021",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -2304,6 +2393,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Mor'n",
     "slug": "wuppertal-mor-n",
+    "sourceId": "node/1600577022",
     "type": "restaurant",
     "cuisine": "Asian",
     "description": "",
@@ -2350,6 +2440,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Die Zwei",
     "slug": "wuppertal-die-zwei",
+    "sourceId": "node/1600635409",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -2396,6 +2487,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Road Stop",
     "slug": "wuppertal-road-stop",
+    "sourceId": "node/1619354495",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
@@ -2447,6 +2539,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Al Howara",
     "slug": "wuppertal-al-howara",
+    "sourceId": "node/1638978129",
     "type": "restaurant",
     "cuisine": "Arabic",
     "description": "",
@@ -2498,6 +2591,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Pizza Leoni",
     "slug": "wuppertal-pizza-leoni",
+    "sourceId": "node/1644079894",
     "type": "restaurant",
     "cuisine": "Pizza",
     "description": "",
@@ -2513,6 +2607,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Eiscafé Colucci",
     "slug": "wuppertal-eiscafe-colucci",
+    "sourceId": "node/1646792345",
     "type": "cafe",
     "cuisine": "Ice Cream",
     "description": "",
@@ -2564,6 +2659,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Uni Kneipe",
     "slug": "wuppertal-uni-kneipe",
+    "sourceId": "node/1665750250",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -2605,6 +2701,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Eiscafe Italia",
     "slug": "wuppertal-eiscafe-italia",
+    "sourceId": "node/1687653221",
     "type": "cafe",
     "cuisine": "Ice Cream",
     "description": "",
@@ -2620,6 +2717,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Meson Alegria",
     "slug": "wuppertal-meson-alegria",
+    "sourceId": "node/1696168250",
     "type": "restaurant",
     "cuisine": "Spanish",
     "description": "",
@@ -2666,6 +2764,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Gemüsepavillon Ardic",
     "slug": "wuppertal-gemusepavillon-ardic",
+    "sourceId": "node/1708246168",
     "type": "grocery",
     "cuisine": "",
     "description": "",
@@ -2692,6 +2791,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Backshop Neviges",
     "slug": "wuppertal-backshop-neviges",
+    "sourceId": "node/1708251030",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -2707,6 +2807,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Graf Hardenberg",
     "slug": "wuppertal-graf-hardenberg",
+    "sourceId": "node/1708821306",
     "type": "restaurant",
     "cuisine": "Regional",
     "description": "",
@@ -2753,6 +2854,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Evertzberg",
     "slug": "wuppertal-evertzberg",
+    "sourceId": "node/1720729913",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -2804,6 +2906,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Thomas Röder Bäckerei",
     "slug": "wuppertal-thomas-roder-backerei",
+    "sourceId": "node/1720741164",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -2819,6 +2922,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Gaststätte Nolzen",
     "slug": "wuppertal-gaststatte-nolzen",
+    "sourceId": "node/1764671603",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -2834,6 +2938,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "le Cefateria",
     "slug": "wuppertal-le-cefateria",
+    "sourceId": "node/1769229901",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -2849,6 +2954,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Saray Imbiss",
     "slug": "wuppertal-saray-imbiss",
+    "sourceId": "node/1769260255",
     "type": "restaurant",
     "cuisine": "Turkish",
     "description": "",
@@ -2864,6 +2970,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Hans im Glück",
     "slug": "wuppertal-hans-im-gluck",
+    "sourceId": "node/1770298645",
     "type": "restaurant",
     "cuisine": "Burger",
     "description": "",
@@ -2879,6 +2986,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Quermalerei",
     "slug": "wuppertal-quermalerei",
+    "sourceId": "node/1770308244",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -2915,6 +3023,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Mazzino",
     "slug": "wuppertal-mazzino",
+    "sourceId": "node/1770318515",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -2930,6 +3039,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Bernhard - Soulfood & Drinks",
     "slug": "wuppertal-bernhard-soulfood-and-drinks",
+    "sourceId": "node/1770325350",
     "type": "restaurant",
     "cuisine": "Curry",
     "description": "",
@@ -2966,6 +3076,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Back Treff",
     "slug": "wuppertal-back-treff",
+    "sourceId": "node/1802626697",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -3017,6 +3128,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Café Pergola",
     "slug": "wuppertal-cafe-pergola",
+    "sourceId": "node/1813669343",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -3032,6 +3144,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Haus Eisenbach",
     "slug": "wuppertal-haus-eisenbach",
+    "sourceId": "node/1817535745",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3078,6 +3191,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "China Restaurant Am Asbruch",
     "slug": "wuppertal-china-restaurant-am-asbruch",
+    "sourceId": "node/1837289836",
     "type": "restaurant",
     "cuisine": "Chinese",
     "description": "",
@@ -3099,6 +3213,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Esskultürk",
     "slug": "wuppertal-esskulturk",
+    "sourceId": "node/1847267153",
     "type": "restaurant",
     "cuisine": "German, Turkish",
     "description": "",
@@ -3125,6 +3240,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Mektup Sahne",
     "slug": "wuppertal-mektup-sahne",
+    "sourceId": "node/1848396385",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3140,6 +3256,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Jey Jey 's Tapas & mehr",
     "slug": "wuppertal-jey-jey-s-tapas-and-mehr",
+    "sourceId": "node/1852646664",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -3191,6 +3308,7 @@ export const OSM_LISTINGS_WUPPERTAL: SeedBusiness[] = [
   {
     "name": "Resumė",
     "slug": "wuppertal-resume",
+    "sourceId": "node/1852646671",
     "type": "restaurant",
     "cuisine": "Steak House",
     "description": "",
