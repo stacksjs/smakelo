@@ -333,14 +333,11 @@ describe('placing an order over HTTP', () => {
     assertDatabaseCount('order_wallet_allocations', 0)
   })
 
-  test('a buyer can place and recover a wallet-only order without opening Stripe', async () => {
+  test('concurrent wallet-only checkouts spend the balance once and recover the winning order without opening Stripe', async () => {
     const { businessId, productId } = shopWithADish()
     const buyer = { 'x-visitor': 'walletcheckoutbuyer1234567' }
     const [customerId] = database.seed('customers', [{
       name: 'Buyer', email: `visitor-${buyer['x-visitor']}@demo.tipami.invalid`, avatar: '',
-    }])
-    const [creditId] = database.seed('store_credits', [{
-      uuid: crypto.randomUUID(), customer_id: customerId, business_id: businessId, currency: 'usd', amount_cents: 1800,
     }])
     const stripe = config.payment.stripe
     config.payment.stripe = { ...stripe, secretKey: 'sk_test_walletfixture', publishableKey: 'pk_test_walletfixture' }
@@ -348,18 +345,31 @@ describe('placing an order over HTTP', () => {
       const draft = { businessSlug: 'a-shop', fulfilment: 'pickup', lines: [{ productId, quantity: 1 }] }
       const quote = await post('/orders/quote', draft, buyer)
       const total = quote.body.data.totalCents
-      const placementKey = crypto.randomUUID()
-      const placed = await post('/orders', { ...draft, expectedTotalCents: total, walletCreditCents: total, placementKey }, buyer)
+      const [creditId] = database.seed('store_credits', [{
+        uuid: crypto.randomUUID(), customer_id: customerId, business_id: businessId, currency: 'usd', amount_cents: total,
+      }])
+      const reviewed = { ...draft, expectedTotalCents: total, walletCreditCents: total }
+      const keys = [crypto.randomUUID(), crypto.randomUUID()]
+      const placements = await Promise.all(keys.map(placementKey => post('/orders', { ...reviewed, placementKey }, buyer)))
+      const winner = placements.findIndex(placement => placement.status === 201)
+      const placed = placements[winner]
+      const placementKey = keys[winner]
+      expect(placements.filter(placement => placement.status === 201)).toHaveLength(1)
+      expect(placements[1 - winner]).toMatchObject({ status: 422, body: { code: 'wallet_credit_amount' } })
       expect(placed).toMatchObject({ status: 201, body: { data: {
         pricing: { walletCreditAppliedCents: total, cashDueCents: 0, totalCents: total },
       } } })
       const { orderId } = placed.body.data
+      expect(await post('/orders', { ...reviewed, placementKey }, buyer)).toEqual({ status: 200, body: placed.body })
       expect(await get(`/orders/attempts/${placementKey}`, buyer)).toEqual({ status: 200, body: placed.body })
+      expect((await get(`/orders/attempts/${keys[1 - winner]}`, buyer)).status).toBe(404)
       expect((await get(`/orders/attempts/${placementKey}`, { 'x-visitor': 'differentwalletshopper123' })).status).toBe(404)
       expect(await post(`/payment/${orderId}/native`, {}, buyer)).toMatchObject({ status: 200, body: { data: { state: 'complete' } } })
       assertDatabaseHas('order_wallet_allocations', { order_id: orderId, store_credit_id: creditId, amount_cents: total })
       const allocation = database.connection().query<{ captured_at: number }, [number]>('SELECT captured_at FROM order_wallet_allocations WHERE order_id = ?').get(orderId)
       expect(allocation?.captured_at).toBeGreaterThan(0)
+      assertDatabaseCount('orders', 1)
+      assertDatabaseCount('order_wallet_allocations', 1)
       assertDatabaseCount('payments', 0)
       assertDatabaseCount('jobs', 0)
     }
