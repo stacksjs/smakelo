@@ -1382,6 +1382,19 @@ describe('Stripe destination checkout', () => {
       balance: { amountCents: 440, netCents: 440, feeCents: 0, currency: 'usd' } })
     expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: { ...balance, status: 'available' } })))
       .toMatchObject({ state: 'available' })
+    const returnedWithoutRate = { ...balance, amount: 420, net: 420, exchange_rate: null }
+    expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: returnedWithoutRate })))
+      .toEqual({ state: 'pending', cardCents: 400, walletCents: 0, currency: 'eur',
+        balance: { amountCents: 420, netCents: 420, feeCents: 0, currency: 'usd' } })
+    expect(await readSupportRefundSettlement(issueId!, async () => ({
+      ...evidence, failure_balance_transaction: { ...returnedWithoutRate, status: 'available' },
+    }))).toMatchObject({ state: 'available' })
+    expect(await readSupportRefundSettlement(issueId!, async () => ({
+      ...evidence, failure_balance_transaction: { ...returnedWithoutRate, amount: 419, net: 419 },
+    }))).toMatchObject({ state: 'mismatch' })
+    expect(await readSupportRefundSettlement(issueId!, async () => ({
+      ...evidence, failure_balance_transaction: { ...returnedWithoutRate, source: 're_different' },
+    }))).toMatchObject({ state: 'mismatch' })
     expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: { ...balance, source: 're_different' } })))
       .toMatchObject({ state: 'mismatch' })
     expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: null })))

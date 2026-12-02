@@ -34,8 +34,10 @@ function reference(value: ProviderReference): string | undefined {
   return typeof value === 'string' ? value : value?.id
 }
 
-function matchesBalance(row: RefundBalance, refund: RefundEvidence, direction: 1 | -1): boolean {
-  const rate = row.currency === refund.currency ? 1 : row.exchange_rate
+function matchesBalance(row: RefundBalance, refund: RefundEvidence, direction: 1 | -1, original?: RefundBalance): boolean {
+  // Stripe can omit the exchange rate when it reverses the original converted debit in full.
+  const originalRate = original && original.currency === row.currency && row.amount === -original.amount ? original.exchange_rate : null
+  const rate = row.currency === refund.currency ? 1 : row.exchange_rate ?? originalRate
   return reference(row.source) === refund.id && ['usd', 'eur'].includes(row.currency)
     && typeof rate === 'number' && Number.isFinite(rate) && rate > 0
     && Number.isSafeInteger(row.amount) && Number.isSafeInteger(row.net) && Number.isSafeInteger(row.fee)
@@ -89,7 +91,7 @@ export async function readSupportRefundSettlement(id: number, readRefund: ReadRe
   const original = refund.balance_transaction
   if (typeof returned === 'string' || !original || typeof original === 'string' || original.id === returned.id
     || original.type !== 'refund' || returned.type !== 'refund_failure'
-    || !matchesBalance(original, refund, -1) || !matchesBalance(returned, refund, 1) || returned.net <= 0
+    || !matchesBalance(original, refund, -1) || !matchesBalance(returned, refund, 1, original) || returned.net <= 0
     || !['available', 'pending'].includes(returned.status))
     return { ...summary, state: 'mismatch' }
 
