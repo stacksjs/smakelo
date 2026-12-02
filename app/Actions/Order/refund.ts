@@ -14,8 +14,9 @@ import { publishTrackingChange } from './tracking-stream'
 
 export type RefundIntent = Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'amount_received' | 'currency' | 'livemode'
   | 'metadata' | 'status' | 'transfer_data' | 'latest_charge' | 'application_fee_amount'> & Partial<Pick<Stripe.PaymentIntent, 'transfer_group'>>
-type Refund = Omit<ConnectRefund, 'payment_intent'> & Partial<Pick<ConnectRefund, 'payment_intent'>>
+type Refund = Omit<ConnectRefund, 'payment_intent'> & Partial<Pick<ConnectRefund, 'payment_intent'>> & Partial<Pick<Stripe.Refund, 'failure_reason'>>
 type PaymentRow = { id: number, transaction_id: string | null, payment_provider: string | null, amount: number, currency: string }
+type ChargedChange = { id: number, uuid: string, amount_cents: number, payment_reference: string, payload: string }
 type CancellationOrder = { id: number, uuid: string, order_id: number, order_uuid: string, currency: string, total_amount: number }
 type MatchedFunds = Extract<Awaited<ReturnType<typeof verifyConnectFunds>>, { state: 'matched' }>
 type PaymentOutcome = { state: 'review' | 'pending' } | { state: 'resolved', refundedCents: number, funds?: MatchedFunds }
@@ -32,13 +33,13 @@ export interface OrderRefundProvider {
   refund: (intent: RefundIntent, amount: number, cancellationId: string, failedRefunds: string[]) => Promise<Refund>
 }
 
-async function stripeRefundProvider(): Promise<OrderRefundProvider | null> {
+async function stripeRefundProvider(readOptions?: Stripe.RequestOptions): Promise<OrderRefundProvider | null> {
   if (!paymentNotice().sandbox)
     return null
 
   const { stripe, stacksIdempotencyKey, connectRefundParams } = await import('@stacksjs/payments')
   return {
-    intent: id => stripe.paymentIntents.retrieve(id, { expand: ['latest_charge'] }),
+    intent: id => stripe.paymentIntents.retrieve(id, { expand: ['latest_charge'] }, readOptions),
     connectFunds: readStripeConnectFunds,
     connectRounding: {
       read: (transferId, reversalId) => stripe.transfers.retrieveReversal(transferId, reversalId),
@@ -53,7 +54,7 @@ async function stripeRefundProvider(): Promise<OrderRefundProvider | null> {
     }),
     refunds: async (id) => {
       const refunds: Refund[] = []
-      for await (const refund of stripe.refunds.list({ payment_intent: id, limit: 100 }))
+      for await (const refund of stripe.refunds.list({ payment_intent: id, limit: 100 }, readOptions))
         refunds.push(refund)
       return refunds
     },
@@ -80,6 +81,21 @@ export function matchesOriginalOrderIntent(
 /** Which cancellation a refund belongs to. Refunds made before the rename carry the old key. */
 function cancellationOf(refund: Pick<Refund, 'metadata'>): string | undefined {
   return refund.metadata?.tipamiCancellationId ?? refund.metadata?.smakeloCancellationId
+}
+
+function refundRetryBlock(refunds: Refund[]): 'dispute' | 'card_unavailable' | null {
+  if (refunds.some(refund => refund.status === 'failed' && refund.failure_reason === 'charge_for_pending_refund_disputed'))
+    return 'dispute'
+  if (refunds.some(refund => refund.status === 'failed'
+    && (refund.failure_reason === 'expired_or_canceled_card' || refund.failure_reason === 'lost_or_stolen_card')))
+    return 'card_unavailable'
+  return null
+}
+
+function refundMatchesCharge(refund: Refund, intent: RefundIntent): boolean {
+  const intentId = typeof refund.payment_intent === 'string' ? refund.payment_intent : refund.payment_intent?.id
+  return (!intentId || intentId === intent.id) && refund.currency === intent.currency
+    && Number.isSafeInteger(refund.amount) && refund.amount > 0
 }
 
 /** Move a cancelled order back to review if a verified card refund fails later. */
@@ -281,7 +297,7 @@ async function reconcilePayment(
   }
 
   const refunds = await provider.refunds(intent.id)
-  if (refunds.some(refund => refund.currency !== intent.currency || !Number.isSafeInteger(refund.amount) || refund.amount < 1))
+  if (refunds.some(refund => !refundMatchesCharge(refund, intent)))
     return { state: 'review' }
   if (refunds.some(refund => refund.status === 'requires_action'))
     return { state: 'review' }
@@ -294,8 +310,10 @@ async function reconcilePayment(
     return { state: 'review' }
   if (remaining === 0)
     return await fullRefund(refunds)
+  if (refundRetryBlock(refunds))
+    return { state: 'review' }
 
-  // A failed refund can be attempted again after operations has reviewed it.
+  // A recoverable failure can be attempted again after operations has reviewed it.
   // Its id gives the new request a stable key, including across worker retries.
   const failed = refunds
     .filter(refund => (refund.status === 'failed' || refund.status === 'canceled') && cancellationOf(refund) === order.uuid)
@@ -328,6 +346,103 @@ function refundOf(payload: string): boolean {
   return Boolean(refund) && !(typeof refund === 'object' && refund !== null && 'needsReview' in refund && refund.needsReview === true)
 }
 
+async function readCancellationOrder(cancellationId: number, state: 'pending' | 'review') {
+  const [order] = await db.unsafe(`
+    SELECT cancellation.id, cancellation.uuid, orders.id AS order_id, orders.uuid AS order_uuid,
+      orders.currency, ${originalOrderCashCents} AS total_amount
+    FROM delivery_cancellations AS cancellation
+    JOIN orders ON orders.id = cancellation.order_id
+    WHERE cancellation.id = ? AND cancellation.payment_state = ? AND orders.status IN ('CANCELLED', 'REFUNDED')
+  `, [cancellationId, state]).execute() as CancellationOrder[]
+  return order
+}
+
+async function cancellationCharges(orderId: number) {
+  const payments = await db.selectFrom('payments').where('order_id', '=', orderId)
+    .select(['id', 'transaction_id', 'payment_provider', 'amount', 'currency']).orderBy('id').execute() as PaymentRow[]
+  const changes = await db.selectFrom('order_adjustments').where('order_id', '=', orderId)
+    .where('status', 'in', ['applied', 'paid']).where('payment_reference', '!=', '')
+    .select(['id', 'uuid', 'amount_cents', 'payment_reference', 'payload']).orderBy('id').execute() as ChargedChange[]
+  return { payments, changes }
+}
+
+export type CancellationRefundEvidence = { state: 'unavailable' | 'mismatch' } | {
+  state: 'verified'
+  currency: string
+  capturedCents: number
+  refundedCents: number
+  pendingCents: number
+  retryableCents: number
+  cardUnavailable: boolean
+  disputed: boolean
+}
+
+/** Read Stripe evidence on demand without changing payments, cancellations or the ledger. */
+export async function readCancellationRefundEvidence(
+  id: number,
+  loadProvider: () => Promise<Pick<OrderRefundProvider, 'intent' | 'refunds'> | null> = () => stripeRefundProvider({ timeout: 5_000, maxNetworkRetries: 0 }),
+): Promise<CancellationRefundEvidence | null> {
+  const order = await readCancellationOrder(id, 'review')
+  if (!order)
+    return null
+
+  const { payments, changes } = await cancellationCharges(order.order_id)
+  const charges = [
+    ...payments.map(payment => ({ payment, total: order.total_amount, change: undefined })),
+    ...changes.map(change => ({
+      payment: { id: change.id, transaction_id: change.payment_reference, payment_provider: 'stripe', amount: change.amount_cents, currency: order.currency },
+      total: change.amount_cents,
+      change: change.uuid,
+    })),
+  ]
+  const result = {
+    state: 'verified' as const, currency: order.currency.toLowerCase(), capturedCents: 0, refundedCents: 0, pendingCents: 0, retryableCents: 0,
+    cardUnavailable: false, disputed: false,
+  }
+  if (!charges.length)
+    return result
+  const provider = await loadProvider().catch(() => null)
+  if (!provider)
+    return { state: 'unavailable' }
+
+  const seen = new Set<string>()
+  try {
+    for (const { payment, total, change } of charges) {
+      if (!payment.transaction_id || payment.payment_provider !== 'stripe' || seen.has(payment.transaction_id)
+        || !Number.isSafeInteger(total) || total <= 0)
+        return { state: 'mismatch' }
+      seen.add(payment.transaction_id)
+      const intent = await provider.intent(payment.transaction_id)
+      if (!matchesOriginalOrderIntent(intent, payment, { ...order, total_amount: total }, change))
+        return { state: 'mismatch' }
+      if (intent.amount_received === 0)
+        continue
+      if (intent.status !== 'succeeded' || intent.amount_received !== total)
+        return { state: 'mismatch' }
+      const refunds = await provider.refunds(intent.id)
+      if (refunds.some(refund => !refundMatchesCharge(refund, intent)) || new Set(refunds.map(refund => refund.id)).size !== refunds.length)
+        return { state: 'mismatch' }
+      const refunded = refunds.filter(refund => refund.status === 'succeeded').reduce((sum, refund) => sum + refund.amount, 0)
+      const pending = refunds.filter(refund => !refund.status || refund.status === 'pending' || refund.status === 'requires_action')
+        .reduce((sum, refund) => sum + refund.amount, 0)
+      if (refunded + pending > total)
+        return { state: 'mismatch' }
+      const blocked = refunded < total ? refundRetryBlock(refunds) : null
+      result.cardUnavailable ||= blocked === 'card_unavailable'
+      result.disputed ||= blocked === 'dispute'
+      result.capturedCents += total
+      result.refundedCents += refunded
+      result.pendingCents += pending
+      if (!blocked)
+        result.retryableCents += total - refunded - pending
+    }
+    return await readCancellationOrder(id, 'review') ? result : null
+  }
+  catch {
+    return { state: 'unavailable' }
+  }
+}
+
 const recheckDelays = [15, 30, 60, 300, 900, 1800, 3600, 3600]
 
 export async function reconcileOrderCancellation(
@@ -338,14 +453,7 @@ export async function reconcileOrderCancellation(
 ): Promise<void> {
   // Wallet grants were released by cancellation. Refund the order's own
   // cash here and reconcile each separately charged change below.
-  const [order] = await db.unsafe(`
-    SELECT cancellation.id, cancellation.uuid, orders.id AS order_id, orders.uuid AS order_uuid,
-      orders.currency,
-      ${originalOrderCashCents} AS total_amount
-    FROM delivery_cancellations AS cancellation
-    JOIN orders ON orders.id = cancellation.order_id
-    WHERE cancellation.id = ? AND cancellation.payment_state = 'pending' AND orders.status IN ('CANCELLED', 'REFUNDED')
-  `, [cancellationId]).execute() as CancellationOrder[]
+  const order = await readCancellationOrder(cancellationId, 'pending')
   if (!order)
     return
 
@@ -361,20 +469,9 @@ export async function reconcileOrderCancellation(
     return
   }
 
-  const payments = await db.selectFrom('payments')
-    .where('order_id', '=', order.order_id)
-    .select(['id', 'transaction_id', 'payment_provider', 'amount', 'currency'])
-    .orderBy('id').execute() as PaymentRow[]
-
-  // A change's charge that has not been given back yet. One that was paid but
-  // never applied is not part of the order's total, and is owed back all the same.
-  const changes = (await db.selectFrom('order_adjustments')
-    .where('order_id', '=', order.order_id)
-    .where('status', 'in', ['applied', 'paid'])
-    .where('payment_reference', '!=', '')
-    .select(['id', 'uuid', 'amount_cents', 'payment_reference', 'payload'])
-    .orderBy('id').execute() as Array<{ id: number, uuid: string, amount_cents: number, payment_reference: string, payload: string }>)
-    .filter(change => !refundOf(change.payload))
+  const { payments, changes: chargedChanges } = await cancellationCharges(order.order_id)
+  // Paid changes are owed back even when they were never applied to the order.
+  const changes = chargedChanges.filter(change => !refundOf(change.payload))
 
   const outcomes: Array<{ paymentId: number, outcome: PaymentOutcome }> = []
   const changeOutcomes: Array<{ changeId: number, payload: string, outcome: PaymentOutcome }> = []

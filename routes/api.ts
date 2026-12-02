@@ -40,6 +40,7 @@ import { releaseAssignment } from '../app/Actions/Delivery/release'
 import { retryDelivery } from '../app/Actions/Delivery/retry'
 import { cancelFailedDelivery, retryDeliveryCancellationPayment } from '../app/Actions/Delivery/cancel'
 import { cancellationPayments, retryCancellationPayment } from '../app/Actions/Order/cancel'
+import { readCancellationRefundEvidence } from '../app/Actions/Order/refund'
 import { accountState } from '../app/Actions/Account/session'
 import { linkVisitorToUser } from '../app/Actions/Visitor/identity'
 import { courierCoverage, setCourierMarket } from '../app/Actions/Admin/courier-coverage'
@@ -2072,6 +2073,16 @@ route.get('/admin/cancellation-payments', async (request: any) => {
     return refuse(viewer)
 
   return Response.json({ data: await cancellationPayments() }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.get('/admin/cancellation-payments/{id}/refund-evidence', async (request: any) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'payments.review'))
+    return refuse(viewer)
+
+  const id = Number(request?.getParam?.('id'))
+  const data = Number.isSafeInteger(id) && id > 0 ? await readCancellationRefundEvidence(id) : null
+  return Response.json({ data }, { status: data ? 200 : 404, headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.post('/admin/cancellation-payments/{id}/retry', async (request: any) => {

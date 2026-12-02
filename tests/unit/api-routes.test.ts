@@ -680,6 +680,7 @@ describe('what is closed to a stranger', () => {
     ['POST', '/admin/delivery-issues/1/cancel'],
     ['POST', '/admin/delivery-issues/1/retry-refund'],
     ['GET', '/admin/cancellation-payments'],
+    ['GET', '/admin/cancellation-payments/1/refund-evidence'],
     ['GET', '/admin/connect-transfer-balance'],
     ['GET', '/admin/wallet-transfers'],
     ['POST', '/admin/wallet-transfers/1/recheck'],
@@ -1387,6 +1388,9 @@ describe('what a signed-in stranger still may not do', () => {
 
     const queuePath = '/admin/cancellation-payments'
     expect((await get(queuePath, merchant)).status).toBe(403)
+    const evidencePath = queuePath + '/' + id + '/refund-evidence'
+    expect((await get(evidencePath, merchant)).status).toBe(403)
+    expect((await get(evidencePath, admin)).status).toBe(404)
     expect((await get('/admin/connect-transfer-balance', merchant)).status).toBe(403)
     expect((await get('/admin/connect-transfer-balance', admin)).body.data).toEqual({ state: 'disabled' })
     expect((await get('/admin/wallet-transfers', merchant)).status).toBe(403)
@@ -1400,6 +1404,9 @@ describe('what a signed-in stranger still may not do', () => {
     const { reconcileOrderCancellation } = await import('../../app/Actions/Order/refund')
     await reconcileOrderCancellation(id, 0, async () => null)
     expect((await get(queuePath, admin)).body.data).toMatchObject([{ id, paymentState: 'review' }])
+    const evidence = await get(evidencePath, admin)
+    expect(evidence.status).toBe(200)
+    expect(evidence.body.data).toEqual({ state: 'unavailable' })
     const retries = await Promise.all([post(`${queuePath}/${id}/retry`, {}, admin), post(`${queuePath}/${id}/retry`, {}, admin)])
     expect(retries.map(result => result.status)).toEqual([200, 200])
     expect(database.connection().query("SELECT COUNT(*) AS count FROM jobs WHERE queue = 'delivery-refunds'").get()).toEqual({ count: 2 })

@@ -13,7 +13,7 @@ import { openAdminOrderIssues } from '../../app/Actions/Order/issues'
 import { reconcileOrderIssueRefund } from '../../app/Actions/Order/issue-refund'
 import type { IssueRefundProvider } from '../../app/Actions/Order/issue-refund'
 import { placeDemoOrder, placeOrder, previewOrder } from '../../app/Actions/Order/place'
-import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
+import { readCancellationRefundEvidence, reconcileOrderCancellation } from '../../app/Actions/Order/refund'
 import { readSupportRefundSettlement } from '../../app/Actions/Order/support-refund-settlement'
 import { expireWalletCheckout } from '../../app/Actions/Order/wallet-checkout'
 import { assessKeys, confirmPayment, nativeOrderPayment, preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
@@ -355,6 +355,36 @@ describe('recording the buyer’s sandbox payment', () => {
     assertDatabaseHas('payments', { order_id: orderId, status: 'failed', refund_amount: 0 })
   })
 
+  test.each(['expired_or_canceled_card', 'lost_or_stolen_card', 'charge_for_pending_refund_disputed'])(
+    'rechecks a cancellation refund with %s without trying the original card again', async (failureReason) => {
+      const { cancellationId, stopId, intent } = cancelledCheckout()
+      intent.status = 'succeeded'
+      intent.amount_received = intent.amount
+      const cancellation = await db.selectFrom('delivery_cancellations').where('id', '=', cancellationId).select('uuid').executeTakeFirstOrThrow()
+      const failure = {
+        id: 're_cannotretry', payment_intent: intent.id, currency: intent.currency, amount: intent.amount,
+        status: 'failed', failure_reason: failureReason, metadata: { tipamiCancellationId: cancellation.uuid },
+      }
+      let refundCalls = 0
+      const load = async (): Promise<OrderRefundProvider> => ({
+        intent: async () => intent,
+        cancel: async () => { throw new Error('The intent is already captured') },
+        refunds: async () => [failure],
+        refund: async () => { refundCalls++; return failure },
+      })
+      await reconcileOrderCancellation(cancellationId, 1, load)
+      expect(await readCancellationRefundEvidence(cancellationId, load)).toEqual({
+        state: 'verified', currency: 'eur', capturedCents: intent.amount, refundedCents: 0, pendingCents: 0, retryableCents: 0,
+        cardUnavailable: failureReason !== 'charge_for_pending_refund_disputed',
+        disputed: failureReason === 'charge_for_pending_refund_disputed',
+      })
+      expect(await retryDeliveryCancellationPayment(stopId)).toBe(true)
+      await reconcileOrderCancellation(cancellationId, 0, load)
+      expect(refundCalls).toBe(0)
+      assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'review' })
+    },
+  )
+
   test('waits for Stripe to confirm the full refund and requires review if it fails', async () => {
     const { cancellationId, orderId, stopId, intent } = cancelledCheckout()
     intent.status = 'succeeded'
@@ -385,6 +415,7 @@ describe('recording the buyer’s sandbox payment', () => {
     assertDatabaseHas('payments', { order_id: orderId, status: 'pending' })
 
     refunds[1]!.status = 'failed'
+    refunds[1]!.failure_reason = 'insufficient_funds'
     await reconcileOrderCancellation(cancellationId, 2, load)
     assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'review' })
     expect(requests).toHaveLength(1)
@@ -1415,6 +1446,10 @@ describe('Stripe destination checkout', () => {
       expect(await deliver()).toBe(200)
       expect(await deliver()).toBe(200)
       assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'review' })
+      expect(await readCancellationRefundEvidence(cancellationId!)).toEqual({
+        state: 'verified', currency: 'usd', capturedCents: 1380, refundedCents: 280, pendingCents: 0, retryableCents: 1100,
+        cardUnavailable: false, disputed: false,
+      })
       if (adjustment) {
         const change = await db.selectFrom('order_adjustments').where('id', '=', changeId!).select('payload').executeTakeFirstOrThrow()
         expect(JSON.parse(String(change.payload))).toEqual({
