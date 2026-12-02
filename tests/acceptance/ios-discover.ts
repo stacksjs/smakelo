@@ -118,7 +118,11 @@ const transport = Bun.serve({
       body: request.body,
       redirect: 'manual',
       signal: incoming.pathname === '/api/orders/tracking/events' ? request.signal : AbortSignal.timeout(20_000),
+    }).catch((error: unknown) => {
+      courier.observeConsoleRequest(incoming.pathname, request.method, headers, null)
+      throw error
     })
+    courier.observeConsoleRequest(incoming.pathname, request.method, headers, response.status)
     const params = incoming.searchParams
     if (response.ok && request.method === 'GET' && incoming.pathname === '/api/businesses'
       && params.get('lat') === String(region.latitude) && params.get('lng') === String(region.longitude)
@@ -246,6 +250,7 @@ try {
   assert.deepEqual([...verified], journeys.map(journey => journey.name), 'Verify every installed iOS journey in order')
 }
 catch (error) {
+  await Bun.write(join(artifacts, 'courier-console-requests.json'), JSON.stringify(courier.consoleDiagnostics(), null, 2))
   if (device)
     await captureFailedRun(device)
   throw error

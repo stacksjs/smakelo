@@ -35,6 +35,7 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
   let acceptedLogin: string | undefined
   let relaunch = false
   let sessionRestored = false
+  const consoleRequests: { endpoint: 'viewer' | 'console', authorization: 'fixture' | 'different' | 'missing', status: number | null }[] = []
   let outage = false
   let failedUploads = 0
   let foregroundFix: CourierFix | undefined
@@ -124,6 +125,19 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
 
   return {
     steps,
+    consoleDiagnostics() {
+      return { relaunch, loginObserved: Boolean(acceptedLogin), sessionRestored, requests: consoleRequests }
+    },
+    observeConsoleRequest(path: string, method: string, headers: Headers, status: number | null) {
+      if (!relaunch || method !== 'GET' || (path !== '/api/me' && path !== consolePath))
+        return
+      const bearer = headers.get('authorization')
+      consoleRequests.push({
+        endpoint: path === '/api/me' ? 'viewer' : 'console',
+        authorization: acceptedLogin && bearer === `Bearer ${acceptedLogin}` ? 'fixture' : bearer ? 'different' : 'missing',
+        status,
+      })
+    },
     refuse(path: string) {
       if (path !== pingsPath || !outage)
         return false

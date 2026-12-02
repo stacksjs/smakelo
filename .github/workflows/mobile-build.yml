@@ -186,6 +186,7 @@ jobs:
             ${{ runner.temp }}/tipami-ios-acceptance/buyer-session.json
             ${{ runner.temp }}/tipami-ios-acceptance/localized-orders.json
             ${{ runner.temp }}/tipami-ios-acceptance/courier-journey.json
+            ${{ runner.temp }}/tipami-ios-acceptance/courier-console-requests.json
           retention-days: 7
 
   android:
