@@ -27,7 +27,8 @@ import { closeEmptyMerchantTab, merchantTabs } from '../app/Actions/Dine/merchan
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { updateHours } from '../app/Actions/Merchant/hours'
 import { addManagedPromo, managedPromos, setManagedPromoActive } from '../app/Actions/Merchant/promos'
-import { manageView, updateFulfilment, updateItem } from '../app/Actions/Merchant/manage'
+import { createCsaPlan, updateCsaPlan } from '../app/Actions/Csa/manage-plans'
+import { manageView, updateFulfilment, updateItem, updateKitchenProfile } from '../app/Actions/Merchant/manage'
 import { archiveMenuItem, menuItemEditor, saveMenuItem } from '../app/Actions/Merchant/menu-item'
 import { readMenuOptions, saveMenuOptions } from '../app/Actions/Merchant/menu-options'
 import { allCouriers, consoleFor, openCourierStops, setCourierVehicleModel, setCourierVehicleType, setShift } from '../app/Actions/Courier/console'
@@ -1652,6 +1653,60 @@ route.get('/manage/{slug}/shares', async (request: any) => {
   return Response.json({ data: season }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
+route.post('/manage/{slug}/shares/plans', async (request: any) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+
+  if (!await canActOnBusiness(viewer, slug, 'shares.manage'))
+    return refuse(viewer)
+
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await createCsaPlan(slug, {
+    name: body?.name,
+    description: body?.description,
+    feeds: body?.feeds,
+    priceCents: body?.priceCents,
+    cadence: body?.cadence,
+    dayOfWeek: body?.dayOfWeek,
+    offersDelivery: Boolean(body?.offersDelivery),
+    isActive: body?.isActive === undefined ? true : Boolean(body.isActive),
+  })
+
+  if (!result.ok)
+    return response.json({ message: result.reason }, 422)
+
+  return Response.json({ data: result.season, id: result.id }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.post('/manage/{slug}/shares/plans/{id}', async (request: any) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+
+  if (!await canActOnBusiness(viewer, slug, 'shares.manage'))
+    return refuse(viewer)
+
+  const id = Number(request?.getParam?.('id'))
+  if (!Number.isInteger(id) || id < 1)
+    return response.json({ message: 'Invalid share plan id.' }, 422)
+
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await updateCsaPlan(slug, id, {
+    name: body?.name,
+    description: body?.description,
+    feeds: body?.feeds,
+    priceCents: body?.priceCents === undefined ? undefined : Number(body.priceCents),
+    cadence: body?.cadence,
+    dayOfWeek: body?.dayOfWeek === undefined ? undefined : Number(body.dayOfWeek),
+    offersDelivery: body?.offersDelivery === undefined ? undefined : Boolean(body.offersDelivery),
+    isActive: body?.isActive === undefined ? undefined : Boolean(body.isActive),
+  })
+
+  if (!result.ok)
+    return response.json({ message: result.reason }, 422)
+
+  return Response.json({ data: result.season }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
 route.get('/manage/{slug}/dine-tabs', async (request) => {
   const slug = String(request.getParam('slug') ?? '')
   const viewer = await viewerOf(request)
@@ -1886,6 +1941,25 @@ route.post('/manage/{slug}/fulfilment', async (request: any) => {
     return response.json({ message: result.reason, code: result.code }, 422)
 
   return response.json({ data: { ok: true } })
+})
+
+route.post('/manage/{slug}/profile', async (request: any) => {
+  const slug = String(request?.getParam?.('slug') ?? '')
+  const viewer = await viewerOf(request)
+
+  if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+    return refuse(viewer)
+
+  const body = typeof request?.all === 'function' ? await request.all() : request?.body ?? {}
+  const result = await updateKitchenProfile(slug, {
+    prepTimeMinutes: body?.prepTimeMinutes === undefined ? undefined : Number(body.prepTimeMinutes),
+    deliveryRadiusMeters: body?.deliveryRadiusMeters === undefined ? undefined : Number(body.deliveryRadiusMeters),
+  })
+
+  if (!result.ok)
+    return response.json({ message: result.reason }, 422)
+
+  return Response.json({ data: { ok: true, prepTimeMinutes: result.prepTimeMinutes, deliveryRadiusMeters: result.deliveryRadiusMeters } }, { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 /**

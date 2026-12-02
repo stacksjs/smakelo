@@ -1,0 +1,678 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import type { OperatedBusiness } from '../../app/Actions/Account/access'
+import type { Season } from '../../app/Actions/Csa/membership'
+import type { BoardOrder, MerchantBoard } from '../../app/Actions/Merchant/board'
+import type { KitchenStatusSummary } from '../../app/Actions/Merchant/kitchen-ops'
+import type { ManageItem, ManageView } from '../../app/Actions/Merchant/manage'
+import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { nativeUi as ui } from '../functions/native-ui'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'manage.title', false)
+
+const activeSlug = state(String(craft.route.params?.slug ?? ''))
+const businesses = state<OperatedBusiness[]>([])
+const manage = state<ManageView | null>(null)
+const board = state<MerchantBoard | null>(null)
+const kitchenStatus = state<KitchenStatusSummary | null>(null)
+const season = state<Season | null>(null)
+const tab = state<'orders' | 'menu' | 'studio'>('orders')
+const loading = state(true)
+const working = state(false)
+const denied = state(false)
+const error = state('')
+const notice = state('')
+const profileNotice = state('')
+const seasonError = state('')
+const seasonNotice = state('')
+
+let active = true
+let loadVersion = 0
+let operatorSession: Awaited<ReturnType<typeof api.bindSession>> | null = null
+
+const biz = derived(() => manage()?.business ?? null)
+const isFarm = derived(() => biz()?.type === 'farm')
+const isHomeKitchen = derived(() => biz()?.type === 'home_kitchen')
+const activeItems = derived(() => (manage()?.items ?? []).filter(item => !item.archived))
+const openDays = derived(() => (manage()?.hours ?? []).filter(day => !day.isClosed).map(day => day.dayOfWeek))
+const activeOrders = derived(() => board()?.active ?? [])
+
+const roleBadge = derived(() => {
+  if (isFarm())
+    return 'Local farm'
+  if (isHomeKitchen())
+    return 'Home kitchen'
+  return 'Merchant'
+})
+
+const headerSubtitle = derived(() => {
+  if (isHomeKitchen())
+    return 'Home address hidden until order confirmed'
+  if (isFarm())
+    return season()?.market || biz()?.city || ''
+  return biz()?.city || ''
+})
+
+const stat1Label = derived(() => isFarm() ? 'Boxes next' : 'Live orders')
+const stat1Value = derived(() => isFarm() ? (season()?.boxesNext ?? activeOrders().length) : activeOrders().length)
+const stat2Label = derived(() => isFarm() ? 'Active members' : isHomeKitchen() ? 'Active dishes' : 'Menu items')
+const stat2Value = derived(() => isFarm()
+  ? (season()?.activeMembers ?? 0)
+  : activeItems().filter(i => i.isAvailable).length)
+const stat3Label = derived(() => isFarm() ? 'Farm stand' : isHomeKitchen() ? 'Cooking days' : 'Tables')
+const stat3Value = derived(() => isFarm()
+  ? activeItems().length
+  : isHomeKitchen()
+    ? `${openDays().length} / 7`
+    : (manage()?.counts.tables ?? 0))
+const stat4Label = derived(() => isHomeKitchen() ? 'Prep lead' : 'Today net')
+const stat4Value = derived(() => isHomeKitchen()
+  ? `${biz()?.prepTimeMinutes ?? 45} min`
+  : nativeMoney(board()?.today.netCents ?? 0, biz()?.currency === 'eur' ? '€' : '$', copy.locale))
+
+const studioTabLabel = derived(() => isFarm() ? 'Season' : isHomeKitchen() ? 'Kitchen' : 'Modes')
+const menuTabLabel = derived(() => isFarm() ? 'Stand' : isHomeKitchen() ? 'Dishes' : 'Menu')
+const ordersTabLabel = derived(() => isFarm() ? 'Boxes' : 'Orders')
+
+function formatOrderItems(order: BoardOrder): string {
+  if (order.csaBox)
+    return `${order.csaBox.planName}${order.csaBox.feeds ? ` · ${order.csaBox.feeds}` : ''}`
+  return order.items.map(item => `${item.quantity}x ${item.name}`).join(', ')
+}
+
+function nextOrderAction(order: BoardOrder): { status: string, label: string } | null {
+  if (order.awaitingPayment)
+    return null
+  const isBox = Boolean(order.csaBox)
+  if (order.status === 'PENDING')
+    return { status: 'PROCESSING', label: isBox ? 'Start packing' : 'Start cooking' }
+  if (order.status === 'PROCESSING')
+    return { status: 'SHIPPED', label: isBox ? 'Box ready' : 'Mark ready' }
+  if (order.status === 'SHIPPED') {
+    if (order.orderType === 'PICKUP')
+      return { status: 'DELIVERED', label: 'Picked up' }
+    if (order.orderType === 'DINE_IN')
+      return { status: 'DELIVERED', label: 'Served' }
+    if (order.selfDelivery)
+      return { status: 'DELIVERED', label: 'Delivered' }
+  }
+  return null
+}
+
+function orderBadgeText(order: BoardOrder): string {
+  if (order.csaBox)
+    return `CSA Box · ${order.csaBox.packingDate}`
+  if (order.tableLabel)
+    return `Table ${order.tableLabel}`
+  if (order.orderType === 'PICKUP')
+    return 'Pickup'
+  if (order.orderType === 'DELIVERY')
+    return order.selfDelivery ? 'Own delivery' : 'Delivery'
+  return order.orderType
+}
+
+async function load(refresh = false) {
+  const version = ++loadVersion
+  if (!refresh)
+    loading.set(true)
+  error.set('')
+  denied.set(false)
+
+  try {
+    const session = await api.bindSession()
+    const meRes = await session.send('/api/me')
+    if (!active || version !== loadVersion)
+      return
+
+    if (meRes.status === 401 || meRes.status === 403 || !meRes.ok) {
+      operatorSession = null
+      denied.set(true)
+      return
+    }
+
+    const meData = meRes.body?.data
+    const owned: OperatedBusiness[] = Array.isArray(meData?.businesses) ? meData.businesses : []
+    businesses.set(owned)
+
+    const targetSlug = activeSlug() || owned[0]?.slug || ''
+    if (!targetSlug) {
+      operatorSession = null
+      denied.set(true)
+      return
+    }
+    if (activeSlug() !== targetSlug)
+      activeSlug.set(targetSlug)
+
+    const canManageShares = Array.isArray(meData?.permissions) && meData.permissions.includes('shares.manage')
+    const [manageRes, boardRes, statusRes, sharesRes] = await Promise.all([
+      session.send(`/api/manage/${encodeURIComponent(targetSlug)}`),
+      session.send(`/api/merchant/${encodeURIComponent(targetSlug)}/board`).catch(() => null),
+      session.send(`/api/merchant/${encodeURIComponent(targetSlug)}/kitchen-status`).catch(() => null),
+      canManageShares ? session.send(`/api/manage/${encodeURIComponent(targetSlug)}/shares`).catch(() => null) : Promise.resolve(null),
+    ])
+
+    if (!active || version !== loadVersion)
+      return
+
+    if (manageRes.status === 401 || manageRes.status === 403) {
+      operatorSession = null
+      denied.set(true)
+      return
+    }
+
+    if (!manageRes.ok || !manageRes.body?.data)
+      throw new Error('Could not load operator studio.')
+
+    operatorSession = session
+    const loadedManage = manageRes.body.data as ManageView
+    manage.set(loadedManage)
+    board.set(boardRes?.ok ? (boardRes.body?.data as MerchantBoard) : null)
+    kitchenStatus.set(statusRes?.ok ? (statusRes.body?.data as KitchenStatusSummary) : null)
+    season.set(sharesRes?.ok ? (sharesRes.body?.data as Season) : null)
+    craft.navigation.setOptions({ title: loadedManage.business.name })
+  }
+  catch {
+    if (active && version === loadVersion)
+      error.set('Could not load your operator studio right now.')
+  }
+  finally {
+    if (active && version === loadVersion)
+      loading.set(false)
+  }
+}
+
+function switchBusiness(slug: string) {
+  if (slug === activeSlug())
+    return
+  void craft.haptics?.selection?.()
+  activeSlug.set(slug)
+  void load()
+}
+
+function selectTab(next: 'orders' | 'menu' | 'studio') {
+  if (tab() === next)
+    return
+  void craft.haptics?.selection?.()
+  tab.set(next)
+}
+
+async function advanceBoardOrder(order: BoardOrder) {
+  const action = nextOrderAction(order)
+  const session = operatorSession
+  if (!action || !session || working())
+    return
+  working.set(true)
+  error.set('')
+  notice.set('')
+  try {
+    const res = await session.send(`/api/merchant/orders/${order.id}/status`, 'POST', { status: action.status })
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not update order status.'))
+      return
+    }
+    void craft.haptics?.notification?.('success')
+    notice.set(`Order #${order.id} updated.`)
+    await load(true)
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function applyBusyMode(payload: { pauseMinutes?: number | null, busyPrepBumpMinutes?: number }) {
+  const session = operatorSession
+  const slug = activeSlug()
+  if (!session || !slug || working())
+    return
+  working.set(true)
+  error.set('')
+  notice.set('')
+  try {
+    const res = await session.send(`/api/merchant/${encodeURIComponent(slug)}/busy-mode`, 'POST', payload)
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not update kitchen timing.'))
+      return
+    }
+    kitchenStatus.set(res.body?.data ?? null)
+    void craft.haptics?.selection?.()
+    notice.set(res.body?.data?.ordersPaused ? 'Incoming orders paused.' : 'Kitchen timing updated.')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function toggleMenuItem(item: ManageItem) {
+  const session = operatorSession
+  const slug = activeSlug()
+  if (!session || !slug || working())
+    return
+  working.set(true)
+  error.set('')
+  try {
+    const nextAvailable = !item.isAvailable
+    const res = await session.send(`/api/manage/${encodeURIComponent(slug)}/items/${item.id}`, 'POST', { isAvailable: nextAvailable })
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not update dish availability.'))
+      return
+    }
+    void craft.haptics?.selection?.()
+    const current = manage()
+    if (current) {
+      const updatedItems = current.items.map(entry => entry.id === item.id ? { ...entry, isAvailable: nextAvailable } : entry)
+      manage.set({
+        ...current,
+        items: updatedItems,
+        counts: { ...current.counts, unavailable: updatedItems.filter(i => !i.archived && !i.isAvailable).length },
+      })
+    }
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function toggleCookingDay(dayOfWeek: number) {
+  const session = operatorSession
+  const slug = activeSlug()
+  const current = manage()
+  if (!session || !slug || !current || working())
+    return
+  const day = current.hours.find(entry => entry.dayOfWeek === dayOfWeek)
+  if (!day)
+    return
+  working.set(true)
+  profileNotice.set('')
+  error.set('')
+  try {
+    const opening = day.isClosed
+    const templateDay = current.hours.find(entry => !entry.isClosed && entry.intervals.length > 0)
+    const defaultIntervals = templateDay?.intervals?.length ? templateDay.intervals : [{ opensAt: 660, closesAt: 1200 }]
+    const res = await session.send(`/api/manage/${encodeURIComponent(slug)}/hours`, 'POST', {
+      dayOfWeek,
+      isClosed: !opening,
+      intervals: opening ? defaultIntervals : [],
+      revision: day.revision,
+    })
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not update cooking day.'))
+      return
+    }
+    const updatedDay = res.body?.data?.day
+    if (updatedDay) {
+      manage.set({
+        ...current,
+        hours: current.hours.map(entry => entry.dayOfWeek === dayOfWeek ? updatedDay : entry),
+      })
+    }
+    profileNotice.set(opening ? 'Cooking day opened.' : 'Cooking day closed.')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function updateProfile(changes: { prepTimeMinutes?: number, deliveryRadiusMeters?: number }) {
+  const session = operatorSession
+  const slug = activeSlug()
+  const current = manage()
+  if (!session || !slug || !current || working())
+    return
+  working.set(true)
+  profileNotice.set('')
+  error.set('')
+  try {
+    const res = await session.send(`/api/manage/${encodeURIComponent(slug)}/profile`, 'POST', changes)
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not save kitchen settings.'))
+      return
+    }
+    const data = res.body?.data
+    manage.set({
+      ...current,
+      business: {
+        ...current.business,
+        prepTimeMinutes: Number(data?.prepTimeMinutes ?? current.business.prepTimeMinutes),
+        deliveryRadiusMeters: Number(data?.deliveryRadiusMeters ?? current.business.deliveryRadiusMeters),
+      },
+    })
+    profileNotice.set('Kitchen settings saved.')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function toggleFulfilment(key: 'delivery' | 'pickup' | 'dineIn' | 'selfDelivery', value: boolean) {
+  const session = operatorSession
+  const slug = activeSlug()
+  const current = manage()
+  if (!session || !slug || !current || working())
+    return
+  working.set(true)
+  error.set('')
+  try {
+    const res = await session.send(`/api/manage/${encodeURIComponent(slug)}/fulfilment`, 'POST', { [key]: value })
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not update ordering options.'))
+      return
+    }
+    void craft.haptics?.selection?.()
+    const fieldMap = {
+      delivery: 'offersDelivery',
+      pickup: 'offersPickup',
+      dineIn: 'offersDineIn',
+      selfDelivery: 'selfDelivery',
+    } as const
+    manage.set({
+      ...current,
+      business: { ...current.business, [fieldMap[key]]: value },
+    })
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function handleCreatePlan(payload: Record<string, unknown>) {
+  const session = operatorSession
+  const slug = activeSlug()
+  if (!session || !slug || working())
+    return
+  working.set(true)
+  seasonError.set('')
+  seasonNotice.set('')
+  try {
+    const res = await session.send(`/api/manage/${encodeURIComponent(slug)}/shares/plans`, 'POST', payload)
+    if (!res.ok) {
+      seasonError.set(String(res.body?.message || 'Could not create share plan.'))
+      return
+    }
+    if (res.body?.data)
+      season.set(res.body.data as Season)
+    void craft.haptics?.notification?.('success')
+    seasonNotice.set('Share box plan added.')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function handleTogglePlan(plan: { id: number, isActive?: boolean }) {
+  const session = operatorSession
+  const slug = activeSlug()
+  if (!session || !slug || working())
+    return
+  working.set(true)
+  seasonError.set('')
+  seasonNotice.set('')
+  try {
+    const nextActive = plan.isActive === false
+    const res = await session.send(`/api/manage/${encodeURIComponent(slug)}/shares/plans/${plan.id}`, 'POST', { isActive: nextActive })
+    if (!res.ok) {
+      seasonError.set(String(res.body?.message || 'Could not update share plan.'))
+      return
+    }
+    if (res.body?.data)
+      season.set(res.body.data as Season)
+    seasonNotice.set(nextActive ? 'Share plan opened for members.' : 'Share plan paused.')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+onMount(() => {
+  const unsubParams = craft.route.onParams((params) => {
+    const next = String(params?.slug ?? '')
+    if (next && next !== activeSlug()) {
+      activeSlug.set(next)
+      void load()
+    }
+  })
+  const unsubAppear = craft.navigation.onAppear(() => { void load(true) })
+  const unsubSession = onNativeSessionChange(craft, () => {
+    loadVersion++
+    operatorSession = null
+    manage.set(null)
+    board.set(null)
+    season.set(null)
+    void load()
+  })
+  void load()
+  return () => {
+    active = false
+    unsubParams()
+    unsubAppear()
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-10" :refreshing="loading" @refresh="load(true)" testID="native-operator-scroll">
+    <View :show="loading() && !manage()">
+      <LoadingScreen variant="cards" testID="native-operator-loading" />
+    </View>
+
+    <View :show="denied() && !loading()">
+      <EmptyStateCard
+        symbol="lock.fill"
+        icon="i-hugeicons-lock-key"
+        title="Operator access needed"
+        description="Sign in with your home kitchen, farm, or merchant account to manage orders and offerings."
+        actionLabel="Go to account"
+        testID="native-operator-denied"
+        @action="craft.navigation.open('/account')"
+      />
+    </View>
+
+    <View :show="!loading() && manage()">
+      <ScrollView :show="businesses().length > 1" horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false">
+        <View class="flex-row gap-2">
+          <Button
+            variant="outline"
+            :for="entry in businesses()"
+            :key="entry.slug"
+            :class="entry.slug === activeSlug() ? ui.chipActive : ui.chip"
+            :title="entry.name"
+            @click="switchBusiness(entry.slug)"
+          />
+        </View>
+      </ScrollView>
+
+      <OperatorHeaderCard
+        testID="native-operator-header"
+        :businessName="biz()?.name || ''"
+        :businessType="biz()?.type || 'restaurant'"
+        :badgeLabel="roleBadge()"
+        :subtitle="headerSubtitle()"
+        :stat1Label="stat1Label()"
+        :stat1Value="stat1Value()"
+        :stat1Accent="Number(stat1Value()) > 0"
+        :stat2Label="stat2Label()"
+        :stat2Value="stat2Value()"
+        :stat2Accent="isFarm()"
+        :stat3Label="stat3Label()"
+        :stat3Value="stat3Value()"
+        :stat4Label="stat4Label()"
+        :stat4Value="stat4Value()"
+      />
+
+      <View class="flex-row gap-2 mt-4 mx-4">
+        <Button
+          variant="outline"
+          testID="native-operator-tab-orders"
+          class="flex-1"
+          :class="tab() === 'orders' ? ui.chipActive : ui.chip"
+          :title="ordersTabLabel()"
+          @click="selectTab('orders')"
+        />
+        <Button
+          variant="outline"
+          testID="native-operator-tab-menu"
+          class="flex-1"
+          :class="tab() === 'menu' ? ui.chipActive : ui.chip"
+          :title="menuTabLabel()"
+          @click="selectTab('menu')"
+        />
+        <Button
+          variant="outline"
+          testID="native-operator-tab-studio"
+          class="flex-1"
+          :class="tab() === 'studio' ? ui.chipActive : ui.chip"
+          :title="studioTabLabel()"
+          @click="selectTab('studio')"
+        />
+      </View>
+
+      <Text :show="error()" :text="error()" :class="ui.danger" class="mt-3 mx-4" />
+      <Text :show="notice()" :text="notice()" class="mt-3 mx-4 font-semibold text-[14px] text-success" />
+
+      <View :show="tab() === 'orders'" class="gap-3 mt-4" testID="native-operator-orders">
+        <View :show="kitchenStatus()" :class="ui.card" class="gap-2.5 border border-line">
+          <View class="flex-row gap-2 items-center justify-between">
+            <Text
+              class="font-bold text-[15px]"
+              :class="kitchenStatus()?.ordersPaused ? 'text-accent' : 'text-fg'"
+              :text="kitchenStatus()?.ordersPaused ? 'Incoming orders paused' : 'Live · ' + (kitchenStatus()?.effectivePrepMinutes ?? 20) + ' min prep'"
+            />
+            <Button
+              variant="outline"
+              :disabled="working()"
+              :class="kitchenStatus()?.ordersPaused ? ui.pillAccent : ui.pill"
+              :title="kitchenStatus()?.ordersPaused ? 'Resume' : 'Pause 30m'"
+              @click="applyBusyMode(kitchenStatus()?.ordersPaused ? { pauseMinutes: null } : { pauseMinutes: 30 })"
+            />
+          </View>
+          <View class="flex-row flex-wrap gap-2">
+            <Button variant="outline" :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 0 ? ui.chipActive : ui.chip" title="Normal" @click="applyBusyMode({ busyPrepBumpMinutes: 0 })" />
+            <Button variant="outline" :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 10 ? ui.chipActive : ui.chip" title="+10m" @click="applyBusyMode({ busyPrepBumpMinutes: 10 })" />
+            <Button variant="outline" :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 20 ? ui.chipActive : ui.chip" title="+20m" @click="applyBusyMode({ busyPrepBumpMinutes: 20 })" />
+          </View>
+        </View>
+
+        <View :show="!activeOrders().length">
+          <EmptyStateCard
+            :symbol="isFarm() ? 'shippingbox' : 'flame'"
+            icon="i-hugeicons-checkmark-circle-02"
+            :title="isFarm() ? 'All boxes packed' : 'All caught up'"
+            :description="isFarm() ? 'New CSA box runs and farm stand orders will show up here.' : 'New incoming orders will appear here live.'"
+            :actionShow="false"
+          />
+        </View>
+
+        <View
+          :for="order in activeOrders()"
+          :key="order.id"
+          :class="ui.card"
+          class="gap-2.5 border border-line"
+          :testID="'native-operator-order-' + order.id"
+        >
+          <View class="flex-row gap-2 items-center justify-between">
+            <Text class="font-bold text-[17px] text-fg" :text="'Order #' + order.id" />
+            <Text :class="order.csaBox ? ui.ratingBadge : ui.pillAccent" :text="orderBadgeText(order)" />
+          </View>
+          <Text class="text-[15px] text-fg" :text="formatOrderItems(order)" />
+          <Text :show="order.note" :class="ui.subtitle" :text="'Note: ' + order.note" />
+          <Text :class="ui.caption" :text="order.status + ' · ' + order.minutesAgo + ' min ago'" />
+          <Button
+            :show="Boolean(nextOrderAction(order))"
+            :disabled="working()"
+            :testID="'native-operator-advance-' + order.id"
+            :class="ui.action"
+            :title="nextOrderAction(order)?.label || ''"
+            @click="advanceBoardOrder(order)"
+          />
+        </View>
+      </View>
+
+      <View :show="tab() === 'menu'" class="gap-2.5 mt-4" testID="native-operator-menu">
+        <View :show="!activeItems().length">
+          <EmptyStateCard
+            :symbol="isFarm() ? 'leaf' : 'fork.knife'"
+            icon="i-hugeicons-menu-restaurant"
+            :title="isFarm() ? 'No farm stand items yet' : 'No dishes listed yet'"
+            description="Add items from the web editor and toggle availability here during service."
+            :actionShow="false"
+          />
+        </View>
+
+        <View
+          :for="item in activeItems()"
+          :key="item.id"
+          :class="ui.card"
+          class="flex-row gap-3 items-center justify-between border border-line"
+          :testID="'native-operator-item-' + item.id"
+        >
+          <View class="flex-1 gap-0.5">
+            <Text :class="item.isAvailable ? 'font-bold text-[16px] text-fg' : 'font-bold text-[16px] text-fg-soft'" :text="item.name" />
+            <Text :class="ui.caption" :text="[item.section, nativeMoney(item.priceCents, biz()?.currency === 'eur' ? '€' : '$', copy.locale)].filter(Boolean).join(' · ')" />
+          </View>
+          <Button
+            variant="outline"
+            :disabled="working()"
+            :testID="'native-operator-item-toggle-' + item.id"
+            :class="item.isAvailable ? ui.ratingBadge : ui.pill"
+            :title="item.isAvailable ? 'Available' : 'Sold out'"
+            @click="toggleMenuItem(item)"
+          />
+        </View>
+      </View>
+
+      <View :show="tab() === 'studio'" class="gap-4 mt-2" testID="native-operator-studio">
+        <View :show="isHomeKitchen()">
+          <HomeKitchenControls
+            testID="native-home-kitchen-controls"
+            :city="biz()?.city || ''"
+            :prepTimeMinutes="biz()?.prepTimeMinutes ?? 45"
+            :deliveryRadiusMeters="biz()?.deliveryRadiusMeters ?? 3000"
+            :openDays="openDays()"
+            :busy="working()"
+            :notice="profileNotice()"
+            @toggleDay="toggleCookingDay($event)"
+            @selectPrep="updateProfile({ prepTimeMinutes: $event })"
+            @selectRadius="updateProfile({ deliveryRadiusMeters: $event })"
+          />
+        </View>
+
+        <View :show="isFarm() && season()">
+          <FarmSeasonPanel
+            testID="native-farm-season-panel"
+            :market="season()?.market || ''"
+            :currency="biz()?.currency || 'usd'"
+            :boxesNext="season()?.boxesNext ?? 0"
+            :activeMembers="season()?.activeMembers ?? 0"
+            :pausedMembers="season()?.pausedMembers ?? 0"
+            :plans="season()?.plans ?? []"
+            :members="season()?.members ?? []"
+            :saving="working()"
+            :error="seasonError()"
+            :notice="seasonNotice()"
+            @createPlan="handleCreatePlan($event)"
+            @togglePlan="handleTogglePlan($event)"
+          />
+        </View>
+
+        <View :class="ui.card" class="gap-3 border border-line">
+          <Text class="font-bold text-[16px] text-fg" text="How people order" />
+          <View class="flex-row flex-wrap gap-2">
+            <Button variant="outline" :disabled="working()" :class="biz()?.offersPickup ? ui.chipActive : ui.chip" title="Pickup" @click="toggleFulfilment('pickup', !biz()?.offersPickup)" />
+            <Button variant="outline" :disabled="working()" :class="biz()?.offersDelivery ? ui.chipActive : ui.chip" title="Delivery" @click="toggleFulfilment('delivery', !biz()?.offersDelivery)" />
+            <Button variant="outline" :show="!isHomeKitchen() && !isFarm()" :disabled="working()" :class="biz()?.offersDineIn ? ui.chipActive : ui.chip" title="Dine in" @click="toggleFulfilment('dineIn', !biz()?.offersDineIn)" />
+          </View>
+          <View :show="biz()?.offersDelivery" class="gap-2 pt-2 border-t border-line">
+            <Text :class="ui.caption" text="Who delivers" />
+            <View class="flex-row flex-wrap gap-2">
+              <Button variant="outline" :disabled="working()" :class="biz()?.selfDelivery ? ui.chipActive : ui.chip" title="Own delivery" @click="toggleFulfilment('selfDelivery', true)" />
+              <Button variant="outline" :disabled="working()" :class="!biz()?.selfDelivery ? ui.chipActive : ui.chip" title="Tipami couriers" @click="toggleFulfilment('selfDelivery', false)" />
+            </View>
+          </View>
+        </View>
+      </View>
+    </View>
+  </ScrollView>
+</View>

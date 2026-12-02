@@ -447,6 +447,17 @@ const ACCOUNTS: DemoAccount[] = [
     },
   },
   {
+    /* A home kitchen owner, so the home kitchen operator tools have a real demo account. */
+    email: 'amma@tipami.test',
+    name: 'Priya Sundaram',
+    role: 'merchant',
+    team: {
+      name: "Amma's Table",
+      description: 'South Indian home kitchen in Mar Vista, cooking Thursday through Saturday.',
+      businesses: ['ammas-table'],
+    },
+  },
+  {
     email: 'cardoon@tipami.test',
     name: 'Iris Calloway',
     role: 'farmer',

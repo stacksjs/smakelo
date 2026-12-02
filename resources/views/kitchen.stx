@@ -85,6 +85,32 @@ const canonicalPath = '/kitchen'
           <div class="console-hero">
             <div class="flex flex-wrap gap-4 justify-between items-start">
               <div>
+                <div class="flex flex-wrap gap-2 items-center mb-2">
+                  <span
+                    :if="board().business.isHomeKitchen"
+                    class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-semibold tracking-[0.06em] uppercase rounded-full"
+                    style="background: var(--accent-soft); color: var(--action)"
+                  >
+                    <i class="w-3.5 h-3.5 i-hugeicons-pot-01" aria-hidden="true"></i>
+                    Home kitchen
+                  </span>
+                  <span
+                    :if="board().business.isHomeKitchen"
+                    class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-medium rounded-full"
+                    style="background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft)"
+                  >
+                    <i class="w-3.5 h-3.5 i-hugeicons-shield-01" style="color: var(--mint-ink)" aria-hidden="true"></i>
+                    Home address private
+                  </span>
+                  <span
+                    :if="board().business.isFarm"
+                    class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-semibold tracking-[0.06em] uppercase rounded-full"
+                    style="background: var(--mint-soft); color: var(--mint-ink)"
+                  >
+                    <i class="w-3.5 h-3.5 i-hugeicons-leaf-01" aria-hidden="true"></i>
+                    Local farm
+                  </span>
+                </div>
                 <p class="text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ board().business.name }}</p>
                 <h1 class="mt-1 font-bold text-[clamp(1.9rem,4vw,2.6rem)] tracking-[-0.03em]">
                   <span :if="board().business.isFarm">{{ t('manage.orders_and_boxes') }}</span>
@@ -102,10 +128,20 @@ const canonicalPath = '/kitchen'
                 </div>
               </div>
 
-              <a :href="'/manage?business=' + encodeURIComponent(board().business.slug)" class="storefront-cta-small storefront-secondary">
-                <i class="h-4 w-4 i-hugeicons-settings-02" aria-hidden="true"></i>
-                {{ t('manage.title') }}
-              </a>
+              <div class="flex flex-wrap gap-2">
+                <a :if="board().business.isHomeKitchen" :href="'/manage?business=' + encodeURIComponent(board().business.slug) + '#home-kitchen-studio'" class="storefront-cta-small storefront-secondary">
+                  <i class="h-4 w-4 i-hugeicons-pot-01" aria-hidden="true"></i>
+                  Cooking days &amp; prep
+                </a>
+                <a :if="board().business.isFarm" :href="'/manage?business=' + encodeURIComponent(board().business.slug) + '#farm-season'" class="storefront-cta-small storefront-secondary">
+                  <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
+                  Farm season
+                </a>
+                <a :href="'/manage?business=' + encodeURIComponent(board().business.slug)" class="storefront-cta-small storefront-secondary">
+                  <i class="h-4 w-4 i-hugeicons-settings-02" aria-hidden="true"></i>
+                  {{ t('manage.title') }}
+                </a>
+              </div>
             </div>
 
             <div :if="!board().business.isFarm || board().today.grossCents > 0" class="console-stat-grid mt-6">

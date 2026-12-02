@@ -58,7 +58,7 @@ export interface BoardOrder {
 }
 
 export interface MerchantBoard {
-  business: { id: number, slug: string, name: string, currency: string, timeZone: string, selfDelivery: boolean, isFarm: boolean }
+  business: { id: number, slug: string, name: string, type: string, currency: string, timeZone: string, selfDelivery: boolean, isFarm: boolean, isHomeKitchen: boolean }
   active: BoardOrder[]
   completed: BoardOrder[]
   today: {
@@ -233,10 +233,12 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
       id: Number(business.id),
       slug: String(business.slug),
       name: String(business.name),
+      type: String(business.type ?? 'restaurant'),
       currency: String(market?.currency ?? 'usd'),
       timeZone: marketTimezone(market?.timezone),
       selfDelivery: Number(business.self_delivery) === 1,
       isFarm: business.type === 'farm',
+      isHomeKitchen: business.type === 'home_kitchen',
     },
     active,
     completed,

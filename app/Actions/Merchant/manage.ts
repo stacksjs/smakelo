@@ -1,4 +1,6 @@
+import { isKitchenPaused } from '@stacksjs/commerce/kitchen-status'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { hidesAddress } from '../Business/privacy'
 import { t } from '../Locale/translate'
 import { KITCHEN_ACTIVE_STATUSES } from '../Order/merchant-delivery'
 import { merchantHourDay, merchantHourRows } from './hours'
@@ -26,7 +28,23 @@ export interface ManageItem {
 }
 
 export interface ManageView {
-  business: { id: number, slug: string, name: string, currency: string, offersDelivery: boolean, offersPickup: boolean, offersDineIn: boolean, selfDelivery: boolean }
+  business: {
+    id: number
+    slug: string
+    name: string
+    type: string
+    city: string
+    addressPrivate: boolean
+    currency: string
+    offersDelivery: boolean
+    offersPickup: boolean
+    offersDineIn: boolean
+    selfDelivery: boolean
+    prepTimeMinutes: number
+    deliveryRadiusMeters: number
+    ordersPaused: boolean
+    ordersPausedUntil: string | null
+  }
   items: ManageItem[]
   hours: ReturnType<typeof merchantHourDay>[]
   counts: { tables: number, unavailable: number, openOrders: number }
@@ -81,16 +99,27 @@ export async function manageView(businessSlug: string): Promise<ManageView | nul
     .select(['id'])
     .execute() as Array<{ id: number }>
 
+  const until = business.orders_paused_until ? String(business.orders_paused_until) : null
+  const paused = isKitchenPaused(until, new Date())
+  const type = String(business.type ?? 'restaurant')
+
   return {
     business: {
       id: Number(business.id),
       slug: String(business.slug),
       name: String(business.name),
+      type,
+      city: String(business.city ?? ''),
+      addressPrivate: hidesAddress(type),
       currency: String(market?.currency ?? 'usd'),
       offersDelivery: Number(business.offers_delivery) === 1,
       offersPickup: Number(business.offers_pickup) === 1,
       offersDineIn: Number(business.offers_dine_in) === 1,
       selfDelivery: Number(business.self_delivery) === 1,
+      prepTimeMinutes: Math.max(0, Number(business.prep_time_minutes ?? (type === 'home_kitchen' ? 45 : 20))),
+      deliveryRadiusMeters: Math.max(500, Number(business.delivery_radius_meters ?? (type === 'farm' ? 40_000 : type === 'home_kitchen' ? 3000 : 8000))),
+      ordersPaused: paused,
+      ordersPausedUntil: paused ? until : null,
     },
     items,
     hours,
@@ -202,5 +231,53 @@ export async function updateFulfilment(
 
     await db.updateTable('businesses').set(next).where('id', '=', Number(business.id)).execute()
     return { ok: true }
+  }, sqliteWriteOptions())
+}
+
+/** Update lead time and local delivery radius for a home kitchen, farm, or shop. */
+export async function updateKitchenProfile(
+  businessSlug: string,
+  changes: { prepTimeMinutes?: number, deliveryRadiusMeters?: number },
+): Promise<{ ok: true, prepTimeMinutes: number, deliveryRadiusMeters: number } | { ok: false, reason: string }> {
+  return await db.transaction(async () => {
+    const business = await db.selectFrom('businesses')
+      .where('slug', '=', String(businessSlug))
+      .select(['id', 'prep_time_minutes', 'delivery_radius_meters'])
+      .executeTakeFirst() as { id: number, prep_time_minutes?: number, delivery_radius_meters?: number } | undefined
+
+    if (!business)
+      return { ok: false, reason: 'No such business.' }
+
+    const update: Record<string, unknown> = {}
+
+    if (changes.prepTimeMinutes !== undefined) {
+      const minutes = Math.round(Number(changes.prepTimeMinutes))
+      if (!Number.isFinite(minutes) || minutes < 0 || minutes > 240)
+        return { ok: false, reason: 'Prep time must be between 0 and 240 minutes.' }
+      update.prep_time_minutes = minutes
+    }
+
+    if (changes.deliveryRadiusMeters !== undefined) {
+      const meters = Math.round(Number(changes.deliveryRadiusMeters))
+      if (!Number.isFinite(meters) || meters < 500 || meters > 100_000)
+        return { ok: false, reason: 'Delivery radius must be between 500m and 100km.' }
+      update.delivery_radius_meters = meters
+    }
+
+    if (Object.keys(update).length === 0)
+      return { ok: false, reason: 'Nothing to update.' }
+
+    update.updated_at = new Date().toISOString()
+
+    await db.updateTable('businesses')
+      .set(update as never)
+      .where('id', '=', Number(business.id))
+      .execute()
+
+    return {
+      ok: true,
+      prepTimeMinutes: Number(update.prep_time_minutes ?? business.prep_time_minutes ?? 25),
+      deliveryRadiusMeters: Number(update.delivery_radius_meters ?? business.delivery_radius_meters ?? 5000),
+    }
   }, sqliteWriteOptions())
 }

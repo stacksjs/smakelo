@@ -363,9 +363,13 @@ export async function setMembershipState(
 export interface SeasonPlan {
   id: number
   name: string
+  description: string
+  feeds: string
   priceCents: number
   cadence: string
   dayOfWeek: number
+  offersDelivery: boolean
+  isActive: boolean
   /** Members on this plan, by state. */
   active: number
   paused: number
@@ -488,9 +492,13 @@ export async function seasonFor(businessSlug: string, now = new Date()): Promise
     return {
       id: Number(plan.id),
       name: String(plan.name),
+      description: String(plan.description ?? ''),
+      feeds: String(plan.feeds ?? ''),
       priceCents: Number(plan.price_cents ?? 0),
       cadence: String(plan.cadence),
       dayOfWeek: Number(plan.day_of_week ?? 3),
+      offersDelivery: Number(plan.offers_delivery) === 1,
+      isActive: Number(plan.is_active ?? 1) === 1,
       active: tally.active,
       paused: tally.paused,
       cancelled: tally.cancelled,

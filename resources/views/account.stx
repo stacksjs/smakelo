@@ -468,17 +468,27 @@ const canonicalPath = '/account'
         if (!current)
           return []
 
-        const names: Partial<Record<string, string>> = {}
+        const placesBySlug: Partial<Record<string, (typeof current.businesses)[number]>> = {}
 
         for (const place of current.businesses)
-          names[place.slug] = place.name
+          placesBySlug[place.slug] = place
 
-        return current.surfaces.map(surface => ({
-          href: surface.href,
-          label: say(`account.surface_${surface.key}`, surface.key),
-          where: surface.businessSlug ? names[surface.businessSlug] || surface.businessSlug : '',
-          icon: SURFACE_ICONS[surface.key] || 'i-hugeicons-link-square-02',
-        }))
+        return current.surfaces.map((surface) => {
+          const place = surface.businessSlug ? placesBySlug[surface.businessSlug] : undefined
+          const typeLabel = place?.type === 'home_kitchen' ? 'Home kitchen' : place?.type === 'farm' ? 'Local farm' : ''
+          const icon = place?.type === 'farm' && (surface.key === 'kitchen' || surface.key === 'manage')
+            ? 'i-hugeicons-leaf-01'
+            : place?.type === 'home_kitchen' && (surface.key === 'kitchen' || surface.key === 'manage')
+              ? 'i-hugeicons-pot-01'
+              : SURFACE_ICONS[surface.key] || 'i-hugeicons-link-square-02'
+
+          return {
+            href: surface.href,
+            label: say(`account.surface_${surface.key}`, surface.key),
+            where: place ? [place.name, typeLabel].filter(Boolean).join(' · ') : (surface.businessSlug || ''),
+            icon,
+          }
+        })
       })
 
       const tiles = derived(() => [

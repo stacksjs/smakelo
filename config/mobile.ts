@@ -20,6 +20,7 @@ const nativeScreens = {
   '/track': 'Track',
   '/account': 'Account',
   '/courier': 'Courier',
+  '/operator/:slug': 'Operator',
 }
 
 const nativeTabs = [

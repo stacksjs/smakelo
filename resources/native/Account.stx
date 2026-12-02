@@ -40,6 +40,18 @@ const socialProviders = derived(() => {
 })
 const appleProvider = derived(() => socialProviders().find((p: { name: string }) => p.name === 'apple') ?? null)
 const googleProvider = derived(() => socialProviders().find((p: { name: string }) => p.name === 'google') ?? null)
+const operatedBusinesses = derived(() => {
+  const list = surfaces()?.businesses
+  return Array.isArray(list) ? list : []
+})
+
+function operatorSubtitle(business: { type?: string, city?: string }): string {
+  if (business.type === 'home_kitchen')
+    return ['Home kitchen', business.city].filter(Boolean).join(' · ')
+  if (business.type === 'farm')
+    return ['Local farm', business.city].filter(Boolean).join(' · ')
+  return [business.city || 'Manage orders & menu'].filter(Boolean).join(' · ')
+}
 
 async function signInWithProvider(provider: { name: string, configured?: boolean }) {
   if (!provider.configured || busy())
@@ -274,6 +286,29 @@ onMount(() => {
       />
       <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" />
       <Button :class="ui.action" :disabled="busy" :title="copy.t(busy() ? 'account.one_moment' : 'account.sign_in')" @click="signIn()" />
+    </View>
+
+    <Text :show="operatedBusinesses().length" :class="ui.header" text="YOUR KITCHENS & FARMS" />
+    <View :show="operatedBusinesses().length" :class="ui.group" testID="native-account-businesses">
+      <Pressable
+        :for="biz in operatedBusinesses()"
+        :key="biz.slug"
+        :class="ui.row"
+        class="border-b border-line"
+        :testID="'native-operator-link-' + biz.slug"
+        @click="craft.navigation.open('/operator/' + encodeURIComponent(biz.slug))"
+      >
+        <View :class="biz.type === 'farm' ? ui.iconTileSuccess : ui.iconTileAccent">
+          <Icon :show="biz.type === 'farm'" symbol="leaf.fill" :class="ui.iconGlyph" />
+          <Icon :show="biz.type === 'home_kitchen'" symbol="flame.fill" :class="ui.iconGlyph" />
+          <Icon :show="biz.type !== 'farm' && biz.type !== 'home_kitchen'" symbol="storefront.fill" :class="ui.iconGlyph" />
+        </View>
+        <View class="flex-1 gap-0.5">
+          <Text :class="ui.title" :text="biz.name" />
+          <Text :class="ui.caption" :text="operatorSubtitle(biz)" />
+        </View>
+        <Icon symbol="chevron.right" :class="ui.chevron" />
+      </Pressable>
     </View>
 
     <Text :class="ui.header" :text="copy.t('native.account.quick_links')" />

@@ -127,21 +127,33 @@ const canonicalPath = '/manage'
         </p>
 
         <div :if="view()">
-          <div class="console-hero">
-            <div class="flex flex-wrap gap-4 justify-between items-start">
-              <div>
-                <p class="text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ view().business.name }}</p>
-                <h1 class="mt-1 text-[clamp(1.9rem,4vw,2.6rem)] font-bold tracking-[-0.03em]">{{ t('manage.title') }}</h1>
-
-                {{-- Only when there is something to switch to. --}}
-                <div :if="mine().length > 1" class="flex flex-wrap gap-1.5 mt-3">
-                  <a
-                    :for="place in mine()" x-cloak
-                    :href="'/manage?business=' + place.slug"
-                    class="px-3 py-1.5 text-[12px] font-semibold rounded-full transition-all duration-300"
-                    :style="place.slug === slug() ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-                  >{{ place.name }}</a>
-                </div>
+          <OperatorHeaderCard
+            :businessName="view().business.name"
+            :businessType="view().business.type || 'restaurant'"
+            :badgeLabel="operatorRoleBadge()"
+            :subtitle="operatorSubtitle()"
+            title="{{ t('manage.title') }}"
+            :stat1Label="heroStats().s1.label"
+            :stat1Value="heroStats().s1.value"
+            :stat1Accent="heroStats().s1.accent"
+            :stat2Label="heroStats().s2.label"
+            :stat2Value="heroStats().s2.value"
+            :stat2Accent="heroStats().s2.accent"
+            :stat3Label="heroStats().s3.label"
+            :stat3Value="heroStats().s3.value"
+            :stat3Accent="heroStats().s3.accent"
+            :stat4Label="heroStats().s4.label"
+            :stat4Value="heroStats().s4.value"
+            :stat4Accent="heroStats().s4.accent"
+          >
+            <div class="flex flex-col gap-3 items-start sm:items-end">
+              <div :if="mine().length > 1" class="flex flex-wrap gap-1.5">
+                <a
+                  :for="place in mine()" x-cloak
+                  :href="'/manage?business=' + place.slug"
+                  class="px-3 py-1.5 text-[12px] font-semibold rounded-full transition-all duration-300"
+                  :style="place.slug === slug() ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+                >{{ place.name }}</a>
               </div>
 
               <div class="flex flex-wrap gap-2 text-[13px]">
@@ -150,6 +162,14 @@ const canonicalPath = '/manage'
                   <span :if="!season()">{{ t('kitchen.orders') }}</span>
                   <span :if="season()">{{ t('manage.orders_and_boxes') }}</span>
                   {{ view().counts.openOrders > 0 ? ' (' + view().counts.openOrders + ')' : '' }}
+                </a>
+                <a :if="view().business.type === 'home_kitchen'" href="#home-kitchen-studio" class="storefront-cta-small storefront-secondary">
+                  <i class="h-4 w-4 i-hugeicons-pot-01" aria-hidden="true"></i>
+                  Home kitchen studio
+                </a>
+                <a :if="season()" href="#farm-season" class="storefront-cta-small storefront-secondary">
+                  <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
+                  {{ t('season.title') }}
                 </a>
                 <a :if="view().business.offersDineIn" href="#table-setup" class="storefront-cta-small storefront-secondary">
                   <i class="h-4 w-4 i-hugeicons-grid-table" aria-hidden="true"></i>
@@ -164,25 +184,37 @@ const canonicalPath = '/manage'
                 <a :href="'/earnings?party=business:' + view().business.id" class="storefront-cta-small storefront-secondary">{{ t('earnings.title') }}</a>
               </div>
             </div>
+          </OperatorHeaderCard>
 
-            <div class="console-stat-grid mt-6">
-              <div class="console-stat-card">
-                <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('kitchen.orders') }}</p>
-                <p class="mt-1 text-[24px] font-bold tabular-nums" :style="view().counts.openOrders > 0 ? 'color: var(--action)' : ''">{{ view().counts.openOrders }}</p>
-              </div>
-              <div class="console-stat-card">
-                <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('business.menu') }}</p>
-                <p class="mt-1 text-[24px] font-bold tabular-nums">{{ activeItems().length }}</p>
-              </div>
-              <div class="console-stat-card">
-                <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('table_management.total_tables') }}</p>
-                <p class="mt-1 text-[24px] font-bold tabular-nums">{{ tableSetup()?.summary?.total ?? view().counts.tables ?? 0 }}</p>
-              </div>
-              <div class="console-stat-card">
-                <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('table_management.open_bills') }}</p>
-                <p class="mt-1 text-[24px] font-bold tabular-nums" :style="(tableSetup()?.summary?.openBills ?? 0) > 0 ? 'color: var(--action)' : ''">{{ tableSetup()?.summary?.openBills ?? 0 }}</p>
-              </div>
-            </div>
+          <div :if="view().business.type === 'home_kitchen'">
+            <HomeKitchenControls
+              :city="view().business.city || ''"
+              :prepTimeMinutes="view().business.prepTimeMinutes ?? 45"
+              :deliveryRadiusMeters="view().business.deliveryRadiusMeters ?? 3000"
+              :openDays="openCookingDays()"
+              :busy="profileSaving()"
+              :notice="profileNotice()"
+              @toggleDay="toggleCookingDay($event)"
+              @selectPrep="saveKitchenProfile({ prepTimeMinutes: $event })"
+              @selectRadius="saveKitchenProfile({ deliveryRadiusMeters: $event })"
+            />
+          </div>
+
+          <div :if="season()">
+            <FarmSeasonPanel
+              :market="season().market || ''"
+              :currency="view().business.currency || 'usd'"
+              :boxesNext="season().boxesNext ?? 0"
+              :activeMembers="season().activeMembers ?? 0"
+              :pausedMembers="season().pausedMembers ?? 0"
+              :plans="season().plans ?? []"
+              :members="season().members ?? []"
+              :saving="seasonSaving()"
+              :error="seasonError()"
+              :notice="seasonNotice()"
+              @createPlan="createSeasonPlan($event)"
+              @togglePlan="toggleSeasonPlan($event)"
+            />
           </div>
 
           <section class="mt-8 console-section-card" aria-labelledby="manage-menu">
@@ -323,62 +355,7 @@ const canonicalPath = '/manage'
             </div>
           </section>
 
-          {{-- A farm's season.
-
-            Only farms have one, and only a farm's account holds the permission
-            that fills it, so the section is absent rather than empty for a
-            restaurant. The number a farm acts on - boxes to pack - leads,
-            because "how many members" and "how many boxes" are different
-            numbers the moment somebody pauses for August. --}}
-          <section :if="season()" class="mt-12" aria-labelledby="farm-season">
-            <h2 id="farm-season" class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('season.title') }}</h2>
-            <p :if="season().market" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ season().market }}</p>
-
-            <div class="grid grid-cols-2 gap-3 mt-4 lg:grid-cols-4">
-              <div :for="tile in seasonTiles()" x-cloak class="p-5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
-                <p class="text-[26px] font-semibold tracking-[-0.02em] tabular-nums">{{ tile.count }}</p>
-                <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
-              </div>
-            </div>
-
-            <h3 class="mt-8 text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('season.plans') }}</h3>
-
-            <div class="mt-3 space-y-2">
-              <div :for="plan in season().plans" x-cloak class="flex flex-wrap gap-4 justify-between items-baseline p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
-                <div>
-                  <p class="text-[15px] font-medium">{{ plan.name }}</p>
-                  <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">{{ planLine(plan) }}</p>
-                </div>
-                <p class="text-[15px] tabular-nums">{{ perBox(plan) }}</p>
-              </div>
-            </div>
-
-            <h3 class="mt-8 text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('season.who') }}</h3>
-
-            <p :if="season().members.length === 0" class="mt-3 text-[15px]" style="color: var(--ink-soft)">{{ t('season.nobody') }}</p>
-
-            <div class="mt-3 space-y-2">
-              <div :for="member in season().members" x-cloak class="flex flex-wrap gap-4 justify-between items-baseline p-4 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
-                <div class="min-w-0">
-                  <p class="text-[15px] font-medium truncate">{{ memberName(member) }}</p>
-                  <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">{{ memberLine(member) }}</p>
-                  <div :if="member.hold" class="mt-3 text-[13px]">
-                    <p class="font-medium">{{ memberHoldCopy(member.hold.reason, 'title') }}</p>
-                    <p class="mt-1" style="color: var(--ink-soft)">{{ t('farm_holds.packing_date') }} · <time :datetime="member.hold.packingDate">{{ day(member.hold.packingDate) }}</time></p>
-                    <p class="mt-1" style="color: var(--ink-soft)">{{ memberHoldCopy(member.hold.reason, 'nextStep') }}</p>
-                    <a :if="hasOrderingOption(member.hold.reason)" href="#ordering-options" class="inline-block mt-2 font-medium underline underline-offset-4">{{ t('manage.how_people_order') }}</a>
-                  </div>
-                </div>
-                <span
-                  class="px-3 py-1 text-[11px] rounded-full shrink-0"
-                  :style="member.status === 'active' && !member.hold ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-                >
-                  <span :if="member.hold">{{ t('farm_holds.held') }}</span>
-                  <span :else>{{ memberStatus(member) }}</span>
-                </span>
-              </div>
-            </div>
-          </section>
+          {{-- Farm season is now rendered above via the shared FarmSeasonPanel STX component. --}}
 
           <section id="ordering-options" class="mt-12 scroll-mt-24">
             <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('manage.how_people_order') }}</h2>
@@ -581,6 +558,181 @@ const canonicalPath = '/manage'
 
       /* A farm's season, or null for a business that does not sell one. */
       const season = state(null)
+      const seasonSaving = state(false)
+      const seasonError = state('')
+      const seasonNotice = state('')
+      const profileSaving = state(false)
+      const profileNotice = state('')
+
+      const openCookingDays = derived(() => (view()?.hours ?? []).filter(day => !day.isClosed).map(day => day.dayOfWeek))
+
+      const operatorRoleBadge = derived(() => {
+        const type = view()?.business?.type
+        if (type === 'home_kitchen')
+          return 'Home kitchen'
+        if (type === 'farm')
+          return 'Local farm'
+        return 'Merchant'
+      })
+
+      const operatorSubtitle = derived(() => {
+        const current = view()?.business
+        if (!current)
+          return ''
+        if (current.type === 'home_kitchen')
+          return 'Home address hidden until order confirmed'
+        if (current.type === 'farm')
+          return season()?.market || current.city || ''
+        return current.city || ''
+      })
+
+      const heroStats = derived(() => {
+        const current = view()
+        if (!current) {
+          return {
+            s1: { label: '', value: 0, accent: false },
+            s2: { label: '', value: 0, accent: false },
+            s3: { label: '', value: 0, accent: false },
+            s4: { label: '', value: 0, accent: false },
+          }
+        }
+        const type = current.business.type
+        if (type === 'home_kitchen') {
+          return {
+            s1: { label: 'Open orders', value: current.counts.openOrders, accent: current.counts.openOrders > 0 },
+            s2: { label: 'Active dishes', value: activeItems().filter(item => item.isAvailable).length, accent: true },
+            s3: { label: 'Cooking days', value: `${openCookingDays().length} / 7`, accent: false },
+            s4: { label: 'Prep lead time', value: `${current.business.prepTimeMinutes ?? 45} min`, accent: false },
+          }
+        }
+        if (type === 'farm') {
+          const s = season()
+          const held = s ? s.members.filter(member => member.hold).length : 0
+          return {
+            s1: { label: 'Boxes next', value: s?.boxesNext ?? current.counts.openOrders, accent: (s?.boxesNext ?? 0) > 0 },
+            s2: { label: 'Active members', value: s?.activeMembers ?? 0, accent: true },
+            s3: { label: 'Farm stand items', value: activeItems().length, accent: false },
+            s4: { label: 'Paused / held', value: (s?.pausedMembers ?? 0) + held, accent: held > 0 },
+          }
+        }
+        const openBills = tableSetup()?.summary?.openBills ?? 0
+        return {
+          s1: { label: 'Orders', value: current.counts.openOrders, accent: current.counts.openOrders > 0 },
+          s2: { label: 'Menu', value: activeItems().length, accent: false },
+          s3: { label: 'Tables', value: tableSetup()?.summary?.total ?? current.counts.tables ?? 0, accent: false },
+          s4: { label: 'Open bills', value: openBills, accent: openBills > 0 },
+        }
+      })
+
+      async function toggleCookingDay(dayOfWeek) {
+        const current = view()
+        if (!current || profileSaving())
+          return
+        const dayEntry = current.hours.find(entry => entry.dayOfWeek === dayOfWeek)
+        if (!dayEntry)
+          return
+        profileSaving.set(true)
+        profileNotice.set('')
+        try {
+          const opening = dayEntry.isClosed
+          const templateDay = current.hours.find(entry => !entry.isClosed && entry.intervals.length > 0)
+          const defaultIntervals = templateDay?.intervals?.length ? templateDay.intervals : [{ opensAt: 660, closesAt: 1200 }]
+          const response = await send(`/api/manage/${encodeURIComponent(slug())}/hours`, {
+            dayOfWeek,
+            isClosed: !opening,
+            intervals: opening ? defaultIntervals : [],
+            revision: dayEntry.revision,
+          })
+          const payload = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            profileNotice.set(payload.message || 'Could not update cooking day.')
+            return
+          }
+          if (payload.data?.day) {
+            view.set({
+              ...current,
+              hours: current.hours.map(entry => entry.dayOfWeek === dayOfWeek ? payload.data.day : entry),
+            })
+          }
+          profileNotice.set(opening ? 'Cooking day opened.' : 'Cooking day closed.')
+        }
+        finally {
+          profileSaving.set(false)
+        }
+      }
+
+      async function saveKitchenProfile(changes) {
+        const current = view()
+        if (!current || profileSaving())
+          return
+        profileSaving.set(true)
+        profileNotice.set('')
+        try {
+          const response = await send(`/api/manage/${encodeURIComponent(slug())}/profile`, changes)
+          const payload = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            profileNotice.set(payload.message || 'Could not save kitchen settings.')
+            return
+          }
+          view.set({
+            ...current,
+            business: {
+              ...current.business,
+              prepTimeMinutes: Number(payload.data?.prepTimeMinutes ?? current.business.prepTimeMinutes),
+              deliveryRadiusMeters: Number(payload.data?.deliveryRadiusMeters ?? current.business.deliveryRadiusMeters),
+            },
+          })
+          profileNotice.set('Kitchen settings saved.')
+        }
+        finally {
+          profileSaving.set(false)
+        }
+      }
+
+      async function createSeasonPlan(draft) {
+        if (seasonSaving())
+          return
+        seasonSaving.set(true)
+        seasonError.set('')
+        seasonNotice.set('')
+        try {
+          const response = await send(`/api/manage/${encodeURIComponent(slug())}/shares/plans`, draft)
+          const payload = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            seasonError.set(payload.message || 'Could not create share box plan.')
+            return
+          }
+          if (payload.data)
+            season.set(payload.data)
+          seasonNotice.set('Share box plan created.')
+        }
+        finally {
+          seasonSaving.set(false)
+        }
+      }
+
+      async function toggleSeasonPlan(plan) {
+        if (seasonSaving())
+          return
+        seasonSaving.set(true)
+        seasonError.set('')
+        seasonNotice.set('')
+        try {
+          const nextActive = plan.isActive === false
+          const response = await send(`/api/manage/${encodeURIComponent(slug())}/shares/plans/${plan.id}`, { isActive: nextActive })
+          const payload = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            seasonError.set(payload.message || 'Could not update share box plan.')
+            return
+          }
+          if (payload.data)
+            season.set(payload.data)
+          seasonNotice.set(nextActive ? 'Share plan opened for members.' : 'Share plan paused.')
+        }
+        finally {
+          seasonSaving.set(false)
+        }
+      }
 
       // Edits in flight, keyed by id, so a field the merchant has typed into
       // is not thrown away when the list re-renders.
@@ -679,11 +831,13 @@ const canonicalPath = '/manage'
         if (!current)
           return []
 
-        return [
+        const list = [
           { key: 'delivery', label: say('order.delivery', 'Delivery'), on: current.business.offersDelivery },
           { key: 'pickup', label: say('order.pickup', 'Pickup'), on: current.business.offersPickup },
-          { key: 'dineIn', label: say('order.dine_in', 'Dine in'), on: current.business.offersDineIn },
         ]
+        if ((current.business.type !== 'home_kitchen' && current.business.type !== 'farm') || current.business.offersDineIn)
+          list.push({ key: 'dineIn', label: say('order.dine_in', 'Dine in'), on: current.business.offersDineIn })
+        return list
       })
 
       /*

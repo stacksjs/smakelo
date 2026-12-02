@@ -1,0 +1,228 @@
+<script server>
+export const city = $props.city || ''
+export const prepTimeMinutes = Number($props.prepTimeMinutes ?? 45)
+export const deliveryRadiusMeters = Number($props.deliveryRadiusMeters ?? 3000)
+export const openDays = $props.openDays ?? []
+export const busy = Boolean($props.busy)
+export const notice = $props.notice || ''
+export const privacyTitle = $props.privacyTitle || 'Home address stays private'
+export const privacyBody = $props.privacyBody || 'Diners only see your neighborhood until an order is confirmed.'
+export const cookingDaysLabel = $props.cookingDaysLabel || 'Cooking days'
+export const cookingDaysHint = $props.cookingDaysHint || 'Tap any day to open or close your kitchen.'
+export const prepLabel = $props.prepLabel || 'Prep lead time'
+export const radiusLabel = $props.radiusLabel || 'Neighborhood delivery radius'
+export const testID = $props.testID || ''
+</script>
+
+<script client>
+const emit = defineEmits(['toggleDay', 'selectPrep', 'selectRadius'])
+
+const cityText = useReactiveProp('city', {{ city }})
+const prepMinutes = useReactiveProp('prepTimeMinutes', {{ prepTimeMinutes }})
+const radiusMeters = useReactiveProp('deliveryRadiusMeters', {{ deliveryRadiusMeters }})
+const activeDays = useReactiveProp('openDays', {{ openDays }})
+const isBusy = useReactiveProp('busy', {{ busy }})
+const statusNotice = useReactiveProp('notice', {{ notice }})
+const privacyHeading = useReactiveProp('privacyTitle', {{ privacyTitle }})
+const privacyCopy = useReactiveProp('privacyBody', {{ privacyBody }})
+const daysHeading = useReactiveProp('cookingDaysLabel', {{ cookingDaysLabel }})
+const daysHint = useReactiveProp('cookingDaysHint', {{ cookingDaysHint }})
+const prepHeading = useReactiveProp('prepLabel', {{ prepLabel }})
+const radiusHeading = useReactiveProp('radiusLabel', {{ radiusLabel }})
+
+const dayChips = [
+  { dayOfWeek: 1, short: 'Mon' },
+  { dayOfWeek: 2, short: 'Tue' },
+  { dayOfWeek: 3, short: 'Wed' },
+  { dayOfWeek: 4, short: 'Thu' },
+  { dayOfWeek: 5, short: 'Fri' },
+  { dayOfWeek: 6, short: 'Sat' },
+  { dayOfWeek: 0, short: 'Sun' },
+]
+
+const prepOptions = [20, 30, 45, 60, 90]
+const radiusOptions = [
+  { meters: 1500, label: '1.5 km' },
+  { meters: 3000, label: '3 km' },
+  { meters: 5000, label: '5 km' },
+  { meters: 8000, label: '8 km' },
+]
+
+function isDayOpen(dayOfWeek: number): boolean {
+  const list = activeDays()
+  return Array.isArray(list) && list.includes(dayOfWeek)
+}
+
+function haptic() {
+  const hostCraft = (globalThis as { craft?: { haptics?: { selection?: () => void } } }).craft
+  void hostCraft?.haptics?.selection?.()
+}
+
+function onToggleDay(dayOfWeek: number) {
+  if (isBusy())
+    return
+  haptic()
+  emit('toggleDay', dayOfWeek)
+}
+
+function onSelectPrep(minutes: number) {
+  if (isBusy())
+    return
+  haptic()
+  emit('selectPrep', minutes)
+}
+
+function onSelectRadius(meters: number) {
+  if (isBusy())
+    return
+  haptic()
+  emit('selectRadius', meters)
+}
+</script>
+
+@if ($native)
+  <div data-native="View" class="gap-4 mt-4" @if(testID)testID="{{ testID }}"@endif>
+    <div data-native="View" class="flex-row gap-3 items-start mx-4 p-4 bg-success-soft border border-line rounded-panel">
+      <div data-native="View" class="items-center justify-center h-9 w-9 rounded-[10px] bg-success-solid">
+        <span data-native="Icon" symbol="lock.shield.fill" class="h-4 w-4 text-white"></span>
+      </div>
+      <div data-native="View" class="flex-1 gap-1">
+        <span data-native="Text" class="font-bold text-[15px] text-fg" :text="privacyHeading()"></span>
+        <span data-native="Text" class="text-[13px] text-fg-muted" :text="privacyCopy()"></span>
+        <span data-native="Text" :show="cityText()" class="font-semibold text-[12px] text-success" :text="'Public area: ' + cityText()"></span>
+      </div>
+    </div>
+
+    <div data-native="View" class="gap-3 mx-4 p-4 bg-panel border border-line rounded-panel">
+      <div data-native="View" class="gap-0.5">
+        <span data-native="Text" class="font-bold text-[16px] text-fg" :text="daysHeading()"></span>
+        <span data-native="Text" class="text-[13px] text-fg-muted" :text="daysHint()"></span>
+      </div>
+      <div data-native="View" class="flex-row flex-wrap gap-2">
+        <button
+          data-native="Button"
+          type="button"
+          :for="day in dayChips"
+          :key="day.dayOfWeek"
+          :disabled="isBusy()"
+          :testID="'native-hk-day-' + day.dayOfWeek"
+          :class="isDayOpen(day.dayOfWeek) ? 'px-3.5 py-2 rounded-full bg-accent-soft border border-accent text-[14px] font-semibold text-accent' : 'px-3.5 py-2 rounded-full bg-surface-sunken border border-line text-[14px] font-semibold text-fg-muted'"
+          :title="day.short"
+          @click="onToggleDay(day.dayOfWeek)"
+        ></button>
+      </div>
+    </div>
+
+    <div data-native="View" class="gap-3 mx-4 p-4 bg-panel border border-line rounded-panel">
+      <span data-native="Text" class="font-bold text-[16px] text-fg" :text="prepHeading()"></span>
+      <div data-native="View" class="flex-row flex-wrap gap-2">
+        <button
+          data-native="Button"
+          type="button"
+          :for="mins in prepOptions"
+          :key="mins"
+          :disabled="isBusy()"
+          :testID="'native-hk-prep-' + mins"
+          :class="Number(prepMinutes()) === mins ? 'px-3.5 py-2 rounded-full bg-accent-soft border border-accent text-[14px] font-semibold text-accent' : 'px-3.5 py-2 rounded-full bg-surface-sunken border border-line text-[14px] font-semibold text-fg'"
+          :title="mins + ' min'"
+          @click="onSelectPrep(mins)"
+        ></button>
+      </div>
+    </div>
+
+    <div data-native="View" class="gap-3 mx-4 p-4 bg-panel border border-line rounded-panel">
+      <span data-native="Text" class="font-bold text-[16px] text-fg" :text="radiusHeading()"></span>
+      <div data-native="View" class="flex-row flex-wrap gap-2">
+        <button
+          data-native="Button"
+          type="button"
+          :for="opt in radiusOptions"
+          :key="opt.meters"
+          :disabled="isBusy()"
+          :testID="'native-hk-radius-' + opt.meters"
+          :class="Number(radiusMeters()) === opt.meters ? 'px-3.5 py-2 rounded-full bg-accent-soft border border-accent text-[14px] font-semibold text-accent' : 'px-3.5 py-2 rounded-full bg-surface-sunken border border-line text-[14px] font-semibold text-fg'"
+          :title="opt.label"
+          @click="onSelectRadius(opt.meters)"
+        ></button>
+      </div>
+      <span data-native="Text" :show="statusNotice()" class="text-[13px] text-success" :text="statusNotice()"></span>
+    </div>
+  </div>
+@else
+  <section id="home-kitchen-studio" class="mt-8 console-section-card scroll-mt-24" aria-labelledby="home-kitchen-studio-title" @if(testID)data-testid="{{ testID }}"@endif>
+    <div class="flex flex-wrap gap-4 items-start justify-between">
+      <div>
+        <span class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-semibold tracking-[0.08em] uppercase rounded-full" style="background: var(--accent-soft); color: var(--action)">
+          <i class="w-3.5 h-3.5 i-hugeicons-pot-01" aria-hidden="true"></i>
+          Home kitchen studio
+        </span>
+        <h2 id="home-kitchen-studio-title" class="mt-2 font-bold text-[20px] tracking-[-0.02em]" :text="daysHeading()">{{ cookingDaysLabel }}</h2>
+        <p class="mt-1 text-[14px]" style="color: var(--ink-soft)" :text="daysHint()">{{ cookingDaysHint }}</p>
+      </div>
+      <p :if="statusNotice()" role="status" class="px-3 py-1.5 text-[13px] font-medium rounded-full" style="background: var(--mint-soft); color: var(--mint-ink)" :text="statusNotice()">{{ notice }}</p>
+    </div>
+
+    <div class="flex gap-3 items-start mt-5 p-4 rounded-2xl" style="background: var(--mint-soft); border: 1px solid color-mix(in srgb, var(--mint-ink) 20%, transparent)">
+      <span class="flex items-center justify-center w-9 h-9 rounded-xl shrink-0" style="background: var(--paper-raised); color: var(--mint-ink)">
+        <i class="w-4 h-4 i-hugeicons-shield-01" aria-hidden="true"></i>
+      </span>
+      <div class="min-w-0">
+        <p class="font-semibold text-[14px]" :text="privacyHeading()">{{ privacyTitle }}</p>
+        <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)" :text="privacyCopy()">{{ privacyBody }}</p>
+        <p :if="cityText()" class="mt-1.5 text-[12px] font-semibold" style="color: var(--mint-ink)">
+          Public neighborhood: <span :text="cityText()">{{ city }}</span>
+        </p>
+      </div>
+    </div>
+
+    <div class="grid gap-6 mt-6 lg:grid-cols-3">
+      <div>
+        <p class="text-[12px] font-semibold tracking-[0.12em] uppercase" style="color: var(--ink-soft)" :text="daysHeading()">{{ cookingDaysLabel }}</p>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button
+            :for="day in dayChips"
+            :key="day.dayOfWeek"
+            type="button"
+            :disabled="isBusy()"
+            :aria-pressed="isDayOpen(day.dayOfWeek)"
+            @click="onToggleDay(day.dayOfWeek)"
+            class="px-3.5 py-2 min-h-11 text-[13px] font-semibold rounded-full transition-all"
+            :style="isDayOpen(day.dayOfWeek) ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
+          >{{ day.short }}</button>
+        </div>
+      </div>
+
+      <div>
+        <p class="text-[12px] font-semibold tracking-[0.12em] uppercase" style="color: var(--ink-soft)" :text="prepHeading()">{{ prepLabel }}</p>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button
+            :for="mins in prepOptions"
+            :key="mins"
+            type="button"
+            :disabled="isBusy()"
+            :aria-pressed="Number(prepMinutes()) === mins"
+            @click="onSelectPrep(mins)"
+            class="px-3.5 py-2 min-h-11 text-[13px] font-semibold rounded-full tabular-nums transition-all"
+            :style="Number(prepMinutes()) === mins ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
+          >{{ mins }} min</button>
+        </div>
+      </div>
+
+      <div>
+        <p class="text-[12px] font-semibold tracking-[0.12em] uppercase" style="color: var(--ink-soft)" :text="radiusHeading()">{{ radiusLabel }}</p>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button
+            :for="opt in radiusOptions"
+            :key="opt.meters"
+            type="button"
+            :disabled="isBusy()"
+            :aria-pressed="Number(radiusMeters()) === opt.meters"
+            @click="onSelectRadius(opt.meters)"
+            class="px-3.5 py-2 min-h-11 text-[13px] font-semibold rounded-full tabular-nums transition-all"
+            :style="Number(radiusMeters()) === opt.meters ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
+          >{{ opt.label }}</button>
+        </div>
+      </div>
+    </div>
+  </section>
+@endif
