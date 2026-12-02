@@ -7,6 +7,7 @@ import { generateXcodeProject, resolveXcodegen } from '@stacksjs/actions/build/i
 import { prepareIosSimulatorDriver, serializeSimulatorSteps } from '@stacksjs/mobile/testing'
 import mobile from '../../config/mobile'
 import { NATIVE_REGIONS } from '../../resources/functions/native-api'
+import { prepareBuyerSessionJourney } from './ios-buyer-session'
 import { prepareTrackingJourney } from './ios-tracking'
 
 const [appPath, databasePath, artifactPath] = Bun.argv.slice(2)
@@ -57,6 +58,7 @@ const fromOrders: SimulatorStep[] = [
   { command: 'expectexact', text: first.name, seconds: 30 },
 ]
 const tracking = await prepareTrackingJourney(database, origin)
+const buyer = prepareBuyerSessionJourney(database, origin)
 const script = serializeSimulatorSteps([
   { command: 'launch' },
   { command: 'expectid', text: 'native-home-scroll', seconds: 55 },
@@ -67,6 +69,7 @@ const script = serializeSimulatorSteps([
   ...fromOrders,
   { command: 'shot', name: 'warm-discover-filtered' },
   ...tracking.steps,
+  ...buyer.steps,
 ])
 
 const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
@@ -97,6 +100,7 @@ const transport = Bun.serve({
       const result = await response.clone().json() as SearchPage
       traffic.push({ filtered: params.get('partners_only') === '1', total: result.total, orderable: orderable(result) })
     }
+    await buyer.observe(incoming.pathname, headers, response)
     return tracking.observe(incoming.pathname, headers, startedAt, response)
   },
 })
@@ -118,6 +122,7 @@ const controller = Bun.serve({
       if (!/^[\w-]+\.png$/.test(name))
         return new Response('Invalid screenshot name', { status: 400 })
       await Bun.write(join(artifacts, name), await request.arrayBuffer())
+      await buyer.checkpoint(name)
       return new Response('ok')
     }
     return new Response('Not found', { status: 404 })
@@ -153,7 +158,7 @@ try {
     '-scheme', projectName, '-destination', `id=${device}`, '-parallel-testing-enabled', 'NO',
     '-derivedDataPath', join(artifacts, 'driver-build'),
     '-resultBundlePath', join(artifacts, 'discover.xcresult'),
-    '-test-timeouts-enabled', 'YES', '-maximum-test-execution-time-allowance', '300',
+    '-test-timeouts-enabled', 'YES', '-maximum-test-execution-time-allowance', '420',
     'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'ONLY_ACTIVE_ARCH=YES',
   ])
   const cold = traffic.findIndex(row => row.filtered && row.total === filtered.total && row.orderable)
@@ -162,9 +167,11 @@ try {
   assert(cold >= 0 && reset > cold && warm > reset, 'The device must request filtered, reset, and filtered results in that order')
   console.log(`iOS opened ${filtered.total} orderable places from Orders on both the first and retained Discover visit.`)
   await Bun.write(join(artifacts, 'tracking-stream.json'), JSON.stringify(await tracking.verify(), null, 2))
+  await Bun.write(join(artifacts, 'buyer-session.json'), JSON.stringify(buyer.verify(), null, 2))
 }
 finally {
   await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({ all: all.total, filtered: filtered.total, traffic }, null, 2))
+  buyer.close()
   controller.stop(true)
   transport.stop(true)
   if (device)
