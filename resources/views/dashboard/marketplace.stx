@@ -651,7 +651,7 @@ defineClientPayload({ operationLabels, showListingConnect })
       <div class="w-full sm:w-52">
         <label for="marketplace-support-order" class="block mb-1.5 font-medium text-gray-600 text-sm dark:text-gray-300">{{ t('support_queue.order_number') }}</label>
         <input id="marketplace-support-order" type="text" data-dashboard-field inputmode="numeric" autocomplete="off" spellcheck="false"
-          :value="supportOrderDraft()" @input="supportOrderDraft.set($event.target.value)" class="marketplace-field text-sm">
+          :value="supportOrderDraft()" @input="supportOrderEdit.set($event.target.value)" class="text-sm marketplace-field">
       </div>
       <Button type="submit" variant="secondary" class="min-h-11" :disabled="working()">{{ t('support_queue.find_order') }}</Button>
       <Button :if="supportOrderParam() !== undefined || supportOrderDraft()" type="button" variant="ghost" class="min-h-11" :disabled="working()" @click="clearSupportOrder">{{ t('support_queue.clear_search') }}</Button>
@@ -1060,7 +1060,8 @@ const reviewFlags = state<ReviewFlagRecord[]>([])
 const supportIssues = state<SupportIssue[]>([])
 const supportOrderParam = derived(() => active() === 'orderSupport' ? searchParams.get('orderId') : undefined)
 const supportOrderFilter = derived(() => supportOrderNumber(supportOrderParam()))
-const supportOrderDraft = state(supportOrderParam() ?? '')
+const supportOrderEdit = state<string | null>(null)
+const supportOrderDraft = derived(() => supportOrderEdit() ?? supportOrderFilter()?.toString() ?? supportOrderParam() ?? '')
 const supportOrderError = state('')
 const settlementCheck = state<{ issueId: number, data: SupportRefundSettlement | null } | null>(null)
 const checkingSettlement = state(false)
@@ -1321,7 +1322,7 @@ function findSupportOrder() {
 
   supportOrderError.set('')
   const value = String(order)
-  supportOrderDraft.set(value)
+  supportOrderEdit.set(null)
   if (supportOrderParam() === value) {
     notice.set(false)
     settlementCheck.set(null)
@@ -1333,7 +1334,7 @@ function findSupportOrder() {
 }
 
 function clearSupportOrder() {
-  supportOrderDraft.set('')
+  supportOrderEdit.set(null)
   supportOrderError.set('')
   if (supportOrderParam() !== undefined)
     searchParams.delete('orderId')
@@ -1913,7 +1914,7 @@ async function postChange(change: Operation | null, close: () => void) {
 watch([active, supportOrderParam], () => {
   const order = supportOrderFilter()
   const param = supportOrderParam()
-  supportOrderDraft.set(order === null ? param ?? '' : String(order))
+  supportOrderEdit.set(null)
   supportOrderError.set(param !== undefined && order === null ? labels.orderSupport.invalidOrder : '')
   settlementCheck.set(null)
   cancellationRefundCheck.set(null)
