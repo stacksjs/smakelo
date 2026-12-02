@@ -24,7 +24,7 @@ export async function prepareIosLocalization(database: Database, origin: string)
         { command: 'tab', text: current.t('nav.account') },
         { command: 'scrollto', text: `native-language-${language}` },
         { command: 'tapexact', text: option.label },
-        { command: 'expectexact', text: copy.t('native.account.language_selected', { language: option.label }), seconds: 30 },
+        { command: 'labelid', id: `native-language-${language}`, text: copy.t('native.account.language_selected', { language: option.label }) },
       )
     }
     locale = language
@@ -71,7 +71,7 @@ export async function prepareIosLocalization(database: Database, origin: string)
     { command: 'tab', text: acceptanceCopy(locale).t('nav.account') },
     { command: 'scrollto', text: 'native-language-en' },
     { command: 'tapexact', text: 'English' },
-    { command: 'expectexact', text: acceptanceCopy('en').t('native.account.language_selected', { language: 'English' }), seconds: 30 },
+    { command: 'labelid', id: 'native-language-en', text: acceptanceCopy('en').t('native.account.language_selected', { language: 'English' }) },
   )
 
   return {
