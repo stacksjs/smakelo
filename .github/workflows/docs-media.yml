@@ -150,8 +150,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run docs-media.yml --ref main
 
-      # GITHUB_TOKEN pushes do not trigger downstream workflows, so kick off CI
-      # (which chains into Deploy) once so the live /docs site gets the refreshed media.
+      # GITHUB_TOKEN pushes do not trigger CI. Dispatch CI explicitly so its
+      # final job can deploy the verified documentation revision.
       - name: Trigger CI and live docs deploy
         if: steps.commit.outputs.changed == 'true'
         env:

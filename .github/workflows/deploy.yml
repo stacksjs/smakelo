@@ -1,18 +1,16 @@
 name: Deploy
 
-# Push to deploy.
-#
-# Gated on CI rather than firing on the push itself: `buddy deploy` activates a
-# release atomically, so the failure mode of deploying an untested commit is a
-# live site running it, not a red check somebody notices later.
+# Called by CI after all checks pass. Keeping the handoff in the same run also
+# deploys CI runs dispatched with GITHUB_TOKEN by the docs publisher.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      revision:
+        description: Exact main commit verified by CI
+        type: string
+        required: true
 
-  # Ship a specific commit without pushing, and reach environments that no
-  # branch maps to.
+  # Deploy a selected ref or target a separate environment.
   workflow_dispatch:
     inputs:
       environment:
@@ -22,7 +20,7 @@ on:
         default: production
 
 concurrency:
-  group: deploy-${{ github.event.inputs.environment || 'production' }}
+  group: deploy-${{ inputs.environment || 'production' }}
   # Never cancel a deploy in flight. Half of one is a release uploaded but not
   # activated, or services restarted against the previous release's env.
   cancel-in-progress: false
@@ -39,7 +37,11 @@ jobs:
   # release with both deploys green. Checked here, when the deploy's turn
   # comes: if main has moved on, the newer commit's own CI run deploys it.
   current:
-    if: github.event_name == 'workflow_run'
+    if: >-
+      inputs.revision != '' &&
+      inputs.revision == github.sha &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == format('{0}/.github/workflows/ci.yml@refs/heads/main', github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -50,7 +52,7 @@ jobs:
       - id: tip
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          SHA: ${{ inputs.revision }}
         run: |
           tip=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
           if [ "$tip" = "$SHA" ]; then
@@ -62,20 +64,18 @@ jobs:
 
   deploy:
     needs: current
-    # The deploy job has secrets. Accept successful CI only for a branch run
-    # from this repository at the tip of main, before checking out or installing.
+    # CI calls only after lint, types and tests succeed. Check that the tested
+    # revision is still current before granting access to deployment secrets.
     if: >-
       always() && (
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_repository.full_name == github.repository &&
-       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
-       needs.current.outputs.latest == 'true'))
+      needs.current.outputs.latest == 'true' ||
+      (inputs.revision == '' && github.event_name == 'workflow_dispatch' &&
+       contains(github.workflow_ref, '/.github/workflows/deploy.yml@')))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # Attach a GitHub Environment to get required reviewers and to scope these
     # secrets to it.
-    environment: ${{ github.event.inputs.environment || 'production' }}
+    environment: ${{ inputs.environment || 'production' }}
 
     steps:
       # Missing secrets fail this job rather than skipping it.
@@ -143,7 +143,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           # The exact commit CI approved, not whatever main points at now.
-          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ inputs.revision || github.sha }}
 
       - name: Setup Pantry
         if: steps.check.outputs.configured == 'true'
@@ -208,7 +208,7 @@ jobs:
         if: steps.check.outputs.configured == 'true'
         env:
           APP_DOMAIN: ${{ vars.APP_DOMAIN || 'tipami.org' }}
-          DEPLOYMENT_ENV: ${{ github.event.inputs.environment || 'production' }}
+          DEPLOYMENT_ENV: ${{ inputs.environment || 'production' }}
           APP_KEY: ${{ secrets.APP_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -374,7 +374,7 @@ jobs:
       # only asks for a healthy page rather than a changed one.
       - name: Record the live build
         id: before
-        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
         run: |
@@ -386,7 +386,7 @@ jobs:
         id: deploy
         if: steps.check.outputs.configured == 'true'
         run: |
-          case "${{ github.event.inputs.environment || 'production' }}" in
+          case "${{ inputs.environment || 'production' }}" in
             production) ./buddy deploy --prod --env-file .env --yes ;;
             staging) ./buddy deploy --staging --yes ;;
             development) ./buddy deploy --dev --yes ;;
@@ -418,9 +418,9 @@ jobs:
         if: failure() && steps.deploy.outcome == 'failure'
         env:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
-          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TARGET_SHA: ${{ inputs.revision || github.sha }}
         run: |
-          ./buddy deploy:rollback --env ${{ github.event.inputs.environment || 'production' }} --all --only-if-live "$TARGET_SHA" || echo "::error::The rollback did not complete; check which release each site serves."
+          ./buddy deploy:rollback --env ${{ inputs.environment || 'production' }} --all --only-if-live "$TARGET_SHA" || echo "::error::The rollback did not complete; check which release each site serves."
           echo "::error::Deploy of ${TARGET_SHA::7} failed; sites it had switched were rolled back."
           exit 1
 
@@ -434,7 +434,7 @@ jobs:
       # rather than checked once, because the gateway reload and the DNS or
       # certificate reconciliation above it are not instant.
       - name: Verify the deploy is live
-        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
           BEFORE: ${{ steps.before.outputs.build }}
@@ -462,7 +462,7 @@ jobs:
           exit 1
 
       - name: Verify hosted account providers
-        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
           OAUTH_GOOGLE: ${{ steps.runtime.outputs.oauth_google }}
@@ -470,7 +470,7 @@ jobs:
         run: bun .github/scripts/verify-hosted-socials.ts
 
       - name: Verify the hosted map stylesheet
-        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
         run: |
@@ -490,7 +490,7 @@ jobs:
           exit 1
 
       - name: Verify the hosted Stripe sandbox
-        if: steps.runtime.outputs.stripe_sandbox == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.runtime.outputs.stripe_sandbox == 'true' && (inputs.environment || 'production') == 'production'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
         run: |
@@ -505,7 +505,7 @@ jobs:
           exit 1
 
       - name: Verify hosted order settlement webhooks
-        if: steps.runtime.outputs.stripe_order_sandbox == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.runtime.outputs.stripe_order_sandbox == 'true' && (inputs.environment || 'production') == 'production'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
         run: |
@@ -521,7 +521,7 @@ jobs:
           exit 1
 
       - name: Verify hosted farm-share billing
-        if: steps.runtime.outputs.stripe_csa_sandbox == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.runtime.outputs.stripe_csa_sandbox == 'true' && (inputs.environment || 'production') == 'production'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
         run: |
@@ -540,7 +540,7 @@ jobs:
           exit 1
 
       - name: Verify hosted dine-in billing
-        if: steps.runtime.outputs.stripe_dine_sandbox == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.runtime.outputs.stripe_dine_sandbox == 'true' && (inputs.environment || 'production') == 'production'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
         run: |
@@ -556,7 +556,7 @@ jobs:
           exit 1
 
       - name: Verify the hosted dashboard
-        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
         env:
           DASHBOARD_URL: https://smakelo-ops.stacksjs.com
         run: |
@@ -579,11 +579,11 @@ jobs:
           exit 1
 
       - name: Verify generated Marketplace stylesheets
-        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
         run: bun .github/scripts/verify-marketplace-styles.ts
 
       - name: Verify password-protected documentation
-        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
           DOCS_AUTH_USER: ${{ secrets.DOCS_AUTH_USER }}

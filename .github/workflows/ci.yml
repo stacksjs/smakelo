@@ -175,3 +175,12 @@ jobs:
 
       - name: Test Suite
         run: bun run test
+
+  deploy:
+    name: Deploy verified main revision
+    needs: [lint, typecheck, test]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    uses: ./.github/workflows/deploy.yml
+    with:
+      revision: ${{ github.sha }}
+    secrets: inherit
