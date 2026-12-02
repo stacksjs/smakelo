@@ -8,6 +8,7 @@ import { prepareIosSimulatorDriver, serializeSimulatorSteps } from '@stacksjs/mo
 import mobile from '../../config/mobile'
 import { NATIVE_REGIONS } from '../../resources/functions/native-api'
 import { prepareBuyerSessionJourney } from './ios-buyer-session'
+import { prepareCourierJourney } from './ios-courier'
 import { prepareTrackingJourney } from './ios-tracking'
 
 const [appPath, databasePath, artifactPath] = Bun.argv.slice(2)
@@ -59,6 +60,8 @@ const fromOrders: SimulatorStep[] = [
 ]
 const tracking = await prepareTrackingJourney(database, origin)
 const buyer = prepareBuyerSessionJourney(database, origin)
+let device: string | undefined
+const courier = prepareCourierJourney(database, () => device, mobile.ios.bundleId)
 const script = serializeSimulatorSteps([
   { command: 'launch' },
   { command: 'expectid', text: 'native-home-scroll', seconds: 55 },
@@ -70,6 +73,7 @@ const script = serializeSimulatorSteps([
   { command: 'shot', name: 'warm-discover-filtered' },
   ...tracking.steps,
   ...buyer.steps,
+  ...courier.steps,
 ])
 
 const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
@@ -78,6 +82,8 @@ const transport = Bun.serve({
   port: 47229,
   async fetch(request) {
     const incoming = new URL(request.url)
+    if (courier.refuse(incoming.pathname))
+      return new Response(null, { status: 503 })
     const upstream = new URL(origin)
     upstream.pathname = incoming.pathname
     upstream.search = incoming.search
@@ -101,6 +107,7 @@ const transport = Bun.serve({
       traffic.push({ filtered: params.get('partners_only') === '1', total: result.total, orderable: orderable(result) })
     }
     await buyer.observe(incoming.pathname, headers, response)
+    await courier.observe(incoming.pathname, request.method, headers, response)
     return tracking.observe(incoming.pathname, headers, startedAt, response)
   },
 })
@@ -115,6 +122,7 @@ const controller = Bun.serve({
       const note = (await request.text()).trim()
       tracking.note(note)
       console.log(note.replace(/(tipami:\/\/track\?code=)[a-f0-9]+/g, '$1[fixture]'))
+      await courier.checkpoint(note)
       return new Response('ok')
     }
     if (url.pathname === '/save') {
@@ -134,16 +142,16 @@ async function run(args: string[]) {
   assert.equal(await child.exited, 0, `${args.slice(0, 3).join(' ')} failed`)
 }
 
-let device: string | undefined
 try {
   const available = Bun.spawnSync(['xcrun', 'simctl', 'list', '-j', 'devices', 'available'])
   assert.equal(available.exitCode, 0, available.stderr.toString())
   const { devices } = JSON.parse(available.stdout.toString()) as {
     devices: Record<string, { udid: string, name: string, isAvailable: boolean }[]>
   }
+  const selection = Bun.env.TIPAMI_IOS_TEST_DEVICE
   device = Object.entries(devices).filter(([runtime]) => runtime.includes('.iOS-')).reverse()
     .flatMap(([, entries]) => entries)
-    .find(entry => entry.isAvailable && entry.name.startsWith('iPhone'))?.udid
+    .find(entry => entry.isAvailable && (selection ? entry.udid === selection : entry.name.startsWith('iPhone')))?.udid
   assert(device, 'The macOS runner needs an available iPhone simulator')
   const { output, projectName } = prepareIosSimulatorDriver({
     ...mobile.ios,
@@ -158,7 +166,7 @@ try {
     '-scheme', projectName, '-destination', `id=${device}`, '-parallel-testing-enabled', 'NO',
     '-derivedDataPath', join(artifacts, 'driver-build'),
     '-resultBundlePath', join(artifacts, 'discover.xcresult'),
-    '-test-timeouts-enabled', 'YES', '-maximum-test-execution-time-allowance', '420',
+    '-test-timeouts-enabled', 'YES', '-maximum-test-execution-time-allowance', '540',
     'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'ONLY_ACTIVE_ARCH=YES',
   ])
   const cold = traffic.findIndex(row => row.filtered && row.total === filtered.total && row.orderable)
@@ -168,6 +176,7 @@ try {
   console.log(`iOS opened ${filtered.total} orderable places from Orders on both the first and retained Discover visit.`)
   await Bun.write(join(artifacts, 'tracking-stream.json'), JSON.stringify(await tracking.verify(), null, 2))
   await Bun.write(join(artifacts, 'buyer-session.json'), JSON.stringify(buyer.verify(), null, 2))
+  await Bun.write(join(artifacts, 'courier-journey.json'), JSON.stringify(courier.verify(), null, 2))
 }
 finally {
   await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({ all: all.total, filtered: filtered.total, traffic }, null, 2))
