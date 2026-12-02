@@ -9,7 +9,7 @@ The public demonstration storefront runs at [tipami.org](https://tipami.org).
 ![Tipami editorial storefront homepage](/screens/index/guest-desktop.png)
 
 > [!IMPORTANT]
-> **Public demonstration boundaries.** The directory listings come from real places in Los Angeles, Wuppertal, and Gescher via OpenStreetMap and Foursquare Open Source Places. Partner merchants, menus, reviews, orders, couriers, and farm shares are invented so every marketplace flow can be exercised without placing real orders at real businesses. Card payments run strictly in Stripe test mode when configured, and nothing on the demo site can be purchased.
+> **Public demonstration boundaries.** The directory combines curated listings and OpenStreetMap imports for real places in Los Angeles, Wuppertal, and Gescher. Partner merchants, menus, reviews, orders, couriers, and farm shares are invented so every marketplace flow can be exercised without placing real orders at real businesses. Card payments run strictly in Stripe test mode when configured, and nothing on the demo site can be purchased.
 
 ## Core Marketplace Pillars
 

@@ -6,10 +6,9 @@
  * row is for. The OpenStreetMap imports that sit alongside these are in
  * `osm-listings*.ts`, one file per region.
  *
- * These are real places. Names, neighbourhoods and approximate coordinates are
- * drawn from public sources (OpenStreetMap and Foursquare's Open Source Places
- * dataset, both openly licensed) and hand-checked; a few addresses are
- * approximate, which is why `source` says so per row.
+ * Directory listings describe real places. The curated rows are maintained
+ * here, and imported rows carry their OpenStreetMap source. New snapshots
+ * also record the original OpenStreetMap object identifier.
  *
  * Everything else on this site is invented, and the distinction is the point:
  *
