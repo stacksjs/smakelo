@@ -16,6 +16,7 @@ const [appPath, databasePath, artifactPath] = Bun.argv.slice(2)
 assert(appPath && databasePath && artifactPath, 'Supply the simulator app, seeded database, and artifact directory')
 const artifacts = resolve(artifactPath)
 await mkdir(artifacts, { recursive: true })
+const testResult = join(artifacts, 'discover.xcresult')
 
 const origin = 'http://127.0.0.1:47227'
 const region = NATIVE_REGIONS.find(region => region.slug === 'los-angeles')!
@@ -64,22 +65,38 @@ const buyer = await prepareBuyerSessionJourney(database, origin)
 const localization = await prepareIosLocalization(database, origin)
 let device: string | undefined
 const courier = prepareCourierJourney(database, () => device, mobile.ios.bundleId)
+const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
+const verified = new Set<string>()
+const journeys = [
+  {
+    name: 'verify-discover',
+    steps: [
+      ...fromOrders,
+      { command: 'shot', name: 'cold-discover-filtered' },
+      { command: 'tapexact', text: 'Reset filters' },
+      { command: 'expectexact', text: count(all.total), seconds: 40 },
+      ...fromOrders,
+      { command: 'shot', name: 'warm-discover-filtered' },
+    ] satisfies SimulatorStep[],
+    verify() {
+      const cold = traffic.findIndex(row => row.filtered && row.total === filtered.total && row.orderable)
+      const reset = traffic.findIndex((row, index) => index > cold && !row.filtered && row.total === all.total)
+      const warm = traffic.findIndex((row, index) => index > reset && row.filtered && row.total === filtered.total && row.orderable)
+      assert(cold >= 0 && reset > cold && warm > reset, 'The device must request filtered, reset, and filtered results in that order')
+      console.log(`iOS opened ${filtered.total} orderable places from Orders on both the first and retained Discover visit.`)
+    },
+  },
+  { name: 'verify-tracking', steps: tracking.steps, verify: tracking.verify, file: 'tracking-stream.json' },
+  { name: 'verify-buyer', steps: buyer.steps, verify: buyer.verify, file: 'buyer-session.json' },
+  { name: 'verify-localization', steps: localization.steps, verify: localization.verify, file: 'localized-orders.json' },
+  { name: 'verify-courier', steps: courier.steps, verify: courier.verify, file: 'courier-journey.json' },
+]
 const script = serializeSimulatorSteps([
   { command: 'launch' },
   { command: 'expectid', text: 'native-home-scroll', seconds: 55 },
-  ...fromOrders,
-  { command: 'shot', name: 'cold-discover-filtered' },
-  { command: 'tapexact', text: 'Reset filters' },
-  { command: 'expectexact', text: count(all.total), seconds: 40 },
-  ...fromOrders,
-  { command: 'shot', name: 'warm-discover-filtered' },
-  ...tracking.steps,
-  ...buyer.steps,
-  ...localization.steps,
-  ...courier.steps,
+  ...journeys.flatMap(journey => [...journey.steps, { command: 'exec' as const, name: journey.name }]),
 ])
 
-const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
 const transport = Bun.serve({
   hostname: '127.0.0.1',
   port: 47229,
@@ -133,6 +150,15 @@ const controller = Bun.serve({
     if (url.pathname === '/exec') {
       const name = url.searchParams.get('name') ?? ''
       try {
+        const journey = journeys.find(entry => entry.name === name)
+        if (journey) {
+          assert(!verified.has(name), 'Each journey must be verified once')
+          const evidence = await journey.verify()
+          if (journey.file)
+            await Bun.write(join(artifacts, journey.file), JSON.stringify(evidence, null, 2))
+          verified.add(name)
+          return new Response('ok')
+        }
         if (await buyer.exec(name) || await courier.checkpoint(name))
           return new Response('ok')
       }
@@ -162,6 +188,34 @@ async function run(args: string[], timeout = 600_000) {
   assert.equal(await child.exited, 0, `${args.slice(0, 3).join(' ')} failed`)
 }
 
+async function captureFailedRun(simulator: string) {
+  const bundleId = mobile.ios.bundleId
+  // Keep launch and idle evidence even when XCTest fails before a driver assertion.
+  const predicate = [
+    `(process IN {"SpringBoard", "runningboardd", "launchd_sim"} AND eventMessage CONTAINS "${bundleId}")`,
+    '(process == "Tipami" AND (eventMessage CONTAINS[c] "animations are idle" OR eventMessage CONTAINS[c] "main run loop idle" OR eventMessage BEGINSWITH "[craft animations]"))',
+  ].join(' OR ')
+
+  async function collect(file: string, args: string[]) {
+    const child = Bun.spawn(args, {
+      stdout: Bun.file(join(artifacts, file)),
+      stderr: 'inherit',
+      signal: AbortSignal.timeout(30_000),
+    })
+    assert.equal(await child.exited, 0, `Could not collect ${file}`)
+  }
+
+  const attempts = await Promise.allSettled([
+    run(['xcrun', 'simctl', 'io', simulator, 'screenshot', join(artifacts, 'failed-simulator-screen.png')], 15_000),
+    collect('ios-simulator-lifecycle.log', ['xcrun', 'simctl', 'spawn', simulator, 'log', 'show', '--last', '15m', '--style', 'compact', '--info', '--predicate', predicate]),
+    collect('ios-test-summary.json', ['xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', testResult]),
+  ])
+  for (const attempt of attempts) {
+    if (attempt.status === 'rejected')
+      console.error('iOS diagnostics incomplete', attempt.reason)
+  }
+}
+
 try {
   const available = Bun.spawnSync(['xcrun', 'simctl', 'list', '-j', 'devices', 'available'])
   assert.equal(available.exitCode, 0, available.stderr.toString())
@@ -185,33 +239,19 @@ try {
     'xcodebuild', 'test', '-project', join(output, projectName + '.xcodeproj'),
     '-scheme', projectName, '-destination', `id=${device}`, '-parallel-testing-enabled', 'NO',
     '-derivedDataPath', join(artifacts, 'driver-build'),
-    '-resultBundlePath', join(artifacts, 'discover.xcresult'),
+    '-resultBundlePath', testResult,
     '-test-timeouts-enabled', 'YES', '-maximum-test-execution-time-allowance', '540',
     'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'ONLY_ACTIVE_ARCH=YES',
   ])
-  const cold = traffic.findIndex(row => row.filtered && row.total === filtered.total && row.orderable)
-  const reset = traffic.findIndex((row, index) => index > cold && !row.filtered && row.total === all.total)
-  const warm = traffic.findIndex((row, index) => index > reset && row.filtered && row.total === filtered.total && row.orderable)
-  assert(cold >= 0 && reset > cold && warm > reset, 'The device must request filtered, reset, and filtered results in that order')
-  console.log(`iOS opened ${filtered.total} orderable places from Orders on both the first and retained Discover visit.`)
-  await Bun.write(join(artifacts, 'tracking-stream.json'), JSON.stringify(await tracking.verify(), null, 2))
-  await Bun.write(join(artifacts, 'courier-journey.json'), JSON.stringify(courier.verify(), null, 2))
-  await Bun.write(join(artifacts, 'buyer-session.json'), JSON.stringify(buyer.verify(), null, 2))
-  await Bun.write(join(artifacts, 'localized-orders.json'), JSON.stringify(localization.verify(), null, 2))
+  assert.deepEqual([...verified], journeys.map(journey => journey.name), 'Verify every installed iOS journey in order')
 }
 catch (error) {
-  if (device) {
-    try {
-      await run(['xcrun', 'simctl', 'io', device, 'screenshot', join(artifacts, 'failed-simulator-screen.png')], 15_000)
-    }
-    catch (screenshotError) {
-      console.error('Could not capture the failed simulator screen', screenshotError)
-    }
-  }
+  if (device)
+    await captureFailedRun(device)
   throw error
 }
 finally {
-  await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({ all: all.total, filtered: filtered.total, traffic }, null, 2))
+  await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({ all: all.total, filtered: filtered.total, traffic, verified: [...verified] }, null, 2))
   buyer.close()
   controller.stop(true)
   transport.stop(true)
