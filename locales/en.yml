@@ -666,6 +666,7 @@ dine_refunds:
   cancelled_orders: Cancelled orders
   operations_title: Dine-in refunds
   operations_empty: No dine-in refunds need attention.
+  operations_unavailable: Dine-in refunds are unavailable. Refresh to try again.
   ledger: The original ledger does not match this bill.
   payment: The Stripe payment does not match this share.
   provider: The Stripe refund needs review.
@@ -1098,6 +1099,7 @@ marketplace:
   payment_review_refresh: "Refresh"
   wallet_transfers_title: "Merchant transfers"
   wallet_transfers_empty: "All merchant transfers are up to date."
+  wallet_transfers_unavailable: "Wallet transfers are unavailable. Refresh to try again."
   wallet_transfer_proceeds: "Merchant proceeds"
   wallet_transfer_balance: "Waiting for available Stripe balance."
   wallet_transfer_confirmation: "Waiting for Stripe confirmation."
@@ -1112,6 +1114,7 @@ marketplace:
   transfer_balance_unconfigured: "The Stripe sandbox is not configured for marketplace payments."
   transfer_balance_unavailable: "Stripe’s balance is temporarily unavailable. Refresh to try again."
   payment_review_empty: "No cancelled order payments need attention."
+  cancelled_payments_unavailable: "Cancelled order payments are unavailable. Refresh to try again."
   cancellation_source_kitchen: "Cancelled by the kitchen"
   cancellation_source_delivery: "Delivery was cancelled"
   cancellation_source_checkout: "Wallet checkout expired"

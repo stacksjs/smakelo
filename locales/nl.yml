@@ -665,6 +665,7 @@ dine_refunds:
   cancelled_orders: Geannuleerde bestellingen
   operations_title: Terugbetalingen in het restaurant
   operations_empty: Er zijn geen terugbetalingen in het restaurant die aandacht vragen.
+  operations_unavailable: Terugbetalingen voor tafelbestellingen zijn niet beschikbaar. Vernieuw de pagina om het opnieuw te proberen.
   ledger: De oorspronkelijke boekingen komen niet overeen met deze rekening.
   payment: De Stripe-betaling komt niet overeen met dit aandeel.
   provider: De Stripe-terugbetaling moet worden beoordeeld.
@@ -1097,6 +1098,7 @@ marketplace:
   payment_review_refresh: "Vernieuwen"
   wallet_transfers_title: "Overboekingen aan zaken"
   wallet_transfers_empty: "Alle overboekingen aan zaken zijn bijgewerkt."
+  wallet_transfers_unavailable: "Overboekingen uit tegoed zijn niet beschikbaar. Vernieuw de pagina om het opnieuw te proberen."
   wallet_transfer_proceeds: "Opbrengst voor de zaak"
   wallet_transfer_balance: "Wacht op beschikbaar Stripe-saldo."
   wallet_transfer_confirmation: "Wacht op bevestiging van Stripe."
@@ -1111,6 +1113,7 @@ marketplace:
   transfer_balance_unconfigured: "De Stripe-sandbox is niet ingesteld voor marktplaatsbetalingen."
   transfer_balance_unavailable: "Het Stripe-saldo is tijdelijk niet beschikbaar. Vernieuw om het opnieuw te proberen."
   payment_review_empty: "Er zijn geen betalingen voor geannuleerde bestellingen die aandacht vragen."
+  cancelled_payments_unavailable: "Betalingen voor geannuleerde bestellingen zijn niet beschikbaar. Vernieuw de pagina om het opnieuw te proberen."
   cancellation_source_kitchen: "Geannuleerd door de keuken"
   cancellation_source_delivery: "Bezorging geannuleerd"
   cancellation_source_checkout: "Betaaltermijn voor bestelling met tegoed verstreken"

@@ -665,6 +665,7 @@ dine_refunds:
   cancelled_orders: Stornierte Bestellungen
   operations_title: Erstattungen im Restaurant
   operations_empty: Keine Erstattungen im Restaurant zu prüfen.
+  operations_unavailable: Erstattungen für Tischbestellungen sind nicht verfügbar. Lade die Ansicht erneut.
   ledger: Die ursprünglichen Buchungen stimmen nicht mit dieser Rechnung überein.
   payment: Die Stripe-Zahlung stimmt nicht mit diesem Anteil überein.
   provider: Die Stripe-Erstattung muss geprüft werden.
@@ -1097,6 +1098,7 @@ marketplace:
   payment_review_refresh: "Aktualisieren"
   wallet_transfers_title: "Auszahlungen an Betriebe"
   wallet_transfers_empty: "Alle Auszahlungen an Betriebe sind auf dem aktuellen Stand."
+  wallet_transfers_unavailable: "Überweisungen aus Guthaben sind nicht verfügbar. Lade die Ansicht erneut."
   wallet_transfer_proceeds: "Erlös für den Betrieb"
   wallet_transfer_balance: "Wartet auf verfügbares Stripe-Guthaben."
   wallet_transfer_confirmation: "Wartet auf Bestätigung durch Stripe."
@@ -1111,6 +1113,7 @@ marketplace:
   transfer_balance_unconfigured: "Die Stripe-Sandbox ist nicht für Marktplatzzahlungen eingerichtet."
   transfer_balance_unavailable: "Das Stripe-Guthaben ist vorübergehend nicht abrufbar. Bitte erneut aktualisieren."
   payment_review_empty: "Keine Zahlungen für stornierte Bestellungen offen."
+  cancelled_payments_unavailable: "Zahlungen für stornierte Bestellungen sind nicht verfügbar. Lade die Ansicht erneut."
   cancellation_source_kitchen: "Von der Küche storniert"
   cancellation_source_delivery: "Lieferung storniert"
   cancellation_source_checkout: "Zahlungsfrist für Guthabenbestellung abgelaufen"

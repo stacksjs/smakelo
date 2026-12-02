@@ -188,7 +188,7 @@ defineClientPayload({ operationLabels, showListingConnect })
     <a :if="failure()?.status === 401" href="/login" class="font-semibold text-red-900 text-sm underline dark:text-red-100">{{ t('nav.sign_in') }}</a>
     <Button :if="failure()?.status !== 401 && failure()?.status !== 403" variant="secondary" @click="load">{{ t('common.retry') }}</Button>
   </div>
-  <div :if="loading() && active() !== 'orderSupport'" class="mt-6 p-8 bg-white dark:bg-gray-900/80 border border-gray-200/90 dark:border-gray-800 rounded-2xl shadow-xs flex flex-col items-center text-center" role="status">
+  <div :if="loading() && active() !== 'orderSupport' && active() !== 'paymentReview'" class="mt-6 p-8 bg-white dark:bg-gray-900/80 border border-gray-200/90 dark:border-gray-800 rounded-2xl shadow-xs flex flex-col items-center text-center" role="status">
     <img src="/images/logos/tipami.svg" alt="" width="40" height="40" class="rounded-[11px] motion-safe:animate-pulse">
     <p class="mt-3 font-semibold text-gray-900 text-sm dark:text-gray-100">{{ t('common.loading') }}</p>
     <div class="grid gap-3 grid-cols-1 sm:grid-cols-3 mt-6 w-full" aria-hidden="true">
@@ -400,10 +400,10 @@ defineClientPayload({ operationLabels, showListingConnect })
     </div>
   </section>
 
-  <section :if="active() === 'paymentReview' && !failure() && !loading()" class="mt-7" aria-labelledby="marketplace-payment-review">
+  <section :if="active() === 'paymentReview' && !failure()" class="mt-7" aria-labelledby="marketplace-payment-review">
     <div class="flex flex-wrap gap-2 items-center justify-between">
       <h2 id="marketplace-payment-review" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('marketplace.payment_review_title') }}</h2>
-      <Button variant="secondary" @click="load">{{ t('marketplace.payment_review_refresh') }}</Button>
+      <Button variant="secondary" :disabled="working()" @click="load">{{ t('marketplace.payment_review_refresh') }}</Button>
     </div>
     <section :if="transferBalance() && transferBalance()?.state !== 'disabled'" class="mt-5" aria-labelledby="marketplace-transfer-balance">
       <h3 id="marketplace-transfer-balance" class="font-semibold text-gray-900 dark:text-white">{{ t('marketplace.transfer_balance_title') }}</h3>
@@ -428,8 +428,10 @@ defineClientPayload({ operationLabels, showListingConnect })
     </section>
     <section class="mt-5" aria-labelledby="marketplace-wallet-transfers">
       <h3 id="marketplace-wallet-transfers" class="font-semibold text-gray-900 dark:text-white">{{ t('marketplace.wallet_transfers_title') }}</h3>
-      <p :if="!walletTransfers().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.wallet_transfers_empty') }}</p>
-      <div :if="walletTransfers().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+      <p :if="paymentPanels().wallet === 'loading'" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('common.loading') }}</p>
+      <p :if="paymentPanels().wallet === 'unavailable'" role="alert" class="mt-3 text-red-800 text-sm dark:text-red-200">{{ t('marketplace.wallet_transfers_unavailable') }}</p>
+      <p :if="paymentPanels().wallet === 'ready' && !walletTransfers().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.wallet_transfers_empty') }}</p>
+      <div :if="paymentPanels().wallet === 'ready' && walletTransfers().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
         <article :for="transfer in walletTransfers()" x-cloak class="flex flex-wrap gap-3 items-start justify-between py-4">
           <div>
             <h4 class="font-medium text-gray-900 dark:text-white">{{ labels.orderReference.replace('{id}', String(transfer.orderId)) }}<span :if="transfer.businessName"> · {{ transfer.businessName }}</span></h4>
@@ -443,8 +445,10 @@ defineClientPayload({ operationLabels, showListingConnect })
       </div>
     </section>
     <h3 class="mt-5 font-semibold text-gray-900 dark:text-white">{{ t('dine_refunds.cancelled_orders') }}</h3>
-    <p :if="!paymentReview().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.payment_review_empty') }}</p>
-    <div :if="paymentReview().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+    <p :if="paymentPanels().cancellations === 'loading'" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('common.loading') }}</p>
+    <p :if="paymentPanels().cancellations === 'unavailable'" role="alert" class="mt-3 text-red-800 text-sm dark:text-red-200">{{ t('marketplace.cancelled_payments_unavailable') }}</p>
+    <p :if="paymentPanels().cancellations === 'ready' && !paymentReview().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.payment_review_empty') }}</p>
+    <div :if="paymentPanels().cancellations === 'ready' && paymentReview().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
       <article :for="check in paymentReview()" :key="check.id" :data-cancellation-id="check.id" x-cloak class="flex flex-wrap gap-3 items-start justify-between py-4">
         <div>
           <h3 class="font-medium text-gray-900 dark:text-white">{{ labels.orderReference.replace('{id}', String(check.orderId)) }}<span :if="check.businessName"> · {{ check.businessName }}</span></h3>
@@ -481,8 +485,10 @@ defineClientPayload({ operationLabels, showListingConnect })
       </article>
     </div>
     <h3 class="mt-6 font-semibold text-gray-900 dark:text-white">{{ t('dine_refunds.operations_title') }}</h3>
-    <p :if="!dineRefunds().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('dine_refunds.operations_empty') }}</p>
-    <div :if="dineRefunds().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+    <p :if="paymentPanels().dineIn === 'loading'" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('common.loading') }}</p>
+    <p :if="paymentPanels().dineIn === 'unavailable'" role="alert" class="mt-3 text-red-800 text-sm dark:text-red-200">{{ t('dine_refunds.operations_unavailable') }}</p>
+    <p :if="paymentPanels().dineIn === 'ready' && !dineRefunds().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('dine_refunds.operations_empty') }}</p>
+    <div :if="paymentPanels().dineIn === 'ready' && dineRefunds().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
       <article :for="check in dineRefunds()" x-cloak class="flex flex-wrap gap-3 items-start justify-between py-4">
         <div>
           <h4 class="font-medium text-gray-900 dark:text-white">{{ check.businessName }} · {{ t('dine_refunds.bill') }} #{{ check.tabId }}</h4>
@@ -1056,6 +1062,9 @@ const markets = state<MarketStatus[]>([])
 const canManageMarket = state(false)
 const deliveryIssues = state<DeliveryIssue[]>([])
 const paymentReview = state<PaymentCheck[]>([])
+type PaymentPanel = 'cancellations' | 'dineIn' | 'wallet'
+const loadingPaymentPanels = { cancellations: 'loading', dineIn: 'loading', wallet: 'loading' } as const
+const paymentPanels = state<Record<PaymentPanel, 'loading' | 'ready' | 'unavailable'>>(loadingPaymentPanels)
 const cancellationRefundCheck = state<{ id: number, data: CancellationRefundEvidence | null } | null>(null)
 const checkingCancellationRefund = state(false)
 const cancellationRefund = derived(() => {
@@ -1162,6 +1171,21 @@ async function load() {
       apply(value)
   }
 
+  async function receivePaymentPanel<T>(panel: PaymentPanel, response: Promise<Data<T>>, apply: (data: T) => void) {
+    try {
+      await receive(response, ({ data }) => {
+        apply(data)
+        paymentPanels.update(panels => ({ ...panels, [panel]: 'ready' }))
+      })
+    }
+    catch (error) {
+      if (error instanceof DashboardApiError && (error.status === 401 || error.status === 403))
+        throw error
+      if (request === requestNumber)
+        paymentPanels.update(panels => ({ ...panels, [panel]: 'unavailable' }))
+    }
+  }
+
   try {
     switch (section) {
       case 'claims':
@@ -1201,17 +1225,15 @@ async function load() {
         await receive(dashboardApi<Data<Awaited<ReturnType<typeof marketplacePackingHolds>>>>('/api/admin/farm-box-holds'), ({ data }) => farmBoxHolds.set(data))
         break
       case 'paymentReview':
-        await receive(Promise.all([
-          dashboardApi<Data<PaymentCheck[]>>('/api/admin/cancellation-payments'),
-          dashboardApi<Data<DineRefund[]>>('/api/admin/dine-refunds'),
-          dashboardApi<Data<TransferBalance>>('/api/admin/connect-transfer-balance').then(result => result.data).catch(() => ({ state: 'unavailable' } as const)),
-          dashboardApi<Data<WalletTransfer[]>>('/api/admin/wallet-transfers'),
-        ]), ([payments, refunds, balance, transfers]) => {
-          paymentReview.set(payments.data)
-          dineRefunds.set(refunds.data)
-          transferBalance.set(balance)
-          walletTransfers.set(transfers.data)
-        })
+        paymentPanels.set(loadingPaymentPanels)
+        transferBalance.set(null)
+        await Promise.all([
+          receivePaymentPanel('cancellations', dashboardApi<Data<PaymentCheck[]>>('/api/admin/cancellation-payments'), data => paymentReview.set(data)),
+          receivePaymentPanel('dineIn', dashboardApi<Data<DineRefund[]>>('/api/admin/dine-refunds'), data => dineRefunds.set(data)),
+          receivePaymentPanel('wallet', dashboardApi<Data<WalletTransfer[]>>('/api/admin/wallet-transfers'), data => walletTransfers.set(data)),
+          receive(dashboardApi<Data<TransferBalance>>('/api/admin/connect-transfer-balance')
+            .then(result => result.data).catch(() => ({ state: 'unavailable' } as const)), data => transferBalance.set(data)),
+        ])
         break
       case 'balances': {
         const selected = balanceSelection()
