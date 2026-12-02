@@ -1,4 +1,5 @@
 <script server>
+import { localizedPolicySections } from '../../app/Actions/Account/policy-sections'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
 const locale = currentLocale()
@@ -8,10 +9,7 @@ const pageDescription = t('legal.privacy.summary')
 const canonicalPath = '/privacy'
 const otherPolicyPath = '/terms'
 const otherPolicyTitle = t('legal.terms.title')
-const sections = ['data', 'location', 'use', 'sharing', 'retention', 'choices', 'changes'].map(section => ({
-  title: t(`legal.privacy.${section}.title`),
-  body: t(`legal.privacy.${section}.body`),
-}))
+const sections = localizedPolicySections('privacy')
 </script>
 
 @include('policy-page')
