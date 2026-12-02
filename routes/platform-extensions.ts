@@ -19,6 +19,8 @@ import { readSupportRefundSettlement } from '../app/Actions/Order/support-refund
 import { prepareNativePaymentSheet } from '../app/Actions/Payment/native-wallet'
 import { decideReviewFlag, flagReview, pendingReviewFlags } from '../app/Actions/Review/moderation'
 import { addBusinessToList, createCuratedList, followedTasterRecommendations, followTaster, publicCuratedList, unfollowTaster, userCuratedLists } from '../app/Actions/Social/lists'
+import { recentActivity } from '../app/Actions/Social/activity'
+import { ensureProfile, profileByHandle, publicProfile, updateProfile } from '../app/Actions/Social/profile'
 import { customerForBuyer } from '../app/Actions/Visitor/identity'
 
 export interface RouteHelpers {
@@ -568,6 +570,79 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
       return response.json({ message: res.reason }, res.status)
     return response.json({ data: res.list })
   })
+
+  // ── Activity and public profiles ──
+
+  /** `GET /api/activity?market=&type=&offset=&limit=`: what people have been doing, newest first. Public. */
+  route.get('/activity', async (request: any) => {
+    return response.json({
+      data: await recentActivity({
+        market: request?.query?.market ? String(request.query.market) : undefined,
+        type: request?.query?.type ? String(request.query.type) : undefined,
+        offset: Number(request?.query?.offset ?? 0),
+        limit: Number(request?.query?.limit ?? 10),
+      }),
+    })
+  })
+
+  /** `GET /api/profile`: the signed-in person's own profile, made on first use. */
+  route.get('/profile', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const profile = await ensureProfile(userId)
+    if (!profile)
+      return response.json({ message: 'Sign in first.' }, 401)
+    return response.json({ data: await publicProfile(profile.handle, userId) })
+  })
+
+  /** `POST /api/profile`: the line about you, your city, and who may see what. */
+  route.post('/profile', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const body = await readJsonBody(request)
+    const saved = await updateProfile(userId, {
+      bio: body.bio,
+      city: body.city,
+      isPublic: body.isPublic,
+      showsSaved: body.showsSaved,
+    })
+    if (!saved.ok)
+      return response.json({ message: saved.reason }, 422)
+    return response.json({ data: await publicProfile(saved.profile.handle, userId) })
+  })
+
+  /** `GET /api/people/{handle}`: a profile and the first page of its timeline. A closed one is a 404, like a missing one. */
+  route.get('/people/{handle}', async (request: any) => {
+    const handle = String(request?.getParam?.('handle') ?? '')
+    const viewerId = await signedInUserId(request)
+    const profile = await publicProfile(handle, viewerId)
+    if (!profile)
+      return response.json({ message: 'Nobody here by that name.' }, 404)
+    const owner = await profileByHandle(handle)
+    const timeline = await recentActivity({ authorUserId: owner!.userId, offset: Number(request?.query?.offset ?? 0), limit: Number(request?.query?.limit ?? 10) })
+    return response.json({ data: { profile, timeline } })
+  })
+
+  /** `POST` and `DELETE /api/people/{handle}/follow`. */
+  async function followByHandle(request: any, follow: boolean) {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const target = await profileByHandle(String(request?.getParam?.('handle') ?? ''))
+    if (!target || (!target.isPublic && target.userId !== userId))
+      return response.json({ message: 'Nobody here by that name.' }, 404)
+    if (!follow)
+      return response.json({ data: await unfollowTaster(userId, target.userId) })
+    const result = await followTaster(userId, target.userId)
+    if (!result.ok)
+      return response.json({ message: result.reason }, 422)
+    return response.json({ data: result })
+  }
+
+  route.post('/people/{handle}/follow', (request: any) => followByHandle(request, true))
+  route.delete('/people/{handle}/follow', (request: any) => followByHandle(request, false))
 
   // ── Live Dine-In Waitlist ──
   route.get('/businesses/{slug}/waitlist', async (request: any) => {

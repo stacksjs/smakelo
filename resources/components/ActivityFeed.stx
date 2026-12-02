@@ -1,0 +1,267 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+/*
+ * The activity feed: who reviewed where, newest first.
+ *
+ * Drawn in the browser from /api/activity, because what it shows changes by
+ * the minute and the page around it is built once. Until the answer arrives
+ * the list is three placeholders the size of an entry, and the entries take
+ * their place where they stand.
+ *
+ * `market` narrows it to one region and `author` (a profile handle) to one
+ * person. `filters` adds the row that narrows it to one kind of place.
+ */
+export const market = String($props.market || '')
+export const author = String($props.author || '')
+export const filters = $props.filters === true || $props.filters === 'true'
+export const pageSize = Number($props.pageSize || 6)
+
+// Plain values: a template expression that names a call is read as a client binding.
+const strBefore = t('activity.reviewed_before')
+const strAfter = t('activity.reviewed_after')
+const strList = t('activity.list_before')
+const strVerified = t('review.verified')
+const strReadMore = t('activity.read_more')
+const strSeePlace = t('activity.see_place')
+const strShowMore = t('activity.show_more')
+const strLoading = t('activity.loading')
+const strEmptyTitle = t('activity.empty_title')
+const strEmptyBody = t('activity.empty_body')
+const strFailed = t('activity.failed')
+const strRetry = t('common.retry')
+const strFilterLabel = t('activity.filter_label')
+const strPhotoAlt = t('activity.photo_alt')
+const kinds = [
+  { type: '', label: t('activity.all'), icon: 'dashboard-square-01' },
+  { type: 'restaurant', label: t('types.restaurant'), icon: 'restaurant-01' },
+  { type: 'cafe', label: t('types.cafe'), icon: 'coffee-01' },
+  { type: 'bakery', label: t('types.bakery'), icon: 'bread-01' },
+  { type: 'farm', label: t('types.farm'), icon: 'plant-01' },
+  { type: 'bar', label: t('types.bar'), icon: 'drink' },
+]
+const clientStrings = JSON.stringify({
+  'activity.just_now': t('activity.just_now'),
+  'activity.stars': t('activity.stars', { count: '{count}' }),
+  'activity.list_places': t('activity.list_places', { count: '{count}' }),
+  'activity.more_photos': t('activity.more_photos', { count: '{count}' }),
+})
+
+defineClientPayload({ author, market, pageSize })
+</script>
+
+<script client lang="ts">
+import type { ActivityItem } from '../functions/activity'
+import { agoLabel, personPath, placePath } from '../functions/activity'
+import { say } from '../functions/i18n'
+import { apiGet } from '../functions/session'
+
+const feedMarket = useReactiveProp('market', {{ market }})
+const feedAuthor = useReactiveProp('author', {{ author }})
+const feedPageSize = useReactiveProp('pageSize', {{ pageSize }})
+
+const entries = state<ActivityItem[]>([])
+const kind = state('')
+const loading = state(true)
+const loadingMore = state(false)
+const failed = state(false)
+const nextOffset = state<number | null>(null)
+let request = 0
+
+async function load(offset = 0) {
+  const turn = ++request
+  const more = offset > 0
+  failed.set(false)
+  if (more)
+    loadingMore.set(true)
+  else
+    loading.set(true)
+
+  try {
+    const query = `offset=${offset}&limit=${Number(feedPageSize()) || 6}`
+    const url = feedAuthor()
+      ? `/api/people/${encodeURIComponent(feedAuthor())}?${query}`
+      : `/api/activity?${query}${feedMarket() ? `&market=${encodeURIComponent(feedMarket())}` : ''}${kind() ? `&type=${encodeURIComponent(kind())}` : ''}`
+    const answer = await apiGet(url, 'no-store')
+    if (turn !== request)
+      return
+    if (!answer.ok)
+      throw new Error('activity unavailable')
+
+    const { data } = await answer.json()
+    const page = feedAuthor() ? data.timeline : data
+    entries.set(more ? [...entries(), ...page.items] : page.items)
+    nextOffset.set(page.nextOffset)
+  }
+  catch {
+    if (turn === request)
+      failed.set(true)
+  }
+  finally {
+    if (turn === request) {
+      loading.set(false)
+      loadingMore.set(false)
+    }
+  }
+}
+
+function choose(type: string) {
+  if (kind() === type)
+    return
+  kind.set(type)
+  entries.set([])
+  nextOffset.set(null)
+  void load()
+}
+
+function showMore() {
+  const offset = nextOffset()
+  if (offset !== null && !loadingMore())
+    void load(offset)
+}
+
+function when(item: ActivityItem): string {
+  return agoLabel(item.at, say('activity.just_now', 'just now'))
+}
+
+function starsLabel(item: ActivityItem): string {
+  return say('activity.stars', '{count} of 5 stars').replace('{count}', String(item.rating ?? 0))
+}
+
+function listSize(item: ActivityItem): string {
+  return say('activity.list_places', '{count} places').replace('{count}', String(item.list?.itemCount ?? 0))
+}
+
+/** Four photographs are shown; the fourth says how many more there are. */
+function shownPhotos(item: ActivityItem) {
+  return item.photos.slice(0, 4)
+}
+
+function hiddenPhotos(item: ActivityItem): string {
+  const extra = item.photos.length - 4
+  return extra > 0 ? say('activity.more_photos', '{count} more').replace('{count}', String(extra)) : ''
+}
+
+void load()
+</script>
+
+<template>
+  <div class="activity">
+    <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+    @if (filters)
+      <div class="activity-kinds" role="group" aria-label="{{ strFilterLabel }}">
+        @foreach (kinds as entry)
+          <button type="button" class="pill" :aria-pressed="kind() === '{{ entry.type }}' ? 'true' : 'false'" @click="choose('{{ entry.type }}')">
+            <i class="h-4 w-4 i-hugeicons-{{ entry.icon }}" aria-hidden="true"></i>
+            {{ entry.label }}
+          </button>
+        @endforeach
+      </div>
+    @endif
+
+    {{-- Three entries' worth of placeholder, replaced where they stand. --}}
+    <ol :if="loading()" x-no-cloak class="activity-feed" aria-busy="true" aria-label="{{ strLoading }}">
+      <li class="activity-item">
+        <span class="person-mark skeleton" aria-hidden="true"></span>
+        <div class="activity-body">
+          <span class="w-[62%] skeleton skeleton-line"></span>
+          <span class="mt-2 w-[24%] skeleton skeleton-line"></span>
+          <span class="mt-4 h-[5.5rem] skeleton"></span>
+        </div>
+      </li>
+      <li class="activity-item">
+        <span class="person-mark skeleton" aria-hidden="true"></span>
+        <div class="activity-body">
+          <span class="w-[54%] skeleton skeleton-line"></span>
+          <span class="mt-2 w-[20%] skeleton skeleton-line"></span>
+          <span class="mt-4 h-[5.5rem] skeleton"></span>
+        </div>
+      </li>
+      <li class="activity-item">
+        <span class="person-mark skeleton" aria-hidden="true"></span>
+        <div class="activity-body">
+          <span class="w-[58%] skeleton skeleton-line"></span>
+          <span class="mt-2 w-[22%] skeleton skeleton-line"></span>
+          <span class="mt-4 h-[5.5rem] skeleton"></span>
+        </div>
+      </li>
+    </ol>
+
+    <ol :if="!loading() && entries().length > 0" x-cloak class="activity-feed">
+      <li :for="item in entries()" :key="item.id" class="activity-item">
+        <a :if="item.person.handle" :href="personPath(item.person.handle)" class="person-mark" :style="'--h: ' + item.person.hue" :aria-label="item.person.name">{{ item.person.initials }}</a>
+        <span :if="!item.person.handle" class="person-mark" :style="'--h: ' + item.person.hue" aria-hidden="true">{{ item.person.initials }}</span>
+
+        <div class="activity-body">
+          <p :if="item.kind === 'review'" class="activity-line">
+            <a :if="item.person.handle" :href="personPath(item.person.handle)">{{ item.person.name }}</a><strong :if="!item.person.handle">{{ item.person.name }}</strong>
+            {{ strBefore }}
+            <a :href="placePath(item.place.slug)">{{ item.place.name }}</a>
+            {{ strAfter }}
+          </p>
+          <p :if="item.kind === 'list'" class="activity-line">
+            <a :if="item.person.handle" :href="personPath(item.person.handle)">{{ item.person.name }}</a><strong :if="!item.person.handle">{{ item.person.name }}</strong>
+            {{ strList }}
+            <strong>{{ item.list.title }}</strong>
+          </p>
+
+          <p class="activity-meta">
+            <time :datetime="item.at">{{ when(item) }}</time>
+            <span :if="item.kind === 'review' && item.verified">{{ strVerified }}</span>
+            <span :if="item.kind === 'list'">{{ listSize(item) }}</span>
+          </p>
+
+          <div :if="item.kind === 'review'" class="star-tiles" role="img" :aria-label="starsLabel(item)">
+            <span :data-on="item.rating >= 1 ? 'true' : 'false'" aria-hidden="true">★</span>
+            <span :data-on="item.rating >= 2 ? 'true' : 'false'" aria-hidden="true">★</span>
+            <span :data-on="item.rating >= 3 ? 'true' : 'false'" aria-hidden="true">★</span>
+            <span :data-on="item.rating >= 4 ? 'true' : 'false'" aria-hidden="true">★</span>
+            <span :data-on="item.rating >= 5 ? 'true' : 'false'" aria-hidden="true">★</span>
+          </div>
+
+          <div :if="item.kind === 'review'" class="activity-quote">
+            <a :href="placePath(item.place.slug)" class="flex-none activity-thumb cover" :data-blur="item.place.photoBlur" :style="'--h: ' + item.place.hue + '; --h2: ' + item.place.hueEnd" tabindex="-1" aria-hidden="true">
+              <img class="cover-photo" :src="item.place.photo" :srcset="item.place.photoSrcset" sizes="96px" alt="" loading="lazy" decoding="async" width="160" height="160">
+            </a>
+            <blockquote>
+              <p :if="item.excerpt">{{ item.excerpt }}</p>
+              <p :if="!item.excerpt" class="activity-quote-place"><strong>{{ item.place.name }}</strong><span>{{ item.place.cuisine || item.place.city }}</span></p>
+              <a :href="placePath(item.place.slug) + '#reviews'" class="storefront-link">
+                <span :if="item.truncated">{{ strReadMore }}</span>
+                <span :if="!item.truncated">{{ strSeePlace }}</span>
+              </a>
+            </blockquote>
+          </div>
+
+          <ul :if="item.photos.length > 0" class="activity-photos">
+            <li :for="photo in shownPhotos(item)" :key="photo.url">
+              <img :src="photo.url" :alt="photo.alt || '{{ strPhotoAlt }}'" loading="lazy" decoding="async" width="240" height="240">
+            </li>
+            <li :if="hiddenPhotos(item)" class="activity-photos-more">{{ hiddenPhotos(item) }}</li>
+          </ul>
+        </div>
+      </li>
+    </ol>
+
+    <div :if="!loading() && !failed() && entries().length === 0" x-cloak class="storefront-empty">
+      <i class="h-8 w-8 i-hugeicons-bubble-chat" aria-hidden="true"></i>
+      <h3>{{ strEmptyTitle }}</h3>
+      <p>{{ strEmptyBody }}</p>
+    </div>
+
+    <div :if="failed()" x-cloak class="storefront-empty" role="alert">
+      <i class="h-8 w-8 i-hugeicons-alert-circle" aria-hidden="true"></i>
+      <h3>{{ strFailed }}</h3>
+      <button type="button" class="storefront-secondary" @click="load()">
+        <i class="h-4 w-4 i-hugeicons-refresh" aria-hidden="true"></i>
+        {{ strRetry }}
+      </button>
+    </div>
+
+    <button :if="nextOffset() !== null && !loading()" x-cloak type="button" class="activity-more" :disabled="loadingMore()" @click="showMore()">
+      <span class="activity-more-mark" aria-hidden="true"><i class="h-4 w-4 i-hugeicons-refresh"></i></span>
+      {{ strShowMore }}
+    </button>
+  </div>
+</template>

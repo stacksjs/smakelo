@@ -10,26 +10,31 @@ Object.assign(globalThis, autoImports)
 
 // TypeScript declarations
 declare global {
+  const localePrefix: typeof autoImports.localePrefix
+  const personPath: typeof autoImports.personPath
+  const placePath: typeof autoImports.placePath
+  const agoLabel: typeof autoImports.agoLabel
+  const monthLabel: typeof autoImports.monthLabel
   const basemapStyle: typeof autoImports.basemapStyle
   const DARK: typeof autoImports.DARK
   const LIGHT: typeof autoImports.LIGHT
   const newFlow: typeof autoImports.newFlow
-  const menuItems: typeof autoImports.menuItems
-  const defaultChoices: typeof autoImports.defaultChoices
-  const toggledChoices: typeof autoImports.toggledChoices
   const unansweredGroup: typeof autoImports.unansweredGroup
-  const basketLine: typeof autoImports.basketLine
-  const basketLineCents: typeof autoImports.basketLineCents
-  const configuredCents: typeof autoImports.configuredCents
   const requestLines: typeof autoImports.requestLines
   const groupRuleLabel: typeof autoImports.groupRuleLabel
   const optionPriceLabel: typeof autoImports.optionPriceLabel
-  const centsFrom: typeof autoImports.centsFrom
   const cartHandlers: typeof autoImports.cartHandlers
   const MAX_DOOR_PHOTOS: typeof autoImports.MAX_DOOR_PHOTOS
   const REVIEW_SECONDS: typeof autoImports.REVIEW_SECONDS
   const TIP_PERCENTS: typeof autoImports.TIP_PERCENTS
   const STORE_TIP_CENTS: typeof autoImports.STORE_TIP_CENTS
+  const basketLine: typeof autoImports.basketLine
+  const basketLineCents: typeof autoImports.basketLineCents
+  const centsFrom: typeof autoImports.centsFrom
+  const configuredCents: typeof autoImports.configuredCents
+  const defaultChoices: typeof autoImports.defaultChoices
+  const menuItems: typeof autoImports.menuItems
+  const toggledChoices: typeof autoImports.toggledChoices
   const codeSheet: typeof autoImports.codeSheet
   const increment: typeof autoImports.increment
   const decrement: typeof autoImports.decrement
@@ -60,7 +65,9 @@ declare global {
   const nativeApiOrigin: typeof autoImports.nativeApiOrigin
   const nativeImageUrl: typeof autoImports.nativeImageUrl
   const nativeMoney: typeof autoImports.nativeMoney
+  const nativeCurrencySymbol: typeof autoImports.nativeCurrencySymbol
   const nativePriceTier: typeof autoImports.nativePriceTier
+  const nativeRating: typeof autoImports.nativeRating
   const nativeEta: typeof autoImports.nativeEta
   const nativeDistance: typeof autoImports.nativeDistance
   const nativeDeliveryFee: typeof autoImports.nativeDeliveryFee
@@ -80,11 +87,14 @@ declare global {
   const stopNativeCourierLocationBeforeSignOut: typeof autoImports.stopNativeCourierLocationBeforeSignOut
   const nativeCourierLocation: typeof autoImports.nativeCourierLocation
   const runNativeCourierLocation: typeof autoImports.runNativeCourierLocation
+  const nativeCourierOffers: typeof autoImports.nativeCourierOffers
+  const runNativeCourierOffers: typeof autoImports.runNativeCourierOffers
   const nativeLanguage: typeof autoImports.nativeLanguage
   const nativeLocalizedPath: typeof autoImports.nativeLocalizedPath
   const onNativeLanguageChange: typeof autoImports.onNativeLanguageChange
   const NATIVE_LANGUAGE_PREFERENCE: typeof autoImports.NATIVE_LANGUAGE_PREFERENCE
   const nativeLanguageOptions: typeof autoImports.nativeLanguageOptions
+  const useNativePullRefresh: typeof autoImports.useNativePullRefresh
   const nativeUi: typeof autoImports.nativeUi
   const newChangeSheet: typeof autoImports.newChangeSheet
   const orderChangeHandlers: typeof autoImports.orderChangeHandlers
@@ -112,6 +122,11 @@ declare global {
   const forgetMe: typeof autoImports.forgetMe
   const may: typeof autoImports.may
   const ACCOUNT_CHANGED: typeof autoImports.ACCOUNT_CHANGED
+  const WALLET_CHANGED: typeof autoImports.WALLET_CHANGED
+  const snapCoord: typeof autoImports.snapCoord
+  const createTableManager: typeof autoImports.createTableManager
+  const TABLE_ZONE_SUGGESTIONS: typeof autoImports.TABLE_ZONE_SUGGESTIONS
+  const TABLE_SEAT_PRESETS: typeof autoImports.TABLE_SEAT_PRESETS
   const tableSessionHandlers: typeof autoImports.tableSessionHandlers
 }
 

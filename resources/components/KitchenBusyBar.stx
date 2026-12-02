@@ -81,21 +81,21 @@ effect(() => {
           :disabled="saving()"
           @click="applyBusy({ busyPrepBumpMinutes: 0 })"
           class="px-3 py-1.5 font-medium text-[12px] rounded-full transition-all"
-          :style="status()?.busyPrepBumpMinutes === 0 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+          :style="status()?.busyPrepBumpMinutes === 0 ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
         >Normal</button>
         <button
           type="button"
           :disabled="saving()"
           @click="applyBusy({ busyPrepBumpMinutes: 10 })"
           class="px-3 py-1.5 font-medium text-[12px] rounded-full transition-all"
-          :style="status()?.busyPrepBumpMinutes === 10 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+          :style="status()?.busyPrepBumpMinutes === 10 ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
         >+10m rush</button>
         <button
           type="button"
           :disabled="saving()"
           @click="applyBusy({ busyPrepBumpMinutes: 20 })"
           class="px-3 py-1.5 font-medium text-[12px] rounded-full transition-all"
-          :style="status()?.busyPrepBumpMinutes === 20 ? 'background: var(--accent-soft); color: var(--accent)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+          :style="status()?.busyPrepBumpMinutes === 20 ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
         >+20m rush</button>
 
         <button

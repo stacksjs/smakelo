@@ -49,6 +49,7 @@ export { default as OrderWalletRestoration } from '../../../app/Models/OrderWall
 export { default as OrderWalletTransferReversal } from '../../../app/Models/OrderWalletTransferReversal'
 export { default as Payment } from '../../../app/Models/Payment'
 export { default as Product } from '../../../app/Models/Product'
+export { default as Profile } from '../../../app/Models/Profile'
 export { default as ReviewPhoto } from '../../../app/Models/ReviewPhoto'
 export { default as ReviewVote } from '../../../app/Models/ReviewVote'
 export { default as StoreCredit } from '../../../app/Models/StoreCredit'

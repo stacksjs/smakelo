@@ -361,7 +361,7 @@ function onTogglePlan(plan: any) {
               type="button"
               @click="draftCadence.set(opt.id)"
               class="px-3 py-1.5 font-semibold text-[13px] rounded-full"
-              :style="draftCadence() === opt.id ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper-raised); color: var(--ink-soft); border: 1px solid var(--line)'"
+              :style="draftCadence() === opt.id ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'background: var(--paper-raised); color: var(--ink-soft); border: 1px solid var(--line)'"
             >{{ cadenceText(opt.id) }}</button>
           </div>
         </div>
@@ -435,10 +435,10 @@ function onTogglePlan(plan: any) {
       <div class="flex flex-wrap gap-3 items-center justify-between">
         <h3 class="font-semibold text-[12px] tracking-[0.16em] uppercase" style="color: var(--ink-soft)">{{ L('members_roster', 'Members & packing roster') }}</h3>
         <div class="flex flex-wrap gap-1.5">
-          <button type="button" @click="memberFilter.set('all')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'all' ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('all', 'All') }}</button>
-          <button type="button" @click="memberFilter.set('active')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'active' ? 'background: var(--mint-soft); color: var(--mint-ink)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('active', 'Active') }}</button>
-          <button type="button" @click="memberFilter.set('paused')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'paused' ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('paused', 'Paused') }}</button>
-          <button :if="heldCount() > 0" type="button" @click="memberFilter.set('held')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'held' ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('held', 'Held') }} ({{ heldCount() }})</button>
+          <button type="button" @click="memberFilter.set('all')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'all' ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('all', 'All') }}</button>
+          <button type="button" @click="memberFilter.set('active')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'active' ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('active', 'Active') }}</button>
+          <button type="button" @click="memberFilter.set('paused')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'paused' ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('paused', 'Paused') }}</button>
+          <button :if="heldCount() > 0" type="button" @click="memberFilter.set('held')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'held' ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('held', 'Held') }} ({{ heldCount() }})</button>
         </div>
       </div>
 

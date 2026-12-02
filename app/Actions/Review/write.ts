@@ -4,6 +4,7 @@ import { canActOnBusiness } from '../Account/access'
 import { t } from '../Locale/translate'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
 import { storedTags } from './rating-tags'
+import { publicHandles } from '../Social/profile'
 
 /**
  * Writing, rating and answering reviews.
@@ -378,11 +379,15 @@ export async function reviewsFor(businessId: number, visitorToken?: unknown, use
 
   for (const row of rows) {
     const author = row.customer_id
-      ? await db.selectFrom('customers').where('id', '=', Number(row.customer_id)).select(['name']).executeTakeFirst() as { name?: string } | undefined
+      ? await db.selectFrom('customers').where('id', '=', Number(row.customer_id)).select(['name', 'user_id']).executeTakeFirst() as { name?: string, user_id?: number | null } | undefined
       : undefined
+    // An account has a profile its reviews are gathered on; a guest does not.
+    const authorUserId = Number(author?.user_id) || 0
+    const authorHandle = authorUserId ? (await publicHandles([authorUserId])).get(authorUserId) ?? null : null
 
     out.push({
       id: Number(row.id),
+      authorHandle,
       rating: Number(row.rating),
       title: String(row.title ?? ''),
       body: String(row.body ?? ''),

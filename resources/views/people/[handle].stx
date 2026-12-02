@@ -1,0 +1,328 @@
+<script server>
+/*
+ * A person's public profile.
+ *
+ * Everything on it is something they already said in public: the reviews they
+ * wrote and the lists they made, gathered on one page, with the little they
+ * say about themselves. Their saved places are here only if they chose that.
+ *
+ * Drawn in the browser from /api/people/{handle}. Who is looking decides what
+ * the page is (a stranger's view, or your own with the controls on it), and
+ * the server that renders this template does not know who that is.
+ */
+import { currentLocale, t } from '../../../app/Actions/Locale/translate'
+
+const profileHandle = String(params.handle ?? '')
+
+const clientStrings = JSON.stringify({
+  'profile.joined': t('profile.joined', { date: '{date}' }),
+  'profile.follow': t('profile.follow'),
+  'profile.following': t('profile.following'),
+  'profile.copy_link': t('profile.copy_link'),
+  'profile.link_copied': t('profile.link_copied'),
+  'profile.timeline_total': t('profile.timeline_total', { count: '{count}' }),
+  'profile.stars_row': t('profile.stars_row', { stars: '{stars}', count: '{count}' }),
+  'profile.save': t('profile.save'),
+  'profile.saving': t('profile.saving'),
+  'profile.saved_ok': t('profile.saved_ok'),
+  'profile.save_failed': t('profile.save_failed'),
+  'profile.meta_title': t('profile.meta_title', { name: '{name}' }),
+  'activity.list_places': t('activity.list_places', { count: '{count}' }),
+})
+
+const pageTitle = `${t('profile.account_title')} - Tipami`
+const pageDescription = t('profile.account_body')
+const canonicalPath = '/people'
+const accountPath = `${currentLocale() === 'en' ? '' : `/${currentLocale()}`}/account`
+const discoverPath = `${currentLocale() === 'en' ? '' : `/${currentLocale()}`}/discover`
+
+defineClientPayload({ profileHandle })
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+  </head>
+
+  <body>
+    @include('chrome')
+
+    <main class="mx-auto px-4 sm:px-8 max-w-7xl" data-stx-content>
+      <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+      <div class="pb-24 sm:pb-40">
+        {{-- The head's footprint, until the person arrives in it. --}}
+        <div :if="loading()" x-no-cloak class="profile-head" aria-busy="true">
+          <span class="person-mark person-mark-large skeleton" aria-hidden="true"></span>
+          <div class="grid gap-3">
+            <span class="h-9 max-w-full w-56 skeleton"></span>
+            <span class="w-40 skeleton skeleton-line"></span>
+          </div>
+        </div>
+
+        <div :if="missing()" x-cloak class="mt-10 storefront-empty">
+          <i class="h-8 w-8 i-hugeicons-user-circle" aria-hidden="true"></i>
+          <h3>{{ t('profile.not_found_title') }}</h3>
+          <p>{{ t('profile.not_found_body') }}</p>
+          <a href="{{ discoverPath }}" class="storefront-cta">{{ t('nav.discover') }}</a>
+        </div>
+
+        <div :if="person()" x-cloak>
+          <header class="profile-head">
+            <span class="person-mark person-mark-large" :style="'--h: ' + person().hue" aria-hidden="true">{{ person().initials }}</span>
+
+            <div class="min-w-0">
+              <p :if="!person().isPublic" class="mb-3 storefront-eyebrow">
+                <i class="h-3.5 w-3.5 i-hugeicons-view-off" aria-hidden="true"></i>
+                {{ t('profile.private_badge') }}
+              </p>
+              <h1 class="profile-name">{{ person().name }}</h1>
+              <p class="profile-facts">
+                <span :if="person().city"><i class="h-4 w-4 i-hugeicons-location-01" aria-hidden="true"></i>{{ person().city }}</span>
+                <span :if="joined()"><i class="h-4 w-4 i-hugeicons-calendar-03" aria-hidden="true"></i>{{ joined() }}</span>
+              </p>
+            </div>
+
+            <div class="profile-actions">
+              <button :if="!person().isMe && signedIn()" type="button" class="storefront-cta" :aria-pressed="person().isFollowing ? 'true' : 'false'" :disabled="busy()" @click="toggleFollow()">
+                <i :if="!person().isFollowing" class="h-4 w-4 i-hugeicons-user-add-01" aria-hidden="true"></i>
+                <i :if="person().isFollowing" class="h-4 w-4 i-hugeicons-user-check-01" aria-hidden="true"></i>
+                {{ person().isFollowing ? say('profile.following', 'Following') : say('profile.follow', 'Follow') }}
+              </button>
+              <a :if="!person().isMe && !signedIn()" href="{{ accountPath }}" class="storefront-cta">
+                <i class="h-4 w-4 i-hugeicons-user-add-01" aria-hidden="true"></i>
+                {{ t('profile.sign_in_to_follow') }}
+              </a>
+              <button :if="person().isMe" type="button" class="storefront-cta" :aria-expanded="editing() ? 'true' : 'false'" aria-controls="profile-edit" @click="editing.set(!editing())">
+                <i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>
+                {{ t('profile.edit') }}
+              </button>
+              <button type="button" class="storefront-secondary" @click="copyLink()">
+                <i class="h-4 w-4 i-hugeicons-link-01" aria-hidden="true"></i>
+                <span role="status">{{ copied() ? say('profile.link_copied', 'Link copied') : say('profile.copy_link', 'Copy link') }}</span>
+              </button>
+            </div>
+
+            <p :if="person().bio" class="profile-bio">
+              <i class="h-5 w-5 i-hugeicons-quote-down" aria-hidden="true"></i>
+              <span>{{ person().bio }}</span>
+            </p>
+          </header>
+
+          <div class="profile-layout">
+            <aside aria-labelledby="profile-ratings">
+              <dl class="profile-stats">
+                <div class="profile-stat"><dd>{{ person().counts.reviews }}</dd><dt>{{ t('profile.stat_reviews') }}</dt></div>
+                <div class="profile-stat"><dd>{{ person().counts.photos }}</dd><dt>{{ t('profile.stat_photos') }}</dt></div>
+                <div class="profile-stat"><dd>{{ person().counts.followers }}</dd><dt>{{ t('profile.stat_followers') }}</dt></div>
+                <div class="profile-stat"><dd>{{ person().counts.following }}</dd><dt>{{ t('profile.stat_following') }}</dt></div>
+              </dl>
+
+              <h2 id="profile-ratings" class="mt-8 rail-head">{{ t('profile.ratings_lead') }} <span>{{ t('profile.ratings_rest') }}</span></h2>
+              <ol class="profile-ratings">
+                <li :aria-label="rowLabel(0)"><span class="star-tiles star-tiles-small" aria-hidden="true"><span data-on="true">★</span><span data-on="true">★</span><span data-on="true">★</span><span data-on="true">★</span><span data-on="true">★</span></span><span class="profile-rating-bar" aria-hidden="true"><span :style="'transform: scaleX(' + share(0) + ')'"></span></span><span aria-hidden="true">{{ person().ratings[0] }}</span></li>
+                <li :aria-label="rowLabel(1)"><span class="star-tiles star-tiles-small" aria-hidden="true"><span data-on="true">★</span><span data-on="true">★</span><span data-on="true">★</span><span data-on="true">★</span><span>★</span></span><span class="profile-rating-bar" aria-hidden="true"><span :style="'transform: scaleX(' + share(1) + ')'"></span></span><span aria-hidden="true">{{ person().ratings[1] }}</span></li>
+                <li :aria-label="rowLabel(2)"><span class="star-tiles star-tiles-small" aria-hidden="true"><span data-on="true">★</span><span data-on="true">★</span><span data-on="true">★</span><span>★</span><span>★</span></span><span class="profile-rating-bar" aria-hidden="true"><span :style="'transform: scaleX(' + share(2) + ')'"></span></span><span aria-hidden="true">{{ person().ratings[2] }}</span></li>
+                <li :aria-label="rowLabel(3)"><span class="star-tiles star-tiles-small" aria-hidden="true"><span data-on="true">★</span><span data-on="true">★</span><span>★</span><span>★</span><span>★</span></span><span class="profile-rating-bar" aria-hidden="true"><span :style="'transform: scaleX(' + share(3) + ')'"></span></span><span aria-hidden="true">{{ person().ratings[3] }}</span></li>
+                <li :aria-label="rowLabel(4)"><span class="star-tiles star-tiles-small" aria-hidden="true"><span data-on="true">★</span><span>★</span><span>★</span><span>★</span><span>★</span></span><span class="profile-rating-bar" aria-hidden="true"><span :style="'transform: scaleX(' + share(4) + ')'"></span></span><span aria-hidden="true">{{ person().ratings[4] }}</span></li>
+              </ol>
+            </aside>
+
+            <section aria-labelledby="profile-timeline">
+              <form :if="person().isMe && editing()" id="profile-edit" class="profile-edit" @submit="$event.preventDefault(); saveProfile()">
+                <label class="block">
+                  <span class="font-medium text-[14px]">{{ t('profile.bio_label') }}</span>
+                  <textarea rows="2" maxlength="280" placeholder="{{ t('profile.bio_placeholder') }}" class="account-input" :value="bio()" @input="bio.set($event.target.value)"></textarea>
+                </label>
+                <label class="block">
+                  <span class="font-medium text-[14px]">{{ t('profile.city_label') }}</span>
+                  <input type="text" maxlength="80" autocomplete="address-level2" class="account-input" :value="city()" @input="city.set($event.target.value)">
+                </label>
+                <div class="profile-toggle">
+                  <span id="profile-public-label" class="font-medium text-[14px]">{{ t('profile.public_label') }}<small>{{ t('profile.public_hint') }}</small></span>
+                  <button type="button" class="switch" role="switch" aria-labelledby="profile-public-label" :aria-checked="open() ? 'true' : 'false'" :aria-pressed="open() ? 'true' : 'false'" @click="open.set(!open())"></button>
+                </div>
+                <div class="profile-toggle">
+                  <span id="profile-saved-label" class="font-medium text-[14px]">{{ t('profile.saved_label') }}</span>
+                  <button type="button" class="switch" role="switch" aria-labelledby="profile-saved-label" :aria-checked="showsSaved() ? 'true' : 'false'" :aria-pressed="showsSaved() ? 'true' : 'false'" @click="showsSaved.set(!showsSaved())"></button>
+                </div>
+                <div class="flex flex-wrap gap-3 items-center">
+                  <button type="submit" class="storefront-cta" :disabled="busy()">{{ busy() ? say('profile.saving', 'Saving') : say('profile.save', 'Save profile') }}</button>
+                  <p :if="notice()" role="status" class="font-medium text-[14px]" style="color: var(--info)">{{ notice() }}</p>
+                  <p :if="problem()" role="alert" class="font-medium text-[14px]" style="color: var(--action)">{{ problem() }}</p>
+                </div>
+              </form>
+
+              <div class="profile-section-title">
+                <h2 id="profile-timeline" class="storefront-heading">{{ t('profile.timeline_lead') }}</h2>
+                <span>{{ total() }}</span>
+              </div>
+
+              <ActivityFeed author="{{ profileHandle }}" pageSize="8" />
+            </section>
+
+            <aside>
+              <div :if="person().lists.length > 0" class="mb-10">
+                <h2 class="profile-aside-title">{{ t('profile.lists_title') }}</h2>
+                <ul class="mt-3">
+                  <li :for="list in person().lists" :key="list.slug" class="profile-list">
+                    <strong class="font-semibold truncate">{{ list.title }}</strong>
+                    <span>{{ listSize(list.itemCount) }}</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div :if="person().saved.length > 0">
+                <h2 class="profile-aside-title">{{ t('profile.saved_title') }}</h2>
+                <div class="profile-places">
+                  <a :for="place in person().saved" :key="place.slug" :href="placePath(place.slug)" class="profile-place">
+                    <div class="cover" :data-blur="place.photoBlur" :style="'--h: ' + place.hue + '; --h2: ' + place.hueEnd">
+                      <img class="cover-photo" :src="place.photo" :srcset="place.photoSrcset" sizes="56px" alt="" loading="lazy" decoding="async" width="112" height="112">
+                    </div>
+                    <div class="min-w-0">
+                      <h3 class="truncate">{{ place.name }}</h3>
+                      <p class="truncate">{{ place.cuisine || place.city }}</p>
+                    </div>
+                  </a>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </main>
+    @include('footer')
+
+    <script client>
+      import type { PublicProfile } from '../../../app/Actions/Social/profile'
+      import { monthLabel, placePath } from '../../functions/activity'
+      import { say } from '../../functions/i18n'
+      import { ACCOUNT_CHANGED, apiGet, discard, me, send } from '../../functions/session'
+
+      const person = state<PublicProfile | null>(null)
+      const loading = state(true)
+      const missing = state(false)
+      const signedIn = state(false)
+      const busy = state(false)
+      const copied = state(false)
+      const editing = state(false)
+      const notice = state('')
+      const problem = state('')
+
+      // The edit form's own copy of what can be changed.
+      const bio = state('')
+      const city = state('')
+      const open = state(true)
+      const showsSaved = state(false)
+
+      function show(profile: PublicProfile) {
+        person.set(profile)
+        bio.set(profile.bio)
+        city.set(profile.city)
+        open.set(profile.isPublic)
+        showsSaved.set(profile.showsSaved)
+        useHead({ title: `${say('profile.meta_title', '{name} on Tipami').replace('{name}', profile.name)}` })
+      }
+
+      async function load() {
+        try {
+          const answer = await apiGet(`/api/people/${encodeURIComponent(profileHandle)}?limit=1`, 'no-store')
+          if (answer.ok) {
+            show((await answer.json()).data.profile)
+            missing.set(false)
+          }
+          else {
+            person.set(null)
+            missing.set(true)
+          }
+        }
+        catch {
+          person.set(null)
+          missing.set(true)
+        }
+        finally {
+          loading.set(false)
+        }
+      }
+
+      async function whoAmI() {
+        const account = await me()
+        signedIn.set(Boolean(account?.user))
+      }
+
+      function joined() {
+        const month = monthLabel(person()?.joinedAt ?? null)
+        return month ? say('profile.joined', 'On Tipami since {date}').replace('{date}', month) : ''
+      }
+
+      function total() {
+        return say('profile.timeline_total', '{count} in total').replace('{count}', String((person()?.counts.reviews ?? 0) + (person()?.counts.lists ?? 0)))
+      }
+
+      /** The share of this person's reviews that gave this many stars, 0 to 1. */
+      function share(index: number) {
+        const ratings = person()?.ratings ?? [0, 0, 0, 0, 0]
+        const most = Math.max(...ratings, 1)
+        return (ratings[index] ?? 0) / most
+      }
+
+      function rowLabel(index: number) {
+        return say('profile.stars_row', '{stars} stars: {count}')
+          .replace('{stars}', String(5 - index))
+          .replace('{count}', String(person()?.ratings[index] ?? 0))
+      }
+
+      function listSize(count: number) {
+        return say('activity.list_places', '{count} places').replace('{count}', String(count))
+      }
+
+      async function toggleFollow() {
+        const current = person()
+        if (!current || busy())
+          return
+        busy.set(true)
+        const url = `/api/people/${encodeURIComponent(profileHandle)}/follow`
+        const answer = await (current.isFollowing ? discard(url) : send(url, {})).catch(() => null)
+        busy.set(false)
+        if (answer?.ok)
+          await load()
+      }
+
+      async function saveProfile() {
+        if (busy())
+          return
+        busy.set(true)
+        notice.set('')
+        problem.set('')
+        const answer = await send('/api/profile', { bio: bio(), city: city(), isPublic: open(), showsSaved: showsSaved() }).catch(() => null)
+        busy.set(false)
+        if (!answer?.ok) {
+          const body = answer ? await answer.json().catch(() => ({})) : {}
+          problem.set(body.message || say('profile.save_failed', 'That did not save. Try again in a moment.'))
+          return
+        }
+        show((await answer.json()).data)
+        notice.set(say('profile.saved_ok', 'Profile saved.'))
+      }
+
+      async function copyLink() {
+        try {
+          await navigator.clipboard.writeText(globalThis.location.href)
+          copied.set(true)
+          setTimeout(() => copied.set(false), 2400)
+        }
+        catch {
+          // No clipboard access: the address bar still has the link.
+        }
+      }
+
+      useEventListener(ACCOUNT_CHANGED, () => {
+        void whoAmI()
+        void load()
+      })
+      void whoAmI()
+      void load()
+    </script>
+  </body>
+</html>

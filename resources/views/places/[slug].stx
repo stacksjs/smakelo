@@ -130,6 +130,7 @@ const canonicalPath = vm.canonicalPath
       import type { reviewsFor } from '../../../app/Actions/Review/write'
       import type { PinKind } from '../../functions/cart'
       import type { PinMap } from '../../lib/pin-map'
+      import { personPath } from '../../functions/activity'
       import { cartHandlers, newFlow } from '../../functions/cart'
       import { groupHandlers, newGroupFlow, othersInGroup } from '../../functions/group-order'
       import { placeHandlers, placeMap } from '../../functions/place-page'

@@ -111,7 +111,7 @@ const tableSeatPresets = [2, 4, 6, 8]
             :aria-selected="tableViewMode() === 'floor'"
             @click="tableViewMode.set('floor')"
             class="inline-flex gap-1.5 items-center px-3 py-1.5 font-semibold text-[12px] rounded-lg"
-            :style="tableViewMode() === 'floor' ? 'background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(18,18,23,0.08)' : 'color: var(--ink-soft)'"
+            :style="tableViewMode() === 'floor' ? 'background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-rest)' : 'color: var(--ink-soft)'"
           >
             <i class="h-3.5 w-3.5 i-hugeicons-grid-table" aria-hidden="true"></i>
             {{ t('table_management.view_floor') }}
@@ -122,7 +122,7 @@ const tableSeatPresets = [2, 4, 6, 8]
             :aria-selected="tableViewMode() === 'list'"
             @click="tableViewMode.set('list')"
             class="inline-flex gap-1.5 items-center px-3 py-1.5 font-semibold text-[12px] rounded-lg"
-            :style="tableViewMode() === 'list' ? 'background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(18,18,23,0.08)' : 'color: var(--ink-soft)'"
+            :style="tableViewMode() === 'list' ? 'background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-rest)' : 'color: var(--ink-soft)'"
           >
             <i class="h-3.5 w-3.5 i-hugeicons-menu-01" aria-hidden="true"></i>
             {{ t('table_management.view_list') }}
@@ -258,7 +258,7 @@ const tableSeatPresets = [2, 4, 6, 8]
               type="button"
               class="flex flex-col gap-1 items-center justify-center p-2.5 font-semibold text-[12px] rounded-xl transition-colors"
               :aria-pressed="tableDraft()?.shape === '{{ shapeItem.id }}'"
-              :style="tableDraft()?.shape === '{{ shapeItem.id }}' ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
+              :style="tableDraft()?.shape === '{{ shapeItem.id }}' ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
               @click="changeTableDraft('shape', '{{ shapeItem.id }}')"
             >
               <i class="h-4 w-4 {{ shapeItem.icon }}" aria-hidden="true"></i>
@@ -340,7 +340,7 @@ const tableSeatPresets = [2, 4, 6, 8]
               type="button"
               class="flex flex-col gap-1 items-center justify-center p-2 font-semibold text-[12px] rounded-xl"
               :aria-pressed="tableBulkDraft()?.shape === '{{ shapeItem.id }}'"
-              :style="tableBulkDraft()?.shape === '{{ shapeItem.id }}' ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
+              :style="tableBulkDraft()?.shape === '{{ shapeItem.id }}' ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
               @click="changeBulkDraft('shape', '{{ shapeItem.id }}')"
             >
               <i class="h-4 w-4 {{ shapeItem.icon }}" aria-hidden="true"></i>

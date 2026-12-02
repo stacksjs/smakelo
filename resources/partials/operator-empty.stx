@@ -48,7 +48,7 @@ import { t } from '../../app/Actions/Locale/translate'
       :for="place in mine()" x-cloak
       :href="operatorLink(place.slug)"
       class="block p-5 rounded-[1.25rem] duration-500 transition-all"
-      style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(18,18,23,0.03)"
+      style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)"
     >
       <p class="font-medium text-[15px]">{{ place.name }}</p>
       <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">{{ place.city }}</p>

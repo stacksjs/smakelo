@@ -9,6 +9,7 @@ export { default as ReconcileDineShareRefund } from '../../../app/Jobs/Reconcile
 export { default as ReconcileOrderIssueRefund } from '../../../app/Jobs/ReconcileOrderIssueRefund'
 export { default as ReconcileWalletTransfer } from '../../../app/Jobs/ReconcileWalletTransfer'
 export { default as RollCsaBoxes } from '../../../app/Jobs/RollCsaBoxes'
+export { default as SendCourierOfferPush } from '../../../app/Jobs/SendCourierOfferPush'
 export { default as SendWelcomeEmail } from '../../../app/Jobs/SendWelcomeEmail'
 export { default as ExampleJob } from '@stacksjs/defaults/app/Jobs/ExampleJob.ts'
 export { default as ExampleTwoJob } from '@stacksjs/defaults/app/Jobs/ExampleTwoJob.ts'

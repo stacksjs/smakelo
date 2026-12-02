@@ -98,6 +98,9 @@ const openNow = everything.filter(business => business.openState === 'open')
  * interpolates is a plain value for that reason.
  */
 const seeAllLabel = t('home.see_open', { count: openNow.length })
+// The activity section's own line, and the market its feed is narrowed to.
+const activityLede = t('activity.lede', { region: region.name })
+const activityMarket = region.market
 const howOrderBody = t('home.how_order_body', { count: partners.length })
 const subscribeBody = t('home.subscribe_body', { count: partners.length })
 
@@ -523,6 +526,19 @@ function typeIcon(type: string) {
           </div>
         </section>
       @endif
+
+      {{-- Who has been eating where. Drawn in the browser by the component:
+        the page is built once and this changes by the minute. --}}
+      <section class="home-section" aria-labelledby="home-activity">
+        <div class="home-activity">
+          <div class="home-activity-intro">
+            <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-bubble-chat" aria-hidden="true"></i></span>
+            <h2 id="home-activity" class="mt-6 storefront-heading">{{ t('activity.title_lead') }} <span>{{ t('activity.title_rest') }}</span></h2>
+            <p>{{ activityLede }}</p>
+          </div>
+          <ActivityFeed market="{{ activityMarket }}" filters="true" pageSize="5" />
+        </div>
+      </section>
 
       @if (receipt)
         <section class="home-section" aria-labelledby="home-fair-math">

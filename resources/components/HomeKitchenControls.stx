@@ -193,7 +193,7 @@ function onSelectRadius(meters: number) {
             :aria-pressed="isDayOpen(day.dayOfWeek)"
             @click="onToggleDay(day.dayOfWeek)"
             class="px-3.5 py-2 min-h-11 font-semibold text-[13px] rounded-full transition-all"
-            :style="isDayOpen(day.dayOfWeek) ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
+            :style="isDayOpen(day.dayOfWeek) ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
           >{{ day.short }}</button>
         </div>
       </div>
@@ -209,7 +209,7 @@ function onSelectRadius(meters: number) {
             :aria-pressed="Number(prepMinutes()) === mins"
             @click="onSelectPrep(mins)"
             class="px-3.5 py-2 min-h-11 font-semibold tabular-nums text-[13px] rounded-full transition-all"
-            :style="Number(prepMinutes()) === mins ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
+            :style="Number(prepMinutes()) === mins ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
           >{{ mins }} min</button>
         </div>
       </div>
@@ -225,7 +225,7 @@ function onSelectRadius(meters: number) {
             :aria-pressed="Number(radiusMeters()) === opt.meters"
             @click="onSelectRadius(opt.meters)"
             class="px-3.5 py-2 min-h-11 font-semibold tabular-nums text-[13px] rounded-full transition-all"
-            :style="Number(radiusMeters()) === opt.meters ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
+            :style="Number(radiusMeters()) === opt.meters ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
           >{{ opt.label }}</button>
         </div>
       </div>

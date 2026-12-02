@@ -134,12 +134,21 @@ const canonicalPath = '/account'
           </section>
 
           <div class="grid gap-3 grid-cols-2 sm:grid-cols-4 mt-8">
-            <a :for="tile in tiles()" x-cloak :href="tile.href" class="p-5 rounded-[1.25rem] duration-500 transition-transform hover:-translate-y-0.5" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(18,18,23,0.03)">
+            <a :for="tile in tiles()" x-cloak :href="tile.href" class="p-5 rounded-[1.25rem] duration-500 transition-transform hover:-translate-y-0.5" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)">
               <i class="h-5 w-5" :class="tile.icon"></i>
               <p class="mt-3 font-semibold tabular-nums text-[20px]">{{ tile.count }}</p>
               <p class="text-[12px]" style="color: var(--ink-soft)">{{ tile.label }}</p>
             </a>
           </div>
+
+          <a :if="publicHandle()" x-cloak :href="personPath(publicHandle())" class="flex gap-4 items-center mt-3 p-4 rounded-[1.25rem] duration-300 transition-colors" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)">
+            <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-user-circle" aria-hidden="true"></i></span>
+            <span class="flex-1 min-w-0">
+              <span class="block font-semibold text-[15px]">{{ t('profile.view_public') }}</span>
+              <span class="block text-[13px]" style="color: var(--ink-soft)">{{ t('profile.account_body') }}</span>
+            </span>
+            <i class="flex-none h-4 w-4 i-hugeicons-arrow-right-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+          </a>
 
           <section aria-labelledby="delivery-addresses" class="mt-12">
             <h2 id="delivery-addresses" class="font-semibold text-[18px]">{{ t('account.addresses') }}</h2>
@@ -190,7 +199,7 @@ const canonicalPath = '/account'
                 :for="surface in surfaces()" x-cloak
                 :href="surface.href"
                 class="flex gap-3 items-center p-4 rounded-[1.25rem] duration-500 transition-transform hover:-translate-y-0.5"
-                style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(18,18,23,0.03)"
+                style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)"
               >
                 <span class="flex items-center justify-center shrink-0 h-9 w-9 rounded-[0.7rem]" style="background: var(--accent-soft); color: var(--accent)">
                   <i class="h-4 w-4" :class="surface.icon"></i>
@@ -261,7 +270,7 @@ const canonicalPath = '/account'
                   :aria-selected="mode() === 'login'"
                   @click="mode.set('login'); error.set('')"
                   class="px-3 py-1.5 font-semibold text-[12px] rounded-lg transition-colors"
-                  :style="mode() === 'login' ? 'background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(18,18,23,0.08)' : 'color: var(--ink-soft)'"
+                  :style="mode() === 'login' ? 'background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-rest)' : 'color: var(--ink-soft)'"
                 >{{ t('account.sign_in') }}</button>
                 <button
                   type="button"
@@ -269,7 +278,7 @@ const canonicalPath = '/account'
                   :aria-selected="mode() === 'register'"
                   @click="mode.set('register'); error.set('')"
                   class="px-3 py-1.5 font-semibold text-[12px] rounded-lg transition-colors"
-                  :style="mode() === 'register' ? 'background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(18,18,23,0.08)' : 'color: var(--ink-soft)'"
+                  :style="mode() === 'register' ? 'background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-rest)' : 'color: var(--ink-soft)'"
                 >{{ t('account.make_the_account') }}</button>
               </div>
             </div>
@@ -382,9 +391,10 @@ const canonicalPath = '/account'
       import type { previewCourierInvitation } from '../../app/Actions/Courier/invitations'
       import type { AddressRow } from '../../app/Actions/Customer/addresses'
       import type { MeState } from '../functions/session'
+      import { personPath } from '../functions/activity'
       import { say } from '../functions/i18n'
       import {
-        apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, loadAuthToken, me,
+        ACCOUNT_CHANGED, apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, loadAuthToken, me,
         rememberSocialInvitation, send, setAuthToken, socialSignInUrl, takeSocialSignInReturn, visitorToken,
       } from '../functions/session'
 
@@ -493,10 +503,24 @@ const canonicalPath = '/account'
         })
       })
 
+      /*
+       * The address of this person's public profile, once they are signed in.
+       * The reviews tile leads there, and so does the line under the tiles.
+       */
+      const publicHandle = state('')
+
+      async function loadPublicHandle() {
+        const answer = await apiGet('/api/profile', 'no-store').catch(() => null)
+        publicHandle.set(answer?.ok ? String((await answer.json()).data?.handle ?? '') : '')
+      }
+
+      useEventListener(ACCOUNT_CHANGED, () => { void loadPublicHandle() })
+      void loadPublicHandle()
+
       const tiles = derived(() => [
         { label: tileLabel('saved', carries().saved, 'saved place', 'saved places'), count: carries().saved, href: '/saved', icon: 'i-hugeicons-bookmark-02' },
         { label: tileLabel('orders', carries().orders, 'order', 'orders'), count: carries().orders, href: '/orders', icon: 'i-hugeicons-delivery-truck-01' },
-        { label: tileLabel('reviews', carries().reviews, 'review', 'reviews'), count: carries().reviews, href: '/', icon: 'i-hugeicons-star' },
+        { label: tileLabel('reviews', carries().reviews, 'review', 'reviews'), count: carries().reviews, href: publicHandle() ? personPath(publicHandle()) : '/', icon: 'i-hugeicons-star' },
         { label: tileLabel('shares', carries().shares, 'share', 'shares'), count: carries().shares, href: '/shares', icon: 'i-hugeicons-plant-01' },
       ])
 
