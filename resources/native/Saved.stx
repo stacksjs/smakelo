@@ -130,10 +130,10 @@ onMount(() => {
     <View class="gap-4 mt-4">
       <View :for="place in places()" :key="place.slug" :class="ui.listingCard">
         <Pressable @click="craft.navigation.open('/places/' + encodeURIComponent(place.slug))">
-          <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-40 w-full" resizeMode="cover" />
+          <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-48 w-full" resizeMode="cover" />
           <View class="gap-1 p-4">
             <View class="flex-row gap-2 items-center justify-between">
-              <Text :text="place.name" class="flex-1 font-bold text-[18px] text-fg" />
+              <Text :text="place.name" class="flex-1 font-semibold text-[19px] text-fg tracking-[-0.02em]" />
               <Text :show="Number(place.ratingCount || 0) > 0" :text="nativeRating(place.ratingAverage, copy.locale)" :class="ui.ratingBadge" />
             </View>
             <Text :text="[place.cuisine || nativeBusinessType(copy, place.type), place.currency && nativePriceTier(place.priceTier, place.currency), place.city].filter(Boolean).join(' · ')" :class="ui.subtitle" />
@@ -141,7 +141,9 @@ onMount(() => {
           </View>
         </Pressable>
         <View class="flex-row justify-end pb-3 px-4">
-          <Button variant="outline" :class="ui.pill" :disabled="removing().includes(place.slug)" :title="copy.t('saved.remove')" @click="unsave(place)" />
+          <Pressable :class="ui.pill" :disabled="removing().includes(place.slug)" @click="unsave(place)">
+            <Text :class="ui.pillText" :text="copy.t('saved.remove')" />
+          </Pressable>
         </View>
       </View>
     </View>

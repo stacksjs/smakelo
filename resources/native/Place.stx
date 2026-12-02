@@ -374,7 +374,7 @@ onMount(() => {
 
       <View class="gap-2 pt-4 px-4">
         <View class="flex-row gap-2 items-center justify-between">
-          <Text :text="place()?.name || ''" class="flex-1 font-bold text-[26px] text-fg" />
+          <Text :text="place()?.name || ''" class="flex-1 font-semibold text-[26px] text-fg" />
           <Text :show="Number(place()?.ratingCount || 0) > 0" :text="nativeRating(place()?.ratingAverage, copy.locale, place()?.ratingCount)" :class="ui.ratingBadge" />
         </View>
         <Text :text="[place()?.cuisine || nativeBusinessType(copy, place()?.type), nativePriceTier(place()?.priceTier, currency()), nativeOpenLabel(place(), copy.t)].filter(Boolean).join(' · ')" :class="ui.subtitle" />
@@ -382,8 +382,12 @@ onMount(() => {
         <Text :show="place()?.description" :text="place()?.description" :class="ui.body" class="mt-1" />
 
         <View class="flex-row gap-2 mt-2">
-          <Button variant="outline" :class="saved() ? ui.chipActive : ui.chip" :disabled="!checkoutReady()" :title="copy.t(saved() ? 'business.saved' : 'business.save')" @click="toggleSave()" />
-          <Button variant="outline" :class="ui.chip" :title="copy.t('native.basket.share')" @click="sharePlace()" />
+          <Pressable :class="saved() ? ui.chipActive : ui.chip" :disabled="!checkoutReady()" @click="toggleSave()">
+            <Text :class="saved() ? ui.chipActiveText : ui.chipText" :text="copy.t(saved() ? 'business.saved' : 'business.save')" />
+          </Pressable>
+          <Pressable :class="ui.chip" @click="sharePlace()">
+            <Text :class="ui.chipText" :text="copy.t('native.basket.share')" />
+          </Pressable>
         </View>
       </View>
 
@@ -399,7 +403,7 @@ onMount(() => {
         <View :for="plan in sharePlans()" :key="plan.id" :class="ui.card" class="gap-2 border border-line">
           <View class="flex-row gap-2 items-center justify-between">
             <Text :text="plan.name" :class="ui.titleStrong" class="flex-1" />
-            <Text :text="nativeMoney(plan.priceCents, currency(), copy.locale)" class="font-bold text-[16px] text-fg" />
+            <Text :text="nativeMoney(plan.priceCents, currency(), copy.locale)" class="font-semibold text-[16px] text-fg" />
           </View>
           <Text :text="[copy.t('shares.cadence_' + plan.cadence), plan.feeds].filter(Boolean).join(' · ')" :class="ui.caption" />
           <Text :show="plan.description" :text="plan.description" :class="ui.body" />
@@ -445,22 +449,26 @@ onMount(() => {
               <Text :text="nativeMoney(item.priceCents, currency(), copy.locale)" class="font-semibold text-[15px] text-fg" />
             </View>
             <View :show="canOrder() && !pendingOrder()" class="flex-row gap-1.5 items-center">
-              <Text :show="qtyOf(item.id) > 0" :text="String(qtyOf(item.id))" class="px-1.5 font-bold text-[15px] text-fg" />
-              <Button variant="outline" :class="ui.pillAccent" :disabled="!checkoutReady()" :title="copy.t(item.groups.length ? 'native.basket.options' : 'cart.add')" @click="openDish(item)" />
+              <Text :show="qtyOf(item.id) > 0" :text="String(qtyOf(item.id))" class="px-1.5 font-semibold text-[15px] text-fg" />
+              <Pressable :class="ui.pillAccent" :disabled="!checkoutReady()" @click="openDish(item)">
+                <Text :class="ui.pillAccentText" :text="copy.t(item.groups.length ? 'native.basket.options' : 'cart.add')" />
+              </Pressable>
             </View>
           </View>
         </View>
       </View>
 
       <View :show="cartCount() > 0 || pendingOrder()" :class="ui.card" class="gap-3 mt-5 border border-line">
-        <Text class="font-bold text-[18px] text-fg" :text="copy.t('native.basket.title')" />
+        <Text class="font-semibold text-[18px] text-fg" :text="copy.t('native.basket.title')" />
         <View :for="line in cart()" :key="line.key" class="flex-row gap-2 items-center justify-between">
           <View class="flex-1 gap-1">
             <Text :text="line.quantity + ' × ' + line.name" :class="ui.body" />
             <Text :show="line.labels.length" :text="line.labels.join(', ')" :class="ui.caption" />
           </View>
           <Text :text="nativeMoney(line.unitCents * line.quantity, currency(), copy.locale)" :class="ui.titleStrong" />
-          <Button variant="secondary" :show="!pendingOrder()" :disabled="savingBasket()" :class="ui.pill" :title="copy.t('cart.remove_one')" @click="removeDish(line.key)" />
+          <Pressable :show="!pendingOrder()" :disabled="savingBasket()" :class="ui.pill" @click="removeDish(line.key)">
+            <Text :class="ui.pillText" :text="copy.t('cart.remove_one')" />
+          </Pressable>
         </View>
 
       </View>
@@ -488,11 +496,12 @@ onMount(() => {
       <View :for="group in dish()?.groups ?? []" :key="group.id" class="gap-2">
         <Text :text="group.name + ' · ' + copy.t(group.min ? 'native.basket.required' : 'native.basket.optional')" :class="ui.titleStrong" />
         <View :for="option in group.options" :key="option.id">
-          <Button
+          <Pressable
             :class="choices()[group.id]?.includes(option.id) ? ui.chipActive : ui.chip"
-            :title="option.name + (option.priceDeltaCents ? ' · ' + nativeMoney(option.priceDeltaCents, currency(), copy.locale) : '') + (choices()[group.id]?.includes(option.id) ? ' · ' + copy.t('native.basket.selected') : '')"
             @click="chooseOption(group, option.id)"
-          />
+          >
+            <Text :class="choices()[group.id]?.includes(option.id) ? ui.chipActiveText : ui.chipText" :text="option.name + (option.priceDeltaCents ? ' · ' + nativeMoney(option.priceDeltaCents, currency(), copy.locale) : '') + (choices()[group.id]?.includes(option.id) ? ' · ' + copy.t('native.basket.selected') : '')" />
+          </Pressable>
         </View>
       </View>
       <TextInput :class="ui.input" :placeholder="copy.t('native.basket.item_note')" x-model="dishNote" />
@@ -508,8 +517,12 @@ onMount(() => {
       <Text :text="joiningPlan() ? nativeMoney(joiningPlan().priceCents, currency(), copy.locale) + ' · ' + copy.t('shares.cadence_' + joiningPlan().cadence) : ''" :class="ui.caption" />
       <Text :show="joiningPlan()?.description" :text="joiningPlan()?.description || ''" :class="ui.body" />
       <View :show="joiningPlan()?.offersPickup && joiningPlan()?.offersDelivery" class="flex-row gap-2">
-        <Button variant="outline" :class="shareFulfilment() === 'pickup' ? ui.chipActive : ui.chip" :title="copy.t('order.pickup')" @click="shareFulfilment.set('pickup')" />
-        <Button variant="outline" :class="shareFulfilment() === 'delivery' ? ui.chipActive : ui.chip" :title="copy.t('order.delivery')" @click="shareFulfilment.set('delivery')" />
+        <Pressable :class="shareFulfilment() === 'pickup' ? ui.chipActive : ui.chip" @click="shareFulfilment.set('pickup')">
+          <Text :class="shareFulfilment() === 'pickup' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.pickup')" />
+        </Pressable>
+        <Pressable :class="shareFulfilment() === 'delivery' ? ui.chipActive : ui.chip" @click="shareFulfilment.set('delivery')">
+          <Text :class="shareFulfilment() === 'delivery' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.delivery')" />
+        </Pressable>
       </View>
       <TextInput :class="ui.input" :placeholder="copy.t('account.your_name')" x-model="shareName" testID="native-share-name" />
       <TextInput :class="ui.input" :placeholder="copy.t('cart.order_note')" x-model="shareNote" />

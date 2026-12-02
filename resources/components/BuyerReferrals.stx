@@ -256,7 +256,7 @@ onMount(() => {
         <span data-native="Text" :class="ui.caption" :text="inviteDescription()"></span>
         <span data-native="Text" :class="ui.subtitle" :text="displayMoney(selected()?.walletBalanceCents ?? 0, currency()) + ' · ' + label('wallet')"></span>
         <div data-native="View" :if="selected()?.code" class="gap-2">
-          <span data-native="Text" class="font-bold text-[19px] text-fg" :text="selected()?.code" testID="native-referrals-code"></span>
+          <span data-native="Text" class="font-semibold text-[19px] text-fg" :text="selected()?.code" testID="native-referrals-code"></span>
           <button data-native="Button" variant="outline" :class="ui.secondary" :title="label('copy')" @click="copyCode()" testID="native-referrals-copy"></button>
         </div>
         <button data-native="Button" :if="!selected()?.code" variant="outline" :class="ui.secondary" :title="label('create')"

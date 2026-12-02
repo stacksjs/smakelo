@@ -240,7 +240,7 @@ onMount(() => {
           <Text :text="initials()" :class="ui.avatarText" />
         </View>
         <View class="flex-1 gap-0.5">
-          <Text :text="surfaces()?.user?.name || copy.t('native.account.signed_in')" class="font-bold text-[20px] text-fg" />
+          <Text :text="surfaces()?.user?.name || copy.t('native.account.signed_in')" class="font-semibold text-[20px] text-fg" />
           <Text :text="surfaces()?.user?.email || ''" :class="ui.subtitle" />
         </View>
       </View>
@@ -248,7 +248,7 @@ onMount(() => {
     </View>
 
     <View :show="!loading() && !surfaces()?.user" :class="ui.card" class="gap-3 mt-4 border border-line">
-      <Text class="font-bold text-[20px] text-fg" :text="copy.t('native.account.sign_in_title')" />
+      <Text class="font-semibold text-[20px] text-fg" :text="copy.t('native.account.sign_in_title')" />
       <Text :class="ui.subtitle" :text="copy.t('native.account.sign_in_intro')" />
 
       <View :show="socialProviders().length" class="gap-2.5 mt-1">
@@ -304,9 +304,9 @@ onMount(() => {
         @click="craft.navigation.open('/operator/' + encodeURIComponent(biz.slug))"
       >
         <View :class="biz.type === 'farm' ? ui.iconTileSuccess : ui.iconTileAccent">
-          <Icon :show="biz.type === 'farm'" symbol="leaf.fill" :class="ui.iconGlyph" />
-          <Icon :show="biz.type === 'home_kitchen'" symbol="flame.fill" :class="ui.iconGlyph" />
-          <Icon :show="biz.type !== 'farm' && biz.type !== 'home_kitchen'" symbol="storefront.fill" :class="ui.iconGlyph" />
+          <Icon :show="biz.type === 'farm'" symbol="leaf.fill" :class="ui.iconGlyphSuccess" />
+          <Icon :show="biz.type === 'home_kitchen'" symbol="flame.fill" :class="ui.iconGlyphAccent" />
+          <Icon :show="biz.type !== 'farm' && biz.type !== 'home_kitchen'" symbol="storefront.fill" :class="ui.iconGlyphAccent" />
         </View>
         <View class="flex-1 gap-0.5">
           <Text :class="ui.title" :text="biz.name" />
@@ -320,28 +320,28 @@ onMount(() => {
     <View :class="ui.group">
       <Pressable :class="ui.row" class="border-b border-line" @click="craft.navigation.open('/saved')">
         <View :class="ui.iconTileAccent">
-          <Icon symbol="heart.fill" :class="ui.iconGlyph" />
+          <Icon symbol="heart.fill" :class="ui.iconGlyphAccent" />
         </View>
         <Text class="flex-1" :class="ui.title" :text="copy.t('saved.title')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
       <Pressable :class="ui.row" class="border-b border-line" @click="craft.navigation.open('/orders')">
-        <View :class="ui.iconTileSuccess">
-          <Icon symbol="bag.fill" :class="ui.iconGlyph" />
+        <View :class="ui.iconTileInfo">
+          <Icon symbol="bag.fill" :class="ui.iconGlyphInfo" />
         </View>
         <Text class="flex-1" :class="ui.title" :text="copy.t('orders.title')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
       <Pressable :class="ui.row" class="border-b border-line" testID="native-account-shares" @click="craft.navigation.open('/shares')">
         <View :class="ui.iconTileSuccess">
-          <Icon symbol="leaf.fill" :class="ui.iconGlyph" />
+          <Icon symbol="leaf.fill" :class="ui.iconGlyphSuccess" />
         </View>
         <Text class="flex-1" :class="ui.title" :text="copy.t('shares.title')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
       <Pressable :show="surfaces()?.courier" :class="ui.row" @click="craft.navigation.open('/courier')">
         <View :class="ui.iconTileAccent">
-          <Icon symbol="bicycle" :class="ui.iconGlyph" />
+          <Icon symbol="bicycle" :class="ui.iconGlyphAccent" />
         </View>
         <Text class="flex-1" :class="ui.title" :text="copy.t('account.surface_courier')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
@@ -351,17 +351,18 @@ onMount(() => {
     <Text :class="ui.header" :text="copy.t('footer.language')" />
     <View :class="ui.card" class="gap-2 border border-line">
       <View class="flex-row flex-wrap gap-2">
-        <Button variant="outline"
+        <Pressable
           :for="language in nativeLanguageOptions"
           :key="language.code"
           :class="copy.locale === language.code ? ui.chipActive : ui.chip"
           :disabled="savingLanguage"
-          :title="language.label"
           :accessibilityLabel="copy.locale === language.code ? copy.t('native.account.language_selected', { language: language.label }) : language.label"
           :accessibilityState="{ selected: copy.locale === language.code }"
           :testID="'native-language-' + language.code"
           @click="changeLanguage(language.code)"
-        />
+        >
+          <Text :class="copy.locale === language.code ? ui.chipActiveText : ui.chipText" :text="language.label" />
+        </Pressable>
       </View>
       <Button variant="secondary" :class="ui.secondary" :disabled="savingLanguage" :title="copy.t('native.account.device_language')" @click="changeLanguage(null)" />
       <Text :show="languageError" :text="copy.t('native.account.language_failed')" :class="ui.danger" />
@@ -371,14 +372,14 @@ onMount(() => {
     <View :class="ui.group">
       <Pressable :class="ui.row" class="border-b border-line" @click="openPolicy('/terms')" testID="native-account-terms">
         <View :class="ui.iconTileMuted">
-          <Icon symbol="doc.text" class="h-4 w-4 text-fg-soft" />
+          <Icon symbol="doc.text" :class="ui.iconGlyphMuted" />
         </View>
         <Text class="flex-1" :class="ui.title" :text="copy.t('legal.terms.title')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
       <Pressable :class="ui.row" @click="openPolicy('/privacy')" testID="native-account-privacy">
         <View :class="ui.iconTileMuted">
-          <Icon symbol="hand.raised" class="h-4 w-4 text-fg-soft" />
+          <Icon symbol="hand.raised" :class="ui.iconGlyphMuted" />
         </View>
         <Text class="flex-1" :class="ui.title" :text="copy.t('legal.privacy.title')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />

@@ -43,17 +43,19 @@ const tipamiShell = {
   splash: {
     logo: 'public/images/logos/tipami.svg',
     text: site.name,
-    font: 'node_modules/@expo-google-fonts/geist/800ExtraBold/Geist_800ExtraBold.ttf',
-    accent: '#ab381c',
+    font: 'node_modules/@expo-google-fonts/geist/700Bold/Geist_700Bold.ttf',
+    accent: '#fa5f2c',
     size: 96,
   },
   url: mobileUrl,
   urlSchemes: ['tipami'],
   appearance: 'system' as const,
   darkMode: true,
-  tintColor: '#ab381c',
-  backgroundColor: '#faf9f7',
-  backgroundColorDark: '#0c0b0a',
+  // Tangerine for the tab bar and navigation, a step deeper than the tile's so
+  // a text button in it stays readable. The page colours are config/crosswind.ts's `page`.
+  tintColor: '#f4511e',
+  backgroundColor: '#f5f5f7',
+  backgroundColorDark: '#161617',
   capabilities: {
     geolocation: true,
     backgroundLocation: true,

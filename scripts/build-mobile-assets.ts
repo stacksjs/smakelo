@@ -10,8 +10,8 @@ export const touchIcon = new URL('../public/apple-touch-icon.png', import.meta.u
 // Full bleed, unlike the rounded tile the website wears: a store, a launcher
 // and a home screen each cut the corners their own way.
 const appArtwork = new URL('../public/images/logos/tipami-app.svg', import.meta.url)
-/** The clay the artwork ends on, behind any pixel the renderer leaves open. */
-const CLAY = '#9e2f16'
+/** The tangerine the artwork ends on, behind any pixel the renderer leaves open. */
+const TANGERINE = '#f4511e'
 // The pin alone, which the offline page draws into itself.
 const markPath = new URL('../public/images/logos/tipami-mark.svg', import.meta.url)
 const templatePath = new URL('../resources/components/MobileOffline.stx', import.meta.url)
@@ -58,7 +58,7 @@ export async function renderMobileFallback(): Promise<string> {
 
 export async function renderMobileAppIcon(size = 1024) {
   const svg = await Bun.file(appArtwork).text()
-  return svgToPng(svg, { width: size, height: size, tolerance: 0.004, background: CLAY })
+  return svgToPng(svg, { width: size, height: size, tolerance: 0.004, background: TANGERINE })
 }
 
 if (import.meta.main) {

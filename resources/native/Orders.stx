@@ -176,8 +176,8 @@ onMount(() => {
     <View class="gap-3">
       <View :for="order in liveOrders()" :key="order.id" :class="ui.card" class="gap-2 border border-accent">
         <View class="flex-row gap-2 items-center justify-between">
-          <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-bold text-[18px] text-fg" />
-          <Text :text="order.canPay ? copy.t('native.orders.payment_due') : nativeOrderStatus(copy, order.status, order.orderType)" :class="ui.pillAccent" />
+          <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-semibold text-[18px] text-fg" />
+          <Text :text="order.canPay ? copy.t('native.orders.payment_due') : nativeOrderStatus(copy, order.status, order.orderType)" :class="ui.badgeAccent" />
         </View>
         <Text :if="order.context" :text="order.context" :class="ui.caption" />
         <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
@@ -202,24 +202,26 @@ onMount(() => {
     <View class="gap-3">
       <View :for="order in pastOrders()" :key="order.id" :class="ui.card" class="gap-2 border border-line">
         <View class="flex-row gap-2 items-center justify-between">
-          <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-bold text-[17px] text-fg" />
+          <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-semibold text-[17px] text-fg" />
           <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
         </View>
         <Text :if="order.context" :text="order.context" :class="ui.caption" />
         <Text :text="nativeOrderStatus(copy, order.status, order.orderType)" :class="ui.caption" />
         <View class="flex-row gap-2 mt-1">
-          <Button variant="outline"
+          <Pressable
             :show="order.businessSlug"
             :class="ui.pillAccent"
-            :title="copy.t('native.orders.order_again')"
             @click="craft.navigation.open('/places/' + encodeURIComponent(order.businessSlug))"
-          />
-          <Button variant="outline"
+          >
+            <Text :class="ui.pillAccentText" :text="copy.t('native.orders.order_again')" />
+          </Pressable>
+          <Pressable
             :show="order.trackingToken"
             :class="ui.pill"
-            :title="copy.t('native.orders.receipt')"
             @click="track(order.trackingToken)"
-          />
+          >
+            <Text :class="ui.pillText" :text="copy.t('native.orders.receipt')" />
+          </Pressable>
         </View>
       </View>
     </View>

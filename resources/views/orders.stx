@@ -29,15 +29,15 @@ defineClientPayload({ historyLabels, historyLocale })
     @include('chrome')
 
     <main class="mx-auto px-4 sm:px-8 max-w-3xl" data-stx-content>
-      <div class="pt-12 pb-24 sm:pb-40">
+      <div class="pb-24 pt-12 sm:pb-40">
         <h1 class="storefront-heading">{{ t('orders.title') }}</h1>
 
         {{-- The invitation to sign in is for a guest. Somebody who already
           has is told what signing in got them instead. --}}
-        <p :if="!signedIn()" class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
+        <p :if="!signedIn()" class="mt-3 max-w-xl leading-relaxed text-[15px]" style="color: var(--ink-soft)">
           {{ t('orders.lede') }}
         </p>
-        <p :if="signedIn()" x-cloak class="mt-3 max-w-xl text-[15px] leading-relaxed" style="color: var(--ink-soft)">
+        <p :if="signedIn()" x-cloak class="mt-3 max-w-xl leading-relaxed text-[15px]" style="color: var(--ink-soft)">
           {{ t('orders.lede_signed_in') }}
         </p>
 
@@ -48,9 +48,13 @@ defineClientPayload({ historyLabels, historyLocale })
           <LoadingScreen variant="list" compact="true" label="{{ t('common.loading') }}" />
         </div>
 
-        <div :if="failed()" class="mt-10">
-          <p role="alert" class="text-[15px]" style="color: var(--ink-soft)">{{ t('common.error') }}</p>
-          <button type="button" @click="load()" class="mt-4 text-[14px] underline underline-offset-4">{{ t('common.retry') }}</button>
+        <div :if="failed()" class="mt-10 storefront-empty" role="alert">
+          <i class="h-8 w-8 i-hugeicons-alert-circle" aria-hidden="true"></i>
+          <h3>{{ t('common.error') }}</h3>
+          <button type="button" @click="load()" class="storefront-secondary">
+            <i class="h-4 w-4 i-hugeicons-refresh" aria-hidden="true"></i>
+            {{ t('common.retry') }}
+          </button>
         </div>
 
         <div :if="!loading() && !failed() && orders().length === 0">
@@ -64,23 +68,23 @@ defineClientPayload({ historyLabels, historyLocale })
         </div>
 
         <div class="mt-10 space-y-3">
-          <article :for="order in orders()" x-cloak :data-buyer-order="order.id" class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03), 0 14px 28px -20px rgba(20,17,15,0.12)">
+          <article :for="order in orders()" x-cloak :data-buyer-order="order.id" class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)">
             <div class="p-6 rounded-[calc(1.5rem-0.375rem)]">
-              <div class="flex flex-wrap gap-4 justify-between items-center">
+              <div class="flex flex-wrap gap-4 items-center justify-between">
                 <div class="flex gap-4 items-center min-w-0">
-                  <div class="cover flex justify-center items-center w-12 h-12 rounded-[0.9rem] shrink-0" :data-blur="order.photoBlur" :style="'--h: ' + order.hue + '; --h2: ' + order.hueEnd">
-                    <i class="cover-mark w-5 h-5" :class="order.iconClass"></i>
+                  <div class="flex items-center justify-center shrink-0 h-12 w-12 rounded-[0.9rem] cover" :data-blur="order.photoBlur" :style="'--h: ' + order.hue + '; --h2: ' + order.hueEnd">
+                    <i class="h-5 w-5 cover-mark" :class="order.iconClass"></i>
                     <img class="cover-photo" :src="order.photo" :srcset="order.photoSrcset" sizes="64px" alt="" loading="lazy" decoding="async" width="160" height="160">
                   </div>
                   <div class="min-w-0">
-                    <a :href="'/places/' + order.businessSlug" class="text-[16px] font-semibold transition-opacity duration-500 hover:opacity-70">{{ order.businessName }}</a>
+                    <a :href="'/places/' + order.businessSlug" class="font-semibold text-[16px] hover:opacity-70 duration-500 transition-opacity">{{ order.businessName }}</a>
                     <p class="flex flex-wrap gap-x-2 mt-1 text-xs" style="color: var(--ink-soft)">
                       <span>{{ t('checkout.order') }} #{{ order.id }}</span>
                       <time :if="order.placedDate" :datetime="order.placedDate?.datetime">{{ order.placedDate?.label }}</time>
                     </p>
                   </div>
                 </div>
-                <span :if="!order.csaBox" class="text-[15px] tabular-nums">{{ money(order.totalCents, order.currency) }}</span>
+                <span :if="!order.csaBox" class="tabular-nums text-[15px]">{{ money(order.totalCents, order.currency) }}</span>
                 <span :if="order.csaBox" class="text-[13px]">{{ t('shares.box') }}</span>
               </div>
 

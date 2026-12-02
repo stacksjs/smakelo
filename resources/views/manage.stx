@@ -178,7 +178,7 @@ const canonicalPath = '/manage'
     @include('chrome')
 
     <main class="mx-auto px-4 sm:px-8 max-w-5xl" data-stx-content>
-      <div class="pt-10 pb-24 sm:pb-40">
+      <div class="pb-24 pt-10 sm:pb-40">
         {{-- What this page's own script writes, already translated. --}}
         <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
@@ -218,7 +218,7 @@ const canonicalPath = '/manage'
               <a
                 :for="place in mine()" x-cloak
                 :href="'/manage?business=' + place.slug"
-                class="px-3 py-1.5 text-[12px] font-semibold rounded-full transition-all duration-300"
+                class="px-3 py-1.5 font-semibold text-[12px] rounded-full duration-300 transition-all"
                 :style="place.slug === slug() ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
               >{{ place.name }}</a>
             </div>
@@ -293,7 +293,7 @@ const canonicalPath = '/manage'
           </div>
 
           <section class="mt-8 console-section-card" aria-labelledby="manage-menu">
-            <div class="flex flex-wrap gap-4 justify-between items-baseline">
+            <div class="flex flex-wrap gap-4 items-baseline justify-between">
               <h2 id="manage-menu" class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('business.menu') }}</h2>
               <p :if="view().counts.unavailable > 0" class="text-[13px]" style="color: var(--accent)">{{ offMenu(view().counts.unavailable) }}</p>
               <div class="flex flex-wrap gap-2">
@@ -304,10 +304,10 @@ const canonicalPath = '/manage'
 
             <p :if="!activeItems().length" class="mt-4 text-sm" style="color: var(--ink-soft)">{{ t('menu_item.empty') }}</p>
             <div class="mt-4 space-y-2">
-              <div :for="item in activeItems()" x-cloak class="p-1.5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)">
+              <div :for="item in activeItems()" x-cloak class="p-1.5 rounded-[1.25rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(18,18,23,0.03)">
                 <div class="flex flex-wrap gap-4 items-center p-4 rounded-[calc(1.25rem-0.375rem)]">
                   <div class="flex-1 min-w-[200px]" :style="item.isAvailable ? '' : 'opacity: 0.5'">
-                    <p class="text-[15px] font-medium">{{ item.name }}</p>
+                    <p class="font-medium text-[15px]">{{ item.name }}</p>
                     <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">{{ item.section }}</p>
                   </div>
 
@@ -319,12 +319,12 @@ const canonicalPath = '/manage'
                       min="0.01"
                       :value="(item.priceCents / 100).toFixed(2)"
                       @input="prices.set({ ...prices(), [item.id]: $event.target.value })"
-                      class="px-3 py-1.5 w-24 text-[14px] tabular-nums rounded-full"
+                      class="px-3 py-1.5 w-24 tabular-nums text-[14px] rounded-full"
                       style="background: var(--paper); border: 1px solid var(--line)"
                     >
                   </label>
 
-                  <button @click="savePrice(item)" class="px-4 py-2 text-[13px] rounded-full transition-all duration-500" style="border: 1px solid var(--line); color: var(--ink-soft)">
+                  <button @click="savePrice(item)" class="px-4 py-2 text-[13px] rounded-full duration-500 transition-all" style="border: 1px solid var(--line); color: var(--ink-soft)">
                     {{ savedId() === item.id ? say('common.saved', 'Saved') : say('common.save', 'Save') }}
                   </button>
 
@@ -335,12 +335,12 @@ const canonicalPath = '/manage'
 
                   <button
                     @click="toggle(item)"
-                    class="px-4 py-2 text-[13px] font-medium rounded-full transition-all duration-500"
+                    class="px-4 py-2 font-medium text-[13px] rounded-full duration-500 transition-all"
                     :style="item.isAvailable ? 'background: var(--accent-soft); color: var(--accent)' : 'background: var(--ink); color: var(--paper)'"
                   >{{ item.isAvailable ? say('manage.available_on', 'On') : say('manage.available_off', 'Off') }}</button>
                 </div>
 
-                <p :if="itemError() && erroredItem() === item.id" class="px-4 pb-3 text-[13px]" style="color: var(--accent)">{{ itemError() }}</p>
+                <p :if="itemError() && erroredItem() === item.id" class="pb-3 px-4 text-[13px]" style="color: var(--accent)">{{ itemError() }}</p>
               </div>
             </div>
             <details :if="archivedItems().length" class="mt-5">
@@ -433,7 +433,7 @@ const canonicalPath = '/manage'
           {{-- Farm season is now rendered above via the shared FarmSeasonPanel STX component. --}}
 
           <section id="ordering-options" class="mt-12 scroll-mt-24">
-            <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('manage.how_people_order') }}</h2>
+            <h2 class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('manage.how_people_order') }}</h2>
 
             <div class="flex flex-wrap gap-2 mt-4">
               <button
@@ -441,7 +441,7 @@ const canonicalPath = '/manage'
                 type="button"
                 :aria-pressed="mode.on"
                 @click="setMode(mode.key, !mode.on)"
-                class="px-4 py-2 text-[14px] rounded-full transition-all duration-500"
+                class="px-4 py-2 text-[14px] rounded-full duration-500 transition-all"
                 :style="mode.on ? 'background: var(--accent-soft); color: var(--accent); border: 1px solid transparent' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
               >{{ mode.label }}</button>
             </div>
@@ -459,11 +459,11 @@ const canonicalPath = '/manage'
           {{-- The restaurant's own offers. What a code takes off comes out
             of the restaurant's revenue, so the restaurant writes it. --}}
           <section id="promo-codes" class="mt-12 scroll-mt-24" aria-labelledby="promo-codes-title">
-            <h2 id="promo-codes-title" class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('promos.title') }}</h2>
+            <h2 id="promo-codes-title" class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('promos.title') }}</h2>
             <p class="mt-2 max-w-[60ch] text-[14px]" style="color: var(--ink-soft)">{{ t('promos.body') }}</p>
 
             <ul :if="promos().length" class="mt-4 space-y-2">
-              <li :for="promo in promos()" x-cloak class="flex flex-wrap gap-x-4 gap-y-1 justify-between items-center px-4 py-3 rounded-2xl" style="border: 1px solid var(--line)">
+              <li :for="promo in promos()" x-cloak class="flex flex-wrap gap-x-4 gap-y-1 items-center justify-between px-4 py-3 rounded-2xl" style="border: 1px solid var(--line)">
                 <span class="min-w-0">
                   <span class="font-semibold tracking-[0.06em]">{{ promo.code }}</span>
                   <span class="block text-[13px]" style="color: var(--ink-soft)">{{ promoSummary(promo) }}</span>
@@ -475,12 +475,12 @@ const canonicalPath = '/manage'
               </li>
             </ul>
 
-            <form class="grid gap-3 mt-5 max-w-xl sm:grid-cols-2" @submit.prevent="addPromo()">
+            <form class="grid gap-3 sm:grid-cols-2 mt-5 max-w-xl" @submit.prevent="addPromo()">
               <label class="block text-[13px]" for="promo-new-code">{{ t('promos.code') }}
-                <input id="promo-new-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" :value="promoDraft().code" @input="setPromoDraft('code', $event.target.value)" class="checkout-input mt-1 uppercase">
+                <input id="promo-new-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" :value="promoDraft().code" @input="setPromoDraft('code', $event.target.value)" class="mt-1 uppercase checkout-input">
               </label>
               <label class="block text-[13px]" for="promo-new-type">{{ t('promos.kind') }}
-                <select id="promo-new-type" :value="promoDraft().type" @change="setPromoDraft('type', $event.target.value)" class="checkout-input mt-1">
+                <select id="promo-new-type" :value="promoDraft().type" @change="setPromoDraft('type', $event.target.value)" class="mt-1 checkout-input">
                   <option value="percentage">{{ t('promos.percent_off') }}</option>
                   <option value="fixed_amount">{{ t('promos.amount_off') }}</option>
                 </select>
@@ -488,16 +488,16 @@ const canonicalPath = '/manage'
               <label class="block text-[13px]" for="promo-new-value">
                 <span :if="promoDraft().type === 'percentage'">{{ t('promos.percent') }}</span>
                 <span :if="promoDraft().type !== 'percentage'">{{ t('promos.amount') }}</span>
-                <input id="promo-new-value" inputmode="decimal" maxlength="7" :value="promoDraft().value" @input="setPromoDraft('value', $event.target.value)" class="checkout-input mt-1">
+                <input id="promo-new-value" inputmode="decimal" maxlength="7" :value="promoDraft().value" @input="setPromoDraft('value', $event.target.value)" class="mt-1 checkout-input">
               </label>
               <label class="block text-[13px]" for="promo-new-minimum">{{ t('promos.minimum') }}
-                <input id="promo-new-minimum" inputmode="decimal" maxlength="7" placeholder="0.00" :value="promoDraft().minimum" @input="setPromoDraft('minimum', $event.target.value)" class="checkout-input mt-1">
+                <input id="promo-new-minimum" inputmode="decimal" maxlength="7" placeholder="0.00" :value="promoDraft().minimum" @input="setPromoDraft('minimum', $event.target.value)" class="mt-1 checkout-input">
               </label>
               <label class="block text-[13px]" for="promo-new-limit">{{ t('promos.limit') }}
-                <input id="promo-new-limit" inputmode="numeric" maxlength="6" placeholder="{{ t('promos.no_limit') }}" :value="promoDraft().limit" @input="setPromoDraft('limit', $event.target.value)" class="checkout-input mt-1">
+                <input id="promo-new-limit" inputmode="numeric" maxlength="6" placeholder="{{ t('promos.no_limit') }}" :value="promoDraft().limit" @input="setPromoDraft('limit', $event.target.value)" class="mt-1 checkout-input">
               </label>
               <div class="flex items-end">
-                <button type="submit" :disabled="promoDraft().saving" class="storefront-cta w-full">{{ t('promos.add') }}</button>
+                <button type="submit" :disabled="promoDraft().saving" class="w-full storefront-cta">{{ t('promos.add') }}</button>
               </div>
             </form>
             <p :if="promoDraft().error" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ promoDraft().error }}</p>

@@ -72,17 +72,17 @@ onMount(() => {
     <Button variant="secondary" :show="!loading() && !session()" :class="ui.secondary" class="mx-4" :title="copy.t('common.retry')" @click="load()" />
     <View :show="session()" :class="ui.card" class="gap-3.5 mt-4 border border-line">
       <View class="flex-row gap-3 items-center">
-        <View :class="ui.iconTileAccent" class="h-11 w-11 rounded-[12px]">
-          <Icon symbol="fork.knife" class="h-5 w-5 text-accent-ink" />
+        <View :class="ui.iconTileAccent" class="h-11 w-11 rounded-[14px]">
+          <Icon symbol="fork.knife" class="h-5 w-5 text-accent-solid" />
         </View>
         <View class="flex-1 gap-0.5">
           <Text :text="session()?.business.name" :class="ui.caption" />
-          <Text :text="copy.t('kitchen.table') + ' ' + (session()?.table.label || '')" class="font-bold text-[22px] text-fg" />
+          <Text :text="copy.t('kitchen.table') + ' ' + (session()?.table.label || '')" class="font-semibold text-[22px] text-fg" />
         </View>
       </View>
-      <View :show="session()?.tab.totalCents" class="flex-row items-center justify-between px-3.5 py-2.5 rounded-control bg-surface-sunken">
+      <View :show="session()?.tab.totalCents" class="flex-row items-center justify-between px-3.5 py-2.5 bg-surface-sunken rounded-control">
         <Text :text="copy.t('order.total')" :class="ui.subtitle" />
-        <Text :text="nativeMoney(session()?.tab.totalCents ?? 0, session()?.business.currency === 'eur' ? '€' : '$', copy.locale)" class="font-bold text-[16px] text-fg" />
+        <Text :text="nativeMoney(session()?.tab.totalCents ?? 0, session()?.business.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[16px] text-fg" />
       </View>
       <Button :show="session()?.tab.status === 'open'" :class="ui.action" :title="copy.t('native.table.menu')" @click="openMenu()" />
       <Button variant="secondary" :class="ui.secondary" :title="copy.t('native.table.bill')" @click="openBill()" />

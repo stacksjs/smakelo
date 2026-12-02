@@ -335,7 +335,7 @@ onMount(() => {
     <View :show="order" class="gap-4 mt-4">
       <View :class="ui.card" class="gap-2 border border-accent">
         <Text :text="order()?.business?.name || copy.t('cart.your_order')" :class="ui.caption" />
-        <Text :text="stageLabel(order()?.status)" class="font-bold text-[24px] text-fg" />
+        <Text :text="stageLabel(order()?.status)" class="font-semibold text-[24px] text-fg" />
         <Text :show="arrival() && !closed()" :text="copy.t('native.tracking.scheduled', { time: arrival() })" class="font-semibold text-[15px] text-accent" />
         <View :show="stageIndex(order()?.status) >= 0" class="flex-row gap-1.5 mt-2">
           <View
@@ -360,8 +360,12 @@ onMount(() => {
         <View :if="editingDelivery()" class="gap-2 mt-1">
           <View :if="delivery()?.editable" class="gap-2">
             <Text :text="copy.t('checkout.handoff')" :class="ui.caption" />
-            <Button variant="outline" :class="dropoff() === 'door' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: dropoff() === 'door' }" :title="copy.t('checkout.dropoff_door')" :disabled="savingDelivery()" @click="dropoff.set('door')" />
-            <Button variant="outline" :class="dropoff() === 'hand' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: dropoff() === 'hand' }" :title="copy.t('checkout.dropoff_hand')" :disabled="savingDelivery()" @click="dropoff.set('hand')" testID="native-track-dropoff-hand" />
+            <Pressable :class="dropoff() === 'door' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: dropoff() === 'door' }" :disabled="savingDelivery()" @click="dropoff.set('door')">
+              <Text :class="dropoff() === 'door' ? ui.chipActiveText : ui.chipText" :text="copy.t('checkout.dropoff_door')" />
+            </Pressable>
+            <Pressable :class="dropoff() === 'hand' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: dropoff() === 'hand' }" :disabled="savingDelivery()" @click="dropoff.set('hand')" testID="native-track-dropoff-hand">
+              <Text :class="dropoff() === 'hand' ? ui.chipActiveText : ui.chipText" :text="copy.t('checkout.dropoff_hand')" />
+            </Pressable>
             <Text :text="copy.t('checkout.instructions_label')" :class="ui.caption" />
             <TextInput :class="ui.input" :accessibilityLabel="copy.t('checkout.instructions_label')" :placeholder="copy.t('checkout.instructions_placeholder')" :maxLength="500" :editable="!savingDelivery()" multiline x-model="instructions" testID="native-track-delivery-instructions" />
             <Text :text="copy.t('checkout.phone_label')" :class="ui.caption" />
@@ -381,13 +385,13 @@ onMount(() => {
       </View>
 
       <View :class="ui.card" class="gap-2 border border-line">
-        <Text class="font-bold text-[16px] text-fg" :text="copy.t('native.tracking.items')" />
+        <Text class="font-semibold text-[16px] text-fg" :text="copy.t('native.tracking.items')" />
         <View :for="(item, index) in order()?.items ?? []" :key="index" class="py-1">
           <Text :text="item.quantity + ' × ' + item.name" :class="ui.body" />
         </View>
         <View class="flex-row items-center justify-between mt-2 pt-2 border-line border-t">
-          <Text class="font-bold text-[16px] text-fg" :text="copy.t('order.total')" />
-          <Text :text="nativeMoney(order()?.totalCents ?? 0, order()?.currency === 'eur' ? '€' : '$', copy.locale)" class="font-bold text-[17px] text-fg" />
+          <Text class="font-semibold text-[16px] text-fg" :text="copy.t('order.total')" />
+          <Text :text="nativeMoney(order()?.totalCents ?? 0, order()?.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[17px] text-fg" />
         </View>
       </View>
 

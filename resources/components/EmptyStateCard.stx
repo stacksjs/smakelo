@@ -27,17 +27,17 @@ function triggerAction() {
 </script>
 
 @if ($native)
-  <div data-native="View" class="gap-3 items-center mt-4 mx-4 px-5 py-8 bg-panel border border-line rounded-panel {{ className }}" @if(testID)testID="{{ testID }}"@endif>
-    <div data-native="View" class="items-center justify-center h-14 w-14 rounded-full bg-surface-sunken">
-      <span data-native="Icon" symbol="{{ symbol }}" class="h-6 w-6 text-fg-soft"></span>
+  <div data-native="View" class="gap-3 items-center mt-4 mx-4 px-6 py-10 bg-panel border border-line rounded-[1.5rem] {{ className }}" @if(testID)testID="{{ testID }}"@endif>
+    <div data-native="View" class="items-center justify-center h-16 w-16 bg-accent-soft rounded-[1.25rem]">
+      <span data-native="Icon" symbol="{{ symbol }}" class="h-7 w-7 text-accent-solid"></span>
     </div>
-    <span data-native="Text" class="font-bold text-[18px] text-fg text-center" :text="heading()"></span>
-    <span data-native="Text" :show="body()" class="text-[14px] text-fg-muted text-center" :text="body()"></span>
+    <span data-native="Text" class="mt-1 font-semibold text-[19px] text-center text-fg tracking-[-0.02em]" :text="heading()"></span>
+    <span data-native="Text" :show="body()" class="text-[14px] text-center text-fg-muted" :text="body()"></span>
     <button
       data-native="Button"
       type="button"
       :show="showCta() && cta()"
-      class="items-center justify-center min-h-[48px] px-4 rounded-control bg-accent-solid font-semibold text-[16px] text-accent-ink"
+      class="items-center justify-center px-5 min-h-[50px] font-semibold text-[16px] text-inverse-ink bg-inverse rounded-control"
       :title="cta()"
       @click="triggerAction()"
     ></button>
@@ -45,8 +45,8 @@ function triggerAction() {
 @else
   <div class="storefront-empty settle mt-8 {{ className }}" @if(testID)data-testid="{{ testID }}"@endif>
     <i class="w-8 h-8 {{ icon }}" aria-hidden="true"></i>
-    <p :text="heading()">{{ title }}</p>
-    <p :if="body()" class="text-[14px] max-w-md" style="color: var(--ink-soft)" :text="body()">{{ description }}</p>
+    <h3 :text="heading()">{{ title }}</h3>
+    <p :if="body()" class="max-w-md text-[14px]" style="color: var(--ink-soft)" :text="body()">{{ description }}</p>
     @if (actionHref)
       <a :if="showCta() && cta()" href="{{ actionHref }}" class="storefront-cta" :text="cta()">{{ actionLabel }}</a>
     @else

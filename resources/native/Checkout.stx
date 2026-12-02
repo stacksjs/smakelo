@@ -484,16 +484,25 @@ onMount(() => {
       <View :show="!reviewing() && !busy()" class="gap-3">
         <Text :class="ui.titleStrong" :text="copy.t('discover.fulfilment_label')" />
         <View class="flex-row gap-2">
-          <Button variant="outline" :show="shop()?.offersPickup" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" :title="copy.t('order.pickup')" @click="chooseFulfilment('pickup')" />
-          <Button variant="outline" :show="shop()?.offersDelivery" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" :title="copy.t('order.delivery')" @click="chooseFulfilment('delivery')" />
-          <Button variant="outline" :show="shop()?.offersDineIn" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip" :title="copy.t('order.dine_in')" @click="chooseFulfilment('dine_in')" />
+          <Pressable :show="shop()?.offersPickup" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" @click="chooseFulfilment('pickup')">
+            <Text :class="fulfilment() === 'pickup' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.pickup')" />
+          </Pressable>
+          <Pressable :show="shop()?.offersDelivery" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" @click="chooseFulfilment('delivery')">
+            <Text :class="fulfilment() === 'delivery' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.delivery')" />
+          </Pressable>
+          <Pressable :show="shop()?.offersDineIn" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip" @click="chooseFulfilment('dine_in')">
+            <Text :class="fulfilment() === 'dine_in' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.dine_in')" />
+          </Pressable>
         </View>
 
         <View :show="fulfilment() === 'delivery'" class="gap-2">
           <Text :class="ui.titleStrong" :text="copy.t('order.address')" />
-          <Button variant="outline" :for="address in addresses()" :key="address.id"
+          <Pressable :for="address in addresses()" :key="address.id"
             :class="savedAddress()?.id === address.id ? ui.chipActive : ui.chip"
-            :title="address.label + ' · ' + address.line" @click="savedAddress.set(address)" />
+            @click="savedAddress.set(address)"
+          >
+            <Text :class="savedAddress()?.id === address.id ? ui.chipActiveText : ui.chipText" :text="address.label + ' · ' + address.line" />
+          </Pressable>
           <Text :show="!savedAddress() && confirmedAddress()" :text="confirmedAddress()?.label" :class="ui.body" />
           <Button variant="secondary" :show="!confirmingAddress()" :class="ui.secondary" :title="copy.t('native.checkout.other_address')" @click="enterAnotherAddress()" />
           <View :show="confirmingAddress()" class="gap-2">
@@ -515,11 +524,19 @@ onMount(() => {
           <Text :show="times()?.state !== 'closed' || scheduledFor()" :text="dateLabel()" :class="ui.body" />
           <Button variant="secondary" :show="!scheduling() && days().length" :class="ui.secondary" :title="copy.t('checkout.schedule')" @click="scheduling.set(true)" />
           <View :show="scheduling()" class="gap-2">
-            <Button variant="outline" :show="times()?.state !== 'closed'" :class="ui.chip" :title="copy.t('checkout.as_soon_as_possible')" @click="chooseTime()" />
-            <Button variant="outline" :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
-              :title="scheduleLabel(day.slots[0], orderDayLabel)" @click="scheduleDay.set(day.date)" />
-            <Button variant="outline" :for="slot in slots()" :key="slot" :class="ui.chip"
-              :title="scheduleLabel(slot, orderSlotLabel)" @click="chooseTime(slot)" />
+            <Pressable :show="times()?.state !== 'closed'" :class="ui.chip" @click="chooseTime()">
+              <Text :class="ui.chipText" :text="copy.t('checkout.as_soon_as_possible')" />
+            </Pressable>
+            <Pressable :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
+              @click="scheduleDay.set(day.date)"
+            >
+              <Text :class="day.date === scheduleDay() ? ui.chipActiveText : ui.chipText" :text="scheduleLabel(day.slots[0], orderDayLabel)" />
+            </Pressable>
+            <Pressable :for="slot in slots()" :key="slot" :class="ui.chip"
+              @click="chooseTime(slot)"
+            >
+              <Text :class="ui.chipText" :text="scheduleLabel(slot, orderSlotLabel)" />
+            </Pressable>
           </View>
         </View>
 

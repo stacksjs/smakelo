@@ -18,7 +18,7 @@ const footerTagline = t('footer.tagline', { regions: regionNames })
       <div class="max-w-xl">
         <a href="{{ footerPrefix }}/" class="inline-flex gap-2.5 items-center">
           <img src="/images/logos/tipami.svg" alt="" width="36" height="36" class="storefront-mark" loading="lazy" decoding="async">
-          <span class="font-extrabold text-[20px] tracking-[-0.045em]">Tipami</span>
+          <span class="font-semibold text-[20px] tracking-[-0.045em]">Tipami</span>
         </a>
         <p class="mt-2.5 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
           {{ footerTagline }}

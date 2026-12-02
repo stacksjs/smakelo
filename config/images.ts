@@ -16,21 +16,25 @@ import type { ImagesConfig } from '@stacksjs/types'
 export default {
   // Geist, the face the site is set in, as files the generator can read.
   fonts: {
-    title: '@expo-google-fonts/geist/800ExtraBold/Geist_800ExtraBold.ttf',
+    title: '@expo-google-fonts/geist/600SemiBold/Geist_600SemiBold.ttf',
     body: '@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf',
   },
 
-  // The site's own paper, ink and clay (resources/partials/head.stx), so a
-  // link preview looks like the page it opens. See docs/reference/brand.md.
+  // The site's own paper, ink and tangerine (resources/partials/head.stx), with
+  // the teal and peach wash of its home page, so a link preview looks like the
+  // page it opens. See docs/reference/brand.md.
   background: {
-    color: '#faf9f7',
-    glows: [{ x: 0.92, y: 0.06, radius: 0.55, color: '#ab381c1f' }],
+    color: '#ffffff',
+    glows: [
+      { x: 0.94, y: 0.04, radius: 0.6, color: '#fa5f2c26' },
+      { x: 0.04, y: 0.98, radius: 0.55, color: '#2ec4b62e' },
+    ],
   },
-  color: '#14110f',
-  mutedColor: '#5c534c',
-  accent: '#ab381c',
+  color: '#1c1c1e',
+  mutedColor: '#6b6b73',
+  accent: '#fa5f2c',
   brand: 'Tipami',
-  // The tile carries its own clay, so it needs no plate drawn behind it.
+  // The tile carries its own tangerine, so it needs no plate drawn behind it.
   mark: 'public/images/logos/tipami.svg',
   markPlate: false,
 

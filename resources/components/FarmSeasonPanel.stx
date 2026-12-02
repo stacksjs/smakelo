@@ -145,25 +145,25 @@ function onTogglePlan(plan: any) {
     <div data-native="View" class="flex-row gap-2 mx-4">
       <div data-native="View" class="flex-1 gap-0.5 p-3.5 bg-panel border border-line rounded-panel">
         <span data-native="Text" class="text-[12px] text-fg-soft" :text="L('boxes_next', 'Boxes next')"></span>
-        <span data-native="Text" class="font-bold text-[22px] text-success" :text="String(nextBoxesCount())"></span>
+        <span data-native="Text" class="font-semibold text-[22px] text-success" :text="String(nextBoxesCount())"></span>
       </div>
       <div data-native="View" class="flex-1 gap-0.5 p-3.5 bg-panel border border-line rounded-panel">
         <span data-native="Text" class="text-[12px] text-fg-soft" :text="L('active', 'Active')"></span>
-        <span data-native="Text" class="font-bold text-[22px] text-fg" :text="String(activeCount())"></span>
+        <span data-native="Text" class="font-semibold text-[22px] text-fg" :text="String(activeCount())"></span>
       </div>
       <div data-native="View" class="flex-1 gap-0.5 p-3.5 bg-panel border border-line rounded-panel">
         <span data-native="Text" class="text-[12px] text-fg-soft" :text="L('paused', 'Paused')"></span>
-        <span data-native="Text" class="font-bold text-[22px] text-fg-muted" :text="String(pausedCount())"></span>
+        <span data-native="Text" class="font-semibold text-[22px] text-fg-muted" :text="String(pausedCount())"></span>
       </div>
     </div>
 
-    <div data-native="View" class="flex-row items-center justify-between mx-4 mt-1">
-      <span data-native="Text" class="font-bold text-[18px] text-fg" :text="L('csa_share_plans', 'CSA share plans')"></span>
+    <div data-native="View" class="flex-row items-center justify-between mt-1 mx-4">
+      <span data-native="Text" class="font-semibold text-[18px] text-fg" :text="L('csa_share_plans', 'CSA share plans')"></span>
       <button
         data-native="Button"
         type="button"
         testID="native-farm-add-plan-toggle"
-        class="px-3.5 py-1.5 rounded-full bg-accent-soft text-[13px] font-semibold text-accent"
+        class="px-3.5 py-1.5 font-semibold text-[13px] text-accent bg-accent-soft rounded-full"
         :title="composerOpen() ? L('close', 'Close') : L('new_box', '+ New box')"
         @click="composerOpen.set(!composerOpen())"
       ></button>
@@ -172,7 +172,7 @@ function onTogglePlan(plan: any) {
     <div data-native="View" :show="composerOpen()" class="gap-3 mx-4 p-4 bg-panel border border-line rounded-panel" testID="native-farm-plan-composer">
       <input
         data-native="TextInput"
-        class="px-3.5 py-3 rounded-control bg-surface-sunken border border-line text-[15px] text-fg"
+        class="px-3.5 py-3 text-[15px] text-fg bg-surface-sunken border border-line rounded-control"
         :placeholder="L('box_name_placeholder', 'Box name (e.g. Harvest Box)')"
         x-model="draftName"
         testID="native-farm-plan-name"
@@ -180,7 +180,7 @@ function onTogglePlan(plan: any) {
       <div data-native="View" class="flex-row gap-2">
         <input
           data-native="TextInput"
-          class="flex-1 px-3.5 py-3 rounded-control bg-surface-sunken border border-line text-[15px] text-fg"
+          class="flex-1 px-3.5 py-3 text-[15px] text-fg bg-surface-sunken border border-line rounded-control"
           :placeholder="L('price_per_box', 'Price (38.00)')"
           keyboardType="decimal-pad"
           x-model="draftPrice"
@@ -188,7 +188,7 @@ function onTogglePlan(plan: any) {
         />
         <input
           data-native="TextInput"
-          class="flex-1 px-3.5 py-3 rounded-control bg-surface-sunken border border-line text-[15px] text-fg"
+          class="flex-1 px-3.5 py-3 text-[15px] text-fg bg-surface-sunken border border-line rounded-control"
           :placeholder="L('feeds_placeholder', 'Feeds (2-3 people)')"
           x-model="draftFeeds"
           testID="native-farm-plan-feeds"
@@ -200,7 +200,7 @@ function onTogglePlan(plan: any) {
           type="button"
           :for="opt in CADENCE_OPTIONS"
           :key="opt.id"
-          :class="draftCadence() === opt.id ? 'px-3 py-1.5 rounded-full bg-accent-soft border border-accent text-[13px] font-semibold text-accent' : 'px-3 py-1.5 rounded-full bg-surface-sunken border border-line text-[13px] font-semibold text-fg'"
+          :class="draftCadence() === opt.id ? 'px-3 py-1.5 rounded-[12px] bg-inverse border border-inverse text-[13px] font-semibold text-inverse-ink' : 'px-3 py-1.5 rounded-[12px] bg-panel border border-line text-[13px] font-medium text-fg'"
           :title="cadenceText(opt.id)"
           @click="draftCadence.set(opt.id)"
         ></button>
@@ -211,7 +211,7 @@ function onTogglePlan(plan: any) {
           type="button"
           :for="(dName, idx) in DAY_NAMES"
           :key="dName"
-          :class="draftDay() === idx ? 'px-3 py-1.5 rounded-full bg-success-soft text-[13px] font-semibold text-success' : 'px-3 py-1.5 rounded-full bg-surface-sunken text-[13px] font-semibold text-fg-muted'"
+          :class="draftDay() === idx ? 'px-3 py-1.5 rounded-[12px] bg-inverse border border-inverse text-[13px] font-semibold text-inverse-ink' : 'px-3 py-1.5 rounded-[12px] bg-panel border border-line text-[13px] font-medium text-fg'"
           :title="dName"
           @click="draftDay.set(idx)"
         ></button>
@@ -221,7 +221,7 @@ function onTogglePlan(plan: any) {
         type="button"
         testID="native-farm-plan-submit"
         :disabled="isSaving()"
-        class="items-center justify-center min-h-[48px] px-4 rounded-control bg-accent-solid font-semibold text-[16px] text-accent-ink"
+        class="items-center justify-center px-4 min-h-[50px] font-semibold text-[16px] text-inverse-ink bg-inverse rounded-control"
         :title="L('save_share_plan', 'Save share plan')"
         @click="submitPlan()"
       ></button>
@@ -239,8 +239,8 @@ function onTogglePlan(plan: any) {
         :testID="'native-farm-plan-' + plan.id"
       >
         <div data-native="View" class="flex-row gap-2 items-center justify-between">
-          <span data-native="Text" class="flex-1 font-bold text-[16px] text-fg" :text="plan.name"></span>
-          <span data-native="Text" class="font-bold text-[15px] text-fg" :text="formatMoney(plan.priceCents)"></span>
+          <span data-native="Text" class="flex-1 font-semibold text-[16px] text-fg" :text="plan.name"></span>
+          <span data-native="Text" class="font-semibold text-[15px] text-fg" :text="formatMoney(plan.priceCents)"></span>
         </div>
         <span data-native="Text" class="text-[13px] text-fg-muted" :text="planSummary(plan)"></span>
         <div data-native="View" class="flex-row items-center justify-between mt-1">
@@ -254,7 +254,7 @@ function onTogglePlan(plan: any) {
             type="button"
             :disabled="isSaving()"
             :testID="'native-farm-plan-toggle-' + plan.id"
-            class="px-3 py-1.5 rounded-full bg-surface-sunken text-[13px] font-semibold text-fg"
+            class="px-3 py-1.5 font-semibold text-[13px] text-fg bg-surface-sunken rounded-full"
             :title="plan.isActive !== false ? L('pause_plan', 'Pause plan') : L('activate_plan', 'Activate')"
             @click="onTogglePlan(plan)"
           ></button>
@@ -262,13 +262,13 @@ function onTogglePlan(plan: any) {
       </div>
     </div>
 
-    <div data-native="View" class="gap-2 mx-4 mt-2">
-      <span data-native="Text" class="font-bold text-[18px] text-fg" :text="L('share_members', 'Share members')"></span>
+    <div data-native="View" class="gap-2 mt-2 mx-4">
+      <span data-native="Text" class="font-semibold text-[18px] text-fg" :text="L('share_members', 'Share members')"></span>
       <div data-native="View" class="flex-row flex-wrap gap-2">
-        <button data-native="Button" type="button" :class="memberFilter() === 'all' ? 'px-3 py-1.5 rounded-full bg-accent-soft text-[13px] font-semibold text-accent' : 'px-3 py-1.5 rounded-full bg-panel border border-line text-[13px] font-semibold text-fg'" :title="L('all', 'All')" @click="memberFilter.set('all')"></button>
-        <button data-native="Button" type="button" :class="memberFilter() === 'active' ? 'px-3 py-1.5 rounded-full bg-success-soft text-[13px] font-semibold text-success' : 'px-3 py-1.5 rounded-full bg-panel border border-line text-[13px] font-semibold text-fg'" :title="L('active', 'Active')" @click="memberFilter.set('active')"></button>
-        <button data-native="Button" type="button" :class="memberFilter() === 'paused' ? 'px-3 py-1.5 rounded-full bg-accent-soft text-[13px] font-semibold text-accent' : 'px-3 py-1.5 rounded-full bg-panel border border-line text-[13px] font-semibold text-fg'" :title="L('paused', 'Paused')" @click="memberFilter.set('paused')"></button>
-        <button data-native="Button" type="button" :show="heldCount() > 0" :class="memberFilter() === 'held' ? 'px-3 py-1.5 rounded-full bg-accent-soft text-[13px] font-semibold text-accent' : 'px-3 py-1.5 rounded-full bg-panel border border-line text-[13px] font-semibold text-fg'" :title="L('held', 'Held') + ' (' + heldCount() + ')'" @click="memberFilter.set('held')"></button>
+        <button data-native="Button" type="button" :class="memberFilter() === 'all' ? 'px-3 py-1.5 rounded-[12px] bg-inverse border border-inverse text-[13px] font-semibold text-inverse-ink' : 'px-3 py-1.5 rounded-[12px] bg-panel border border-line text-[13px] font-medium text-fg'" :title="L('all', 'All')" @click="memberFilter.set('all')"></button>
+        <button data-native="Button" type="button" :class="memberFilter() === 'active' ? 'px-3 py-1.5 rounded-[12px] bg-inverse border border-inverse text-[13px] font-semibold text-inverse-ink' : 'px-3 py-1.5 rounded-[12px] bg-panel border border-line text-[13px] font-medium text-fg'" :title="L('active', 'Active')" @click="memberFilter.set('active')"></button>
+        <button data-native="Button" type="button" :class="memberFilter() === 'paused' ? 'px-3 py-1.5 rounded-[12px] bg-inverse border border-inverse text-[13px] font-semibold text-inverse-ink' : 'px-3 py-1.5 rounded-[12px] bg-panel border border-line text-[13px] font-medium text-fg'" :title="L('paused', 'Paused')" @click="memberFilter.set('paused')"></button>
+        <button data-native="Button" type="button" :show="heldCount() > 0" :class="memberFilter() === 'held' ? 'px-3 py-1.5 rounded-[12px] bg-inverse border border-inverse text-[13px] font-semibold text-inverse-ink' : 'px-3 py-1.5 rounded-[12px] bg-panel border border-line text-[13px] font-medium text-fg'" :title="L('held', 'Held') + ' (' + heldCount() + ')'" @click="memberFilter.set('held')"></button>
       </div>
     </div>
 
@@ -292,14 +292,14 @@ function onTogglePlan(plan: any) {
     </div>
   </div>
 @else
-  <section id="farm-season" class="mt-8 console-section-card scroll-mt-24" aria-labelledby="farm-season-heading" @if(testID)data-testid="{{ testID }}"@endif>
+  <section id="farm-season" class="mt-8 scroll-mt-24 console-section-card" aria-labelledby="farm-season-heading" @if(testID)data-testid="{{ testID }}"@endif>
     <div class="flex flex-wrap gap-4 items-start justify-between">
       <div>
-        <span class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-semibold tracking-[0.08em] uppercase rounded-full" style="background: var(--mint-soft); color: var(--mint-ink)">
-          <i class="w-3.5 h-3.5 i-hugeicons-leaf-01" aria-hidden="true"></i>
+        <span class="inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-[11px] tracking-[0.08em] uppercase rounded-full" style="background: var(--mint-soft); color: var(--mint-ink)">
+          <i class="h-3.5 w-3.5 i-hugeicons-leaf-01" aria-hidden="true"></i>
           {{ L('farm_season_studio', 'Farm season & CSA studio') }}
         </span>
-        <h2 id="farm-season-heading" class="mt-2 font-bold text-[22px] tracking-[-0.02em]">{{ L('harvest_shares_heading', 'Harvest shares & box packing') }}</h2>
+        <h2 id="farm-season-heading" class="mt-2 font-semibold text-[22px] tracking-[-0.02em]">{{ L('harvest_shares_heading', 'Harvest shares & box packing') }}</h2>
         <p :if="marketLabel()" class="mt-1 text-[13px]" style="color: var(--ink-soft)" :text="marketLabel()">{{ market }}</p>
       </div>
 
@@ -308,86 +308,86 @@ function onTogglePlan(plan: any) {
         @click="composerOpen.set(!composerOpen())"
         class="storefront-cta storefront-cta-small"
       >
-        <i class="w-4 h-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
+        <i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
         <span>{{ composerOpen() ? L('close_form', 'Close form') : L('new_share_box', 'New share box') }}</span>
       </button>
     </div>
 
-    <div class="console-stat-grid mt-5">
+    <div class="mt-5 console-stat-grid">
       <div class="console-stat-card">
-        <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ L('boxes_to_pack_next', 'Boxes to pack next') }}</p>
-        <p class="mt-1 text-[24px] font-bold tabular-nums" style="color: var(--mint-ink)" :text="String(nextBoxesCount())">{{ boxesNext }}</p>
+        <p class="font-medium text-[12px]" style="color: var(--ink-soft)">{{ L('boxes_to_pack_next', 'Boxes to pack next') }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-[24px]" style="color: var(--mint-ink)" :text="String(nextBoxesCount())">{{ boxesNext }}</p>
       </div>
       <div class="console-stat-card">
-        <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ L('active_members', 'Active members') }}</p>
-        <p class="mt-1 text-[24px] font-bold tabular-nums" :text="String(activeCount())">{{ activeMembers }}</p>
+        <p class="font-medium text-[12px]" style="color: var(--ink-soft)">{{ L('active_members', 'Active members') }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-[24px]" :text="String(activeCount())">{{ activeMembers }}</p>
       </div>
       <div class="console-stat-card">
-        <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ L('paused_members', 'Paused members') }}</p>
-        <p class="mt-1 text-[24px] font-bold tabular-nums" :text="String(pausedCount())">{{ pausedMembers }}</p>
+        <p class="font-medium text-[12px]" style="color: var(--ink-soft)">{{ L('paused_members', 'Paused members') }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-[24px]" :text="String(pausedCount())">{{ pausedMembers }}</p>
       </div>
       <div class="console-stat-card">
-        <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ L('packing_holds', 'Packing holds') }}</p>
-        <p class="mt-1 text-[24px] font-bold tabular-nums" :style="heldCount() > 0 ? 'color: var(--action)' : ''" :text="String(heldCount())">0</p>
+        <p class="font-medium text-[12px]" style="color: var(--ink-soft)">{{ L('packing_holds', 'Packing holds') }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-[24px]" :style="heldCount() > 0 ? 'color: var(--action)' : ''" :text="String(heldCount())">0</p>
       </div>
     </div>
 
-    <p :if="errMsg()" role="alert" class="mt-4 text-[13px] font-medium" style="color: var(--accent)" :text="errMsg()"></p>
-    <p :if="okMsg()" role="status" class="mt-4 text-[13px] font-medium" style="color: var(--mint-ink)" :text="okMsg()"></p>
+    <p :if="errMsg()" role="alert" class="mt-4 font-medium text-[13px]" style="color: var(--accent)" :text="errMsg()"></p>
+    <p :if="okMsg()" role="status" class="mt-4 font-medium text-[13px]" style="color: var(--mint-ink)" :text="okMsg()"></p>
 
-    <form :if="composerOpen()" @submit.prevent="submitPlan()" class="mt-5 p-5 rounded-2xl space-y-4" style="background: var(--paper); border: 1px solid var(--line)">
+    <form :if="composerOpen()" @submit.prevent="submitPlan()" class="mt-5 p-5 space-y-4 rounded-2xl" style="background: var(--paper); border: 1px solid var(--line)">
       <div class="grid gap-3 sm:grid-cols-3">
-        <label class="block text-[13px] font-medium">
+        <label class="block font-medium text-[13px]">
           {{ L('box_name', 'Box name') }}
-          <input required maxlength="120" :placeholder="L('box_name_placeholder', 'Spring Harvest Box')" :value="draftName()" @input="draftName.set($event.target.value)" class="checkout-input mt-1">
+          <input required maxlength="120" :placeholder="L('box_name_placeholder', 'Spring Harvest Box')" :value="draftName()" @input="draftName.set($event.target.value)" class="mt-1 checkout-input">
         </label>
-        <label class="block text-[13px] font-medium">
+        <label class="block font-medium text-[13px]">
           {{ L('price_per_box', 'Price per box') }}
-          <input required inputmode="decimal" placeholder="38.00" :value="draftPrice()" @input="draftPrice.set($event.target.value)" class="checkout-input mt-1 tabular-nums">
+          <input required inputmode="decimal" placeholder="38.00" :value="draftPrice()" @input="draftPrice.set($event.target.value)" class="mt-1 tabular-nums checkout-input">
         </label>
-        <label class="block text-[13px] font-medium">
+        <label class="block font-medium text-[13px]">
           {{ L('feeds', 'Feeds') }}
-          <input maxlength="120" :placeholder="L('feeds_placeholder', '2-3 people, 8-10 items')" :value="draftFeeds()" @input="draftFeeds.set($event.target.value)" class="checkout-input mt-1">
+          <input maxlength="120" :placeholder="L('feeds_placeholder', '2-3 people, 8-10 items')" :value="draftFeeds()" @input="draftFeeds.set($event.target.value)" class="mt-1 checkout-input">
         </label>
       </div>
 
       <div class="grid gap-3 sm:grid-cols-2">
         <div>
-          <p class="text-[12px] font-semibold uppercase tracking-[0.1em]" style="color: var(--ink-soft)">{{ L('cadence', 'Cadence') }}</p>
+          <p class="font-semibold text-[12px] tracking-[0.1em] uppercase" style="color: var(--ink-soft)">{{ L('cadence', 'Cadence') }}</p>
           <div class="flex flex-wrap gap-2 mt-2">
             <button
               :for="opt in CADENCE_OPTIONS"
               :key="opt.id"
               type="button"
               @click="draftCadence.set(opt.id)"
-              class="px-3 py-1.5 text-[13px] font-semibold rounded-full"
+              class="px-3 py-1.5 font-semibold text-[13px] rounded-full"
               :style="draftCadence() === opt.id ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper-raised); color: var(--ink-soft); border: 1px solid var(--line)'"
             >{{ cadenceText(opt.id) }}</button>
           </div>
         </div>
 
         <div>
-          <p class="text-[12px] font-semibold uppercase tracking-[0.1em]" style="color: var(--ink-soft)">{{ L('packing_day', 'Packing day') }}</p>
+          <p class="font-semibold text-[12px] tracking-[0.1em] uppercase" style="color: var(--ink-soft)">{{ L('packing_day', 'Packing day') }}</p>
           <div class="flex flex-wrap gap-1.5 mt-2">
             <button
               :for="(dName, idx) in DAY_NAMES"
               :key="dName"
               type="button"
               @click="draftDay.set(idx)"
-              class="px-2.5 py-1.5 text-[12px] font-semibold rounded-full"
+              class="px-2.5 py-1.5 font-semibold text-[12px] rounded-full"
               :style="draftDay() === idx ? 'background: var(--mint-soft); color: var(--mint-ink); border: 1px solid var(--mint-ink)' : 'background: var(--paper-raised); color: var(--ink-soft); border: 1px solid var(--line)'"
             >{{ dName }}</button>
           </div>
         </div>
       </div>
 
-      <label class="block text-[13px] font-medium">
+      <label class="block font-medium text-[13px]">
         {{ L('seasonal_note', 'Seasonal note (optional)') }}
-        <input maxlength="300" :placeholder="L('seasonal_note_placeholder', 'What is growing this month and pickup window notes')" :value="draftDescription()" @input="draftDescription.set($event.target.value)" class="checkout-input mt-1">
+        <input maxlength="300" :placeholder="L('seasonal_note_placeholder', 'What is growing this month and pickup window notes')" :value="draftDescription()" @input="draftDescription.set($event.target.value)" class="mt-1 checkout-input">
       </label>
 
       <div class="flex flex-wrap gap-4 items-center justify-between">
-        <label class="inline-flex gap-2 items-center text-[13px] font-medium cursor-pointer">
+        <label class="inline-flex gap-2 items-center font-medium text-[13px] cursor-pointer">
           <input type="checkbox" :checked="draftDelivery()" @change="draftDelivery.set($event.target.checked)" class="size-4" style="accent-color: var(--action)">
           {{ L('offer_delivery', 'Offer local doorstep delivery for this box') }}
         </label>
@@ -396,8 +396,8 @@ function onTogglePlan(plan: any) {
     </form>
 
     <div class="mt-6">
-      <h3 class="text-[12px] font-semibold tracking-[0.16em] uppercase" style="color: var(--ink-soft)">{{ L('csa_share_plans', 'CSA share plans') }}</h3>
-      <div class="grid gap-3 mt-3 md:grid-cols-2">
+      <h3 class="font-semibold text-[12px] tracking-[0.16em] uppercase" style="color: var(--ink-soft)">{{ L('csa_share_plans', 'CSA share plans') }}</h3>
+      <div class="grid gap-3 md:grid-cols-2 mt-3">
         <div
           :for="plan in planList()"
           :key="plan.id"
@@ -407,8 +407,8 @@ function onTogglePlan(plan: any) {
         >
           <div>
             <div class="flex gap-3 items-start justify-between">
-              <p class="text-[16px] font-semibold">{{ plan.name }}</p>
-              <p class="text-[15px] font-bold tabular-nums">{{ formatMoney(plan.priceCents) }}</p>
+              <p class="font-semibold text-[16px]">{{ plan.name }}</p>
+              <p class="font-semibold tabular-nums text-[15px]">{{ formatMoney(plan.priceCents) }}</p>
             </div>
             <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ planSummary(plan) }}</p>
             <p :if="plan.description" class="mt-1.5 text-[13px]" style="color: var(--ink-soft)">{{ plan.description }}</p>
@@ -416,14 +416,14 @@ function onTogglePlan(plan: any) {
 
           <div class="flex flex-wrap gap-2 items-center justify-between pt-2 border-t" style="border-color: var(--line)">
             <span
-              class="px-2.5 py-1 text-[11px] font-semibold rounded-full"
+              class="px-2.5 py-1 font-semibold text-[11px] rounded-full"
               :style="plan.isActive !== false ? 'background: var(--mint-soft); color: var(--mint-ink)' : 'background: var(--paper-raised); color: var(--ink-soft); border: 1px solid var(--line)'"
             >{{ plan.isActive !== false ? L('open_for_members', 'Open for members') : L('paused', 'Paused') }}</span>
             <button
               type="button"
               :disabled="isSaving()"
               @click="onTogglePlan(plan)"
-              class="px-3 py-1.5 text-[12px] font-semibold rounded-full transition-colors"
+              class="px-3 py-1.5 font-semibold text-[12px] rounded-full transition-colors"
               style="border: 1px solid var(--line); background: var(--paper-raised)"
             >{{ plan.isActive !== false ? L('pause_plan', 'Pause plan') : L('activate_plan', 'Activate') }}</button>
           </div>
@@ -433,12 +433,12 @@ function onTogglePlan(plan: any) {
 
     <div class="mt-7">
       <div class="flex flex-wrap gap-3 items-center justify-between">
-        <h3 class="text-[12px] font-semibold tracking-[0.16em] uppercase" style="color: var(--ink-soft)">{{ L('members_roster', 'Members & packing roster') }}</h3>
+        <h3 class="font-semibold text-[12px] tracking-[0.16em] uppercase" style="color: var(--ink-soft)">{{ L('members_roster', 'Members & packing roster') }}</h3>
         <div class="flex flex-wrap gap-1.5">
-          <button type="button" @click="memberFilter.set('all')" class="px-3 py-1 text-[12px] font-semibold rounded-full" :style="memberFilter() === 'all' ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('all', 'All') }}</button>
-          <button type="button" @click="memberFilter.set('active')" class="px-3 py-1 text-[12px] font-semibold rounded-full" :style="memberFilter() === 'active' ? 'background: var(--mint-soft); color: var(--mint-ink)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('active', 'Active') }}</button>
-          <button type="button" @click="memberFilter.set('paused')" class="px-3 py-1 text-[12px] font-semibold rounded-full" :style="memberFilter() === 'paused' ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('paused', 'Paused') }}</button>
-          <button :if="heldCount() > 0" type="button" @click="memberFilter.set('held')" class="px-3 py-1 text-[12px] font-semibold rounded-full" :style="memberFilter() === 'held' ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('held', 'Held') }} ({{ heldCount() }})</button>
+          <button type="button" @click="memberFilter.set('all')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'all' ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('all', 'All') }}</button>
+          <button type="button" @click="memberFilter.set('active')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'active' ? 'background: var(--mint-soft); color: var(--mint-ink)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('active', 'Active') }}</button>
+          <button type="button" @click="memberFilter.set('paused')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'paused' ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('paused', 'Paused') }}</button>
+          <button :if="heldCount() > 0" type="button" @click="memberFilter.set('held')" class="px-3 py-1 font-semibold text-[12px] rounded-full" :style="memberFilter() === 'held' ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'">{{ L('held', 'Held') }} ({{ heldCount() }})</button>
         </div>
       </div>
 
@@ -449,20 +449,20 @@ function onTogglePlan(plan: any) {
           :for="member in filteredMembers()"
           :key="member.id"
           x-cloak
-          class="flex flex-wrap gap-4 justify-between items-start p-4 rounded-2xl"
+          class="flex flex-wrap gap-4 items-start justify-between p-4 rounded-2xl"
           style="background: var(--paper); border: 1px solid var(--line)"
         >
           <div class="min-w-0">
-            <p class="text-[15px] font-semibold truncate">{{ member.name || L('csa_member', 'CSA Member') }}</p>
+            <p class="font-semibold text-[15px] truncate">{{ member.name || L('csa_member', 'CSA Member') }}</p>
             <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">{{ memberSummary(member) }}</p>
-            <div :if="member.hold" class="mt-2.5 p-3 rounded-xl text-[13px]" style="background: var(--accent-soft)">
+            <div :if="member.hold" class="mt-2.5 p-3 text-[13px] rounded-xl" style="background: var(--accent-soft)">
               <p class="font-semibold" style="color: var(--action)">{{ L('packing_hold', 'Packing hold') }} · {{ member.hold.packingDate }}</p>
               <a href="#ordering-options" class="inline-block mt-1 font-semibold underline underline-offset-4">{{ L('review_ordering', 'Review ordering options') }}</a>
             </div>
           </div>
 
           <span
-            class="px-3 py-1 text-[11px] font-semibold rounded-full shrink-0 capitalize"
+            class="shrink-0 px-3 py-1 capitalize font-semibold text-[11px] rounded-full"
             :style="member.hold ? 'background: var(--accent-soft); color: var(--action)' : member.status === 'active' ? 'background: var(--mint-soft); color: var(--mint-ink)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
           >{{ member.hold ? L('held', 'Held') : (member.status === 'active' ? L('active', 'Active') : member.status === 'paused' ? L('paused', 'Paused') : member.status) }}</span>
         </div>

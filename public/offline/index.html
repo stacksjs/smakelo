@@ -9,20 +9,20 @@
     <title>You’re offline | Tipami</title>
     <style>:root {
   color-scheme: light dark;
-  --paper: #faf9f7;
-  --ink: #14110f;
-  --muted: #5c534c;
-  --accent: #a23c14;
-  --line: #ded7cf;
+  --paper: #ffffff;
+  --ink: #1c1c1e;
+  --muted: #6b6b73;
+  --accent: #c8400b;
+  --line: #e4e4e8;
   font-family: system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #0c0b0a;
-    --ink: #f7f3ef;
-    --muted: #c9bcb0;
-    --accent: #ffac84;
-    --line: #3b312b;
+    --paper: #19191b;
+    --ink: #f5f5f6;
+    --muted: #a3a3ab;
+    --accent: #ff8a63;
+    --line: #38383c;
   }
 }
 body {
@@ -58,7 +58,7 @@ p {
   gap: 8px;
   color: var(--accent);
   font-size: 1.0625rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.04em;
 }
 /* The mark, drawn into the page: nothing here may be fetched. */
@@ -96,10 +96,10 @@ a:focus-visible {
   min-block-size: 44px;
   margin-block-start: 24px;
   padding-inline: 20px;
-  border-radius: 9999px;
-  background: var(--accent);
+  border-radius: 14px;
+  background: var(--ink);
   color: var(--paper);
-  font-weight: 650;
+  font-weight: 600;
   text-decoration: none;
 }
 .retry:focus-visible {

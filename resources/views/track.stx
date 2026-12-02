@@ -46,7 +46,7 @@ const canonicalPath = '/track'
     @include('chrome')
 
     <main class="mx-auto px-4 sm:px-8 max-w-4xl" data-stx-content>
-      <div class="pt-12 pb-24 sm:pb-40">
+      <div class="pb-24 pt-12 sm:pb-40">
         {{-- What this page's own script writes, already translated. --}}
         <div hidden ref="trackingCopy" data-i18n-strings="{{ clientStrings }}"></div>
 
@@ -54,11 +54,17 @@ const canonicalPath = '/track'
           <LoadingScreen variant="table" label="{{ t('tracking.looking') }}" />
         </div>
 
-        <p :if="!loading() && !code()" class="text-[15px]">
-          {{ t('tracking.no_code_prefix') }} <a class="underline underline-offset-4" href="/discover">{{ t('nav.discover') }}</a> {{ t('tracking.no_code_suffix') }}
-        </p>
+        <div :if="!loading() && !code()" class="storefront-empty">
+          <i class="h-8 w-8 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
+          <p>
+            {{ t('tracking.no_code_prefix') }} <a href="/discover">{{ t('nav.discover') }}</a> {{ t('tracking.no_code_suffix') }}
+          </p>
+        </div>
 
-        <p :if="!loading() && code() && !order()" class="text-[15px]">{{ t('tracking.not_found') }}</p>
+        <div :if="!loading() && code() && !order()" class="storefront-empty" role="status">
+          <i class="h-8 w-8 i-hugeicons-search-01" aria-hidden="true"></i>
+          <p>{{ t('tracking.not_found') }}</p>
+        </div>
 
         <div :if="order()">
           <p class="text-[13px]" style="color: var(--ink-soft)">{{ order().business ? order().business.name : '' }}</p>
@@ -66,8 +72,8 @@ const canonicalPath = '/track'
             arrives under it. This used to be a fixed title over a checklist,
             which made the reader find their place in a list to learn what the
             page could simply say. --}}
-          <h1 aria-live="polite" class="mt-1 text-[clamp(1.75rem,4.5vw,3rem)] font-semibold tracking-[-0.035em] leading-tight">{{ progress().headline }}</h1>
-          <p :if="progress().arrival" class="mt-1 text-[17px] tabular-nums" style="color: var(--ink-soft)">{{ progress().arrival }}</p>
+          <h1 aria-live="polite" class="mt-1 font-semibold leading-tight text-[clamp(1.75rem,4.5vw,3rem)] tracking-[-0.035em]">{{ progress().headline }}</h1>
+          <p :if="progress().arrival" class="mt-1 tabular-nums text-[17px]" style="color: var(--ink-soft)">{{ progress().arrival }}</p>
 
           <ol :if="!cancelled()" class="order-progress" aria-label="{{ t('tracking.title') }}">
             <li :for="step in progress().stages" x-cloak :aria-current="step.current ? 'step' : undefined" :data-done="step.done" :data-current="step.current">
@@ -80,15 +86,15 @@ const canonicalPath = '/track'
           <p :if="order().deliveryIssue === 'retrying'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.delivery_retrying') }}</p>
           <p :if="order().deliveryIssue === 'exhausted'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.delivery_retry_exhausted') }}</p>
           <p :if="approach() === 'arrived'" role="status" class="mt-3 font-medium text-[15px]" style="color: var(--accent)">{{ t('tracking.courier_arrived') }}</p>
-          <p :if="approach() === 'nearby'" role="status" class="mt-3 text-[15px] leading-relaxed" style="color: var(--ink-soft)">{{ nearbyLine() }}</p>
+          <p :if="approach() === 'nearby'" role="status" class="mt-3 leading-relaxed text-[15px]" style="color: var(--ink-soft)">{{ nearbyLine() }}</p>
 
           {{-- The map is set up once and then only moved. It sits outside any
             binding that could re-render it: tearing down a map every five
             seconds would throw away the tiles it just fetched. `isolate`
             keeps the map's own layers and its button, which stack in the
             hundreds, from painting over a sheet opened on this page. --}}
-          <div :if="!cancelled() && !isDineIn() && !delivered()" class="relative isolate mt-8 p-2 rounded-[2rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 24px 48px -24px rgba(20,17,15,0.16)">
-            <div ref="trackingMap" class="h-[320px] w-full rounded-[calc(2rem-0.5rem)] overflow-hidden" style="background: var(--paper)"></div>
+          <div :if="!cancelled() && !isDineIn() && !delivered()" class="relative mt-8 p-2 rounded-[2rem] isolate" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(18,18,23,0.04), 0 24px 48px -24px rgba(18,18,23,0.16)">
+            <div ref="trackingMap" class="overflow-hidden h-[320px] w-full rounded-[calc(2rem-0.5rem)]" style="background: var(--paper)"></div>
             <button :if="courierVisible()" type="button" class="absolute right-4 top-4 z-[700] tracking-center pill" @click="centerCourier()">{{ t('tracking.center_courier') }}</button>
             @include('map-attribution')
           </div>
@@ -110,8 +116,8 @@ const canonicalPath = '/track'
               <span :if="order().delivery">{{ t('tracking.delivery_details') }}</span>
               <span :if="!order().delivery">{{ t('tracking.order_details') }}</span>
             </p>
-            <p :if="order().delivery" class="mt-0.5 text-[17px] font-semibold leading-snug">{{ dropoffLabel(order().delivery.dropoffOption) }}<span :if="order().deliveryAddress">, {{ order().deliveryAddress }}</span></p>
-            <p :if="isPickup() && order().business" class="mt-0.5 text-[17px] font-semibold leading-snug">{{ order().business.address }}</p>
+            <p :if="order().delivery" class="mt-0.5 font-semibold leading-snug text-[17px]">{{ dropoffLabel(order().delivery.dropoffOption) }}<span :if="order().deliveryAddress">, {{ order().deliveryAddress }}</span></p>
+            <p :if="isPickup() && order().business" class="mt-0.5 font-semibold leading-snug text-[17px]">{{ order().business.address }}</p>
             <p :if="order().delivery && order().delivery.instructions" class="mt-1 text-[14px] whitespace-pre-line" style="color: var(--ink-soft)">{{ order().delivery.instructions }}</p>
 
             <ul :if="order().items.length" class="mt-3 space-y-1 text-[14px]" style="color: var(--ink-soft)">
@@ -119,14 +125,14 @@ const canonicalPath = '/track'
             </ul>
 
             <div class="order-actions">
-              <a :if="order().business" :href="'/places/' + order().business.slug" class="pill"><i class="w-4 h-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
+              <a :if="order().business" :href="'/places/' + order().business.slug" class="pill"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
               <OrderChanges :code="code()" :order="order()" @changed="refreshTracking()" />
-              <button :if="order().delivery && order().delivery.editable" type="button" @click="openDelivery()" class="pill"><i class="w-4 h-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</button>
-              <a href="mailto:chris@stacksjs.com?subject=Tipami%20order" class="pill"><i class="w-4 h-4 i-hugeicons-help-circle" aria-hidden="true"></i>{{ t('tracking.help') }}</a>
+              <button :if="order().delivery && order().delivery.editable" type="button" @click="openDelivery()" class="pill"><i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</button>
+              <a href="mailto:chris@stacksjs.com?subject=Tipami%20order" class="pill"><i class="h-4 w-4 i-hugeicons-help-circle" aria-hidden="true"></i>{{ t('tracking.help') }}</a>
             </div>
           </section>
 
-          <dl class="pt-6 mt-8 space-y-2 text-[14px] border-t" style="border-color: var(--line)">
+          <dl class="mt-8 pt-6 space-y-2 text-[14px] border-t" style="border-color: var(--line)">
             <div :if="order().scheduledFor" class="flex gap-4 justify-between">
               <dt style="color: var(--ink-soft)">
                 <span :if="isPickup()">{{ t('checkout.scheduled_for') }}</span>
@@ -198,21 +204,21 @@ const canonicalPath = '/track'
     >
       <div class="place-drawer-content checkout-sheet">
         <p class="checkout-sheet-title">{{ t('checkout.instructions_title') }}</p>
-        <div class="segmented mt-4" role="group" aria-label="{{ t('checkout.handoff') }}">
+        <div class="mt-4 segmented" role="group" aria-label="{{ t('checkout.handoff') }}">
           <button type="button" @click="setDeliveryDraft('dropoffOption', 'door')" :aria-pressed="deliveryDraft().dropoffOption === 'door'">{{ t('checkout.dropoff_door') }}</button>
           <button type="button" @click="setDeliveryDraft('dropoffOption', 'hand')" :aria-pressed="deliveryDraft().dropoffOption === 'hand'">{{ t('checkout.dropoff_hand') }}</button>
         </div>
         <label class="block mt-4 text-[13px]" for="tracked-instructions">{{ t('checkout.instructions_label') }}
-          <textarea id="tracked-instructions" rows="4" maxlength="500" placeholder="{{ t('checkout.instructions_placeholder') }}" :value="deliveryDraft().instructions" @input="setDeliveryDraft('instructions', $event.target.value)" class="checkout-input mt-1 resize-none"></textarea>
+          <textarea id="tracked-instructions" rows="4" maxlength="500" placeholder="{{ t('checkout.instructions_placeholder') }}" :value="deliveryDraft().instructions" @input="setDeliveryDraft('instructions', $event.target.value)" class="mt-1 resize-none checkout-input"></textarea>
         </label>
         <label class="block mt-3 text-[13px]" for="tracked-phone">{{ t('checkout.phone_label') }}
-          <input id="tracked-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="32" :value="deliveryDraft().phone" @input="setDeliveryDraft('phone', $event.target.value)" class="checkout-input mt-1">
+          <input id="tracked-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="32" :value="deliveryDraft().phone" @input="setDeliveryDraft('phone', $event.target.value)" class="mt-1 checkout-input">
         </label>
         <p class="mt-4 text-[13px]">{{ t('order_photos.instruction_title') }}</p>
         <p class="mb-2 text-[13px]" style="color: var(--ink-soft)">{{ t('order_photos.instruction_hint') }}</p>
         <OrderPhotoPicker :code="code()" kind="instruction" :photos="instructionPhotos()" :editable="deliveryEditable()" @changed="refreshTracking()" />
         <p :if="deliveryDraft().error" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ deliveryDraft().error }}</p>
-        <button type="button" @click="saveDelivery()" :disabled="deliveryDraft().saving" class="storefront-cta mt-4 w-full">{{ t('checkout.done') }}</button>
+        <button type="button" @click="saveDelivery()" :disabled="deliveryDraft().saving" class="mt-4 w-full storefront-cta">{{ t('checkout.done') }}</button>
       </div>
     </Drawer>
     </main>

@@ -69,80 +69,80 @@ const webRoleIcon = derived(() => {
           <span
             data-native="Text"
             :show="badge()"
-            :class="isFarm() ? 'px-2 py-0.5 rounded-full bg-success-soft text-[11px] font-bold text-success uppercase' : 'px-2 py-0.5 rounded-full bg-accent-soft text-[11px] font-bold text-accent uppercase'"
+            :class="isFarm() ? 'px-2 py-0.5 rounded-full bg-success-soft text-[11px] font-semibold text-success uppercase' : 'px-2 py-0.5 rounded-full bg-accent-soft text-[11px] font-semibold text-accent uppercase'"
             :text="badge()"
           ></span>
         </div>
-        <span data-native="Text" class="font-bold text-[20px] text-fg" :text="name() || heading()"></span>
+        <span data-native="Text" class="font-semibold text-[20px] text-fg" :text="name() || heading()"></span>
         <span data-native="Text" :show="sub()" class="text-[13px] text-fg-muted" :text="sub()"></span>
       </div>
     </div>
 
     <div data-native="View" class="flex-row gap-2">
-      <div data-native="View" class="flex-1 gap-0.5 p-3 rounded-control bg-surface-sunken">
+      <div data-native="View" class="flex-1 gap-0.5 p-3 bg-surface-sunken rounded-control">
         <span data-native="Text" class="text-[12px] text-fg-soft" :text="s1Label()"></span>
-        <span data-native="Text" :class="s1Accent() ? 'font-bold text-[20px] text-accent' : 'font-bold text-[20px] text-fg'" :text="String(s1Value())"></span>
+        <span data-native="Text" :class="s1Accent() ? 'font-semibold text-[20px] text-accent' : 'font-semibold text-[20px] text-fg'" :text="String(s1Value())"></span>
       </div>
-      <div data-native="View" class="flex-1 gap-0.5 p-3 rounded-control bg-surface-sunken">
+      <div data-native="View" class="flex-1 gap-0.5 p-3 bg-surface-sunken rounded-control">
         <span data-native="Text" class="text-[12px] text-fg-soft" :text="s2Label()"></span>
-        <span data-native="Text" :class="s2Accent() ? 'font-bold text-[20px] text-success' : 'font-bold text-[20px] text-fg'" :text="String(s2Value())"></span>
+        <span data-native="Text" :class="s2Accent() ? 'font-semibold text-[20px] text-success' : 'font-semibold text-[20px] text-fg'" :text="String(s2Value())"></span>
       </div>
     </div>
 
     <div data-native="View" :show="s3Label() || s4Label()" class="flex-row gap-2">
-      <div data-native="View" :show="s3Label()" class="flex-1 gap-0.5 p-3 rounded-control bg-surface-sunken">
+      <div data-native="View" :show="s3Label()" class="flex-1 gap-0.5 p-3 bg-surface-sunken rounded-control">
         <span data-native="Text" class="text-[12px] text-fg-soft" :text="s3Label()"></span>
-        <span data-native="Text" :class="s3Accent() ? 'font-bold text-[18px] text-accent' : 'font-bold text-[18px] text-fg'" :text="String(s3Value())"></span>
+        <span data-native="Text" :class="s3Accent() ? 'font-semibold text-[18px] text-accent' : 'font-semibold text-[18px] text-fg'" :text="String(s3Value())"></span>
       </div>
-      <div data-native="View" :show="s4Label()" class="flex-1 gap-0.5 p-3 rounded-control bg-surface-sunken">
+      <div data-native="View" :show="s4Label()" class="flex-1 gap-0.5 p-3 bg-surface-sunken rounded-control">
         <span data-native="Text" class="text-[12px] text-fg-soft" :text="s4Label()"></span>
-        <span data-native="Text" :class="s4Accent() ? 'font-bold text-[18px] text-success' : 'font-bold text-[18px] text-fg'" :text="String(s4Value())"></span>
+        <span data-native="Text" :class="s4Accent() ? 'font-semibold text-[18px] text-success' : 'font-semibold text-[18px] text-fg'" :text="String(s4Value())"></span>
       </div>
     </div>
   </div>
 @else
   <div class="console-hero" @if(testID)data-testid="{{ testID }}"@endif>
-    <div class="flex flex-wrap gap-4 justify-between items-start">
+    <div class="flex flex-wrap gap-4 items-start justify-between">
       <div class="min-w-0">
         <div class="flex flex-wrap gap-2 items-center">
           <span
             :if="badge()"
-            class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-semibold tracking-[0.06em] uppercase rounded-full"
+            class="inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-[11px] tracking-[0.06em] uppercase rounded-full"
             :style="isFarm() ? 'background: var(--mint-soft); color: var(--mint-ink)' : 'background: var(--accent-soft); color: var(--action)'"
           >
-            <i class="w-3.5 h-3.5" :class="webRoleIcon()" aria-hidden="true"></i>
+            <i class="h-3.5 w-3.5" :class="webRoleIcon()" aria-hidden="true"></i>
             <span :text="badge()">{{ badgeLabel }}</span>
           </span>
-          <span :if="isHomeKitchen()" class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-medium rounded-full" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft)">
-            <i class="w-3.5 h-3.5 i-hugeicons-shield-01" style="color: var(--mint-ink)" aria-hidden="true"></i>
+          <span :if="isHomeKitchen()" class="inline-flex gap-1.5 items-center px-2.5 py-1 font-medium text-[11px] rounded-full" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft)">
+            <i class="h-3.5 w-3.5 i-hugeicons-shield-01" style="color: var(--mint-ink)" aria-hidden="true"></i>
             <span :text="sub()">{{ subtitle }}</span>
           </span>
-          <span :if="!isHomeKitchen() && sub()" class="text-[12px] font-medium" style="color: var(--ink-soft)" :text="sub()">{{ subtitle }}</span>
+          <span :if="!isHomeKitchen() && sub()" class="font-medium text-[12px]" style="color: var(--ink-soft)" :text="sub()">{{ subtitle }}</span>
         </div>
 
-        <p class="mt-2.5 text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)" :text="name()">{{ businessName }}</p>
-        <h1 class="mt-1 text-[clamp(1.9rem,4vw,2.6rem)] font-bold tracking-[-0.03em]" :text="heading()">{{ title }}</h1>
+        <p class="mt-2.5 font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)" :text="name()">{{ businessName }}</p>
+        <h1 class="mt-1 font-semibold text-[clamp(1.9rem,4vw,2.6rem)] tracking-[-0.03em]" :text="heading()">{{ title }}</h1>
       </div>
 
       <slot />
     </div>
 
-    <div class="console-stat-grid mt-6">
+    <div class="mt-6 console-stat-grid">
       <div class="console-stat-card">
-        <p class="text-[12px] font-medium" style="color: var(--ink-soft)" :text="s1Label()">{{ stat1Label }}</p>
-        <p class="mt-1 text-[24px] font-bold tabular-nums" :style="s1Accent() ? 'color: var(--action)' : ''" :text="String(s1Value())">{{ stat1Value }}</p>
+        <p class="font-medium text-[12px]" style="color: var(--ink-soft)" :text="s1Label()">{{ stat1Label }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-[24px]" :style="s1Accent() ? 'color: var(--action)' : ''" :text="String(s1Value())">{{ stat1Value }}</p>
       </div>
       <div class="console-stat-card">
-        <p class="text-[12px] font-medium" style="color: var(--ink-soft)" :text="s2Label()">{{ stat2Label }}</p>
-        <p class="mt-1 text-[24px] font-bold tabular-nums" :style="s2Accent() ? 'color: var(--mint-ink)' : ''" :text="String(s2Value())">{{ stat2Value }}</p>
+        <p class="font-medium text-[12px]" style="color: var(--ink-soft)" :text="s2Label()">{{ stat2Label }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-[24px]" :style="s2Accent() ? 'color: var(--mint-ink)' : ''" :text="String(s2Value())">{{ stat2Value }}</p>
       </div>
       <div class="console-stat-card">
-        <p class="text-[12px] font-medium" style="color: var(--ink-soft)" :text="s3Label()">{{ stat3Label }}</p>
-        <p class="mt-1 text-[24px] font-bold tabular-nums" :style="s3Accent() ? 'color: var(--action)' : ''" :text="String(s3Value())">{{ stat3Value }}</p>
+        <p class="font-medium text-[12px]" style="color: var(--ink-soft)" :text="s3Label()">{{ stat3Label }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-[24px]" :style="s3Accent() ? 'color: var(--action)' : ''" :text="String(s3Value())">{{ stat3Value }}</p>
       </div>
       <div class="console-stat-card">
-        <p class="text-[12px] font-medium" style="color: var(--ink-soft)" :text="s4Label()">{{ stat4Label }}</p>
-        <p class="mt-1 text-[24px] font-bold tabular-nums" :style="s4Accent() ? 'color: var(--mint-ink)' : ''" :text="String(s4Value())">{{ stat4Value }}</p>
+        <p class="font-medium text-[12px]" style="color: var(--ink-soft)" :text="s4Label()">{{ stat4Label }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-[24px]" :style="s4Accent() ? 'color: var(--mint-ink)' : ''" :text="String(s4Value())">{{ stat4Value }}</p>
       </div>
     </div>
   </div>

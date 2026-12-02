@@ -51,8 +51,8 @@ export interface OrderActivityFarewell {
 
 export const APP_SCHEME = 'tipami'
 
-/** Tipami's orange, as the island's tint. */
-const TINT = '#d1541f'
+/** Tipami's tangerine, as the island's tint. */
+const TINT = '#fa5f2c'
 
 /** How long after its window an activity may still be read as current. */
 const STALE_AFTER_MS = 10 * 60_000

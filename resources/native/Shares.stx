@@ -165,9 +165,9 @@ onMount(() => {
       >
         <View class="flex-row gap-2 items-center justify-between">
           <Pressable class="flex-1" @click="craft.navigation.open('/places/' + encodeURIComponent(share.farmSlug))">
-            <Text class="font-bold text-[18px] text-fg" :text="share.farmName" />
+            <Text class="font-semibold text-[18px] text-fg" :text="share.farmName" />
           </Pressable>
-          <Text :class="share.status === 'paused' ? ui.pill : ui.ratingBadge" :text="statusPill(share)" />
+          <Text :class="share.status === 'paused' ? ui.badge : ui.ratingBadge" :text="statusPill(share)" />
         </View>
         <Text :class="ui.subtitle" :text="share.planName + ' · ' + nativeMoney(share.priceCents, share.currency === 'eur' ? '€' : '$', copy.locale) + ' ' + cadenceLabel(share.cadence)" />
         <Text :class="ui.caption" :text="shareMeta(share)" />

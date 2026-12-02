@@ -48,8 +48,8 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
   disallows everything. --}}
 <meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#faf9f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0c0b0a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#19191b" media="(prefers-color-scheme: dark)">
 
 {{-- Geist for everything. Preconnect so the first paint is not waiting on
   a font handshake. --}}
@@ -63,7 +63,7 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
 {{-- Map tiles, likewise. Only the pages with a map pay for the tiles, but the
   handshake is cheap and the map is the slowest thing on the page it is on. --}}
 <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap">
 
 {{-- The package stylesheet positions map panes and tiles. `sync:map-css`
   copies it into the standard STX static assets for this release. --}}
@@ -72,67 +72,95 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
 
 <style>
   :root {
-    --ink: #14110f;
-    --ink-soft: #5c534c;
-    --paper: #faf9f7;
+    /* Neutral, not warm. The page and everything on it is white, a sunken
+       area is a cool near-white, and the text is a soft black. Nothing in
+       between is tinted, so the only colour on a page is the photographs, the
+       tangerine and the teal. A card is told from the page by a hairline and
+       a soft shadow, not by a second background. */
+    --ink: #1c1c1e;
+    --ink-soft: #6b6b73;
+    --ink-faint: #a0a0a8;
+    --paper: #ffffff;
     --paper-raised: #ffffff;
-    --line: rgba(20, 17, 15, 0.08);
-    /* Warmed and brightened a little. The old burnt orange sat back on a page
-       that is mostly cream, so the one colour meant to lead the eye - the save
-       heart, the price bars, the primary button - read as another brown. This
-       still belongs beside the photographs rather than shouting over them. */
-    --accent: #d1541f;
-    --accent-soft: #fbe9df;
+    --paper-sunken: #f5f5f7;
+    --line: rgba(28, 28, 30, 0.08);
+    --line-strong: rgba(28, 28, 30, 0.14);
 
-    /* A second, cooler accent for things that are information rather than
-       action: distances, times, counts. Reaching for the orange on those made
-       every one of them look like something to press. */
-    --info: #2f6f6b;
-    --info-soft: #e2f0ee;
+    /* Tangerine. It marks the small things that lead the eye - the save heart,
+       a switch that is on, the icon in a tile - and is never the ground under
+       a line of text: white on it does not reach a readable contrast, which is
+       why buttons are ink. */
+    --accent: #fa5f2c;
+    --accent-soft: #fff0ea;
+
+    /* Teal is for information and for the links that lead to more of it: a
+       rating, a time, a distance, "Details". --info is the hue deep enough to
+       read as text; --info-fill is the brighter one a star or a dot is. */
+    --info: #0b8478;
+    --info-fill: #2ec4b6;
+    --info-soft: #e2f6f3;
 
     /* Field green means one thing on this site: it came from a grower. A farm,
-       a farm box, the leaf beside either. Clay stays the brand and the only
-       colour a button is; this never becomes a second one. */
+       a farm box, the leaf beside either. It never becomes a button. */
     --field: #3d6b33;
     --field-soft: #e8f0e2;
 
-    /* The rating green. A separate hue from the accent on purpose: a rating is
-       a fact about a place, and painting it in the brand colour makes it read
-       as something the site is claiming rather than something it is
-       reporting. */
-    --mint: #dcf2e7;
-    --mint-ink: #0d8055;
+    /* The rating chip: a teal star on a pale teal tile. */
+    --mint: #e2f6f3;
+    --mint-ink: #0b8478;
 
     /* Selected controls invert. Two names rather than reusing --ink/--paper so
        dark mode can swap them without every rule needing to know. */
-    --sel: #14110f;
+    --sel: #1c1c1e;
     --sel-ink: #ffffff;
+
+    /* One light, from above, and it is soft. Three depths: a control resting
+       on the page, a card, and something floating over a map or a photograph. */
+    --shadow-rest: 0 1px 2px rgba(18, 18, 23, 0.04);
+    --shadow-card: 0 1px 2px rgba(18, 18, 23, 0.03), 0 12px 32px -16px rgba(18, 18, 23, 0.10);
+    --shadow-float: 0 2px 6px rgba(18, 18, 23, 0.05), 0 24px 56px -24px rgba(18, 18, 23, 0.20);
+
+    /* The wash behind the home page's hero and the sign-in panel: teal from
+       one corner, tangerine from the other, both very pale. */
+    --wash-teal: #d8f3ef;
+    --wash-peach: #ffe3d6;
+
+    --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --ink: #f5f2ef;
-      --ink-soft: #a89f97;
-      --paper: #0c0b0a;
-      --paper-raised: #171513;
-      --line: rgba(245, 242, 239, 0.10);
-      --accent: #f0854f;
-      --accent-soft: rgba(240, 133, 79, 0.16);
+      --ink: #f5f5f6;
+      --ink-soft: #a3a3ab;
+      --ink-faint: #6e6e76;
+      --paper: #19191b;
+      --paper-raised: #222225;
+      --paper-sunken: #2b2b2f;
+      --line: rgba(255, 255, 255, 0.09);
+      --line-strong: rgba(255, 255, 255, 0.16);
 
-      --info: #7fc9c2;
-      --info-soft: rgba(127, 201, 194, 0.14);
+      --accent: #ff7447;
+      --accent-soft: rgba(255, 116, 71, 0.16);
+
+      --info: #5fd6ca;
+      --info-fill: #2ec4b6;
+      --info-soft: rgba(46, 196, 182, 0.15);
 
       --field: #9fc98c;
       --field-soft: rgba(140, 190, 120, 0.16);
 
-      /* The chip keeps its light ground in the dark: it is a small bright
-         token, and inverting it turns the one green thing on the card into
-         another grey rectangle. */
-      --mint: #d3efe2;
-      --mint-ink: #0a6b47;
+      --mint: rgba(46, 196, 182, 0.15);
+      --mint-ink: #5fd6ca;
 
-      --sel: #f5f2ef;
-      --sel-ink: #14110f;
+      --sel: #f5f5f6;
+      --sel-ink: #1c1c1e;
+
+      --shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.24);
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 14px 34px -18px rgba(0, 0, 0, 0.55);
+      --shadow-float: 0 2px 6px rgba(0, 0, 0, 0.3), 0 26px 60px -24px rgba(0, 0, 0, 0.7);
+
+      --wash-teal: rgba(46, 196, 182, 0.16);
+      --wash-peach: rgba(255, 116, 71, 0.15);
     }
   }
 
@@ -144,7 +172,16 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     color: var(--ink);
     font-feature-settings: 'cv11', 'ss01';
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
+
+  ::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+
+  /* A heading in two weights: the noun at full weight, the words around it
+     light. "Open now", "16 Results", "Price Range". The second part is never a
+     second colour, only a second weight, so it still reads as one line. */
+  .lead-rest { font-weight: 600; letter-spacing: -0.03em; }
+  .lead-rest > span { font-weight: 300; color: var(--ink); opacity: 0.72; }
 
   /* Cards rise as they enter the viewport.
 
@@ -214,7 +251,7 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     flex: none;
     width: 72px;
     height: 72px;
-    border-radius: 22px;
+    border-radius: 24px;
     font-size: 26px;
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -222,7 +259,7 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     background:
       radial-gradient(circle at 30% 26%, hsl(var(--h) 62% 88%), transparent 60%),
       linear-gradient(140deg, hsl(var(--h) 54% 82%), hsl(var(--h2) 48% 74%));
-    box-shadow: 0 0 0 4px var(--paper), 0 10px 24px -12px rgba(20, 17, 15, 0.5);
+    box-shadow: 0 0 0 4px var(--paper), var(--shadow-card);
   }
 
   @media (prefers-color-scheme: dark) {
@@ -261,12 +298,12 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     border-radius: 999px;
     background: var(--paper-raised);
     border: 2.5px solid var(--ink);
-    box-shadow: 0 1px 4px rgba(20, 17, 15, 0.35);
-    transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--ink) 9%, transparent), 0 1px 4px rgba(18, 18, 23, 0.3);
+    transition: transform 300ms var(--ease-out);
   }
 
   .pin-partner {
-    background: var(--accent);
+    background: var(--ink);
     border-color: var(--paper-raised);
   }
 
@@ -295,7 +332,7 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     transform: translateX(-50%) rotate(45deg);
     background: var(--accent);
     border: 2px solid var(--paper-raised);
-    box-shadow: 0 3px 10px rgba(20, 17, 15, 0.4);
+    box-shadow: 0 3px 10px rgba(18, 18, 23, 0.4);
   }
 
   .pin-marker::after {
@@ -320,7 +357,7 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     width: 12px;
     height: 4px;
     border-radius: 999px;
-    background: rgba(20, 17, 15, 0.28);
+    background: rgba(18, 18, 23, 0.28);
     filter: blur(1.5px);
     transform: translateX(-50%);
   }
@@ -355,10 +392,10 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
   .tsmap-popup-tip {
     background: var(--paper-raised);
     color: var(--ink);
-    box-shadow: 0 2px 10px rgba(20, 17, 15, 0.18);
+    box-shadow: var(--shadow-float);
   }
 
-  .tsmap-popup-content-wrapper { border-radius: 14px; }
+  .tsmap-popup-content-wrapper { border-radius: 18px; }
 
   .tsmap-popup-content {
     margin: 12px 14px;
@@ -367,9 +404,9 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
   }
 
   .tsmap-popup-content a {
-    color: var(--accent);
+    color: var(--info);
     text-decoration: none;
-    font-weight: 500;
+    font-weight: 600;
   }
 
   .tsmap-popup-content a:hover { text-decoration: underline; }
@@ -396,6 +433,10 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
   .cover {
     position: relative;
     overflow: hidden;
+    /* The photograph, the scrim and a badge are layered inside the cover, and
+       that order stays in here: a heart placed over the card from outside is
+       above all of it. */
+    isolation: isolate;
     background:
       radial-gradient(circle at 22% 26%, hsl(var(--h) 78% 93% / 0.95), transparent 58%),
       linear-gradient(140deg, hsl(var(--h) 62% 88%), hsl(var(--h2) 54% 78%));
@@ -423,7 +464,10 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     /* Fades in on decode rather than snapping, so a grid of sixty does not
        flicker its way down the page as each one lands. */
     opacity: 0;
-    transition: opacity 700ms cubic-bezier(0.32, 0.72, 0, 1), transform 700ms cubic-bezier(0.32, 0.72, 0, 1);
+    /* Over the ground's grid. The grid is a later box than the photograph, so
+       without this it is drawn across every picture. */
+    z-index: 1;
+    transition: opacity 320ms cubic-bezier(0.2, 0, 0, 1), transform 700ms cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   .cover-photo[data-loaded] { opacity: 1; }
@@ -433,15 +477,16 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
      placeholder on top of them. */
   .cover-photo[data-failed] { display: none; }
 
-  .group:hover .cover-photo { transform: scale(1.04); }
+  .group:hover .cover-photo { transform: scale(1.035); }
 
   /* Badges sit on the photograph, and a photograph is not a known colour.
      A scrim under them is cheaper than measuring the pixels behind. */
   .cover-scrim {
     position: absolute;
     inset: 0;
+    z-index: 1;
     pointer-events: none;
-    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.34));
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0) 34%, rgba(0, 0, 0, 0) 66%, rgba(0, 0, 0, 0.22));
   }
 
   .cover-mark { color: hsl(var(--h) 46% 26%); }
@@ -480,7 +525,7 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     position: absolute;
     inset: 0;
     overflow: hidden;
-    color: var(--accent);
+    color: var(--info-fill);
   }
 
   /* The price slider, drawn rather than left to the browser: the native track
@@ -495,36 +540,36 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
   }
 
   .price-range::-webkit-slider-runnable-track {
-    height: 4px;
+    height: 2px;
     border-radius: 999px;
-    background: var(--line);
+    background: var(--line-strong);
   }
 
   .price-range::-moz-range-track {
-    height: 4px;
+    height: 2px;
     border-radius: 999px;
-    background: var(--line);
+    background: var(--line-strong);
   }
 
   .price-range::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 16px;
-    height: 16px;
-    margin-top: -6px;
-    border: none;
-    border-radius: 999px;
+    width: 20px;
+    height: 20px;
+    margin-top: -8px;
+    border: 2px solid var(--paper-raised);
+    border-radius: 7px;
     background: var(--sel);
-    box-shadow: 0 1px 4px rgba(20, 17, 15, 0.3);
+    box-shadow: 0 2px 6px rgba(18, 18, 23, 0.22);
   }
 
   .price-range::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
-    border: none;
-    border-radius: 999px;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--paper-raised);
+    border-radius: 7px;
     background: var(--sel);
-    box-shadow: 0 1px 4px rgba(20, 17, 15, 0.3);
+    box-shadow: 0 2px 6px rgba(18, 18, 23, 0.22);
   }
 
   /* --- Filter controls -----------------------------------------------------
@@ -549,14 +594,14 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     display: flex;
     gap: 7px;
     align-items: center;
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
   }
 
   .rail-head span {
-    font-weight: 400;
-    color: var(--ink-soft);
+    font-weight: 300;
+    opacity: 0.74;
   }
 
   .rail-head > i {
@@ -604,13 +649,16 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     flex: none;
     width: 26px;
     height: 26px;
-    border-radius: 9px;
-    border: 1px solid var(--line);
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
     background: var(--paper-raised);
     color: transparent;
     cursor: pointer;
-    transition: background 300ms, color 300ms, border-color 300ms;
+    box-shadow: var(--shadow-rest);
+    transition: background 300ms var(--ease-out), color 300ms var(--ease-out), border-color 300ms var(--ease-out), transform 160ms var(--ease-out);
   }
+
+  .check:active { transform: scale(0.92); }
 
   .check[aria-pressed='true'] {
     background: var(--sel);
@@ -656,52 +704,64 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
 
   .seg > button {
     flex: 1;
+    min-height: 44px;
     padding: 10px 0;
     font-size: 13px;
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
     border-radius: 12px;
     border: 1px solid var(--line);
     background: var(--paper-raised);
+    box-shadow: var(--shadow-rest);
     cursor: pointer;
-    transition: background 300ms, color 300ms, border-color 300ms;
+    transition: background 300ms var(--ease-out), color 300ms var(--ease-out), border-color 300ms var(--ease-out), transform 160ms var(--ease-out);
   }
+
+  .seg > button:active { transform: scale(0.97); }
 
   .seg > button[aria-pressed='true'] {
     background: var(--sel);
     color: var(--sel-ink);
     border-color: var(--sel);
+    font-weight: 600;
   }
 
   /* The one control that is accent-coloured rather than ink: it turns a whole
      pane of the layout on and off, which is a bigger thing than a filter. */
   .switch {
     position: relative;
-    width: 46px;
-    height: 26px;
+    width: 48px;
+    height: 28px;
     flex: none;
     padding: 0;
-    border: none;
-    border-radius: 999px;
-    background: var(--line);
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--paper-raised);
+    box-shadow: var(--shadow-rest);
     cursor: pointer;
-    transition: background 400ms cubic-bezier(0.32, 0.72, 0, 1);
+    transition: border-color 400ms var(--ease-out);
   }
 
+  /* The knob is a small rounded square with a ring in it, grey when off and
+     tangerine when on. The track never changes colour: the knob is the state. */
   .switch::after {
     content: '';
     position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 20px;
-    height: 20px;
-    border-radius: 999px;
+    top: 2px;
+    left: 2px;
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    border: 7px solid var(--ink-faint);
+    border-radius: 7px;
     background: var(--paper-raised);
-    box-shadow: 0 1px 3px rgba(20, 17, 15, 0.28);
-    transition: transform 400ms cubic-bezier(0.32, 0.72, 0, 1);
+    transition: transform 400ms var(--ease-out), border-color 400ms var(--ease-out);
   }
 
-  .switch[aria-pressed='true'] { background: var(--accent); }
-  .switch[aria-pressed='true']::after { transform: translateX(20px); }
+  .switch[aria-pressed='true']::after {
+    border-color: var(--accent);
+    transform: translateX(20px);
+  }
 
   /* --- Rating chip ---------------------------------------------------------
 
@@ -711,15 +771,30 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
      only part anybody scans is the digit. */
   .rating-chip {
     display: inline-flex;
-    gap: 4px;
+    gap: 5px;
     align-items: center;
-    padding: 3px 8px 3px 6px;
-    font-size: 12px;
+    padding: 4px 8px 4px 7px;
+    font-size: 12.5px;
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
     border-radius: 8px;
     background: var(--mint);
-    color: var(--mint-ink);
+    color: var(--ink);
   }
+
+  /* A filled star, which the icon set does not have: its stars are outlines,
+     and an outline at this size reads as a smudge. */
+  .rating-chip > i { display: none; }
+
+  .rating-chip::before {
+    content: '\2605';
+    font-size: 0.92em;
+    line-height: 1;
+    color: var(--info-fill);
+  }
+
+  .rating-chip > span { color: var(--ink-soft); font-weight: 500; }
 
   /* --- Save -----------------------------------------------------------------
 
@@ -736,15 +811,16 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     height: 30px;
     border: none;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.94);
-    color: var(--ink);
+    background: #ffffff;
+    color: #fa5f2c;
     cursor: pointer;
-    box-shadow: 0 2px 8px rgba(20, 17, 15, 0.18);
-    transition: transform 400ms cubic-bezier(0.32, 0.72, 0, 1), background 300ms, color 300ms;
+    box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.28), 0 4px 12px rgba(18, 18, 23, 0.16);
+    transition: transform 400ms var(--ease-out), background 300ms var(--ease-out), color 300ms var(--ease-out);
   }
 
   .save:hover { transform: scale(1.08); }
-  .save[aria-pressed='true'] { background: var(--accent); color: #fff; }
+  .save:active { transform: scale(0.94); }
+  .save[aria-pressed='true'] { background: #fa5f2c; color: #fff; }
 
   /* --- Map furniture -------------------------------------------------------
 
@@ -756,13 +832,13 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
     border: none;
     background: var(--paper-raised);
     color: var(--ink);
     cursor: pointer;
-    transition: background 300ms;
+    transition: background 300ms var(--ease-out);
   }
 
   .map-btn:hover { background: color-mix(in srgb, var(--ink) 6%, var(--paper-raised)); }
@@ -771,15 +847,15 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border-radius: 12px;
-    box-shadow: 0 2px 10px rgba(20, 17, 15, 0.18);
+    border-radius: 14px;
+    box-shadow: var(--shadow-float);
   }
 
   .map-stack > .map-btn + .map-btn { border-top: 1px solid var(--line); }
 
   .map-solo {
-    border-radius: 12px;
-    box-shadow: 0 2px 10px rgba(20, 17, 15, 0.18);
+    border-radius: 14px;
+    box-shadow: var(--shadow-float);
   }
 
   @media (prefers-reduced-motion: reduce) {

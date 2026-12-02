@@ -37,52 +37,54 @@ export interface Palette {
 }
 
 /**
- * Navy rather than neutral grey: a pure-grey dark map reads as switched off,
- * and the blue is what makes water look like water instead of a hole.
+ * Charcoal, a step lighter than the page it sits on, with roads a step lighter
+ * again. Neutral like every other surface in the app: the map is a ground for
+ * the markers, and the markers are where the colour is. Water keeps a trace of
+ * blue so the coast still reads as a coast.
  */
 export const DARK: Palette = {
-  land: '#141922',
-  green: '#1a2a20',
-  landuse: '#171d27',
-  water: '#0a0f17',
-  building: '#1b212c',
-  motorway: '#98a2b6',
-  primary: '#79839a',
-  secondary: '#525c70',
-  minor: '#333c4b',
+  land: '#2a2a2d',
+  green: '#2b322d',
+  landuse: '#2d2d30',
+  water: '#1f2429',
+  building: '#313135',
+  motorway: '#5a5a60',
+  primary: '#4b4b51',
+  secondary: '#414146',
+  minor: '#38383c',
   casing: null,
-  boundary: '#2b3444',
-  cityLabel: '#ccd4e0',
-  areaLabel: '#98a3b6',
-  roadLabel: '#6d768a',
-  waterLabel: '#41566f',
-  halo: 'rgba(10, 15, 23, 0.85)',
+  boundary: '#45454a',
+  cityLabel: '#d6d6da',
+  areaLabel: '#a0a0a8',
+  roadLabel: '#85858d',
+  waterLabel: '#5f6b78',
+  halo: 'rgba(31, 31, 34, 0.85)',
 }
 
 /**
  * The same map in daylight, not an inversion of the dark one.
  *
  * Roads go white and pick up a casing, which is the part an inversion always
- * got wrong: white roads on cream have almost no contrast alone, and the
- * hairline beneath them is what actually draws the network.
+ * got wrong: white roads on a pale ground have almost no contrast alone, and
+ * the hairline beneath them is what actually draws the network.
  */
 export const LIGHT: Palette = {
-  land: '#f6f4f0',
-  green: '#e4ecdd',
-  landuse: '#f0ece5',
-  water: '#c9d9e8',
-  building: '#e9e4dc',
+  land: '#f5f5f7',
+  green: '#e9f0e8',
+  landuse: '#f0f0f3',
+  water: '#dbe6ee',
+  building: '#ececef',
   motorway: '#ffffff',
   primary: '#ffffff',
   secondary: '#ffffff',
-  minor: '#fbfaf8',
-  casing: '#ddd7cd',
-  boundary: '#d8d2c8',
-  cityLabel: '#3f3a34',
-  areaLabel: '#7d766c',
-  roadLabel: '#9a9289',
-  waterLabel: '#8ba3bb',
-  halo: 'rgba(246, 244, 240, 0.9)',
+  minor: '#fbfbfc',
+  casing: '#e2e2e7',
+  boundary: '#d9d9df',
+  cityLabel: '#3c3c42',
+  areaLabel: '#84848d',
+  roadLabel: '#a0a0a8',
+  waterLabel: '#8fa5b8',
+  halo: 'rgba(245, 245, 247, 0.9)',
 }
 
 /** Road classes, widest to thinnest, with the width each is drawn at. */

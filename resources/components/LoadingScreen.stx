@@ -7,23 +7,32 @@ export const variant = $props.variant || 'screen'
 export const compact = Boolean($props.compact)
 export const testID = $props.testID || ''
 export const className = $props.className || ''
+// A placeholder for the heading the cards will arrive under, so they land
+// where their placeholders stood and nothing below moves.
+export const heading = Boolean($props.heading)
 </script>
 
 @if ($native)
   @if (variant === 'cards')
+    {{-- The footprint of two listing cards (nativeUi.listingCard): the same
+      corners, photograph height and padding, so the cards replace these in
+      place. --}}
     <div data-native="View" class="gap-4 mt-4 {{ className }}" @if(testID)testID="{{ testID }}"@endif>
-      <div data-native="View" class="overflow-hidden mx-4 bg-panel border border-line rounded-panel">
-        <div data-native="View" pulse="true" class="h-44 w-full bg-surface-sunken"></div>
+      @if (heading)
+        <div data-native="View" pulse="true" class="-mb-1 mt-4 mx-5 h-7 w-44 bg-surface-sunken rounded-control"></div>
+      @endif
+      <div data-native="View" class="overflow-hidden mx-4 bg-panel border border-line rounded-[1.5rem]">
+        <div data-native="View" pulse="true" class="h-48 w-full bg-surface-sunken"></div>
         <div data-native="View" class="gap-2.5 p-4">
-          <div data-native="View" pulse="true" class="h-5 w-48 bg-surface-sunken rounded-control"></div>
+          <div data-native="View" pulse="true" class="h-6 w-48 bg-surface-sunken rounded-control"></div>
           <div data-native="View" pulse="true" class="h-4 w-36 bg-surface-sunken rounded-control"></div>
-          <div data-native="View" pulse="true" class="h-4 w-28 bg-surface-sunken rounded-full"></div>
+          <div data-native="View" pulse="true" class="h-4 w-28 bg-surface-sunken rounded-control"></div>
         </div>
       </div>
-      <div data-native="View" class="overflow-hidden mx-4 bg-panel border border-line rounded-panel">
-        <div data-native="View" pulse="true" class="h-44 w-full bg-surface-sunken"></div>
+      <div data-native="View" class="overflow-hidden mx-4 bg-panel border border-line rounded-[1.5rem]">
+        <div data-native="View" pulse="true" class="h-48 w-full bg-surface-sunken"></div>
         <div data-native="View" class="gap-2.5 p-4">
-          <div data-native="View" pulse="true" class="h-5 w-40 bg-surface-sunken rounded-control"></div>
+          <div data-native="View" pulse="true" class="h-6 w-40 bg-surface-sunken rounded-control"></div>
           <div data-native="View" pulse="true" class="h-4 w-32 bg-surface-sunken rounded-control"></div>
         </div>
       </div>
@@ -31,7 +40,7 @@ export const className = $props.className || ''
   @elseif (variant === 'account')
     <div data-native="View" class="gap-3 mt-4 mx-4 p-4 bg-panel border border-line rounded-panel {{ className }}" @if(testID)testID="{{ testID }}"@endif>
       <div data-native="View" class="flex-row gap-3 items-center">
-        <div data-native="View" pulse="true" class="h-14 w-14 rounded-full bg-surface-sunken"></div>
+        <div data-native="View" pulse="true" class="h-14 w-14 bg-surface-sunken rounded-[1.25rem]"></div>
         <div data-native="View" class="flex-1 gap-2">
           <div data-native="View" pulse="true" class="h-5 w-40 bg-surface-sunken rounded-control"></div>
           <div data-native="View" pulse="true" class="h-4 w-52 bg-surface-sunken rounded-control"></div>
@@ -43,7 +52,7 @@ export const className = $props.className || ''
       <div data-native="View" class="gap-2.5 mx-4 p-4 bg-panel border border-line rounded-panel">
         <div data-native="View" pulse="true" class="h-5 w-44 bg-surface-sunken rounded-control"></div>
         <div data-native="View" pulse="true" class="h-4 w-32 bg-surface-sunken rounded-control"></div>
-        <div data-native="View" pulse="true" class="h-11 w-full mt-1 bg-surface-sunken rounded-control"></div>
+        <div data-native="View" pulse="true" class="mt-1 h-11 w-full bg-surface-sunken rounded-control"></div>
       </div>
       <div data-native="View" class="gap-2.5 mx-4 p-4 bg-panel border border-line rounded-panel">
         <div data-native="View" pulse="true" class="h-5 w-40 bg-surface-sunken rounded-control"></div>
@@ -54,7 +63,7 @@ export const className = $props.className || ''
     <div data-native="View" class="gap-3 mt-4 mx-4 p-4 bg-panel border border-line rounded-panel {{ className }}" @if(testID)testID="{{ testID }}"@endif>
       <div data-native="View" pulse="true" class="h-5 w-40 bg-surface-sunken rounded-control"></div>
       <div data-native="View" pulse="true" class="h-8 w-28 bg-surface-sunken rounded-control"></div>
-      <div data-native="View" pulse="true" class="h-12 w-full mt-2 bg-surface-sunken rounded-control"></div>
+      <div data-native="View" pulse="true" class="mt-2 h-12 w-full bg-surface-sunken rounded-control"></div>
     </div>
   @else
     <div data-native="View" class="gap-3 items-center justify-center my-8 mx-4 p-6 bg-panel border border-line rounded-panel {{ className }}" @if(testID)testID="{{ testID }}"@endif>
@@ -97,8 +106,8 @@ export const className = $props.className || ''
       </div>
     @elseif (variant === 'board')
       <div class="grid gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 mt-8 w-full" aria-hidden="true">
-        <div class="p-5 rounded-[1.5rem] space-y-3" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <div class="flex justify-between gap-4">
+        <div class="p-5 space-y-3 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="flex gap-4 justify-between">
             <div class="h-4 w-28 rounded-full skeleton"></div>
             <div class="h-4 w-12 rounded-full skeleton"></div>
           </div>
@@ -106,8 +115,8 @@ export const className = $props.className || ''
           <div class="h-3.5 w-1/2 rounded-full skeleton"></div>
           <div class="pt-3 h-10 w-32 rounded-xl skeleton"></div>
         </div>
-        <div class="p-5 rounded-[1.5rem] space-y-3" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <div class="flex justify-between gap-4">
+        <div class="p-5 space-y-3 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="flex gap-4 justify-between">
             <div class="h-4 w-24 rounded-full skeleton"></div>
             <div class="h-4 w-14 rounded-full skeleton"></div>
           </div>
@@ -115,8 +124,8 @@ export const className = $props.className || ''
           <div class="h-3.5 w-2/3 rounded-full skeleton"></div>
           <div class="pt-3 h-10 w-28 rounded-xl skeleton"></div>
         </div>
-        <div class="hidden xl:block p-5 rounded-[1.5rem] space-y-3" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <div class="flex justify-between gap-4">
+        <div class="hidden xl:block p-5 space-y-3 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="flex gap-4 justify-between">
             <div class="h-4 w-32 rounded-full skeleton"></div>
             <div class="h-4 w-10 rounded-full skeleton"></div>
           </div>
@@ -126,38 +135,38 @@ export const className = $props.className || ''
         </div>
       </div>
     @elseif (variant === 'account')
-      <div class="mt-8 w-full max-w-xl mx-auto p-6 rounded-[1.5rem] flex items-center gap-4" style="background: var(--paper-raised); border: 1px solid var(--line)" aria-hidden="true">
-        <div class="h-14 w-14 rounded-full skeleton shrink-0"></div>
+      <div class="flex gap-4 items-center mt-8 mx-auto p-6 max-w-xl w-full rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)" aria-hidden="true">
+        <div class="shrink-0 h-14 w-14 rounded-full skeleton"></div>
         <div class="flex-1 space-y-2.5">
           <div class="h-4 w-44 rounded-full skeleton"></div>
           <div class="h-3.5 w-60 rounded-full skeleton"></div>
         </div>
       </div>
     @elseif (variant === 'table')
-      <div class="mt-8 w-full max-w-xl mx-auto p-6 rounded-[1.5rem] space-y-4" style="background: var(--paper-raised); border: 1px solid var(--line)" aria-hidden="true">
+      <div class="mt-8 mx-auto p-6 space-y-4 max-w-xl w-full rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)" aria-hidden="true">
         <div class="h-4 w-36 rounded-full skeleton"></div>
         <div class="h-8 w-52 rounded-xl skeleton"></div>
         <div class="h-3.5 w-full rounded-full skeleton"></div>
         <div class="h-12 w-44 rounded-xl skeleton"></div>
       </div>
     @elseif (variant === 'list')
-      <div class="mt-6 w-full space-y-2.5" aria-hidden="true">
-        <div class="flex items-center justify-between gap-4 p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <div class="space-y-2 flex-1">
+      <div class="mt-6 space-y-2.5 w-full" aria-hidden="true">
+        <div class="flex gap-4 items-center justify-between p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="flex-1 space-y-2">
             <div class="h-4 w-48 rounded-full skeleton"></div>
             <div class="h-3 w-32 rounded-full skeleton"></div>
           </div>
           <div class="h-9 w-24 rounded-xl skeleton"></div>
         </div>
-        <div class="flex items-center justify-between gap-4 p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <div class="space-y-2 flex-1">
+        <div class="flex gap-4 items-center justify-between p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="flex-1 space-y-2">
             <div class="h-4 w-40 rounded-full skeleton"></div>
             <div class="h-3 w-28 rounded-full skeleton"></div>
           </div>
           <div class="h-9 w-24 rounded-xl skeleton"></div>
         </div>
-        <div class="flex items-center justify-between gap-4 p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <div class="space-y-2 flex-1">
+        <div class="flex gap-4 items-center justify-between p-4 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+          <div class="flex-1 space-y-2">
             <div class="h-4 w-56 rounded-full skeleton"></div>
             <div class="h-3 w-36 rounded-full skeleton"></div>
           </div>

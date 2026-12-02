@@ -273,13 +273,14 @@ onMount(() => {
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-discover-scroll">
     <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
-        <Button variant="outline"
+        <Pressable
           :for="entry in NATIVE_REGIONS"
           :key="entry.slug"
           :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
-          :title="entry.name"
           @click="regionSlug.set(entry.slug); search()"
-        />
+        >
+          <Text :class="regionSlug() === entry.slug ? ui.chipActiveText : ui.chipText" :text="entry.name" />
+        </Pressable>
       </View>
     </ScrollView>
 
@@ -295,39 +296,50 @@ onMount(() => {
 
     <ScrollView horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
-        <Button variant="outline"
+        <Pressable
           :for="cat in NATIVE_CATEGORIES"
           :key="cat || 'all'"
           :class="category() === cat ? ui.chipActive : ui.chip"
-          :title="copy.t(cat ? 'types.' + cat : 'search.all_types')"
           @click="category.set(cat); search()"
-        />
+        >
+          <Text :class="category() === cat ? ui.chipActiveText : ui.chipText" :text="copy.t(cat ? 'types.' + cat : 'search.all_types')" />
+        </Pressable>
       </View>
     </ScrollView>
 
     <ScrollView horizontal class="mt-2.5 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
-        <Button
-          variant="outline"
+        <Pressable
           :class="partnersOnly() ? ui.chipActive : ui.chip"
-          :title="copy.t('home.demo_kitchens')"
           :accessibilityState="{ selected: partnersOnly() }"
           @click="partnersOnly.set(!partnersOnly()); search()"
-        />
-        <Button variant="outline" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" :title="copy.t('order.delivery')" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery'); search()" />
-        <Button variant="outline" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" :title="copy.t('order.pickup')" @click="fulfilment.set(fulfilment() === 'pickup' ? '' : 'pickup'); search()" />
-        <Button variant="outline" :class="fulfilment() === 'dinein' ? ui.chipActive : ui.chip" :title="copy.t('order.dine_in')" @click="fulfilment.set(fulfilment() === 'dinein' ? '' : 'dinein'); search()" />
-        <Button variant="outline" :class="openOnly() ? ui.chipActive : ui.chip" :title="copy.t('search.open_now')" @click="openOnly.set(!openOnly()); search()" />
-        <Button variant="outline" :class="ui.pill" :title="sortLabel()" @click="cycleSort()" />
+        >
+          <Text :class="partnersOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('home.demo_kitchens')" />
+        </Pressable>
+        <Pressable :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery'); search()">
+          <Text :class="fulfilment() === 'delivery' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.delivery')" />
+        </Pressable>
+        <Pressable :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" @click="fulfilment.set(fulfilment() === 'pickup' ? '' : 'pickup'); search()">
+          <Text :class="fulfilment() === 'pickup' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.pickup')" />
+        </Pressable>
+        <Pressable :class="fulfilment() === 'dinein' ? ui.chipActive : ui.chip" @click="fulfilment.set(fulfilment() === 'dinein' ? '' : 'dinein'); search()">
+          <Text :class="fulfilment() === 'dinein' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.dine_in')" />
+        </Pressable>
+        <Pressable :class="openOnly() ? ui.chipActive : ui.chip" @click="openOnly.set(!openOnly()); search()">
+          <Text :class="openOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('search.open_now')" />
+        </Pressable>
+        <Pressable :class="ui.pill" @click="cycleSort()">
+          <Text :class="ui.pillText" :text="sortLabel()" />
+        </Pressable>
       </View>
     </ScrollView>
 
     <View :show="total() !== null" class="flex-row items-center justify-between mb-2 mt-4 mx-4">
-      <Text :text="copy.tc('native.browse.results', total() ?? 0)" class="font-bold text-[16px] text-fg" />
+      <Text :text="copy.tc('native.browse.results', total() ?? 0)" class="font-semibold text-[18px] text-fg tracking-[-0.02em]" />
       <Button
         variant="ghost"
         :show="filtersActive() && (total() ?? 0) > 0"
-        class="font-semibold text-[14px] text-accent"
+        class="font-semibold text-[14px] text-link"
         :title="copy.t('native.browse.reset_filters')"
         @click="resetFilters()"
       />
@@ -358,10 +370,10 @@ onMount(() => {
         testID="native-discover-card"
       >
         <Pressable @click="craft.navigation.open('/places/' + encodeURIComponent(place.slug))">
-          <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-44 w-full" resizeMode="cover" />
+          <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-48 w-full" resizeMode="cover" />
           <View class="gap-1.5 p-4">
             <View class="flex-row gap-2 items-center justify-between">
-              <Text :text="place.name" class="flex-1 font-bold text-[18px] text-fg" />
+              <Text :text="place.name" class="flex-1 font-semibold text-[19px] text-fg tracking-[-0.02em]" />
               <Text :show="Number(place.ratingCount || 0) > 0" :text="nativeRating(place.ratingAverage, copy.locale, place.ratingCount)" :class="ui.ratingBadge" />
             </View>
             <Text :text="placeLine(place)" :class="ui.subtitle" />
@@ -369,16 +381,17 @@ onMount(() => {
               <Text :text="nativeOpenLabel(place, copy.t)" :class="place.openState === 'open' ? ui.openBadge : ui.closedBadge" />
               <Text :show="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :text="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :class="ui.caption" />
             </View>
-            <Text :show="deliveryLine(place)" :text="deliveryLine(place)" class="mt-0.5 font-semibold text-[13px] text-fg" />
+            <Text :show="deliveryLine(place)" :text="deliveryLine(place)" class="mt-0.5 font-medium text-[13px] text-fg" />
           </View>
         </Pressable>
         <View class="flex-row justify-end pb-3 px-4">
-          <Button variant="outline"
+          <Pressable
             :class="isSaved(place.slug) ? ui.pillAccent : ui.pill"
             :disabled="!favoritesReady()"
-            :title="copy.t(isSaved(place.slug) ? 'business.saved' : 'business.save')"
             @click="toggleSave(place)"
-          />
+          >
+            <Text :class="isSaved(place.slug) ? ui.pillAccentText : ui.pillText" :text="copy.t(isSaved(place.slug) ? 'business.saved' : 'business.save')" />
+          </Pressable>
         </View>
       </View>
     </View>

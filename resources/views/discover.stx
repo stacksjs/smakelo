@@ -7,6 +7,16 @@ import { discoveryListing } from '../lib/discovery-listing'
 
 const region = resolveRegion(requestQuery().region, currentLocale())
 const regionHeading = t('discover.title', { region: region.name })
+
+/*
+ * The heading in two weights: "Discover" at full weight and the region light,
+ * wherever the language puts the region in the sentence.
+ */
+const regionName = region.name
+const regionHeadingParts = regionHeading.split(regionName)
+const regionHeadingLead = regionHeadingParts.length > 1 ? regionHeadingParts[0] : regionHeading
+const regionHeadingRegion = regionHeadingParts.length > 1 ? regionName : ''
+const regionHeadingTail = regionHeadingParts.length > 1 ? regionHeadingParts.slice(1).join(regionName) : ''
 const pageLocale = currentLocale()
 const discoverPrefix = pageLocale === 'en' ? '' : '/' + pageLocale
 const placeBase = discoverPrefix + '/places/'
@@ -98,7 +108,7 @@ const searchRemotely = everything.length >= listingLimit
     <main class="mx-auto px-4 sm:px-8 max-w-7xl" data-stx-content>
       <section class="discover-intro">
         <div class="discover-heading">
-          <h1 class="storefront-heading">{{ regionHeading }}</h1>
+          <h1 class="storefront-heading">{{ regionHeadingLead }}<span>{{ regionHeadingRegion }}</span>{{ regionHeadingTail }}</h1>
           <div class="flex flex-wrap gap-1.5 items-center discover-markets">
             <span class="sr-only">{{ t('region.label') }}</span>
             @foreach (regionOptions as option)
@@ -124,7 +134,7 @@ const searchRemotely = everything.length >= listingLimit
               @click="onQuery('')"
               aria-label="{{ t('discover.clear_search') }}"
               class="inline-flex flex-none items-center justify-center h-6 w-6 rounded-full hover:opacity-70 duration-300 transition-opacity"
-              style="background: var(--line); color: var(--ink-soft)"
+              style="background: var(--ink-faint); color: var(--paper-raised)"
             >
               <i class="h-3 w-3 i-hugeicons-cancel-01"></i>
             </button>
@@ -134,7 +144,7 @@ const searchRemotely = everything.length >= listingLimit
             three answers, and three states do not fit in a switch. --}}
           <label class="flex gap-2 items-center min-w-0 discover-select">
             <span class="inline-flex flex-none items-center">
-              <i class="h-4 w-4 i-hugeicons-bicycle-01"></i>
+              <i class="h-4 w-4 i-hugeicons-bicycle-01" style="color: var(--accent)" aria-hidden="true"></i>
             </span>
             <span class="sr-only">{{ t('discover.fulfilment_label') }}</span>
             <select
@@ -152,7 +162,7 @@ const searchRemotely = everything.length >= listingLimit
 
           <label class="flex gap-2 items-center min-w-0 discover-select">
             <span class="inline-flex flex-none items-center">
-              <i class="h-4 w-4 i-hugeicons-clock-01"></i>
+              <i class="h-4 w-4 i-hugeicons-clock-01" style="color: var(--info-fill)" aria-hidden="true"></i>
             </span>
             <span class="sr-only">{{ t('discover.when_label') }}</span>
             <select
@@ -217,7 +227,7 @@ const searchRemotely = everything.length >= listingLimit
           <aside id="discover-filters" class="discover-rail" hidden :hidden="!moreFilters()">
             <div class="filter-panel">
               <div class="flex gap-2 items-center justify-between">
-                <h2 class="font-semibold">{{ t('discover.filters') }}</h2>
+                <h2 class="font-semibold text-[17px] tracking-[-0.02em]">{{ t('discover.filters') }}</h2>
                 <button type="button" class="storefront-link" @click="resetAdvanced()">{{ t('discover.reset') }}</button>
               </div>
 
@@ -251,8 +261,9 @@ const searchRemotely = everything.length >= listingLimit
                   <div class="flex gap-1.5 items-end mt-4 h-12">
                     <span
                       :for="bar in priceHistogram()" x-cloak
-                      class="flex-1 rounded-t-[4px] duration-500 transition-all"
-                      :style="'height: ' + Math.max(6, bar.share * 100) + '%; background: ' + (bar.tier <= maxPrice() ? 'var(--accent)' : 'var(--line)') + '; opacity: ' + (bar.tier <= maxPrice() ? 1 : 0.9)"
+                      class="flex-1 rounded-t-[6px] discover-price-bar"
+                      :data-in="bar.tier <= maxPrice() ? 'true' : 'false'"
+                      :style="'height: ' + Math.max(6, bar.share * 100) + '%'"
                     ></span>
                   </div>
 
@@ -291,19 +302,19 @@ const searchRemotely = everything.length >= listingLimit
 
           {{-- A pin per result, and a popup that links through. --}}
           <div id="discover-map-panel" class="discover-map" hidden :hidden="!mapView()">
-            <div id="discover-map-shell" class="relative p-2 h-full rounded-[1.5rem]" style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.04), 0 18px 36px -24px rgba(20,17,15,0.14)">
-              <div id="discover-map" ref="discoveryMap" class="overflow-hidden h-full w-full rounded-[calc(1.5rem-0.5rem)]" style="background: var(--paper)"></div>
+            <div id="discover-map-shell" class="relative h-full discover-map-shell">
+              <div id="discover-map" ref="discoveryMap" class="overflow-hidden h-full w-full rounded-[inherit]" style="background: var(--paper-sunken)"></div>
 
               <button
                 type="button"
-                class="absolute right-6 top-6 z-[500] map-btn map-solo"
+                class="absolute right-4 top-4 z-[500] map-btn map-solo"
                 aria-label="{{ t('discover.fullscreen') }}"
                 @click="toggleFullscreen()"
               >
                 <i class="h-4 w-4 i-hugeicons-arrow-expand-01"></i>
               </button>
 
-              <div class="flex absolute bottom-6 left-6 z-[500] flex-col gap-2">
+              <div class="flex absolute bottom-4 left-4 z-[500] flex-col gap-2">
                 <div class="map-stack">
                   <button type="button" class="map-btn" aria-label="{{ t('discover.zoom_in') }}" @click="zoomBy(1)"><i class="h-4 w-4 i-hugeicons-plus-sign"></i></button>
                   <button type="button" class="map-btn" aria-label="{{ t('discover.zoom_out') }}" @click="zoomBy(-1)"><i class="h-4 w-4 i-hugeicons-minus-sign"></i></button>
@@ -318,12 +329,11 @@ const searchRemotely = everything.length >= listingLimit
                 to you. --}}
               <button
                 type="button"
-                class="absolute bottom-6 left-1/2 z-[500] gap-2 whitespace-nowrap -translate-x-1/2 pill"
-                style="box-shadow: 0 2px 10px rgba(20,17,15,0.18)"
+                class="absolute bottom-4 left-1/2 z-[500] gap-2.5 whitespace-nowrap -translate-x-1/2 discover-follow pill"
                 :aria-pressed="followMap() ? 'true' : 'false'"
                 @click="followMap.set(!followMap())"
               >
-                <span class="h-[18px] w-[18px] text-[11px] rounded-[6px] check follow-check" :aria-pressed="followMap() ? 'true' : 'false'" aria-hidden="true">✓</span>
+                <span class="h-[22px] w-[22px] text-[12px] rounded-[7px] check follow-check" :aria-pressed="followMap() ? 'true' : 'false'" aria-hidden="true">✓</span>
                 {{ t('discover.follow_map') }}
               </button>
             </div>
@@ -345,12 +355,12 @@ const searchRemotely = everything.length >= listingLimit
             </div>
 
             <div class="flex flex-wrap gap-3 items-center justify-between pb-4">
-              <h2 class="discover-results-heading" role="status">{{ shown().length }} {{ shown().length === 1 ? say('discover.result', 'Result') : say('discover.results', 'Results') }}</h2>
+              <h2 class="discover-results-heading" role="status">{{ shown().length }} <span>{{ shown().length === 1 ? say('discover.result', 'Result') : say('discover.results', 'Results') }}</span></h2>
 
-              <label class="inline-flex gap-1.5 items-center px-2.5 py-2 rounded-[10px]" style="background: var(--paper-raised); border: 1px solid var(--line)">
-                <i class="h-3.5 w-3.5 i-hugeicons-sort-by-down-01" style="color: var(--ink-soft)"></i>
+              <label class="discover-sort">
+                <i class="h-4 w-4 i-hugeicons-sort-by-down-01" aria-hidden="true"></i>
                 <span class="sr-only">{{ t('discover.order_results') }}</span>
-                <select :value="sort()" @change="sort.set($event.target.value)" class="text-[12px] outline-none cursor-pointer" style="background: transparent">
+                <select :value="sort()" @change="sort.set($event.target.value)">
                 <option value="recommended">{{ t('storefront_refresh.recommended') }}</option>
                 <option value="distance">{{ t('search.sort_distance') }}</option>
                 <option value="rating">{{ t('search.sort_rating') }}</option>
@@ -365,10 +375,9 @@ const searchRemotely = everything.length >= listingLimit
               :if="closedRightNow() > 0"
               type="button"
               @click="when.set('any')"
-              class="flex gap-2 items-center mb-4 px-3 py-2.5 w-full text-[13px] text-left rounded-[12px] duration-300 transition-colors"
-              style="background: var(--accent-soft); color: var(--accent)"
+              class="discover-closed-note"
             >
-              <i class="flex-none h-4 w-4 i-hugeicons-clock-01"></i>
+              <i class="flex-none h-4 w-4 i-hugeicons-clock-01" aria-hidden="true"></i>
               <span>{{ closedNote(closedRightNow()) }}</span>
             </button>
 

@@ -16,9 +16,9 @@ const tableSeatPresets = [2, 4, 6, 8]
 <section :if="tableSetup()" id="table-setup" class="mt-8 scroll-mt-24 table-studio-shell" aria-labelledby="table-setup-title">
   <div class="flex flex-wrap gap-4 items-start justify-between">
     <div>
-      <p class="text-[12px] font-semibold tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ tableSetup()?.businessName }}</p>
-      <h2 id="table-setup-title" class="mt-1 font-bold text-[22px] tracking-[-0.025em]">{{ t('table_management.title') }}</h2>
-      <p class="mt-1 text-[13px] max-w-[60ch]" style="color: var(--ink-soft)">{{ t('table_management.drag_hint') }}</p>
+      <p class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ tableSetup()?.businessName }}</p>
+      <h2 id="table-setup-title" class="mt-1 font-semibold text-[22px] tracking-[-0.025em]">{{ t('table_management.title') }}</h2>
+      <p class="mt-1 max-w-[60ch] text-[13px]" style="color: var(--ink-soft)">{{ t('table_management.drag_hint') }}</p>
     </div>
 
     <div class="flex flex-wrap gap-2 items-center">
@@ -34,30 +34,30 @@ const tableSeatPresets = [2, 4, 6, 8]
   </div>
 
   {{-- Live floor KPI summary strip --}}
-  <div class="table-kpi-strip mt-5">
+  <div class="mt-5 table-kpi-strip">
     <div class="table-kpi-card">
-      <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('table_management.total_tables') }}</p>
-      <p class="mt-1 text-[22px] font-bold tabular-nums">{{ tableSetup()?.summary?.total ?? tableSetup()?.tables?.length ?? 0 }}</p>
+      <p class="font-medium text-[12px]" style="color: var(--ink-soft)">{{ t('table_management.total_tables') }}</p>
+      <p class="mt-1 font-semibold tabular-nums text-[22px]">{{ tableSetup()?.summary?.total ?? tableSetup()?.tables?.length ?? 0 }}</p>
     </div>
     <div class="table-kpi-card">
-      <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('table_management.in_service') }}</p>
-      <p class="mt-1 text-[22px] font-bold tabular-nums" style="color: var(--mint-ink)">{{ tableSetup()?.summary?.active ?? 0 }}</p>
+      <p class="font-medium text-[12px]" style="color: var(--ink-soft)">{{ t('table_management.in_service') }}</p>
+      <p class="mt-1 font-semibold tabular-nums text-[22px]" style="color: var(--mint-ink)">{{ tableSetup()?.summary?.active ?? 0 }}</p>
     </div>
     <div class="table-kpi-card">
-      <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('table_management.total_seats') }}</p>
-      <p class="mt-1 text-[22px] font-bold tabular-nums">{{ tableSetup()?.summary?.totalSeats ?? 0 }}</p>
+      <p class="font-medium text-[12px]" style="color: var(--ink-soft)">{{ t('table_management.total_seats') }}</p>
+      <p class="mt-1 font-semibold tabular-nums text-[22px]">{{ tableSetup()?.summary?.totalSeats ?? 0 }}</p>
     </div>
     <div class="table-kpi-card">
-      <p class="text-[12px] font-medium" style="color: var(--ink-soft)">{{ t('table_management.open_bills') }}</p>
-      <p class="mt-1 text-[22px] font-bold tabular-nums" :style="(tableSetup()?.summary?.openBills ?? 0) > 0 ? 'color: var(--action)' : ''">{{ tableSetup()?.summary?.openBills ?? 0 }}</p>
+      <p class="font-medium text-[12px]" style="color: var(--ink-soft)">{{ t('table_management.open_bills') }}</p>
+      <p class="mt-1 font-semibold tabular-nums text-[22px]" :style="(tableSetup()?.summary?.openBills ?? 0) > 0 ? 'color: var(--action)' : ''">{{ tableSetup()?.summary?.openBills ?? 0 }}</p>
     </div>
   </div>
 
-  <p :if="tableSaved()" role="status" class="inline-flex gap-2 items-center mt-4 px-3.5 py-2 text-[13px] font-semibold rounded-full" style="background: var(--mint); color: var(--mint-ink)">
+  <p :if="tableSaved()" role="status" class="inline-flex gap-2 items-center mt-4 px-3.5 py-2 font-semibold text-[13px] rounded-full" style="background: var(--mint); color: var(--mint-ink)">
     <i class="h-4 w-4 i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
     <span>{{ tableSavedMessage() || t('table_management.saved') }}</span>
   </p>
-  <p :if="tableError() && !tableOverlay()" role="alert" class="mt-3 text-[14px] font-medium" style="color: var(--accent)">{{ tableError() }}</p>
+  <p :if="tableError() && !tableOverlay()" role="alert" class="mt-3 font-medium text-[14px]" style="color: var(--accent)">{{ tableError() }}</p>
 
   {{-- Empty room starter presets --}}
   <div :if="!tableSetup()?.tables.length" class="mt-6 p-6 text-center rounded-[1.25rem]" style="background: var(--paper); border: 1px dashed var(--control-rim)">
@@ -110,8 +110,8 @@ const tableSeatPresets = [2, 4, 6, 8]
             role="tab"
             :aria-selected="tableViewMode() === 'floor'"
             @click="tableViewMode.set('floor')"
-            class="inline-flex gap-1.5 items-center px-3 py-1.5 text-[12px] font-semibold rounded-lg"
-            :style="tableViewMode() === 'floor' ? 'background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(20,17,15,0.08)' : 'color: var(--ink-soft)'"
+            class="inline-flex gap-1.5 items-center px-3 py-1.5 font-semibold text-[12px] rounded-lg"
+            :style="tableViewMode() === 'floor' ? 'background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(18,18,23,0.08)' : 'color: var(--ink-soft)'"
           >
             <i class="h-3.5 w-3.5 i-hugeicons-grid-table" aria-hidden="true"></i>
             {{ t('table_management.view_floor') }}
@@ -121,8 +121,8 @@ const tableSeatPresets = [2, 4, 6, 8]
             role="tab"
             :aria-selected="tableViewMode() === 'list'"
             @click="tableViewMode.set('list')"
-            class="inline-flex gap-1.5 items-center px-3 py-1.5 text-[12px] font-semibold rounded-lg"
-            :style="tableViewMode() === 'list' ? 'background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(20,17,15,0.08)' : 'color: var(--ink-soft)'"
+            class="inline-flex gap-1.5 items-center px-3 py-1.5 font-semibold text-[12px] rounded-lg"
+            :style="tableViewMode() === 'list' ? 'background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(18,18,23,0.08)' : 'color: var(--ink-soft)'"
           >
             <i class="h-3.5 w-3.5 i-hugeicons-menu-01" aria-hidden="true"></i>
             {{ t('table_management.view_list') }}
@@ -142,15 +142,15 @@ const tableSeatPresets = [2, 4, 6, 8]
           @pointerdown="startTableDrag(table, $event)"
           @pointerup="endTableDrag(table)"
         >
-          <span class="font-bold text-[13px] leading-tight truncate max-w-[6rem]">{{ table.label }}</span>
-          <span class="inline-flex gap-1 items-center text-[11px] tabular-nums" style="color: var(--ink-soft)">
+          <span class="max-w-[6rem] font-semibold leading-tight text-[13px] truncate">{{ table.label }}</span>
+          <span class="inline-flex gap-1 items-center tabular-nums text-[11px]" style="color: var(--ink-soft)">
             <i class="h-3 w-3 i-hugeicons-user-multiple" aria-hidden="true"></i>
             {{ table.seats }}
           </span>
-          <span :if="table.hasOpenBill" class="px-1.5 py-0.5 text-[10px] font-bold tabular-nums rounded-full" style="background: var(--action); color: var(--action-ink)">
+          <span :if="table.hasOpenBill" class="px-1.5 py-0.5 font-semibold tabular-nums text-[10px] rounded-full" style="background: var(--action); color: var(--action-ink)">
             {{ table.openBillCents > 0 ? formatOpenBill(table.openBillCents) : t('table_management.bill_open') }}
           </span>
-          <span :if="!table.hasOpenBill && tableZoneFilter() === 'all'" class="text-[10px] truncate max-w-[5.5rem]" style="color: var(--ink-soft)">
+          <span :if="!table.hasOpenBill && tableZoneFilter() === 'all'" class="max-w-[5.5rem] text-[10px] truncate" style="color: var(--ink-soft)">
             {{ table.zone }}
           </span>
         </button>
@@ -167,12 +167,12 @@ const tableSeatPresets = [2, 4, 6, 8]
         <div class="flex gap-3 items-start justify-between">
           <div class="min-w-0">
             <div class="flex flex-wrap gap-2 items-center">
-              <p class="break-words font-bold text-[16px]">{{ table.label }}</p>
-              <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full" style="background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink-soft)">{{ table.zone }}</span>
-              <span :if="table.hasOpenBill" class="px-2 py-0.5 text-[11px] font-semibold rounded-full" style="background: var(--accent-soft); color: var(--action)">
+              <p class="break-words font-semibold text-[16px]">{{ table.label }}</p>
+              <span class="px-2 py-0.5 font-semibold text-[11px] rounded-full" style="background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink-soft)">{{ table.zone }}</span>
+              <span :if="table.hasOpenBill" class="px-2 py-0.5 font-semibold text-[11px] rounded-full" style="background: var(--accent-soft); color: var(--action)">
                 {{ t('table_management.bill_open') }}<span :if="table.openBillCents > 0"> · {{ formatOpenBill(table.openBillCents) }}</span>
               </span>
-              <span :if="!table.active" class="px-2 py-0.5 text-[11px] font-semibold rounded-full" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('table_management.retired') }}</span>
+              <span :if="!table.active" class="px-2 py-0.5 font-semibold text-[11px] rounded-full" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('table_management.retired') }}</span>
             </div>
             <p class="mt-1.5 text-[13px]" style="color: var(--ink-soft)">
               {{ t('table_management.seats') }} {{ table.seats }} · {{ table.shape }}
@@ -208,9 +208,9 @@ const tableSeatPresets = [2, 4, 6, 8]
   <div class="p-5 sm:p-7">
     {{-- Single table add/edit form --}}
     <form :if="tableDraft()" @submit.prevent="saveTable()" class="grid gap-4">
-      <div class="flex items-center justify-between gap-2">
-        <h2 :if="tableDraft()?.id" class="font-bold text-[20px]">{{ t('table_management.edit') }}</h2>
-        <h2 :if="!tableDraft()?.id" class="font-bold text-[20px]">{{ t('table_management.add') }}</h2>
+      <div class="flex gap-2 items-center justify-between">
+        <h2 :if="tableDraft()?.id" class="font-semibold text-[20px]">{{ t('table_management.edit') }}</h2>
+        <h2 :if="!tableDraft()?.id" class="font-semibold text-[20px]">{{ t('table_management.add') }}</h2>
         <button :if="tableDraft()?.id" type="button" @click="copyTableLink(tableDraft())" class="storefront-cta-small storefront-secondary">
           <i class="h-3.5 w-3.5 i-hugeicons-link-01" aria-hidden="true"></i>
           <span :if="copiedTableId() === tableDraft()?.id">{{ t('table_management.copied_link') }}</span>
@@ -218,13 +218,13 @@ const tableSeatPresets = [2, 4, 6, 8]
         </button>
       </div>
 
-      <label class="grid gap-1 text-[13px] font-medium">
+      <label class="grid gap-1 font-medium text-[13px]">
         {{ t('table_management.label') }}
         <input :value="tableDraft()?.label" @input="changeTableDraft('label', $event.target.value)" required maxlength="40" :disabled="tableWorking()" class="account-input">
       </label>
 
       <div>
-        <span class="block text-[13px] font-medium">{{ t('table_management.seats') }}</span>
+        <span class="block font-medium text-[13px]">{{ t('table_management.seats') }}</span>
         <div class="flex flex-wrap gap-2 items-center mt-2">
           @foreach (tableSeatPresets as seatCount)
             <button
@@ -234,12 +234,12 @@ const tableSeatPresets = [2, 4, 6, 8]
               @click="changeTableDraft('seats', {{ seatCount }})"
             >{{ seatCount }}</button>
           @endforeach
-          <input type="number" :value="tableDraft()?.seats" @input="changeTableDraft('seats', $event.target.value)" required min="1" max="40" :disabled="tableWorking()" class="px-3 py-2 w-20 text-[15px] tabular-nums rounded-xl" style="background: var(--paper); border: 1px solid var(--control-rim)">
+          <input type="number" :value="tableDraft()?.seats" @input="changeTableDraft('seats', $event.target.value)" required min="1" max="40" :disabled="tableWorking()" class="px-3 py-2 w-20 tabular-nums text-[15px] rounded-xl" style="background: var(--paper); border: 1px solid var(--control-rim)">
         </div>
       </div>
 
       <div>
-        <label class="grid gap-1 text-[13px] font-medium">
+        <label class="grid gap-1 font-medium text-[13px]">
           {{ t('table_management.zone') }}
           <input :value="tableDraft()?.zone" @input="changeTableDraft('zone', $event.target.value)" maxlength="40" :disabled="tableWorking()" class="account-input">
         </label>
@@ -251,12 +251,12 @@ const tableSeatPresets = [2, 4, 6, 8]
       </div>
 
       <div>
-        <span class="block text-[13px] font-medium">{{ t('table_management.shape') }}</span>
-        <div class="grid grid-cols-3 gap-2 mt-2 sm:grid-cols-5">
+        <span class="block font-medium text-[13px]">{{ t('table_management.shape') }}</span>
+        <div class="grid gap-2 grid-cols-3 sm:grid-cols-5 mt-2">
           @foreach (tableShapes as shapeItem)
             <button
               type="button"
-              class="flex flex-col gap-1 items-center justify-center p-2.5 text-[12px] font-semibold rounded-xl transition-colors"
+              class="flex flex-col gap-1 items-center justify-center p-2.5 font-semibold text-[12px] rounded-xl transition-colors"
               :aria-pressed="tableDraft()?.shape === '{{ shapeItem.id }}'"
               :style="tableDraft()?.shape === '{{ shapeItem.id }}' ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
               @click="changeTableDraft('shape', '{{ shapeItem.id }}')"
@@ -268,13 +268,13 @@ const tableSeatPresets = [2, 4, 6, 8]
         </div>
       </div>
 
-      <label class="grid gap-1 text-[13px] font-medium">
+      <label class="grid gap-1 font-medium text-[13px]">
         {{ t('table_management.notes') }}
         <input :value="tableDraft()?.notes || ''" @input="changeTableDraft('notes', $event.target.value)" maxlength="160" placeholder="{{ t('table_management.notes_hint') }}" :disabled="tableWorking()" class="account-input">
       </label>
 
       <div :if="tableDraft()?.id" class="flex flex-wrap gap-2 items-center justify-between pt-2 border-t" style="border-color: var(--line)">
-        <span class="text-[12px] tabular-nums" style="color: var(--ink-soft)">X {{ tableDraft()?.posX }}% · Y {{ tableDraft()?.posY }}%</span>
+        <span class="tabular-nums text-[12px]" style="color: var(--ink-soft)">X {{ tableDraft()?.posX }}% · Y {{ tableDraft()?.posY }}%</span>
         <div class="flex gap-1.5">
           <button type="button" class="pill" aria-label="Move left" @click="nudgeDraft(-4, 0)"><i class="h-4 w-4 i-hugeicons-arrow-left-01" aria-hidden="true"></i></button>
           <button type="button" class="pill" aria-label="Move up" @click="nudgeDraft(0, -4)"><i class="h-4 w-4 i-hugeicons-arrow-up-01" aria-hidden="true"></i></button>
@@ -289,7 +289,7 @@ const tableSeatPresets = [2, 4, 6, 8]
         <button :if="!tableDraft()?.active" type="button" :disabled="tableWorking()" @click="confirmTableChange(tableDraft(), 'restore')" class="storefront-cta-small storefront-secondary">{{ t('table_management.restore') }}</button>
       </div>
 
-      <p :if="tableError()" role="alert" class="text-[14px] font-medium" style="color: var(--accent)">{{ tableError() }}</p>
+      <p :if="tableError()" role="alert" class="font-medium text-[14px]" style="color: var(--accent)">{{ tableError() }}</p>
       <div class="flex flex-wrap gap-2 justify-end pt-2">
         <button type="button" :disabled="tableWorking()" @click="closeTableDialog()" class="storefront-cta-small storefront-secondary">{{ t('common.cancel') }}</button>
         <button type="submit" :disabled="tableWorking()" class="storefront-cta storefront-cta-small">{{ t('common.save') }}</button>
@@ -299,7 +299,7 @@ const tableSeatPresets = [2, 4, 6, 8]
     {{-- Quick Room Setup / Bulk Table Generator --}}
     <form :if="tableBulkOpen()" @submit.prevent="generateBulkTables()" class="grid gap-4">
       <div>
-        <h2 class="font-bold text-[20px]">{{ t('table_management.quick_setup') }}</h2>
+        <h2 class="font-semibold text-[20px]">{{ t('table_management.quick_setup') }}</h2>
         <p class="mt-1 text-[14px]" style="color: var(--ink-soft)">{{ t('table_management.quick_setup_desc') }}</p>
       </div>
 
@@ -310,35 +310,35 @@ const tableSeatPresets = [2, 4, 6, 8]
       </div>
 
       <div class="grid gap-3 grid-cols-2 pt-3 border-t" style="border-color: var(--line)">
-        <label class="grid gap-1 text-[13px] font-medium col-span-2">
+        <label class="grid col-span-2 gap-1 font-medium text-[13px]">
           {{ t('table_management.prefix') }}
           <input :value="tableBulkDraft()?.prefix" @input="changeBulkDraft('prefix', $event.target.value)" maxlength="30" :disabled="tableWorking()" class="account-input">
         </label>
-        <label class="grid gap-1 text-[13px] font-medium">
+        <label class="grid gap-1 font-medium text-[13px]">
           {{ t('table_management.start_number') }}
           <input type="number" min="1" max="900" :value="tableBulkDraft()?.startNumber" @input="changeBulkDraft('startNumber', $event.target.value)" required :disabled="tableWorking()" class="account-input">
         </label>
-        <label class="grid gap-1 text-[13px] font-medium">
+        <label class="grid gap-1 font-medium text-[13px]">
           {{ t('table_management.count') }}
           <input type="number" min="1" max="24" :value="tableBulkDraft()?.count" @input="changeBulkDraft('count', $event.target.value)" required :disabled="tableWorking()" class="account-input">
         </label>
-        <label class="grid gap-1 text-[13px] font-medium">
+        <label class="grid gap-1 font-medium text-[13px]">
           {{ t('table_management.seats') }}
           <input type="number" min="1" max="40" :value="tableBulkDraft()?.seats" @input="changeBulkDraft('seats', $event.target.value)" required :disabled="tableWorking()" class="account-input">
         </label>
-        <label class="grid gap-1 text-[13px] font-medium">
+        <label class="grid gap-1 font-medium text-[13px]">
           {{ t('table_management.zone') }}
           <input :value="tableBulkDraft()?.zone" @input="changeBulkDraft('zone', $event.target.value)" maxlength="40" :disabled="tableWorking()" class="account-input">
         </label>
       </div>
 
       <div>
-        <span class="block text-[13px] font-medium">{{ t('table_management.shape') }}</span>
-        <div class="grid grid-cols-3 gap-2 mt-2 sm:grid-cols-5">
+        <span class="block font-medium text-[13px]">{{ t('table_management.shape') }}</span>
+        <div class="grid gap-2 grid-cols-3 sm:grid-cols-5 mt-2">
           @foreach (tableShapes as shapeItem)
             <button
               type="button"
-              class="flex flex-col gap-1 items-center justify-center p-2 text-[12px] font-semibold rounded-xl"
+              class="flex flex-col gap-1 items-center justify-center p-2 font-semibold text-[12px] rounded-xl"
               :aria-pressed="tableBulkDraft()?.shape === '{{ shapeItem.id }}'"
               :style="tableBulkDraft()?.shape === '{{ shapeItem.id }}' ? 'background: var(--accent-soft); color: var(--action); border: 1px solid var(--action)' : 'background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line)'"
               @click="changeBulkDraft('shape', '{{ shapeItem.id }}')"
@@ -350,7 +350,7 @@ const tableSeatPresets = [2, 4, 6, 8]
         </div>
       </div>
 
-      <p :if="tableError()" role="alert" class="text-[14px] font-medium" style="color: var(--accent)">{{ tableError() }}</p>
+      <p :if="tableError()" role="alert" class="font-medium text-[14px]" style="color: var(--accent)">{{ tableError() }}</p>
       <div class="flex flex-wrap gap-2 justify-end pt-2">
         <button type="button" :disabled="tableWorking()" @click="closeTableDialog()" class="storefront-cta-small storefront-secondary">{{ t('common.cancel') }}</button>
         <button type="submit" :disabled="tableWorking()" class="storefront-cta storefront-cta-small">{{ t('table_management.generate_tables') }}</button>
@@ -359,10 +359,10 @@ const tableSeatPresets = [2, 4, 6, 8]
 
     {{-- Rotate / Retire / Restore confirmation --}}
     <div :if="tableConfirmation()" class="space-y-3">
-      <h2 class="font-bold text-[20px]">{{ tableConfirmation()?.label }}</h2>
+      <h2 class="font-semibold text-[20px]">{{ tableConfirmation()?.label }}</h2>
       <p class="font-semibold text-[15px]">{{ tableConfirmation()?.table.label }}</p>
       <p class="text-[14px]" style="color: var(--ink-soft)">{{ tableConfirmation()?.description }}</p>
-      <p :if="tableError()" role="alert" class="text-[14px] font-medium" style="color: var(--accent)">{{ tableError() }}</p>
+      <p :if="tableError()" role="alert" class="font-medium text-[14px]" style="color: var(--accent)">{{ tableError() }}</p>
       <div class="flex flex-wrap gap-2 justify-end pt-2">
         <button type="button" :disabled="tableWorking()" @click="closeTableDialog()" class="storefront-cta-small storefront-secondary">{{ t('common.cancel') }}</button>
         <button type="button" :disabled="tableWorking()" @click="applyTableChange()" class="storefront-cta storefront-cta-small">{{ tableConfirmation()?.label }}</button>

@@ -159,6 +159,15 @@ for (const business of everything) {
     farmCards.push(business)
 }
 
+/*
+ * The listing the hero shows beside the headline: the nearest kitchen that
+ * takes orders, or failing that the nearest open place. A real row off the
+ * query above, so the card on the first screen leads somewhere.
+ */
+const heroPlace = partnerCards[0] || openCards[0] || null
+const heroPlaceMeta = heroPlace ? [heroPlace.cuisine || typeLabel(heroPlace.type), heroPlace.price, heroPlace.city].filter(Boolean).join(' · ') : ''
+const heroPlaceEta = heroPlace && heroPlace.eta ? heroPlace.eta : ''
+
 // This page has just counted the region's farms: the header need not ask.
 noteFarmRegion(region.slug, farmCards.length > 0)
 
@@ -242,36 +251,43 @@ function typeIcon(type: string) {
 
       <section class="home-hero">
         <div class="home-hero-copy">
-          <div class="inline-flex gap-2 items-center mb-4 px-3 py-1.5 font-semibold text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--action)">
-            <i class="h-4 w-4 i-hugeicons-checkmark-badge-02" aria-hidden="true"></i>
+          <p class="storefront-eyebrow">
+            <span class="status-dot" aria-hidden="true"></span>
             <span>{{ localCount }}</span>
-          </div>
+          </p>
 
           <h1>{{ t('home.title') }}</h1>
-          <p>{{ heroLede }}</p>
+          <p class="home-hero-lede">{{ heroLede }}</p>
 
           <form action="{{ discoverPath }}" method="get" role="search" class="home-search">
-            <label class="home-market">
-              <i class="h-5 w-5 i-hugeicons-location-01" aria-hidden="true"></i>
-              <span class="sr-only">{{ t('region.label') }}</span>
-              <select name="region">
-                @foreach (regions as market)
-                  @if (market.slug === region.slug)
-                    <option value="{{ market.slug }}" selected>{{ market.name }}</option>
-                  @else
-                    <option value="{{ market.slug }}">{{ market.name }}</option>
-                  @endif
-                @endforeach
-              </select>
-            </label>
-            <div class="home-search-entry">
-              <label class="flex gap-3 items-center min-w-0">
-                <i class="flex-none h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i>
+            <div class="home-console">
+              <label class="home-console-query">
+                <i class="flex-none h-6 w-6 i-hugeicons-search-01" aria-hidden="true"></i>
                 <span class="sr-only">{{ t('search.label') }}</span>
-                <input type="search" name="q" placeholder="{{ t('home.search_hint') }}">
+                <input type="search" name="q" placeholder="{{ t('home.search_hint') }}" autocomplete="off">
               </label>
-              <button type="submit" class="storefront-cta">{{ t('search.submit') }}</button>
+              <div class="home-console-foot">
+                <label class="home-market">
+                  <span class="icon-tile icon-tile-small"><i class="h-[18px] w-[18px] i-hugeicons-location-01" aria-hidden="true"></i></span>
+                  <span class="sr-only">{{ t('region.label') }}</span>
+                  <select name="region">
+                    @foreach (regions as market)
+                      @if (market.slug === region.slug)
+                        <option value="{{ market.slug }}" selected>{{ market.name }}</option>
+                      @else
+                        <option value="{{ market.slug }}">{{ market.name }}</option>
+                      @endif
+                    @endforeach
+                  </select>
+                  <i class="h-4 w-4 home-market-caret i-hugeicons-arrow-down-01" aria-hidden="true"></i>
+                </label>
+                <button type="submit" class="storefront-cta">
+                  {{ t('search.submit') }}
+                  <span class="cta-arrow"><i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
+                </button>
+              </div>
             </div>
+
             <div class="home-search-shortcuts">
               <button type="submit" name="fulfilment" value="delivery" class="home-mode-chip">
                 <i class="h-4 w-4 i-hugeicons-bicycle-01" aria-hidden="true"></i>
@@ -298,9 +314,9 @@ function typeIcon(type: string) {
             </div>
           </form>
 
-          {{-- Popular dish & craving shortcuts (dish-level search) --}}
-          <div class="flex flex-wrap gap-2 items-center mt-4">
-            <span class="font-medium text-[12px]" style="color: var(--ink-soft)">{{ t('storefront_refresh.search_ideas') }}</span>
+          {{-- Dish-level shortcuts: a search already typed. --}}
+          <div class="home-cravings">
+            <span>{{ t('storefront_refresh.search_ideas') }}</span>
             <a href="{{ discoverHref }}&amp;q=tacos" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-taco-01" aria-hidden="true"></i>{{ t('storefront_refresh.tacos') }}</a>
             <a href="{{ discoverHref }}&amp;q=ramen" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-noodles" aria-hidden="true"></i>{{ t('storefront_refresh.ramen') }}</a>
             <a href="{{ discoverHref }}&amp;q=pizza" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-pizza-01" aria-hidden="true"></i>{{ t('storefront_refresh.pizza') }}</a>
@@ -310,51 +326,63 @@ function typeIcon(type: string) {
           </div>
         </div>
 
-        <div class="home-hero-media">
-          <div class="home-hero-visual-frame">
+        <div class="home-hero-stage">
+          <figure class="hero-card hero-card-photo">
             <img
               src="/images/editorial/hero-feast.jpg"
               alt="{{ t('home.hero_alt') }}"
               width="1279" height="714" fetchpriority="high" decoding="async"
-              class="object-cover h-full w-full"
             >
-            <div class="home-hero-overlay">
-              <div class="flex flex-wrap gap-3 items-center text-[13px] font-semibold">
-                <span class="inline-flex gap-1.5 items-center" style="color: var(--mint-ink)">
-                  <span class="status-dot" aria-hidden="true"></span>
-                  <span class="tabular-nums">{{ openNow.length }}</span> {{ t('search.open_now') }}
-                </span>
-                @if (partners.length > 0)
-                  <span class="inline-flex gap-1.5 items-center" style="color: var(--ink)">
-                    <i class="h-4 w-4 i-hugeicons-store-01" style="color: var(--action)" aria-hidden="true"></i>
-                    <span class="tabular-nums">{{ partners.length }}</span> {{ t('home.demo_kitchens') }}
-                  </span>
-                @endif
-                @if (farmCards.length > 0)
-                  <span class="inline-flex gap-1.5 items-center" style="color: var(--field)">
-                    <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
-                    {{ t('nav.farms') }}
-                  </span>
-                @endif
+          </figure>
+
+          <a href="{{ openHref }}" class="hero-card hero-card-open">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span><strong>{{ openNow.length }}</strong> {{ t('search.open_now') }}</span>
+          </a>
+
+          @if (heroPlace)
+            <a href="{{ homePathPrefix }}/places/{{ heroPlace.slug }}" class="group hero-card hero-card-place">
+              <div class="flex items-center justify-center cover" data-blur="{{ heroPlace.photoBlur }}" style="--h: {{ heroPlace.hue }}; --h2: {{ heroPlace.hueEnd }}">
+                <i class="cover-mark w-8 h-8 i-hugeicons-{{ heroPlace.icon }}" aria-hidden="true"></i>
+                <img class="cover-photo" src="{{ heroPlace.photo }}" srcset="{{ heroPlace.photoSrcset }}" sizes="320px" alt="" decoding="async" width="800" height="560">
               </div>
-              <a href="{{ openHref }}" class="text-[12px] font-semibold underline underline-offset-4" style="color: var(--action)">
-                {{ t('nav.discover') }}
-              </a>
+              <div class="hero-card-place-copy">
+                <div class="flex gap-2 items-start justify-between">
+                  <h3>{{ heroPlace.name }}</h3>
+                  @if (heroPlace.ratingCount > 0)
+                    <span class="flex-none rating-chip"><i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>{{ heroPlace.ratingAverage }}</span>
+                  @endif
+                </div>
+                <p>{{ heroPlaceMeta }}</p>
+                <span class="hero-card-links">{{ t('business.menu') }} <span aria-hidden="true"></span> {{ t('place.order') }}</span>
+              </div>
+            </a>
+          @endif
+
+          @if (heroPlaceEta)
+            <div class="hero-card hero-card-eta">
+              <span class="icon-tile icon-tile-info icon-tile-small"><i class="h-[18px] w-[18px] i-hugeicons-time-04" aria-hidden="true"></i></span>
+              <span>
+                <strong>{{ heroPlaceEta }}</strong>
+                <small>{{ t('order.delivery') }}</small>
+              </span>
             </div>
-          </div>
+          @endif
         </div>
       </section>
 
       @if (categories.length > 0)
         <section class="home-section" aria-labelledby="home-categories">
-          <h2 id="home-categories" class="storefront-heading">{{ t('home.browse_lead') }} {{ t('home.browse_rest') }}</h2>
+          <h2 id="home-categories" class="storefront-heading">{{ t('home.browse_lead') }} <span>{{ t('home.browse_rest') }}</span></h2>
           <ul class="home-categories">
             @foreach (categories as category)
               <li>
                 <a href="{{ discoverHref }}&amp;type={{ category.type }}" class="home-category" data-type="{{ category.type }}">
                   <span class="home-category-icon"><i class="w-6 h-6 i-hugeicons-{{ category.icon }}" aria-hidden="true"></i></span>
-                  <span class="font-semibold">{{ category.label }}</span>
-                  <span class="tabular-nums home-category-count">{{ category.count }}</span>
+                  <span class="home-category-text">
+                    <span>{{ category.label }}</span>
+                    <span class="tabular-nums home-category-count">{{ category.count }}</span>
+                  </span>
                 </a>
               </li>
             @endforeach
@@ -369,10 +397,10 @@ function typeIcon(type: string) {
         pretending they are round the corner. --}}
       @if (farmCards.length > 0)
       <section class="home-section" aria-labelledby="home-farms">
-        <div class="overflow-hidden p-6 sm:p-10 rounded-[2rem] home-farms">
-          <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-center">
+        <div class="overflow-hidden p-6 sm:p-10 lg:p-14 home-farms">
+          <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-center">
             <div>
-              <h2 id="home-farms" class="text-[clamp(1.5rem,3vw,2rem)] rail-head"><i class="i-hugeicons-leaf-01" aria-hidden="true"></i>{{ t('home.farms_lead') }} <span>{{ t('home.farms_rest') }}</span></h2>
+              <h2 id="home-farms" class="text-[clamp(1.6rem,2.7vw,2.125rem)] rail-head"><i class="i-hugeicons-leaf-01" aria-hidden="true"></i>{{ t('home.farms_lead') }} <span>{{ t('home.farms_rest') }}</span></h2>
               <p class="mt-3 max-w-[46ch] leading-relaxed text-[15px]" style="color: var(--ink-soft)">
                 {{ t('home.farms_body') }}
               </p>
@@ -381,23 +409,23 @@ function typeIcon(type: string) {
                 <li><i class="h-4 w-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>{{ t('home.farms_fact_handover') }}</li>
                 <li><i class="h-4 w-4 i-hugeicons-calendar-03" aria-hidden="true"></i>{{ t('home.farms_fact_pause') }}</li>
               </ul>
-              <a href="{{ farmHref }}" class="mt-6 storefront-cta">
-                <i class="h-4 w-4 i-hugeicons-plant-01" aria-hidden="true"></i>
+              <a href="{{ farmHref }}" class="mt-8 storefront-cta">
                 {{ t('home.farms_cta') }}
+                <span class="cta-arrow"><i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
               </a>
             </div>
 
             <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
               @foreach (farmCards as place)
-                <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="block overflow-hidden rounded-[1rem] duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] transition-transform group hover:-translate-y-1" style="background: var(--paper)">
-                  <div class="flex aspect-[4/3] items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
+                <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="group home-farm-card">
+                  <div class="flex items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
                     <i class="cover-mark w-7 h-7 i-hugeicons-{{ place.icon }}"></i>
                     <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 25vw, (min-width: 640px) 45vw, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
                     <span class="cover-scrim"></span>
                   </div>
-                  <div class="p-3">
-                    <h3 class="font-semibold leading-snug text-[14px] truncate">{{ place.name }}</h3>
-                    <p class="mt-0.5 text-[12px] truncate" style="color: var(--ink-soft)">{{ place.city }}</p>
+                  <div>
+                    <h3 class="font-semibold leading-snug text-[15px] tracking-[-0.01em] truncate">{{ place.name }}</h3>
+                    <p class="mt-0.5 text-[13px] truncate" style="color: var(--ink-soft)">{{ place.city }}</p>
                   </div>
                 </a>
               @endforeach
@@ -466,7 +494,7 @@ function typeIcon(type: string) {
       @if (openCards.length > 0)
         <section class="home-section" aria-labelledby="home-open">
           <div class="home-section-heading">
-            <h2 id="home-open" class="storefront-heading">{{ t('home.open_lead') }} {{ t('home.open_rest') }}</h2>
+            <h2 id="home-open" class="storefront-heading">{{ t('home.open_lead') }} <span>{{ t('home.open_rest') }}</span></h2>
             <a href="{{ openHref }}" class="storefront-link">{{ seeAllLabel }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
           </div>
           <div class="home-open-list">
@@ -498,26 +526,25 @@ function typeIcon(type: string) {
 
       @if (receipt)
         <section class="home-section" aria-labelledby="home-fair-math">
-          <div class="grid gap-8 p-6 sm:p-10 lg:grid-cols-2 lg:items-center home-receipt-panel">
+          <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-center p-6 sm:p-10 lg:p-14 home-receipt-panel">
             <div class="max-w-md">
-              <h2 id="home-fair-math" class="storefront-heading">{{ t('storefront_refresh.receipt_title') }}</h2>
-              <p class="mt-3 leading-relaxed text-[15px]" style="color: var(--ink-soft)">{{ t('storefront_refresh.receipt_body') }}</p>
+              <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-invoice-03" aria-hidden="true"></i></span>
+              <h2 id="home-fair-math" class="mt-6 storefront-heading">{{ t('storefront_refresh.receipt_title') }}</h2>
+              <p class="mt-4 leading-relaxed text-[16px]" style="color: var(--ink-soft)">{{ t('storefront_refresh.receipt_body') }}</p>
             </div>
-            <figure class="p-5 sm:p-6 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
-              <figcaption class="font-semibold">{{ receiptMarketLabel }}</figcaption>
-              <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ receiptScenario }}</p>
-              <dl class="mt-4 space-y-2 text-[14px]">
-                <div class="flex gap-3 justify-between"><dt>{{ t('order.subtotal') }}</dt><dd class="tabular-nums">{{ receipt.meal }}</dd></div>
-                <div class="flex gap-3 justify-between"><dt>{{ t('earnings.service_fee') }}</dt><dd class="tabular-nums">{{ receipt.service }}</dd></div>
-                <div class="flex gap-3 justify-between"><dt>{{ t('order.delivery_fee') }}</dt><dd class="tabular-nums">{{ receipt.delivery }}</dd></div>
+            <figure class="home-receipt">
+              <figcaption>{{ receiptMarketLabel }}</figcaption>
+              <p>{{ receiptScenario }}</p>
+              <dl>
+                <div><dt>{{ t('order.subtotal') }}</dt><dd>{{ receipt.meal }}</dd></div>
+                <div><dt>{{ t('earnings.service_fee') }}</dt><dd>{{ receipt.service }}</dd></div>
+                <div><dt>{{ t('order.delivery_fee') }}</dt><dd>{{ receipt.delivery }}</dd></div>
                 @if (!receipt.taxIncluded)
-                  <div class="flex gap-3 justify-between"><dt>{{ t('order.tax') }}</dt><dd class="tabular-nums">{{ receipt.tax }}</dd></div>
+                  <div><dt>{{ t('order.tax') }}</dt><dd>{{ receipt.tax }}</dd></div>
                 @endif
-                <div class="flex gap-3 justify-between pt-3 font-semibold border-t" style="border-color: var(--line)">
-                  <dt>{{ t('order.total') }}</dt><dd class="tabular-nums">{{ receipt.total }}</dd>
-                </div>
+                <div class="home-receipt-total"><dt>{{ t('order.total') }}</dt><dd>{{ receipt.total }}</dd></div>
                 @if (receipt.taxIncluded)
-                  <div class="flex gap-3 justify-between text-[13px]" style="color: var(--ink-soft)"><dt>{{ t('storefront_refresh.included_tax') }}</dt><dd class="tabular-nums">{{ receipt.tax }}</dd></div>
+                  <div class="home-receipt-note"><dt>{{ t('storefront_refresh.included_tax') }}</dt><dd>{{ receipt.tax }}</dd></div>
                 @endif
               </dl>
             </figure>
@@ -530,37 +557,31 @@ function typeIcon(type: string) {
           <h2 id="home-pillars" class="storefront-heading">{{ t('storefront_refresh.pillars_title') }}</h2>
         </div>
 
-        <div class="grid gap-6 grid-cols-1 md:grid-cols-3 mt-6">
+        <div class="home-pillars">
           <article class="home-pillar-card">
-            <img src="/images/editorial/pillar-courier.jpg" alt="{{ t('storefront_refresh.courier_alt') }}" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
-            <div class="flex flex-1 flex-col p-6">
-              <h3 class="font-bold text-[19px] tracking-[-0.02em]">{{ t('storefront_refresh.courier_title') }}</h3>
-              <p class="flex-1 mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
-                {{ t('storefront_refresh.courier_body') }}
-              </p>
-              <a href="{{ homePathPrefix }}/courier" class="mt-5 storefront-link">{{ t('storefront_refresh.courier_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+            <img src="/images/editorial/pillar-courier.jpg" alt="{{ t('storefront_refresh.courier_alt') }}" width="900" height="672" loading="lazy" decoding="async">
+            <div>
+              <h3>{{ t('storefront_refresh.courier_title') }}</h3>
+              <p>{{ t('storefront_refresh.courier_body') }}</p>
+              <a href="{{ homePathPrefix }}/courier" class="storefront-link">{{ t('storefront_refresh.courier_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
             </div>
           </article>
 
           <article class="home-pillar-card">
-            <img src="/images/editorial/pillar-merchant.jpg" alt="{{ t('storefront_refresh.merchant_alt') }}" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
-            <div class="flex flex-1 flex-col p-6">
-              <h3 class="font-bold text-[19px] tracking-[-0.02em]">{{ t('storefront_refresh.merchant_title') }}</h3>
-              <p class="flex-1 mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
-                {{ t('storefront_refresh.merchant_body') }}
-              </p>
-              <a href="{{ homePathPrefix }}/partner" class="mt-5 storefront-link">{{ t('storefront_refresh.merchant_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+            <img src="/images/editorial/pillar-merchant.jpg" alt="{{ t('storefront_refresh.merchant_alt') }}" width="900" height="672" loading="lazy" decoding="async">
+            <div>
+              <h3>{{ t('storefront_refresh.merchant_title') }}</h3>
+              <p>{{ t('storefront_refresh.merchant_body') }}</p>
+              <a href="{{ homePathPrefix }}/partner" class="storefront-link">{{ t('storefront_refresh.merchant_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
             </div>
           </article>
 
           <article class="home-pillar-card">
-            <img src="/images/editorial/pillar-app.jpg" alt="{{ t('storefront_refresh.app_alt') }}" width="900" height="672" loading="lazy" decoding="async" class="aspect-[4/3] object-cover w-full">
-            <div class="flex flex-1 flex-col p-6">
-              <h3 class="font-bold text-[19px] tracking-[-0.02em]">{{ t('storefront_refresh.app_title') }}</h3>
-              <p class="flex-1 mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
-                {{ t('storefront_refresh.app_body') }}
-              </p>
-              <a href="https://github.com/stacksjs/tipami/releases" class="mt-5 storefront-link">{{ t('storefront_refresh.app_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+            <img src="/images/editorial/pillar-app.jpg" alt="{{ t('storefront_refresh.app_alt') }}" width="900" height="672" loading="lazy" decoding="async">
+            <div>
+              <h3>{{ t('storefront_refresh.app_title') }}</h3>
+              <p>{{ t('storefront_refresh.app_body') }}</p>
+              <a href="https://github.com/stacksjs/tipami/releases" class="storefront-link">{{ t('storefront_refresh.app_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
             </div>
           </article>
         </div>
@@ -570,37 +591,34 @@ function typeIcon(type: string) {
         the part somebody reads only if the rows above have not already
         answered it. --}}
       <section class="home-section">
-        <h2 class="storefront-heading">{{ t('home.how_lead') }} {{ t('home.how_rest') }}</h2>
+        <h2 class="storefront-heading">{{ t('home.how_lead') }} <span>{{ t('home.how_rest') }}</span></h2>
 
-        <div class="grid gap-5 grid-cols-1 sm:grid-cols-3 mt-5 home-how">
+        <div class="home-how">
           <div class="home-how-step">
-            <span class="inline-flex items-center justify-center h-10 w-10 rounded-[14px]" style="background: var(--accent-soft); color: var(--accent)">
-              <i class="h-5 w-5 i-hugeicons-search-01"></i>
-            </span>
-            <h3 class="mt-4 font-semibold text-[16px]">{{ t('home.how_find_title') }}</h3>
-            <p class="mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
-              {{ t('home.how_find_body') }}
-            </p>
+            <div class="home-how-step-top">
+              <span class="icon-tile"><i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i></span>
+              <span class="home-how-step-number" aria-hidden="true">01</span>
+            </div>
+            <h3>{{ t('home.how_find_title') }}</h3>
+            <p>{{ t('home.how_find_body') }}</p>
           </div>
 
           <div class="home-how-step">
-            <span class="inline-flex items-center justify-center h-10 w-10 rounded-[14px]" style="background: var(--mint); color: var(--mint-ink)">
-              <i class="h-5 w-5 i-hugeicons-link-01" aria-hidden="true"></i>
-            </span>
-            <h3 class="mt-4 font-semibold text-[16px]">{{ t('home.how_share_title') }}</h3>
-            <p class="mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
-              {{ t('home.how_share_body') }}
-            </p>
+            <div class="home-how-step-top">
+              <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-link-01" aria-hidden="true"></i></span>
+              <span class="home-how-step-number" aria-hidden="true">02</span>
+            </div>
+            <h3>{{ t('home.how_share_title') }}</h3>
+            <p>{{ t('home.how_share_body') }}</p>
           </div>
 
           <div class="home-how-step">
-            <span class="inline-flex items-center justify-center h-10 w-10 rounded-[14px]" style="background: var(--accent-soft); color: var(--accent)">
-              <i class="h-5 w-5 i-hugeicons-delivery-truck-01"></i>
-            </span>
-            <h3 class="mt-4 font-semibold text-[16px]">{{ t('home.how_order_title') }}</h3>
-            <p class="mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
-              {{ howOrderBody }}
-            </p>
+            <div class="home-how-step-top">
+              <span class="icon-tile"><i class="h-5 w-5 i-hugeicons-delivery-truck-01" aria-hidden="true"></i></span>
+              <span class="home-how-step-number" aria-hidden="true">03</span>
+            </div>
+            <h3>{{ t('home.how_order_title') }}</h3>
+            <p>{{ howOrderBody }}</p>
           </div>
         </div>
       </section>
@@ -610,7 +628,7 @@ function typeIcon(type: string) {
           <div class="flex gap-4 items-start max-w-2xl">
             <img src="/images/logos/tipami.svg" alt="" width="44" height="44" class="flex-none storefront-mark">
             <div>
-              <h2 id="home-join-heading" class="font-bold text-[clamp(1.25rem,2.4vw,1.6rem)] tracking-[-0.03em] leading-tight">
+              <h2 id="home-join-heading" class="font-semibold leading-tight text-[clamp(1.25rem,2.4vw,1.6rem)] text-balance tracking-[-0.03em]">
                 {{ t('account.home_join_title') }}
               </h2>
               <p class="mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
@@ -620,8 +638,8 @@ function typeIcon(type: string) {
           </div>
           <div class="flex flex-wrap gap-2.5 items-center">
             <a href="{{ homePathPrefix }}/account" class="storefront-cta">
-              <i class="h-4 w-4 i-hugeicons-user-circle" aria-hidden="true"></i>
               {{ t('account.home_join_cta') }}
+              <span class="cta-arrow"><i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
             </a>
             <a href="{{ homePathPrefix }}/partner" class="storefront-secondary">
               <i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>
@@ -641,19 +659,19 @@ function typeIcon(type: string) {
         It asks for an address and nothing else. A name field would be a
         second thing to type for a message nobody signs. --}}
       <section class="pb-24 sm:pb-32">
-        <div class="px-6 py-10 sm:px-12 sm:py-14 home-subscribe">
+        <div class="px-6 py-10 sm:px-12 sm:py-16 lg:px-16 home-subscribe">
           <div class="relative max-w-xl">
-            <h2 class="font-semibold leading-[1.1] text-[clamp(1.6rem,3.4vw,2.25rem)] text-balance tracking-[-0.03em]">
+            <h2 class="font-semibold leading-[1.08] text-[clamp(1.75rem,3.6vw,2.6rem)] text-balance tracking-[-0.04em]">
               {{ t('home.subscribe_title') }}
             </h2>
 
-            <p class="mt-3 leading-relaxed text-[15px]" style="color: var(--ink-soft)">
+            <p class="mt-4 leading-relaxed text-[16px]" style="color: var(--ink-soft)">
               {{ subscribeBody }}
             </p>
 
             <form :if="!subscribed()" @submit="$event.preventDefault(); sendSubscribe()" class="flex flex-col gap-2 sm:flex-row mt-7">
               <label class="flex relative flex-1 items-center">
-                <i class="absolute left-5 h-4 w-4 i-hugeicons-mail-01" style="color: var(--ink-soft)"></i>
+                <i class="absolute left-4 h-5 w-5 i-hugeicons-mail-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
                 <span class="sr-only">{{ t('home.subscribe_label') }}</span>
                 <input
                   type="email"
@@ -664,15 +682,14 @@ function typeIcon(type: string) {
                   :value="subscribeEmail()"
                   @input="subscribeEmail.set($event.target.value)"
                   required
-                  class="pl-12 pr-5 py-3.5 w-full text-[15px] outline-none rounded-full focus:shadow-[0_0_0_3px_var(--accent-soft)] duration-500 transition-shadow"
-                  style="background: var(--paper); border: 1px solid var(--line)"
+                  class="home-subscribe-field"
                 >
               </label>
 
               <button
                 type="submit"
                 :disabled="subscribeBusy()"
-                class="storefront-cta"
+                class="min-h-[3.25rem] storefront-cta"
               >
                 {{ subscribeBusy() ? subscribeBusyLabel() : subscribeLabel() }}
               </button>
@@ -680,12 +697,12 @@ function typeIcon(type: string) {
 
             {{-- Replaces the form rather than sitting under it, so there is no
               second chance to submit an address that is already taken. --}}
-            <p :if="subscribed()" role="status" class="inline-flex gap-2 items-center mt-7 px-4 py-3 text-[15px] rounded-full" style="background: var(--accent-soft); color: var(--accent)">
-              <i class="h-4 w-4 i-hugeicons-checkmark-circle-02"></i>
+            <p :if="subscribed()" role="status" class="inline-flex gap-2.5 items-center mt-7 px-4 py-3 font-medium text-[15px] rounded-[1rem]" style="background: var(--paper-raised); color: var(--ink); box-shadow: var(--shadow-rest)">
+              <i class="h-5 w-5 i-hugeicons-checkmark-circle-02" style="color: var(--info-fill)" aria-hidden="true"></i>
               {{ t('home.subscribe_done') }}
             </p>
 
-            <p :if="subscribeError()" role="alert" class="mt-3 text-[13px]" style="color: var(--accent)">{{ subscribeError() }}</p>
+            <p :if="subscribeError()" role="alert" class="mt-3 font-medium text-[13px]" style="color: var(--action)">{{ subscribeError() }}</p>
 
             <p class="mt-4 text-[12px]" style="color: var(--ink-soft)">
               {{ t('home.subscribe_note') }}

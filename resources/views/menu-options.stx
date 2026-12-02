@@ -23,7 +23,7 @@ defineClientPayload({ editorLocale })
         </a>
         <header class="mt-3">
           <p :if="item()" class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ item().name }} · {{ basePrice() }}</p>
-          <h1 class="mt-1 font-bold text-[clamp(1.75rem,3.5vw,2.35rem)] tracking-[-0.03em]">{{ t('menu_options.title') }}</h1>
+          <h1 class="mt-1 font-semibold text-[clamp(1.75rem,3.5vw,2.35rem)] tracking-[-0.03em]">{{ t('menu_options.title') }}</h1>
         </header>
       </div>
       <div :if="loading()" class="mt-6" role="status">

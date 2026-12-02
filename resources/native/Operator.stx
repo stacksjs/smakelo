@@ -523,14 +523,14 @@ onMount(() => {
     <View :show="!loading() && manage()">
       <ScrollView :show="businesses().length > 1" horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false">
         <View class="flex-row gap-2">
-          <Button
-            variant="outline"
+          <Pressable
             :for="entry in businesses()"
             :key="entry.slug"
             :class="entry.slug === activeSlug() ? ui.chipActive : ui.chip"
-            :title="entry.name"
             @click="switchBusiness(entry.slug)"
-          />
+          >
+            <Text :class="entry.slug === activeSlug() ? ui.chipActiveText : ui.chipText" :text="entry.name" />
+          </Pressable>
         </View>
       </ScrollView>
 
@@ -553,30 +553,30 @@ onMount(() => {
       />
 
       <View class="flex-row gap-2 mt-4 mx-4">
-        <Button
-          variant="outline"
+        <Pressable
           testID="native-operator-tab-orders"
           class="flex-1"
           :class="tab() === 'orders' ? ui.chipActive : ui.chip"
-          :title="ordersTabLabel()"
           @click="selectTab('orders')"
-        />
-        <Button
-          variant="outline"
+        >
+          <Text :class="tab() === 'orders' ? ui.chipActiveText : ui.chipText" :text="ordersTabLabel()" />
+        </Pressable>
+        <Pressable
           testID="native-operator-tab-menu"
           class="flex-1"
           :class="tab() === 'menu' ? ui.chipActive : ui.chip"
-          :title="menuTabLabel()"
           @click="selectTab('menu')"
-        />
-        <Button
-          variant="outline"
+        >
+          <Text :class="tab() === 'menu' ? ui.chipActiveText : ui.chipText" :text="menuTabLabel()" />
+        </Pressable>
+        <Pressable
           testID="native-operator-tab-studio"
           class="flex-1"
           :class="tab() === 'studio' ? ui.chipActive : ui.chip"
-          :title="studioTabLabel()"
           @click="selectTab('studio')"
-        />
+        >
+          <Text :class="tab() === 'studio' ? ui.chipActiveText : ui.chipText" :text="studioTabLabel()" />
+        </Pressable>
       </View>
 
       <Text :show="error()" :text="error()" :class="ui.danger" class="mt-3 mx-4" />
@@ -586,22 +586,28 @@ onMount(() => {
         <View :show="kitchenStatus()" :class="ui.card" class="gap-2.5 border border-line">
           <View class="flex-row gap-2 items-center justify-between">
             <Text
-              class="font-bold text-[15px]"
+              class="font-semibold text-[15px]"
               :class="kitchenStatus()?.ordersPaused ? 'text-accent' : 'text-fg'"
               :text="kitchenStatus()?.ordersPaused ? copy.t('studio.incoming_paused') : copy.t('studio.live_prep', { minutes: kitchenStatus()?.effectivePrepMinutes ?? 20 })"
             />
-            <Button
-              variant="outline"
+            <Pressable
               :disabled="working()"
               :class="kitchenStatus()?.ordersPaused ? ui.pillAccent : ui.pill"
-              :title="kitchenStatus()?.ordersPaused ? copy.t('studio.resume') : copy.t('studio.pause_30m')"
               @click="applyBusyMode(kitchenStatus()?.ordersPaused ? { pauseMinutes: null } : { pauseMinutes: 30 })"
-            />
+            >
+              <Text :class="kitchenStatus()?.ordersPaused ? ui.pillAccentText : ui.pillText" :text="kitchenStatus()?.ordersPaused ? copy.t('studio.resume') : copy.t('studio.pause_30m')" />
+            </Pressable>
           </View>
           <View class="flex-row flex-wrap gap-2">
-            <Button variant="outline" :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 0 ? ui.chipActive : ui.chip" :title="copy.t('studio.normal')" @click="applyBusyMode({ busyPrepBumpMinutes: 0 })" />
-            <Button variant="outline" :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 10 ? ui.chipActive : ui.chip" title="+10m" @click="applyBusyMode({ busyPrepBumpMinutes: 10 })" />
-            <Button variant="outline" :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 20 ? ui.chipActive : ui.chip" title="+20m" @click="applyBusyMode({ busyPrepBumpMinutes: 20 })" />
+            <Pressable :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 0 ? ui.chipActive : ui.chip" @click="applyBusyMode({ busyPrepBumpMinutes: 0 })">
+              <Text :class="kitchenStatus()?.busyPrepBumpMinutes === 0 ? ui.chipActiveText : ui.chipText" :text="copy.t('studio.normal')" />
+            </Pressable>
+            <Pressable :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 10 ? ui.chipActive : ui.chip" @click="applyBusyMode({ busyPrepBumpMinutes: 10 })">
+              <Text :class="kitchenStatus()?.busyPrepBumpMinutes === 10 ? ui.chipActiveText : ui.chipText" text="+10m" />
+            </Pressable>
+            <Pressable :disabled="working()" :class="kitchenStatus()?.busyPrepBumpMinutes === 20 ? ui.chipActive : ui.chip" @click="applyBusyMode({ busyPrepBumpMinutes: 20 })">
+              <Text :class="kitchenStatus()?.busyPrepBumpMinutes === 20 ? ui.chipActiveText : ui.chipText" text="+20m" />
+            </Pressable>
           </View>
         </View>
 
@@ -623,8 +629,8 @@ onMount(() => {
           :testID="'native-operator-order-' + order.id"
         >
           <View class="flex-row gap-2 items-center justify-between">
-            <Text class="font-bold text-[17px] text-fg" :text="'Order #' + order.id" />
-            <Text :class="order.csaBox ? ui.ratingBadge : ui.pillAccent" :text="orderBadgeText(order)" />
+            <Text class="font-semibold text-[17px] text-fg" :text="'Order #' + order.id" />
+            <Text :class="order.csaBox ? ui.ratingBadge : ui.badgeAccent" :text="orderBadgeText(order)" />
           </View>
           <Text class="text-[15px] text-fg" :text="formatOrderItems(order)" />
           <Text :show="order.note" :class="ui.subtitle" :text="'Note: ' + order.note" />
@@ -659,14 +665,14 @@ onMount(() => {
           :testID="'native-operator-item-' + item.id"
         >
           <View class="flex-1 gap-0.5">
-            <Text :class="item.isAvailable ? 'font-bold text-[16px] text-fg' : 'font-bold text-[16px] text-fg-soft'" :text="item.name" />
+            <Text :class="item.isAvailable ? 'font-semibold text-[16px] text-fg' : 'font-semibold text-[16px] text-fg-soft'" :text="item.name" />
             <Text :class="ui.caption" :text="[item.section, nativeMoney(item.priceCents, biz()?.currency === 'eur' ? '€' : '$', copy.locale)].filter(Boolean).join(' · ')" />
           </View>
           <Button
             variant="outline"
             :disabled="working()"
             :testID="'native-operator-item-toggle-' + item.id"
-            :class="item.isAvailable ? ui.ratingBadge : ui.pill"
+            :class="item.isAvailable ? ui.ratingBadge : ui.badge"
             :title="item.isAvailable ? copy.t('studio.available') : copy.t('studio.sold_out')"
             @click="toggleMenuItem(item)"
           />
@@ -717,17 +723,27 @@ onMount(() => {
         </View>
 
         <View :class="ui.card" class="gap-3 border border-line">
-          <Text class="font-bold text-[16px] text-fg" :text="copy.t('studio.how_people_order')" />
+          <Text class="font-semibold text-[16px] text-fg" :text="copy.t('studio.how_people_order')" />
           <View class="flex-row flex-wrap gap-2">
-            <Button variant="outline" :disabled="working()" :class="biz()?.offersPickup ? ui.chipActive : ui.chip" :title="copy.t('order.pickup')" @click="toggleFulfilment('pickup', !biz()?.offersPickup)" />
-            <Button variant="outline" :disabled="working()" :class="biz()?.offersDelivery ? ui.chipActive : ui.chip" :title="copy.t('order.delivery')" @click="toggleFulfilment('delivery', !biz()?.offersDelivery)" />
-            <Button variant="outline" :show="!isHomeKitchen() && !isFarm()" :disabled="working()" :class="biz()?.offersDineIn ? ui.chipActive : ui.chip" :title="copy.t('order.dine_in')" @click="toggleFulfilment('dineIn', !biz()?.offersDineIn)" />
+            <Pressable :disabled="working()" :class="biz()?.offersPickup ? ui.chipActive : ui.chip" @click="toggleFulfilment('pickup', !biz()?.offersPickup)">
+              <Text :class="biz()?.offersPickup ? ui.chipActiveText : ui.chipText" :text="copy.t('order.pickup')" />
+            </Pressable>
+            <Pressable :disabled="working()" :class="biz()?.offersDelivery ? ui.chipActive : ui.chip" @click="toggleFulfilment('delivery', !biz()?.offersDelivery)">
+              <Text :class="biz()?.offersDelivery ? ui.chipActiveText : ui.chipText" :text="copy.t('order.delivery')" />
+            </Pressable>
+            <Pressable :show="!isHomeKitchen() && !isFarm()" :disabled="working()" :class="biz()?.offersDineIn ? ui.chipActive : ui.chip" @click="toggleFulfilment('dineIn', !biz()?.offersDineIn)">
+              <Text :class="biz()?.offersDineIn ? ui.chipActiveText : ui.chipText" :text="copy.t('order.dine_in')" />
+            </Pressable>
           </View>
-          <View :show="biz()?.offersDelivery" class="gap-2 pt-2 border-t border-line">
+          <View :show="biz()?.offersDelivery" class="gap-2 pt-2 border-line border-t">
             <Text :class="ui.caption" :text="copy.t('studio.who_delivers')" />
             <View class="flex-row flex-wrap gap-2">
-              <Button variant="outline" :disabled="working()" :class="biz()?.selfDelivery ? ui.chipActive : ui.chip" :title="copy.t('studio.own_delivery')" @click="toggleFulfilment('selfDelivery', true)" />
-              <Button variant="outline" :disabled="working()" :class="!biz()?.selfDelivery ? ui.chipActive : ui.chip" :title="copy.t('studio.tipami_couriers')" @click="toggleFulfilment('selfDelivery', false)" />
+              <Pressable :disabled="working()" :class="biz()?.selfDelivery ? ui.chipActive : ui.chip" @click="toggleFulfilment('selfDelivery', true)">
+                <Text :class="biz()?.selfDelivery ? ui.chipActiveText : ui.chipText" :text="copy.t('studio.own_delivery')" />
+              </Pressable>
+              <Pressable :disabled="working()" :class="!biz()?.selfDelivery ? ui.chipActive : ui.chip" @click="toggleFulfilment('selfDelivery', false)">
+                <Text :class="!biz()?.selfDelivery ? ui.chipActiveText : ui.chipText" :text="copy.t('studio.tipami_couriers')" />
+              </Pressable>
             </View>
           </View>
         </View>

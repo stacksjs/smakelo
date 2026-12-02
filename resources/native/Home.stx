@@ -40,6 +40,21 @@ const partners = derived(() => places().filter(p => p.isPartner && !p.ordersPaus
 const openNow = derived(() => places().filter(p => p.openState === 'open' && Number(p.ratingCount || 0) > 0).slice(0, 8))
 const categories = NATIVE_CATEGORIES.filter(Boolean)
 
+/* The symbol on each category's tile. A category this list does not know gets a fork and knife. */
+const CATEGORY_SYMBOLS: Record<string, string> = {
+  restaurant: 'fork.knife',
+  cafe: 'cup.and.saucer.fill',
+  bakery: 'birthday.cake.fill',
+  farm: 'leaf.fill',
+  home_kitchen: 'house.fill',
+  grocery: 'basket.fill',
+  bar: 'wineglass.fill',
+}
+
+function categorySymbol(category: string): string {
+  return CATEGORY_SYMBOLS[category] || 'fork.knife'
+}
+
 function photo(place: any): string {
   return nativeImageUrl(craft, place?.photo)
 }
@@ -171,13 +186,14 @@ onMount(() => {
 
     <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
-        <Button variant="outline"
+        <Pressable
           :for="entry in NATIVE_REGIONS"
           :key="entry.slug"
           :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
-          :title="entry.name"
           @click="switchRegion(entry.slug)"
-        />
+        >
+          <Text :class="regionSlug() === entry.slug ? ui.chipActiveText : ui.chipText" :text="entry.name" />
+        </Pressable>
       </View>
     </ScrollView>
 
@@ -186,36 +202,54 @@ onMount(() => {
       :class="ui.searchRow"
       @click="openDiscover()"
     >
-      <Icon symbol="magnifyingglass" class="h-4 w-4 text-fg-soft" />
-      <Text class="flex-1 text-[16px] text-fg-soft" :text="copy.t('search.placeholder')" />
+      <Icon symbol="magnifyingglass" class="h-5 w-5 text-fg-soft" />
+      <Text class="flex-1 text-[17px] text-fg-soft" :text="copy.t('search.placeholder')" />
+      <View :class="ui.iconTileAccent">
+        <Icon symbol="slider.horizontal.3" :class="ui.iconGlyphAccent" />
+      </View>
     </Pressable>
 
     <ScrollView horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
-        <Button variant="outline" :class="ui.chip" :title="copy.t('order.delivery')" @click="openDiscover('fulfilment=delivery')" />
-        <Button variant="outline" :class="ui.chip" :title="copy.t('order.pickup')" @click="openDiscover('fulfilment=pickup')" />
-        <Button variant="outline" :class="ui.chip" :title="copy.t('order.dine_in')" @click="openDiscover('fulfilment=dinein')" />
-        <Button variant="outline" :class="ui.chip" :title="copy.t('search.open_now')" @click="openDiscover('when=open')" />
-        <Button variant="outline" :class="ui.chip" :title="copy.t('home.demo_kitchens')" @click="openDiscover('partners=1')" />
+        <Pressable :class="ui.chip" @click="openDiscover('fulfilment=delivery')">
+          <Text :class="ui.chipText" :text="copy.t('order.delivery')" />
+        </Pressable>
+        <Pressable :class="ui.chip" @click="openDiscover('fulfilment=pickup')">
+          <Text :class="ui.chipText" :text="copy.t('order.pickup')" />
+        </Pressable>
+        <Pressable :class="ui.chip" @click="openDiscover('fulfilment=dinein')">
+          <Text :class="ui.chipText" :text="copy.t('order.dine_in')" />
+        </Pressable>
+        <Pressable :class="ui.chip" @click="openDiscover('when=open')">
+          <Text :class="ui.chipText" :text="copy.t('search.open_now')" />
+        </Pressable>
+        <Pressable :class="ui.chip" @click="openDiscover('partners=1')">
+          <Text :class="ui.chipText" :text="copy.t('home.demo_kitchens')" />
+        </Pressable>
       </View>
     </ScrollView>
 
     <Text :class="ui.sectionHeader" :text="copy.t('native.browse.categories')" />
     <ScrollView horizontal class="px-4" showsHorizontalScrollIndicator="false">
-      <View class="flex-row gap-2">
-        <Button variant="outline"
+      <View class="flex-row gap-2.5">
+        <Pressable
           :for="cat in categories"
           :key="cat"
-          :class="ui.pill"
-          :title="copy.t('types.' + cat)"
+          class="gap-3.5 p-3.5 w-[116px] bg-panel border border-line rounded-[1.25rem]"
+          :testID="'native-home-category-' + cat"
           @click="openDiscover('type=' + encodeURIComponent(cat))"
-        />
+        >
+          <View :class="cat === 'farm' ? ui.iconTileSuccess : ui.iconTileAccent">
+            <Icon :symbol="categorySymbol(cat)" :class="cat === 'farm' ? ui.iconGlyphSuccess : ui.iconGlyphAccent" />
+          </View>
+          <Text :text="copy.t('types.' + cat)" class="font-semibold text-[14px] text-fg" />
+        </Pressable>
       </View>
     </ScrollView>
 
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="mt-4 mx-4" testID="native-home-error" />
     <View :if="loading() && !places().length" testID="native-home-loading">
-      <LoadingScreen variant="cards" />
+      <LoadingScreen variant="cards" heading="true" />
     </View>
 
     <Text :show="partners().length" :class="ui.sectionHeader" :text="copy.t('home.orders_heading')" />
@@ -227,10 +261,10 @@ onMount(() => {
         :class="ui.listingCard"
         @click="openPlace(place)"
       >
-        <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-44 w-full" resizeMode="cover" />
+        <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-48 w-full" resizeMode="cover" />
         <View class="gap-1.5 p-4">
           <View class="flex-row gap-2 items-center justify-between">
-            <Text :text="place.name" class="flex-1 font-bold text-[18px] text-fg" />
+            <Text :text="place.name" class="flex-1 font-semibold text-[19px] text-fg tracking-[-0.02em]" />
             <Text :show="Number(place.ratingCount || 0) > 0" :text="nativeRating(place.ratingAverage, copy.locale, place.ratingCount)" :class="ui.ratingBadge" />
           </View>
           <Text :text="subtitle(place)" :class="ui.subtitle" />
@@ -238,7 +272,7 @@ onMount(() => {
             <Text :text="nativeOpenLabel(place, copy.t)" :class="place.openState === 'open' ? ui.openBadge : ui.closedBadge" />
             <Text :show="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :text="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :class="ui.caption" />
           </View>
-          <Text :show="serviceSummary(place)" :text="serviceSummary(place)" class="mt-0.5 font-semibold text-[13px] text-fg" />
+          <Text :show="serviceSummary(place)" :text="serviceSummary(place)" class="mt-0.5 font-medium text-[13px] text-fg" />
         </View>
       </Pressable>
     </View>
@@ -248,10 +282,10 @@ onMount(() => {
       <Pressable
         :for="place in openNow()"
         :key="place.slug"
-        class="flex-row gap-3 items-center px-4 py-3 border-b border-line"
+        class="flex-row gap-3.5 items-center px-4 py-3.5 border-b border-line"
         @click="openPlace(place)"
       >
-        <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-14 w-14 rounded-[12px]" resizeMode="cover" />
+        <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-[60px] w-[60px] rounded-[14px]" resizeMode="cover" />
         <View class="flex-1 gap-0.5">
           <Text :text="place.name" :class="ui.titleStrong" />
           <Text :text="subtitle(place)" :class="ui.caption" />

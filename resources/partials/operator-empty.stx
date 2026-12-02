@@ -30,7 +30,7 @@ import { t } from '../../app/Actions/Locale/translate'
 {{-- Signed out. The only one of the four with an obvious next step. --}}
 <div :if="!loading() && !signedIn()" class="max-w-md">
   <p class="text-[15px]">{{ t('operator.sign_in_first') }}</p>
-  <a href="/account" class="storefront-cta mt-4">{{ t('operator.go_to_account') }}</a>
+  <a href="/account" class="mt-4 storefront-cta">{{ t('operator.go_to_account') }}</a>
 </div>
 
 {{-- Signed in, asked for something that is somebody else's. --}}
@@ -41,16 +41,16 @@ import { t } from '../../app/Actions/Locale/translate'
 
 {{-- Signed in, runs several, has not said which. --}}
 <div :if="!loading() && signedIn() && !denied() && !allowed() && !slug() && mine().length > 1">
-  <h2 class="text-[12px] font-medium tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('operator.pick_business') }}</h2>
+  <h2 class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('operator.pick_business') }}</h2>
 
   <div class="mt-4 space-y-2">
     <a
       :for="place in mine()" x-cloak
       :href="operatorLink(place.slug)"
-      class="block p-5 rounded-[1.25rem] transition-all duration-500"
-      style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(20,17,15,0.03)"
+      class="block p-5 rounded-[1.25rem] duration-500 transition-all"
+      style="background: var(--paper-raised); box-shadow: 0 1px 2px rgba(18,18,23,0.03)"
     >
-      <p class="text-[15px] font-medium">{{ place.name }}</p>
+      <p class="font-medium text-[15px]">{{ place.name }}</p>
       <p class="mt-0.5 text-[12px]" style="color: var(--ink-soft)">{{ place.city }}</p>
     </a>
   </div>

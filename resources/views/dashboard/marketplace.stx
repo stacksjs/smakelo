@@ -152,16 +152,16 @@ defineClientPayload({ operationLabels, showListingConnect })
 @title('Marketplace operations')
 @meta('robots', 'noindex, nofollow, noarchive, noimageindex')
 <section class="mx-auto px-4 py-6 sm:px-6 lg:px-8 max-w-6xl w-full marketplace-shell" aria-labelledby="marketplace-title" lang="{{ marketplaceLanguage }}">
-  <header class="p-5 sm:p-6 bg-white dark:bg-gray-900/90 border border-gray-200/90 dark:border-gray-800 rounded-2xl shadow-xs">
+  <header class="p-5 sm:p-6 bg-white dark:bg-gray-900/90 border border-gray-200/90 rounded-2xl dark:border-gray-800 shadow-xs">
     <div class="flex flex-wrap gap-x-6 gap-y-4 items-center justify-between">
       <div class="flex gap-3.5 items-center">
         <img src="/images/logos/tipami.svg" alt="" width="40" height="40" class="rounded-[11px] shadow-xs">
         <div>
           <p class="font-semibold text-[11px] text-gray-500 tracking-[0.14em] uppercase dark:text-gray-400">Tipami</p>
-          <h1 id="marketplace-title" class="font-bold text-2xl text-gray-900 tracking-tight dark:text-white">{{ t('marketplace.operations') }}</h1>
+          <h1 id="marketplace-title" class="font-semibold text-2xl text-gray-900 tracking-tight dark:text-white">{{ t('marketplace.operations') }}</h1>
         </div>
       </div>
-      <nav class="inline-flex gap-1 p-1 bg-gray-100/90 dark:bg-gray-950/70 border border-gray-200/80 dark:border-gray-800 rounded-xl" aria-label="{{ t('footer.language') }}">
+      <nav class="inline-flex gap-1 p-1 bg-gray-100/90 dark:bg-gray-950/70 border border-gray-200/80 rounded-xl dark:border-gray-800" aria-label="{{ t('footer.language') }}">
         @foreach (dashboardLanguages as language)
           <a
             :href="marketplaceLanguageUrl('{{ language.code }}')"
@@ -169,13 +169,13 @@ defineClientPayload({ operationLabels, showListingConnect })
             hreflang="{{ language.code }}"
             @if (marketplaceLanguage === language.code) aria-current="true" @endif
             data-stx-no-router
-            class="inline-flex items-center px-3 min-h-9 font-semibold text-gray-600 text-xs dark:text-gray-300 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 marketplace-language"
+            class="inline-flex items-center px-3 min-h-9 font-semibold text-gray-600 text-xs dark:text-gray-300 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 transition-colors marketplace-language"
           >{{ language.name }}</a>
         @endforeach
       </nav>
     </div>
 
-    <div class="flex flex-wrap gap-2 mt-5 pt-5 border-t border-gray-100 dark:border-gray-800" role="group" aria-label="{{ t('marketplace.operations') }}">
+    <div class="flex flex-wrap gap-2 mt-5 pt-5 border-gray-100 border-t dark:border-gray-800" role="group" aria-label="{{ t('marketplace.operations') }}">
       <button type="button" :aria-pressed="active() === 'claims'" @click="select('claims')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-legal-document-01" aria-hidden="true"></i>{{ t('claims.title') }}</button>
       <button type="button" :aria-pressed="active() === 'listings'" @click="select('listings')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>{{ t('admin.listings') }}</button>
       <button type="button" :aria-pressed="active() === 'reviewFlags'" @click="select('reviewFlags')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-flag-01" aria-hidden="true"></i>{{ t('review_flag.queue') }}</button>
@@ -190,21 +190,21 @@ defineClientPayload({ operationLabels, showListingConnect })
     </div>
   </header>
 
-  <div :if="failure()" class="flex flex-wrap gap-3 items-center mt-5 p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 rounded-2xl" role="alert">
+  <div :if="failure()" class="flex flex-wrap gap-3 items-center mt-5 p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-2xl dark:border-red-900/60" role="alert">
     <p class="text-red-800 text-sm dark:text-red-200">{{ failure()?.message }}</p>
     <a :if="failure()?.status === 401" href="/login" class="font-semibold text-red-900 text-sm underline dark:text-red-100">{{ t('nav.sign_in') }}</a>
     <Button :if="failure()?.status !== 401 && failure()?.status !== 403" variant="secondary" @click="load">{{ t('common.retry') }}</Button>
   </div>
-  <div :if="loading() && active() !== 'orderSupport' && active() !== 'paymentReview'" class="mt-6 p-8 bg-white dark:bg-gray-900/80 border border-gray-200/90 dark:border-gray-800 rounded-2xl shadow-xs flex flex-col items-center text-center" role="status">
+  <div :if="loading() && active() !== 'orderSupport' && active() !== 'paymentReview'" class="flex flex-col items-center mt-6 p-8 text-center bg-white dark:bg-gray-900/80 border border-gray-200/90 rounded-2xl dark:border-gray-800 shadow-xs" role="status">
     <img src="/images/logos/tipami.svg" alt="" width="40" height="40" class="rounded-[11px] motion-safe:animate-pulse">
     <p class="mt-3 font-semibold text-gray-900 text-sm dark:text-gray-100">{{ t('common.loading') }}</p>
     <div class="grid gap-3 grid-cols-1 sm:grid-cols-3 mt-6 w-full" aria-hidden="true">
-      <div class="h-20 rounded-xl bg-gray-100 dark:bg-gray-800/80 motion-safe:animate-pulse"></div>
-      <div class="h-20 rounded-xl bg-gray-100 dark:bg-gray-800/80 motion-safe:animate-pulse"></div>
-      <div class="h-20 rounded-xl bg-gray-100 dark:bg-gray-800/80 motion-safe:animate-pulse"></div>
+      <div class="h-20 bg-gray-100 dark:bg-gray-800/80 rounded-xl motion-safe:animate-pulse"></div>
+      <div class="h-20 bg-gray-100 dark:bg-gray-800/80 rounded-xl motion-safe:animate-pulse"></div>
+      <div class="h-20 bg-gray-100 dark:bg-gray-800/80 rounded-xl motion-safe:animate-pulse"></div>
     </div>
   </div>
-  <p :if="notice()" class="inline-flex gap-2 items-center mt-5 px-4 py-2 font-semibold text-emerald-800 text-sm dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 rounded-full" role="status">
+  <p :if="notice()" class="inline-flex gap-2 items-center mt-5 px-4 py-2 font-semibold text-emerald-800 text-sm dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 rounded-full dark:border-emerald-900/60" role="status">
     <i class="h-4 w-4 i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
     {{ t('common.saved') }}
   </p>
@@ -472,11 +472,11 @@ defineClientPayload({ operationLabels, showListingConnect })
           <Button type="button" variant="secondary" :disabled="checkingCancellationRefund() || working()" @click="checkCancellationRefund(check.id)">{{ t('marketplace.view_stripe_refund') }}</Button>
           <Button :if="canRecheckCancellation(check.id)" type="button" variant="secondary" :disabled="working()" @click="askPaymentCheck(check)">{{ t('marketplace.retry_refund') }}</Button>
         </div>
-        <div :if="cancellationRefundCheck()?.id === check.id" role="status" class="basis-full space-y-2 border-gray-200 border-t pt-3 text-gray-700 text-sm dark:border-gray-700 dark:text-gray-200">
+        <div :if="cancellationRefundCheck()?.id === check.id" role="status" class="basis-full pt-3 space-y-2 text-gray-700 text-sm dark:text-gray-200 border-gray-200 border-t dark:border-gray-700">
           <p :if="checkingCancellationRefund()">{{ t('marketplace.checking_stripe_refund') }}</p>
           <p :if="!checkingCancellationRefund() && !cancellationRefund()">{{ t('marketplace.stripe_refund_unavailable') }}</p>
           <p :if="cancellationRefund()?.state === 'mismatch'">{{ t('marketplace.stripe_refund_mismatch') }}</p>
-          <dl :if="verifiedCancellationRefund()" class="grid max-w-sm grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+          <dl :if="verifiedCancellationRefund()" class="grid gap-x-3 gap-y-1 grid-cols-2 max-w-sm tabular-nums">
             <dt>{{ t('marketplace.stripe_card_charged') }}</dt>
             <dd>{{ amount(verifiedCancellationRefund()?.capturedCents, verifiedCancellationRefund()?.currency) }}</dd>
             <dt>{{ t('marketplace.stripe_refund_confirmed') }}</dt>
@@ -653,7 +653,7 @@ defineClientPayload({ operationLabels, showListingConnect })
       <h2 id="marketplace-order-support" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('support_queue.title') }}</h2>
       <Button type="button" variant="secondary" :disabled="working()" @click="load">{{ t('support_queue.refresh') }}</Button>
     </div>
-    <form @submit.prevent="findSupportOrder()" class="flex flex-wrap items-end gap-2 mt-4" role="search" aria-label="{{ t('support_queue.find_order') }}">
+    <form @submit.prevent="findSupportOrder()" class="flex flex-wrap gap-2 items-end mt-4" role="search" aria-label="{{ t('support_queue.find_order') }}">
       <div class="w-full sm:w-52">
         <label for="marketplace-support-order" class="block mb-1.5 font-medium text-gray-600 text-sm dark:text-gray-300">{{ t('support_queue.order_number') }}</label>
         <input id="marketplace-support-order" type="text" data-dashboard-field inputmode="numeric" autocomplete="off" spellcheck="false"
@@ -971,8 +971,8 @@ defineClientPayload({ operationLabels, showListingConnect })
   padding: 1.5rem;
   border-radius: 1rem;
   background: white;
-  border: 1px solid rgba(20, 17, 15, 0.08);
-  box-shadow: 0 1px 2px rgba(20, 17, 15, 0.04), 0 14px 28px -24px rgba(20, 17, 15, 0.14);
+  border: 1px solid rgba(18,18,23,0.08);
+  box-shadow: 0 1px 2px rgba(18,18,23,0.04), 0 14px 28px -24px rgba(18,18,23,0.14);
 }
 .dark .marketplace-shell > section[aria-labelledby] {
   background: rgba(17, 24, 39, 0.85);
@@ -981,8 +981,8 @@ defineClientPayload({ operationLabels, showListingConnect })
 .marketplace-shell dl > div {
   padding: .85rem 1rem;
   border-radius: .85rem;
-  background: #faf9f7;
-  border: 1px solid rgba(20, 17, 15, 0.07);
+  background: #f5f5f7;
+  border: 1px solid rgba(18,18,23,0.07);
 }
 .dark .marketplace-shell dl > div {
   background: rgba(3, 7, 18, 0.45);
@@ -1004,17 +1004,17 @@ defineClientPayload({ operationLabels, showListingConnect })
 .marketplace-tab[aria-pressed="true"],
 .marketplace-language[aria-current="true"],
 .marketplace-primary {
-  background: #ab381c;
-  border-color: #ab381c;
+  background: #1c1c1e;
+  border-color: #1c1c1e;
   color: white;
-  box-shadow: 0 2px 6px rgba(171, 56, 28, 0.28);
+  box-shadow: 0 2px 6px rgba(18, 18, 23, 0.22);
 }
 .dark .marketplace-tab[aria-pressed="true"],
 .dark .marketplace-language[aria-current="true"],
 .dark .marketplace-primary {
-  background: #ff956e;
-  border-color: #ff956e;
-  color: #1f0e08;
+  background: #f5f5f6;
+  border-color: #f5f5f6;
+  color: #1c1c1e;
 }
 </style>
 
