@@ -22,7 +22,7 @@ test('imports only the reviewed rows without enabling ordering or replacing an e
   const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
   const [existing] = database.seed('businesses', [factory.business({
     source: 'osm', source_id: 'node/1001', slug: 'original-cafe', market_id: market, address: '11 Main Street',
-    name: 'Name corrected by the operator', description: 'An editorial description', latitude: 33.99, longitude: -118.47,
+    name: 'Name corrected by the operator', source_name: 'Reviewed Cafe', description: 'An editorial description', latitude: 33.99, longitude: -118.47,
   })])
   database.seed('business_hours', [{ uuid: randomUUID(), business_id: existing, day_of_week: 1, opens_at: 540, closes_at: 900, is_closed: 0 }])
   const [customer] = database.seed('customers', [{ name: 'Diner', email: 'directory-diner@example.invalid', avatar: '' }])
@@ -37,10 +37,10 @@ test('imports only the reviewed rows without enabling ordering or replacing an e
   ])
   expect(await applyDirectoryImport(input, ids, reviewed.revision)).toEqual({ added: 1, updated: 1 })
   assertDatabaseCount('businesses', 2)
-  assertDatabaseHas('businesses', { id: existing, source_id: 'node/1001', slug: 'original-cafe', name: 'Name corrected by the operator', description: 'An editorial description', address: '19 Main Street' })
+  assertDatabaseHas('businesses', { id: existing, source_id: 'node/1001', source_name: 'Reviewed Café', slug: 'original-cafe', name: 'Name corrected by the operator', description: 'An editorial description', address: '19 Main Street' })
   assertDatabaseHas('business_hours', { business_id: existing, opens_at: 600, closes_at: 840 })
   assertDatabaseHas('favorites', { id: favorite, business_id: existing, note: 'Lunch' })
-  assertDatabaseHas('businesses', { slug: 'another-cafe', source: 'osm', is_partner: 0, offers_delivery: 0, offers_pickup: 0, offers_dine_in: 0, offers_shop: 0 })
+  assertDatabaseHas('businesses', { slug: 'another-cafe', source: 'osm', source_name: 'Another Cafe', is_partner: 0, offers_delivery: 0, offers_pickup: 0, offers_dine_in: 0, offers_shop: 0 })
   expect((await businessBySlug('original-cafe'))?.business.address).toBe('19 Main Street')
   expect(await businessBySlug('reviewed-cafe')).toBeNull()
   await expect(applyDirectoryImport(input, ids, reviewed.revision)).rejects.toThrow('changed')
@@ -72,6 +72,21 @@ test('an import respects takedowns, ownership, pending claims, curated profiles 
   assertDatabaseHas('listing_merges', { source_business_id: ids[4], target_business_id: ids[5] })
 })
 
+test('a reused provider ID cannot move an existing listing to a different business', async () => {
+  const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
+  const [business] = database.seed('businesses', [factory.business({
+    market_id: market, slug: 'former-cafe', name: 'Former Café', source: 'osm', source_id: 'node/1001',
+    latitude: 33.99, longitude: -118.47, address: '11 Main Street',
+  })])
+  const input = snapshot(entry({ slug: 'new-cafe', name: 'New Café' }))
+  const only = ['node/1001']
+  const preview = await reviewDirectoryImport(input, only)
+  expect(preview.rows).toMatchObject([{ status: 'skipped', slug: 'former-cafe', reason: 'provider name changed' }])
+  await expect(applyDirectoryImport(input, only, preview.revision)).rejects.toThrow('protected or unresolved')
+  assertDatabaseCount('businesses', 1)
+  assertDatabaseHas('businesses', { id: business, name: 'Former Café', address: '11 Main Street' })
+})
+
 test('a prior snapshot row can adopt its provider ID only while the reviewed database still matches', async () => {
   const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
   const slug = 'danny-s-bistro-and-cafe'
@@ -89,7 +104,7 @@ test('a prior snapshot row can adopt its provider ID only while the reviewed dat
   database.connection().query('UPDATE businesses SET is_claimed = 0 WHERE id = ?').run(id)
   const current = await reviewDirectoryImport(input, only)
   expect(await applyDirectoryImport(input, only, current.revision)).toEqual({ added: 0, updated: 1 })
-  assertDatabaseHas('businesses', { id, slug, source: 'osm', source_id: 'node/1001' })
+  assertDatabaseHas('businesses', { id, slug, source: 'osm', source_id: 'node/1001', source_name: name })
 })
 
 test('validates provider IDs, coordinates, and opening intervals before reviewing', () => {

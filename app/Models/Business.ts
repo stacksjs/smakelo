@@ -346,6 +346,15 @@ export default defineModel({
       validation: { rule: schema.string().max(120) },
       factory: () => '',
     },
+
+    /** Last verified provider name, independent of the public display name. */
+    sourceName: {
+      order: 29,
+      required: true,
+      default: '',
+      validation: { rule: schema.string().max(160) },
+      factory: () => '',
+    },
   },
 
   dashboard: {

@@ -60,6 +60,7 @@ Safety guarantees of `import:places:review`:
 
 - `reviewed_revision` hashes the snapshot and current database state for that exact selection; any change requires a fresh review.
 - Claimed, hidden, merged, partner, and hand-curated listings stay protected under curation and are never overwritten.
+- When an existing OpenStreetMap ID reports a different business name, the import stops that row for manual review. It keeps the last verified provider name separate from the listing’s public display name.
 - Updates preserve existing listing URLs and buyer favorites. New entries remain discoverable directory listings (`is_partner = 0`) and never take orders.
 
 ## Regional Data Artifacts

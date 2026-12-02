@@ -69,7 +69,7 @@ export function readDirectorySnapshot(input: unknown): Snapshot {
 }
 
 const fields = ['id', 'slug', 'name', 'address', 'city', 'postal_code', 'latitude', 'longitude', 'type', 'market_id',
-  'source', 'source_id', 'is_partner', 'is_claimed', 'team_id', 'deleted_at', 'updated_at'] as const
+  'source', 'source_id', 'source_name', 'is_partner', 'is_claimed', 'team_id', 'deleted_at', 'updated_at'] as const
 type DirectoryRow = Pick<DatabaseSchema['businesses'], typeof fields[number]>
 const legacySlugs = new Set(IMPORTED_LISTINGS.map(listing => listing.slug))
 
@@ -99,8 +99,13 @@ function reviewMatch(listing: Listing, candidates: DirectoryRow[], marketId: num
   if (row.type === 'home_kitchen')
     return { reason: 'protected listing', row } as const
 
-  if (sourceMatches.length)
+  if (sourceMatches.length) {
+    // A map node can be edited when a different business moves into the same premises.
+    const previousName = nameKey(row.source_name || row.name)
+    if (!previousName || previousName !== nameKey(listing.name))
+      return { reason: 'provider name changed', row } as const
     return { row } as const
+  }
 
   const legacy = !row.source_id && (row.source === 'osm' || (row.source === 'curated' && legacySlugs.has(row.slug)))
     && nameKey(row.name) === nameKey(listing.name) && near(row, listing, 100)
@@ -148,6 +153,7 @@ async function directoryPlan(snapshot: Snapshot, only: string[]) {
       longitude: listing.longitude,
       source: 'osm' as const,
       source_id: listing.sourceId,
+      source_name: listing.name,
     }
     const oldHours = existingHours.filter(hour => hour.business_id === row.id)
       .map(hour => ({ day: hour.day_of_week, open: hour.opens_at, close: hour.closes_at, closed: Boolean(hour.is_closed) }))
@@ -210,7 +216,7 @@ export async function applyDirectoryImport(snapshot: Snapshot, only: string[], r
         const { slug, name, type, cuisine, address, city, postalCode, latitude, longitude, hours, sourceId } = entry.listing
         const row = await db.insertInto('businesses').values({
           uuid: randomUUID(), market_id: plan.market.id, slug, name, type, cuisine, address, city,
-          postal_code: postalCode, latitude, longitude, source: 'osm', source_id: sourceId,
+          postal_code: postalCode, latitude, longitude, source: 'osm', source_id: sourceId, source_name: name,
           price_tier: 2, description: '', is_partner: 0, is_claimed: 0,
           offers_delivery: 0, offers_pickup: 0, offers_dine_in: 0, offers_shop: 0,
         }).returning('id').executeTakeFirstOrThrow()

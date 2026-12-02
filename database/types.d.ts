@@ -274,6 +274,7 @@ declare module '@stacksjs/database' {
       rating_count: number
       source: "fsq" | "osm" | "curated" | "partner"
       source_id: string
+      source_name: string
       market_id: number
       team_id: number
       orders_paused_until: string | null
