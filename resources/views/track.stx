@@ -219,6 +219,7 @@ const canonicalPath = '/track'
 
 
     <script client>
+      import type { trackOrder } from '../../app/Actions/Order/api'
       import { scheduledTimeLabel } from '../lib/order-time'
       import { finishOrderActivity, orderActivity, orderActivityEnd, syncOrderActivity } from '../lib/order-activity'
       import { orderProgress } from '../lib/order-progress'
@@ -237,22 +238,24 @@ const canonicalPath = '/track'
       const copy = useRef('trackingCopy')
       const mapElement = useRef('trackingMap')
 
-      function say(key, english) {
+      function say(key: string, english: string): string {
         const strings = copy.current?.dataset.i18nStrings
         return strings ? JSON.parse(strings)[key] ?? english : english
       }
 
-      const order = state(null)
+      type TrackingSnapshot = Awaited<ReturnType<typeof trackOrder>>
+      const order = state<TrackingSnapshot>(null)
       const loading = state(true)
       const code = state('')
       const courierVisible = state(false)
+      const visibility = useDocumentVisibility()
 
-      let trackingMap = null
+      let trackingMap: ReturnType<typeof setupTrackingMap> = null
       const trackingRequest = new AbortController()
 
       const isPickup = derived(() => order()?.orderType === 'PICKUP')
       const isDineIn = derived(() => order()?.orderType === 'DINE_IN')
-      const cancelled = derived(() => ['CANCELLED', 'REFUNDED'].includes(order()?.status))
+      const cancelled = derived(() => ['CANCELLED', 'REFUNDED'].includes(order()?.status ?? ''))
       // Once it has arrived the map has nothing left to show: the delivered
       // card takes its place.
       const delivered = derived(() => order()?.status === 'DELIVERED')
@@ -270,11 +273,14 @@ const canonicalPath = '/track'
         return current.stop.nearby ? 'nearby' : null
       })
 
-      const EMPTY = { stages: [], step: 0, headline: '', arrival: '', window: '', minutes: '', finished: false, cancelled: false, arriving: false }
+      const EMPTY = { stages: [], step: 0, headline: '', arrival: '', window: '', minutes: '', finished: false, cancelled: false, arriving: false, late: false }
 
       // The headline, the arrival line and the bar, from the same reading of
       // the order the home page's card and the Live Activity use.
-      const progress = derived(() => order() ? orderProgress(order(), say) : EMPTY)
+      const progress = derived(() => {
+        const current = order()
+        return current ? orderProgress(current, say) : EMPTY
+      })
 
       /* The last minute: who to wait for, by name when the page knows it. */
       function nearbyLine() {
@@ -284,7 +290,7 @@ const canonicalPath = '/track'
           : say('tracking.courier_nearby', 'Get ready for your delivery.')
       }
 
-      function dropoffLabel(option) {
+      function dropoffLabel(option: string) {
         return option === 'hand' ? say('checkout.dropoff_hand', 'Hand it to me') : say('checkout.dropoff_door', 'Leave at my door')
       }
 
@@ -307,7 +313,7 @@ const canonicalPath = '/track'
         deliveryDraft.set({ ...deliveryDraft(), open: false })
       }
 
-      function setDeliveryDraft(field, value) {
+      function setDeliveryDraft(field: 'dropoffOption' | 'instructions' | 'phone', value: string) {
         deliveryDraft.set({ ...deliveryDraft(), [field]: value, error: '' })
       }
 
@@ -327,7 +333,7 @@ const canonicalPath = '/track'
           deliveryDraft.set({ ...deliveryDraft(), open: false, saving: false })
         }
         catch (error) {
-          deliveryDraft.set({ ...deliveryDraft(), saving: false, error: error.message || say('tracking.could_not_save', 'That could not be saved. Try again.') })
+          deliveryDraft.set({ ...deliveryDraft(), saving: false, error: (error instanceof Error && error.message) || say('tracking.could_not_save', 'That could not be saved. Try again.') })
         }
       }
 
@@ -335,11 +341,11 @@ const canonicalPath = '/track'
       let fromActivity = false
 
 
-      let stream = null
+      let stream: ReturnType<typeof useBroadcastStream> | null = null
       let connected = false
       let refreshing = false
       let refreshQueued = false
-      let refreshTimer
+      let refreshTimer: ReturnType<typeof setTimeout> | undefined
 
       onDestroy(() => {
         trackingRequest.abort()
@@ -360,12 +366,25 @@ const canonicalPath = '/track'
         void readTracking()
       }
 
-      function paymentStillOpen(data) {
+      function paymentStillOpen(data: TrackingSnapshot) {
         return data?.cancellationPayment === 'pending' || data?.cancellationPayment === 'review'
       }
 
-      function finished(data) {
-        return ['DELIVERED', 'CANCELLED', 'REFUNDED'].includes(data?.status) && !paymentStillOpen(data)
+      function shouldMonitorConfirmedRefund(data: TrackingSnapshot) {
+        return data?.handoff?.mine && data.cancellationPayment === 'refunded'
+      }
+
+      watch(visibility, () => {
+        if (!shouldMonitorConfirmedRefund(order()))
+          return
+        if (visibility() === 'visible')
+          refreshTracking()
+        else
+          clearTimeout(refreshTimer)
+      })
+
+      function finished(data: TrackingSnapshot) {
+        return ['DELIVERED', 'CANCELLED', 'REFUNDED'].includes(data?.status ?? '') && !paymentStillOpen(data)
       }
 
       async function readTracking() {
@@ -423,13 +442,16 @@ const canonicalPath = '/track'
         if (missing || finished(data)) {
           stream?.close()
           stream = null
+          // A provider can retract a previously confirmed cancellation refund.
+          if (!missing && shouldMonitorConfirmedRefund(data) && visibility() === 'visible')
+            refreshTimer = setTimeout(refreshTracking, 60_000)
           return
         }
 
         if (!stream && data) {
           stream = useBroadcastStream({
             endpoint: '/api/orders/tracking/events',
-            request: (path, init) => fetch(path, { ...init, headers: { ...init.headers, 'x-tracking-code': code() } }),
+            request: (path, init) => fetch(path, { ...init, headers: { ...init?.headers, 'x-tracking-code': code() } }),
             onStatus: value => { connected = value },
             onConnected: refreshTracking,
             onMessage: frame => {
@@ -452,7 +474,7 @@ const canonicalPath = '/track'
         }
       }
 
-      function updateMap(data) {
+      function updateMap(data: TrackingSnapshot) {
         const element = mapElement.current
         if (!element || !data?.business || cancelled() || delivered()) {
           trackingMap?.dispose()
@@ -463,7 +485,8 @@ const canonicalPath = '/track'
         trackingMap ??= setupTrackingMap(element, data.business, data.destination,
           say('tracking.your_address', 'Your address'), `/api/orders/track/${encodeURIComponent(code())}/route`,
           visible => courierVisible.set(visible))
-        trackingMap?.setCourier(data.courier, data.roadLeg ?? null)
+        const courier = data.courier
+        trackingMap?.setCourier(courier?.assignment == null ? null : { ...courier, assignment: courier.assignment }, data.roadLeg ?? null)
         trackingMap?.setDestinationNote(progress().arriving ? say('tracking.arriving_now', 'Arriving now') : null)
       }
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import type { OrderRefundProvider } from '../../app/Actions/Order/refund'
@@ -8,7 +8,7 @@ import { retryDeliveryCancellationPayment } from '../../app/Actions/Delivery/can
 import { captureOrderWalletCredit, reserveOrderWalletCredit } from '../../app/Actions/Loyalty/wallet-credit'
 import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
 import { recordPayout, statementFor } from '../../app/Actions/Money/statements'
-import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
+import { recordOrderCancellation, retryCancellationPayment } from '../../app/Actions/Order/cancel'
 import { openAdminOrderIssues } from '../../app/Actions/Order/issues'
 import { reconcileOrderIssueRefund } from '../../app/Actions/Order/issue-refund'
 import type { IssueRefundProvider } from '../../app/Actions/Order/issue-refund'
@@ -1357,6 +1357,95 @@ describe('Stripe destination checkout', () => {
       .toMatchObject({ state: 'awaiting_return' })
     expect(await readSupportRefundSettlement(anotherIssue!, provider)).toBeNull()
     expect(providerCalls).toBe(0)
+  })
+
+  test.each(['original payment', 'separate adjustment'])('reopens a cancelled order after a late %s refund failure only if money is still owed', async (kind) => {
+    const adjustment = kind === 'separate adjustment'
+    const orderUuid = crypto.randomUUID()
+    const cancellationUuid = crypto.randomUUID()
+    const [orderId] = database.seed('orders', [{ uuid: orderUuid, order_type: 'PICKUP', status: 'CANCELLED', currency: 'USD', total_amount: 1380 }])
+    const [cancellationId] = database.seed('delivery_cancellations', [{
+      uuid: cancellationUuid, order_id: orderId, source: 'kitchen', payment_state: 'refunded',
+    }])
+    const changeUuid = crypto.randomUUID()
+    const [paymentId] = adjustment ? [] : database.seed('payments', [{
+      uuid: crypto.randomUUID(), order_id: orderId, amount: 1380, refund_amount: 1380, status: 'refunded',
+      payment_provider: 'stripe', method: 'creditCard', transaction_id: 'pi_latecancellation', currency: 'USD',
+    }])
+    const [changeId] = adjustment ? database.seed('order_adjustments', [{
+      uuid: changeUuid, order_id: orderId, kind: 'tip', status: 'applied', amount_cents: 1380,
+      payment_reference: 'pi_latecancellation', payload: JSON.stringify({ tipCents: 1380, refund: { cents: 1380, cancellation: cancellationId } }),
+    }]) : []
+    const intent = {
+      id: 'pi_latecancellation', status: 'succeeded', amount: 1380, amount_received: 1380,
+      currency: 'usd', livemode: false, metadata: {
+        orderId: String(orderId), orderUuid, ...(adjustment ? { orderAdjustment: changeUuid } : {}),
+      },
+    }
+    const failure = {
+      id: 're_latecancellation', payment_intent: intent.id, amount: 1100, currency: 'usd', status: 'failed',
+      metadata: adjustment ? { smakeloCancellationId: cancellationUuid } : { tipamiCancellationId: cancellationUuid },
+    }
+    const support = { ...failure, id: 're_earliersupport', amount: 280, status: 'succeeded', metadata: {} }
+    const replacement = { ...failure, id: 're_laterreplacement', status: 'succeeded' }
+    const { stripe } = await import('@stacksjs/payments')
+    const retrieve = spyOn(stripe.paymentIntents, 'retrieve').mockResolvedValue(intent as never)
+    let providerRefunds = [failure, support, replacement]
+    const list = spyOn(stripe.refunds, 'list').mockImplementation(() => (async function* () {
+      yield* providerRefunds
+    })() as never)
+    const create = spyOn(stripe.refunds, 'create').mockImplementation(async () => { throw new Error('A failure webhook never creates a refund') })
+    async function deliver(fields: Partial<typeof failure> = {}) {
+      const payload = JSON.stringify({ id: 'evt_latecancellation', type: 'refund.failed', livemode: false,
+        data: { object: { ...failure, ...fields } } })
+      const signature = await stripe.webhooks.generateTestHeaderStringAsync({ payload, secret: webhookSecret })
+      return (await receiveOrderPaymentWebhook(new Request('https://tipami.example.invalid/api/payment/order-webhook', {
+        method: 'POST', body: payload, headers: { 'stripe-signature': signature },
+      }))).status
+    }
+    try {
+      expect(await deliver({ payment_intent: 'pi_anotherorder' })).toBe(200)
+      expect(retrieve).not.toHaveBeenCalled()
+      expect(await deliver()).toBe(200)
+      assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'refunded' })
+
+      providerRefunds = [failure, support]
+      expect(await deliver({ amount: 1110 })).toBe(200)
+      assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'refunded' })
+      expect(await deliver()).toBe(200)
+      expect(await deliver()).toBe(200)
+      assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'review' })
+      if (adjustment) {
+        const change = await db.selectFrom('order_adjustments').where('id', '=', changeId!).select('payload').executeTakeFirstOrThrow()
+        expect(JSON.parse(String(change.payload))).toEqual({
+          tipCents: 1380, refund: { cents: 280, cancellation: cancellationId, needsReview: true },
+        })
+      }
+      else {
+        assertDatabaseHas('payments', { id: paymentId, status: 'partiallyRefunded', refund_amount: 280 })
+      }
+      expect(create).not.toHaveBeenCalled()
+
+      providerRefunds = [failure, support, replacement]
+      expect(await retryCancellationPayment(cancellationId!)).toBe(true)
+      await reconcileOrderCancellation(cancellationId!, 0)
+      assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'refunded' })
+      if (adjustment) {
+        const change = await db.selectFrom('order_adjustments').where('id', '=', changeId!).select('payload').executeTakeFirstOrThrow()
+        expect(JSON.parse(String(change.payload))).toEqual({ tipCents: 1380, refund: { cents: 1380, cancellation: cancellationId } })
+      }
+      else {
+        assertDatabaseHas('payments', { id: paymentId, status: 'refunded', refund_amount: 1380 })
+      }
+      expect(await deliver()).toBe(200)
+      assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'refunded' })
+      expect(create).not.toHaveBeenCalled()
+    }
+    finally {
+      create.mockRestore()
+      list.mockRestore()
+      retrieve.mockRestore()
+    }
   })
 
   test('requires a Stripe signature and ignores live and connected-account events', async () => {

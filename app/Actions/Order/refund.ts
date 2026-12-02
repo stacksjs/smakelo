@@ -10,6 +10,7 @@ import { reconcileWalletCancellation, recordWalletCancellation } from '../Paymen
 import type { WalletReversalProvider } from '../Payment/wallet-transfer-provider'
 import { originalOrderCashCents } from './adjustment-charges'
 import { enqueueCancellationPayment } from './cancel'
+import { publishTrackingChange } from './tracking-stream'
 
 export type RefundIntent = Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'amount_received' | 'currency' | 'livemode'
   | 'metadata' | 'status' | 'transfer_data' | 'latest_charge' | 'application_fee_amount'> & Partial<Pick<Stripe.PaymentIntent, 'transfer_group'>>
@@ -77,8 +78,102 @@ export function matchesOriginalOrderIntent(
 }
 
 /** Which cancellation a refund belongs to. Refunds made before the rename carry the old key. */
-function cancellationOf(refund: Refund): string | undefined {
+function cancellationOf(refund: Pick<Refund, 'metadata'>): string | undefined {
   return refund.metadata?.tipamiCancellationId ?? refund.metadata?.smakeloCancellationId
+}
+
+/** Move a cancelled order back to review if a verified card refund fails later. */
+export async function recordCancellationRefundFailure(event: Stripe.Refund): Promise<boolean> {
+  const cancellationUuid = cancellationOf(event)
+  const intentId = typeof event.payment_intent === 'string' ? event.payment_intent : event.payment_intent?.id
+  if (event.status !== 'failed' || !cancellationUuid || !intentId || !/^re_[a-z0-9]+$/i.test(event.id)
+    || !Number.isSafeInteger(event.amount) || event.amount <= 0)
+    return true
+
+  const [charge] = await db.unsafe(`
+    WITH cancelled_order AS (
+      SELECT cancellation.id, cancellation.order_id, cancellation.payment_state, cancellation.updated_at,
+        orders.uuid AS order_uuid, orders.currency, ${originalOrderCashCents} AS total_amount
+      FROM delivery_cancellations AS cancellation
+      JOIN orders ON orders.id = cancellation.order_id
+      WHERE cancellation.uuid = ? AND cancellation.payment_state IN ('pending', 'refunded', 'review')
+        AND orders.status IN ('CANCELLED', 'REFUNDED')
+    )
+    SELECT cancelled_order.*, payment.id AS payment_id, payment.amount, payment.currency AS payment_currency,
+      NULL AS change_id, NULL AS change_uuid
+    FROM cancelled_order
+    JOIN payments AS payment ON payment.order_id = cancelled_order.order_id
+      AND payment.transaction_id = ? AND payment.payment_provider = 'stripe'
+    UNION ALL
+    SELECT cancelled_order.*, NULL AS payment_id, change.amount_cents AS amount, cancelled_order.currency AS payment_currency,
+      change.id AS change_id, change.uuid AS change_uuid
+    FROM cancelled_order
+    JOIN order_adjustments AS change ON change.order_id = cancelled_order.order_id
+      AND change.payment_reference = ? AND change.status IN ('applied', 'paid')
+  `, [cancellationUuid, intentId, intentId]).execute() as Array<{
+    id: number, order_id: number, order_uuid: string, currency: string, total_amount: number,
+    payment_state: string, updated_at: string | null, payment_id: number | null, amount: number, payment_currency: string,
+    change_id: number | null, change_uuid: string | null,
+  }>
+  if (!charge || event.currency !== charge.currency.toLowerCase() || event.amount > charge.amount)
+    return true
+
+  const provider = await stripeRefundProvider()
+  if (!provider)
+    return false
+  const intent = await provider.intent(intentId)
+  const originalTotal = charge.change_uuid ? charge.amount : charge.total_amount
+  if (!matchesOriginalOrderIntent(intent, { transaction_id: intentId, amount: charge.amount, currency: charge.payment_currency },
+    { ...charge, total_amount: originalTotal }, charge.change_uuid ?? undefined)
+    || intent.status !== 'succeeded' || intent.amount_received !== charge.amount)
+    return true
+
+  const refunds = await provider.refunds(intentId)
+  const failure = refunds.find(refund => refund.id === event.id)
+  if (!failure || failure.status !== 'failed')
+    return false
+  if (failure.payment_intent !== intentId || cancellationOf(failure) !== cancellationUuid
+    || failure.amount !== event.amount || failure.currency !== event.currency)
+    return true
+
+  const successful = refunds.filter(refund => refund.status === 'succeeded')
+  if (successful.some(refund => refund.currency !== intent.currency || refund.payment_intent !== intentId
+    || !Number.isSafeInteger(refund.amount) || refund.amount < 1))
+    return false
+  const refunded = successful.reduce((total, refund) => total + refund.amount, 0)
+  if (refunded > charge.amount)
+    return false
+  if (refunded === charge.amount)
+    return true
+
+  const result = await db.transaction(async () => {
+    const current = await db.selectFrom('delivery_cancellations').where('id', '=', charge.id)
+      .select(['payment_state', 'updated_at']).executeTakeFirst()
+    if (current?.payment_state !== charge.payment_state || current.updated_at !== charge.updated_at)
+      return false
+
+    const updatedAt = new Date().toISOString()
+    if (charge.payment_id !== null) {
+      await db.updateTable('payments').set({
+        status: refunded ? 'partiallyRefunded' : 'succeeded', refund_amount: refunded, updated_at: updatedAt,
+      }).where('id', '=', charge.payment_id).execute()
+    }
+    else if (charge.change_id !== null) {
+      const change = await db.selectFrom('order_adjustments').where('id', '=', charge.change_id).select('payload').executeTakeFirstOrThrow()
+      const payload = readPayload(change.payload)
+      await db.updateTable('order_adjustments').set({
+        payload: JSON.stringify({ ...payload, refund: { cents: refunded, cancellation: charge.id, needsReview: true } }) as never,
+      }).where('id', '=', charge.change_id).execute()
+    }
+    if (charge.payment_state !== 'review') {
+      await db.updateTable('delivery_cancellations').set({ payment_state: 'review', updated_at: updatedAt })
+        .where('id', '=', charge.id).execute()
+    }
+    return true
+  }, sqliteWriteOptions())
+  if (result)
+    await publishTrackingChange(charge.order_id)
+  return result
 }
 
 /**
@@ -217,10 +312,10 @@ async function reconcilePayment(
   return refund.status === 'pending' ? { state: 'pending' } : { state: 'review' }
 }
 
-function readPayload(payload: string): Record<string, unknown> {
+function readPayload(payload: unknown): Record<string, unknown> {
   try {
-    const parsed = JSON.parse(payload || '{}')
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    const parsed: unknown = typeof payload === 'string' ? JSON.parse(payload) : payload
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
   }
   catch {
     return {}
@@ -229,7 +324,8 @@ function readPayload(payload: string): Record<string, unknown> {
 
 /** Whether a change's charge has already been given back. */
 function refundOf(payload: string): boolean {
-  return Boolean(readPayload(payload).refund)
+  const refund = readPayload(payload).refund
+  return Boolean(refund) && !(typeof refund === 'object' && refund !== null && 'needsReview' in refund && refund.needsReview === true)
 }
 
 const recheckDelays = [15, 30, 60, 300, 900, 1800, 3600, 3600]

@@ -96,6 +96,8 @@ Marketplace operators can open **Order support** to see the affected items and r
 
 The restaurant covers the food portion for merchant faults. Tipami covers the amount outside tax for platform and delivery faults. The sales tax ledger carries the refunded tax. A later full cancellation refunds only the remaining card balance and includes any confirmed support debit in its full ledger reversal. For destination charges, Tipami verifies the linked transfer reversal in its settlement currency and the proportional application fee refund in the charge currency. The corresponding merchant payout reversal is recorded in the order currency. The same party covers the card refund as for a direct payment. If Stripe's conversion leaves a rounding balance on the transfer after full cancellation, Tipami verifies the linked refunds and reversals before reversing that balance in the transfer currency.
 
+If Stripe later reports a failed cancellation refund, Tipami checks the original card charge and the refunds that still count toward it. An outstanding balance returns the order to Marketplace Payment review. The buyer’s web receipt checks for status changes while it is visible and refreshes when the buyer returns to the tab.
+
 ## Wallet credit in order quotes
 
 An eligible pickup or delivery quote includes the buyer’s available wallet credit in the restaurant’s currency as `walletCreditAvailableCents`. It includes platform grants and grants from that restaurant. Signed-in buyers can see credits from guest sessions they linked to their account. The quote keeps the full order price and expires wallet grants according to their original dates.

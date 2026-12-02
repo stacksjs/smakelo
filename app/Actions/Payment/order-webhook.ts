@@ -1,6 +1,7 @@
 import type { Stripe } from '@stacksjs/payments'
 import { settleAdjustmentEvent } from '../Order/adjustments'
 import { recordSupportRefundFailure } from '../Order/issue-refund'
+import { recordCancellationRefundFailure } from '../Order/refund'
 import { settleOrderPaymentEvent } from './checkout'
 import { orderStripeWebhookSecret } from './order-connect'
 
@@ -56,7 +57,7 @@ export async function receiveOrderPaymentWebhook(
         reconciled = await settle(intentId, charge.metadata)
     }
     else if (event.type === 'refund.failed') {
-      reconciled = await recordSupportRefundFailure(event.data.object)
+      reconciled = await recordSupportRefundFailure(event.data.object) && await recordCancellationRefundFailure(event.data.object)
     }
     return Response.json({ ok: reconciled }, { status: reconciled ? 200 : 503 })
   }
