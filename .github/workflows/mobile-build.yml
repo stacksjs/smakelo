@@ -132,7 +132,7 @@ jobs:
           -scheme Tipami -destination 'generic/platform=iOS Simulator'
           -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-ios"
           CODE_SIGNING_ALLOWED=NO
-      - name: Verify the installed iOS Discover journey
+      - name: Verify installed iOS Discover and order tracking
         env:
           APP_URL: http://127.0.0.1:47227
           APP_ENV: development
@@ -180,6 +180,7 @@ jobs:
             ${{ runner.temp }}/tipami-ios-acceptance/*.log
             ${{ runner.temp }}/tipami-ios-acceptance/*.png
             ${{ runner.temp }}/tipami-ios-acceptance/discover-requests.json
+            ${{ runner.temp }}/tipami-ios-acceptance/tracking-stream.json
           retention-days: 7
 
   android:
