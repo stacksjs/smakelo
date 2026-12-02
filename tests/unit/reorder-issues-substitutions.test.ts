@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { walletCreditBalance } from '../../app/Actions/Loyalty/wallet-credit'
-import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
+import { recordOrderCancellation, retryCancellationPayment } from '../../app/Actions/Order/cancel'
 import { recheckOrderIssueRefund, reconcileOrderIssueRefund } from '../../app/Actions/Order/issue-refund'
 import type { IssueRefundProvider } from '../../app/Actions/Order/issue-refund'
 import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
@@ -449,6 +449,112 @@ describe('self-serve partial refunds and issue resolution', () => {
       currency: 'eur', amount_cents: 4000 - refundAmount + appliedFee, external_reference: 'tr_support' })
     const net = database.connection().query('SELECT SUM(amount_cents) AS cents FROM ledger_entries WHERE order_id = ?').get(orderId)
     expect(net).toEqual({ cents: 0 })
+  })
+
+  test('caps competing damage claims and refunds the remaining delivery balance on cancellation', async () => {
+    const { orderId, trackingToken, buyer, issue, intent, itemOut } = await reportPaidIssue()
+    const damage = { category: 'damaged_in_transit' as const, affectedItems: [{ orderItemId: itemOut, quantity: 1 }] }
+    const reports = await Promise.all([
+      reportOrderIssue(trackingToken, buyer, damage),
+      reportOrderIssue(trackingToken, buyer, damage),
+    ])
+    const accepted = reports.find(report => report.ok)
+    expect(reports.filter(report => report.ok)).toHaveLength(1)
+    expect(reports.find(report => !report.ok)).toMatchObject({ status: 409 })
+    if (!accepted?.ok)
+      throw new Error('One damage report should reserve the remaining item and delivery fee')
+
+    const damageIssue = accepted.issue
+    // The first report covers $16.00 of food and $1.37 of tax. The
+    // second covers $14.00 of food, $4.00 of delivery, and $1.54 of tax.
+    expect(damageIssue).toMatchObject({ status: 'refund_pending', approvedCents: 1954, feeRefundCents: 400, taxRefundCents: 154 })
+    const refunds: Awaited<ReturnType<IssueRefundProvider['refunds']>> = []
+    const provider: IssueRefundProvider = {
+      intent: async () => intent,
+      refunds: async () => [...refunds],
+      create: async (paymentId, amount, reference) => {
+        expect(paymentId).toBe(intent.id)
+        expect(refunds.some(refund => refund.metadata?.tipamiOrderIssue === reference)).toBe(false)
+        const refund = {
+          id: `re_claim${refunds.length + 1}`, amount, currency: 'usd', payment_intent: paymentId,
+          status: 'succeeded', metadata: { tipamiOrderIssue: reference },
+        }
+        refunds.push(refund)
+        return refund
+      },
+    }
+    const requestedAt = Date.now()
+    await Promise.all([issue.id, damageIssue.id].map(id =>
+      reconcileOrderIssueRefund(id, requestedAt, 0, false, async () => provider),
+    ))
+    await reconcileOrderIssueRefund(damageIssue.id, requestedAt, 1, false, async () => provider)
+    expect(refunds.map(refund => refund.amount).sort((a, b) => a - b)).toEqual([1737, 1954])
+    expect(await listOrderIssues(trackingToken, buyer)).toMatchObject({ ok: true, issues: [
+      { id: damageIssue.id, refundConfirmed: true }, { id: issue.id, refundConfirmed: true },
+    ] })
+    const ledger = database.connection().query(`
+      SELECT party_type, SUM(amount_cents) AS cents FROM ledger_entries
+      WHERE order_id = ? AND kind = 'refund' GROUP BY party_type ORDER BY party_type
+    `)
+    expect(ledger.all(orderId)).toEqual([
+      { party_type: 'business', cents: -1600 },
+      { party_type: 'platform', cents: -1800 },
+      { party_type: 'tax', cents: -291 },
+    ])
+
+    const cancellation = await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())
+    await reconcileOrderCancellation(cancellation.id, 0, async () => ({
+      intent: provider.intent,
+      refunds: provider.refunds,
+      cancel: async () => { throw new Error('The original card payment was captured') },
+      refund: async (payment, amount, reference) => {
+        // Only the service fee, tip and remaining tax are still refundable.
+        expect([payment.id, amount]).toEqual([intent.id, 409])
+        const refund = { ...refunds[0]!, id: 're_remaining', amount, metadata: { tipamiCancellationId: reference } }
+        refunds.push(refund)
+        return refund
+      },
+    }))
+    expect(refunds.reduce((total, refund) => total + refund.amount, 0)).toBe(4100)
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'refunded' })
+    assertDatabaseHas('payments', { order_id: orderId, refund_amount: 4100 })
+    expect(ledger.all(orderId)).toEqual([
+      { party_type: 'business', cents: 0 }, { party_type: 'platform', cents: 0 }, { party_type: 'tax', cents: 0 },
+    ])
+  })
+
+  test('reviews a duplicate provider refund before releasing the verified cancellation remainder', async () => {
+    const { issue, intent, orderId } = await reportPaidIssue()
+    const partial = {
+      id: 're_first', amount: refundAmount, currency: 'usd', payment_intent: intent.id,
+      status: 'succeeded', metadata: { tipamiOrderIssue: issue.uuid },
+    }
+    await reconcileOrderIssueRefund(issue.id, Date.now(), 0, false, async () => ({
+      intent: async () => intent, refunds: async () => [], create: async () => partial,
+    }))
+    assertDatabaseHas('order_issues', { id: issue.id, status: 'refunded', stripe_refund_id: partial.id })
+    const cancellation = await db.transaction(() => recordOrderCancellation(orderId, null), sqliteWriteOptions())
+    const requestedAmounts: number[] = []
+    const run = (refunds: [typeof partial] | [typeof partial, typeof partial]) => reconcileOrderCancellation(cancellation.id, 0, async () => ({
+      intent: async () => intent,
+      refunds: async () => refunds,
+      cancel: async () => { throw new Error('The original card payment was captured') },
+      refund: async (_payment, amount, reference) => {
+        requestedAmounts.push(amount)
+        return { ...partial, id: 're_remaining', amount, metadata: { tipamiCancellationId: reference } }
+      },
+    }))
+
+    await run([partial, { ...partial }])
+    expect(requestedAmounts).toEqual([])
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'review' })
+    assertDatabaseHas('payments', { order_id: orderId, status: 'succeeded' })
+
+    expect(await retryCancellationPayment(cancellation.id)).toBe(true)
+    await run([partial])
+    expect(requestedAmounts).toEqual([2363])
+    assertDatabaseHas('delivery_cancellations', { id: cancellation.id, payment_state: 'refunded' })
+    assertDatabaseHas('payments', { order_id: orderId, status: 'refunded', refund_amount: 4100 })
   })
 
   test('lets full cancellation take over a support refund that has not been sent', async () => {

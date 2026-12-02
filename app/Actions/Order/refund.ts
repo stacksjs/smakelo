@@ -98,6 +98,11 @@ function refundMatchesCharge(refund: Refund, intent: RefundIntent): boolean {
     && Number.isSafeInteger(refund.amount) && refund.amount > 0
 }
 
+function refundsMatchCharge(refunds: Refund[], intent: RefundIntent): boolean {
+  return new Set(refunds.map(refund => refund.id)).size === refunds.length
+    && refunds.every(refund => refundMatchesCharge(refund, intent))
+}
+
 /** Move a cancelled order back to review if a verified card refund fails later. */
 export async function recordCancellationRefundFailure(event: Stripe.Refund): Promise<boolean> {
   const cancellationUuid = cancellationOf(event)
@@ -153,8 +158,7 @@ export async function recordCancellationRefundFailure(event: Stripe.Refund): Pro
     return true
 
   const successful = refunds.filter(refund => refund.status === 'succeeded')
-  if (successful.some(refund => refund.currency !== intent.currency || refund.payment_intent !== intentId
-    || !Number.isSafeInteger(refund.amount) || refund.amount < 1))
+  if (!refundsMatchCharge(successful, intent) || successful.some(refund => refund.payment_intent !== intentId))
     return false
   const refunded = successful.reduce((total, refund) => total + refund.amount, 0)
   if (refunded > charge.amount)
@@ -296,8 +300,8 @@ async function reconcilePayment(
     return { state: 'resolved', refundedCents: payment.amount, funds }
   }
 
-  const refunds = await provider.refunds(intent.id)
-  if (refunds.some(refund => !refundMatchesCharge(refund, intent)))
+  const refunds = [...await provider.refunds(intent.id)]
+  if (!refundsMatchCharge(refunds, intent))
     return { state: 'review' }
   if (refunds.some(refund => refund.status === 'requires_action'))
     return { state: 'review' }
@@ -323,7 +327,7 @@ async function reconcilePayment(
     return { state: 'review' }
 
   const refund = await provider.refund(intent, remaining, order.uuid, failed)
-  if (refund.amount !== remaining || refund.currency !== intent.currency)
+  if (refund.amount !== remaining || !refundsMatchCharge([...refunds, refund], intent))
     return { state: 'review' }
   if (refund.status === 'succeeded')
     return await fullRefund([...refunds, refund])
@@ -420,7 +424,7 @@ export async function readCancellationRefundEvidence(
       if (intent.status !== 'succeeded' || intent.amount_received !== total)
         return { state: 'mismatch' }
       const refunds = await provider.refunds(intent.id)
-      if (refunds.some(refund => !refundMatchesCharge(refund, intent)) || new Set(refunds.map(refund => refund.id)).size !== refunds.length)
+      if (!refundsMatchCharge(refunds, intent))
         return { state: 'mismatch' }
       const refunded = refunds.filter(refund => refund.status === 'succeeded').reduce((sum, refund) => sum + refund.amount, 0)
       const pending = refunds.filter(refund => !refund.status || refund.status === 'pending' || refund.status === 'requires_action')
