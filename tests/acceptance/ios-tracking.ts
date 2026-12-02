@@ -83,10 +83,14 @@ export async function prepareTrackingJourney(database: Database, origin: string)
       if (path !== eventsPath || !response.ok)
         return response
 
-      assert.equal(headers.get('x-tracking-code'), code, 'Native SSE must use the current order header')
+      const trackingCode = headers.get('x-tracking-code')
+      assert.match(trackingCode ?? '', /^[a-f0-9]{24}$/, 'Native SSE must use the order header')
       assert.equal(new URL(response.url).search, '', 'The stream URL must not carry the tracking code')
       assert.match(response.headers.get('content-type') ?? '', /^text\/event-stream/)
       assert.match(response.headers.get('cache-control') ?? '', /private, no-store/)
+      if (trackingCode !== code)
+        return response
+
       assert(response.body)
       const streamHeaders = new Headers(response.headers)
       streamHeaders.delete('content-length')

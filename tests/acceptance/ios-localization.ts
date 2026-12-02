@@ -10,6 +10,7 @@ export async function prepareIosLocalization(database: Database, origin: string)
   const schedule = await buyerSchedule(origin)
   const orders: Array<{ locale: string, id: number, code: string, totalCents: number, scheduledFor: string }> = []
   const tracked = new Set<number>()
+  const inHistory = new Set<number>()
   const steps: SimulatorStep[] = []
   let locale: typeof acceptanceLocales[number] = 'en'
 
@@ -17,7 +18,7 @@ export async function prepareIosLocalization(database: Database, origin: string)
     const current = acceptanceCopy(locale)
     const copy = acceptanceCopy(language)
     if (language !== locale) {
-      const option = nativeLanguageOptions.find(entry => entry.code === language)
+      const option: typeof nativeLanguageOptions[number] | undefined = nativeLanguageOptions.find(entry => entry.code === language)
       assert(option)
       steps.push(
         { command: 'tab', text: current.t('nav.account') },
@@ -94,6 +95,15 @@ export async function prepareIosLocalization(database: Database, origin: string)
             tracked.add(order.id)
         }
       }
+      if (method === 'GET' && path === '/api/orders/mine') {
+        const order = orders.find(order => headers.get('accept-language') === order.locale)
+        if (order) {
+          const { data } = await response.clone().json()
+          if (data.some((row: { id: number, currency: string, scheduledFor: string }) => row.id === order.id
+            && row.currency === 'eur' && row.scheduledFor === order.scheduledFor))
+            inHistory.add(order.id)
+        }
+      }
     },
     verify() {
       assert.deepEqual(orders.map(order => order.locale), [...acceptanceLocales], 'Place one installed pickup in each selected language')
@@ -102,13 +112,14 @@ export async function prepareIosLocalization(database: Database, origin: string)
           'SELECT currency, total_amount, scheduled_for FROM orders WHERE id = ?',
         ).get(order.id)
         assert(stored && tracked.has(order.id), 'The app tracked the same receipt it placed')
+        assert(inHistory.has(order.id), 'Order history returned the same scheduled receipt in the selected language')
         assert.equal(stored.currency, 'eur')
         assert.equal(stored.total_amount, order.totalCents)
         assert.equal(stored.scheduled_for, schedule.slot)
         assert.equal(order.scheduledFor, schedule.slot)
       }
-      return orders.map(({ locale, id, totalCents }) => ({
-        locale, orderId: id, currency: 'eur', timeZone: schedule.timeZone, total: nativeMoney(totalCents, '€', locale),
+      return orders.map(({ locale, id, totalCents, scheduledFor }) => ({
+        locale, orderId: id, currency: 'eur', timeZone: schedule.timeZone, scheduledFor, total: nativeMoney(totalCents, '€', locale),
       }))
     },
   }

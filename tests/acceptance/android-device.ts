@@ -137,5 +137,11 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     await adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `tipami://${path}`, '-p', packageName)
   }
 
-  return { adb, uiNodes, tapNode, visible: findNode, press, enterText, open, dispose: emulator.dispose }
+  async function screenshot(name: string) {
+    const deviceImage = '/data/local/tmp/tipami-acceptance.png'
+    await adb('shell', 'screencap', '-p', deviceImage)
+    await adb('pull', deviceImage, resolve(artifactsDirectory, `${name}.png`))
+  }
+
+  return { adb, uiNodes, tapNode, visible: findNode, press, enterText, open, screenshot, dispose: emulator.dispose }
 }
