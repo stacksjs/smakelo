@@ -143,6 +143,10 @@ const controller = Bun.serve({
     }
     if (url.pathname === '/save') {
       const name = url.searchParams.get('name') ?? ''
+      if (name === 'failed-assertion-tree.txt') {
+        await Bun.write(join(artifacts, name), await request.text())
+        return new Response('ok')
+      }
       if (!/^[\w-]+\.png$/.test(name))
         return new Response('Invalid screenshot name', { status: 400 })
       await Bun.write(join(artifacts, name), await request.arrayBuffer())

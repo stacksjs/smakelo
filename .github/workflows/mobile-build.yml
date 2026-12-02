@@ -179,6 +179,7 @@ jobs:
           path: |
             ${{ runner.temp }}/tipami-ios-acceptance/*.log
             ${{ runner.temp }}/tipami-ios-acceptance/*.png
+            ${{ runner.temp }}/tipami-ios-acceptance/failed-assertion-tree.txt
             ${{ runner.temp }}/tipami-ios-acceptance/discover-requests.json
             ${{ runner.temp }}/tipami-ios-acceptance/tracking-stream.json
             ${{ runner.temp }}/tipami-ios-acceptance/buyer-session.json
