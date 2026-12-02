@@ -24,11 +24,18 @@ const ACCOUNTS: Record<string, string> = {
 }
 
 const tokens = new Map<string, string>()
+let lastSignIn = 0
 
 async function accessToken(role: string): Promise<string> {
   const cached = tokens.get(role)
   if (cached)
     return cached
+
+  // Match the login endpoint's 5-attempts-per-minute rate limit across all demo roles.
+  const wait = lastSignIn + 13_000 - Date.now()
+  if (wait > 0)
+    await Bun.sleep(wait)
+  lastSignIn = Date.now()
 
   const csrfRes = await fetch(`${baseUrl}/api/csrf`, { headers: { Accept: 'application/json' } })
   const setCookie = csrfRes.headers.get('set-cookie') ?? ''
@@ -337,6 +344,7 @@ export default defineScreenshotConfig({
         viewports: ['desktop'],
       },
       '/dashboard/marketplace': 'Hosted separately on the Stacks Admin Dashboard (https://smakelo-ops.stacksjs.com/marketplace), not the storefront origin.',
+      '/errors/404': 'HTTP 404 fallback view rendered for unmatched routes.',
       '/payment/native': 'Native iOS/Android Stripe browser handoff screen; opened only with a live native checkout handoff token.',
       '/t': 'Legacy query-parameter redirect that forwards to /t/[code], captured above.',
       '/order': 'Single-order tokenized receipt view reached from an order confirmation link or /orders.',
