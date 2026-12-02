@@ -649,7 +649,9 @@ defineClientPayload({ operationLabels, showListingConnect })
     </div>
     <form @submit.prevent="findSupportOrder()" class="flex flex-wrap items-end gap-2 mt-4" role="search" aria-label="{{ t('support_queue.find_order') }}">
       <div class="w-full sm:w-52">
-        <Input v-model:value="supportOrderDraft" label="{{ t('support_queue.order_number') }}" inputmode="numeric" size="lg" class="min-h-11" :spellcheck="false" />
+        <label for="marketplace-support-order" class="block mb-1.5 font-medium text-gray-600 text-sm dark:text-gray-300">{{ t('support_queue.order_number') }}</label>
+        <input id="marketplace-support-order" type="text" data-dashboard-field inputmode="numeric" autocomplete="off" spellcheck="false"
+          :value="supportOrderDraft()" @input="supportOrderDraft.set($event.target.value)" class="marketplace-field text-sm">
       </div>
       <Button type="submit" variant="secondary" class="min-h-11" :disabled="working()">{{ t('support_queue.find_order') }}</Button>
       <Button :if="supportOrderParam() !== undefined || supportOrderDraft()" type="button" variant="ghost" class="min-h-11" :disabled="working()" @click="clearSupportOrder">{{ t('support_queue.clear_search') }}</Button>
