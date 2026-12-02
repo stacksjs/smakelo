@@ -63,6 +63,8 @@ export interface SavedPlace extends BusinessVisual {
   type: string
   cuisine: string
   city: string
+  priceTier: number
+  currency: string
   ratingAverage: number
   ratingCount: number
   isPartner: boolean
@@ -96,9 +98,14 @@ export async function favoritesFor(visitorToken: unknown, userId?: number | null
     seen.add(businessId)
 
     const business = await db.selectFrom('businesses')
-      .where('id', '=', businessId)
-      .where('deleted_at', 'is', null)
-      .selectAll()
+      .leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
+      .where('businesses.id', '=', businessId)
+      .where('businesses.deleted_at', 'is', null)
+      .select([
+        'businesses.slug', 'businesses.name', 'businesses.type', 'businesses.cuisine',
+        'businesses.city', 'businesses.price_tier', 'markets.currency as currency',
+        'businesses.rating_average', 'businesses.rating_count', 'businesses.is_partner',
+      ])
       .executeTakeFirst() as Record<string, unknown> | undefined
 
     if (!business)
@@ -110,6 +117,8 @@ export async function favoritesFor(visitorToken: unknown, userId?: number | null
       type: String(business.type ?? ''),
       cuisine: String(business.cuisine ?? ''),
       city: String(business.city ?? ''),
+      priceTier: Number(business.price_tier ?? 2),
+      currency: String(business.currency || 'usd'),
       ratingAverage: Number(business.rating_average ?? 0),
       ratingCount: Number(business.rating_count ?? 0),
       isPartner: Number(business.is_partner) === 1,

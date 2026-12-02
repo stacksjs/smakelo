@@ -5,12 +5,14 @@ import {
   NATIVE_CATEGORIES,
   NATIVE_REGIONS,
   createNativeApi,
+  nativeCurrencySymbol,
   nativeDeliveryFee,
   nativeDistance,
   nativeEta,
   nativeImageUrl,
   nativeOpenLabel,
   nativePriceTier,
+  nativeRating,
   onNativeSessionChange,
   regionBySlug,
 } from '../functions/native-api'
@@ -31,6 +33,7 @@ let active = true
 let loadVersion = 0
 
 const region = derived(() => regionBySlug(regionSlug()))
+const currencyFor = (place: { currency?: string }) => nativeCurrencySymbol(place.currency ?? region().currency)
 const partners = derived(() => places().filter(p => p.isPartner && !p.ordersPaused).slice(0, 8))
 const openNow = derived(() => places().filter(p => p.openState === 'open' && Number(p.ratingCount || 0) > 0).slice(0, 8))
 const categories = NATIVE_CATEGORIES.filter(Boolean)
@@ -40,7 +43,7 @@ function photo(place: any): string {
 }
 
 function subtitle(place: any): string {
-  const parts = [place.cuisine || nativeBusinessType(copy, place.type), nativePriceTier(place.priceTier, region().currency), place.city].filter(Boolean)
+  const parts = [place.cuisine || nativeBusinessType(copy, place.type), nativePriceTier(place.priceTier, currencyFor(place)), place.city].filter(Boolean)
   return parts.join(' · ')
 }
 
@@ -48,7 +51,7 @@ function serviceSummary(place: any): string {
   const parts: string[] = []
   const eta = nativeEta(place)
   if (place.offersDelivery) {
-    const fee = nativeDeliveryFee(place.distanceMeters, region().currency, copy.locale)
+    const fee = nativeDeliveryFee(place.distanceMeters, currencyFor(place), copy.locale)
     parts.push(eta ? [copy.t('tracking.minutes_range', eta), copy.t('native.browse.delivery_cost', { cost: fee })].join(' · ') : copy.t('order.delivery'))
   }
   if (place.offersPickup)
@@ -226,12 +229,12 @@ onMount(() => {
         <View class="gap-1.5 p-4">
           <View class="flex-row gap-2 items-center justify-between">
             <Text :text="place.name" class="flex-1 font-bold text-[18px] text-fg" />
-            <Text :show="Number(place.ratingCount || 0) > 0" :text="'★ ' + place.ratingAverage + ' (' + place.ratingCount + ')'" :class="ui.ratingBadge" />
+            <Text :show="Number(place.ratingCount || 0) > 0" :text="nativeRating(place.ratingAverage, copy.locale, place.ratingCount)" :class="ui.ratingBadge" />
           </View>
           <Text :text="subtitle(place)" :class="ui.subtitle" />
           <View class="flex-row gap-3 items-center mt-0.5">
             <Text :text="nativeOpenLabel(place, copy.t)" :class="place.openState === 'open' ? ui.openBadge : ui.closedBadge" />
-            <Text :show="nativeDistance(place.distanceMeters, region().currency, copy.locale)" :text="nativeDistance(place.distanceMeters, region().currency, copy.locale)" :class="ui.caption" />
+            <Text :show="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :text="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :class="ui.caption" />
           </View>
           <Text :show="serviceSummary(place)" :text="serviceSummary(place)" class="mt-0.5 font-semibold text-[13px] text-fg" />
         </View>
@@ -250,10 +253,10 @@ onMount(() => {
         <View class="flex-1 gap-0.5">
           <Text :text="place.name" :class="ui.titleStrong" />
           <Text :text="subtitle(place)" :class="ui.caption" />
-          <Text :text="nativeDistance(place.distanceMeters, region().currency, copy.locale) || copy.t('search.open_now')" :class="ui.openBadge" />
+          <Text :text="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale) || copy.t('search.open_now')" :class="ui.openBadge" />
         </View>
         <View class="flex-row gap-2 items-center">
-          <Text :text="'★ ' + place.ratingAverage" :class="ui.ratingBadge" />
+          <Text :show="Number(place.ratingCount || 0) > 0" :text="nativeRating(place.ratingAverage, copy.locale)" :class="ui.ratingBadge" />
           <Icon symbol="chevron.right" :class="ui.chevron" />
         </View>
       </Pressable>

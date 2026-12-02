@@ -73,6 +73,7 @@ interface BusinessSearchMatch {
   latitude: number
   longitude: number
   priceTier: number
+  currency: string
   ratingAverage: number
   ratingCount: number
   isPartner: boolean
@@ -323,6 +324,7 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
       longitude: point.longitude,
       approximateLocation: point.approximate,
       priceTier: Number(row.price_tier ?? 2),
+      currency: market?.currency || FALLBACK_CURRENCY,
       ratingAverage: Number(row.rating_average ?? 0),
       ratingCount: Number(row.rating_count ?? 0),
       isPartner,

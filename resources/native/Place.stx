@@ -6,10 +6,12 @@ import { nativeCheckout } from '../lib/native-checkout'
 import { basketLine, basketLineCents, defaultChoices, toggledChoices, unansweredGroup } from '../functions/cart'
 import {
   createNativeApi,
+  nativeCurrencySymbol,
   nativeImageUrl,
   nativeMoney,
   nativeOpenLabel,
   nativePriceTier,
+  nativeRating,
   onNativeSessionChange,
 } from '../functions/native-api'
 import { nativeBusinessType, useNativeCopy } from '../functions/native-copy'
@@ -51,7 +53,7 @@ let basketVersion = 0
 let favoriteVersion = 0
 
 const cartCount = derived(() => cart().reduce((sum, line) => sum + line.quantity, 0))
-const currency = derived(() => (menu()?.business.currency ?? place()?.currency) === 'eur' ? '€' : '$')
+const currency = derived(() => nativeCurrencySymbol(menu()?.business.currency ?? place()?.currency))
 const canOrder = derived(() => Boolean(place()?.isPartner && !place()?.ordersPaused && menu()
   && (place()?.offersDelivery || place()?.offersPickup || place()?.offersDineIn)))
 const menuSections = derived(() => {
@@ -371,9 +373,9 @@ onMount(() => {
       <View class="gap-2 pt-4 px-4">
         <View class="flex-row gap-2 items-center justify-between">
           <Text :text="place()?.name || ''" class="flex-1 font-bold text-[26px] text-fg" />
-          <Text :show="Number(place()?.ratingCount || 0) > 0" :text="'★ ' + place()?.ratingAverage + ' (' + place()?.ratingCount + ')'" :class="ui.ratingBadge" />
+          <Text :show="Number(place()?.ratingCount || 0) > 0" :text="nativeRating(place()?.ratingAverage, copy.locale, place()?.ratingCount)" :class="ui.ratingBadge" />
         </View>
-        <Text :text="[place()?.cuisine || nativeBusinessType(copy, place()?.type), nativePriceTier(place()?.priceTier), nativeOpenLabel(place(), copy.t)].filter(Boolean).join(' · ')" :class="ui.subtitle" />
+        <Text :text="[place()?.cuisine || nativeBusinessType(copy, place()?.type), nativePriceTier(place()?.priceTier, currency()), nativeOpenLabel(place(), copy.t)].filter(Boolean).join(' · ')" :class="ui.subtitle" />
         <Text :show="place()?.address || place()?.city" :text="place()?.address && place()?.city && String(place()?.address).trim().toLowerCase() !== String(place()?.city).trim().toLowerCase() ? place()?.address + ', ' + place()?.city : (place()?.address || place()?.city || '')" :class="ui.caption" />
         <Text :show="place()?.description" :text="place()?.description" :class="ui.body" class="mt-1" />
 

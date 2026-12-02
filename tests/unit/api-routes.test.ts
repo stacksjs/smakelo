@@ -3450,6 +3450,29 @@ describe('what a signed-in stranger still may not do', () => {
     assertDatabaseHas('payments', { order_id: orderId, status: 'refunded', transaction_id: transactionId })
   })
 
+  test('public directory and private saved lists preserve each listing’s market currency and price tier', async () => {
+    const [euroMarket, dollarMarket] = database.seed('markets', [
+      factory.market({ slug: 'menu-eur', currency: 'eur' }),
+      factory.market({ slug: 'menu-usd', currency: 'usd' }),
+    ])
+    database.seed('businesses', [
+      factory.business({ name: 'Euro Kitchen', slug: 'euro-kitchen', market_id: euroMarket, price_tier: 3 }),
+      factory.business({ name: 'Dollar Kitchen', slug: 'dollar-kitchen', market_id: dollarMarket, price_tier: 1 }),
+    ])
+    const german = { 'accept-language': 'de', 'x-visitor': 'menucurrencyfixtureguest' }
+    const expected = [
+      { slug: 'dollar-kitchen', currency: 'usd', priceTier: 1 },
+      { slug: 'euro-kitchen', currency: 'eur', priceTier: 3 },
+    ]
+    expect((await get('/businesses?sort=name', german)).body.data).toMatchObject(expected)
+    for (const { slug } of [...expected].reverse())
+      expect((await post(`/businesses/${slug}/save`, { saved: true }, german)).status).toBe(200)
+    const list = await route.handleRequest(new Request('http://localhost/saved', { headers: german }))
+    expect(list?.headers.get('cache-control')).toBe('private, no-store')
+    expect((await read(list)).body.data).toMatchObject(expected)
+    expect((await get('/saved', { 'x-visitor': 'anothercurrencyfixtureguest' })).body.data).toEqual([])
+  })
+
   test('saved places follow an account and merging guest lists does not duplicate them', async () => {
     seedShop()
     const guest = { 'x-visitor': 'guestfavoritesbrowser1234' }

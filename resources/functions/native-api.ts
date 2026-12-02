@@ -75,9 +75,22 @@ export function nativeMoney(cents: number, currency = '$', language = 'en'): str
   return new Intl.NumberFormat(language, { style: 'currency', currency: code }).format(Number(cents || 0) / 100)
 }
 
+export function nativeCurrencySymbol(currency: unknown): '€' | '$' {
+  const code = String(currency ?? '').toLowerCase()
+  return code === 'eur' || code === '€' ? '€' : '$'
+}
+
 export function nativePriceTier(tier: unknown, currency = '$'): string {
   const count = Math.max(1, Math.min(4, Number(tier) || 2))
-  return currency.repeat(count)
+  return nativeCurrencySymbol(currency).repeat(count)
+}
+
+export function nativeRating(average: number, language: string, count?: number): string {
+  if (!Number.isFinite(average) || average <= 0)
+    return ''
+  const rating = new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(average)
+  const reviews = count === undefined ? '' : ` (${new Intl.NumberFormat(language).format(count)})`
+  return `★ ${rating}${reviews}`
 }
 
 export function nativeEta(business: any): { from: number, to: number } | null {

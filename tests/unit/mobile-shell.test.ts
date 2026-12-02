@@ -505,12 +505,14 @@ describe('native buyer changes', () => {
           return { data: { business: { currency: 'eur', offersPickup: true }, sections: [{ name: 'Menü', items }] } }
         }
         if (path === `/api/businesses/${slug}`)
-          return { data: { business: { name: 'Fixture Kitchen', is_partner: true } } }
+          return { data: { business: { name: 'Fixture Kitchen', is_partner: true, price_tier: 3, rating_average: 4.7, rating_count: 12 } } }
         return { data: [] }
       },
     })
     try {
       await screen.waitFor(() => screen.texts().includes('Reibekuchen'), 'the full menu is visible')
+      expect(screen.texts()).toContain('★ 4,7 (12)')
+      expect(screen.texts().some(value => value.includes('€€€'))).toBe(true)
       const search = screen.byTestID('native-menu-search')!
       expect(search.props).toMatchObject({
         accessibilityLabel: 'Speisekarte durchsuchen',
@@ -662,6 +664,37 @@ describe('native buyer changes', () => {
       screen.unmount()
       previousFavorites.resolve({ data: [] })
       currentFavorites.resolve({ data: [] })
+    }
+  }, 30_000)
+
+  test('Saved keeps each market’s currency while its ratings follow the selected language', async () => {
+    const screen = mountNativeScreen(await screens(), 'Saved', {
+      appURL: origin,
+      apiBase: origin,
+      snapshots: { 'tipami-language': 'de' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativebuyerfixture'
+      },
+      api() {
+        return { data: [
+          { slug: 'euro-kitchen', name: 'Euro Kitchen', cuisine: 'Bergisch', currency: 'eur', priceTier: 3, ratingAverage: 4.7, ratingCount: 12 },
+          { slug: 'dollar-kitchen', name: 'Dollar Kitchen', cuisine: 'Pizza', currency: 'usd', priceTier: 1, ratingAverage: 4.2, ratingCount: 6 },
+        ] }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('★ 4,7'), 'saved ratings use German numbers')
+      expect(screen.texts()).toContain('★ 4,2')
+      expect(screen.texts()).toContain('Bergisch · €€€')
+      expect(screen.texts()).toContain('Pizza · $')
+      screen.keepSnapshot('tipami-language', 'en')
+      await screen.waitFor(() => screen.texts().includes('★ 4.7'), 'saved ratings switch to English numbers')
+      expect(screen.texts()).toContain('Bergisch · €€€')
+      expect(screen.texts()).toContain('Pizza · $')
+    }
+    finally {
+      screen.unmount()
     }
   }, 30_000)
 

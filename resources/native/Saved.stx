@@ -5,6 +5,7 @@ import {
   nativeImageUrl,
   nativeOpenLabel,
   nativePriceTier,
+  nativeRating,
   onNativeSessionChange,
 } from '../functions/native-api'
 import { nativeBusinessType, useNativeCopy } from '../functions/native-copy'
@@ -131,9 +132,9 @@ onMount(() => {
           <View class="gap-1 p-4">
             <View class="flex-row gap-2 items-center justify-between">
               <Text :text="place.name" class="flex-1 font-bold text-[18px] text-fg" />
-              <Text :show="Number(place.ratingCount || 0) > 0" :text="'★ ' + place.ratingAverage" :class="ui.ratingBadge" />
+              <Text :show="Number(place.ratingCount || 0) > 0" :text="nativeRating(place.ratingAverage, copy.locale)" :class="ui.ratingBadge" />
             </View>
-            <Text :text="[place.cuisine || nativeBusinessType(copy, place.type), nativePriceTier(place.priceTier), place.city].filter(Boolean).join(' · ')" :class="ui.subtitle" />
+            <Text :text="[place.cuisine || nativeBusinessType(copy, place.type), place.currency && nativePriceTier(place.priceTier, place.currency), place.city].filter(Boolean).join(' · ')" :class="ui.subtitle" />
             <Text :text="nativeOpenLabel(place, copy.t)" :class="place.openState === 'open' ? ui.openBadge : ui.closedBadge" />
           </View>
         </Pressable>
