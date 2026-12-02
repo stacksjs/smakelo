@@ -16,7 +16,7 @@ import {
   onNativeSessionChange,
   regionBySlug,
 } from '../functions/native-api'
-import type { ActivityItem } from '../functions/native-activity'
+import type { ActivityItem } from '../../app/Actions/Social/activity'
 import { nativeActivityItems, nativeActivityLine, nativePersonPath } from '../functions/native-activity'
 import { nativeBusinessType, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'

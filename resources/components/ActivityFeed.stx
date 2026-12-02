@@ -51,7 +51,7 @@ defineClientPayload({ author, market, pageSize })
 </script>
 
 <script client lang="ts">
-import type { ActivityItem } from '../functions/activity'
+import type { ActivityItem } from '../../app/Actions/Social/activity'
 import { agoLabel, personPath, placePath } from '../functions/activity'
 import { say } from '../functions/i18n'
 import { apiGet } from '../functions/session'

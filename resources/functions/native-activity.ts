@@ -8,8 +8,6 @@ import { agoLabel } from './activity'
  * same entry.
  */
 
-export type { ActivityItem }
-
 /** "wrote a review for Fog & Filter · 3 days ago", in the reader's language. */
 export function nativeActivityLine(copy: I18n, item: ActivityItem): string {
   const when = agoLabel(item.at, copy.t('activity.just_now'), copy.locale)

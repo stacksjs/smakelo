@@ -394,7 +394,7 @@ const canonicalPath = '/account'
       import { personPath } from '../functions/activity'
       import { say } from '../functions/i18n'
       import {
-        ACCOUNT_CHANGED, apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, loadAuthToken, me,
+        apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, loadAuthToken, me,
         rememberSocialInvitation, send, setAuthToken, socialSignInUrl, takeSocialSignInReturn, visitorToken,
       } from '../functions/session'
 
@@ -509,13 +509,13 @@ const canonicalPath = '/account'
        */
       const publicHandle = state('')
 
-      async function loadPublicHandle() {
-        const answer = await apiGet('/api/profile', 'no-store').catch(() => null)
-        publicHandle.set(answer?.ok ? String((await answer.json()).data?.handle ?? '') : '')
+      async function loadPublicHandle(token: string) {
+        const profile = await apiGet('/api/profile', 'no-store')
+          .then(answer => answer.ok ? answer.json() : null)
+          .catch(() => null)
+        if (authToken() === token)
+          publicHandle.set(String(profile?.data?.handle ?? ''))
       }
-
-      useEventListener(ACCOUNT_CHANGED, () => { void loadPublicHandle() })
-      void loadPublicHandle()
 
       const tiles = derived(() => [
         { label: tileLabel('saved', carries().saved, 'saved place', 'saved places'), count: carries().saved, href: '/saved', icon: 'i-hugeicons-bookmark-02' },
@@ -592,7 +592,9 @@ const canonicalPath = '/account'
           carries.set(data.carries)
           account.set(loadedAccount)
           if (data.user)
-            await Promise.all([loadAddresses(), reviewInvitation()])
+            await Promise.all([loadAddresses(), reviewInvitation(), loadPublicHandle(token)])
+          else
+            publicHandle.set('')
         }
         finally {
           accountLoading.set(false)
@@ -814,6 +816,7 @@ const canonicalPath = '/account'
           forgetMe()
           user.set(null)
           account.set(null)
+          publicHandle.set('')
           invitation.set(null)
           invitationVehicle.set('')
           invitationError.set('')

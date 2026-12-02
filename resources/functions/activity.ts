@@ -1,12 +1,8 @@
-import type { ActivityItem } from '../../app/Actions/Social/activity'
-
 /**
  * What the activity feed and the profile page share on the client: how long
  * ago something happened, in the reader's language, and the address of a
  * person or a place under the locale the page was served in.
  */
-
-export type { ActivityItem }
 
 type TipamiGlobal = typeof globalThis & { Tipami?: { locale?: string } }
 

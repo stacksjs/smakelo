@@ -175,7 +175,10 @@ const customer = story(
   'Alex Rivera. Signing in carries the saved places, orders, reviews and shares of this browser onto the account, so they are there on the next device.',
   DESKTOP,
   [
-    scene('account', 'Your account', 'What the account holds, the delivery addresses, and the way out.', view => signIn(view, 'customer@tipami.test', 'Alex Rivera', '')),
+    scene('account', 'Your account', 'What the account holds, your public profile, and the way out.', async (view) => {
+      await signIn(view, 'customer@tipami.test', 'Alex Rivera', '')
+      await until(view, `[...document.querySelectorAll('main a[href^="/people/"]')].some(link => link.textContent?.includes('View your public profile') && link.getClientRects().length > 0)`, 'the public profile link to appear')
+    }),
     scene('save', 'Saving a place', 'One click on a place page.', async (view) => {
       await open(view, '/places/nonna-pia')
       // Recording twice must not un-save it: only save when it is not saved.

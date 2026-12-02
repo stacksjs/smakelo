@@ -1,7 +1,7 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { PublicProfile } from '../../app/Actions/Social/profile'
-import type { ActivityItem } from '../functions/native-activity'
+import type { ActivityItem } from '../../app/Actions/Social/activity'
 import { monthLabel } from '../functions/activity'
 import { nativeActivityItems, nativeActivityLine } from '../functions/native-activity'
 import { createNativeApi, nativeImageUrl, onNativeSessionChange } from '../functions/native-api'
