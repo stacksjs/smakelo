@@ -7,19 +7,19 @@ description: "Every Tipami view captured automatically across guest, buyer, merc
 
 # Every Screen
 
-27 of 33 screens, captured automatically from the application's views with @stacksjs/docs 0.75.755. A new view appears here after the next capture.
+28 of 34 screens, captured automatically from the application's views with @stacksjs/docs 0.75.755. A new view appears here after the next capture.
 
 ## Walkthrough video (desktop)
 
 <video controls playsinline preload="none" src="/screens/film-desktop.mp4" poster="/screens/index/guest-desktop.png" style="width:100%;max-width:1100px;height:auto"></video>
 
-28 screens in 56 seconds. [Download the video](/screens/film-desktop.mp4).
+29 screens in 58 seconds. [Download the video](/screens/film-desktop.mp4).
 
 ## Walkthrough video (mobile)
 
 <video controls playsinline preload="none" src="/screens/film-mobile.mp4" poster="/screens/index/guest-mobile.png" style="width:100%;max-width:390px;height:auto"></video>
 
-20 screens in 40 seconds. [Download the video](/screens/film-mobile.mp4).
+21 screens in 42 seconds. [Download the video](/screens/film-mobile.mp4).
 
 ## Account
 
@@ -109,6 +109,24 @@ Address: `/courier`
 <figure>
   <img src="/screens/courier/courier-mobile.png" alt="Courier dispatch console, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
   <figcaption>mobile, 390 by 844, signed in as courier</figcaption>
+</figure>
+
+## Data sources
+
+### Data sources
+
+The Data sources screen, served at /data-sources.
+
+Address: `/data-sources`
+
+<figure>
+  <img src="/screens/data-sources/guest-desktop.png" alt="Data sources, desktop" width="1280" height="800" loading="lazy" style="display:block;width:100%;max-width:1280px;height:auto">
+  <figcaption>desktop, 1280 by 800, signed in as guest</figcaption>
+</figure>
+
+<figure>
+  <img src="/screens/data-sources/guest-mobile.png" alt="Data sources, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
+  <figcaption>mobile, 390 by 844, signed in as guest</figcaption>
 </figure>
 
 ## Discover

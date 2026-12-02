@@ -20,6 +20,12 @@ The Dashboard / marketplace screen, served at /dashboard/marketplace.
 
 **skipped:** Hosted separately on the Stacks Admin Dashboard (https://smakelo-ops.stacksjs.com/marketplace), not the storefront origin.
 
+## Data sources (guest, desktop)
+
+The Data sources screen, served at /data-sources.
+
+![Data sources](data-sources/guest-desktop.png)
+
 ## Discover (guest, desktop)
 
 Full local marketplace directory with dish search, dietary tags, open-now market-time filtering, Bayesian sorting, and interactive map.
@@ -121,6 +127,12 @@ Sign-in screen for guests and role-scoped account hub for signed-in buyers.
 The Dashboard / marketplace screen, served at /dashboard/marketplace.
 
 **skipped:** Hosted separately on the Stacks Admin Dashboard (https://smakelo-ops.stacksjs.com/marketplace), not the storefront origin.
+
+## Data sources (guest, mobile)
+
+The Data sources screen, served at /data-sources.
+
+![Data sources](data-sources/guest-mobile.png)
 
 ## Discover (guest, mobile)
 
