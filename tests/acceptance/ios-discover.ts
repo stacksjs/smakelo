@@ -114,6 +114,8 @@ const transport = Bun.serve({
 const controller = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
+  // XCTest waits for simulator control and the matching application evidence.
+  idleTimeout: 90,
   async fetch(request) {
     const url = new URL(request.url)
     if (url.pathname === '/script')
@@ -122,8 +124,18 @@ const controller = Bun.serve({
       const note = (await request.text()).trim()
       tracking.note(note)
       console.log(note.replace(/(tipami:\/\/track\?code=)[a-f0-9]+/g, '$1[fixture]'))
-      await courier.checkpoint(note)
       return new Response('ok')
+    }
+    if (url.pathname === '/exec') {
+      const name = url.searchParams.get('name') ?? ''
+      try {
+        if (await courier.checkpoint(name))
+          return new Response('ok')
+      }
+      catch (error) {
+        console.error(name, error)
+        return new Response('Simulator checkpoint failed', { status: 500 })
+      }
     }
     if (url.pathname === '/save') {
       const name = url.searchParams.get('name') ?? ''

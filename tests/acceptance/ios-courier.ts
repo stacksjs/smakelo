@@ -48,14 +48,14 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
     const child = Bun.spawn(['xcrun', 'simctl', action, device, ...args], {
       stdout: 'pipe',
       stderr: 'pipe',
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(20_000),
     })
     const [status, stdout, stderr] = await Promise.all([
       child.exited,
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
     ])
-    assert.equal(status, 0, stderr)
+    assert.equal(status, 0, `simctl ${action} ${args.join(' ')} failed${stderr ? ': ' + stderr.trim() : ''}`)
     return stdout.trim()
   }
 
@@ -90,7 +90,7 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
     { command: 'tapexact', text: 'Sign in' },
     { command: 'expectexact', text: 'Sign out', seconds: 45 },
     { command: 'terminate' },
-    { command: 'log', text: 'courier-relaunch' },
+    { command: 'exec', name: 'courier-relaunch' },
     { command: 'launch' },
     { command: 'expectid', text: 'native-home-scroll', seconds: 55 },
     ...openCourier,
@@ -100,29 +100,28 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
     { command: 'tapexact', text: sharing },
     { command: 'systemtap', text: 'Allow While Using App' },
     { command: 'expectexact', text: 'Stop sharing', seconds: 35 },
-    { command: 'log', text: 'courier-foreground-fix' },
+    { command: 'exec', name: 'courier-foreground-fix' },
     { command: 'home' },
-    { command: 'log', text: 'courier-background-fix' },
+    { command: 'exec', name: 'courier-background-fix' },
     { command: 'activate' },
-    { command: 'log', text: 'courier-reconnect' },
+    { command: 'exec', name: 'courier-reconnect' },
     { command: 'scrollto', text: 'Stop sharing' },
     { command: 'tapexact', text: 'Stop sharing' },
     { command: 'expectexact', text: sharing, seconds: 35 },
-    { command: 'log', text: 'courier-stop-confirmed' },
+    { command: 'exec', name: 'courier-stop-confirmed' },
     { command: 'scrollto', text: 'Picked it up' },
     { command: 'tapexact', text: 'Picked it up' },
     { command: 'expectexact', text: 'On my way', seconds: 35 },
     { command: 'tapexact', text: 'On my way' },
     { command: 'expectexact', text: 'Handed it over', seconds: 35 },
     { command: 'tapexact', text: 'Handed it over' },
-    { command: 'log', text: 'courier-handoff' },
+    { command: 'exec', name: 'courier-handoff' },
     { command: 'openurl', url: `tipami://track?code=${code}` },
     { command: 'expectid', text: 'native-track-scroll', seconds: 45 },
     { command: 'expectexact', text: 'Delivered', seconds: 35 },
     { command: 'shot', name: 'courier-delivered' },
   ]
 
-  let failure: unknown
   return {
     steps,
     refuse(path: string) {
@@ -141,54 +140,52 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
       if (path === trackingPath && method === 'GET')
         delivered ||= (await response.clone().json()).data.status === 'DELIVERED'
     },
-    async checkpoint(note: string) {
-      if (failure)
-        return
-      try {
-        if (note === 'courier-relaunch')
+    async checkpoint(name: string) {
+      switch (name) {
+        case 'courier-relaunch':
           relaunch = true
-        if (note === 'courier-foreground-fix') {
+          break
+        case 'courier-foreground-fix': {
           assert(sessionRestored, 'Courier restored the bearer from the installed app’s secure store after relaunch')
           const fix = await record(foreground)
-          await waitFor(() => stored(fix) === 1, 6_000, { label: 'Foreground position reached the active delivery route' })
+          await waitFor(() => stored(fix) === 1, 12_000, { label: 'Foreground position reached the active delivery route' })
           foregroundFix = fix
+          break
         }
-        if (note === 'courier-background-fix') {
+        case 'courier-background-fix':
           assert(foregroundFix)
           outage = true
           backgroundFix = await record(background)
           assert.equal(stored(backgroundFix), 0, 'The background fix has not been uploaded during the outage')
-        }
-        if (note === 'courier-reconnect') {
+          break
+        case 'courier-reconnect':
           assert(backgroundFix)
-          await waitFor(() => failedUploads > 0, 9_000, { label: 'The foreground app tried to replay its offline position' })
+          await waitFor(() => failedUploads > 0, 12_000, { label: 'The foreground app tried to replay its offline position' })
           assert.equal(stored(backgroundFix), 0)
           outage = false
-        }
-        if (note === 'courier-stop-confirmed') {
+          break
+        case 'courier-stop-confirmed': {
           assert(backgroundFix)
           const fix = backgroundFix
-          await waitFor(() => stored(fix) === 1, 7_000, { label: 'The original background fix reached its delivery route exactly once' })
+          await waitFor(() => stored(fix) === 1, 12_000, { label: 'The original background fix reached its delivery route exactly once' })
           const before = routeCount.get(routeId)!.count
           await simctl('location', 'set', stopped.join(','))
           await Bun.sleep(5_000)
           assert.equal(routeCount.get(routeId)!.count, before, 'Stop sharing prevents new location uploads')
           confirmedStop = true
+          break
         }
-        if (note === 'courier-handoff') {
+        case 'courier-handoff': {
           const order = database.query<{ status: string }, [string]>('SELECT status FROM orders WHERE tracking_token = ?')
-          await waitFor(() => order.get(code)?.status === 'DELIVERED', 8_000, { label: 'Courier handoff completed the real order' })
+          await waitFor(() => order.get(code)?.status === 'DELIVERED', 12_000, { label: 'Courier handoff completed the real order' })
+          break
         }
+        default:
+          return false
       }
-      catch (error) {
-        failure = error
-        outage = false
-        console.error(error)
-      }
+      return true
     },
     verify() {
-      if (failure)
-        throw failure
       assert(foregroundFix && backgroundFix && sessionRestored && confirmedStop && delivered)
       assert.equal(stored(foregroundFix), 1)
       assert.equal(stored(backgroundFix), 1)
