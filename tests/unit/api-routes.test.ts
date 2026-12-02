@@ -1,20 +1,25 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
+import { generateKeyPairSync } from 'node:crypto'
 import { resolve } from 'node:path'
 import { config } from '@stacksjs/config'
+import { fcm } from '@stacksjs/push'
 import { route } from '@stacksjs/router'
 import { compileNativeBundle } from '@stacksjs/stx/native'
 import type { NativeCraft } from '@stacksjs/stx/native'
 import { mountNativeScreen, status as nativeStatus, type NativeNode, waitFor as waitForNative } from '@stacksjs/stx/native/testing'
 import { localTime } from '../../app/Actions/Business/hours'
 import { placeViewModel } from '../../app/Actions/Business/place-view'
+import { translateFor } from '../../app/Actions/Locale/translate'
 import type { CourierVehicleType } from '../../app/Actions/Courier/vehicle-type'
 import { farmDate } from '../../app/Actions/Csa/calendar'
 import { viewerFor } from '../../app/Actions/Account/access'
 import type { MerchantConnectProvider } from '../../app/Actions/Payment/merchant-connect'
 import { merchantConnectAccess, merchantConnectStatus, startMerchantConnect } from '../../app/Actions/Payment/merchant-connect'
+import SendCourierOfferPush from '../../app/Jobs/SendCourierOfferPush'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
 import { nativeCourierLocation, runNativeCourierLocation, stopNativeCourierLocationBeforeSignOut } from '../../resources/functions/native-courier-location'
+import { nativeCourierOffers } from '../../resources/functions/native-courier-offers'
 import { nativeCheckout } from '../../resources/lib/native-checkout'
 
 /**
@@ -798,6 +803,37 @@ describe('what a signed-in stranger still may not do', () => {
     expect(guest?.customer_id).toBeGreaterThan(0)
   })
 
+  test('a courier can rotate or revoke their own offer device and a revoked registration cannot resume', async () => {
+    const email = 'offer-device@example.invalid'
+    const owner = { authorization: `Bearer ${await signIn(['courier'], email)}` }
+    const ownerId = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get(email)!.id
+    const [courierId] = database.seed('couriers', [factory.courier({ user_id: ownerId })])
+    const outsider = { authorization: `Bearer ${await signIn(['courier'])}` }
+    const path = `/courier/${courierId}/offer-notifications`
+    const registration = { deviceId: crypto.randomUUID(), token: 'first-offer-device-token', locale: 'de' }
+    expect((await post(path, registration)).status).toBe(401)
+    expect((await post(path, registration, outsider)).status).toBe(403)
+    expect((await post(path, registration, owner)).status).toBe(200)
+    expect((await post(path, registration, owner)).status).toBe(200)
+    assertDatabaseCount('push_devices', 1)
+    assertDatabaseHas('push_devices', { uuid: registration.deviceId, user_id: ownerId, courier_id: courierId, token: registration.token, locale: 'de', active: 1 })
+
+    const rotated = { ...registration, token: 'updated-offer-device-token' }
+    expect((await post(path, rotated, owner)).status).toBe(200)
+    assertDatabaseHas('push_devices', { uuid: registration.deviceId, token: rotated.token, active: 1 })
+    expect((await post('/push/register', { platform: 'android', token: rotated.token })).status).toBe(422)
+
+    expect((await post(`${path}/unsubscribe`, registration, outsider)).status).toBe(403)
+    expect((await post(`${path}/unsubscribe`, registration, owner)).status).toBe(200)
+    expect((await post(`${path}/unsubscribe`, registration, owner)).status).toBe(200)
+    expect((await post(path, rotated, owner)).status).toBe(409)
+    assertDatabaseHas('push_devices', { uuid: registration.deviceId, courier_id: courierId, active: 0 })
+
+    const cancelled = { ...registration, deviceId: crypto.randomUUID() }
+    expect((await post(`${path}/unsubscribe`, cancelled, owner)).status).toBe(200)
+    expect((await post(path, cancelled, owner)).status).toBe(409)
+  })
+
   test('only the owning team owner may onboard a merchant to Stripe', async () => {
     const { owner, teamId } = await connectedShop()
     const outsider = { authorization: `Bearer ${await signIn(['merchant'])}` }
@@ -1569,6 +1605,135 @@ describe('what a signed-in stranger still may not do', () => {
     return { headers, trackingPath, businessId, marketId, orderId: orderId!, courierId: courierId!, courierPath, statementPath, pickup, dropoff, routeId, offerId: body.data.offer.id }
   }
 
+  test('dispatch queues an expiring FCM notification for the assigned courier and retires rejected tokens', async () => {
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
+    const messages: Array<{ token: string, data: Record<string, string>, notification: { title: string, body: string }, android: { ttl: string } }> = []
+    const invalidToken = 'unregistered-courier-device'
+    const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (String(url) === 'https://oauth2.googleapis.com/token')
+        return Response.json({ access_token: 'simulated-provider-access-token', expires_in: 3600 })
+      expect(String(url)).toBe('https://fcm.googleapis.com/v1/projects/tipami-test/messages:send')
+      const { message } = JSON.parse(String(init?.body))
+      messages.push(message)
+      if (message.token === invalidToken)
+        return Response.json({ error: { details: [{ errorCode: 'UNREGISTERED' }] } }, { status: 404 })
+      return Response.json({ name: 'projects/tipami-test/messages/1' })
+    })
+    fcm.configure({ projectId: 'tipami-test', serviceAccount: { clientEmail: 'push@example.invalid', privateKey } })
+    try {
+      const { courierId, token, orderId } = await courierDeliveryFixture()
+      const headers = { authorization: `Bearer ${token}` }
+      const path = `/courier/${courierId}/offer-notifications`
+      const registration = { deviceId: crypto.randomUUID(), token: 'active-courier-device', locale: 'de' }
+      const invalid = { ...registration, deviceId: crypto.randomUUID(), token: invalidToken }
+      expect((await get(path, headers)).body.data.configured).toBe(true)
+      expect((await post(path, registration, headers)).status).toBe(200)
+      expect((await post(path, invalid, headers)).status).toBe(200)
+
+      const otherEmail = 'unassigned-courier@example.invalid'
+      const otherToken = await signIn(['courier'], otherEmail)
+      const otherUser = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get(otherEmail)!
+      const [unassignedId] = database.seed('couriers', [factory.courier({ user_id: otherUser.id })])
+      expect((await post(`/courier/${unassignedId}/offer-notifications`, {
+        ...registration, deviceId: crypto.randomUUID(), token: 'unassigned-courier-device',
+      }, { authorization: `Bearer ${otherToken}` })).status).toBe(200)
+
+      const offer = database.connection().query<{ id: number, expires_at: number }, [number]>('SELECT id, expires_at FROM delivery_offers WHERE order_id = ?').get(orderId)!
+      expect(database.connection().query<{ queue: string }, []>("SELECT queue FROM jobs WHERE payload LIKE '%SendCourierOfferPush%'").all()).toEqual([{ queue: 'delivery-offers' }])
+      await SendCourierOfferPush.handle!({ offerId: offer.id })
+      expect(messages.map(message => message.token).sort()).toEqual([registration.token, invalidToken])
+      const message = messages.find(message => message.token === registration.token)!
+      expect(message.data).toEqual({ offerId: String(offer.id), courierId: String(courierId), expiresAt: String(offer.expires_at), category: 'courier_offer' })
+      expect(message.notification).toEqual({ title: translateFor('courier.offer_title', 'de'), body: translateFor('native.courier.alerts_open', 'de') })
+      expect(Number.parseInt(message.android.ttl)).toBeGreaterThan(0)
+      expect(Number.parseInt(message.android.ttl)).toBeLessThanOrEqual(60)
+      assertDatabaseHas('push_devices', { uuid: invalid.deviceId, active: 0 })
+      expect((await post(path, invalid, headers)).status).toBe(409)
+      expect((await post(path, { ...invalid, token: 'rotated-valid-courier-device' }, headers)).status).toBe(200)
+      assertDatabaseHas('push_devices', { uuid: invalid.deviceId, active: 1 })
+
+      database.connection().query('UPDATE delivery_offers SET expires_at = ? WHERE id = ?').run(Math.floor(Date.now() / 1000), offer.id)
+      await SendCourierOfferPush.handle!({ offerId: offer.id })
+      expect(messages).toHaveLength(2)
+    }
+    finally {
+      fcm.resetConfiguration()
+      fcm.clearAccessTokens()
+      fetch.mockRestore()
+    }
+  })
+
+  test('native courier waits for permission, rotates the same enrollment and revokes it before switching accounts', async () => {
+    const { courierId, token } = await courierDeliveryFixture()
+    const headers = { authorization: `Bearer ${token}` }
+    const storage = new Map<string, unknown>()
+    let permission = 'denied'
+    let registrations = 0
+    let issuedToken = 'native-first-courier-token'
+    const host = {
+      platform: 'android',
+      capabilities: { storageSetIfAbsent: true, storageCompareAndSet: true },
+      crypto: { randomUUID: async () => crypto.randomUUID() },
+      snapshots: { get: () => 'nl' },
+      storage: {
+        get: async (key: string) => storage.get(key) ?? null,
+        async setIfAbsent(key: string, value: unknown) {
+          if (storage.has(key))
+            return false
+          storage.set(key, value)
+          return true
+        },
+        async compareAndSet(key: string, previous: unknown, value: unknown) {
+          if (JSON.stringify(storage.get(key)) !== JSON.stringify(previous))
+            return false
+          storage.set(key, value)
+          return true
+        },
+      },
+      push: {
+        getPermissionStatus: async () => permission,
+        requestPermission: async () => permission,
+        async register() {
+          registrations++
+          return issuedToken
+        },
+      },
+    } as unknown as NativeCraft
+    const courier = {
+      scope: 'session:courier',
+      current: async () => true,
+      async send(path: string, _method?: string, body?: unknown) {
+        const result = await post(path.replace(/^\/api/, ''), body, headers)
+        return { ...result, ok: result.status === 200 }
+      },
+    }
+    const alerts = nativeCourierOffers(host, 'https://tipami.example.invalid')
+    expect(await alerts.enable(courierId, courier)).toBe(false)
+    expect(registrations).toBe(0)
+    expect(await alerts.read()).toBeNull()
+
+    permission = 'granted'
+    expect(await alerts.enable(courierId, courier)).toBe(true)
+    const entry = await alerts.read()
+    expect(entry && entry.phase).toBe('enabled')
+    if (!entry)
+      throw new Error('Missing device enrollment')
+    assertDatabaseHas('push_devices', { uuid: entry.id, courier_id: courierId, token: issuedToken, locale: 'nl', active: 1 })
+    const other = { ...courier, scope: 'session:unrelated' }
+    await alerts.disable(other)
+    expect(await alerts.read()).toEqual(entry)
+    issuedToken = 'native-rotated-courier-token'
+    await alerts.refresh(courier, issuedToken)
+    assertDatabaseHas('push_devices', { uuid: entry.id, token: issuedToken, active: 1 })
+    expect(JSON.stringify([...storage.values()])).not.toContain(issuedToken)
+
+    const finishSignOut = await alerts.beforeSignOut(courier)
+    assertDatabaseHas('push_devices', { uuid: entry.id, token: `revoked:${entry.id}`, active: 0 })
+    await expect(alerts.enable(courierId, courier)).rejects.toThrow('Your session changed')
+    await finishSignOut()
+    expect(await alerts.read()).toBe(false)
+  })
+
   test('German native checkout recovers the original order after its placement reply is lost', async () => {
     const { productId } = shopWithADish()
     const token = await signIn(['customer'])
@@ -1661,6 +1826,7 @@ describe('what a signed-in stranger still may not do', () => {
     const sessionKey = `tipami.session:${origin}`
     const credentials: Record<string, string> = { [sessionKey]: token, 'tipami.visitor': 'nativecouriertest1289' }
     let locationJournal: unknown = null
+    let offersJournal: unknown = null
     const compiled = await compileNativeBundle({
       screens: { Courier: resolve('resources/native/Courier.stx') },
       initialScreen: 'Courier',
@@ -1670,14 +1836,35 @@ describe('what a signed-in stranger still may not do', () => {
     const screen = mountNativeScreen(compiled.code, 'Courier', {
       appURL: origin,
       apiBase: origin,
+      platform: 'android',
       sessionTokenKey: sessionKey,
       secureStorage: credentials,
-      capabilities: ['crypto', 'geolocation', 'locationRecordingOwnership', 'locationRecordingIntentIdentity', 'storageCompareAndSet', 'storageSetIfAbsent'],
+      capabilities: ['crypto', 'geolocation', 'locationRecordingOwnership', 'locationRecordingIntentIdentity', 'storageCompareAndSet', 'storageSetIfAbsent', 'push'],
       native(module, method, args) {
         if (module === 'SecureStorage' && method === 'get')
           return credentials[String(args[0])] ?? null
         if (module === 'Crypto' && method === 'randomUUID')
           return crypto.randomUUID()
+        if (module === 'Push' && method === 'getPermissionStatus')
+          return 'notDetermined'
+        if (module === 'Push' && method === 'requestPermission')
+          return 'granted'
+        if (module === 'Push' && method === 'register')
+          return 'compiled-screen-courier-token'
+        if (module === 'Storage' && String(args[0]).startsWith('tipami.courier.offers:')) {
+          if (method === 'get')
+            return offersJournal
+          if (method === 'setIfAbsent') {
+            expect(offersJournal).toBeNull()
+            offersJournal = args[1]
+            return true
+          }
+          if (method === 'compareAndSet') {
+            expect(args[1]).toEqual(offersJournal)
+            offersJournal = args[2]
+            return true
+          }
+        }
         if (module === 'Storage' && method === 'get')
           return locationJournal
         if (module === 'Storage' && method === 'setIfAbsent') {
@@ -1694,6 +1881,8 @@ describe('what a signed-in stranger still may not do', () => {
           throw Object.assign(new Error('Location is not allowed'), { code: 'PERMISSION_DENIED' })
       },
       async api(path, init) {
+        if (init.method === 'GET' && path === `/api/courier/${courierId}/offer-notifications`)
+          return nativeStatus(200, { data: { configured: true } })
         const result = await route.handleRequest(new Request(
           `http://localhost${path.replace(/^\/api(?=\/)/, '')}`,
           { method: init.method, body: init.body, headers: init.headers },
@@ -1717,6 +1906,12 @@ describe('what a signed-in stranger still may not do', () => {
     }
 
     try {
+      await tap('native-courier-offer-alerts', translateFor('native.courier.alerts_enable', 'en'))
+      await screen.waitFor(() => screen.texts().includes(translateFor('native.courier.alerts_enabled', 'en')), 'courier offer notifications enabled')
+      assertDatabaseHas('push_devices', { courier_id: courierId, token: 'compiled-screen-courier-token', active: 1 })
+      await tap('native-courier-offer-alerts', translateFor('native.courier.alerts_disable', 'en'))
+      await screen.waitFor(() => screen.texts().includes(translateFor('native.courier.alerts_intro', 'en')), 'courier offer notifications disabled')
+      assertDatabaseHas('push_devices', { courier_id: courierId, active: 0 })
       await tap('native-courier-shift', 'Go online')
       await screen.waitFor(() => screen.texts().includes('Online and accepting offers'), 'online shift')
       await tap('native-courier-accept', 'Accept')

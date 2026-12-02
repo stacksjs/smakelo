@@ -3,6 +3,7 @@ import type { NativeCraft } from '@stacksjs/stx/native'
 import { createNativeApi, onNativeSessionChange } from '../functions/native-api'
 import { announceNativeCopy, useNativeCopy } from '../functions/native-copy'
 import { stopNativeCourierLocationBeforeSignOut } from '../functions/native-courier-location'
+import { nativeCourierOffers } from '../functions/native-courier-offers'
 import { NATIVE_LANGUAGE_PREFERENCE, nativeLanguageOptions, nativeLocalizedPath, type NativeLanguage } from '../functions/native-language'
 import { nativeUi as ui } from '../functions/native-ui'
 
@@ -154,10 +155,12 @@ async function signOut() {
     if (!await buyer.current())
       return
     await stopNativeCourierLocationBeforeSignOut(craft, api.origin)
+    const clearOfferSignOut = await nativeCourierOffers(craft, api.origin).beforeSignOut(buyer)
     await buyer.send('/logout', 'POST', {}).catch(() => {})
     if (!await buyer.current())
       return
     await api.clearToken()
+    await clearOfferSignOut()
     void craft.haptics?.selection?.()
     account.set(null)
     surfaces.set(null)

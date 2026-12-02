@@ -205,6 +205,17 @@ jobs:
           packages: platform-tools
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - run: bun install --frozen-lockfile
+      - name: Configure Android Firebase when provided
+        env:
+          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            umask 077
+            config_file="$RUNNER_TEMP/tipami-google-services.json"
+            printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" > "$config_file"
+            jq -e 'any(.client[]; .client_info.android_client_info.package_name == "org.tipami.app")' "$config_file" > /dev/null
+            printf 'ANDROID_GOOGLE_SERVICES_FILE=%s\n' "$config_file" >> "$GITHUB_ENV"
+          fi
       - run: ./buddy build:android
       - uses: actions/upload-artifact@v7
         with:

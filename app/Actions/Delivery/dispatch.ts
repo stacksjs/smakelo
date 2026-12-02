@@ -2,6 +2,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
 import { distanceInMeters } from '../Business/geo'
 import { isCourierVehicleType } from '../Courier/vehicle-type'
+import { queueCourierOfferPush } from '../Notify/dispatch'
 import { courierEligibleForRetry, currentInterruptedStop, currentRetry, dispatchableOrders, retryRoundExhausted, marketplaceDeliveryOrder } from './issues'
 import { appendStopsToActiveRoute, richOfferForCourier } from './predictive-dispatch'
 import type { RichCourierOffer } from './predictive-dispatch'
@@ -136,6 +137,7 @@ export async function offerReadyDeliveries(firstOrderId?: number): Promise<void>
       maxTries: 5,
       backoff: [2, 5, 10, 30],
     })
+    await queueCourierOfferPush(Number(offer.id))
   }
 }
 

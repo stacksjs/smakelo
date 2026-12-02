@@ -1,13 +1,14 @@
 import { response, route } from '@stacksjs/router'
 import type { Viewer } from '../app/Actions/Account/access'
-import { businessesFor, can, canActOnBusiness, courierFor } from '../app/Actions/Account/access'
+import { businessesFor, can, canActOnBusiness } from '../app/Actions/Account/access'
 import { courierConnectStatus, startCourierConnectOnboarding } from '../app/Actions/Courier/connect'
+import { isOfferDeviceId, registerCourierOfferDevice, revokeCourierOfferDevice } from '../app/Actions/Courier/offer-notifications'
 import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistStatus, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
 import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
 import { readMediaPhoto, uploadBusinessPhoto, uploadReviewPhoto } from '../app/Actions/Media/photos'
 import { kitchenStatusFor, kitchenTicketForOrder, merchantAnalytics, saveKitchenPrinter, setKitchenBusyMode } from '../app/Actions/Merchant/kitchen-ops'
 import { applyMenuImport, previewMenuImport } from '../app/Actions/Merchant/menu-import'
-import { registerPushDevice } from '../app/Actions/Notify/dispatch'
+import { courierOfferPushConfigured, registerPushDevice } from '../app/Actions/Notify/dispatch'
 import { enableGroupSplitPay, groupSplitSummary, markGroupSharePaid } from '../app/Actions/Order/group-split'
 import { recheckOrderIssueRefund } from '../app/Actions/Order/issue-refund'
 import { decideAdminOrderIssue, listOrderIssues, openAdminOrderIssues, reportOrderIssue } from '../app/Actions/Order/issues'
@@ -78,12 +79,9 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const userId = viewer?.id ?? null
     const visitor = visitorOf(request)
     const customerId = await customerForBuyer(visitor, userId)
-    const courier = viewer ? await courierFor(viewer) : null
-
     const res = await registerPushDevice({
       userId,
       customerId,
-      courierId: courier?.id ?? null,
       businessId,
       platform: body.platform === 'android' || body.platform === 'web' ? body.platform : 'ios',
       token: String(body.token ?? ''),
@@ -92,6 +90,42 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     if (!res.ok)
       return response.json({ message: res.reason }, 422)
     return response.json({ data: { ok: true } })
+  })
+
+  route.get('/courier/{id}/offer-notifications', async (request: any) => {
+    const courierId = Number(request.getParam('id'))
+    const viewer = await viewerOf(request)
+    if (!viewer || !await isThisCourier(viewer, courierId))
+      return refuse(viewer)
+
+    return Response.json({ data: { configured: await courierOfferPushConfigured() } }, { headers: { 'Cache-Control': 'private, no-store' } })
+  })
+
+  route.post('/courier/{id}/offer-notifications', async (request: any) => {
+    const courierId = Number(request.getParam('id'))
+    const viewer = await viewerOf(request)
+    if (!viewer || !await isThisCourier(viewer, courierId))
+      return refuse(viewer)
+
+    const { deviceId, token, locale } = await readJsonBody(request)
+    if (!isOfferDeviceId(deviceId) || typeof token !== 'string' || !/^[A-Za-z0-9_-][A-Za-z0-9_:-]{15,511}$/.test(token))
+      return response.json({ message: 'Invalid courier notification device.' }, 422)
+    const language = locale === 'de' || locale === 'nl' ? locale : 'en'
+    const registered = await registerCourierOfferDevice({ userId: viewer.id, courierId, deviceId: deviceId.toLowerCase() }, token, language)
+    return registered ? response.json({ data: { ok: true } }) : response.json({ message: 'Device registration is unavailable.' }, 409)
+  })
+
+  route.post('/courier/{id}/offer-notifications/unsubscribe', async (request: any) => {
+    const courierId = Number(request.getParam('id'))
+    const viewer = await viewerOf(request)
+    if (!viewer || !await isThisCourier(viewer, courierId))
+      return refuse(viewer)
+
+    const { deviceId } = await readJsonBody(request)
+    if (!isOfferDeviceId(deviceId))
+      return response.json({ message: 'Invalid courier notification device.' }, 422)
+    const revoked = await revokeCourierOfferDevice({ userId: viewer.id, courierId, deviceId: deviceId.toLowerCase() })
+    return revoked ? response.json({ data: { ok: true } }) : response.json({ message: 'Device registration is unavailable.' }, 409)
   })
 
   // ── Courier Stripe Connect onboarding ──

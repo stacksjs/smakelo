@@ -216,6 +216,9 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
           APPLE_PRIVATE_KEY: ${{ secrets.APPLE_PRIVATE_KEY }}
+          FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID }}
+          FCM_CLIENT_EMAIL: ${{ secrets.FCM_CLIENT_EMAIL }}
+          FCM_PRIVATE_KEY: ${{ secrets.FCM_PRIVATE_KEY }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
           STRIPE_ORDER_WEBHOOK_SECRET: ${{ secrets.STRIPE_ORDER_WEBHOOK_SECRET }}
@@ -269,6 +272,29 @@ jobs:
           done
 
           bun .github/scripts/write-social-env.ts
+
+          if [ -n "$FCM_PROJECT_ID$FCM_CLIENT_EMAIL$FCM_PRIVATE_KEY" ]; then
+            if [[ ! "$FCM_PROJECT_ID" =~ ^[a-z0-9-]+$ || ! "$FCM_CLIENT_EMAIL" =~ ^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$ || -z "$FCM_PRIVATE_KEY" ]]; then
+              echo '::error::Set the Firebase project ID and both FCM service account secrets.'
+              exit 1
+            fi
+            bun -e '
+              import { createPrivateKey } from "node:crypto"
+              try {
+                const pem = process.env.FCM_PRIVATE_KEY.replaceAll("\\n", "\n").replaceAll("\r\n", "\n").trim()
+                if (!/^-----BEGIN PRIVATE KEY-----\n(?:[A-Za-z0-9+/=]+\n)+-----END PRIVATE KEY-----$/.test(pem)
+                  || createPrivateKey(pem).asymmetricKeyType !== "rsa")
+                  throw new Error()
+              }
+              catch {
+                console.error("::error::FCM_PRIVATE_KEY must contain an RSA service account private key.")
+                process.exit(1)
+              }
+            '
+            fcm_key=${FCM_PRIVATE_KEY//$'\r'/}
+            fcm_key=${fcm_key//$'\n'/\\n}
+            printf 'FCM_PROJECT_ID=%s\nFCM_CLIENT_EMAIL=%s\nFCM_PRIVATE_KEY=%s\n' "$FCM_PROJECT_ID" "$FCM_CLIENT_EMAIL" "$fcm_key" >> .env
+          fi
 
           loopback_origin='^https?://(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?/?$'
           for name in TIPAMI_OSRM_LA_CAR_URL TIPAMI_OSRM_LA_BIKE_URL TIPAMI_OSRM_NRW_CAR_URL TIPAMI_OSRM_NRW_BIKE_URL; do

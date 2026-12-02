@@ -1,6 +1,9 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
 import { mail } from '@stacksjs/email'
+import { fcm } from '@stacksjs/push'
+import { storeJob } from '@stacksjs/queue/utils'
+import { translateFor } from '../Locale/translate'
 
 /**
  * Unified notification pipeline for Tipami (push devices, transactional email
@@ -13,7 +16,6 @@ import { mail } from '@stacksjs/email'
 export interface PushDeviceRegistration {
   userId?: number | null
   customerId?: number | null
-  courierId?: number | null
   businessId?: number | null
   platform: 'ios' | 'android' | 'web'
   token: string
@@ -52,18 +54,20 @@ export async function registerPushDevice(input: PushDeviceRegistration): Promise
   const platform = input.platform === 'android' || input.platform === 'web' ? input.platform : 'ios'
   const locale = String(input.locale ?? 'en').trim().toLowerCase().slice(0, 8) || 'en'
 
-  await db.transaction(async () => {
+  return await db.transaction(async () => {
     const existing = await db.selectFrom('push_devices')
       .where('platform', '=', platform)
       .where('token', '=', token)
-      .select(['id'])
-      .executeTakeFirst() as { id: number } | undefined
+      .select(['id', 'courier_id'])
+      .executeTakeFirst()
+
+    if (existing?.courier_id != null)
+      return { ok: false, reason: 'This device is already registered for courier offers.' }
 
     if (existing) {
       await db.updateTable('push_devices').set({
         user_id: input.userId ?? null,
         customer_id: input.customerId ?? null,
-        courier_id: input.courierId ?? null,
         business_id: input.businessId ?? null,
         locale,
         active: 1,
@@ -75,7 +79,6 @@ export async function registerPushDevice(input: PushDeviceRegistration): Promise
         uuid: crypto.randomUUID(),
         user_id: input.userId ?? null,
         customer_id: input.customerId ?? null,
-        courier_id: input.courierId ?? null,
         business_id: input.businessId ?? null,
         platform,
         token,
@@ -83,9 +86,8 @@ export async function registerPushDevice(input: PushDeviceRegistration): Promise
         active: 1,
       } as never).executeTakeFirst()
     }
+    return { ok: true }
   }, sqliteWriteOptions())
-
-  return { ok: true }
 }
 
 async function deliverPushToDevices(
@@ -108,14 +110,25 @@ async function deliverPushToDevices(
         continue
       }
 
-      // Log structured delivery event for LogHQ; native APNs/FCM credentials
-      // dispatch through Stacks push transport when configured in production.
-      log.info('[tipami:push] queued push alert', {
-        category: payload.category,
-        platform: device.platform,
-        title: payload.title,
+      const expiresAt = Number(payload.data?.expiresAt)
+      const ttl = expiresAt - Math.floor(Date.now() / 1000)
+      if (payload.category !== 'courier_offer' || device.platform !== 'android' || !Number.isSafeInteger(ttl) || ttl < 1)
+        continue
+
+      const result = await fcm.send({
+        to: device.token,
+        notification: { title: translateFor('courier.offer_title', device.locale), body: translateFor('native.courier.alerts_open', device.locale) },
+        data: { ...payload.data, category: payload.category },
+        priority: 'high',
+        ttl,
       })
-      sent++
+      if (result.success)
+        sent++
+      else if (/^HTTP 404:.*"errorCode"\s*:\s*"UNREGISTERED"/s.test(result.message)) {
+        await db.updateTable('push_devices').set({ active: 0, updated_at: new Date().toISOString() })
+          .where('id', '=', device.id).where('token', '=', device.token).execute()
+        deactivated++
+      }
     }
     catch (err) {
       log.warn('[tipami:push] delivery failed', { category: payload.category, error: String(err) })
@@ -127,28 +140,41 @@ async function deliverPushToDevices(
 
 export async function notifyCourierOffer(courierId: number, summary: {
   offerId: number
-  businessName: string
-  guaranteedPayLabel: string
-  dropoffArea: string
-  priority?: boolean
+  expiresAt: number
 }): Promise<{ sent: number }> {
-  const devices = await db.selectFrom('push_devices')
-    .where('courier_id', '=', courierId)
-    .where('active', '=', 1)
-    .select(['id', 'platform', 'token', 'locale'])
-    .execute() as Array<{ id: number, platform: string, token: string, locale: string }>
+  if (summary.expiresAt <= Math.floor(Date.now() / 1000))
+    return { sent: 0 }
+  if (!customPushTransport && !await courierOfferPushConfigured())
+    return { sent: 0 }
+  const devices = await db.unsafe(`
+    SELECT device.id, device.platform, device.token, device.locale
+    FROM push_devices AS device
+    JOIN couriers AS courier ON courier.id = device.courier_id AND courier.user_id = device.user_id
+    WHERE courier.id = ? AND device.active = 1 AND device.platform = 'android'
+  `, [courierId]).execute() as Array<{ id: number, platform: string, token: string, locale: string }>
 
   if (devices.length === 0)
     return { sent: 0 }
 
   const res = await deliverPushToDevices(devices, {
-    title: summary.priority ? `Priority offer: ${summary.guaranteedPayLabel}` : `Delivery offer: ${summary.guaranteedPayLabel}`,
-    body: `Pickup at ${summary.businessName} -> ${summary.dropoffArea}. 60s to accept.`,
+    title: translateFor('courier.offer_title', 'en'),
+    body: translateFor('native.courier.alerts_open', 'en'),
     category: 'courier_offer',
     sound: 'offer_chime.caf',
-    data: { offerId: summary.offerId, courierId },
+    data: { offerId: summary.offerId, courierId, expiresAt: summary.expiresAt },
   })
   return { sent: res.sent }
+}
+
+export async function courierOfferPushConfigured(): Promise<boolean> {
+  const config = await fcm.resolveConfig()
+  return Boolean(config.projectId && config.serviceAccount?.clientEmail && config.serviceAccount.privateKey)
+}
+
+export async function queueCourierOfferPush(offerId: number): Promise<void> {
+  if (!await courierOfferPushConfigured())
+    return
+  await storeJob('SendCourierOfferPush', { queue: 'delivery-offers', payload: { offerId }, maxTries: 1 })
 }
 
 export async function notifyKitchenOrder(businessId: number, order: {

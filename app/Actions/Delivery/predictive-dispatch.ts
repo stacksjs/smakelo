@@ -5,8 +5,7 @@ import {
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
 import { distanceInMeters } from '../Business/geo'
-import { formatCents } from '../Order/pricing'
-import { notifyCourierOffer } from '../Notify/dispatch'
+import { queueCourierOfferPush } from '../Notify/dispatch'
 import { isCourierVehicleType } from '../Courier/vehicle-type'
 
 /**
@@ -257,10 +256,10 @@ async function findBatchOrChainCourier(order: {
 
 /**
  * Issue a predictive (or batched/chained) delivery offer for a `PROCESSING` or
- * `SHIPPED` order and send an immediate high-priority push alert to the courier.
+ * `SHIPPED` order and queue a high-priority push alert to the courier.
  */
 export async function offerPredictiveDelivery(orderId: number): Promise<{ offered: boolean, offerId?: number, courierId?: number, isBatched?: boolean }> {
-  const result = await db.transaction(async () => {
+  return await db.transaction(async () => {
     const [order] = await db.unsafe(`
       SELECT orders.id, orders.status, orders.order_type, orders.delivery_speed,
         orders.delivery_fee, orders.tip_amount, orders.currency, orders.delivery_address,
@@ -353,31 +352,15 @@ export async function offerPredictiveDelivery(orderId: number): Promise<{ offere
       maxTries: 5,
       backoff: [2, 5, 10, 30],
     })
+    await queueCourierOfferPush(Number(inserted.id))
 
-    const basePay = Number(order.delivery_fee ?? 0)
-    const tip = Number(order.tip_amount ?? 0)
     return {
       offered: true as const,
       offerId: Number(inserted.id),
       courierId: selectedCourierId,
       isBatched,
-      pushSummary: {
-        offerId: Number(inserted.id),
-        businessName: String(order.business_name ?? ''),
-        guaranteedPayLabel: formatCents(basePay + tip + peakIncentiveCents, String(order.currency ?? 'usd')),
-        dropoffArea: dropoffNeighborhood(String(order.delivery_address ?? '')),
-        priority: order.delivery_speed === 'priority',
-      },
     }
   }, sqliteWriteOptions())
-
-  if (result.offered && result.pushSummary) {
-    await notifyCourierOffer(result.courierId, result.pushSummary)
-  }
-
-  return result.offered
-    ? { offered: true, offerId: result.offerId, courierId: result.courierId, isBatched: result.isBatched }
-    : { offered: false }
 }
 
 /**

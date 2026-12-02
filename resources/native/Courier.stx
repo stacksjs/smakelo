@@ -5,12 +5,14 @@ import type { CourierConnectStatus } from '../../app/Actions/Courier/connect'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { useNativeCopy } from '../functions/native-copy'
 import { nativeCourierLocation } from '../functions/native-courier-location'
+import { nativeCourierOffers } from '../functions/native-courier-offers'
 import { nativeUi as ui } from '../functions/native-ui'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
 const { copy } = useNativeCopy(craft, 'tracking.courier')
 const locationSharing = nativeCourierLocation(craft, api.origin)
+const offerAlerts = nativeCourierOffers(craft, api.origin)
 
 const view = state<CourierConsole | null>(null)
 const current = derived(() => view()?.current ?? null)
@@ -24,6 +26,10 @@ const error = state('')
 const payoutStatus = state<CourierConnectStatus['state'] | null>(null)
 const payoutWorking = state(false)
 const payoutError = state(false)
+const alertsEnabled = state(false)
+const alertsConfigured = state(false)
+const alertsWorking = state(false)
+const alertsError = state('')
 const locationRecords = state<Awaited<ReturnType<typeof locationSharing.records>>>([])
 const locationPending = state(false)
 const locationError = state('')
@@ -78,8 +84,10 @@ async function load(clearError = true, refresh = false) {
     view.set(result.body.data as CourierConsole)
     unavailable.set(false)
     void refreshLocation()
-    if (!refresh)
+    if (!refresh) {
       void updatePayout()
+      void refreshOfferAlerts()
+    }
   }
   catch {
     if (active && version === revision && !refresh)
@@ -90,6 +98,54 @@ async function load(clearError = true, refresh = false) {
       reading = false
       loading.set(false)
     }
+  }
+}
+
+async function refreshOfferAlerts() {
+  if (!offerAlerts.supported)
+    return
+  const session = courierSession
+  try {
+    const courierId = view()?.courier.id
+    if (!session || !courierId)
+      return
+    const [entry, status] = await Promise.all([
+      offerAlerts.read(),
+      session.send(`/api/courier/${courierId}/offer-notifications`),
+    ])
+    if (active && session === courierSession) {
+      alertsEnabled.set(Boolean(entry && (entry.phase === 'enabled' || entry.phase === 'stopping') && entry.scope === session.scope && entry.courierId === courierId))
+      alertsConfigured.set(status.ok && status.body?.data?.configured === true)
+    }
+  }
+  catch {
+    if (active && session === courierSession)
+      alertsError.set('native.courier.alerts_failed')
+  }
+}
+
+async function toggleOfferAlerts() {
+  const session = courierSession
+  const courierId = view()?.courier.id
+  if (!session || !courierId || alertsWorking() || (!alertsEnabled() && !alertsConfigured()))
+    return
+  alertsWorking.set(true)
+  alertsError.set('')
+  try {
+    if (alertsEnabled())
+      await offerAlerts.disable(session)
+    else if (!await offerAlerts.enable(courierId, session) && active && session === courierSession)
+      alertsError.set('native.courier.alerts_permission')
+    if (active && session === courierSession)
+      await refreshOfferAlerts()
+  }
+  catch {
+    if (active && session === courierSession)
+      alertsError.set('native.courier.alerts_failed')
+  }
+  finally {
+    if (active && session === courierSession)
+      alertsWorking.set(false)
   }
 }
 
@@ -284,6 +340,10 @@ onMount(() => {
     view.set(null)
     payoutStatus.set(null)
     payoutError.set(false)
+    alertsEnabled.set(false)
+    alertsConfigured.set(false)
+    alertsWorking.set(false)
+    alertsError.set('')
     unavailable.set(false)
     locationRecords.set([])
     locationError.set('')
@@ -294,6 +354,7 @@ onMount(() => {
   const stopAppear = craft.navigation.onAppear(() => {
     visible = true
     void refreshLocation()
+    void refreshOfferAlerts()
     if (!working() && !reading)
       void load(false, true)
   })
@@ -343,6 +404,13 @@ onMount(() => {
         <Text :text="view()?.courier.name" :class="ui.titleStrong" testID="native-courier-name" />
         <Text :text="copy.t(view()?.courier.status === 'on_delivery' ? 'native.courier.on_delivery' : (online() ? 'native.courier.online' : 'native.courier.off_shift'))" :class="online() ? ui.openBadge : ui.closedBadge" />
         <Button variant="secondary" :disabled="working || loading || view()?.courier.status === 'on_delivery'" :title="copy.t(online() ? 'native.courier.end_shift' : 'courier.shift_start')" @click="toggleShift()" testID="native-courier-shift" />
+      </View>
+
+      <View :if="offerAlerts.supported && (alertsConfigured() || alertsEnabled())" :class="ui.card" class="gap-2 border border-line">
+        <Text :class="ui.titleStrong" :text="copy.t('native.courier.alerts_heading')" />
+        <Text :class="ui.subtitle" :text="copy.t(alertsEnabled() ? 'native.courier.alerts_enabled' : 'native.courier.alerts_intro')" />
+        <Text :if="alertsError()" :class="ui.danger" :text="copy.t(alertsError())" />
+        <Button variant="secondary" :disabled="loading() || alertsWorking()" :title="copy.t(alertsEnabled() ? 'native.courier.alerts_disable' : 'native.courier.alerts_enable')" @click="toggleOfferAlerts()" testID="native-courier-offer-alerts" />
       </View>
 
       <View :show="current" :class="ui.card" class="gap-3 border border-line">
