@@ -13,6 +13,7 @@ const nativeScreens = {
   '/': 'Home',
   '/discover': 'Discover',
   '/places/:slug': 'Place',
+  '/people/:handle': 'Person',
   '/checkout/:slug': 'Checkout',
   '/t/:token': 'Table',
   '/saved': 'Saved',

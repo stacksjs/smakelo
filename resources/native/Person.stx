@@ -1,0 +1,274 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import type { PublicProfile } from '../../app/Actions/Social/profile'
+import type { ActivityItem } from '../functions/native-activity'
+import { monthLabel } from '../functions/activity'
+import { nativeActivityItems, nativeActivityLine } from '../functions/native-activity'
+import { createNativeApi, nativeImageUrl, onNativeSessionChange } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
+import { nativeUi as ui } from '../functions/native-ui'
+
+/*
+ * A person's public profile: what they have already said in public, gathered
+ * on one screen. The same page as /people/{handle} on the web, read from the
+ * same endpoint.
+ *
+ * Anybody may open it, so it is read without starting a guest session. Whoever
+ * is signed in is told so by the answer itself (`isMe`, `isFollowing`), and
+ * following needs an account: without one the button leads to signing in.
+ */
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'profile.account_title', false)
+
+const handle = state(String(craft.route.params?.handle || ''))
+const person = state<PublicProfile | null>(null)
+const entries = state<ActivityItem[]>([])
+const nextOffset = state<number | null>(null)
+const loading = state(true)
+const loadingMore = state(false)
+const missing = state(false)
+const busy = state(false)
+const error = state('')
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
+let active = true
+let loadVersion = 0
+
+const joined = derived(() => {
+  const month = monthLabel(person()?.joinedAt ?? null, copy.locale)
+  return month ? copy.t('profile.joined', { date: month }) : ''
+})
+const facts = derived(() => [person()?.city, joined()].filter(Boolean).join(' · '))
+const ratingRows = derived(() => (person()?.ratings ?? []).map((count, index) => ({ stars: 5 - index, count })))
+
+/** Read as whoever is signed in when somebody is, and as nobody otherwise. */
+async function read(path: string) {
+  const session = await api.bindExistingSession().catch(() => null)
+  return session ? await session.send(path) : await api.readPublic(path)
+}
+
+async function load() {
+  const version = ++loadVersion
+  loading.set(true)
+  error.set('')
+  try {
+    const answer = await read(`/api/people/${encodeURIComponent(handle())}?limit=8`)
+    if (!active || version !== loadVersion)
+      return
+    if (answer.status === 404) {
+      person.set(null)
+      entries.set([])
+      missing.set(true)
+      return
+    }
+    if (!answer.ok || !answer.body?.data?.profile)
+      throw new Error('The profile is unavailable')
+
+    const profile = answer.body.data.profile as PublicProfile
+    person.set(profile)
+    missing.set(false)
+    entries.set(nativeActivityItems(answer.body))
+    nextOffset.set(answer.body.data.timeline?.nextOffset ?? null)
+    craft.navigation.setOptions({ title: profile.name, largeTitle: false })
+  }
+  catch {
+    if (active && version === loadVersion)
+      error.set('activity.failed')
+  }
+  finally {
+    if (active && version === loadVersion)
+      loading.set(false)
+  }
+}
+
+async function showMore() {
+  const offset = nextOffset()
+  if (offset === null || loadingMore())
+    return
+  const version = loadVersion
+  loadingMore.set(true)
+  try {
+    const answer = await read(`/api/people/${encodeURIComponent(handle())}?limit=8&offset=${offset}`)
+    if (!active || version !== loadVersion || !answer.ok)
+      return
+    entries.set([...entries(), ...nativeActivityItems(answer.body)])
+    nextOffset.set(answer.body?.data?.timeline?.nextOffset ?? null)
+  }
+  finally {
+    if (active)
+      loadingMore.set(false)
+  }
+}
+
+async function toggleFollow() {
+  const current = person()
+  if (!current || busy())
+    return
+  // Following is an account's to do. A guest is shown where to get one.
+  if (!await api.readToken()) {
+    void craft.navigation.open('/account')
+    return
+  }
+  void craft.haptics?.selection?.()
+  busy.set(true)
+  error.set('')
+  try {
+    const session = await api.bindSession()
+    const answer = await session.send(`/api/people/${encodeURIComponent(handle())}/follow`, current.isFollowing ? 'DELETE' : 'POST', {})
+    if (!active)
+      return
+    if (answer.ok)
+      await load()
+    else
+      error.set('profile.save_failed')
+  }
+  catch {
+    if (active)
+      error.set('profile.save_failed')
+  }
+  finally {
+    if (active)
+      busy.set(false)
+  }
+}
+
+function openPlace(item: ActivityItem) {
+  if (item.place)
+    void craft.navigation.open(`/places/${encodeURIComponent(item.place.slug)}`)
+}
+
+function photo(place: { photo?: string }): string {
+  return nativeImageUrl(craft, place?.photo)
+}
+
+onMount(() => {
+  const unsubParams = craft.route.onParams((params: Record<string, unknown>) => {
+    const next = String(params.handle || '')
+    if (next && next !== handle()) {
+      handle.set(next)
+      person.set(null)
+      entries.set([])
+      void load()
+    }
+  })
+  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  void load()
+  return () => {
+    active = false
+    unsubParams()
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-person-scroll">
+    <View :if="loading() && !person() && !missing()">
+      <LoadingScreen variant="account" testID="native-person-loading" />
+    </View>
+
+    <View :show="missing()">
+      <EmptyStateCard
+        symbol="person.crop.circle.badge.questionmark"
+        icon="i-hugeicons-user-circle"
+        :title="copy.t('profile.not_found_title')"
+        :description="copy.t('profile.not_found_body')"
+        :actionLabel="copy.t('nav.discover')"
+        @action="craft.navigation.open('/discover')"
+      />
+    </View>
+
+    <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="mt-3 mx-4" />
+
+    <View :show="person()" :class="ui.card" class="gap-3.5 mt-4" testID="native-person-head">
+      <View class="flex-row gap-3.5 items-center">
+        <View :class="ui.avatar">
+          <Text :text="person()?.initials || ''" :class="ui.avatarText" />
+        </View>
+        <View class="flex-1 gap-0.5">
+          <Text :text="person()?.name || ''" class="font-semibold text-[22px] text-fg tracking-[-0.02em]" />
+          <Text :show="facts()" :text="facts()" :class="ui.subtitle" />
+        </View>
+      </View>
+      <Text :show="person()?.bio" :text="person()?.bio || ''" class="leading-relaxed text-[16px] text-fg-strong" />
+      <Text :show="person() && !person()?.isPublic" :text="copy.t('profile.private_badge')" :class="ui.caption" />
+      <Button :show="person() && !person()?.isMe && !person()?.isFollowing" :disabled="busy" :class="ui.action" :title="copy.t('profile.follow')" testID="native-person-follow" @click="toggleFollow()" />
+      <Button variant="secondary" :show="person() && !person()?.isMe && person()?.isFollowing" :disabled="busy" :class="ui.secondary" :title="copy.t('profile.following')" testID="native-person-following" @click="toggleFollow()" />
+    </View>
+
+    <View :show="person()" class="flex-row gap-2 mt-3 mx-4">
+      <View :class="ui.statTile">
+        <Text :text="String(person()?.counts.reviews ?? 0)" :class="ui.statFigure" />
+        <Text :text="copy.t('profile.stat_reviews')" :class="ui.caption" />
+      </View>
+      <View :class="ui.statTile">
+        <Text :text="String(person()?.counts.photos ?? 0)" :class="ui.statFigure" />
+        <Text :text="copy.t('profile.stat_photos')" :class="ui.caption" />
+      </View>
+      <View :class="ui.statTile">
+        <Text :text="String(person()?.counts.followers ?? 0)" :class="ui.statFigure" />
+        <Text :text="copy.t('profile.stat_followers')" :class="ui.caption" />
+      </View>
+    </View>
+
+    <Text :show="person() && (person()?.counts.reviews ?? 0) > 0" :class="ui.sectionHeader" :text="copy.t('profile.ratings_lead') + ' ' + copy.t('profile.ratings_rest')" />
+    <View :show="person() && (person()?.counts.reviews ?? 0) > 0" :class="ui.group">
+      <View :for="row in ratingRows()" :key="row.stars" :class="ui.row" class="border-b border-line" :accessibilityLabel="copy.t('profile.stars_row', { stars: row.stars, count: row.count })">
+        <Text :text="'★'.repeat(row.stars)" class="flex-1 text-[15px] text-info tracking-[0.12em]" />
+        <Text :text="String(row.count)" :class="ui.value" />
+      </View>
+    </View>
+
+    <Text :show="person()" :class="ui.sectionHeader" :text="copy.t('profile.timeline_lead')" />
+    <Text :show="person() && !loading() && !entries().length" :text="copy.t('profile.empty_timeline')" :class="ui.subtitle" class="mx-5" />
+    <View :show="entries().length" class="gap-3">
+      <View :for="item in entries()" :key="item.id" :class="ui.card" class="gap-3" testID="native-person-activity">
+        <View class="gap-0.5">
+          <Text :text="item.kind === 'list' ? (item.list?.title || '') : (item.place?.name || '')" class="font-semibold text-[17px] text-fg tracking-[-0.01em]" />
+          <Text :text="nativeActivityLine(copy, item)" :class="ui.caption" />
+        </View>
+        <View :show="item.kind === 'review'" class="flex-row gap-1.5" :accessibilityLabel="copy.t('activity.stars', { count: item.rating || 0 })">
+          <View :class="item.rating >= 1 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 1 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 2 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 2 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 3 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 3 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 4 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 4 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 5 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 5 ? ui.starOnText : ui.starOffText" /></View>
+        </View>
+        <Text :show="item.excerpt" :text="item.excerpt" class="leading-relaxed text-[15px] text-fg-strong" />
+        <Pressable :show="item.place" class="flex-row gap-3 items-center justify-between pt-3 border-t border-line" @click="openPlace(item)">
+          <Text :text="[item.place?.cuisine, item.place?.city].filter(Boolean).join(' · ')" class="flex-1 text-[14px] text-fg-soft" />
+          <Text :text="copy.t('activity.see_place')" class="font-semibold text-[14px] text-link" />
+        </Pressable>
+      </View>
+    </View>
+    <Button
+      variant="secondary"
+      :show="nextOffset() !== null"
+      class="mt-4 mx-4"
+      :class="ui.secondary"
+      :disabled="loadingMore"
+      :loading="loadingMore"
+      :title="copy.t('activity.show_more')"
+      testID="native-person-more"
+      @click="showMore()"
+    />
+
+    <Text :show="(person()?.saved.length ?? 0) > 0" :class="ui.sectionHeader" :text="copy.t('profile.saved_title')" />
+    <View :show="(person()?.saved.length ?? 0) > 0" :class="ui.group">
+      <Pressable
+        :for="place in person()?.saved ?? []"
+        :key="place.slug"
+        class="flex-row gap-3.5 items-center px-4 py-3.5 border-b border-line"
+        @click="craft.navigation.open('/places/' + encodeURIComponent(place.slug))"
+      >
+        <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-[52px] w-[52px] rounded-[13px]" resizeMode="cover" />
+        <View class="flex-1 gap-0.5">
+          <Text :text="place.name" :class="ui.titleStrong" />
+          <Text :text="place.cuisine || place.city" :class="ui.caption" />
+        </View>
+        <Icon symbol="chevron.right" :class="ui.chevron" />
+      </Pressable>
+    </View>
+  </ScrollView>
+</View>

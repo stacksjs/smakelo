@@ -43,8 +43,12 @@ const STEPS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['year', 31557600],
 ]
 
-/** "3 days ago", "vor 3 Tagen". Under a minute is `justNow`, already translated. */
-export function agoLabel(at: string, justNow: string): string {
+/**
+ * "3 days ago", "vor 3 Tagen". Under a minute is `justNow`, already translated.
+ * A native screen passes its own language; a page is asked for the one it was
+ * served in.
+ */
+export function agoLabel(at: string, justNow: string, locale = pageLocale()): string {
   const then = parseStored(at).getTime()
   if (Number.isNaN(then))
     return ''
@@ -62,13 +66,18 @@ export function agoLabel(at: string, justNow: string): string {
     }
   }
 
-  return new Intl.RelativeTimeFormat(pageLocale(), { numeric: 'auto' }).format(-Math.floor(seconds / size), unit)
+  // Not every engine a native shell runs on has relative time. A date is the
+  // same fact, said less conversationally.
+  if (typeof Intl.RelativeTimeFormat !== 'function')
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(then))
+
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-Math.floor(seconds / size), unit)
 }
 
 /** "March 2026", for the line that says how long somebody has been here. */
-export function monthLabel(at: string | null): string {
+export function monthLabel(at: string | null, locale = pageLocale()): string {
   if (!at)
     return ''
   const date = parseStored(at)
-  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(pageLocale(), { month: 'long', year: 'numeric' }).format(date)
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(date)
 }

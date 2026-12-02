@@ -14,6 +14,7 @@ const { copy, refresh } = useNativeCopy(craft, 'nav.account')
 
 const account = state<any>(null)
 const surfaces = state<any>(null)
+const publicHandle = state('')
 const email = state('')
 const password = state('')
 const busy = state(false)
@@ -193,6 +194,11 @@ async function load() {
     account.set(current && accRes.ok ? accRes.body?.data ?? null : null)
     surfaces.set(current && meRes?.ok ? meRes.body?.data ?? null : null)
     accountBuyer = surfaces()?.user ? buyer : null
+    // Only an account has a public profile to link to.
+    const profileRes = accountBuyer ? await buyer.send('/api/profile').catch(() => null) : null
+    if (!active || version !== loadVersion)
+      return
+    publicHandle.set(profileRes?.ok ? String(profileRes.body?.data?.handle ?? '') : '')
   }
   catch {
     if (active && version === loadVersion)
@@ -318,6 +324,13 @@ onMount(() => {
 
     <Text :class="ui.header" :text="copy.t('native.account.quick_links')" />
     <View :class="ui.group">
+      <Pressable :show="publicHandle()" :class="ui.row" class="border-b border-line" testID="native-account-profile" @click="craft.navigation.open('/people/' + encodeURIComponent(publicHandle()))">
+        <View :class="ui.iconTileInfo">
+          <Icon symbol="person.crop.circle" :class="ui.iconGlyphInfo" />
+        </View>
+        <Text class="flex-1" :class="ui.title" :text="copy.t('profile.account_title')" />
+        <Icon symbol="chevron.right" :class="ui.chevron" />
+      </Pressable>
       <Pressable :class="ui.row" class="border-b border-line" @click="craft.navigation.open('/saved')">
         <View :class="ui.iconTileAccent">
           <Icon symbol="heart.fill" :class="ui.iconGlyphAccent" />

@@ -187,8 +187,13 @@ test('Home displays the public directory without creating a guest session', asyn
         visitorWrites.push(args[1])
     },
     async api(path, request) {
-      expect(path).toStartWith('/api/businesses?')
+      // Both of Home's reads are public: neither may carry a guest's token.
       expect(request.headers?.['X-Visitor']).toBeUndefined()
+      if (path.startsWith('/api/activity?')) {
+        expect(path).toContain('market=los-angeles')
+        return { data: { items: [], nextOffset: null } }
+      }
+      expect(path).toStartWith('/api/businesses?')
       await placesReady
       return { data: [{ name: 'Fixture Kitchen', slug: 'fixture-kitchen', isPartner: true, type: 'restaurant' }] }
     },
@@ -1732,4 +1737,145 @@ test('the mark is one shape in every file that carries it', async () => {
   // Redrawn in one and not the others, the app, the tab and the header would stop matching.
   expect(shapes[0]).toBeTruthy()
   expect(new Set(shapes).size).toBe(1)
+})
+
+describe('the native activity feed and profile', () => {
+  const origin = 'https://tipami.example.invalid'
+  const review = {
+    id: 'review-7',
+    kind: 'review',
+    at: '2026-11-20 09:30:00',
+    person: { name: 'Maya Okafor', initials: 'MO', hue: 20, handle: 'maya-okafor-abc123' },
+    place: { slug: 'fog-and-filter', name: 'Fog & Filter', type: 'cafe', cuisine: 'Coffee', city: 'Santa Monica', hue: 1, hueEnd: 39, icon: 'coffee-01', photo: '', photoSrcset: '', photoBlur: '' },
+    rating: 4,
+    excerpt: 'A flat white that tastes of coffee.',
+    truncated: false,
+    verified: false,
+    photos: [],
+    helpfulCount: 0,
+    list: null,
+  }
+  const profile = {
+    handle: 'maya-okafor-abc123',
+    name: 'Maya Okafor',
+    initials: 'MO',
+    hue: 20,
+    bio: 'Eats late.',
+    city: 'Santa Monica',
+    joinedAt: '2026-03-02 10:00:00',
+    isPublic: true,
+    showsSaved: false,
+    isMe: false,
+    isFollowing: false,
+    counts: { reviews: 1, photos: 0, followers: 3, following: 0, lists: 0 },
+    ratings: [0, 1, 0, 0, 0],
+    lists: [],
+    saved: [],
+  }
+
+  /**
+   * The pressable on screen whose own text children include `label`. A button
+   * is hidden by the wrapper around it, so "on screen" is asked of every
+   * ancestor and not only of the pressable.
+   */
+  function pressableWith(screen: ReturnType<typeof mountNativeScreen>, label: string) {
+    const parents = new Map<string, NativeNode>()
+    for (const parent of screen.all()) {
+      for (const child of parent.children) {
+        if (typeof child !== 'string')
+          parents.set(child.id, parent)
+      }
+    }
+    const shown = (node: NativeNode | undefined): boolean => !node || (node.style.display !== 'none' && shown(parents.get(node.id)))
+    return screen.ofType('Pressable').find(node => shown(node)
+      && node.children.some(child => typeof child !== 'string' && child.type === 'Text' && child.children.includes(label)))
+  }
+
+  test('Home shows who reviewed where and opens their profile', async () => {
+    const { code } = await compileNativeBundle({
+      screens: { Home: join(process.cwd(), 'resources/native/Home.stx') },
+      initialScreen: 'Home',
+      root: process.cwd(),
+    })
+    const screen = mountNativeScreen(code, 'Home', {
+      appURL: origin,
+      apiBase: origin,
+      api(path) {
+        if (path.startsWith('/api/activity?'))
+          return { data: { items: [review], nextOffset: null } }
+        return { data: [] }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Maya Okafor'), 'Home lists the reviewer')
+      expect(screen.texts()).toContain('A flat white that tastes of coffee.')
+      expect(screen.texts().some(text => text.startsWith('wrote a review for Fog & Filter'))).toBe(true)
+      expect(screen.requests.some(request => request.startsWith('GET /api/activity?market=los-angeles'))).toBe(true)
+
+      const entry = screen.all().find(node => node.props.testID === 'native-home-activity')!
+      const author = entry.children.find(child => typeof child !== 'string' && child.type === 'Pressable') as NativeNode
+      screen.press(author)
+      await screen.waitFor(() => screen.opened.length === 1, 'a tap on the reviewer opens their profile')
+      expect(screen.opened[0]).toBe('/people/maya-okafor-abc123')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
+
+  test('a profile shows the person and their reviews, and following asks a guest to sign in', async () => {
+    const { code } = await compileNativeBundle({
+      screens: { Person: join(process.cwd(), 'resources/native/Person.stx') },
+      initialScreen: 'Person',
+      root: process.cwd(),
+    })
+    const screen = mountNativeScreen(code, 'Person', {
+      appURL: origin,
+      apiBase: origin,
+      params: { handle: 'maya-okafor-abc123' },
+      api(path, request) {
+        expect(path).toStartWith('/api/people/maya-okafor-abc123')
+        // Nobody is signed in: the profile is read as nobody.
+        expect(request.headers?.['X-Visitor']).toBeUndefined()
+        return { data: { profile, timeline: { items: [review], nextOffset: null } } }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Maya Okafor'), 'the profile names the person')
+      expect(screen.texts()).toContain('Eats late.')
+      expect(screen.texts()).toContain('Fog & Filter')
+      expect(screen.texts()).toContain('A flat white that tastes of coffee.')
+
+      const follow = pressableWith(screen, 'Follow')
+      expect(follow).toBeDefined()
+      screen.press(follow!)
+      await screen.waitFor(() => screen.opened.length === 1, 'a guest who taps Follow is taken to sign in')
+      expect(screen.opened[0]).toBe('/account')
+      expect(screen.requests.some(request => request.includes('/follow'))).toBe(false)
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
+
+  test('a profile that is closed or missing says so', async () => {
+    const { code } = await compileNativeBundle({
+      screens: { Person: join(process.cwd(), 'resources/native/Person.stx') },
+      initialScreen: 'Person',
+      root: process.cwd(),
+    })
+    const screen = mountNativeScreen(code, 'Person', {
+      appURL: origin,
+      apiBase: origin,
+      params: { handle: 'nobody-000000' },
+      api: () => status(404, { message: 'Nobody here by that name.' }),
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Nobody here by that name'), 'the screen says there is nobody here')
+      expect(pressableWith(screen, 'Follow')).toBeUndefined()
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
 })

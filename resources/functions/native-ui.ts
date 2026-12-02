@@ -67,6 +67,21 @@ export const nativeUi = {
   avatar: 'items-center justify-center h-14 w-14 rounded-[1.25rem] bg-accent-soft',
   avatarText: 'text-[20px] font-semibold text-accent-soft-ink',
 
+  // A person in the activity feed: initials on a pale tile. There is no
+  // portrait, because nobody uploaded one.
+  personMark: 'items-center justify-center h-11 w-11 rounded-[14px] bg-accent-soft',
+  personMarkText: 'text-[14px] font-semibold text-accent-soft-ink',
+
+  // Five tiles, teal where the star was given. The same tiles as the web feed.
+  starOn: 'items-center justify-center h-7 w-7 rounded-[9px] bg-info-soft',
+  starOnText: 'text-[12px] text-info-solid',
+  starOff: 'items-center justify-center h-7 w-7 rounded-[9px] bg-surface-raised',
+  starOffText: 'text-[12px] text-fg-subtle',
+
+  // A count with its name under it, four across on a profile.
+  statTile: 'flex-1 gap-0.5 px-3 py-3 rounded-control bg-panel border border-line',
+  statFigure: 'text-[20px] font-semibold tracking-[-0.02em] text-fg',
+
   // Loading.
   skeleton: 'rounded-[10px] bg-surface-sunken',
   skeletonPill: 'rounded-full bg-surface-sunken',

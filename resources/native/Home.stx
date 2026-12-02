@@ -16,6 +16,8 @@ import {
   onNativeSessionChange,
   regionBySlug,
 } from '../functions/native-api'
+import type { ActivityItem } from '../functions/native-activity'
+import { nativeActivityItems, nativeActivityLine, nativePersonPath } from '../functions/native-activity'
 import { nativeBusinessType, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
@@ -30,6 +32,8 @@ const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const error = state('')
 const places = state<any[]>([])
 const activeOrder = state<any>(null)
+// Who has been eating where around here: the first few entries of the feed.
+const feed = state<ActivityItem[]>([])
 let orderBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 let active = true
 let loadVersion = 0
@@ -120,11 +124,32 @@ async function loadBuyerOrders() {
   return buyer ? { buyer, response: await buyer.send('/api/orders/mine') } : null
 }
 
+/*
+ * The feed is read beside the places and never holds them up: a home screen
+ * without it is still a home screen, so a failure here is left silent.
+ */
+async function loadFeed(version: number) {
+  const answer = await api.readPublic(`/api/activity?market=${encodeURIComponent(region().market)}&limit=4`).catch(() => null)
+  if (active && version === loadVersion)
+    feed.set(answer?.ok ? nativeActivityItems(answer.body) : [])
+}
+
+function openPerson(item: ActivityItem) {
+  if (item.person.handle)
+    void craft.navigation.open(nativePersonPath(item.person.handle))
+}
+
+function openPlaceOf(item: ActivityItem) {
+  if (item.place)
+    void craft.navigation.open(`/places/${encodeURIComponent(item.place.slug)}`)
+}
+
 async function load() {
   const version = ++loadVersion
   loading.set(true)
   error.set('')
   const current = region()
+  void loadFeed(version)
   try {
     const [listRes, buyerOrders] = await Promise.all([
       api.browseBusinesses(`lat=${current.latitude}&lng=${current.longitude}&radius=${current.radiusMeters}&sort=distance&limit=80`),
@@ -296,6 +321,34 @@ onMount(() => {
           <Icon symbol="chevron.right" :class="ui.chevron" />
         </View>
       </Pressable>
+    </View>
+
+    <Text :show="feed().length" :class="ui.sectionHeader" :text="copy.t('activity.title_lead') + ' ' + copy.t('activity.title_rest')" />
+    <View :show="feed().length" class="gap-3">
+      <View :for="item in feed()" :key="item.id" :class="ui.card" class="gap-3" testID="native-home-activity">
+        <Pressable class="flex-row gap-3 items-center" :disabled="!item.person.handle" @click="openPerson(item)">
+          <View :class="ui.personMark">
+            <Text :class="ui.personMarkText" :text="item.person.initials" />
+          </View>
+          <View class="flex-1 gap-0.5">
+            <Text :text="item.person.name" class="font-semibold text-[16px] text-fg" />
+            <Text :text="nativeActivityLine(copy, item)" :class="ui.caption" />
+          </View>
+          <Icon :show="item.person.handle" symbol="chevron.right" :class="ui.chevron" />
+        </Pressable>
+        <View :show="item.kind === 'review'" class="flex-row gap-1.5" :accessibilityLabel="copy.t('activity.stars', { count: item.rating || 0 })">
+          <View :class="item.rating >= 1 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 1 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 2 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 2 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 3 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 3 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 4 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 4 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 5 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 5 ? ui.starOnText : ui.starOffText" /></View>
+        </View>
+        <Text :show="item.excerpt" :text="item.excerpt" class="leading-relaxed text-[15px] text-fg-strong" />
+        <Pressable :show="item.place" class="flex-row gap-3 items-center justify-between pt-3 border-t border-line" @click="openPlaceOf(item)">
+          <Text :text="item.place?.name || ''" class="flex-1 font-semibold text-[15px] text-fg" />
+          <Text :text="copy.t('activity.see_place')" class="font-semibold text-[14px] text-link" />
+        </Pressable>
+      </View>
     </View>
 
     <Button

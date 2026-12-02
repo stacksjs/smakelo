@@ -21,12 +21,14 @@ export interface NativeRegion {
   longitude: number
   radiusMeters: number
   currency: string
+  /** The market slug in `markets`: what the activity feed is narrowed to. */
+  market: string
 }
 
 export const NATIVE_REGIONS: NativeRegion[] = [
-  { slug: 'los-angeles', name: 'Los Angeles', latitude: 34.0195, longitude: -118.4912, radiusMeters: 120_000, currency: '$' },
-  { slug: 'wuppertal', name: 'Wuppertal', latitude: 51.2562, longitude: 7.1508, radiusMeters: 35_000, currency: '€' },
-  { slug: 'gescher', name: 'Gescher', latitude: 51.9557, longitude: 7.0074, radiusMeters: 25_000, currency: '€' },
+  { slug: 'los-angeles', name: 'Los Angeles', latitude: 34.0195, longitude: -118.4912, radiusMeters: 120_000, currency: '$', market: 'los-angeles' },
+  { slug: 'wuppertal', name: 'Wuppertal', latitude: 51.2562, longitude: 7.1508, radiusMeters: 35_000, currency: '€', market: 'nordrhein-westfalen' },
+  { slug: 'gescher', name: 'Gescher', latitude: 51.9557, longitude: 7.0074, radiusMeters: 25_000, currency: '€', market: 'nordrhein-westfalen' },
 ]
 
 export const NATIVE_CATEGORIES = [
@@ -148,6 +150,8 @@ export interface NativeApi {
   saveToken: (token: string, user?: unknown) => Promise<void>
   clearToken: () => Promise<void>
   browseBusinesses: (query: string) => Promise<NativeResponse>
+  /** Read something anybody may read, as nobody: no token, and no guest session started for it. */
+  readPublic: (path: string) => Promise<NativeResponse>
   send: (path: string, method?: string, body?: unknown) => Promise<NativeResponse>
   /** Capture the current buyer. The bound send validates that identity before sending each request. */
   bindSession: () => Promise<NativeBuyerSession>
@@ -233,7 +237,8 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
     'Accept-Language': nativeLanguage(host),
   })
 
-  const browseBusinesses = (query: string) => request(`/api/businesses?${query}`, { headers: readHeaders() })
+  const readPublic = (path: string) => request(path, { headers: readHeaders() })
+  const browseBusinesses = (query: string) => readPublic(`/api/businesses?${query}`)
 
   const sendWithBuyer = async (token: string, visitor: string, path: string, method = 'GET', body?: unknown): Promise<NativeResponse> => {
     const upper = method.toUpperCase()
@@ -287,7 +292,7 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
     return token || visitor ? bindBuyer(token, visitor) : null
   }
 
-  return { origin, readToken, saveToken, clearToken, browseBusinesses, send, bindSession, bindExistingSession }
+  return { origin, readToken, saveToken, clearToken, browseBusinesses, readPublic, send, bindSession, bindExistingSession }
 }
 
 export function onNativeSessionChange(host: NativeApiHost, callback: () => void): () => void {
