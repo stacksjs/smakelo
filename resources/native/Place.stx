@@ -415,9 +415,15 @@ onMount(() => {
         <TextInput
           :class="ui.input"
           :placeholder="copy.t('native.basket.search_menu')"
+          :accessibilityLabel="copy.t('native.basket.search_menu')"
+          :autoCorrect="false"
+          autoCapitalize="none"
+          clearButtonMode="always"
+          returnKeyType="search"
           x-model="menuQuery"
           testID="native-menu-search"
         />
+        <Text :if="menuQuery().trim() && !menuSections().length" :text="copy.t('native.basket.search_empty')" :class="ui.caption" />
       </View>
 
       <View :for="section in menuSections()" :key="section.name" class="mt-5">

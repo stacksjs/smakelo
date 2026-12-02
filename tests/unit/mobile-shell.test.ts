@@ -486,6 +486,55 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
+  test('Place searches dish names as typed and restores the menu when the search is cleared', async () => {
+    const slug = 'fixture-kitchen'
+    const screen = mountNativeScreen(await screens(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug },
+      snapshots: { 'tipami-language': 'de' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativebuyerfixture'
+      },
+      api(path) {
+        if (path.endsWith('/menu')) {
+          const items = ['Bergische Kartoffelsuppe', 'Reibekuchen'].map((name, index) => ({
+            id: index + 1, name, description: '', priceCents: 850, groups: [], allergens: [],
+          }))
+          return { data: { business: { currency: 'eur', offersPickup: true }, sections: [{ name: 'Menü', items }] } }
+        }
+        if (path === `/api/businesses/${slug}`)
+          return { data: { business: { name: 'Fixture Kitchen', is_partner: true } } }
+        return { data: [] }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Reibekuchen'), 'the full menu is visible')
+      const search = screen.byTestID('native-menu-search')!
+      expect(search.props).toMatchObject({
+        accessibilityLabel: 'Speisekarte durchsuchen',
+        autoCorrect: false,
+        autoCapitalize: 'none',
+        clearButtonMode: 'always',
+        returnKeyType: 'search',
+      })
+      const exact = 'Bergische Kartoffelsuppe'
+      screen.type(search, exact)
+      await screen.waitFor(() => screen.byTestID('native-menu-search')?.props.value === exact
+        && screen.texts().includes(exact) && !screen.texts().includes('Reibekuchen'), 'the exact query returns only the matching dish')
+      screen.type(screen.byTestID('native-menu-search')!, 'Bergische Bergische Kartoffelsuppe')
+      await screen.waitFor(() => screen.texts().includes('Keine passenden Gerichte gefunden.'),
+        'an unmatched query explains why the menu is empty')
+      screen.type(screen.byTestID('native-menu-search')!, '')
+      await screen.waitFor(() => screen.texts().includes(exact) && screen.texts().includes('Reibekuchen'), 'clearing restores the whole menu')
+      expect(screen.texts()).not.toContain('Keine passenden Gerichte gefunden.')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('Place retries with the current guest when the restaurant load outlives its buyer session', async () => {
     const slug = 'fixture-kitchen'
     const previousGuest = 'previousguestfixture'
