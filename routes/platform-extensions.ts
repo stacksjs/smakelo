@@ -163,8 +163,14 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const viewer = await viewerOf(request)
     if (!viewer || !can(viewer, 'payments.review'))
       return refuse(viewer)
-    const includeResolved = new URL(request.url).searchParams.get('includeResolved') === '1'
-    return Response.json({ data: await openAdminOrderIssues(includeResolved) }, { headers: { 'Cache-Control': 'private, no-store' } })
+    const query = new URL(request.url).searchParams
+    const order = query.get('orderId')
+    const orderId = order === null ? null : Number(order)
+    const headers = { 'Cache-Control': 'private, no-store' }
+    if (orderId !== null && (!/^[0-9]+$/.test(order ?? '') || !Number.isSafeInteger(orderId) || orderId < 1))
+      return Response.json({ message: 'Enter a valid order number.' }, { status: 422, headers })
+
+    return Response.json({ data: await openAdminOrderIssues(query.get('includeResolved') === '1', orderId ?? undefined) }, { headers })
   })
 
   route.get('/admin/issues/{id}/settlement', async (request: any) => {

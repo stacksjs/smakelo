@@ -2553,6 +2553,31 @@ describe('what a signed-in stranger still may not do', () => {
     }])
     expect((await get(queue, operator)).body.data[0].connectedPayment).toBe(true)
     assertDatabaseCount('ledger_entries', 2)
+
+    // The default list keeps only the latest 20 resolutions across all orders.
+    const [otherOrderId] = database.seed('orders', [{
+      uuid: crypto.randomUUID(), business_id: businessId, customer_id: customerId, status: 'DELIVERED',
+      order_type: 'PICKUP', total_amount: 1100, currency: 'EUR', tracking_token: 'other-order-support-fixture',
+    }])
+    database.seed('order_issues', Array.from({ length: 21 }, () => ({
+      ...issue('rejected', 'rejected'), order_id: otherOrderId, resolved_at: '2026-02-01T08:00:00Z',
+    })))
+    const latest = (await get(withResolved, operator)).body.data
+      .filter((row: { recentResolution: boolean }) => row.recentResolution)
+    expect(latest).toHaveLength(20)
+    expect(latest.every((row: { orderId: number }) => row.orderId === otherOrderId)).toBe(true)
+
+    const lookup = `${withResolved}&orderId=${orderId}`
+    expect((await get(lookup)).status).toBe(401)
+    expect((await get(lookup, merchant)).status).toBe(403)
+    for (const invalid of ['', '0', '1e0', '1.5', '9007199254740992'])
+      expect((await get(`${withResolved}&orderId=${invalid}`, operator)).status).toBe(422)
+    expect((await get(`${withResolved}&orderId=${otherOrderId + 1000}`, operator)).body.data).toEqual([])
+    const exact = await route.handleRequest(new Request(`http://localhost${lookup}`, { headers: operator }))
+    expect(exact?.headers.get('cache-control')).toBe('private, no-store')
+    expect((await read(exact)).body.data.map((row: { id: number }) => row.id))
+      .toEqual([pending, recheck, historical, failed, rejected, credit, wallet, card])
+    expect((await get(`${withResolved}&orderId=${otherOrderId}`, operator)).body.data).toHaveLength(21)
   })
 
   test('operations can grant and remove market coverage for a linked courier', async () => {

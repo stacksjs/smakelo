@@ -289,7 +289,7 @@ export async function listOrderIssues(
   }
 }
 
-export async function openAdminOrderIssues(includeResolved = false) {
+export async function openAdminOrderIssues(includeResolved = false, orderId?: number) {
   const rows = await db.unsafe(`
     WITH support_issues AS (
       SELECT issues.*, orders.currency, orders.status AS order_status, businesses.name AS business_name,
@@ -305,13 +305,14 @@ export async function openAdminOrderIssues(includeResolved = false) {
       FROM order_issues AS issues
       JOIN orders ON orders.id = issues.order_id
       LEFT JOIN businesses ON businesses.id = orders.business_id
+      ${orderId === undefined ? '' : 'WHERE issues.order_id = ?'}
     ), recent_resolutions AS (
       SELECT id FROM support_issues
       WHERE ? = 1 AND resolved_at IS NOT NULL AND (
         status IN ('credit_issued', 'rejected')
         OR (status = 'refunded' AND (stripe_refund_id IS NOT NULL OR wallet_restored_cents > 0))
       )
-      ORDER BY resolved_at DESC, id DESC LIMIT 20
+      ORDER BY resolved_at DESC, id DESC ${orderId === undefined ? 'LIMIT 20' : ''}
     )
     SELECT *, id IN (SELECT id FROM recent_resolutions) AS recent_resolution FROM support_issues
     WHERE status IN ('needs_review', 'refund_pending', 'refund_processing', 'refund_review', 'refund_uncertain', 'refund_failed', 'refund_settlement_review')
@@ -323,7 +324,7 @@ export async function openAdminOrderIssues(includeResolved = false) {
     ORDER BY recent_resolution ASC, CASE WHEN status = 'needs_review' THEN 0 ELSE 1 END,
       CASE WHEN recent_resolution THEN resolved_at END DESC,
       CASE WHEN recent_resolution THEN id END DESC, id ASC
-  `, [includeResolved ? 1 : 0]).execute() as Array<Record<string, unknown>>
+  `, [...(orderId === undefined ? [] : [orderId]), includeResolved ? 1 : 0]).execute() as Array<Record<string, unknown>>
   if (!rows.length)
     return []
 

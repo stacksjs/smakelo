@@ -2075,6 +2075,12 @@ order_support:
   rejected: Report declined
 
 support_queue:
+  order_number: Order number
+  find_order: Find order
+  clear_search: Clear search
+  invalid_order: Enter a valid order number.
+  order_empty: No support reports were found for this order.
+  order_resolutions: Resolutions for this order
   title: Order support
   refresh: Refresh
   empty: No order reports need attention.
