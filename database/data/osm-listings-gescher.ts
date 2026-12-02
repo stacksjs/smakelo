@@ -16,6 +16,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Gasthof Coesfelder Tor",
     "slug": "gescher-gasthof-coesfelder-tor",
+    "sourceId": "node/33697103",
     "type": "restaurant",
     "cuisine": "Regional",
     "description": "",
@@ -31,6 +32,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Hotel - Restaurat Zum Tiergarten",
     "slug": "gescher-hotel-restaurat-zum-tiergarten",
+    "sourceId": "node/33697108",
     "type": "restaurant",
     "cuisine": "Regional",
     "description": "",
@@ -67,6 +69,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Kremer",
     "slug": "gescher-kremer",
+    "sourceId": "node/36660213",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -82,6 +85,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Gasthaus Rappers",
     "slug": "gescher-gasthaus-rappers",
+    "sourceId": "node/110240575",
     "type": "restaurant",
     "cuisine": "German",
     "description": "",
@@ -97,6 +101,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Landgut Ritter",
     "slug": "gescher-landgut-ritter",
+    "sourceId": "node/135216147",
     "type": "restaurant",
     "cuisine": "German",
     "description": "",
@@ -112,6 +117,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Alte Kaiserei",
     "slug": "gescher-alte-kaiserei",
+    "sourceId": "node/221340254",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -127,6 +133,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Mensing",
     "slug": "gescher-mensing",
+    "sourceId": "node/268999523",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -178,6 +185,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Ludger's Stadtbäckerei",
     "slug": "gescher-ludger-s-stadtbackerei",
+    "sourceId": "node/268999524",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -193,6 +201,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Eis Cafe Venezia",
     "slug": "gescher-eis-cafe-venezia",
+    "sourceId": "node/271734215",
     "type": "cafe",
     "cuisine": "Ice Cream",
     "description": "",
@@ -208,6 +217,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Warnsing",
     "slug": "gescher-warnsing",
+    "sourceId": "node/281257063",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -223,6 +233,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Hermanshöhe",
     "slug": "gescher-hermanshohe",
+    "sourceId": "node/311463981",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -274,6 +285,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Heidekrug",
     "slug": "gescher-heidekrug",
+    "sourceId": "node/349185787",
     "type": "restaurant",
     "cuisine": "Regional",
     "description": "",
@@ -289,6 +301,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Backhaus Ebbinghoff",
     "slug": "gescher-backhaus-ebbinghoff",
+    "sourceId": "node/457062875",
     "type": "cafe",
     "cuisine": "Cake",
     "description": "",
@@ -330,6 +343,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Mias Backhaus",
     "slug": "gescher-mias-backhaus",
+    "sourceId": "node/472372577",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -371,6 +385,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Schütte",
     "slug": "gescher-schutte",
+    "sourceId": "node/634131157",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -397,6 +412,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Schlüter",
     "slug": "gescher-schluter",
+    "sourceId": "node/634131160",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -412,6 +428,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Essmann",
     "slug": "gescher-essmann",
+    "sourceId": "node/634131178",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -427,6 +444,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Stadtbäckerei Schütte",
     "slug": "gescher-stadtbackerei-schutte",
+    "sourceId": "node/634131182",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -448,6 +466,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "C. Gescher",
     "slug": "gescher-c-gescher",
+    "sourceId": "node/634131200",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -494,6 +513,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Korfu",
     "slug": "gescher-korfu",
+    "sourceId": "node/634146158",
     "type": "restaurant",
     "cuisine": "Greek",
     "description": "",
@@ -509,6 +529,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Zur Krone",
     "slug": "gescher-zur-krone",
+    "sourceId": "node/679131092",
     "type": "restaurant",
     "cuisine": "German",
     "description": "",
@@ -535,6 +556,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Ebbing",
     "slug": "gescher-ebbing",
+    "sourceId": "node/691946140",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -581,6 +603,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Pizza Hood",
     "slug": "gescher-pizza-hood",
+    "sourceId": "node/816474234",
     "type": "restaurant",
     "cuisine": "Kebab, Pizza",
     "description": "",
@@ -627,6 +650,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Damm",
     "slug": "gescher-damm",
+    "sourceId": "node/818760237",
     "type": "restaurant",
     "cuisine": "Regional",
     "description": "",
@@ -642,6 +666,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "La Piccola Italia",
     "slug": "gescher-la-piccola-italia",
+    "sourceId": "node/843170742",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -693,6 +718,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Scharfe Kurve",
     "slug": "gescher-scharfe-kurve",
+    "sourceId": "node/861312364",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -729,6 +755,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Mocca Brasserie",
     "slug": "gescher-mocca-brasserie",
+    "sourceId": "node/873930492",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -744,6 +771,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Gastro Brinkmanns Hof",
     "slug": "gescher-gastro-brinkmanns-hof",
+    "sourceId": "node/942609336",
     "type": "restaurant",
     "cuisine": "German, Spanish",
     "description": "",
@@ -759,6 +787,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Hong Fu",
     "slug": "gescher-hong-fu",
+    "sourceId": "node/942609337",
     "type": "restaurant",
     "cuisine": "Asian",
     "description": "",
@@ -774,6 +803,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Eiscafe Bäing",
     "slug": "gescher-eiscafe-baing",
+    "sourceId": "node/968721958",
     "type": "cafe",
     "cuisine": "Ice Cream, Cake",
     "description": "",
@@ -820,6 +850,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Hundewicker Bahnhof",
     "slug": "gescher-hundewicker-bahnhof",
+    "sourceId": "node/1132175734",
     "type": "restaurant",
     "cuisine": "German",
     "description": "",
@@ -835,6 +866,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Gallo",
     "slug": "gescher-gallo",
+    "sourceId": "node/1254072915",
     "type": "restaurant",
     "cuisine": "Italian",
     "description": "",
@@ -850,6 +882,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "McKiernans Cafe",
     "slug": "gescher-mckiernans-cafe",
+    "sourceId": "node/1463635565",
     "type": "cafe",
     "cuisine": "Irish, German",
     "description": "",
@@ -891,6 +924,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Eiscafe Venecia",
     "slug": "gescher-eiscafe-venecia",
+    "sourceId": "node/1491747935",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
@@ -906,6 +940,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Späker",
     "slug": "gescher-spaker",
+    "sourceId": "node/1554855529",
     "type": "bakery",
     "cuisine": "",
     "description": "",
@@ -952,6 +987,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Westfalenstube",
     "slug": "gescher-westfalenstube",
+    "sourceId": "node/2357100758",
     "type": "restaurant",
     "cuisine": "",
     "description": "",
@@ -967,6 +1003,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Golf- und Landklub",
     "slug": "gescher-golf-und-landklub",
+    "sourceId": "node/3869660298",
     "type": "restaurant",
     "cuisine": "German",
     "description": "",
@@ -982,6 +1019,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "La Rosa",
     "slug": "gescher-la-rosa",
+    "sourceId": "node/9928056544",
     "type": "restaurant",
     "cuisine": "Italian, Pizza",
     "description": "",
@@ -997,6 +1035,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "China Restaurant Hong Kong",
     "slug": "gescher-china-restaurant-hong-kong",
+    "sourceId": "node/10314753854",
     "type": "restaurant",
     "cuisine": "Chinese",
     "description": "",
@@ -1012,6 +1051,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Hof Menker",
     "slug": "gescher-hof-menker",
+    "sourceId": "node/11204619094",
     "type": "farm",
     "cuisine": "",
     "description": "",
@@ -1027,6 +1067,7 @@ export const OSM_LISTINGS_GESCHER: SeedBusiness[] = [
   {
     "name": "Hosselmann",
     "slug": "gescher-hosselmann",
+    "sourceId": "node/12008711634",
     "type": "cafe",
     "cuisine": "Coffee",
     "description": "",
