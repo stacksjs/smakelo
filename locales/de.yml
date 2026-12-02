@@ -814,11 +814,21 @@ footer:
   earnings: Einnahmen
   claim_listing: Eintrag beanspruchen
   built_on: Gebaut mit Stacks
-  map_data: Kartendaten
   sources: Das Verzeichnis enthält redaktionell gepflegte Einträge und Daten aus OpenStreetMap. Die Bewertungen, Bestellungen und Konten der Demo sind erfunden.
   language: Sprache
-
   home_kitchens: Von zu Hause kochen
+
+data_sources:
+  title: Datenquellen
+  summary: Woher die Verzeichnis- und Kartendaten von Tipami kommen.
+  directory_title: Branchenverzeichnis
+  directory_body: Das Verzeichnis enthält redaktionell gepflegte Einträge und Daten aus OpenStreetMap für Los Angeles, Wuppertal und Gescher. Über das Formular im Eintrag kannst du eine Korrektur oder Entfernung beantragen.
+  maps_title: OpenStreetMap und Kartenkacheln
+  maps_body: Die Kartenkacheln und die aus OpenStreetMap importierten Einträge verwenden Daten unter der Open Database License (ODbL).
+  openstreetmap_credit: © OpenStreetMap-Mitwirkende
+  demo_title: Demo-Marktplatz
+  demo_body: Die Partnerbetriebe, Bewertungen und Bestellungen der Demo sind erfunden. Bei den Demo-Partnern kannst du den Bestellvorgang im Testmodus ausprobieren.
+
 common:
   cancel: Stornieren
   save: Speichern

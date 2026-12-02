@@ -814,11 +814,21 @@ footer:
   earnings: Inkomsten
   claim_listing: Vermelding claimen
   built_on: Gebouwd op Stacks
-  map_data: Kaartgegevens
   sources: De gids combineert handmatig samengestelde vermeldingen met gegevens van OpenStreetMap. De recensies, bestellingen en accounts in de demo zijn fictief.
   language: Taal
-
   home_kitchens: Koken vanuit huis
+
+data_sources:
+  title: Gegevensbronnen
+  summary: Waar Tipami zijn gids- en kaartgegevens vandaan haalt.
+  directory_title: Bedrijvengids
+  directory_body: De gids combineert handmatig samengestelde vermeldingen met gegevens van OpenStreetMap voor Los Angeles, Wuppertal en Gescher. Via het formulier bij een vermelding kun je een correctie of verwijdering aanvragen.
+  maps_title: OpenStreetMap en kaarttegels
+  maps_body: De kaarttegels en de uit OpenStreetMap geïmporteerde vermeldingen gebruiken gegevens onder de Open Database License (ODbL).
+  openstreetmap_credit: © OpenStreetMap-bijdragers
+  demo_title: Demomarktplaats
+  demo_body: De partners, recensies en bestellingen in de demo zijn fictief. Bij de demopartners kun je bestellen in de testomgeving.
+
 common:
   cancel: Annuleren
   save: Opslaan

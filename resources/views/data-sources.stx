@@ -1,0 +1,46 @@
+<script server>
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const locale = currentLocale()
+const heading = t('data_sources.title')
+const pageTitle = `${heading} - Tipami`
+const pageDescription = t('data_sources.summary')
+const canonicalPath = '/data-sources'
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+  <head>
+    @include('head')
+  </head>
+  <body>
+    @include('chrome')
+
+    <main class="mx-auto pb-20 pt-10 px-4 sm:pt-14 sm:px-8 max-w-3xl" data-stx-content>
+      <article class="max-w-2xl">
+        <h1 class="break-words font-semibold text-[clamp(1.7rem,5vw,3.25rem)] tracking-[-0.035em]">{{ heading }}</h1>
+        <p class="mt-4 leading-relaxed text-[17px]">{{ pageDescription }}</p>
+
+        <div class="mt-10 space-y-8">
+          <section>
+            <h2 class="font-semibold text-[19px]">{{ t('data_sources.directory_title') }}</h2>
+            <p class="mt-2 leading-relaxed text-[16px]" style="color: var(--ink-soft)">{{ t('data_sources.directory_body') }}</p>
+          </section>
+
+          <section>
+            <h2 class="font-semibold text-[19px]">{{ t('data_sources.maps_title') }}</h2>
+            <p class="mt-2 leading-relaxed text-[16px]" style="color: var(--ink-soft)">{{ t('data_sources.maps_body') }}</p>
+            <a href="https://www.openstreetmap.org/copyright" class="inline-block mt-2 underline underline-offset-4">{{ t('data_sources.openstreetmap_credit') }}</a>
+          </section>
+
+          <section>
+            <h2 class="font-semibold text-[19px]">{{ t('data_sources.demo_title') }}</h2>
+            <p class="mt-2 leading-relaxed text-[16px]" style="color: var(--ink-soft)">{{ t('data_sources.demo_body') }}</p>
+          </section>
+        </div>
+      </article>
+    </main>
+
+    @include('footer')
+  </body>
+</html>

@@ -32,7 +32,7 @@ Tipami enforces a strict separation between two kinds of businesses stored in th
 - **Directory listings (`is_partner = 0`)** are real restaurants, cafes, bakeries, groceries, and farms imported from OpenStreetMap and curated open data. Visitors can browse, map, and save them, or submit a correction or takedown claim. They never accept orders and never accept reviews.
 - **Partner merchants (`is_partner = 1`)** are fictional kitchens, cafes, bars, farms, and home kitchens created by the demo seeder. They carry full menus, modifier groups, opening hours, dine-in tables, CSA plans, reviews, orders, couriers, and ledger payouts.
 
-This split is enforced at the database and action layer, and verified continuously by the automated safety guards in [Operations and Dashboard](/apps/operations-and-dashboard).
+This split is enforced at the database and action layer, and verified continuously by the automated safety guards in [Operations and Dashboard](/apps/operations-and-dashboard). The storefront’s [data sources page](https://tipami.org/data-sources) credits OpenStreetMap and explains the directory and demo data.
 
 ## Markets, Regions, and Languages
 

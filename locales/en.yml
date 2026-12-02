@@ -815,11 +815,21 @@ footer:
   earnings: Earnings
   claim_listing: Claim a listing
   built_on: Built on Stacks
-  map_data: Map data
   sources: The directory combines curated listings and OpenStreetMap data. Demo reviews, orders and accounts are fictional.
   language: Language
-
   home_kitchens: Cook from home
+
+data_sources:
+  title: Data sources
+  summary: Where Tipami gets its directory and map data.
+  directory_title: Business directory
+  directory_body: The directory combines curated listings and OpenStreetMap imports for Los Angeles, Wuppertal, and Gescher. Use a listing’s claim form to request a correction or removal.
+  maps_title: OpenStreetMap and map tiles
+  maps_body: Tipami’s map tiles and OpenStreetMap directory imports use data available under the Open Database License (ODbL).
+  openstreetmap_credit: © OpenStreetMap contributors
+  demo_title: Demo marketplace
+  demo_body: Demo partners, reviews, and orders are fictional. Ordering is available through the demo partners in the checkout sandbox.
+
 common:
   cancel: Cancel
   save: Save
