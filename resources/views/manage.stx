@@ -128,8 +128,8 @@ const canonicalPath = '/manage'
 
         <div :if="view()">
           <OperatorHeaderCard
-            :businessName="view().business.name"
-            :businessType="view().business.type || 'restaurant'"
+            :businessName="view()?.business?.name || ''"
+            :businessType="view()?.business?.type || 'restaurant'"
             :badgeLabel="operatorRoleBadge()"
             :subtitle="operatorSubtitle()"
             title="{{ t('manage.title') }}"
@@ -145,52 +145,52 @@ const canonicalPath = '/manage'
             :stat4Label="heroStats().s4.label"
             :stat4Value="heroStats().s4.value"
             :stat4Accent="heroStats().s4.accent"
-          >
-            <div class="flex flex-col gap-3 items-start sm:items-end">
-              <div :if="mine().length > 1" class="flex flex-wrap gap-1.5">
-                <a
-                  :for="place in mine()" x-cloak
-                  :href="'/manage?business=' + place.slug"
-                  class="px-3 py-1.5 text-[12px] font-semibold rounded-full transition-all duration-300"
-                  :style="place.slug === slug() ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-                >{{ place.name }}</a>
-              </div>
+          />
 
-              <div class="flex flex-wrap gap-2 text-[13px]">
-                <a :href="'/kitchen?business=' + view().business.slug" class="storefront-cta storefront-cta-small">
-                  <i class="h-4 w-4 i-hugeicons-chef-hat" aria-hidden="true"></i>
-                  <span :if="!season()">{{ t('kitchen.orders') }}</span>
-                  <span :if="season()">{{ t('manage.orders_and_boxes') }}</span>
-                  {{ view().counts.openOrders > 0 ? ' (' + view().counts.openOrders + ')' : '' }}
-                </a>
-                <a :if="view().business.type === 'home_kitchen'" href="#home-kitchen-studio" class="storefront-cta-small storefront-secondary">
-                  <i class="h-4 w-4 i-hugeicons-pot-01" aria-hidden="true"></i>
-                  Home kitchen studio
-                </a>
-                <a :if="season()" href="#farm-season" class="storefront-cta-small storefront-secondary">
-                  <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
-                  {{ t('season.title') }}
-                </a>
-                <a :if="view().business.offersDineIn" href="#table-setup" class="storefront-cta-small storefront-secondary">
-                  <i class="h-4 w-4 i-hugeicons-grid-table" aria-hidden="true"></i>
-                  {{ t('table_management.title') }}
-                </a>
-                <a :if="view().business.offersDineIn" :href="'/codes/' + view().business.slug" class="storefront-cta-small storefront-secondary">
-                  <i class="h-4 w-4 i-hugeicons-qr-code" aria-hidden="true"></i>
-                  {{ t('manage.table_codes') }}
-                </a>
-                <a :href="'/review-code?business=' + encodeURIComponent(view().business.slug)" class="storefront-cta-small storefront-secondary">{{ t('review_code.title') }}</a>
-                <a :if="view().business.offersDineIn || view().counts.tables" href="#dine-tabs" class="storefront-cta-small storefront-secondary">{{ t('merchant_tabs.title') }}</a>
-                <a :href="'/earnings?party=business:' + view().business.id" class="storefront-cta-small storefront-secondary">{{ t('earnings.title') }}</a>
-              </div>
+          <div class="flex flex-wrap gap-3 items-center justify-between mt-4">
+            <div :if="mine().length > 1" class="flex flex-wrap gap-1.5">
+              <a
+                :for="place in mine()" x-cloak
+                :href="'/manage?business=' + place.slug"
+                class="px-3 py-1.5 text-[12px] font-semibold rounded-full transition-all duration-300"
+                :style="place.slug === slug() ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+              >{{ place.name }}</a>
             </div>
-          </OperatorHeaderCard>
 
-          <div :if="view().business.type === 'home_kitchen'">
+            <div class="flex flex-wrap gap-2 text-[13px]">
+              <a :href="'/kitchen?business=' + (view()?.business?.slug || '')" class="storefront-cta storefront-cta-small">
+                <i class="h-4 w-4 i-hugeicons-chef-hat" aria-hidden="true"></i>
+                <span :if="!season()">{{ t('kitchen.orders') }}</span>
+                <span :if="season()">{{ t('manage.orders_and_boxes') }}</span>
+                {{ (view()?.counts?.openOrders ?? 0) > 0 ? ' (' + (view()?.counts?.openOrders ?? 0) + ')' : '' }}
+              </a>
+              <a :if="view()?.business?.type === 'home_kitchen'" href="#home-kitchen-studio" class="storefront-cta-small storefront-secondary">
+                <i class="h-4 w-4 i-hugeicons-pot-01" aria-hidden="true"></i>
+                Home kitchen studio
+              </a>
+              <a :if="season()" href="#farm-season" class="storefront-cta-small storefront-secondary">
+                <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
+                {{ t('season.title') }}
+              </a>
+              <a :if="view()?.business?.offersDineIn" href="#table-setup" class="storefront-cta-small storefront-secondary">
+                <i class="h-4 w-4 i-hugeicons-grid-table" aria-hidden="true"></i>
+                {{ t('table_management.title') }}
+              </a>
+              <a :if="view()?.business?.offersDineIn" :href="'/codes/' + (view()?.business?.slug || '')" class="storefront-cta-small storefront-secondary">
+                <i class="h-4 w-4 i-hugeicons-qr-code" aria-hidden="true"></i>
+                {{ t('manage.table_codes') }}
+              </a>
+              <a :href="'/review-code?business=' + encodeURIComponent(view()?.business?.slug || '')" class="storefront-cta-small storefront-secondary">{{ t('review_code.title') }}</a>
+              <a :if="view()?.business?.offersDineIn || view()?.counts?.tables" href="#dine-tabs" class="storefront-cta-small storefront-secondary">{{ t('merchant_tabs.title') }}</a>
+              <a :href="'/earnings?party=business:' + (view()?.business?.id || '')" class="storefront-cta-small storefront-secondary">{{ t('earnings.title') }}</a>
+            </div>
+          </div>
+
+          <div :if="view()?.business?.type === 'home_kitchen'">
             <HomeKitchenControls
-              :city="view().business.city || ''"
-              :prepTimeMinutes="view().business.prepTimeMinutes ?? 45"
-              :deliveryRadiusMeters="view().business.deliveryRadiusMeters ?? 3000"
+              :city="view()?.business?.city || ''"
+              :prepTimeMinutes="view()?.business?.prepTimeMinutes ?? 45"
+              :deliveryRadiusMeters="view()?.business?.deliveryRadiusMeters ?? 3000"
               :openDays="openCookingDays()"
               :busy="profileSaving()"
               :notice="profileNotice()"
@@ -202,13 +202,13 @@ const canonicalPath = '/manage'
 
           <div :if="season()">
             <FarmSeasonPanel
-              :market="season().market || ''"
-              :currency="view().business.currency || 'usd'"
-              :boxesNext="season().boxesNext ?? 0"
-              :activeMembers="season().activeMembers ?? 0"
-              :pausedMembers="season().pausedMembers ?? 0"
-              :plans="season().plans ?? []"
-              :members="season().members ?? []"
+              :market="season()?.market || ''"
+              :currency="view()?.business?.currency || 'usd'"
+              :boxesNext="season()?.boxesNext ?? 0"
+              :activeMembers="season()?.activeMembers ?? 0"
+              :pausedMembers="season()?.pausedMembers ?? 0"
+              :plans="season()?.plans ?? []"
+              :members="season()?.members ?? []"
               :saving="seasonSaving()"
               :error="seasonError()"
               :notice="seasonNotice()"

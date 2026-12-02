@@ -87,7 +87,7 @@ const canonicalPath = '/kitchen'
               <div>
                 <div class="flex flex-wrap gap-2 items-center mb-2">
                   <span
-                    :if="board().business.isHomeKitchen"
+                    :if="board()?.business?.isHomeKitchen"
                     class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-semibold tracking-[0.06em] uppercase rounded-full"
                     style="background: var(--accent-soft); color: var(--action)"
                   >
@@ -95,7 +95,7 @@ const canonicalPath = '/kitchen'
                     Home kitchen
                   </span>
                   <span
-                    :if="board().business.isHomeKitchen"
+                    :if="board()?.business?.isHomeKitchen"
                     class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-medium rounded-full"
                     style="background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft)"
                   >
@@ -103,7 +103,7 @@ const canonicalPath = '/kitchen'
                     Home address private
                   </span>
                   <span
-                    :if="board().business.isFarm"
+                    :if="board()?.business?.isFarm"
                     class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] font-semibold tracking-[0.06em] uppercase rounded-full"
                     style="background: var(--mint-soft); color: var(--mint-ink)"
                   >
@@ -129,15 +129,15 @@ const canonicalPath = '/kitchen'
               </div>
 
               <div class="flex flex-wrap gap-2">
-                <a :if="board().business.isHomeKitchen" :href="'/manage?business=' + encodeURIComponent(board().business.slug) + '#home-kitchen-studio'" class="storefront-cta-small storefront-secondary">
+                <a :if="board()?.business?.isHomeKitchen" :href="'/manage?business=' + encodeURIComponent(board()?.business?.slug || '') + '#home-kitchen-studio'" class="storefront-cta-small storefront-secondary">
                   <i class="h-4 w-4 i-hugeicons-pot-01" aria-hidden="true"></i>
                   Cooking days &amp; prep
                 </a>
-                <a :if="board().business.isFarm" :href="'/manage?business=' + encodeURIComponent(board().business.slug) + '#farm-season'" class="storefront-cta-small storefront-secondary">
+                <a :if="board()?.business?.isFarm" :href="'/manage?business=' + encodeURIComponent(board()?.business?.slug || '') + '#farm-season'" class="storefront-cta-small storefront-secondary">
                   <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
                   Farm season
                 </a>
-                <a :href="'/manage?business=' + encodeURIComponent(board().business.slug)" class="storefront-cta-small storefront-secondary">
+                <a :href="'/manage?business=' + encodeURIComponent(board()?.business?.slug || '')" class="storefront-cta-small storefront-secondary">
                   <i class="h-4 w-4 i-hugeicons-settings-02" aria-hidden="true"></i>
                   {{ t('manage.title') }}
                 </a>
