@@ -578,6 +578,10 @@ jobs:
           echo "::error::The hosted dashboard did not come online with its sign-in gate, style assets and authenticated API."
           exit 1
 
+      - name: Verify generated Marketplace stylesheets
+        if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
+        run: bun .github/scripts/verify-marketplace-styles.ts
+
       - name: Verify password-protected documentation
         if: steps.check.outputs.configured == 'true' && (github.event.inputs.environment || 'production') == 'production'
         env:
