@@ -24,37 +24,40 @@ const ACCOUNTS: Record<string, string> = {
 }
 
 const tokens = new Map<string, string>()
-let lastSignIn = 0
 
 async function accessToken(role: string): Promise<string> {
   const cached = tokens.get(role)
   if (cached)
     return cached
 
-  // Match the login endpoint's 5-attempts-per-minute rate limit across all demo roles.
-  const wait = lastSignIn + 13_000 - Date.now()
-  if (wait > 0)
-    await Bun.sleep(wait)
-  lastSignIn = Date.now()
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const csrfRes = await fetch(`${baseUrl}/api/csrf`, { headers: { Accept: 'application/json' } })
+    const setCookie = csrfRes.headers.get('set-cookie') ?? ''
+    const csrf = /(?:^|,\s*)X-CSRF-Token=([^;]+)/i.exec(setCookie)?.[1] ?? ''
+    const loginRes = await fetch(`${baseUrl}/login`, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        ...(csrf ? { 'X-CSRF-Token': decodeURIComponent(csrf), 'Cookie': `X-CSRF-Token=${csrf}` } : {}),
+      },
+      body: JSON.stringify({ email: ACCOUNTS[role], password: DEMO_PASSWORD }),
+    })
+    if (loginRes.status === 429 && attempt < 5) {
+      const retryAfterSec = Number.parseInt(loginRes.headers.get('retry-after') ?? '', 10)
+      const delayMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? Math.min(retryAfterSec * 1000 + 500, 35_000) : 12_000
+      await Bun.sleep(delayMs)
+      continue
+    }
+    const payload = await loginRes.json().catch(() => null) as { access_token?: string, message?: string } | null
+    if (!loginRes.ok || !payload?.access_token)
+      throw new Error(`Demo ${role} sign-in failed (${loginRes.status}): ${payload?.message ?? 'no access token'}`)
 
-  const csrfRes = await fetch(`${baseUrl}/api/csrf`, { headers: { Accept: 'application/json' } })
-  const setCookie = csrfRes.headers.get('set-cookie') ?? ''
-  const csrf = /(?:^|,\s*)X-CSRF-Token=([^;]+)/i.exec(setCookie)?.[1] ?? ''
-  const loginRes = await fetch(`${baseUrl}/login`, {
-    method: 'POST',
-    headers: {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      ...(csrf ? { 'X-CSRF-Token': decodeURIComponent(csrf), 'Cookie': `X-CSRF-Token=${csrf}` } : {}),
-    },
-    body: JSON.stringify({ email: ACCOUNTS[role], password: DEMO_PASSWORD }),
-  })
-  const payload = await loginRes.json().catch(() => null) as { access_token?: string, message?: string } | null
-  if (!loginRes.ok || !payload?.access_token)
-    throw new Error(`Demo ${role} sign-in failed (${loginRes.status}): ${payload?.message ?? 'no access token'}`)
+    tokens.set(role, payload.access_token)
+    return payload.access_token
+  }
 
-  tokens.set(role, payload.access_token)
-  return payload.access_token
+  throw new Error(`Demo ${role} sign-in exhausted rate-limit retries.`)
 }
 
 function makeProfile(role: string | null) {
@@ -142,7 +145,7 @@ export default defineScreenshotConfig({
   outDir: 'docs/public/screens',
   backend: 'chrome',
   models: false,
-  timeoutMs: 45_000,
+  timeoutMs: 90_000,
   retries: 1,
   viewports: [
     { name: 'desktop', width: 1280, height: 800 },
