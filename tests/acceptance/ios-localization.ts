@@ -71,7 +71,7 @@ export async function prepareIosLocalization(database: Database, origin: string)
     { command: 'tab', text: acceptanceCopy(locale).t('nav.account') },
     { command: 'scrollto', text: 'native-language-en' },
     { command: 'tapexact', text: 'English' },
-    { command: 'expectexact', text: 'Sign in to Tipami', seconds: 30 },
+    { command: 'expectexact', text: acceptanceCopy('en').t('native.account.language_selected', { language: 'English' }), seconds: 30 },
   )
 
   return {
