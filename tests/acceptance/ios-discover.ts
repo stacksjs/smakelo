@@ -103,14 +103,18 @@ const controller = Bun.serve({
     const url = new URL(request.url)
     if (url.pathname === '/script')
       return new Response(script)
-    if (url.pathname === '/note')
+    if (url.pathname === '/note') {
       console.log(await request.text())
+      return new Response('ok')
+    }
     if (url.pathname === '/save') {
       const name = url.searchParams.get('name') ?? ''
-      if (/^[\w-]+\.png$/.test(name))
-        await Bun.write(join(artifacts, name), await request.arrayBuffer())
+      if (!/^[\w-]+\.png$/.test(name))
+        return new Response('Invalid screenshot name', { status: 400 })
+      await Bun.write(join(artifacts, name), await request.arrayBuffer())
+      return new Response('ok')
     }
-    return new Response('ok')
+    return new Response('Not found', { status: 404 })
   },
 })
 
@@ -132,7 +136,7 @@ try {
   assert(device, 'The macOS runner needs an available iPhone simulator')
   const { output, projectName } = prepareIosSimulatorDriver({
     ...mobile.ios,
-    simulator: { output: join(artifacts, 'driver'), controlUrl: controller.url.href },
+    simulator: { output: join(artifacts, 'driver'), controlUrl: controller.url.origin },
   })
   generateXcodeProject(await resolveXcodegen(process.cwd()), output)
   await run(['xcrun', 'simctl', 'boot', device])
