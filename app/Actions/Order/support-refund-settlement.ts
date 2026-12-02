@@ -1,17 +1,30 @@
 import type { Stripe } from '@stacksjs/payments'
+import type { FailedDestinationRefundSettlement, SupportConnectProvider } from '../Payment/connect-support-refund'
 import { db } from '@stacksjs/database/runtime'
 import { paymentNotice } from '../Payment/checkout'
+import { verifyFailedDestinationRefundSettlement } from '../Payment/connect-support-refund'
+import { isDestinationChargePlan, orderConnectPayment, readStripeConnectFunds } from '../Payment/order-connect'
 
 type ProviderReference = string | { id: string } | null
 type RefundBalance = Pick<Stripe.BalanceTransaction, 'amount' | 'currency' | 'exchange_rate' | 'fee' | 'id' | 'net' | 'source' | 'status' | 'type'>
-type RefundCharge = Pick<Stripe.Charge, 'amount_captured' | 'currency' | 'livemode' | 'metadata' | 'paid' | 'payment_intent'>
+type RefundCharge = Pick<Stripe.Charge, 'id' | 'amount_captured' | 'currency' | 'livemode' | 'metadata' | 'paid' | 'payment_intent'>
 type RefundEvidence = Pick<Stripe.Refund, 'amount' | 'currency' | 'id' | 'metadata' | 'payment_intent' | 'status'> & {
   charge: string | RefundCharge | null
   balance_transaction: string | RefundBalance | null
   failure_balance_transaction?: string | RefundBalance | null
+  transfer_reversal?: Stripe.Refund['transfer_reversal']
 }
 
 type ReadRefund = (id: string) => Promise<RefundEvidence | null>
+const stripeReadOptions = { timeout: 5_000, maxNetworkRetries: 0 }
+
+const stripeConnectProvider: SupportConnectProvider = {
+  funds: id => readStripeConnectFunds(id, stripeReadOptions),
+  async reversal(transferId, reversalId) {
+    const { stripe } = await import('@stacksjs/payments')
+    return await stripe.transfers.retrieveReversal(transferId, reversalId, {}, stripeReadOptions)
+  },
+}
 
 export interface SupportRefundSettlement {
   state: 'awaiting_return' | 'available' | 'mismatch' | 'pending' | 'unavailable'
@@ -19,6 +32,7 @@ export interface SupportRefundSettlement {
   walletCents: number
   currency: string
   balance?: { amountCents: number, feeCents: number, netCents: number, currency: string }
+  connect?: FailedDestinationRefundSettlement
 }
 
 async function readStripeRefund(id: string): Promise<RefundEvidence | null> {
@@ -27,7 +41,7 @@ async function readStripeRefund(id: string): Promise<RefundEvidence | null> {
   const { stripe } = await import('@stacksjs/payments')
   return await stripe.refunds.retrieve(id, {
     expand: ['charge', 'balance_transaction', 'failure_balance_transaction'],
-  }, { timeout: 5_000, maxNetworkRetries: 0 })
+  }, stripeReadOptions)
 }
 
 function reference(value: ProviderReference): string | undefined {
@@ -44,7 +58,11 @@ function matchesBalance(row: RefundBalance, refund: RefundEvidence, direction: 1
     && row.amount * direction === Math.round(refund.amount * rate) && row.net === row.amount - row.fee
 }
 
-export async function readSupportRefundSettlement(id: number, readRefund: ReadRefund = readStripeRefund): Promise<SupportRefundSettlement | null> {
+export async function readSupportRefundSettlement(
+  id: number,
+  readRefund: ReadRefund = readStripeRefund,
+  connectProvider = stripeConnectProvider,
+): Promise<SupportRefundSettlement | null> {
   const [issue] = await db.unsafe(`
     SELECT issue.uuid, issue.order_id, issue.stripe_refund_id, issue.approved_cents,
       orders.uuid AS order_uuid, orders.currency,
@@ -95,6 +113,11 @@ export async function readSupportRefundSettlement(id: number, readRefund: ReadRe
     || !['available', 'pending'].includes(returned.status))
     return { ...summary, state: 'mismatch' }
 
-  return { ...summary, state: returned.status === 'available' ? 'available' : 'pending',
+  const plan = await orderConnectPayment(issue.order_id)
+  const connect = plan && isDestinationChargePlan(plan)
+    ? await verifyFailedDestinationRefundSettlement(plan, { ...refund, charge: charge.id }, connectProvider)
+        .catch(() => ({ state: 'unavailable' as const }))
+    : undefined
+  return { ...summary, state: returned.status === 'available' ? 'available' : 'pending', ...(connect && { connect }),
     balance: { amountCents: returned.amount, feeCents: returned.fee, netCents: returned.net, currency: returned.currency } }
 }

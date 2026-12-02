@@ -1319,7 +1319,7 @@ describe('Stripe destination checkout', () => {
   })
 
   test('reopens a confirmed support refund when Stripe reports a matching late failure', async () => {
-    const { orderId, intent } = await connectedOrder('eur')
+    const { orderId, intent, funds } = await connectedOrder('eur')
     const order = await db.selectFrom('orders').where('id', '=', orderId).select(['customer_id', 'business_id']).executeTakeFirstOrThrow()
     const issueUuid = crypto.randomUUID()
     const refundId = 're_latesupportfailure'
@@ -1371,7 +1371,7 @@ describe('Stripe destination checkout', () => {
       currency: 'usd', exchange_rate: 1.1, status: 'pending' as const, source: refundId }
     const evidence = { id: refundId, status: 'failed', amount: 400, currency: 'eur', payment_intent: intent.id,
       metadata: { tipamiOrderIssue: issueUuid },
-      charge: { amount_captured: intent.amount, currency: 'eur', paid: true, livemode: false, payment_intent: intent.id, metadata: intent.metadata },
+      charge: { id: chargeId, amount_captured: intent.amount, currency: 'eur', paid: true, livemode: false, payment_intent: intent.id, metadata: intent.metadata },
       balance_transaction: { ...balance, id: 'txn_original', type: 'refund' as const, amount: -420, net: -420, exchange_rate: 1.05 },
       failure_balance_transaction: balance,
     }
@@ -1379,13 +1379,13 @@ describe('Stripe destination checkout', () => {
       expect(id).toBe(refundId)
       return evidence
     })).toEqual({ state: 'pending', cardCents: 400, walletCents: 0, currency: 'eur',
-      balance: { amountCents: 440, netCents: 440, feeCents: 0, currency: 'usd' } })
+      balance: { amountCents: 440, netCents: 440, feeCents: 0, currency: 'usd' }, connect: { state: 'pending' } })
     expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: { ...balance, status: 'available' } })))
       .toMatchObject({ state: 'available' })
     const returnedWithoutRate = { ...balance, amount: 420, net: 420, exchange_rate: null }
     expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: returnedWithoutRate })))
       .toEqual({ state: 'pending', cardCents: 400, walletCents: 0, currency: 'eur',
-        balance: { amountCents: 420, netCents: 420, feeCents: 0, currency: 'usd' } })
+        balance: { amountCents: 420, netCents: 420, feeCents: 0, currency: 'usd' }, connect: { state: 'pending' } })
     expect(await readSupportRefundSettlement(issueId!, async () => ({
       ...evidence, failure_balance_transaction: { ...returnedWithoutRate, status: 'available' },
     }))).toMatchObject({ state: 'available' })
@@ -1399,6 +1399,41 @@ describe('Stripe destination checkout', () => {
       .toMatchObject({ state: 'mismatch' })
     expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: null })))
       .toMatchObject({ state: 'awaiting_return' })
+
+    await db.updateTable('order_connect_payments').set({
+      stripe_charge_id: chargeId, stripe_transfer_id: transferId, stripe_fee_id: feeId,
+    }).where('order_id', '=', orderId).execute()
+    const transferAmount = Math.round(funds.transfer!.amount * 1.05)
+    const destinationFunds = {
+      charge: { ...funds.charge, balance_transaction: { amount: transferAmount, currency: 'usd', exchange_rate: 1.05, source: chargeId } },
+      transfer: { ...funds.transfer!, amount: transferAmount, amount_reversed: 420, currency: 'usd' },
+      fee: { ...funds.fee!, amount_refunded: 67 },
+    }
+    const reversal = { id: 'trr_failedcard', amount: 420, currency: 'usd', transfer: transferId, source_refund: refundId }
+    const linkedEvidence = { ...evidence, failure_balance_transaction: returnedWithoutRate, transfer_reversal: reversal.id }
+    const connectProvider = {
+      funds: async (id: string) => {
+        expect(id).toBe(chargeId)
+        return destinationFunds
+      },
+      reversal: async (transfer: string, id: string) => {
+        expect(transfer).toBe(transferId)
+        expect(id).toBe(reversal.id)
+        return reversal
+      },
+    }
+    expect(await readSupportRefundSettlement(issueId!, async () => linkedEvidence, connectProvider)).toMatchObject({
+      state: 'pending',
+      connect: { state: 'verified', transferReversal: { cents: 420, currency: 'usd' }, chargeFeeRefunded: { cents: 67, currency: 'eur' } },
+    })
+    expect(await readSupportRefundSettlement(issueId!, async () => evidence, connectProvider))
+      .toMatchObject({ connect: { state: 'pending' } })
+    expect(await readSupportRefundSettlement(issueId!, async () => linkedEvidence, {
+      ...connectProvider, reversal: async () => ({ ...reversal, source_refund: 're_different' }),
+    })).toMatchObject({ connect: { state: 'mismatch' } })
+    expect(await readSupportRefundSettlement(issueId!, async () => linkedEvidence, {
+      ...connectProvider, funds: async () => { throw new Error('Stripe unavailable') },
+    })).toMatchObject({ state: 'pending', connect: { state: 'unavailable' } })
     expect(await readSupportRefundSettlement(anotherIssue!, provider)).toBeNull()
     expect(providerCalls).toBe(0)
   })

@@ -2167,6 +2167,12 @@ support_queue:
   card_portion: Failed card refund
   returned_balance: Net balance credit
   balance_fee: Stripe fee
+  connect_settlement_verified: The Stripe Connect transfer reversal is verified.
+  connect_settlement_pending: The Stripe Connect reversal is still being verified.
+  connect_settlement_mismatch: The Stripe Connect records could not be matched to this refund.
+  connect_settlement_unavailable: The Stripe Connect reversal could not be checked. Try again.
+  transfer_reversal: Reversed merchant transfer
+  charge_fee_refunded: Application fee refunded on this charge
 
 storefront_refresh:
   local_count: "{count} places in {region}"

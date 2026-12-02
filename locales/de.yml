@@ -2165,6 +2165,12 @@ support_queue:
   card_portion: Fehlgeschlagene Kartenerstattung
   returned_balance: Nettogutschrift
   balance_fee: Stripe-Gebühr
+  connect_settlement_verified: Die Rückbuchung über Stripe Connect ist bestätigt.
+  connect_settlement_pending: Die Rückbuchung über Stripe Connect wird noch geprüft.
+  connect_settlement_mismatch: Die Stripe-Connect-Daten konnten dieser Erstattung nicht zugeordnet werden.
+  connect_settlement_unavailable: Die Rückbuchung über Stripe Connect konnte nicht geprüft werden. Versuch es erneut.
+  transfer_reversal: Rückgebuchte Händlerüberweisung
+  charge_fee_refunded: Erstattete Anwendungsgebühr für diese Zahlung
 
 storefront_refresh:
   local_count: "{count} Orte in {region}"

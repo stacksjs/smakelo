@@ -150,14 +150,14 @@ function objectId(object: { id: string } | string | null | undefined): string | 
   return typeof object === 'string' ? object : object?.id
 }
 
-export async function readStripeConnectFunds(chargeId: string) {
+export async function readStripeConnectFunds(chargeId: string, options?: Stripe.RequestOptions) {
   const { stripe } = await import('@stacksjs/payments')
-  const charge = await stripe.charges.retrieve(chargeId, { expand: ['balance_transaction'] })
+  const charge = await stripe.charges.retrieve(chargeId, { expand: ['balance_transaction'] }, options)
   const transferId = objectId(charge.transfer)
   const feeId = objectId(charge.application_fee)
   const [transfer, fee] = await Promise.all([
-    transferId ? stripe.transfers.retrieve(transferId) : null,
-    feeId ? stripe.applicationFees.retrieve(feeId) : null,
+    transferId ? stripe.transfers.retrieve(transferId, {}, options) : null,
+    feeId ? stripe.applicationFees.retrieve(feeId, {}, options) : null,
   ])
   return { charge, transfer, fee }
 }

@@ -2165,6 +2165,12 @@ support_queue:
   card_portion: Mislukte kaartterugbetaling
   returned_balance: Netto bijschrijving
   balance_fee: Stripe-kosten
+  connect_settlement_verified: De terugboeking via Stripe Connect is bevestigd.
+  connect_settlement_pending: De terugboeking via Stripe Connect wordt nog gecontroleerd.
+  connect_settlement_mismatch: De Stripe Connect-gegevens konden niet aan deze terugbetaling worden gekoppeld.
+  connect_settlement_unavailable: De terugboeking via Stripe Connect kon niet worden gecontroleerd. Probeer het opnieuw.
+  transfer_reversal: Teruggeboekte overschrijving aan de verkoper
+  charge_fee_refunded: Terugbetaalde applicatiekosten voor deze betaling
 
 storefront_refresh:
   local_count: "{count} plekken in {region}"

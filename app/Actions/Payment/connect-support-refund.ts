@@ -26,6 +26,13 @@ function idOf(value: { id: string } | string | null | undefined): string | undef
 
 type MatchedFunds = Extract<Awaited<ReturnType<typeof verifyConnectFunds>>, { state: 'matched' }>
 
+async function readLinkedTransferReversal(funds: MatchedFunds, refundId: string, reversalId: string, read: ReadTransferReversal) {
+  const reversal = await read(funds.transferId, reversalId)
+  return reversal.id === reversalId && idOf(reversal.transfer) === funds.transferId && idOf(reversal.source_refund) === refundId
+    && reversal.currency === funds.transferCurrency && Number.isSafeInteger(reversal.amount) && reversal.amount > 0
+    ? reversal : null
+}
+
 export async function verifyLinkedTransferReversals(
   funds: MatchedFunds,
   intentId: string,
@@ -44,14 +51,57 @@ export async function verifyLinkedTransferReversals(
       return { status: 'waiting' } as const
     if (seen.has(id))
       return { status: 'review' } as const
-    const reversal = await read(funds.transferId, id)
-    if (reversal.id !== id || idOf(reversal.transfer) !== funds.transferId || idOf(reversal.source_refund) !== refund.id
-      || reversal.currency !== funds.transferCurrency || !Number.isSafeInteger(reversal.amount) || reversal.amount <= 0)
+    const reversal = await readLinkedTransferReversal(funds, refund.id, id, read)
+    if (!reversal)
       return { status: 'review' } as const
     seen.add(id)
     checked.set(refund.id, { id, amount: reversal.amount })
   }
   return { status: 'matched', checked, total: [...checked.values()].reduce((sum, reversal) => sum + reversal.amount, 0) } as const
+}
+
+export type FailedDestinationRefundSettlement = {
+  state: 'verified'
+  transferReversal: { cents: number, currency: string }
+  chargeFeeRefunded: { cents: number, currency: string }
+} | { state: 'pending' | 'mismatch' | 'unavailable', transferReversal?: never, chargeFeeRefunded?: never }
+
+export async function verifyFailedDestinationRefundSettlement(
+  plan: OrderConnectPayment,
+  refund: ConnectRefund,
+  provider: SupportConnectProvider,
+): Promise<FailedDestinationRefundSettlement> {
+  const chargeId = idOf(refund.charge)
+  const intentId = idOf(refund.payment_intent)
+  if (refund.status !== 'failed' || !chargeId || !intentId || refund.currency !== plan.currency)
+    return { state: 'mismatch' }
+  if (!plan.stripe_charge_id || !plan.stripe_transfer_id || (connectFee(plan) > 0 && !plan.stripe_fee_id))
+    return { state: 'pending' }
+  if (plan.stripe_charge_id !== chargeId)
+    return { state: 'mismatch' }
+
+  const funds = await verifyConnectFunds(plan, { id: intentId, latest_charge: chargeId }, provider.funds)
+  if (funds.state !== 'matched')
+    return { state: funds.state === 'waiting' ? 'pending' : 'mismatch' }
+  if (plan.stripe_transfer_id !== funds.transferId || plan.stripe_fee_id !== funds.feeId
+    || !Number.isSafeInteger(funds.transferReversed) || funds.transferReversed < 0 || funds.transferReversed > funds.transferAmount
+    || !Number.isSafeInteger(funds.feeRefunded) || funds.feeRefunded < 0 || funds.feeRefunded > connectFee(plan))
+    return { state: 'mismatch' }
+
+  const reversalId = idOf(refund.transfer_reversal)
+  if (!reversalId)
+    return { state: 'pending' }
+  const reversal = await readLinkedTransferReversal(funds, refund.id, reversalId, provider.reversal)
+  if (!reversal)
+    return { state: 'mismatch' }
+  if (reversal.amount > funds.transferReversed)
+    return { state: 'pending' }
+
+  return {
+    state: 'verified',
+    transferReversal: { cents: reversal.amount, currency: reversal.currency },
+    chargeFeeRefunded: { cents: funds.feeRefunded, currency: plan.currency },
+  }
 }
 
 /** Verify actual Stripe settlement against the immutable order destination and previously booked refunds. */
