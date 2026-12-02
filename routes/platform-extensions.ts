@@ -1,6 +1,6 @@
 import { response, route } from '@stacksjs/router'
 import type { Viewer } from '../app/Actions/Account/access'
-import { can, canActOnBusiness, courierFor } from '../app/Actions/Account/access'
+import { businessesFor, can, canActOnBusiness, courierFor } from '../app/Actions/Account/access'
 import { courierConnectStatus, startCourierConnectOnboarding } from '../app/Actions/Courier/connect'
 import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistStatus, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
 import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
@@ -65,6 +65,16 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
   route.post('/push/register', async (request: any) => {
     const body = await readJsonBody(request)
     const viewer = await viewerOf(request)
+    const rawBusinessId: unknown = body.businessId
+    if (rawBusinessId != null && typeof rawBusinessId !== 'number' && (typeof rawBusinessId !== 'string' || !/^\d+$/.test(rawBusinessId)))
+      return response.json({ message: 'Invalid business ID.' }, 422)
+    const businessId = rawBusinessId == null ? null : Number(rawBusinessId)
+    if (businessId !== null) {
+      if (!Number.isSafeInteger(businessId) || businessId < 1)
+        return response.json({ message: 'Invalid business ID.' }, 422)
+      if (!can(viewer, 'business.board') || !(await businessesFor(viewer)).some(business => business.id === businessId))
+        return refuse(viewer)
+    }
     const userId = viewer?.id ?? null
     const visitor = visitorOf(request)
     const customerId = await customerForBuyer(visitor, userId)
@@ -74,7 +84,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
       userId,
       customerId,
       courierId: courier?.id ?? null,
-      businessId: body.businessId ? Number(body.businessId) : null,
+      businessId,
       platform: body.platform === 'android' || body.platform === 'web' ? body.platform : 'ios',
       token: String(body.token ?? ''),
       locale: body.locale ? String(body.locale) : 'en',

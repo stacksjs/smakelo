@@ -768,6 +768,36 @@ describe('what a signed-in stranger still may not do', () => {
     return { owner, merchant: merchant!, businessId, teamId, uuid }
   }
 
+  test('only staff with access to a business board can register that business’s push device', async () => {
+    const [teamId] = database.seed('teams', [{ name: 'Push Kitchen', uuid: crypto.randomUUID() }])
+    const { businessId } = seedShop({ team_id: teamId })
+    const memberEmail = 'push-member@example.invalid'
+    const member = { authorization: `Bearer ${await signIn(['merchant'], memberEmail)}` }
+    const memberId = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get(memberEmail)!.id
+    database.seed('team_members', [{ team_id: teamId, user_id: memberId, role: 'member', status: 'active' }])
+    const outsider = { authorization: `Bearer ${await signIn(['merchant'])}` }
+    const observerEmail = 'push-observer@example.invalid'
+    const observer = { authorization: `Bearer ${await signIn([], observerEmail)}` }
+    const observerId = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get(observerEmail)!.id
+    database.seed('team_members', [{ team_id: teamId, user_id: observerId, role: 'member', status: 'active' }])
+    const body = { businessId, platform: 'android', token: 'sandbox-kitchen-device-token' }
+
+    expect((await post('/push/register', body)).status).toBe(401)
+    expect((await post('/push/register', body, outsider)).status).toBe(403)
+    expect((await post('/push/register', body, observer)).status).toBe(403)
+    expect((await post('/push/register', { ...body, businessId: 1.5 }, member)).status).toBe(422)
+    assertDatabaseCount('push_devices', 0)
+
+    expect((await post('/push/register', { ...body, businessId: String(businessId) }, member)).status).toBe(200)
+    assertDatabaseHas('push_devices', { business_id: businessId, user_id: memberId, token: body.token, platform: 'android', active: 1 })
+
+    const guestDevice = { platform: 'android', token: 'sandbox-guest-device-token' }
+    expect((await post('/push/register', guestDevice, { 'x-visitor': 'guestdevicefixture123' })).status).toBe(200)
+    assertDatabaseHas('push_devices', { business_id: null, user_id: null, token: guestDevice.token, platform: 'android', active: 1 })
+    const guest = database.connection().query<{ customer_id: number }, [string]>('SELECT customer_id FROM push_devices WHERE token = ?').get(guestDevice.token)
+    expect(guest?.customer_id).toBeGreaterThan(0)
+  })
+
   test('only the owning team owner may onboard a merchant to Stripe', async () => {
     const { owner, teamId } = await connectedShop()
     const outsider = { authorization: `Bearer ${await signIn(['merchant'])}` }
