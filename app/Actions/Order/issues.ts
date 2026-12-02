@@ -293,6 +293,7 @@ export async function openAdminOrderIssues(includeResolved = false, orderId?: nu
   const rows = await db.unsafe(`
     WITH support_issues AS (
       SELECT issues.*, orders.currency, orders.status AS order_status, businesses.name AS business_name,
+        COALESCE(issues.resolved_at, strftime('%Y-%m-%dT%H:%M:%fZ', issues.created_at)) AS history_at,
         EXISTS (SELECT 1 FROM order_connect_payments WHERE order_connect_payments.order_id = issues.order_id) AS connected_payment,
         (SELECT MIN(review.id) FROM order_issues AS review
           WHERE review.order_id = issues.order_id AND review.status = 'refund_settlement_review') AS settlement_review_id,
@@ -317,7 +318,7 @@ export async function openAdminOrderIssues(includeResolved = false, orderId?: nu
         ))
         ${orderId === undefined ? '' : "OR status = 'refund_superseded'"}
       )
-      ORDER BY COALESCE(resolved_at, created_at) DESC, id DESC ${orderId === undefined ? 'LIMIT 20' : ''}
+      ORDER BY history_at DESC, id DESC ${orderId === undefined ? 'LIMIT 20' : ''}
     )
     SELECT *, id IN (SELECT id FROM recent_resolutions) AS recent_resolution FROM support_issues
     WHERE status IN ('needs_review', 'refund_pending', 'refund_processing', 'refund_review', 'refund_uncertain', 'refund_failed', 'refund_settlement_review')
@@ -328,7 +329,7 @@ export async function openAdminOrderIssues(includeResolved = false, orderId?: nu
       OR id IN (SELECT id FROM recent_resolutions)
     ORDER BY recent_resolution ASC,
       CASE status WHEN 'refund_settlement_review' THEN 0 WHEN 'needs_review' THEN 1 ELSE 2 END,
-      CASE WHEN recent_resolution THEN COALESCE(resolved_at, created_at) END DESC,
+      CASE WHEN recent_resolution THEN history_at END DESC,
       CASE WHEN recent_resolution THEN id END DESC, id ASC
   `, [...(orderId === undefined ? [] : [orderId]), includeResolved ? 1 : 0]).execute() as Array<Record<string, unknown>>
   if (!rows.length)

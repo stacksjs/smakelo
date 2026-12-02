@@ -2819,7 +2819,7 @@ describe('what a signed-in stranger still may not do', () => {
       order_type: 'PICKUP', total_amount: 1100, currency: 'EUR', tracking_token: 'cancelled-order-support-fixture',
     }])
     const [superseded] = database.seed('order_issues', [{
-      ...issue('refund_superseded', 'refund'), order_id: cancelledOrderId, affected_items_json: '[]',
+      ...issue('refund_superseded', 'refund'), order_id: cancelledOrderId, affected_items_json: '[]', created_at: '2026-01-01 12:00:00',
     }])
     for (const list of [queue, withResolved, `${queue}?orderId=${cancelledOrderId}`, lookup])
       expect((await get(list, operator)).body.data.some((row: { id: number }) => row.id === superseded)).toBe(false)
@@ -2831,6 +2831,11 @@ describe('what a signed-in stranger still may not do', () => {
     }])
     expect((await post(`${queue}/${superseded}/recheck`, {}, operator)).status).toBe(409)
     expect((await post(`${queue}/${superseded}/decide`, { decision: 'approve_refund' }, operator)).status).toBe(422)
+
+    const [earlier] = database.seed('order_issues', [{
+      ...issue('rejected', 'rejected'), order_id: cancelledOrderId, affected_items_json: '[]', resolved_at: '2026-01-01T11:00:00.000Z',
+    }])
+    expect((await get(cancelledLookup, operator)).body.data.map((row: { id: number }) => row.id)).toEqual([superseded, earlier])
   })
 
   test('shows the failed card portion first and keeps a second refund decision open during settlement review', async () => {
