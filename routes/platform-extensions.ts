@@ -3,7 +3,7 @@ import type { Viewer } from '../app/Actions/Account/access'
 import { can, canActOnBusiness, courierFor } from '../app/Actions/Account/access'
 import { courierConnectStatus, startCourierConnectOnboarding } from '../app/Actions/Courier/connect'
 import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistStatus, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
-import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode } from '../app/Actions/Loyalty/rewards'
+import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
 import { readMediaPhoto, uploadBusinessPhoto, uploadReviewPhoto } from '../app/Actions/Media/photos'
 import { kitchenStatusFor, kitchenTicketForOrder, merchantAnalytics, saveKitchenPrinter, setKitchenBusyMode } from '../app/Actions/Merchant/kitchen-ops'
 import { applyMenuImport, previewMenuImport } from '../app/Actions/Merchant/menu-import'
@@ -667,21 +667,34 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     return response.json({ data: await cancelMembershipPass(userId) })
   })
 
-  route.get('/referrals/code', async (request: any) => {
+  const referralHeaders = { 'Cache-Control': 'private, no-store' }
+
+  route.get('/referrals', async (request: any) => {
     const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
-    const res = await getOrCreateReferralCode(buyer, String(request?.query?.currency ?? 'usd'))
-    if (!res.ok)
-      return response.json({ message: res.reason }, res.status)
-    return response.json({ data: res })
+    return Response.json({ data: await referralOverview(buyer) }, { headers: referralHeaders })
+  })
+
+  async function referralCode(request: any, currency: string) {
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await getOrCreateReferralCode(buyer, currency)
+    return res.ok
+      ? Response.json({ data: res }, { headers: referralHeaders })
+      : Response.json({ message: res.reason }, { status: res.status, headers: referralHeaders })
+  }
+
+  route.get('/referrals/code', (request: any) => referralCode(request, String(request?.query?.currency ?? 'usd')))
+  route.post('/referrals/code', async (request: any) => {
+    const body = await readJsonBody(request)
+    return referralCode(request, String(body.currency ?? 'usd'))
   })
 
   route.post('/referrals/redeem', async (request: any) => {
     const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
     const body = await readJsonBody(request)
     const res = await redeemReferralCode(String(body.code ?? ''), buyer, Number(body.orderId ?? 0))
-    if (!res.ok)
-      return response.json({ message: res.reason }, res.status)
-    return response.json({ data: res })
+    return res.ok
+      ? Response.json({ data: res }, { headers: referralHeaders })
+      : Response.json({ message: res.reason }, { status: res.status, headers: referralHeaders })
   })
 
   route.post('/orders/{id}/bundle', async (request: any) => {

@@ -287,6 +287,59 @@ describe('native buyer changes', () => {
     ))
   }
 
+  test('native Orders creates and copies a referral code, then redeems an eligible receipt', async () => {
+    const offer = { currency: 'eur', rewardCents: 1000, code: null as string | null, walletBalanceCents: 0 }
+    let eligibleOrder: { id: number, currency: string, businessName: string } | null =
+      { id: 54, currency: 'eur', businessName: 'Fixture Kitchen' }
+    const copied: unknown[] = []
+    const screen = mountNativeScreen(await screens(), 'Orders', {
+      appURL: origin,
+      apiBase: origin,
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'referral-buyer-fixture', 'tipami.visitor': 'nativebuyerfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+        if (module === 'Clipboard' && method === 'write')
+          copied.push(args[0])
+      },
+      api(path, request) {
+        if (path === '/api/referrals')
+          return { data: { offers: [offer], eligibleOrder, rewarded: !eligibleOrder, minimumSubtotalCents: 2000 } }
+        if (path === '/api/referrals/code') {
+          expect(JSON.parse(String(request.body))).toEqual({ currency: 'eur' })
+          offer.code = 'TIP-FIXTURE'
+          return { data: { ...offer } }
+        }
+        if (path === '/api/referrals/redeem') {
+          expect(JSON.parse(String(request.body))).toEqual({ code: 'TIP-FRIEND', orderId: 54 })
+          eligibleOrder = null
+          offer.walletBalanceCents = 1000
+          return { data: { rewardCents: 1000 } }
+        }
+        return { data: [] }
+      },
+    })
+    try {
+      screen.press(screen.byTestID('native-referrals-toggle')!)
+      await screen.waitFor(() => screen.texts().includes('Order #54 at Fixture Kitchen'), 'the eligible receipt is visible')
+      screen.press(screen.byTestID('native-referrals-create')!)
+      await screen.waitFor(() => screen.texts().includes('TIP-FIXTURE'), 'the generated code is visible')
+      screen.press(screen.byTestID('native-referrals-copy')!)
+      await screen.waitFor(() => screen.texts().includes('Code copied'), 'the clipboard confirms completion')
+      expect(copied).toEqual(['TIP-FIXTURE'])
+      screen.type(screen.byTestID('native-referrals-input')!, 'TIP-FRIEND')
+      await screen.waitFor(() => screen.byTestID('native-referrals-apply')?.props.disabled === false, 'the referral form is ready to submit')
+      screen.press(screen.byTestID('native-referrals-apply')!)
+      await screen.waitFor(() => screen.texts().includes('Credit added to both wallets.'), 'redemption updates Orders')
+      expect(screen.texts()).toContain('€10.00 · Tipami credit available')
+      expect(screen.byTestID('native-referrals-input')).toBeUndefined()
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   const buyerViews = [
     {
       name: 'Home', scroll: 'native-home-scroll', path: '/api/orders/mine',

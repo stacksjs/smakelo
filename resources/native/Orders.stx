@@ -168,6 +168,8 @@ onMount(() => {
       />
     </View>
 
+    <BuyerReferrals />
+
     <Text :show="liveOrders().length" :class="ui.sectionHeader" :text="copy.t('native.orders.in_progress')" />
     <View class="gap-3">
       <View :for="order in liveOrders()" :key="order.id" :class="ui.card" class="gap-2 border border-accent">

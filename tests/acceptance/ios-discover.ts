@@ -59,7 +59,7 @@ const fromOrders: SimulatorStep[] = [
   { command: 'expectexact', text: first.name, seconds: 30 },
 ]
 const tracking = await prepareTrackingJourney(database, origin)
-const buyer = prepareBuyerSessionJourney(database, origin)
+const buyer = await prepareBuyerSessionJourney(database, origin)
 let device: string | undefined
 const courier = prepareCourierJourney(database, () => device, mobile.ios.bundleId)
 const script = serializeSimulatorSteps([
@@ -123,7 +123,7 @@ const controller = Bun.serve({
     if (url.pathname === '/note') {
       const note = (await request.text()).trim()
       tracking.note(note)
-      console.log(note.replace(/(tipami:\/\/track\?code=)[a-f0-9]+/g, '$1[fixture]'))
+      console.log(note.replace(/(tipami:\/\/track\?code=)[a-f0-9]+/g, '$1[fixture]').replace(/\bTIP-[A-F0-9]{10}\b/g, '[fixture code]'))
       return new Response('ok')
     }
     if (url.pathname === '/exec') {

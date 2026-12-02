@@ -500,6 +500,36 @@ saved:
   remove: Remove
   listing_only: Listing only
 
+referrals:
+  title: "Referral rewards"
+  invite: "Invite a friend"
+  invite_description: "You each get {amount} in Tipami credit when they complete their first order with a subtotal of {minimum} or more."
+  create: "Get a code"
+  copy: "Copy code"
+  copied: "Code copied"
+  copy_failed: "Could not copy the code. Select and copy it manually."
+  redeem: "Use a friend’s code"
+  code_label: "Referral code"
+  apply: "Apply code"
+  order: "Order #{id} at {business}"
+  wait_order: "Place and complete your first qualifying order to use a friend’s code."
+  wallet: "Tipami credit available"
+  redeemed: "Credit added to both wallets."
+  load_failed: "Could not load referral rewards. Try again."
+  save_failed: "Could not change referral rewards. Try again."
+  session_required: "Sign in or enable cookies to get a code."
+  code_required: "Enter a referral code."
+  choose_order: "Choose a qualifying order."
+  order_missing: "Order not found."
+  order_not_eligible: "Referral rewards require a completed order with a subtotal of at least 20.00."
+  code_missing: "Referral code not found."
+  code_used: "This referral code has already been used."
+  own_code: "You cannot redeem your own referral code."
+  wrong_currency: "Choose an order in the referral code’s currency."
+  first_order: "A referral can only reward your first qualifying order."
+  order_number: "Order #{id}"
+  currency: "Choose currency"
+
 orders:
   resume_payment: "Resume payment"
   title: Your orders

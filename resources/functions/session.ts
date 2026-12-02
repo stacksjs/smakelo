@@ -320,6 +320,7 @@ export function me(): Promise<MeState | null> {
 
 /** Announced on `window` whenever the signed-in account may have changed. */
 export const ACCOUNT_CHANGED = 'tipami:account-changed'
+export const WALLET_CHANGED = 'tipami:wallet-changed'
 
 /**
  * Forget the cached account, after signing in or out.

@@ -499,6 +499,36 @@ saved:
   remove: Entfernen
   listing_only: Nur gelistet
 
+referrals:
+  title: "Freunde werben"
+  invite: "Freunde einladen"
+  invite_description: "Ihr erhaltet je {amount} Tipami-Guthaben, sobald ihre erste Bestellung mit einem Zwischensaldo ab {minimum} abgeschlossen ist."
+  create: "Code erstellen"
+  copy: "Code kopieren"
+  copied: "Code kopiert"
+  copy_failed: "Der Code konnte nicht kopiert werden. Markiere und kopiere ihn manuell."
+  redeem: "Code von Freunden einlösen"
+  code_label: "Empfehlungscode"
+  apply: "Code einlösen"
+  order: "Bestellung Nr. {id} bei {business}"
+  wait_order: "Schließe deine erste berechtigte Bestellung ab, um einen Empfehlungscode einzulösen."
+  wallet: "Verfügbares Tipami-Guthaben"
+  redeemed: "Das Guthaben wurde beiden Konten gutgeschrieben."
+  load_failed: "Empfehlungsprämien konnten nicht geladen werden. Versuche es erneut."
+  save_failed: "Empfehlungsprämien konnten nicht geändert werden. Versuche es erneut."
+  session_required: "Melde dich an oder aktiviere Cookies, um einen Code zu erhalten."
+  code_required: "Gib einen Empfehlungscode ein."
+  choose_order: "Wähle eine berechtigte Bestellung."
+  order_missing: "Bestellung nicht gefunden."
+  order_not_eligible: "Empfehlungsprämien erfordern eine abgeschlossene Bestellung mit einem Zwischensaldo von mindestens 20,00."
+  code_missing: "Empfehlungscode nicht gefunden."
+  code_used: "Dieser Empfehlungscode wurde bereits eingelöst."
+  own_code: "Du kannst deinen eigenen Empfehlungscode nicht einlösen."
+  wrong_currency: "Wähle eine Bestellung in der Währung des Empfehlungscodes."
+  first_order: "Eine Empfehlung gilt nur für deine erste berechtigte Bestellung."
+  order_number: "Bestellung Nr. {id}"
+  currency: "Währung auswählen"
+
 orders:
   resume_payment: "Zahlung fortsetzen"
   title: Deine Bestellungen

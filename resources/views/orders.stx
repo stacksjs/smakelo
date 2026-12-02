@@ -42,6 +42,7 @@ defineClientPayload({ historyLabels, historyLocale })
         </p>
 
         <BuyerLoyaltyStrip />
+        <BuyerReferrals />
 
         <div :if="loading()" x-no-cloak class="mt-8">
           <LoadingScreen variant="list" compact="true" label="{{ t('common.loading') }}" />

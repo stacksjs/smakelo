@@ -1,12 +1,11 @@
 <script client lang="ts">
-import { apiGet, money, send } from '../functions/session'
+import { WALLET_CHANGED, apiGet, money, send } from '../functions/session'
 
 const overview = state<{
   walletBalanceCents: number
   currency: string
   cards: Array<{ businessSlug: string, businessName: string, stamps: number, targetStamps: number, rewardCents: number, readyToRedeem: boolean }>
   membership: { active: boolean, monthlyCents: number, currency: string } | null
-  referralCode: string | null
 } | null>(null)
 const shortcuts = state<Array<{ orderId: number, businessSlug: string, businessName: string, totalCents: number, currency: string, itemSummary: string }>>([])
 const notice = state('')
@@ -65,6 +64,7 @@ async function reorderShortcut(orderId: number) {
   }
 }
 
+useEventListener(WALLET_CHANGED, () => { void loadLoyaltyAndShortcuts() })
 loadLoyaltyAndShortcuts()
 </script>
 
@@ -87,7 +87,7 @@ loadLoyaltyAndShortcuts()
     </section>
 
     {{-- Wallet Credit, Punch Cards, & Referral Code --}}
-    <section :if="(overview()?.walletBalanceCents ?? 0) > 0 || (overview()?.cards?.length ?? 0) > 0 || Boolean(overview()?.referralCode)" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+    <section :if="(overview()?.walletBalanceCents ?? 0) > 0 || (overview()?.cards?.length ?? 0) > 0" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
       <div class="flex flex-wrap gap-4 items-center justify-between">
         <div>
           <p class="font-medium text-[12px] tracking-[0.16em] uppercase" style="color: var(--ink-soft)">Tipami wallet & rewards</p>
@@ -95,10 +95,6 @@ loadLoyaltyAndShortcuts()
             {{ money(overview()?.walletBalanceCents ?? 0, overview()?.currency || 'usd') }}
             <span class="font-normal text-[13px]" style="color: var(--ink-soft)">store credit available</span>
           </p>
-        </div>
-        <div :if="overview()?.referralCode" class="px-3.5 py-2 text-[12px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
-          <span style="color: var(--ink-soft)">Give $10, get $10 code: </span>
-          <strong class="font-mono tracking-wider" style="color: var(--accent)">{{ overview()?.referralCode }}</strong>
         </div>
       </div>
 

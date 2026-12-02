@@ -499,6 +499,36 @@ saved:
   remove: Verwijderen
   listing_only: Alleen vermeld
 
+referrals:
+  title: "Vriendenbeloningen"
+  invite: "Nodig een vriend uit"
+  invite_description: "Jullie krijgen ieder {amount} Tipami-tegoed zodra hun eerste bestelling met een subtotaal van minstens {minimum} is afgerond."
+  create: "Code aanmaken"
+  copy: "Code kopiëren"
+  copied: "Code gekopieerd"
+  copy_failed: "De code kon niet worden gekopieerd. Selecteer en kopieer de code handmatig."
+  redeem: "Gebruik de code van een vriend"
+  code_label: "Verwijscode"
+  apply: "Code toepassen"
+  order: "Bestelling #{id} bij {business}"
+  wait_order: "Rond je eerste in aanmerking komende bestelling af om een code van een vriend te gebruiken."
+  wallet: "Beschikbaar Tipami-tegoed"
+  redeemed: "Het tegoed is aan beide wallets toegevoegd."
+  load_failed: "Kan vriendenbeloningen niet laden. Probeer het opnieuw."
+  save_failed: "Kan vriendenbeloningen niet wijzigen. Probeer het opnieuw."
+  session_required: "Log in of schakel cookies in om een code te krijgen."
+  code_required: "Voer een verwijscode in."
+  choose_order: "Kies een bestelling die in aanmerking komt."
+  order_missing: "Bestelling niet gevonden."
+  order_not_eligible: "Voor vriendenbeloningen moet een bestelling zijn afgerond met een subtotaal van minimaal 20,00."
+  code_missing: "Verwijscode niet gevonden."
+  code_used: "Deze verwijscode is al gebruikt."
+  own_code: "Je kunt je eigen verwijscode niet inwisselen."
+  wrong_currency: "Kies een bestelling in de valuta van de verwijscode."
+  first_order: "Een verwijzing geldt alleen voor je eerste bestelling die in aanmerking komt."
+  order_number: "Bestelling #{id}"
+  currency: "Kies valuta"
+
 orders:
   resume_payment: "Betaling hervatten"
   title: Je bestellingen

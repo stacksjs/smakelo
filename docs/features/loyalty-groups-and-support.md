@@ -21,7 +21,7 @@ Every partner merchant can configure a direct loyalty punch card from `/manage` 
 ## Tipami Pass Membership and Referrals
 
 - **Tipami Pass (`GET /api/membership`, `POST /api/membership/subscribe`, `POST /api/membership/cancel`):** A flat monthly membership that eliminates delivery fees on qualifying partner orders and lowers service fees, while still paying couriers 100% of their delivery compensation and tips.
-- **Give $10, Get $10 Referrals (`GET /api/referrals`, `POST /api/referrals/apply`):** Every signed-in buyer receives a personal referral code displayed on `/orders` and in the loyalty strip (`BuyerLoyaltyStrip.stx`). When an invited neighbor completes their first qualifying order, both accounts receive store credit grants.
+- **Referral rewards:** Open Referral rewards in Orders on the web or in the mobile app. Choose USD or EUR, generate a code, and copy it to share. The invited buyer can apply it after completing their first order with a subtotal of at least $20 or €20 in the code’s currency. Both wallets receive $10 or €10. The API uses `GET /api/referrals`, `POST /api/referrals/code`, and `POST /api/referrals/redeem`.
 
 ## One-Tap Reorder Shortcuts
 

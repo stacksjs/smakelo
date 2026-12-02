@@ -1,0 +1,334 @@
+<script server>
+import { currentLocale, translateFor } from '../../app/Actions/Locale/translate'
+
+const referralLocale = currentLocale()
+const referralLabels = Object.fromEntries(['en', 'de', 'nl'].map(locale => [locale, Object.fromEntries([
+  'title', 'invite', 'invite_description', 'create', 'copy', 'copied', 'copy_failed', 'redeem', 'code_label',
+  'apply', 'order', 'wait_order', 'wallet', 'redeemed', 'load_failed', 'save_failed', 'order_number',
+  'currency', 'loading', 'retry',
+].map(key => [
+  key,
+  translateFor(key === 'loading' || key === 'retry' ? 'common.' + key : 'referrals.' + key, locale, {
+    amount: '{amount}', minimum: '{minimum}', id: '{id}', business: '{business}',
+  }),
+]))]))
+defineClientPayload({ referralLocale, referralLabels })
+</script>
+
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import type { referralOverview } from '../../app/Actions/Loyalty/rewards'
+import { createNativeApi, onNativeSessionChange } from '../functions/native-api'
+import { announceNativeCopy } from '../functions/native-copy'
+import { nativeLanguage, onNativeLanguageChange } from '../functions/native-language'
+import { nativeUi as ui } from '../functions/native-ui'
+import { ACCOUNT_CHANGED, WALLET_CHANGED, apiGet, authToken, send, visitorToken } from '../functions/session'
+
+type Overview = Awaited<ReturnType<typeof referralOverview>>
+type Currency = Overview['offers'][number]['currency']
+const host = (globalThis as typeof globalThis & { craft?: NativeCraft }).craft
+const nativeApi = host?.navigation?.isFocused ? createNativeApi(host) : undefined
+const language = state(nativeApi && host ? nativeLanguage(host) : referralLocale)
+const open = state(false)
+const snapshot = state<Overview | null>(null)
+const currency = state<Currency>('usd')
+const activity = state<'' | 'read' | 'create' | 'redeem'>('')
+const draft = state('')
+const feedback = state('')
+const error = state('')
+let revision = 0
+
+const selected = derived(() => snapshot()?.offers.find(offer => offer.currency === currency()))
+const eligible = derived(() => snapshot()?.eligibleOrder ?? null)
+const eligibilityNote = derived(() => label(snapshot()?.rewarded ? 'redeemed' : 'wait_order'))
+const inviteDescription = derived(() => label('invite_description', {
+  amount: displayMoney(selected()?.rewardCents ?? 0, currency(), false),
+  minimum: displayMoney(snapshot()?.minimumSubtotalCents ?? 0, currency(), false),
+}))
+const orderLabel = derived(() => {
+  const order = eligible()
+  if (!order)
+    return ''
+  return order.businessName
+    ? label('order', { id: order.id, business: order.businessName })
+    : label('order_number', { id: order.id })
+})
+
+function label(key: string, values: Record<string, string | number> = {}) {
+  const labels = referralLabels[language()] ?? referralLabels.en
+  return (labels[key] ?? '').replace(/\{(\w+)\}/g, (token, name) => String(values[name] ?? token))
+}
+
+function displayMoney(cents: number, symbol: string, exact = true) {
+  return new Intl.NumberFormat(language(), {
+    style: 'currency',
+    currency: symbol.toUpperCase(),
+    maximumFractionDigits: 2,
+    minimumFractionDigits: exact ? 2 : 0,
+  }).format(cents / 100)
+}
+
+function reset() {
+  revision++
+  snapshot.set(null)
+  currency.set('usd')
+  activity.set('')
+  draft.set('')
+  feedback.set('')
+  error.set('')
+}
+
+async function bindRequests() {
+  if (nativeApi) {
+    const buyer = await nativeApi.bindSession()
+    return async (path: string, body?: Record<string, unknown>) => {
+      if (!await buyer.current())
+        return null
+      const result = await buyer.send(path, body ? 'POST' : 'GET', body)
+      return await buyer.current() ? result : null
+    }
+  }
+  const token = authToken()
+  const visitor = visitorToken()
+  const current = () => token === authToken() && visitor === visitorToken()
+  return async (path: string, body?: Record<string, unknown>) => {
+    if (!current())
+      return null
+    const res = body ? await send(path, body) : await apiGet(path, 'no-store')
+    const json = await res.json()
+    return current() ? { ok: res.ok, body: json } : null
+  }
+}
+
+async function perform(operation: 'read' | 'create' | 'redeem') {
+  if (activity())
+    return
+  const order = eligible()
+  const before = snapshot()
+  const version = ++revision
+  if (operation === 'redeem' && (!order || !draft().trim()))
+    return
+  activity.set(operation)
+  feedback.set('')
+  error.set('')
+  try {
+    const request = await bindRequests()
+    if (revision !== version)
+      return
+    if (operation === 'read') {
+      const result = await request('/api/referrals')
+      if (revision !== version || !result)
+        return
+      if (!result.ok || !result.body?.data)
+        throw new Error('Referral overview failed')
+      const overview = result.body.data as Overview
+      snapshot.set(overview)
+      const preferred = overview.eligibleOrder?.currency ?? (language() === 'en' ? 'usd' : 'eur')
+      currency.set(preferred)
+      return
+    }
+
+    const result = operation === 'create'
+      ? await request('/api/referrals/code', { currency: currency() })
+      : await request('/api/referrals/redeem', { orderId: order?.id, code: draft().trim() })
+    if (revision !== version || !result)
+      return
+    if (!result.ok || !result.body?.data) {
+      error.set(result.body?.message || label('save_failed'))
+      return
+    }
+    if (!before)
+      return
+    if (operation === 'create') {
+      const shared = result.body.data
+      snapshot.set({
+        ...before,
+        offers: before.offers.map(offer => offer.currency === shared.currency
+          ? { ...offer, code: shared.code, rewardCents: shared.rewardCents }
+          : offer),
+      })
+    }
+    else if (order) {
+      const updated = await request('/api/referrals').catch(() => null)
+      if (revision !== version)
+        return
+      if (updated?.ok && updated.body?.data)
+        snapshot.set(updated.body.data as Overview)
+      else {
+        snapshot.set(null)
+        error.set(label('load_failed'))
+      }
+      currency.set(order.currency)
+      draft.set('')
+      feedback.set(label('redeemed'))
+      if (!nativeApi)
+        globalThis.dispatchEvent(new Event(WALLET_CHANGED))
+    }
+    if (host && nativeApi && feedback())
+      announceNativeCopy(host, feedback())
+  }
+  catch {
+    if (version === revision)
+      error.set(label(operation === 'read' ? 'load_failed' : 'save_failed'))
+  }
+  finally {
+    if (version === revision)
+      activity.set('')
+  }
+}
+
+function toggle() {
+  open.set(!open())
+  if (open())
+    void perform('read')
+}
+
+function selectCurrency(value: Currency) {
+  currency.set(value)
+  feedback.set('')
+  error.set('')
+}
+
+async function copyCode() {
+  const code = selected()?.code
+  if (!code)
+    return
+  const version = revision
+  feedback.set('')
+  error.set('')
+  try {
+    if (host && nativeApi)
+      await host.clipboard.write(code)
+    else
+      await globalThis.navigator.clipboard.writeText(code)
+    if (version === revision) {
+      feedback.set(label('copied'))
+      if (host && nativeApi)
+        announceNativeCopy(host, feedback())
+    }
+  }
+  catch {
+    if (version === revision)
+      error.set(label('copy_failed'))
+  }
+}
+
+onMount(() => {
+  function changeBuyer() {
+    reset()
+    if (open() && (!host || !nativeApi || host.navigation.isFocused()))
+      void perform('read')
+  }
+  if (host && nativeApi) {
+    const stopSession = onNativeSessionChange(host, changeBuyer)
+    const stopLanguage = onNativeLanguageChange(host, () => language.set(nativeLanguage(host)))
+    const stopAppear = host.navigation.onAppear(() => {
+      if (open() && !activity())
+        void perform('read')
+    })
+    return () => {
+      revision++
+      stopSession()
+      stopLanguage()
+      stopAppear()
+    }
+  }
+  globalThis.addEventListener(ACCOUNT_CHANGED, changeBuyer)
+  return () => {
+    revision++
+    globalThis.removeEventListener(ACCOUNT_CHANGED, changeBuyer)
+  }
+})
+</script>
+
+@if ($native)
+  <div data-native="View" :class="ui.card" class="gap-3 mt-4 mx-4">
+    <button data-native="Button" variant="outline" :class="ui.secondary" :title="label('title')" :accessibilityState="{ expanded: open() }" @click="toggle()" testID="native-referrals-toggle"></button>
+    <div data-native="View" :show="open()" class="gap-3">
+      <span data-native="Text" :show="activity() === 'read'" :class="ui.caption" :text="label('loading')"></span>
+      <div data-native="View" :if="snapshot()" class="gap-3">
+        <span data-native="Text" :class="ui.sectionHeader" :text="label('invite')"></span>
+        <div data-native="View" class="flex-row flex-wrap gap-2">
+          <button data-native="Button" :for="offer in snapshot()?.offers ?? []" :key="offer.currency" variant="outline"
+            :class="currency() === offer.currency ? ui.chipActive : ui.chip" :accessibilityState="{ selected: currency() === offer.currency }"
+            :title="offer.currency.toUpperCase()" :disabled="Boolean(activity())" @click="selectCurrency(offer.currency)"></button>
+        </div>
+        <span data-native="Text" :class="ui.caption" :text="inviteDescription()"></span>
+        <span data-native="Text" :class="ui.subtitle" :text="displayMoney(selected()?.walletBalanceCents ?? 0, currency()) + ' · ' + label('wallet')"></span>
+        <div data-native="View" :if="selected()?.code" class="gap-2">
+          <span data-native="Text" class="font-bold text-[19px] text-fg" :text="selected()?.code" testID="native-referrals-code"></span>
+          <button data-native="Button" variant="outline" :class="ui.secondary" :title="label('copy')" @click="copyCode()" testID="native-referrals-copy"></button>
+        </div>
+        <button data-native="Button" :if="!selected()?.code" variant="outline" :class="ui.secondary" :title="label('create')"
+          :disabled="Boolean(activity())" @click="perform('create')" testID="native-referrals-create"></button>
+        <span data-native="Text" :class="ui.sectionHeader" :text="label('redeem')"></span>
+        <div data-native="View" :if="eligible()" class="gap-2">
+          <span data-native="Text" :class="ui.caption" :text="orderLabel()"></span>
+          <input data-native="TextInput" :class="ui.input" :accessibilityLabel="label('code_label')" :placeholder="label('code_label')"
+            autoCapitalize="characters" :maxLength="24" x-model="draft" testID="native-referrals-input">
+          <button data-native="Button" :class="ui.action" :title="label('apply')" :disabled="Boolean(activity()) || !draft().trim()"
+            @click="perform('redeem')" testID="native-referrals-apply"></button>
+        </div>
+        <span data-native="Text" :if="!eligible()" :class="ui.caption" :text="eligibilityNote()"></span>
+      </div>
+      <span data-native="Text" :show="Boolean(error())" :class="ui.danger" :text="error()"></span>
+      <button data-native="Button" :show="!snapshot() && Boolean(error())" :class="ui.secondary" :title="label('retry')"
+        @click="perform('read')"></button>
+      <span data-native="Text" :show="Boolean(feedback()) && (!snapshot()?.rewarded || feedback() !== label('redeemed'))" :class="ui.subtitle" :text="feedback()"></span>
+    </div>
+  </div>
+@else
+  <section class="mt-6 py-2 border-y" style="border-color: var(--line)" aria-labelledby="referrals-title">
+    <h2 id="referrals-title">
+      <button type="button" class="flex gap-4 items-center justify-between py-2 min-h-11 w-full font-semibold text-left rounded-lg"
+        :aria-expanded="open() ? 'true' : 'false'" aria-controls="referral-content" @click="toggle()">
+        <span :text="label('title')"></span>
+        <i :class="open() ? 'i-hugeicons-arrow-up-01' : 'i-hugeicons-arrow-down-01'" class="shrink-0 size-4" aria-hidden="true"></i>
+      </button>
+    </h2>
+    <div id="referral-content" :show="open()" x-cloak class="pb-4 pt-2">
+      <p :show="activity() === 'read'" role="status" class="text-sm" :text="label('loading')"></p>
+      <div :if="snapshot()" class="grid gap-5 sm:grid-cols-2">
+        <section class="space-y-3 min-w-0" aria-labelledby="referrals-invite">
+          <h3 id="referrals-invite" class="font-semibold" :text="label('invite')"></h3>
+          <div class="flex flex-wrap gap-2" role="group" :aria-label="label('currency')">
+            <button :for="offer in snapshot()?.offers ?? []" :key="offer.currency" type="button"
+              class="px-3 min-h-11 font-semibold text-sm border rounded-xl" style="border-color: var(--line)"
+              :aria-pressed="currency() === offer.currency ? 'true' : 'false'" :disabled="Boolean(activity())"
+              :style="currency() === offer.currency ? 'background: var(--paper-raised); color: var(--ink); border-color: var(--accent)' : ''"
+              @click="selectCurrency(offer.currency)" :text="offer.currency.toUpperCase()"></button>
+          </div>
+          <p class="text-sm" style="color: var(--ink-soft)" :text="inviteDescription()"></p>
+          <p class="text-sm">
+            <strong class="tabular-nums" :text="displayMoney(selected()?.walletBalanceCents ?? 0, currency())"></strong>
+            <span class="ml-1" style="color: var(--ink-soft)" :text="label('wallet')"></span>
+          </p>
+          <div :if="selected()?.code" class="flex flex-wrap gap-3 items-center">
+            <code class="font-mono font-semibold text-sm" data-referral-code :text="selected()?.code"></code>
+            <button type="button" class="px-2 min-h-11 font-semibold text-sm underline underline-offset-4 rounded-lg"
+              @click="copyCode()" :text="label('copy')"></button>
+          </div>
+          <button :if="!selected()?.code" type="button" class="min-h-11 storefront-cta storefront-cta-small"
+            :disabled="Boolean(activity())" @click="perform('create')" :text="label('create')"></button>
+        </section>
+        <section class="pt-4 space-y-3 sm:pt-0 min-w-0 border-t sm:border-t-0" style="border-color: var(--line)" aria-labelledby="referrals-redeem">
+          <h3 id="referrals-redeem" class="font-semibold" :text="label('redeem')"></h3>
+          <p :if="!eligible()" :role="snapshot()?.rewarded ? 'status' : undefined" class="text-sm" style="color: var(--ink-soft)" :text="eligibilityNote()"></p>
+          <form :if="eligible()" class="space-y-3" @submit.prevent="perform('redeem')">
+            <p class="text-sm" style="color: var(--ink-soft)" :text="orderLabel()"></p>
+            <label for="referral-code-entry" class="block font-medium text-sm" :text="label('code_label')"></label>
+            <input id="referral-code-entry" type="text" maxlength="24" autocapitalize="characters" spellcheck="false"
+              x-model="draft" class="px-3 min-h-11 w-full text-sm border rounded-xl"
+              style="color: var(--ink); background: var(--paper-raised); border-color: var(--line)">
+            <button type="submit" class="min-h-11 storefront-cta storefront-cta-small"
+              :disabled="Boolean(activity()) || !draft().trim()" :text="label('apply')"></button>
+          </form>
+        </section>
+      </div>
+      <p :show="Boolean(error())" role="alert" class="mt-2 text-sm" style="color: var(--accent)" :text="error()"></p>
+      <button :show="!snapshot() && Boolean(error())" type="button" class="min-h-11 text-sm underline"
+        @click="perform('read')" :text="label('retry')"></button>
+      <p :show="Boolean(feedback()) && (!snapshot()?.rewarded || feedback() !== label('redeemed'))" role="status" class="mt-2 text-sm" :text="feedback()"></p>
+    </div>
+  </section>
+@endif

@@ -12,6 +12,7 @@ const sharedComponents = [
   'EmptyStateCard',
   'SocialAuthButton',
   'ActiveOrderBanner',
+  'BuyerReferrals',
 ] as const
 
 async function renderWebSnippet(snippet: string): Promise<string> {
@@ -63,6 +64,8 @@ describe('shared web and native STX components', () => {
 
     const webOrders = readFileSync(join(ROOT, 'resources/views/orders.stx'), 'utf8')
     const nativeOrders = readFileSync(join(ROOT, 'resources/native/Orders.stx'), 'utf8')
+    expect(webOrders).toContain('<BuyerReferrals')
+    expect(nativeOrders).toContain('<BuyerReferrals')
     expect(webOrders).toContain('<EmptyStateCard')
     expect(nativeOrders).toContain('<EmptyStateCard')
     expect(webOrders).toContain('<LoadingScreen')
@@ -75,6 +78,7 @@ describe('shared web and native STX components', () => {
       <EmptyStateCard icon="i-hugeicons-favourite" symbol="heart" title="Nothing saved" actionLabel="Browse" actionHref="/discover" />
       <SocialAuthButton provider="apple" label="Continue with Apple" href="/auth/apple" configured="true" />
       <SocialAuthButton provider="google" label="Continue with Google" href="/auth/google" configured="true" />
+      <BuyerReferrals />
       <ActiveOrderBanner eyebrow="Nonna Pia" title="On the way" subtitle="10 min" ctaLabel="Track" href="/track?code=abc" />
     `)
 
@@ -83,6 +87,7 @@ describe('shared web and native STX components', () => {
     expect(webHtml).toContain('social-auth-btn-apple')
     expect(webHtml).toContain('social-auth-btn-google')
     expect(webHtml).toContain('order-card home-order')
+    expect(webHtml).toContain('id="referral-content"')
 
     const nativeCompiled = await compileScreenSource(`
       <script client lang="ts">
@@ -93,6 +98,7 @@ describe('shared web and native STX components', () => {
         <EmptyStateCard symbol="heart" title="Nothing saved" description="Save places to find them fast." actionLabel="Browse" testID="shared-empty" @action="onTap()" />
         <SocialAuthButton provider="apple" label="Continue with Apple" testID="shared-apple" @press="onTap()" />
         <SocialAuthButton provider="google" label="Continue with Google" testID="shared-google" @press="onTap()" />
+        <BuyerReferrals />
         <ActiveOrderBanner eyebrow="Active order" title="Nonna Pia" subtitle="On the way" testID="shared-order" @open="onTap()" />
       </View>
     `, join(ROOT, 'resources/native/_SharedCheck.stx'), { root: ROOT, componentsDir: COMPONENTS_DIR })
@@ -101,6 +107,7 @@ describe('shared web and native STX components', () => {
     expect(unexpectedDiagnostics).toEqual([])
 
     const serialized = JSON.stringify(nativeCompiled.document)
+    expect(serialized).toContain('native-referrals-toggle')
     expect(serialized).toContain('shared-loading')
     expect(serialized).toContain('shared-empty')
     expect(serialized).toContain('shared-apple')

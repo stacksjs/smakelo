@@ -1,6 +1,6 @@
 import { reserveOrderWalletCredit } from '../../app/Actions/Loyalty/wallet-credit'
 import { describe, expect, test } from 'bun:test'
-import { activateMembershipPass, activeMembershipBenefits, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, recordLoyaltyStamp, redeemLoyaltyCard, redeemReferralCode, walletCreditBalance } from '../../app/Actions/Loyalty/rewards'
+import { activateMembershipPass, activeMembershipBenefits, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, recordLoyaltyStamp, redeemLoyaltyCard, redeemReferralCode, referralOverview, walletCreditBalance } from '../../app/Actions/Loyalty/rewards'
 import { putGroupLines, startGroupOrder } from '../../app/Actions/Order/group'
 import { enableGroupSplitPay, groupSplitSummary, markGroupSharePaid } from '../../app/Actions/Order/group-split'
 import { customerForVisitor } from '../../app/Actions/Visitor/identity'
@@ -133,6 +133,26 @@ describe('loyalty punch cards, store credits, Co-op Membership Pass, referrals, 
     expect(afterCancel.active).toBe(false)
   })
 
+  test('reads referral balances without writing and issues a separate code per currency', async () => {
+    const buyer = { visitorToken: 'marketreferrer12345', userId: null }
+    await customerForVisitor(buyer.visitorToken)
+    expect((await referralOverview(buyer)).offers.map(offer => offer.code)).toEqual([null, null])
+    expect(database.connection().query('SELECT count(*) AS count FROM order_referrals').get()).toEqual({ count: 0 })
+
+    const [usd, retry, eur] = await Promise.all([
+      getOrCreateReferralCode(buyer, 'usd'),
+      getOrCreateReferralCode(buyer, 'USD'),
+      getOrCreateReferralCode(buyer, 'eur'),
+    ])
+    expect(retry).toEqual(usd)
+    expect(eur).toMatchObject({ ok: true, currency: 'eur' })
+    expect((await referralOverview(buyer)).offers).toEqual([
+      { currency: 'usd', code: usd.ok ? usd.code : null, rewardCents: 1000, walletBalanceCents: 0 },
+      { currency: 'eur', code: eur.ok ? eur.code : null, rewardCents: 1000, walletBalanceCents: 0 },
+    ])
+    expect(database.connection().query('SELECT count(*) AS count FROM order_referrals').get()).toEqual({ count: 2 })
+  })
+
   test('issues referral credit once for the buyer’s first completed qualifying order', async () => {
     const referrer = { visitorToken: 'referrervisitor12345', userId: null }
     const friend = { visitorToken: 'friendvisitor1234567', userId: null }
@@ -152,6 +172,7 @@ describe('loyalty punch cards, store credits, Co-op Membership Pass, referrals, 
       { customer_id: friendId, status: 'DELIVERED', subtotal_cents: 2500 },
     ].map(order => ({ uuid: crypto.randomUUID(), order_type: 'PICKUP', currency: 'usd', total_amount: order.subtotal_cents, ...order })))
 
+    expect((await referralOverview(friend)).eligibleOrder).toMatchObject({ id: qualifyingId, currency: 'usd' })
     expect(await redeemReferralCode(issued.code, referrer, ownId!)).toMatchObject({ ok: false, status: 409 })
     expect(await redeemReferralCode(issued.code, other, qualifyingId!)).toMatchObject({ ok: false, status: 404 })
     expect(await redeemReferralCode(issued.code, friend, unpaidId!)).toMatchObject({ ok: false, status: 422 })
@@ -165,6 +186,7 @@ describe('loyalty punch cards, store credits, Co-op Membership Pass, referrals, 
     expect(attempts.filter(result => !result.ok)).toMatchObject([{ ok: false, status: 409 }])
     expect(await redeemReferralCode(secondCode.code, friend, qualifyingId!)).toMatchObject({ ok: false, status: 409 })
 
+    expect(await referralOverview(friend)).toMatchObject({ eligibleOrder: null, rewarded: true })
     expect((await buyerLoyaltyOverview(referrer, 'usd')).walletBalanceCents).toBe(1000)
     expect((await buyerLoyaltyOverview(friend, 'usd')).walletBalanceCents).toBe(1000)
     expect(database.connection().query('SELECT order_id FROM store_credits ORDER BY id').all()).toEqual([

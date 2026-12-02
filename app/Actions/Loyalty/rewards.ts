@@ -1,4 +1,5 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { t } from '../Locale/translate'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
 import { walletCreditBalance } from './wallet-credit'
 
@@ -257,36 +258,95 @@ export async function activeMembershipBenefits(
   }
 }
 
+const referralCurrencies = ['usd', 'eur'] as const
+type ReferralCurrency = typeof referralCurrencies[number]
+const referralRewardCents = 1000
+const minimumReferralSubtotal = 2000
+
+function referralCurrency(value: string): value is ReferralCurrency {
+  return value === 'usd' || value === 'eur'
+}
+
+function openReferralCodes(customerIds: number[]) {
+  return db.selectFrom('order_referrals')
+    .where('referrer_customer_id', 'in', customerIds)
+    .where('status', '=', 'pending')
+    .where('referee_customer_id', 'is', null)
+    .orderBy('id', 'asc')
+    .select(['code', 'reward_cents', 'currency'])
+}
+
+function firstReferralOrder(customerIds: number[]) {
+  return db.selectFrom('orders')
+    .leftJoin('businesses', 'businesses.id', '=', 'orders.business_id')
+    .where('orders.customer_id', 'in', customerIds)
+    .where('orders.status', '=', 'DELIVERED')
+    .where('orders.subtotal_cents', '>=', minimumReferralSubtotal)
+    .orderBy('orders.id', 'asc')
+    .select(['orders.id', 'orders.currency', 'businesses.name as businessName'])
+    .executeTakeFirst()
+}
+
+function priorReferralReward(customerIds: number[]) {
+  return db.selectFrom('order_referrals').where('referee_customer_id', 'in', customerIds)
+    .where('status', '=', 'rewarded').select('id').executeTakeFirst()
+}
+
+export async function referralOverview(buyer: { visitorToken: unknown, userId: number | null }) {
+  const ids = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
+  const [codes, order, rewarded] = ids.length
+    ? await Promise.all([openReferralCodes(ids).execute(), firstReferralOrder(ids), priorReferralReward(ids)])
+    : [[], undefined, undefined] as const
+  const currency = String(order?.currency ?? '').toLowerCase()
+  return {
+    rewarded: Boolean(rewarded),
+    minimumSubtotalCents: minimumReferralSubtotal,
+    offers: await Promise.all(referralCurrencies.map(async currency => {
+      const pending = codes.find(row => row.currency.toLowerCase() === currency)
+      return {
+        currency,
+        code: pending?.code ?? null,
+        rewardCents: pending?.reward_cents ?? referralRewardCents,
+        walletBalanceCents: await walletCreditBalance(ids, currency),
+      }
+    })),
+    eligibleOrder: order && currency && referralCurrency(currency) && !rewarded
+      ? { id: Number(order.id), currency, businessName: String(order.businessName ?? '') }
+      : null,
+  }
+}
+
 export async function getOrCreateReferralCode(
   buyer: { visitorToken: unknown, userId: number | null },
   currency = 'usd',
-): Promise<{ ok: true, code: string, rewardCents: number, currency: string } | { ok: false, status: 403, reason: string }> {
+): Promise<{ ok: true, code: string, rewardCents: number, currency: string } | { ok: false, status: 403 | 422, reason: string }> {
+  const chosen = currency.toLowerCase()
+  if (!referralCurrency(chosen))
+    return { ok: false, status: 422, reason: t('referrals.wrong_currency') }
   const customerId = await customerForBuyer(buyer.visitorToken, buyer.userId, 'Local Member')
   if (!customerId)
-    return { ok: false, status: 403, reason: 'Sign in or enable cookies to get your referral code.' }
+    return { ok: false, status: 403, reason: t('referrals.session_required') }
 
-  const existing = await db.selectFrom('order_referrals' as never)
-    .where('referrer_customer_id' as never, '=', customerId as never)
-    .where('referee_customer_id' as never, 'is', null as never)
-    .select(['code', 'reward_cents', 'currency'] as never)
-    .executeTakeFirst() as { code: string, reward_cents: number, currency: string } | undefined
+  return await db.transaction(async () => {
+    const ids = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
+    if (!ids.includes(customerId))
+      return { ok: false, status: 403, reason: t('referrals.session_required') }
+    const pending = (await openReferralCodes(ids).execute()).find(row => row.currency.toLowerCase() === chosen)
+    if (pending)
+      return { ok: true, code: pending.code, rewardCents: pending.reward_cents, currency: chosen }
 
-  if (existing)
-    return { ok: true, code: String(existing.code), rewardCents: Number(existing.reward_cents), currency: String(existing.currency) }
-
-  const code = `TIP-${crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`
-  const rewardCents = 1000
-  await db.insertInto('order_referrals' as never).values({
-    uuid: crypto.randomUUID(),
-    referrer_customer_id: customerId,
-    referee_customer_id: null,
-    code,
-    status: 'pending',
-    reward_cents: rewardCents,
-    currency: currency.toLowerCase(),
-  } as never).executeTakeFirst()
-
-  return { ok: true, code, rewardCents, currency: currency.toLowerCase() }
+    const code = `TIP-${crypto.randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`
+    await db.insertInto('order_referrals').values({
+      uuid: crypto.randomUUID(),
+      referrer_customer_id: customerId,
+      referee_customer_id: null,
+      code,
+      status: 'pending',
+      reward_cents: referralRewardCents,
+      currency: chosen,
+    }).execute()
+    return { ok: true, code, rewardCents: referralRewardCents, currency: chosen }
+  }, sqliteWriteOptions())
 }
 
 export async function redeemReferralCode(
@@ -296,15 +356,14 @@ export async function redeemReferralCode(
 ): Promise<{ ok: true, rewardCents: number } | { ok: false, status: 403 | 404 | 409 | 422, reason: string }> {
   const cleanCode = String(code ?? '').trim().toUpperCase()
   if (!cleanCode)
-    return { ok: false, status: 422, reason: 'Enter a referral code.' }
+    return { ok: false, status: 422, reason: t('referrals.code_required') }
   if (!Number.isSafeInteger(orderId) || orderId < 1)
-    return { ok: false, status: 422, reason: 'Choose a qualifying order.' }
+    return { ok: false, status: 422, reason: t('referrals.choose_order') }
 
-  const minimumSubtotal = 2000
   return await db.transaction(async () => {
     const buyerIds = await customerIdsForBuyer(refereeBuyer.visitorToken, refereeBuyer.userId)
     if (!buyerIds.length)
-      return { ok: false as const, status: 403 as const, reason: 'Place an order before redeeming a referral.' }
+      return { ok: false as const, status: 403 as const, reason: t('referrals.choose_order') }
 
     const order = await db.selectFrom('orders')
       .where('id', '=', orderId)
@@ -312,30 +371,26 @@ export async function redeemReferralCode(
       .select(['customer_id', 'status', 'subtotal_cents', 'currency'])
       .executeTakeFirst()
     if (order?.customer_id == null)
-      return { ok: false as const, status: 404 as const, reason: 'Order not found.' }
+      return { ok: false as const, status: 404 as const, reason: t('referrals.order_missing') }
     const subtotal = Number(order.subtotal_cents)
-    if (order.status !== 'DELIVERED' || !Number.isSafeInteger(subtotal) || subtotal < minimumSubtotal)
-      return { ok: false as const, status: 422 as const, reason: 'Referral rewards require a completed order with a subtotal of at least 20.00.' }
+    if (order.status !== 'DELIVERED' || !Number.isSafeInteger(subtotal) || subtotal < minimumReferralSubtotal)
+      return { ok: false as const, status: 422 as const, reason: t('referrals.order_not_eligible') }
 
     const ref = await db.selectFrom('order_referrals').where('code', '=', cleanCode).selectAll().executeTakeFirst()
     if (!ref)
-      return { ok: false as const, status: 404 as const, reason: 'Referral code not found.' }
+      return { ok: false as const, status: 404 as const, reason: t('referrals.code_missing') }
     if (ref.status !== 'pending' || ref.referee_customer_id != null)
-      return { ok: false as const, status: 409 as const, reason: 'This referral code has already been used.' }
+      return { ok: false as const, status: 409 as const, reason: t('referrals.code_used') }
     if (buyerIds.includes(ref.referrer_customer_id))
-      return { ok: false as const, status: 409 as const, reason: 'You cannot redeem your own referral code.' }
+      return { ok: false as const, status: 409 as const, reason: t('referrals.own_code') }
 
     const currency = ref.currency.toLowerCase()
     if (order.currency?.toLowerCase() !== currency)
-      return { ok: false as const, status: 422 as const, reason: 'Choose an order in the referral code’s currency.' }
+      return { ok: false as const, status: 422 as const, reason: t('referrals.wrong_currency') }
 
-    const previousOrder = await db.selectFrom('orders').where('customer_id', 'in', buyerIds)
-      .where('status', '=', 'DELIVERED').where('subtotal_cents', '>=', minimumSubtotal)
-      .where('id', '<', orderId).select('id').executeTakeFirst()
-    const previousReward = await db.selectFrom('order_referrals').where('referee_customer_id', 'in', buyerIds)
-      .where('status', '=', 'rewarded').select('id').executeTakeFirst()
-    if (previousOrder || previousReward)
-      return { ok: false as const, status: 409 as const, reason: 'A referral can only reward your first qualifying order.' }
+    const firstOrder = await firstReferralOrder(buyerIds)
+    if (firstOrder?.id !== orderId || await priorReferralReward(buyerIds))
+      return { ok: false as const, status: 409 as const, reason: t('referrals.first_order') }
 
     await db.updateTable('order_referrals').set({
       referee_customer_id: order.customer_id,
@@ -459,13 +514,15 @@ export async function buyerLoyaltyOverview(
     }
   }
 
-  const refRes = customerIds.length > 0 ? await getOrCreateReferralCode(buyer, currency) : null
+  const pendingReferral = customerIds.length
+    ? (await openReferralCodes(customerIds).execute()).find(row => row.currency.toLowerCase() === currency.toLowerCase())
+    : undefined
 
   return {
     walletBalanceCents,
     currency: currency.toLowerCase(),
     cards,
     membership,
-    referralCode: refRes && refRes.ok ? refRes.code : null,
+    referralCode: pendingReferral?.code ?? null,
   }
 }
