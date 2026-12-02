@@ -6,6 +6,7 @@ import { useNativeCopy } from '../functions/native-copy'
 import { nativeLocalizedPath } from '../functions/native-language'
 import { nativeUi as ui } from '../functions/native-ui'
 import { nativeTableCode } from '../lib/native-checkout'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
@@ -13,6 +14,7 @@ const { copy } = useNativeCopy(craft, 'native.table.title', false)
 const token = nativeTableCode(String(craft.route.params?.token ?? ''), api.origin)
 const session = state<TableSession | null>(null)
 const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const error = state('')
 
 async function load() {
@@ -62,7 +64,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()">
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()">
     <View :if="loading()">
       <LoadingScreen variant="table" />
     </View>

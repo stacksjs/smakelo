@@ -29,6 +29,7 @@ let wantsDeliveryEdit = craft.route.params?.edit === 'delivery'
 let tracking: TrackingView | null = null
 const order = state<OrderSnapshot | null>(null)
 const loading = state(Boolean(code))
+const pullRefreshing = state(false)
 const error = state(code ? '' : 'native.tracking.missing_code')
 const editingDelivery = state(false)
 const savingDelivery = state(false)
@@ -81,6 +82,7 @@ function stopTracking() {
   if (snapshot?.delivery)
     order.set({ ...snapshot, delivery: { ...snapshot.delivery, instructions: '', phone: '', editable: false } })
   loading.set(false)
+  pullRefreshing.set(false)
 }
 
 async function currentBuyer(view: TrackingView, buyer: TrackingBuyer): Promise<boolean> {
@@ -172,8 +174,10 @@ async function refresh(view: TrackingView, showLoading = false) {
       view.refreshing = false
       const queued = view.queued
       view.queued = null
-      if (queued !== 'manual' || view.missing || closed())
+      if (queued !== 'manual' || view.missing || closed()) {
         loading.set(false)
+        pullRefreshing.set(false)
+      }
       if (view.missing || closed()) {
         closeUpdates(view)
       }
@@ -196,8 +200,10 @@ function startTracking() {
 }
 
 function refreshTracking() {
-  if (tracking)
-    void refresh(tracking, true)
+  if (!tracking || pullRefreshing())
+    return
+  pullRefreshing.set(true)
+  void refresh(tracking, true)
 }
 
 async function openDelivery() {
@@ -320,7 +326,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="refreshTracking()" testID="native-track-scroll">
+  <ScrollView class="flex-1 pb-8" :refreshing="pullRefreshing" @refresh="refreshTracking()" testID="native-track-scroll">
     <View :if="loading() && !order()">
       <LoadingScreen variant="table" />
     </View>

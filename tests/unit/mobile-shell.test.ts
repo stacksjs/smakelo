@@ -104,6 +104,10 @@ describe('prepared native tabs', () => {
         minify: true,
       })
       let visitorReads = 0
+      let loads = 0
+      const result = { data: [], total: 0, nextOffset: null }
+      const initial = Promise.withResolvers<typeof result>()
+      const pulled = Promise.withResolvers<typeof result>()
       const { code } = await bundle
       const screen = mountNativeScreen(code, name, {
         appURL: origin,
@@ -115,7 +119,16 @@ describe('prepared native tabs', () => {
             return 'preparedtabfixture'
           }
         },
-        api: () => ({ data: [], total: 0, nextOffset: null }),
+        api(path) {
+          if (path.startsWith(expectedPath)) {
+            loads++
+            if (loads === 1)
+              return initial.promise
+            if (loads === 2)
+              return pulled.promise
+          }
+          return result
+        },
       })
       try {
         await screen.waitFor(() => Boolean(screen.byTestID(scrollId)), `${name} prepares its hidden view`)
@@ -126,9 +139,20 @@ describe('prepared native tabs', () => {
         await screen.settle()
         expect(screen.requests).toEqual([])
         expect(visitorReads).toBe(0)
+        expect(screen.byTestID(scrollId)?.props.refreshing).toBe(false)
         screen.appear()
         await screen.waitFor(() => screen.requests.some(request => request.startsWith(`GET ${expectedPath}`)), `${name} loads on appearance`)
+        expect(screen.byTestID(scrollId)?.props.refreshing).toBe(false)
         expect(visitorReads).toBeGreaterThan(0)
+        initial.resolve(result)
+        await screen.settle()
+        screen.press(screen.byTestID(scrollId)!, 'onRefresh')
+        await screen.waitFor(() => loads === 2 && screen.byTestID(scrollId)?.props.refreshing === true, `${name} shows progress for the pull gesture`)
+        screen.press(screen.byTestID(scrollId)!, 'onRefresh')
+        await screen.settle()
+        expect(loads).toBe(2)
+        pulled.resolve(result)
+        await screen.waitFor(() => screen.byTestID(scrollId)?.props.refreshing === false, `${name} stops refreshing after the request`)
         if (name === 'Discover') {
           const firstSearch = screen.requests.find(request => request.startsWith('GET /api/businesses?'))
           expect(firstSearch).toContain('lat=51.2562')
@@ -1278,11 +1302,13 @@ describe('live native order tracking', () => {
       pauseAutomatic = true
       screen.streams[0]!.write(changed)
       await screen.waitFor(() => automaticStarted, 'an automatic snapshot is pending')
+      expect(screen.byTestID('native-track-scroll')?.props.refreshing).toBe(false)
       screen.press(screen.byTestID('native-track-scroll')!, 'onRefresh')
-      await screen.settle()
+      await screen.waitFor(() => screen.byTestID('native-track-scroll')?.props.refreshing === true, 'the pending user refresh shows progress')
       pending.resolve(snapshot)
       await screen.waitFor(() => screen.texts().includes('Could not load tracking details.'), 'the manual refresh failure is visible')
       expect(screen.texts()).toContain('Fixture Kitchen')
+      expect(screen.byTestID('native-track-scroll')?.props.refreshing).toBe(false)
     }
     finally {
       pending.resolve(snapshot)

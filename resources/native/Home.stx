@@ -18,6 +18,7 @@ import {
 } from '../functions/native-api'
 import { nativeBusinessType, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
@@ -25,6 +26,7 @@ const { copy } = useNativeCopy(craft)
 
 const regionSlug = state('los-angeles')
 const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const error = state('')
 const places = state<any[]>([])
 const activeOrder = state<any>(null)
@@ -156,7 +158,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-home-scroll">
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-home-scroll">
     <View :show="activeOrder">
       <ActiveOrderBanner
         testID="native-home-active-order"

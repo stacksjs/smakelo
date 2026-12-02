@@ -7,6 +7,7 @@ import { useNativeCopy } from '../functions/native-copy'
 import { nativeCourierLocation } from '../functions/native-courier-location'
 import { nativeCourierOffers } from '../functions/native-courier-offers'
 import { nativeUi as ui } from '../functions/native-ui'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
@@ -20,6 +21,7 @@ const offer = derived(() => view()?.offer ?? null)
 const online = derived(() => Boolean(view() && view()?.courier.status !== 'offline'))
 const deliveries = derived(() => view()?.earnings.deliveries ?? 0)
 const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(refresh)
 const working = state(false)
 const unavailable = state(false)
 const error = state('')
@@ -384,7 +386,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="refresh()" testID="native-courier-scroll">
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-courier-scroll">
     <View :show="error" :class="ui.card" class="gap-2 mt-4">
       <Text :text="error() && copy.t(error())" :class="ui.danger" />
       <Button variant="secondary" :title="copy.t('native.courier.refresh')" :disabled="loading || working" @click="refresh()" />

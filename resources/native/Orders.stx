@@ -20,6 +20,7 @@ interface BuyerOrder {
   scheduledFor?: string | null
   timeZone?: string
 }
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
@@ -27,6 +28,7 @@ const { copy } = useNativeCopy(craft, 'nav.orders')
 
 const orders = state<BuyerOrder[]>([])
 const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const error = state('')
 const paying = state<number | null>(null)
 let active = true
@@ -151,7 +153,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-orders-scroll">
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-orders-scroll">
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
     <View :if="loading() && !orders().length">
       <LoadingScreen variant="list" />

@@ -6,6 +6,7 @@ import { stopNativeCourierLocationBeforeSignOut } from '../functions/native-cour
 import { nativeCourierOffers } from '../functions/native-courier-offers'
 import { NATIVE_LANGUAGE_PREFERENCE, nativeLanguageOptions, nativeLocalizedPath, type NativeLanguage } from '../functions/native-language'
 import { nativeUi as ui } from '../functions/native-ui'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
@@ -17,6 +18,7 @@ const email = state('')
 const password = state('')
 const busy = state(false)
 const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const error = state('')
 const policyError = state(false)
 const languageError = state(false)
@@ -226,7 +228,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-account-scroll">
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-account-scroll">
     <View :if="loading() && !account()">
       <LoadingScreen variant="account" />
     </View>

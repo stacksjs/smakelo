@@ -19,6 +19,7 @@ interface NativeShare {
   boxesDelivered: number
   latestBox?: { trackingToken: string } | null
 }
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
@@ -26,6 +27,7 @@ const { copy } = useNativeCopy(craft, 'shares.title')
 
 const shares = state<NativeShare[]>([])
 const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const working = state<number | null>(null)
 const error = state('')
 let active = true
@@ -134,7 +136,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="load()" testID="native-shares-scroll">
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-shares-scroll">
     <Text :show="error()" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
 
     <View :if="loading() && !liveShares().length">

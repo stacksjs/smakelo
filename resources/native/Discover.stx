@@ -18,6 +18,7 @@ import {
 } from '../functions/native-api'
 import { nativeBusinessType, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
@@ -36,6 +37,7 @@ const nextOffset = state<number | null>(null)
 const savedSlugs = state<string[]>([])
 const favoritesReady = state(false)
 const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(() => Promise.all([search(), loadSaved()]))
 const loadingMore = state(false)
 const loadFailed = state(false)
 const moreFailed = state(false)
@@ -211,7 +213,7 @@ function search(debounce = false) {
   if (debounce)
     searchTimer = setTimeout(() => { void loadPage(version, 0) }, 250)
   else
-    void loadPage(version, 0)
+    return loadPage(version, 0)
 }
 
 function loadMore() {
@@ -268,7 +270,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" :refreshing="loading" @refresh="search(); loadSaved()" testID="native-discover-scroll">
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-discover-scroll">
     <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
         <Button variant="outline"

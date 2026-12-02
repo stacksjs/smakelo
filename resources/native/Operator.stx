@@ -8,6 +8,7 @@ import type { ManageItem, ManageView } from '../../app/Actions/Merchant/manage'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
@@ -21,6 +22,7 @@ const kitchenStatus = state<KitchenStatusSummary | null>(null)
 const season = state<Season | null>(null)
 const tab = state<'orders' | 'menu' | 'studio'>('orders')
 const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(() => load(true))
 const working = state(false)
 const denied = state(false)
 const error = state('')
@@ -501,7 +503,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-10" :refreshing="loading" @refresh="load(true)" testID="native-operator-scroll">
+  <ScrollView class="flex-1 pb-10" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-operator-scroll">
     <View :if="loading() && !manage()">
       <LoadingScreen variant="cards" testID="native-operator-loading" />
     </View>
