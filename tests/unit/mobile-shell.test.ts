@@ -616,6 +616,44 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
+  test('Discover exposes the orderable filter when opened from Orders and lets the buyer clear it', async () => {
+    const requestedFilters: Array<string | null> = []
+    const screen = mountNativeScreen(await screens(), 'Discover', {
+      appURL: origin,
+      apiBase: origin,
+      params: { partners: '1' },
+      globals: { __stxNativeFocused: false },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativebuyerfixture'
+      },
+      api(path) {
+        const url = new URL(path, origin)
+        if (url.pathname !== '/api/businesses')
+          return { data: [] }
+        const filter = url.searchParams.get('partners_only')
+        requestedFilters.push(filter)
+        return { data: [], total: filter ? 15 : 282, nextOffset: null }
+      },
+    })
+    const orderOnline = () => visibleButton(screen, 'Order online')!
+    try {
+      await screen.waitFor(() => Boolean(screen.byTestID('native-discover-scroll')), 'Discover mounts')
+      screen.appear()
+      await screen.waitFor(() => requestedFilters.length > 0, 'Discover requests the directory')
+      expect(requestedFilters).toEqual(['1'])
+      expect(orderOnline().props.accessibilityState).toMatchObject({ selected: true })
+      expect(screen.ofType('Pressable').indexOf(orderOnline())).toBeLessThan(screen.ofType('Pressable').indexOf(visibleButton(screen, 'Delivery')!))
+      screen.press(orderOnline())
+      await screen.waitFor(() => requestedFilters.length > 1, 'deselecting the filter requests the directory again')
+      expect(orderOnline().props.accessibilityState).toMatchObject({ selected: false })
+      expect(requestedFilters).toEqual(['1', null])
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('Discover keeps a rendered favorite action bound to the shopper who loaded it', async () => {
     const place = { id: 1, name: 'Fixture Kitchen', slug: 'fixture-kitchen', type: 'restaurant' }
     const favorites = Promise.withResolvers<{ data: typeof place[] }>()
