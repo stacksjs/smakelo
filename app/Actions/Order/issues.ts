@@ -3,7 +3,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { customerIdsForBuyer } from '../Visitor/identity'
 import { notifyBuyerOrderMilestone } from '../Notify/dispatch'
 import { allocateOrderIssue, parseAffectedItems } from './issue-allocation'
-import { enqueueIssueRefund } from './issue-refund'
+import { enqueueIssueRefund, supportRefundSettlementReview } from './issue-refund'
 
 export type OrderIssueCategory
   = | 'missing_item'
@@ -294,6 +294,8 @@ export async function openAdminOrderIssues(includeResolved = false, orderId?: nu
     WITH support_issues AS (
       SELECT issues.*, orders.currency, orders.status AS order_status, businesses.name AS business_name,
         EXISTS (SELECT 1 FROM order_connect_payments WHERE order_connect_payments.order_id = issues.order_id) AS connected_payment,
+        (SELECT MIN(review.id) FROM order_issues AS review
+          WHERE review.order_id = issues.order_id AND review.status = 'refund_settlement_review') AS settlement_review_id,
         COALESCE((SELECT SUM(restoration.amount_cents) FROM order_wallet_restorations AS restoration
           WHERE restoration.order_issue_id = issues.id), 0) AS wallet_restored_cents,
         EXISTS (
@@ -321,7 +323,8 @@ export async function openAdminOrderIssues(includeResolved = false, orderId?: nu
         AND stripe_refund_id IS NULL AND wallet_restored_cents = 0 AND ledger_only = 1
       )
       OR id IN (SELECT id FROM recent_resolutions)
-    ORDER BY recent_resolution ASC, CASE WHEN status = 'needs_review' THEN 0 ELSE 1 END,
+    ORDER BY recent_resolution ASC,
+      CASE status WHEN 'refund_settlement_review' THEN 0 WHEN 'needs_review' THEN 1 ELSE 2 END,
       CASE WHEN recent_resolution THEN resolved_at END DESC,
       CASE WHEN recent_resolution THEN id END DESC, id ASC
   `, [...(orderId === undefined ? [] : [orderId]), includeResolved ? 1 : 0]).execute() as Array<Record<string, unknown>>
@@ -341,6 +344,9 @@ export async function openAdminOrderIssues(includeResolved = false, orderId?: nu
     recentResolution: Boolean(row.recent_resolution),
     resolvedAt: row.resolved_at ? String(row.resolved_at) : null,
     settlementReviewRefundId: row.status === 'refund_settlement_review' && row.stripe_refund_id ? String(row.stripe_refund_id) : null,
+    failedCardRefundCents: row.status === 'refund_settlement_review' && row.stripe_refund_id
+      ? Number(row.approved_cents) - Number(row.wallet_restored_cents) : null,
+    refundSettlementReviewId: row.settlement_review_id == null ? null : Number(row.settlement_review_id),
     historicalRefund: row.stripe_refund_id == null && Number(row.wallet_restored_cents) === 0 && row.resolution_type === 'refund'
       && ['auto_approved', 'refunded'].includes(String(row.status)) && Boolean(row.ledger_only),
     affectedItems: (parseAffectedItems(String(row.affected_items_json)) ?? []).map(({ orderItemId, quantity }) => {
@@ -357,7 +363,7 @@ export async function openAdminOrderIssues(includeResolved = false, orderId?: nu
 export async function decideAdminOrderIssue(
   issueId: number,
   decision: unknown,
-): Promise<{ ok: true, issue: OrderIssueRecord } | { ok: false, reason: string }> {
+): Promise<{ ok: true, issue: OrderIssueRecord } | { ok: false, reason: string, status?: 409 }> {
   if (decision !== 'approve_refund' && decision !== 'approve_credit' && decision !== 'reject')
     return { ok: false, reason: 'Choose a valid decision for the report.' }
   return await db.transaction(async () => {
@@ -370,6 +376,8 @@ export async function decideAdminOrderIssue(
     const order = await db.selectFrom('orders').where('id', '=', Number(row.order_id)).select(['currency', 'status']).executeTakeFirst()
     if (!order || (decision !== 'reject' && ['CANCELLED', 'REFUNDED'].includes(String(order.status))))
       return { ok: false as const, reason: 'The order is closed for this decision.' }
+    if (decision === 'approve_refund' && await supportRefundSettlementReview(Number(row.order_id)))
+      return { ok: false, status: 409, reason: 'Resolve the earlier card refund before approving another refund.' }
 
     const amount = decision === 'reject' ? 0 : Number(row.requested_cents ?? 0)
     const nextStatus = decision === 'reject' ? 'rejected' : decision === 'approve_credit' ? 'credit_issued' : 'refund_pending'

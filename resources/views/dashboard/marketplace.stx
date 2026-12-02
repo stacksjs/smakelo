@@ -658,7 +658,7 @@ defineClientPayload({ operationLabels, showListingConnect })
     <p :if="!loading() && !failure() && supportOrderFilter() !== null && !supportIssues().length" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.order_empty') }}</p>
     <p :if="!loading() && !failure() && supportOrderFilter() === null && !openSupportIssues().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.empty') }}</p>
     <ul :if="!loading() && !failure() && openSupportIssues().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
-      <li :for="issue in openSupportIssues()" x-cloak class="py-4">
+      <li :for="issue in openSupportIssues()" x-cloak :id="'support-report-' + issue.id" tabindex="-1" class="py-4 scroll-mt-20">
         <div class="flex flex-wrap gap-3 items-start justify-between">
           <div class="min-w-0">
             <h3 class="font-semibold text-gray-900 dark:text-white">{{ supportCategory(issue.category) }}</h3>
@@ -669,7 +669,10 @@ defineClientPayload({ operationLabels, showListingConnect })
             <p :if="issue.settlementReviewRefundId" class="mt-1 break-all text-gray-600 text-sm dark:text-gray-400"><span>{{ t('support_queue.refund_reference') }}</span> <code>{{ issue.settlementReviewRefundId }}</code></p>
             <p :if="issue.settlementReviewRefundId && issue.walletRestoredCents > 0" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.wallet_restored') }} <span class="tabular-nums">{{ amount(issue.walletRestoredCents, issue.currency) }}</span></p>
           </div>
-          <p class="font-semibold tabular-nums text-gray-900 dark:text-white">{{ amount(issue.requestedCents, issue.currency) }}</p>
+          <div class="text-gray-900 dark:text-white">
+            <p :if="issue.failedCardRefundCents != null" class="text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.card_portion') }}</p>
+            <p class="font-semibold tabular-nums">{{ amount(issue.failedCardRefundCents ?? issue.requestedCents, issue.currency) }}</p>
+          </div>
         </div>
         <ul :if="issue.affectedItems.length" class="mt-3 space-y-1 text-gray-700 text-sm dark:text-gray-300" aria-label="{{ t('order_support.affected_items') }}">
           <li :for="item in issue.affectedItems" :key="item.orderItemId" class="break-words">
@@ -678,13 +681,17 @@ defineClientPayload({ operationLabels, showListingConnect })
         </ul>
         <p :if="issue.description" class="mt-2 break-words text-gray-700 text-sm dark:text-gray-300">{{ issue.description }}</p>
         <div :if="issue.status === 'needs_review'" class="flex flex-wrap gap-2 mt-3">
-          <Button :if="!issue.orderClosed" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_refund')">{{ t('support_queue.approve_refund') }}</Button>
+          <Button :if="!issue.orderClosed && !issue.refundSettlementReviewId" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_refund')">{{ t('support_queue.approve_refund') }}</Button>
           <Button :if="!issue.orderClosed" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_credit')">{{ t('support_queue.approve_credit') }}</Button>
           <Button type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'reject')">{{ t('support_queue.reject') }}</Button>
         </div>
-        <div :if="issue.status === 'refund_review' || issue.status === 'refund_uncertain'" class="mt-3">
+        <div :if="!issue.refundSettlementReviewId && (issue.status === 'refund_review' || issue.status === 'refund_uncertain')" class="mt-3">
           <Button type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'recheck')">{{ t('support_queue.recheck') }}</Button>
         </div>
+        <p :if="issue.refundSettlementReviewId && ((issue.status === 'needs_review' && !issue.orderClosed) || issue.status === 'refund_review' || issue.status === 'refund_uncertain')" class="mt-3 text-gray-700 text-sm dark:text-gray-200">
+          {{ t('support_queue.refund_on_hold') }}
+          <a :href="'#support-report-' + issue.refundSettlementReviewId" class="inline-block py-2 font-medium underline underline-offset-2">{{ t('support_queue.open_settlement_review') }}</a>
+        </p>
         <div :if="issue.settlementReviewRefundId" class="flex flex-col gap-2 items-start mt-3">
           <Button type="button" variant="secondary" :disabled="checkingSettlement()" @click="checkSettlement(issue.id)">{{ t('support_queue.check_balance') }}</Button>
           <div :if="settlementCheck()?.issueId === issue.id" role="status" class="space-y-2 text-gray-700 text-sm dark:text-gray-200">
@@ -692,8 +699,6 @@ defineClientPayload({ operationLabels, showListingConnect })
             <p :if="!checkingSettlement() && !settlementCheck()?.data">{{ t('support_queue.settlement_unavailable') }}</p>
             <p :if="settlementCheck()?.data" class="font-medium">{{ labels.orderSupport.settlementState[settlementCheck()?.data?.state ?? 'unavailable'] }}</p>
             <dl :if="settlementCheck()?.data?.balance" class="grid gap-x-3 gap-y-1 grid-cols-2 max-w-sm tabular-nums">
-              <dt>{{ t('support_queue.card_portion') }}</dt>
-              <dd>{{ amount(settlementCheck()?.data?.cardCents, settlementCheck()?.data?.currency) }}</dd>
               <dt>{{ t('support_queue.returned_balance') }}</dt>
               <dd>{{ amount(settlementCheck()?.data?.balance?.netCents, settlementCheck()?.data?.balance?.currency) }}</dd>
               <dt :if="settlementCheck()?.data?.balance?.feeCents">{{ t('support_queue.balance_fee') }}</dt>

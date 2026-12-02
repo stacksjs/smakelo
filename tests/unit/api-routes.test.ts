@@ -2815,6 +2815,44 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(`${withResolved}&orderId=${otherOrderId}`, operator)).body.data).toHaveLength(21)
   })
 
+  test('shows the failed card portion first and keeps a second refund decision open during settlement review', async () => {
+    const { businessId } = seedShop()
+    const [customerId] = database.seed('customers', [{ name: 'Support buyer', email: 'settlement-review@example.invalid', avatar: '' }])
+    const [orderId, otherOrderId] = database.seed('orders', ['settlement', 'separate-order'].map(tracking_token => ({
+      uuid: crypto.randomUUID(), tracking_token, business_id: businessId, customer_id: customerId,
+      status: 'DELIVERED', order_type: 'PICKUP', total_amount: 1100, currency: 'EUR',
+    })))
+    const issue = {
+      order_id: orderId, customer_id: customerId, category: 'missing_item', resolution_type: 'pending_review',
+      requested_cents: 550, affected_items_json: '[]',
+    }
+    const [pending, other, settlement] = database.seed('order_issues', [
+      { ...issue, uuid: crypto.randomUUID(), status: 'needs_review' },
+      { ...issue, uuid: crypto.randomUUID(), status: 'needs_review', order_id: otherOrderId },
+      {
+        ...issue, uuid: crypto.randomUUID(), status: 'refund_settlement_review', resolution_type: 'refund',
+        requested_cents: 700, approved_cents: 550, stripe_refund_id: 're_firstRefund',
+      },
+    ])
+    const [credit] = database.seed('store_credits', [{ uuid: crypto.randomUUID(), customer_id: customerId, amount_cents: 200, currency: 'eur' }])
+    const [allocation] = database.seed('order_wallet_allocations', [{ order_id: orderId, store_credit_id: credit, amount_cents: 200 }])
+    database.seed('order_wallet_restorations', [{ order_issue_id: settlement, order_wallet_allocation_id: allocation, amount_cents: 200 }])
+
+    const operator = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+    const queue = '/admin/issues'
+    expect((await get(queue, operator)).body.data).toMatchObject([
+      { id: settlement, failedCardRefundCents: 350, walletRestoredCents: 200 },
+      { id: pending, refundSettlementReviewId: settlement },
+      { id: other, refundSettlementReviewId: null },
+    ])
+    expect((await get(`${queue}?orderId=${orderId}`, operator)).body.data).toHaveLength(2)
+    expect((await post(`${queue}/${pending}/decide`, { decision: 'approve_refund' }, operator)).status).toBe(409)
+    assertDatabaseHas('order_issues', { id: pending, status: 'needs_review', resolution_type: 'pending_review' })
+    assertDatabaseCount('jobs', 0)
+    expect((await post(`${queue}/${other}/decide`, { decision: 'approve_refund' }, operator)).status).toBe(200)
+    expect((await post(`${queue}/${pending}/decide`, { decision: 'reject' }, operator)).status).toBe(200)
+  })
+
   test('operations can grant and remove market coverage for a linked courier', async () => {
     const [marketId] = database.seed('markets', [factory.market()])
     const [userId] = database.seed('users', [{ name: 'Courier', email: 'coverage@example.invalid', password: 'x' }])

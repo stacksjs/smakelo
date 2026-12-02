@@ -112,7 +112,7 @@ export async function recordSupportRefundFailure(refund: Stripe.Refund): Promise
   }, sqliteWriteOptions())
 }
 
-function supportRefundSettlementReview(orderId: number) {
+export function supportRefundSettlementReview(orderId: number) {
   return db.selectFrom('order_issues').where('order_id', '=', orderId)
     .where('status', '=', 'refund_settlement_review').select('id').executeTakeFirst()
 }

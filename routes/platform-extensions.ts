@@ -237,7 +237,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const body = await readJsonBody(request)
     const res = await decideAdminOrderIssue(issueId, body.decision)
     if (!res.ok)
-      return response.json({ message: res.reason }, 422)
+      return response.json({ message: res.reason }, res.status ?? 422)
     return response.json({ data: res.issue })
   })
 
