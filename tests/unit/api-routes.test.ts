@@ -2813,6 +2813,24 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await read(exact)).body.data.map((row: { id: number }) => row.id))
       .toEqual([pending, recheck, historical, failed, rejected, credit, wallet, card])
     expect((await get(`${withResolved}&orderId=${otherOrderId}`, operator)).body.data).toHaveLength(21)
+
+    const [cancelledOrderId] = database.seed('orders', [{
+      uuid: crypto.randomUUID(), business_id: businessId, customer_id: customerId, status: 'CANCELLED',
+      order_type: 'PICKUP', total_amount: 1100, currency: 'EUR', tracking_token: 'cancelled-order-support-fixture',
+    }])
+    const [superseded] = database.seed('order_issues', [{
+      ...issue('refund_superseded', 'refund'), order_id: cancelledOrderId, affected_items_json: '[]',
+    }])
+    for (const list of [queue, withResolved, `${queue}?orderId=${cancelledOrderId}`, lookup])
+      expect((await get(list, operator)).body.data.some((row: { id: number }) => row.id === superseded)).toBe(false)
+
+    const cancelledLookup = `${withResolved}&orderId=${cancelledOrderId}`
+    expect((await get(cancelledLookup, operator)).body.data).toMatchObject([{
+      id: superseded, orderId: cancelledOrderId, status: 'refund_superseded', orderClosed: true, recentResolution: true,
+      refundConfirmed: false, requestedCents: 550, approvedCents: 550, resolvedAt: null,
+    }])
+    expect((await post(`${queue}/${superseded}/recheck`, {}, operator)).status).toBe(409)
+    expect((await post(`${queue}/${superseded}/decide`, { decision: 'approve_refund' }, operator)).status).toBe(422)
   })
 
   test('shows the failed card portion first and keeps a second refund decision open during settlement review', async () => {

@@ -560,11 +560,17 @@ describe('self-serve partial refunds and issue resolution', () => {
   test('lets full cancellation take over a support refund that has not been sent', async () => {
     const seeded = await reportPaidIssue()
     await db.transaction(() => recordOrderCancellation(seeded.orderId, null), sqliteWriteOptions())
+    let providerLoaded = false
     await reconcileOrderIssueRefund(seeded.issue.id, Date.now(), 0, false, async () => {
+      providerLoaded = true
       throw new Error('A superseded request should not load Stripe')
     })
+    expect(providerLoaded).toBe(false)
     assertDatabaseHas('order_issues', { id: seeded.issue.id, status: 'refund_superseded' })
     assertDatabaseMissing('ledger_entries', { order_id: seeded.orderId, kind: 'refund' })
+    expect(await openAdminOrderIssues(true, seeded.orderId)).toMatchObject([{
+      id: seeded.issue.id, status: 'refund_superseded', recentResolution: true, refundConfirmed: false,
+    }])
   })
 
   test('waits for a support refund already processing before issuing the rest of a cancellation', async () => {

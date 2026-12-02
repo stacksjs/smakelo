@@ -310,11 +310,14 @@ export async function openAdminOrderIssues(includeResolved = false, orderId?: nu
       ${orderId === undefined ? '' : 'WHERE issues.order_id = ?'}
     ), recent_resolutions AS (
       SELECT id FROM support_issues
-      WHERE ? = 1 AND resolved_at IS NOT NULL AND (
-        status IN ('credit_issued', 'rejected')
-        OR (status = 'refunded' AND (stripe_refund_id IS NOT NULL OR wallet_restored_cents > 0))
+      WHERE ? = 1 AND (
+        (resolved_at IS NOT NULL AND (
+          status IN ('credit_issued', 'rejected')
+          OR (status = 'refunded' AND (stripe_refund_id IS NOT NULL OR wallet_restored_cents > 0))
+        ))
+        ${orderId === undefined ? '' : "OR status = 'refund_superseded'"}
       )
-      ORDER BY resolved_at DESC, id DESC ${orderId === undefined ? 'LIMIT 20' : ''}
+      ORDER BY COALESCE(resolved_at, created_at) DESC, id DESC ${orderId === undefined ? 'LIMIT 20' : ''}
     )
     SELECT *, id IN (SELECT id FROM recent_resolutions) AS recent_resolution FROM support_issues
     WHERE status IN ('needs_review', 'refund_pending', 'refund_processing', 'refund_review', 'refund_uncertain', 'refund_failed', 'refund_settlement_review')
@@ -325,7 +328,7 @@ export async function openAdminOrderIssues(includeResolved = false, orderId?: nu
       OR id IN (SELECT id FROM recent_resolutions)
     ORDER BY recent_resolution ASC,
       CASE status WHEN 'refund_settlement_review' THEN 0 WHEN 'needs_review' THEN 1 ELSE 2 END,
-      CASE WHEN recent_resolution THEN resolved_at END DESC,
+      CASE WHEN recent_resolution THEN COALESCE(resolved_at, created_at) END DESC,
       CASE WHEN recent_resolution THEN id END DESC, id ASC
   `, [...(orderId === undefined ? [] : [orderId]), includeResolved ? 1 : 0]).execute() as Array<Record<string, unknown>>
   if (!rows.length)

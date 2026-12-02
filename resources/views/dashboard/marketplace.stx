@@ -47,6 +47,7 @@ export const operationLabels = {
     processing: t('order_support.refund_pending'),
     review: t('order_support.refund_review'),
     failed: t('order_support.refund_failed'),
+    superseded: t('support_queue.refund_superseded'),
     refunded: t('order_support.refund_issued'),
     credited: t('order_support.credit_issued'),
     rejected: t('order_support.rejected'),
@@ -718,9 +719,11 @@ defineClientPayload({ operationLabels, showListingConnect })
           <div class="min-w-0 break-words">
             <p class="font-medium text-gray-900 dark:text-white">{{ supportOrder(issue) }}</p>
             <p class="text-gray-600 dark:text-gray-300">{{ supportCategory(issue.category) }}<time :if="issue.resolvedAt" :datetime="issue.resolvedAt"> · {{ issueTime(issue.resolvedAt) }}</time></p>
+            <p :if="issue.status === 'refund_superseded' && issue.description" class="mt-1 text-gray-600 dark:text-gray-300">{{ issue.description }}</p>
           </div>
           <div>
-            <p class="font-medium text-gray-900 dark:text-white">{{ supportStatus(issue) }}<span :if="issue.approvedCents > 0" class="tabular-nums"> · {{ amount(issue.approvedCents, issue.currency) }}</span></p>
+            <p class="font-medium text-gray-900 dark:text-white">{{ supportStatus(issue) }}<span :if="issue.status !== 'refund_superseded' && issue.approvedCents > 0" class="tabular-nums"> · {{ amount(issue.approvedCents, issue.currency) }}</span></p>
+            <p :if="issue.status === 'refund_superseded' && issue.requestedCents > 0" class="text-gray-600 dark:text-gray-300">{{ t('support_queue.requested_refund') }} <span class="tabular-nums">{{ amount(issue.requestedCents, issue.currency) }}</span></p>
             <p :if="issue.walletRestoredCents > 0" class="text-gray-600 dark:text-gray-300">{{ t('support_queue.wallet_restored') }} <span class="tabular-nums">{{ amount(issue.walletRestoredCents, issue.currency) }}</span></p>
           </div>
         </li>
@@ -1394,6 +1397,8 @@ function supportStatus(issue: SupportIssue): string {
     return labels.orderSupport.manualReview
   if (issue.status === 'refund_failed')
     return labels.orderSupport.failed
+  if (issue.status === 'refund_superseded')
+    return labels.orderSupport.superseded
   if (issue.status === 'refund_settlement_review')
     return labels.orderSupport.settlementReview
   if (issue.connectedPayment && (issue.status === 'refund_review' || issue.status === 'refund_uncertain'))
