@@ -76,7 +76,17 @@ export function createTableManager(options: {
   }
 }) {
   const { getSlug, messages, onAfterMutate, signals } = options
-  let dragging: { id: number, pointerId: number, startX: number, startY: number, moved: boolean, rect: DOMRect } | null = null
+  let dragging: {
+    id: number
+    pointerId: number
+    startX: number
+    startY: number
+    posX: number
+    posY: number
+    width: number
+    height: number
+    moved: boolean
+  } | null = null
   let draggedTableId: number | null = null
 
   function tablesPath(): string {
@@ -254,6 +264,9 @@ export function createTableManager(options: {
     const stage = target?.closest('.table-floor-stage') as HTMLElement | null
     if (!stage)
       return
+    const { width, height } = stage.getBoundingClientRect()
+    if (!width || !height)
+      return
 
     draggedTableId = null
     target?.setPointerCapture?.(event.pointerId)
@@ -262,23 +275,26 @@ export function createTableManager(options: {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
+      posX: table.posX,
+      posY: table.posY,
+      width,
+      height,
       moved: false,
-      rect: stage.getBoundingClientRect(),
     }
   }
 
   function moveTableDrag(event: PointerEvent): void {
     if (dragging?.pointerId !== event.pointerId)
       return
-    const { id, rect } = dragging
+    const { id, width, height } = dragging
     const dx = event.clientX - dragging.startX
     const dy = event.clientY - dragging.startY
     if (!dragging.moved && Math.hypot(dx, dy) < 5)
       return
 
     dragging.moved = true
-    const relX = ((event.clientX - rect.left) / rect.width) * 100
-    const relY = ((event.clientY - rect.top) / rect.height) * 100
+    const relX = dragging.posX + (dx / width) * 100
+    const relY = dragging.posY + (dy / height) * 100
     const posX = snapCoord(relX, 8, 92)
     const posY = snapCoord(relY, 12, 88)
 
@@ -289,7 +305,6 @@ export function createTableManager(options: {
       ...current,
       tables: current.tables.map(item => item.id === id ? { ...item, posX, posY } : item),
     })
-    signals.tableDirtyLayout.set(true)
   }
 
   function endTableDrag(event: PointerEvent): void {
@@ -297,6 +312,8 @@ export function createTableManager(options: {
       return
     draggedTableId = dragging.moved ? dragging.id : null
     dragging = null
+    if (draggedTableId !== null)
+      signals.tableDirtyLayout.set(true)
   }
 
   function activateFloorTable(table: ManagedTableItem, event: MouseEvent): void {
@@ -305,6 +322,12 @@ export function createTableManager(options: {
     draggedTableId = null
     if (!completedDrag)
       beginTableDraft(table)
+  }
+
+  function revealFloorTable(event: FocusEvent): void {
+    const target = event.currentTarget as HTMLButtonElement
+    if (target.matches(':focus-visible'))
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
   function nudgeDraft(dx: number, dy: number): void {
@@ -361,6 +384,7 @@ export function createTableManager(options: {
     moveTableDrag,
     endTableDrag,
     activateFloorTable,
+    revealFloorTable,
     nudgeDraft,
     saveFloorLayout,
     copyTableLink,

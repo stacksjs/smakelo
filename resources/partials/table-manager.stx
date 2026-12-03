@@ -132,30 +132,38 @@ const tableSeatPresets = [2, 4, 6, 8]
     </div>
 
     {{-- Interactive visual floor plan canvas --}}
-    <div :if="tableViewMode() === 'floor'" class="mt-4">
-      <div class="table-floor-stage" @pointermove="moveTableDrag($event)">
-        <button
-          :for="table in visibleTables()" x-cloak
-          type="button"
-          :class="'table-node table-node-' + (table.shape || 'square') + (table.hasOpenBill ? ' table-node-open' : '') + (!table.active ? ' table-node-retired' : '')"
-          :style="'left: ' + table.posX + '%; top: ' + table.posY + '%'"
-          @pointerdown="startTableDrag(table, $event)"
-          @pointerup="endTableDrag($event)"
-          @pointercancel="endTableDrag($event)"
-          @click="activateFloorTable(table, $event)"
-        >
-          <span class="max-w-[6rem] font-semibold leading-tight text-[13px] truncate">{{ table.label }}</span>
-          <span class="inline-flex gap-1 items-center tabular-nums text-[11px]" style="color: var(--ink-soft)">
-            <i class="h-3 w-3 i-hugeicons-user-multiple" aria-hidden="true"></i>
-            {{ table.seats }}
-          </span>
-          <span :if="table.hasOpenBill" class="px-1.5 py-0.5 font-semibold tabular-nums text-[10px] rounded-full" style="background: var(--action); color: var(--action-ink)">
-            {{ table.openBillCents > 0 ? formatOpenBill(table.openBillCents) : t('table_management.bill_open') }}
-          </span>
-          <span :if="!table.hasOpenBill && tableZoneFilter() === 'all'" class="max-w-[5.5rem] text-[10px] truncate" style="color: var(--ink-soft)">
-            {{ table.zone }}
-          </span>
-        </button>
+    <div :if="tableViewMode() === 'floor'" class="mt-4 table-floor">
+      <p id="table-floor-scroll-hint" class="mb-2 text-[12px] table-floor-scroll-hint" style="color: var(--ink-soft)">
+        {{ t('table_management.floor_scroll_hint') }}
+      </p>
+      <div class="table-floor-viewport" role="region" tabindex="0" aria-label="{{ t('table_management.view_floor') }}" aria-describedby="table-floor-scroll-hint">
+        <div class="table-floor-board">
+          <div class="table-floor-stage" @pointermove="moveTableDrag($event)">
+            <button
+              :for="table in visibleTables()" x-cloak
+              type="button"
+              :class="'table-node table-node-' + (table.shape || 'square') + (table.hasOpenBill ? ' table-node-open' : '') + (!table.active ? ' table-node-retired' : '')"
+              :style="'left: ' + table.posX + '%; top: ' + table.posY + '%'"
+              @pointerdown="startTableDrag(table, $event)"
+              @pointerup="endTableDrag($event)"
+              @pointercancel="endTableDrag($event)"
+              @click="activateFloorTable(table, $event)"
+              @focus="revealFloorTable($event)"
+            >
+              <span class="max-w-[6rem] font-semibold leading-tight text-[13px] truncate">{{ table.label }}</span>
+              <span class="inline-flex gap-1 items-center tabular-nums text-[11px]" style="color: var(--ink-soft)">
+                <i class="h-3 w-3 i-hugeicons-user-multiple" aria-hidden="true"></i>
+                {{ table.seats }}
+              </span>
+              <span :if="table.hasOpenBill" class="px-1.5 py-0.5 font-semibold tabular-nums text-[10px] rounded-full" style="background: var(--action); color: var(--action-ink)">
+                {{ table.openBillCents > 0 ? formatOpenBill(table.openBillCents) : t('table_management.bill_open') }}
+              </span>
+              <span :if="!table.hasOpenBill && tableZoneFilter() === 'all'" class="max-w-[5.5rem] text-[10px] truncate" style="color: var(--ink-soft)">
+                {{ table.zone }}
+              </span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
