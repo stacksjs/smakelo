@@ -18,6 +18,7 @@
       },
       "devDependencies": {
         "@expo-google-fonts/geist": "0.4.2",
+        "@stacksjs/ts-css": "0.3.30",
         "@stacksjs/ts-svg": "0.1.3",
         "better-dx": "^0.2.40",
         "csv-parse": "^7.0.3",
@@ -272,7 +273,7 @@
 
     "@stacksjs/ts-cloud": ["@stacksjs/ts-cloud@0.16.160", "", { "dependencies": { "@stacksjs/ts-xml": "^0.1.2", "@ts-cloud/aws-types": "0.16.160", "@ts-cloud/core": "0.16.160", "hash-wasm": "^4.12.0" }, "bin": { "cloud": "./dist/bin/cli.js" } }, "sha512-WaE1xePv0W5Q9Jp+HWnwczABWuMtpwtvf42NIZD/UibHbiqCtiLKru9viVvpNrLLMwHYzrTc6DQJ7BjUSJDOBg=="],
 
-    "@stacksjs/ts-css": ["@stacksjs/ts-css@0.1.4", "", { "dependencies": { "bunfig": "^0.15.6" }, "bin": { "ts-css": "./dist/bin/cli.js" } }, "sha512-QvHvgagJ6kQY3+zY37andUEJFKq/v4v2JpDCrvVdbX3TYCLuRQExZl8Qf3ai+Fl9BN2oWikH+DfKSs5HuEZrGQ=="],
+    "@stacksjs/ts-css": ["@stacksjs/ts-css@0.3.30", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0", "bunfig": "^0.15.17" }, "bin": { "cssx": "./dist/bin/cssx.js", "ts-css": "./dist/bin/cli.js" } }, "sha512-05GqyqI//kB1A/EF1oPHpvy8aj9bPmHeeCpKE4AnV9hiyZw5VO+0lEiQXoAKwgT3gmyVUJFG/oGkW/duULuoSQ=="],
 
     "@stacksjs/ts-faker": ["@stacksjs/ts-faker@0.1.8", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0" }, "bin": { "@stacksjs/ts-faker": "dist/bin/cli.js", "faker": "dist/bin/cli.js", "fake": "dist/bin/cli.js", "mock": "dist/bin/cli.js" } }, "sha512-YEOIr9mlMeXodcl8FmX3Rq7fqZDcubi7nwdl7lCKr682GIimOQjdN8miQmVEgbBYlpwP1cOn8eO6DhVotMwWnw=="],
 
@@ -490,23 +491,15 @@
 
     "very-happy-dom": ["very-happy-dom@0.4.2", "", {}, "sha512-omcT09qEpfaAkbth4MpTzaGatHT9YALF6gG4qA8kSTlvtvTsLvCzODm7f8ZLuoigKuLbsb5dA04jLHWyh5ypFw=="],
 
-    "@stacksjs/components/@stacksjs/ts-css": ["@stacksjs/ts-css@0.3.30", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0", "bunfig": "^0.15.17" }, "bin": { "cssx": "./dist/bin/cssx.js", "ts-css": "./dist/bin/cli.js" } }, "sha512-05GqyqI//kB1A/EF1oPHpvy8aj9bPmHeeCpKE4AnV9hiyZw5VO+0lEiQXoAKwgT3gmyVUJFG/oGkW/duULuoSQ=="],
-
     "@stacksjs/image/@stacksjs/ts-svg": ["@stacksjs/ts-svg@0.1.8", "", { "dependencies": { "@stacksjs/ts-css": "^0.3.8", "@stacksjs/ts-png": "^0.1.2" }, "bin": { "svg": "./dist/cli.js" } }, "sha512-+hM4CtLoLIa6YTzjyajbhiTVCR2WHUFnuIGboo/V7Oc4//N7d9Jul65sOwkopX54YDPWQbnBcbLC3+YiXls1gA=="],
 
     "@stacksjs/realtime/ts-broadcasting": ["ts-broadcasting@0.0.14", "", { "bin": { "broadcast": "./dist/bin/cli.js" } }, "sha512-bO7QU7XP+CJ0hbAhCw879/fA+izaJFGVDn6Oyn5d3+LuPQ2uSPIRv/4pGqad4JKSuLWWahrYPVEwW3oD5tuy5Q=="],
 
-    "@stacksjs/stx/@stacksjs/ts-css": ["@stacksjs/ts-css@0.3.30", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0", "bunfig": "^0.15.17" }, "bin": { "cssx": "./dist/bin/cssx.js", "ts-css": "./dist/bin/cli.js" } }, "sha512-05GqyqI//kB1A/EF1oPHpvy8aj9bPmHeeCpKE4AnV9hiyZw5VO+0lEiQXoAKwgT3gmyVUJFG/oGkW/duULuoSQ=="],
-
-    "@stacksjs/ui/@stacksjs/ts-css": ["@stacksjs/ts-css@0.3.30", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0", "bunfig": "^0.15.17" }, "bin": { "cssx": "./dist/bin/cssx.js", "ts-css": "./dist/bin/cli.js" } }, "sha512-05GqyqI//kB1A/EF1oPHpvy8aj9bPmHeeCpKE4AnV9hiyZw5VO+0lEiQXoAKwgT3gmyVUJFG/oGkW/duULuoSQ=="],
+    "@stacksjs/ts-svg/@stacksjs/ts-css": ["@stacksjs/ts-css@0.1.4", "", { "dependencies": { "bunfig": "^0.15.6" }, "bin": { "ts-css": "./dist/bin/cli.js" } }, "sha512-QvHvgagJ6kQY3+zY37andUEJFKq/v4v2JpDCrvVdbX3TYCLuRQExZl8Qf3ai+Fl9BN2oWikH+DfKSs5HuEZrGQ=="],
 
     "ts-images/@stacksjs/ts-svg": ["@stacksjs/ts-svg@0.1.8", "", { "dependencies": { "@stacksjs/ts-css": "^0.3.8", "@stacksjs/ts-png": "^0.1.2" }, "bin": { "svg": "./dist/cli.js" } }, "sha512-+hM4CtLoLIa6YTzjyajbhiTVCR2WHUFnuIGboo/V7Oc4//N7d9Jul65sOwkopX54YDPWQbnBcbLC3+YiXls1gA=="],
 
     "ts-pantry/@stacksjs/env": ["@stacksjs/env@0.75.755", "", { "dependencies": { "@stacksjs/path": "0.75.755", "@stacksjs/ts-validation": "^0.5.7" } }, "sha512-lN4KU/+Cc15FqyNb21lpFYVwDTNj9gbldZjDoO1X1jt6ZgRqXD+4pNdTMkIYn/k78GG7rU+bFIKl7GPUHRsnMg=="],
-
-    "@stacksjs/image/@stacksjs/ts-svg/@stacksjs/ts-css": ["@stacksjs/ts-css@0.3.30", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0", "bunfig": "^0.15.17" }, "bin": { "cssx": "./dist/bin/cssx.js", "ts-css": "./dist/bin/cli.js" } }, "sha512-05GqyqI//kB1A/EF1oPHpvy8aj9bPmHeeCpKE4AnV9hiyZw5VO+0lEiQXoAKwgT3gmyVUJFG/oGkW/duULuoSQ=="],
-
-    "ts-images/@stacksjs/ts-svg/@stacksjs/ts-css": ["@stacksjs/ts-css@0.3.30", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0", "bunfig": "^0.15.17" }, "bin": { "cssx": "./dist/bin/cssx.js", "ts-css": "./dist/bin/cli.js" } }, "sha512-05GqyqI//kB1A/EF1oPHpvy8aj9bPmHeeCpKE4AnV9hiyZw5VO+0lEiQXoAKwgT3gmyVUJFG/oGkW/duULuoSQ=="],
 
     "ts-pantry/@stacksjs/env/@stacksjs/path": ["@stacksjs/path@0.75.755", "", {}, "sha512-qRJOgKifbEKp75d9TvxPVGFA+IvWPsGuBEz/RPm8LK26TswGnWhR3+l/CwmP5xPKeIbH/fS4v5bYzL1gm9enKQ=="],
   }

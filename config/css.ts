@@ -1,4 +1,4 @@
-import type { CrosswindOptions } from '@cwcss/crosswind'
+import type { CssOptions } from '@stacksjs/ts-css/engine'
 import type { ThemeRoleOverrides } from '@stacksjs/stx/theme-tokens'
 
 /**
@@ -105,4 +105,4 @@ export default {
     './storage/framework/core/error-handling/src/views/**/*.{stx,html}',
   ],
   minify: false,
-} satisfies CrosswindOptions & ThemeRoleOverrides
+} satisfies CssOptions & ThemeRoleOverrides

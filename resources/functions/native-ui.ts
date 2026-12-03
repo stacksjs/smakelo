@@ -3,7 +3,7 @@ import { nativeUi as grouped } from '@stacksjs/stx/native/ui'
 /**
  * Tipami's native UI style tokens for STX screens rendered by Craft on iOS and Android.
  * Built on @stacksjs/stx/native/ui role classes so light and dark themes follow
- * config/crosswind.ts automatically.
+ * config/css.ts automatically.
  *
  * The same three ideas as the web storefront (public/assets/styles/storefront.css):
  *

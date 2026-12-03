@@ -53,7 +53,7 @@ const tipamiShell = {
   appearance: 'system' as const,
   darkMode: true,
   // Tangerine for the tab bar and navigation, a step deeper than the tile's so
-  // a text button in it stays readable. The page colours are config/crosswind.ts's `page`.
+  // a text button in it stays readable. The page colours are config/css.ts's `page`.
   tintColor: '#f4511e',
   backgroundColor: '#f5f5f7',
   backgroundColorDark: '#161617',

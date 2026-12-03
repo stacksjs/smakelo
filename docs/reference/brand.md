@@ -64,7 +64,7 @@ Field green is not a third accent. It is used for one meaning: a farm, a farm bo
 
 The home page's hero, the newsletter panel and an empty state sit on a wash of the two hues, teal from one corner and tangerine from the other, both very pale (`--wash-teal`, `--wash-peach`).
 
-The native apps read the same palette as role tokens from `config/crosswind.ts`. Their page is the cool grey a grouped list sits on (`#f5f5f7`) with white cards; the web page is white.
+The native apps read the same palette as role tokens from `config/css.ts`. Their page is the cool grey a grouped list sits on (`#f5f5f7`) with white cards; the web page is white.
 
 ## Shape and depth
 
