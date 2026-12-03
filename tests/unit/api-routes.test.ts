@@ -1107,6 +1107,51 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(search + '&after=invalid', operator)).status).toBe(422)
   })
 
+  test('operations can find orderable listings without an active user allowed on their kitchen board', async () => {
+    const { marketId } = seedShop()
+    const [staffed, inactive, customer] = database.seed('teams', ['Staffed', 'Inactive', 'Customer'].map(name => ({ name })))
+    const operator = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+    const farmOwner = { authorization: `Bearer ${await signIn(['farmer'], 'kitchen-farmer@example.invalid')}` }
+    await signIn(['merchant'], 'inactive-merchant@example.invalid')
+    await signIn(['customer'], 'kitchen-customer@example.invalid')
+    const userId = (email: string) => database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get(email)!.id
+    database.seed('team_members', [
+      { team_id: staffed, user_id: userId('kitchen-farmer@example.invalid'), role: 'owner', status: 'active' },
+      { team_id: inactive, user_id: userId('inactive-merchant@example.invalid'), role: 'owner', status: 'suspended' },
+      { team_id: customer, user_id: userId('kitchen-customer@example.invalid'), role: 'owner', status: 'active' },
+    ])
+    const missing = Array.from({ length: 60 }, (_, i) => ({ name: 'Café Berg', slug: `cafe-berg-${i}`, team_id: inactive }))
+    database.seed('businesses', [
+      ...missing,
+      { name: 'Café Berg', slug: 'cafe-berg-role-missing', team_id: customer },
+      { name: 'Café Berg', slug: 'cafe-berg-staffed', team_id: staffed, type: 'farm' },
+      { name: 'Café Berg', slug: 'cafe-berg-no-ordering', offers_pickup: 0 },
+      { name: 'Café Berg', slug: 'cafe-berg-directory', is_partner: 0 },
+    ].map(row => factory.business({
+      market_id: marketId, is_partner: 1, offers_delivery: 0, offers_pickup: 1, offers_dine_in: 0, ...row,
+    })))
+
+    const path = '/admin/listings?kitchen=missing&q=' + encodeURIComponent('CAFÉ BERG')
+    expect((await get(path)).status).toBe(401)
+    expect((await get(path, farmOwner)).status).toBe(403)
+    const response = await route.handleRequest(new Request(`http://localhost${path}`, { headers: operator }))
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    const first = await read(response)
+    expect(first.status).toBe(200)
+    expect(first.body.data.map((row: { slug: string, kitchenAccess: string }) => [row.slug, row.kitchenAccess]))
+      .toEqual(missing.map(row => [row.slug, 'missing']))
+    const second = await get(`${path}&after=${encodeURIComponent(first.body.nextCursor)}`, operator)
+    expect(second.body.data).toMatchObject([{ slug: 'cafe-berg-role-missing', kitchenAccess: 'missing' }])
+    expect(second.body.nextCursor).toBeNull()
+
+    const ready = await get('/admin/listings?q=cafe-berg-staffed', operator)
+    expect(ready.body.data).toMatchObject([{ slug: 'cafe-berg-staffed', kitchenAccess: 'ready' }])
+    expect((await get('/merchant/cafe-berg-staffed/board', farmOwner)).status).toBe(200)
+    expect((await get('/merchant/cafe-berg-role-missing/board', farmOwner)).status).toBe(403)
+    expect((await get('/admin/listings?q=cafe-berg-no-ordering', operator)).body.data).toMatchObject([{ kitchenAccess: null }])
+    expect((await get('/admin/listings?q=cafe-berg-directory', operator)).body.data).toMatchObject([{ kitchenAccess: null }])
+  })
+
   test('a merchant publishes timed section and dish menus without changing a shared section for another restaurant', async () => {
     const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
     const [sectionId] = database.seed('categories', [{ name: 'Breakfast', slug: 'breakfast', display_order: 1, is_active: 1 }])

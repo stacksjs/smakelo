@@ -1,6 +1,7 @@
 import type { DatabaseSchema } from '@stacksjs/database'
 import { createHash } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { permissions, ROLES } from '../../Permissions'
 import { businessPhone, businessWebsite } from '../Business/contact'
 import { hidesAddress } from '../Business/privacy'
 import { t } from '../Locale/translate'
@@ -31,9 +32,11 @@ export interface CurationRow {
   merged: boolean
   mergeEligible: boolean
   source: string
+  kitchenAccess: 'ready' | 'missing' | null
 }
 
 const listingPageSize = 60
+const kitchenRoles = ROLES.filter(role => permissions.roleCan(role, 'business.board'))
 type ListingCursor = { id: number, name: string }
 
 export function listingCursor(value: unknown): ListingCursor | undefined {
@@ -48,17 +51,32 @@ export function listingCursor(value: unknown): ListingCursor | undefined {
     : undefined
 }
 
-async function listingBatch(limit: number, after?: ListingCursor) {
+async function listingBatch(limit: number, after: ListingCursor | undefined, missingKitchenAccess: boolean) {
   return await db.unsafe(`
-    SELECT businesses.id, businesses.slug, businesses.name, businesses.city, businesses.type,
-      businesses.is_partner, businesses.is_claimed, businesses.deleted_at, businesses.source,
-      businesses.team_id, businesses.market_id, listing_merges.id AS merge_id
-    FROM businesses
-    LEFT JOIN listing_merges ON listing_merges.source_business_id = businesses.id
-    ${after ? 'WHERE (businesses.name, businesses.id) > (?, ?)' : ''}
-    ORDER BY businesses.name, businesses.id
+    WITH listings AS (
+      SELECT businesses.id, businesses.slug, businesses.name, businesses.city, businesses.type,
+        businesses.is_partner, businesses.is_claimed, businesses.deleted_at, businesses.source,
+        businesses.team_id, businesses.market_id, listing_merges.id AS merge_id,
+        CASE WHEN businesses.is_partner = 1 AND businesses.deleted_at IS NULL AND listing_merges.id IS NULL
+          AND (businesses.offers_delivery = 1 OR businesses.offers_pickup = 1 OR businesses.offers_dine_in = 1)
+          THEN CASE WHEN EXISTS (
+            SELECT 1 FROM team_members AS member
+            JOIN users ON users.id = member.user_id
+            JOIN user_roles ON user_roles.user_id = users.id
+            JOIN roles ON roles.id = user_roles.role_id
+            WHERE member.team_id = businesses.team_id AND member.status = 'active'
+              AND roles.name IN (${kitchenRoles.map(() => '?').join(', ')})
+          ) THEN 'ready' ELSE 'missing' END
+        END AS kitchen_access
+      FROM businesses
+      LEFT JOIN listing_merges ON listing_merges.source_business_id = businesses.id
+    )
+    SELECT * FROM listings
+    WHERE (? = 0 OR kitchen_access = 'missing')
+      ${after ? 'AND (name, id) > (?, ?)' : ''}
+    ORDER BY name, id
     LIMIT ?
-  `, after ? [after.name, after.id, limit] : [limit]).execute() as Array<ListingCursor & {
+  `, [...kitchenRoles, Number(missingKitchenAccess), ...(after ? [after.name, after.id] : []), limit]).execute() as Array<ListingCursor & {
     slug: string
     city: string | null
     type: string
@@ -69,10 +87,11 @@ async function listingBatch(limit: number, after?: ListingCursor) {
     team_id: number | null
     market_id: number | null
     merge_id: number | null
+    kitchen_access: CurationRow['kitchenAccess']
   }>
 }
 
-export async function listings(query = '', after?: ListingCursor): Promise<{ data: CurationRow[], nextCursor: string | null }> {
+export async function listings(query = '', after?: ListingCursor, missingKitchenAccess = false): Promise<{ data: CurationRow[], nextCursor: string | null }> {
   const term = String(query).trim().toLowerCase()
   const batchSize = term ? 240 : listingPageSize + 1
   const matches: Awaited<ReturnType<typeof listingBatch>> = []
@@ -80,7 +99,7 @@ export async function listings(query = '', after?: ListingCursor): Promise<{ dat
 
   // Keep Unicode case matching while fetching bounded batches in listing order.
   while (true) {
-    const rows = await listingBatch(batchSize, cursor)
+    const rows = await listingBatch(batchSize, cursor, missingKitchenAccess)
     matches.push(...rows.filter(row => !term || `${row.name} ${row.city} ${row.slug}`.toLowerCase().includes(term)))
     if (matches.length > listingPageSize || rows.length < batchSize)
       break
@@ -104,6 +123,7 @@ export async function listings(query = '', after?: ListingCursor): Promise<{ dat
       mergeEligible: !row.deleted_at && row.merge_id == null && !Number(row.is_partner) && !Number(row.is_claimed)
         && row.team_id == null && row.market_id != null && row.type !== 'home_kitchen',
       source: String(row.source ?? ''),
+      kitchenAccess: row.kitchen_access,
     })),
     nextCursor: matches.length > listingPageSize && last ? `${last.id}:${last.name}` : null,
   }

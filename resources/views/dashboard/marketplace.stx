@@ -253,9 +253,13 @@ defineClientPayload({ operationLabels, showListingConnect })
   <section :if="active() === 'listings' && failure()?.status !== 401 && failure()?.status !== 403" class="mt-7" aria-labelledby="listing-management">
     <h2 id="listing-management" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('admin.listings') }}</h2>
     <form @submit.prevent="searchListings()" class="flex flex-wrap gap-3 items-end mt-4" role="search" aria-label="{{ t('admin.find_listing') }}">
-      <label class="block flex-1">
+      <label class="block sm:flex-1 min-w-0 w-full sm:w-auto">
         <span class="block text-gray-700 text-sm dark:text-gray-300">{{ t('admin.find_listing') }}</span>
         <input type="search" maxlength="100" :value="listingSearchDraft()" @input="listingSearchEdit.set($event.target.value)" class="mt-1 px-3 py-2 w-full text-gray-900 text-sm dark:text-white bg-white dark:bg-gray-900 border border-gray-300 rounded-lg dark:border-gray-700">
+      </label>
+      <label class="inline-flex gap-2 items-center min-h-11 text-gray-700 text-sm dark:text-gray-300">
+        <input type="checkbox" :checked="listingKitchenDraft()" @change="listingKitchenEdit.set($event.target.checked)" class="shrink-0 size-4">
+        {{ t('marketplace.filter_kitchen_access') }}
       </label>
       <Button type="submit" variant="secondary" :disabled="loading()">{{ t('marketplace.search') }}</Button>
     </form>
@@ -264,12 +268,16 @@ defineClientPayload({ operationLabels, showListingConnect })
       <span role="status" class="text-gray-700 text-sm dark:text-gray-300">{{ labels.listingPage.replace('{page}', String(listingPage())) }}</span>
       <button type="button" class="{{ listingPageButton }}" :disabled="loading() || working() || Boolean(failure()) || !nextListingCursor()" @click="moveListingPage(true)">{{ t('marketplace.next_listing_page') }}</button>
     </nav>
-    <p :if="!failure() && !loading() && listings().length === 0" class="mt-4 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.no_listings') }}</p>
+    <p :if="!failure() && !loading() && listings().length === 0" role="status" class="mt-4 text-gray-600 text-sm dark:text-gray-400">
+      <span :if="listingKitchenMissing()">{{ t('marketplace.no_missing_kitchen_access') }}</span>
+      <span :else>{{ t('marketplace.no_listings') }}</span>
+    </p>
     <div :if="!failure() && !loading() && listings().length > 0" class="mt-4 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
       <div :for="listing in listings()" x-cloak class="flex flex-wrap gap-3 items-center justify-between py-3">
         <div class="min-w-0">
           <p class="font-medium text-gray-900 dark:text-white">{{ listing.name }}</p>
           <p class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ listing.city }} · {{ listing.type }}</p>
+          <p :if="listing.kitchenAccess === 'missing'" class="mt-1 font-medium text-amber-900 text-sm dark:text-amber-200">{{ t('marketplace.missing_kitchen_access') }}</p>
         </div>
         <div class="flex flex-wrap gap-2 items-center text-sm">
           <span :if="listing.hidden && !listing.merged" class="text-gray-700 dark:text-gray-300">{{ t('admin.hidden') }}</span>
@@ -577,7 +585,7 @@ defineClientPayload({ operationLabels, showListingConnect })
       <button type="button" @click="closeStatement()" class="font-medium text-blue-700 text-sm dark:text-blue-300">{{ t('earnings.all_balances') }}</button>
       <h3 class="mt-4 break-words font-semibold text-gray-900 text-lg dark:text-white">{{ ledgerName(ledgerStatement()?.party) }}</h3>
       <p class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ ledgerStatement()?.currency.toUpperCase() }}</p>
-      <p :if="courierPayout()" role="status" class="mt-2 text-gray-600 text-sm dark:text-gray-400">{{ labels.courierPayoutStates[courierPayout()?.state] }}</p>
+      <p :if="courierPayout()" role="status" class="mt-2 text-gray-600 text-sm dark:text-gray-400">{{ labels.courierPayoutStates[courierPayout()?.state ?? 'unavailable'] }}</p>
 
       <div :if="(ledgerStatement()?.currencies.length ?? 0) > 1" class="flex flex-wrap gap-2 mt-3" role="group" aria-label="{{ t('earnings.statement_currency') }}">
         <button
@@ -1179,6 +1187,9 @@ const listingSearchParam = derived(() => active() === 'listings' ? searchParams.
 const listingSearch = derived(() => listingSearchParam()?.trim().slice(0, 100) ?? '')
 const listingSearchEdit = state<string | null>(null)
 const listingSearchDraft = derived(() => listingSearchEdit() ?? listingSearch())
+const listingKitchenMissing = derived(() => active() === 'listings' && searchParams.get('kitchen') === 'missing')
+const listingKitchenEdit = state<boolean | null>(null)
+const listingKitchenDraft = derived(() => listingKitchenEdit() ?? listingKitchenMissing())
 const listingCursors = state<(string | null)[]>([null])
 const listingPage = derived(() => listingCursors().length)
 const nextListingCursor = state<string | null>(null)
@@ -1209,7 +1220,7 @@ const pendingClaims = derived(() => claims().filter(claim => claim.status === 'p
 const decided = derived(() => claims().filter(claim => claim.status !== 'pending').slice(0, 8))
 const relativeTime = new Intl.RelativeTimeFormat(labels.numberLocale)
 let requestNumber = 0
-let loadedListingSearch = ''
+let loadedListingFilters = ''
 
 function issueTime(value: string | null | undefined) {
   const date = new Date(value ?? '')
@@ -1244,6 +1255,8 @@ function marketplaceLanguageUrl(locale: string) {
   const listing = listingSearch()
   if (listing)
     query.set('q', listing)
+  if (listingKitchenMissing())
+    query.set('kitchen', 'missing')
   return `/marketplace?${query}`
 }
 
@@ -1353,13 +1366,15 @@ async function load() {
         break
       }
       case 'listings': {
-        const listing = listingSearch()
-        if (listing !== loadedListingSearch) {
-          loadedListingSearch = listing
+        const query = new URLSearchParams({ q: listingSearch() })
+        if (listingKitchenMissing())
+          query.set('kitchen', 'missing')
+        const filters = query.toString()
+        if (filters !== loadedListingFilters) {
+          loadedListingFilters = filters
           resetListingPages()
         }
         const after = listingCursors().at(-1)
-        const query = new URLSearchParams({ q: listing })
         if (after)
           query.set('after', after)
         await receive(dashboardApi<Data<CurationRow[]> & { nextCursor: string | null }>(`/api/admin/listings?${query}`), ({ data, nextCursor }) => {
@@ -1424,14 +1439,26 @@ function resetListingPages() {
 
 function searchListings() {
   const value = listingSearchDraft().trim().slice(0, 100) || undefined
+  const kitchen = listingKitchenDraft() ? 'missing' : undefined
+  const searchChanged = value !== listingSearchParam()
+  const kitchenChanged = kitchen !== searchParams.get('kitchen')
   listingSearchEdit.set(null)
-  if (value !== listingSearchParam()) {
+  listingKitchenEdit.set(null)
+  if (searchChanged) {
     if (value)
       searchParams.set('q', value)
     else
       searchParams.delete('q')
-    return
   }
+  if (kitchenChanged) {
+    const options = { replace: searchChanged }
+    if (kitchen)
+      searchParams.set('kitchen', kitchen, options)
+    else
+      searchParams.delete('kitchen', options)
+  }
+  if (searchChanged || kitchenChanged)
+    return
 
   resetListingPages()
   notice.set(false)
@@ -2043,11 +2070,12 @@ async function postChange(change: Operation | null, close: () => void) {
   }
 }
 
-watch([active, supportOrderParam, listingSearchParam], () => {
+watch([active, supportOrderParam, listingSearchParam, listingKitchenMissing], () => {
   const order = supportOrderFilter()
   const param = supportOrderParam()
   supportOrderEdit.set(null)
   listingSearchEdit.set(null)
+  listingKitchenEdit.set(null)
   supportOrderError.set(param !== undefined && order === null ? labels.orderSupport.invalidOrder : '')
   settlementCheck.set(null)
   cancellationRefundCheck.set(null)

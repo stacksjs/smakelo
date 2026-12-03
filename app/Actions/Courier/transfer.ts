@@ -43,7 +43,12 @@ async function transferByRequest(requestId: string) {
 
 type Transfer = NonNullable<Awaited<ReturnType<typeof transferByRequest>>>
 
-export async function courierTransferSummary(courierId: number, currency: string) {
+interface CourierTransferSummary {
+  eligibleCents: number
+  pending: { requestId: string, amountCents: number, needsReview: boolean } | null
+}
+
+export async function courierTransferSummary(courierId: number, currency: string): Promise<CourierTransferSummary> {
   if (currency !== 'usd' && currency !== 'eur')
     return { eligibleCents: 0, pending: null }
 

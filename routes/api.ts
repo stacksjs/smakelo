@@ -2008,7 +2008,8 @@ route.get('/admin/listings', async (request: any) => {
   if (requestedCursor !== undefined && !after)
     return response.json({ message: t('marketplace.invalid_listing_cursor') }, 422)
 
-  return Response.json(await listings(String(request?.query?.q ?? ''), after), { headers: { 'Cache-Control': 'private, no-store' } })
+  const missingKitchenAccess = request?.query?.kitchen === 'missing'
+  return Response.json(await listings(String(request?.query?.q ?? ''), after, missingKitchenAccess), { headers: { 'Cache-Control': 'private, no-store' } })
 })
 
 route.get('/admin/listings/{slug}/details', async (request) => {
