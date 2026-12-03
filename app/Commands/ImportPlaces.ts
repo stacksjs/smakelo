@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineCommand, log } from '@stacksjs/cli'
+import { isRetiredOsmListing } from '../../database/data/retired-osm-listings'
 import type { Region } from '../Actions/Business/regions'
 import { REGIONS, regionBySlug } from '../Actions/Business/regions'
 
@@ -104,7 +105,7 @@ export default defineCommand((cli) => {
       for (const element of elements) {
         const listing = shape(element, region)
 
-        if (!listing)
+        if (!listing || isRetiredOsmListing(region.slug, listing.sourceId, listing.slug))
           continue
 
         // Two nodes for one restaurant is normal in OSM: a building and a

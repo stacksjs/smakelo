@@ -3979,20 +3979,6 @@ export const OSM_LISTINGS: SeedBusiness[] = [
     "hours": []
   },
   {
-    "name": "Surfside",
-    "slug": "surfside",
-    "type": "restaurant",
-    "cuisine": "",
-    "description": "",
-    "address": "",
-    "city": "Los Angeles",
-    "postalCode": "",
-    "latitude": 33.987264,
-    "longitude": -118.473258,
-    "priceTier": 2,
-    "hours": []
-  },
-  {
     "name": "Castanea Sicilian Cafe",
     "slug": "castanea-sicilian-cafe",
     "sourceId": "node/5650660025",

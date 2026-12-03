@@ -87,6 +87,43 @@ test('a reused provider ID cannot move an existing listing to a different busine
   assertDatabaseHas('businesses', { id: business, name: 'Former Café', address: '11 Main Street' })
 })
 
+test('an old provider snapshot cannot republish the retired Surfside listing', async () => {
+  database.seed('markets', [factory.market({ slug: 'los-angeles' })])
+  const sourceId = 'node/5646833317'
+  const input = snapshot(entry({ sourceId, slug: 'surfside', name: 'Surfside' }))
+  const reviewed = await reviewDirectoryImport(input, [sourceId])
+  expect(reviewed.rows).toMatchObject([{ slug: 'surfside', status: 'skipped', reason: 'retired listing' }])
+  await expect(applyDirectoryImport(input, [sourceId], reviewed.revision)).rejects.toThrow('protected or unresolved')
+  assertDatabaseCount('businesses', 0)
+
+  const differentBusiness = snapshot(entry({ sourceId, slug: 'new-occupant', name: 'New Occupant' }))
+  const successor = await reviewDirectoryImport(differentBusiness, [sourceId])
+  expect(successor.rows).toMatchObject([{ slug: 'new-occupant', status: 'add' }])
+})
+
+test('the Surfside migration preserves the original listing and favorites', async () => {
+  const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
+  const [listing] = database.seed('businesses', [factory.business({
+    market_id: market, slug: 'surfside', name: 'Surfside', type: 'restaurant', source: 'curated', source_id: '',
+    latitude: 33.987264, longitude: -118.473258,
+  })])
+  const [customer] = database.seed('customers', [{ name: 'Diner', email: 'surfside-diner@example.invalid', avatar: '' }])
+  database.seed('favorites', [{ customer_id: customer, business_id: listing, note: 'Saved place' }])
+  const sql = await Bun.file('database/migrations/1796265762000-hide-closed-surfside-directory-listing.sql').text()
+  const connection = database.connection()
+  const claim = randomUUID()
+  database.seed('claims', [{ uuid: claim, business_id: listing, status: 'pending', claimant_name: 'Claimant', claimant_email: 'claimant@example.invalid', message: '' }])
+
+  connection.exec(sql)
+  expect(await businessBySlug('surfside')).not.toBeNull()
+
+  connection.query("UPDATE claims SET status = 'rejected' WHERE uuid = ?").run(claim)
+  connection.exec(sql)
+  expect(await businessBySlug('surfside')).toBeNull()
+  assertDatabaseHas('businesses', { id: listing, slug: 'surfside', name: 'Surfside', source: 'curated', source_id: '' })
+  assertDatabaseHas('favorites', { customer_id: customer, business_id: listing, note: 'Saved place' })
+})
+
 test('a prior snapshot row can adopt its provider ID only while the reviewed database still matches', async () => {
   const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
   const slug = 'danny-s-bistro-and-cafe'

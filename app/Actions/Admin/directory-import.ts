@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import type { DatabaseSchema } from '@stacksjs/database'
 import { IMPORTED_LISTINGS } from '../../../database/data/businesses'
+import { isRetiredOsmListing } from '../../../database/data/retired-osm-listings'
 import { distanceInMeters } from '../Business/geo'
 import { regionBySlug } from '../Business/regions'
 
@@ -133,6 +134,8 @@ async function directoryPlan(snapshot: Snapshot, only: string[]) {
     .orderBy('day_of_week').orderBy('opens_at').orderBy('closes_at').execute()
 
   const rows = listings.map((listing) => {
+    if (isRetiredOsmListing(region.slug, listing.sourceId, listing.slug))
+      return { status: 'skipped', reason: 'retired listing', listing, row: undefined } as const
     const { row, reason } = reviewMatch(listing, candidates, market.id, locked)
     if (reason)
       return { status: 'skipped', reason, listing, row } as const
