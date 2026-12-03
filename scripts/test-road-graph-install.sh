@@ -20,6 +20,9 @@ test ! -e "$(dirname "$rejection")"
 work=$(mktemp -d)
 cleanup() {
   sudo systemctl disable --now "$unit" >/dev/null 2>&1 || true
+  if mountpoint -q "$root"; then
+    sudo umount "$root"
+  fi
   sudo rm -rf -- /opt/tipami-road-routing "$root" "/etc/systemd/system/$unit.d"
   sudo rm -f -- /etc/systemd/system/tipami-road-graph@.service
   sudo systemctl daemon-reload
@@ -47,6 +50,31 @@ package_fixture 261128
 package_fixture 261129
 package_fixture 261130
 printf 'trailing data\n' >> "$work/$slot-261130.tar.zst"
+
+archive="$work/$slot-261128.tar.zst"
+block=$(stat -f -c %S -- "$work")
+sudo install -d "$root"
+sudo mount -t tmpfs -o "size=$block" tmpfs "$root"
+sudo dd if=/dev/zero of="$root/filler" bs="$block" count=1 status=none
+expect_capacity_failure() {
+  local step=$1
+  if sudo bash "$project/scripts/install-road-graph.sh" "$slot" "$archive" > "$work/capacity.log" 2>&1; then
+    echo "The installer accepted a graph without space for $step." >&2
+    exit 1
+  fi
+  cat "$work/capacity.log"
+  grep -F "bytes for $step." "$work/capacity.log" >/dev/null
+  test ! -e "$root/current"
+  test -z "$(sudo find "$root/releases" -mindepth 1 -print -quit)"
+  test -z "$(sudo find "$root" -maxdepth 1 -type d -name '.install.*' -print -quit)"
+}
+expect_capacity_failure 'the compressed archive'
+
+sudo rm "$root/filler"
+archive_bytes=$(stat -c %s -- "$archive")
+sudo mount -o "remount,size=$((archive_bytes + 3 * block))" "$root"
+expect_capacity_failure 'the extracted graph'
+sudo umount "$root"
 
 sudo bash "$project/scripts/install-road-graph.sh" "$slot" "$work/$slot-261128.tar.zst"
 first=$(readlink "$root/current")

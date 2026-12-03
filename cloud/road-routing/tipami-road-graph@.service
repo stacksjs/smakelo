@@ -3,6 +3,7 @@ Description=Tipami private road graph (%i)
 Requires=docker.service
 After=docker.service
 PartOf=docker.service
+RequiresMountsFor=/var/lib/tipami-road-routing
 
 [Service]
 ExecStart=/bin/bash /opt/tipami-road-routing/scripts/serve-road-graph.sh %i

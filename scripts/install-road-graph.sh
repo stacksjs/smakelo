@@ -37,6 +37,19 @@ previous=
 candidate=
 switched=false
 
+require_staging_space() {
+  local requested=$1 step=$2 available
+  available=$(df -B1 --output=avail -- "$work" | tail -n 1 | tr -d '[:space:]')
+  if [[ ! "$available" =~ ^[0-9]+$ ]]; then
+    echo "Could not determine free space for $slot." >&2
+    return 1
+  fi
+  if ! awk -v available="$available" -v requested="$requested" 'BEGIN { exit !(available + 0 >= requested + 0) }'; then
+    echo "Staging $slot requires $requested bytes for $step. $available bytes are available." >&2
+    return 1
+  fi
+}
+
 point_link_at() {
   ln -sfn -- "$2" "$work/$1"
   mv -Tf -- "$work/$1" "$root/$1"
@@ -95,6 +108,8 @@ if [[ "$previous" == "$release" ]] && serves_release "$release"; then
 fi
 
 if [[ ! -d "$release" ]]; then
+  bundle_bytes=$(stat -c %s -- "$bundle")
+  require_staging_space "$bundle_bytes" 'the compressed archive'
   cp --reflink=auto -- "$bundle" "$work/archive.tar.zst"
   if ! printf '%s  %s\n' "$digest" "$work/archive.tar.zst" | sha256sum --check --status; then
     echo "Archive checksum failed for $name." >&2
@@ -103,14 +118,21 @@ if [[ ! -d "$release" ]]; then
   # Only accept the flat archive produced by Build road graphs. Reject links,
   # repeated names, and unexpected entries before extracting as root.
   LC_ALL=C tar --zstd -tvf "$work/archive.tar.zst" > "$work/archive-entries"
-  if ! awk '
+  block_bytes=$(stat -f -c %S -- "$work")
+  if ! expanded_bytes=$(awk -v block="$block_bytes" '
+    BEGIN { bytes = block }
     substr($1, 1, 1) == "d" && NF == 6 && $6 == "./" { next }
-    substr($1, 1, 1) != "-" || NF != 6 || $6 !~ /^\.\/(manifest\.json|NOTICE|graph\.osrm\.[a-zA-Z_][a-zA-Z0-9_.]*)$/ || ++seen[$6] > 1 { exit 1 }
-    END { if (!seen["./manifest.json"] || !seen["./NOTICE"]) exit 1 }
-  ' "$work/archive-entries"; then
+    substr($1, 1, 1) != "-" || NF != 6 || $3 !~ /^[0-9]+$/ || $6 !~ /^\.\/(manifest\.json|NOTICE|graph\.osrm\.[a-zA-Z_][a-zA-Z0-9_.]*)$/ || ++seen[$6] > 1 { invalid = 1; exit }
+    { bytes += int(($3 + block - 1) / block) * block }
+    END {
+      if (invalid || !seen["./manifest.json"] || !seen["./NOTICE"]) exit 1
+      printf "%.0f\n", bytes
+    }
+  ' "$work/archive-entries"); then
     echo 'Unexpected files in road graph archive.' >&2
     exit 1
   fi
+  require_staging_space "$expanded_bytes" 'the extracted graph'
   mkdir "$work/extracted"
   tar --zstd --no-same-permissions --no-same-owner -xf "$work/archive.tar.zst" -C "$work/extracted"
   jq -e --arg market "${slot%-*}" --arg profile "$profile" --arg snapshot "$snapshot" --arg image "$image" '

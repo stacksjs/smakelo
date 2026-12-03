@@ -97,7 +97,7 @@ sudo bash scripts/install-road-graph.sh nordrhein-westfalen-car nordrhein-westfa
 sudo bash scripts/install-road-graph.sh nordrhein-westfalen-bike nordrhein-westfalen-bike-261128.tar.zst
 ```
 
-The installer verifies the archive and runs a route against the candidate before restarting the service. A failed activation restores the previous graph. After an interrupted activation, the next run restores the last verified graph before starting. Reapplying a healthy version keeps its service running. The OSRM containers bind to loopback, mount their graphs read-only, and suppress request logs.
+The installer checks available space before copying the archive or extracting the graph. It verifies the archive and runs a route against the candidate before restarting the service. A failed activation restores the previous graph. After an interrupted activation, the next run restores the last verified graph before starting. Reapplying a healthy version keeps its service running. On boot, the service waits for the graph directory’s filesystem. The OSRM containers bind to loopback, mount their graphs read-only, and suppress request logs.
 
 Point the production deployment variables at `http://127.0.0.1:15080`, `:15081`, `:15082`, and `:15083` in the same order. After deployment, verify an active buyer route in each market and vehicle mode. After those checks, remove older inactive releases from `/var/lib/tipami-road-routing/<slot>/releases`, keeping the active graph and its preceding verified version.
 
