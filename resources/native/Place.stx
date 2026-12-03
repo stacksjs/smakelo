@@ -1,5 +1,5 @@
 <script client lang="ts">
-import type { CommunityQuestion } from '../../app/Actions/Social/community'
+import type { CommunityAnswer, CommunityQuestion } from '../../app/Actions/Social/community'
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { Menu, MenuGroup, MenuItem } from '../../app/Actions/Order/menu'
 import type { NativeBasketLine } from '../lib/native-checkout'
@@ -39,14 +39,19 @@ const joiningShare = state(false)
 const shareError = state('')
 const joinedShare = state<{ planName: string, nextBoxAt?: string | null } | null>(null)
 const reviews = state<any[]>([])
-// Ask the community: questions about this place and what people answered.
 const questions = state<CommunityQuestion[]>([])
 const signedIn = state(false)
+const questionOffset = state<number | null>(null)
+const thread = state<{ id: number, replies: CommunityAnswer[], nextOffset: number | null } | null>(null)
 const askDraft = state('')
 const answeringId = state<number | null>(null)
 const answerDraft = state('')
 const communityBusy = state(false)
+const communityLoading = state(true)
 const communityError = state('')
+const replyPageSize = 20
+let communityVersion = 0
+let communityRequest = 0
 const saved = state(false)
 const menuQuery = state('')
 const cart = state<NativeBasketLine[]>([])
@@ -257,21 +262,127 @@ async function openMyShares() {
   await craft.navigation.open('/shares')
 }
 
-async function loadQuestions(version = loadVersion) {
-  const [answer, token] = await Promise.all([
-    api.send(`/api/businesses/${encodeURIComponent(slug)}/questions?limit=5`).catch(() => null),
-    api.readToken().catch(() => ''),
-  ])
-  if (!active || version !== loadVersion)
+const questionPath = `/api/businesses/${encodeURIComponent(slug)}/questions`
+
+function currentCommunity(version: number) {
+  return active && version === communityVersion
+}
+
+async function loadQuestions(offset = 0) {
+  const version = communityVersion
+  const request = ++communityRequest
+  const isCurrent = () => currentCommunity(version) && request === communityRequest
+  communityLoading.set(true)
+  communityError.set('')
+  try {
+    const [response, token] = await Promise.all([
+      api.send(`${questionPath}?limit=5${offset ? '&offset=' + offset : ''}`),
+      api.readToken(),
+    ])
+    if (!isCurrent())
+      return
+    signedIn.set(Boolean(token))
+    const page = response.body?.data
+    if (!response.ok || !Array.isArray(page?.questions))
+      throw new Error('Could not load questions')
+    if (offset) {
+      const loaded = new Set(questions().map(question => question.id))
+      questions.set([...questions(), ...page.questions.filter((question: CommunityQuestion) => !loaded.has(question.id))])
+    }
+    else {
+      questions.set(page.questions)
+      thread.set(null)
+    }
+    questionOffset.set(page.nextOffset)
+  }
+  catch {
+    if (isCurrent())
+      communityError.set('community.load_failed')
+  }
+  finally {
+    if (isCurrent())
+      communityLoading.set(false)
+  }
+}
+
+function moreQuestions() {
+  const offset = questionOffset()
+  if (offset !== null && !communityLoading() && !communityBusy())
+    void loadQuestions(offset)
+}
+
+async function readReplies(id: number, offset = 0) {
+  const response = await api.send(`/api/questions/${id}/answers?limit=${replyPageSize + 1}&offset=${offset}`)
+  const replies: CommunityAnswer[] = response.body?.data
+  if (!response.ok || !Array.isArray(replies))
+    throw new Error('Could not load answers')
+  return { id, replies: replies.slice(0, replyPageSize), nextOffset: replies.length > replyPageSize ? offset + replyPageSize : null }
+}
+
+async function communityAction(errorKey: string, action: (isCurrent: () => boolean) => Promise<void>) {
+  if (communityBusy() || communityLoading())
     return
-  signedIn.set(Boolean(token))
-  questions.set(answer?.ok && Array.isArray(answer.body?.data?.questions) ? answer.body.data.questions : [])
+  const version = communityVersion
+  const isCurrent = () => currentCommunity(version)
+  communityBusy.set(true)
+  communityError.set('')
+  try {
+    await action(isCurrent)
+  }
+  catch {
+    if (isCurrent())
+      communityError.set(errorKey)
+  }
+  finally {
+    if (isCurrent())
+      communityBusy.set(false)
+  }
+}
+
+function toggleThread(id: number) {
+  void communityAction('community.answers_failed', async (isCurrent) => {
+    if (thread()?.id === id) {
+      thread.set(null)
+      return
+    }
+    const page = await readReplies(id)
+    if (isCurrent())
+      thread.set(page)
+  })
+}
+
+function moreReplies(id: number) {
+  const current = thread()
+  const offset = current?.nextOffset
+  if (current?.id !== id || offset == null)
+    return
+  void communityAction('community.answers_failed', async (isCurrent) => {
+    const page = await readReplies(id, offset)
+    if (!isCurrent())
+      return
+    const loaded = new Set(current.replies.map(reply => reply.id))
+    thread.set({ ...page, replies: [...current.replies, ...page.replies.filter(reply => !loaded.has(reply.id))] })
+  })
+}
+
+function repliesOf(question: CommunityQuestion) {
+  const current = thread()
+  return current?.id === question.id ? current.replies : question.answers
+}
+
+async function refreshReplies(id: number, isCurrent: () => boolean, open: boolean) {
+  const page = await readReplies(id)
+  if (!isCurrent())
+    return
+  questions.set(questions().map(question => question.id === id
+    ? { ...question, answers: page.replies.slice(0, 3), answerCount: page.nextOffset === null ? page.replies.length : question.answerCount }
+    : question))
+  if (open)
+    thread.set(page)
 }
 
 /** Ask, or answer the question that is open. A guest is taken to sign in instead. */
-async function sendCommunity(questionId: number | null) {
-  if (communityBusy())
-    return
+function sendCommunity(questionId: number | null) {
   if (!signedIn()) {
     void craft.navigation.open('/account')
     return
@@ -279,38 +390,68 @@ async function sendCommunity(questionId: number | null) {
   const text = (questionId ? answerDraft() : askDraft()).trim()
   if (text.length < (questionId ? 2 : 8))
     return
-  communityBusy.set(true)
-  communityError.set('')
-  try {
-    const answer = await api.send(
-      questionId ? `/api/questions/${questionId}/answers` : `/api/businesses/${encodeURIComponent(slug)}/questions`,
+  void communityAction('community.failed', async (isCurrent) => {
+    const response = await checkout.send(
+      questionId ? `/api/questions/${questionId}/answers` : questionPath,
       'POST',
       { body: text },
     )
-    if (!active)
+    if (!isCurrent())
       return
-    if (!answer.ok) {
-      communityError.set('community.failed')
-      return
-    }
+    if (!response.ok)
+      throw new Error('Post was refused')
     void craft.haptics?.selection?.()
     if (questionId) {
       answerDraft.set('')
       answeringId.set(null)
+      questions.set(questions().map(question => question.id === questionId
+        ? { ...question, answerCount: question.answerCount + 1 }
+        : question))
+      await refreshReplies(questionId, isCurrent, true).catch(() => {
+        if (isCurrent())
+          communityError.set('community.answers_failed')
+      })
     }
     else {
       askDraft.set('')
+      await loadQuestions()
     }
-    await loadQuestions()
-  }
-  catch {
-    if (active)
-      communityError.set('community.failed')
-  }
-  finally {
-    if (active)
-      communityBusy.set(false)
-  }
+  })
+}
+
+function withdrawCommunity(kind: 'questions' | 'answers', id: number, questionId: number) {
+  void communityAction('community.remove_failed', async (isCurrent) => {
+    const response = await checkout.send(`/api/${kind}/${id}/withdraw`, 'POST', {})
+    if (!isCurrent())
+      return
+    if (!response.ok)
+      throw new Error('Withdrawal was refused')
+    const open = thread()
+    if (kind === 'questions') {
+      questions.set(questions().filter(question => question.id !== id))
+      const offset = questionOffset()
+      if (offset !== null)
+        questionOffset.set(offset - 1)
+      if (open?.id === id)
+        thread.set(null)
+      if (answeringId() === id) {
+        answeringId.set(null)
+        answerDraft.set('')
+      }
+      return
+    }
+    questions.set(questions().map(question => question.id === questionId
+      ? { ...question, answers: question.answers.filter(reply => reply.id !== id), answerCount: Math.max(0, question.answerCount - 1) }
+      : question))
+    if (open?.id === questionId) {
+      const replies = open.replies.filter(reply => reply.id !== id)
+      thread.set({ ...open, replies, nextOffset: open.nextOffset === null ? null : replies.length })
+    }
+    await refreshReplies(questionId, isCurrent, open?.id === questionId).catch(() => {
+      if (isCurrent())
+        communityError.set('community.answers_failed')
+    })
+  })
 }
 
 function openAnswer(id: number) {
@@ -319,6 +460,7 @@ function openAnswer(id: number) {
     return
   }
   answerDraft.set('')
+  communityError.set('')
   answeringId.set(answeringId() === id ? null : id)
 }
 
@@ -384,8 +526,8 @@ async function load() {
     sharePlans.set(plansRes?.ok && Array.isArray(plansRes.body?.data) ? plansRes.body.data : [])
     reviews.set(Array.isArray(reviewsRes.body?.data?.reviews) ? reviewsRes.body.data.reviews : [])
     // Questions are an extra: read beside the rest and never allowed to hold the page up.
-    if (p.isPartner)
-      void loadQuestions(version)
+    if (p.isPartner && !communityBusy())
+      void loadQuestions()
     if (!current) {
       clearShopper()
       return
@@ -439,6 +581,17 @@ onMount(() => {
   const unsubscribe = craft.navigation.onAppear(() => { void load() })
   const unsubscribeSession = onNativeSessionChange(craft, () => {
     loadVersion++
+    communityVersion++
+    signedIn.set(false)
+    questions.set([])
+    questionOffset.set(null)
+    thread.set(null)
+    askDraft.set('')
+    answeringId.set(null)
+    answerDraft.set('')
+    communityBusy.set(false)
+    communityLoading.set(true)
+    communityError.set('')
     clearShopper()
     loading.set(true)
     if (craft.navigation.isFocused())
@@ -576,37 +729,59 @@ onMount(() => {
         <Text :class="ui.sectionHeader" :text="copy.t('community.title_lead') + ' ' + copy.t('community.title_rest')" />
         <View :show="signedIn()" :class="ui.card" class="gap-2.5">
           <TextInput :class="ui.input" maxLength="300" :placeholder="copy.t('community.ask_placeholder')" x-model="askDraft" testID="native-community-ask-input" />
-          <Button :disabled="communityBusy() || askDraft().trim().length < 8" :class="ui.action" :title="copy.t(communityBusy() ? 'community.asking' : 'community.ask')" testID="native-community-ask" @click="sendCommunity(null)" />
+          <Button :disabled="communityBusy() || communityLoading() || askDraft().trim().length < 8" :class="ui.action" :title="copy.t('community.ask')" testID="native-community-ask" @click="sendCommunity(null)" />
         </View>
-        <Pressable :show="!signedIn()" :class="ui.row" class="mx-4 rounded-panel bg-panel border border-line" testID="native-community-sign-in" @click="craft.navigation.open('/account')">
+        <Pressable :show="!signedIn() && !communityLoading()" :class="ui.row" class="mx-4 bg-panel border border-line rounded-panel" testID="native-community-sign-in" @click="craft.navigation.open('/account')">
           <View :class="ui.iconTileInfo"><Icon symbol="questionmark.bubble" :class="ui.iconGlyphInfo" /></View>
           <Text class="flex-1" :class="ui.title" :text="copy.t('community.sign_in_to_ask')" />
           <Icon symbol="chevron.right" :class="ui.chevron" />
         </Pressable>
         <Text :show="communityError" :text="communityError() && copy.t(communityError())" :class="ui.danger" class="mt-2 mx-4" />
-        <Text :show="!questions().length" :class="ui.subtitle" class="mt-3 mx-5" :text="copy.t('community.empty')" />
+        <Pressable :show="communityError() === 'community.load_failed' && questionOffset() === null" :class="ui.secondary" class="mt-2 mx-4" @click="loadQuestions()">
+          <Text :text="copy.t('common.retry')" :class="ui.secondaryText" />
+        </Pressable>
+        <Text :show="communityLoading() && !questions().length" :class="ui.subtitle" class="mt-3 mx-5" :text="copy.t('common.loading')" />
+        <Text :show="!communityLoading() && !communityError() && !questions().length" :class="ui.subtitle" class="mt-3 mx-5" :text="copy.t('community.empty')" />
         <View :show="questions().length" class="gap-3 mt-3">
           <View :for="question in questions()" :key="question.id" :class="ui.card" class="gap-2.5" testID="native-community-question">
             <Text :text="question.body" class="font-semibold text-[16px] text-fg" />
-            <Text :text="communityMeta(question.person.name, question.at)" :class="ui.caption" />
-            <View :for="reply in question.answers" :key="reply.id" class="gap-1 pl-3 border-l border-line">
+            <View class="flex-row gap-2 items-center justify-between">
+              <Text :text="communityMeta(question.person.name, question.at)" :class="ui.caption" class="flex-1" />
+              <Pressable :show="signedIn() && question.mine" :disabled="communityBusy() || communityLoading()" class="justify-center px-2 min-h-[44px]" :testID="'native-community-remove-question-' + question.id" @click="withdrawCommunity('questions', question.id, question.id)">
+                <Text :text="copy.t('community.remove')" :class="ui.danger" />
+              </Pressable>
+            </View>
+            <View :for="reply in repliesOf(question)" :key="reply.id" class="gap-1 pl-3 border-l border-line">
               <View class="flex-row flex-wrap gap-2 items-center">
                 <Text :text="reply.person.name" class="font-semibold text-[13px] text-fg" />
                 <Text :show="reply.fromBusiness" :text="copy.t('community.from_business')" :class="ui.badgeAccent" />
               </View>
               <Text :text="reply.body" :class="ui.body" />
+              <Pressable :show="signedIn() && reply.mine" :disabled="communityBusy() || communityLoading()" class="justify-center self-start min-h-[44px]" :testID="'native-community-remove-reply-' + reply.id" @click="withdrawCommunity('answers', reply.id, question.id)">
+                <Text :text="copy.t('community.remove')" :class="ui.danger" />
+              </Pressable>
             </View>
             <Text :show="question.answerCount === 0" :text="copy.t('community.no_answers')" :class="ui.caption" />
-            <Text :show="question.answerCount > question.answers.length" :text="copy.t('community.answers_count', { count: question.answerCount })" :class="ui.caption" />
-            <Pressable class="self-start" :testID="'native-community-answer-' + question.id" @click="openAnswer(question.id)">
-              <Text :text="copy.t(signedIn() ? 'community.answer' : 'community.sign_in_to_answer')" class="font-semibold text-[14px] text-link" />
-            </Pressable>
+            <View class="flex-row flex-wrap gap-x-4 items-center">
+              <Pressable :show="thread()?.id === question.id || question.answerCount > question.answers.length" :disabled="communityBusy() || communityLoading()" :accessibilityState="{ expanded: thread()?.id === question.id }" class="justify-center min-h-[44px]" :testID="'native-community-thread-' + question.id" @click="toggleThread(question.id)">
+                <Text :text="thread()?.id === question.id ? copy.t('community.fewer_answers') : copy.t('community.more_answers', { count: question.answerCount })" class="font-semibold text-[14px] text-link" />
+              </Pressable>
+              <Pressable :show="thread()?.id === question.id && thread()?.nextOffset != null" :disabled="communityBusy()" class="justify-center min-h-[44px]" :testID="'native-community-more-replies-' + question.id" @click="moreReplies(question.id)">
+                <Text :text="copy.t('community.show_more_answers')" class="font-semibold text-[14px] text-link" />
+              </Pressable>
+              <Pressable class="justify-center min-h-[44px]" :testID="'native-community-answer-' + question.id" @click="openAnswer(question.id)">
+                <Text :text="copy.t(signedIn() ? 'community.answer' : 'community.sign_in_to_answer')" class="font-semibold text-[14px] text-link" />
+              </Pressable>
+            </View>
             <View :show="answeringId() === question.id" class="gap-2">
-              <TextInput :class="ui.textarea" multiline="true" maxLength="1000" :placeholder="copy.t('community.answer_placeholder')" x-model="answerDraft" />
-              <Button :disabled="communityBusy() || answerDraft().trim().length < 2" :class="ui.action" :title="copy.t(communityBusy() ? 'community.answering' : 'community.answer')" @click="sendCommunity(question.id)" />
+              <TextInput :class="ui.textarea" multiline="true" maxLength="1000" :placeholder="copy.t('community.answer_placeholder')" x-model="answerDraft" :testID="'native-community-reply-input-' + question.id" />
+              <Button :disabled="communityBusy() || communityLoading() || answerDraft().trim().length < 2" :class="ui.action" :title="copy.t('community.answer')" :testID="'native-community-reply-submit-' + question.id" @click="sendCommunity(question.id)" />
             </View>
           </View>
         </View>
+        <Pressable :show="questionOffset() !== null" :disabled="communityBusy() || communityLoading()" :class="ui.secondary" class="mt-3 mx-4" testID="native-community-more-questions" @click="moreQuestions()">
+          <Text :text="copy.t(communityLoading() ? 'common.loading' : 'community.show_more')" :class="ui.secondaryText" />
+        </Pressable>
       </View>
 
       <Text :class="ui.sectionHeader" :text="copy.t('business.reviews')" />

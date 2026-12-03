@@ -676,9 +676,15 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     return response.json({ data: { id: result.id } }, 201)
   })
 
-  /** `GET /api/questions/{id}/answers`: every answer to one question. */
+  /** `GET /api/questions/{id}/answers?offset=&limit=`: answers to one question. */
   route.get('/questions/{id}/answers', async (request: any) => {
-    return Response.json({ data: await answersFor(Number(request?.getParam?.('id') ?? 0), await signedInUserId(request)) }, { headers: communityHeaders })
+    const questionId = Number(request?.getParam?.('id') ?? 0)
+    const viewerUserId = await signedInUserId(request)
+    const data = await answersFor(questionId, viewerUserId, {
+      offset: Number(request?.query?.offset ?? 0),
+      limit: Number(request?.query?.limit ?? 100),
+    })
+    return Response.json({ data }, { headers: communityHeaders })
   })
 
   /** `POST /api/questions/{id}/answers` `{ body }`. */

@@ -2073,4 +2073,68 @@ describe('the native community and own profile', () => {
       screen.unmount()
     }
   }, 75_000)
+
+  test('pages questions and replies, then refreshes the open thread after withdrawal', async () => {
+    const fallback = placeApi([])
+    const later = { ...question, id: 12, body: 'Is there a quieter room?', mine: true, answerCount: 0, answers: [] }
+    let replies = Array.from({ length: 22 }, (_, index) => ({
+      ...question.answers[0]!,
+      id: 30 + index,
+      body: `Reply number ${index + 1}`,
+      fromBusiness: index === 0,
+      mine: index === 1 || index === 3,
+    }))
+    const screen = mountNativeScreen(await placeBundle(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'nonna-pia' },
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'community-member-token', 'tipami.visitor': 'communitymemberfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        const url = new URL(path, origin)
+        if (url.pathname === '/api/businesses/nonna-pia/questions') {
+          if (url.searchParams.get('offset') === '5')
+            return { data: { questions: [later], total: 6, nextOffset: null } }
+          return { data: { questions: [{ ...question, answerCount: replies.length, answers: replies.slice(0, 3) }], total: 6, nextOffset: 5 } }
+        }
+        if (url.pathname === '/api/questions/3/answers') {
+          const offset = Number(url.searchParams.get('offset'))
+          return { data: replies.slice(offset, offset + Number(url.searchParams.get('limit'))) }
+        }
+        if (path === '/api/answers/33/withdraw') {
+          replies = replies.filter(reply => reply.id !== 33)
+          return { data: { ok: true } }
+        }
+        if (path === '/api/questions/12/withdraw')
+          return { data: { ok: true } }
+        return fallback(path, request)
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('See all 22 answers'), 'the expansion control is shown')
+      expect(screen.texts()).not.toContain('Reply number 4')
+      screen.press(screen.byTestID('native-community-more-questions')!)
+      await screen.waitFor(() => screen.texts().includes(later.body), 'older questions are appended')
+      screen.press(screen.byTestID('native-community-thread-3')!)
+      await screen.waitFor(() => screen.texts().includes('Reply number 4'), 'the thread is expanded')
+      expect(screen.texts()).toContain('From the business')
+      expect(screen.byTestID('native-community-remove-reply-30')?.style.display ?? 'none').toBe('none')
+      screen.press(screen.byTestID('native-community-more-replies-3')!)
+      await screen.waitFor(() => screen.texts().includes('Reply number 22'), 'the second reply page is shown')
+      screen.press(screen.byTestID('native-community-remove-reply-33')!)
+      await screen.waitFor(() => !screen.texts().includes('Reply number 4') && screen.texts().includes('Show fewer'), 'the removed reply disappears from the open thread')
+      await screen.settle()
+      screen.press(screen.byTestID('native-community-remove-question-12')!)
+      await screen.waitFor(() => !screen.texts().includes(later.body), 'the buyer can take down the older question')
+      expect(screen.requests).toContain('POST /api/answers/33/withdraw')
+      expect(screen.requests).toContain('POST /api/questions/12/withdraw')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
 })

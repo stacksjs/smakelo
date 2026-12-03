@@ -168,6 +168,9 @@ jobs:
             -scheme Tipami -destination 'generic/platform=iOS Simulator' \
             -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-ios" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$logs/xcode-build.log" 2>&1
+          TIPAMI_IOS_TEST_JOURNEY=community bun tests/acceptance/ios-discover.ts \
+            "$RUNNER_TEMP/tipami-ios/Build/Products/Debug-iphonesimulator/Tipami.app" \
+            "$DB_DATABASE_PATH" "$logs/community"
           bun tests/acceptance/ios-discover.ts \
             "$RUNNER_TEMP/tipami-ios/Build/Products/Debug-iphonesimulator/Tipami.app" \
             "$DB_DATABASE_PATH" "$logs"
@@ -187,6 +190,9 @@ jobs:
             ${{ runner.temp }}/tipami-ios-acceptance/localized-orders.json
             ${{ runner.temp }}/tipami-ios-acceptance/courier-journey.json
             ${{ runner.temp }}/tipami-ios-acceptance/courier-console-requests.json
+            ${{ runner.temp }}/tipami-ios-acceptance/community/*.png
+            ${{ runner.temp }}/tipami-ios-acceptance/community/*.json
+            ${{ runner.temp }}/tipami-ios-acceptance/community/failed-assertion-tree.txt
           retention-days: 7
 
   android:
@@ -262,6 +268,10 @@ jobs:
           - journey: wallet
             artifacts: tipami-android-wallet-acceptance
             readiness_path: /api/businesses/zur-schwebenden-laterne/menu
+            readiness_status: '200'
+          - journey: community
+            artifacts: tipami-android-community-acceptance
+            readiness_path: /api/businesses/nonna-pia/questions
             readiness_status: '200'
           - journey: courier
             artifacts: tipami-android-acceptance

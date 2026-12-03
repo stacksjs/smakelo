@@ -46,6 +46,11 @@ const ANSWER_MIN = 2
 const ANSWER_MAX = 1000
 const SHOWN_ANSWERS = 3
 
+function pageOffset(value = 0): number {
+  const offset = Math.trunc(value)
+  return Number.isSafeInteger(offset) ? Math.max(offset, 0) : 0
+}
+
 async function rows(sql: string, params: unknown[] = []): Promise<Array<Record<string, unknown>>> {
   return await db.unsafe(sql, params).execute() as unknown as Array<Record<string, unknown>>
 }
@@ -67,7 +72,7 @@ export async function questionsFor(
   options: { viewerUserId?: number | null, limit?: number, offset?: number } = {},
 ): Promise<{ questions: CommunityQuestion[], total: number, nextOffset: number | null }> {
   const limit = Math.min(Math.max(Math.trunc(Number(options.limit) || 5), 1), 20)
-  const offset = Math.max(Math.trunc(Number(options.offset) || 0), 0)
+  const offset = pageOffset(options.offset)
   const viewer = Number(options.viewerUserId) || 0
 
   const [counted] = await rows(`
@@ -130,9 +135,14 @@ export async function questionsFor(
   return { questions, total, nextOffset: offset + questions.length < total ? offset + questions.length : null }
 }
 
-/** Every answer to one question, for "see all answers". */
-export async function answersFor(questionId: number, viewerUserId?: number | null): Promise<CommunityAnswer[]> {
+/** Answers to one question, with the business's replies first. */
+export async function answersFor(
+  questionId: number,
+  viewerUserId?: number | null,
+  options: { offset?: number, limit?: number } = {},
+): Promise<CommunityAnswer[]> {
   const viewer = Number(viewerUserId) || 0
+  const limit = Math.min(Math.max(Math.trunc(Number(options.limit) || 100), 1), 100)
   const answerRows = await rows(`
     SELECT a.id, a.body, a.created_at, a.from_business, a.user_id, u.name AS author_name
     FROM place_answers a
@@ -141,7 +151,7 @@ export async function answersFor(questionId: number, viewerUserId?: number | nul
     JOIN businesses b ON b.id = q.business_id AND b.is_partner = 1 AND b.deleted_at IS NULL
     WHERE a.place_question_id = ? AND a.is_published = 1 AND q.is_published = 1
     ORDER BY a.from_business DESC, a.created_at ASC, a.id ASC
-    LIMIT 100`, [questionId])
+    LIMIT ? OFFSET ?`, [questionId, limit, pageOffset(options.offset)])
   const handles = await publicHandles(answerRows.map(row => Number(row.user_id)))
 
   return answerRows.map(row => ({

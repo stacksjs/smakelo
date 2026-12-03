@@ -73,6 +73,8 @@ describe('asking the community', () => {
     expect(listed.questions[0]!.answerCount).toBe(4)
     expect(listed.questions[0]!.answers).toHaveLength(3)
     expect(await answersFor(id)).toHaveLength(4)
+    expect((await answersFor(id, noorId, { offset: 2, limit: 1 })).map(answer => [answer.body, answer.mine])).toEqual([['The quesadilla.', true]])
+    expect((await answersFor(id, null, { offset: 3, limit: 1 })).map(answer => answer.body)).toEqual(['Horchata, whatever else.'])
   })
 
   test('lets the author withdraw their own question, and nobody else', async () => {

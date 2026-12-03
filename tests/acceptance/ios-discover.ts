@@ -8,6 +8,7 @@ import { prepareIosSimulatorDriver, serializeSimulatorSteps } from '@stacksjs/mo
 import mobile from '../../config/mobile'
 import { NATIVE_REGIONS } from '../../resources/functions/native-api'
 import { prepareBuyerSessionJourney } from './ios-buyer-session'
+import { prepareIosCommunity } from './ios-community'
 import { prepareCourierJourney } from './ios-courier'
 import { prepareIosLocalization } from './ios-localization'
 import { prepareTrackingJourney } from './ios-tracking'
@@ -18,7 +19,7 @@ const artifacts = resolve(artifactPath)
 await mkdir(artifacts, { recursive: true })
 const testResult = join(artifacts, 'discover.xcresult')
 
-const origin = 'http://127.0.0.1:47227'
+const origin = new URL(Bun.env.APP_URL || 'http://127.0.0.1:47227').origin
 const region = NATIVE_REGIONS.find(region => region.slug === 'los-angeles')!
 const query = new URLSearchParams({
   lat: String(region.latitude),
@@ -63,11 +64,14 @@ const fromOrders: SimulatorStep[] = [
 const tracking = await prepareTrackingJourney(database, origin)
 const buyer = await prepareBuyerSessionJourney(database, origin)
 const localization = await prepareIosLocalization(database, origin)
+const community = Bun.env.TIPAMI_IOS_TEST_JOURNEY === 'community' ? await prepareIosCommunity(origin) : null
 let device: string | undefined
 const courier = prepareCourierJourney(database, () => device, mobile.ios.bundleId)
 const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
 const verified = new Set<string>()
-const journeys = [
+const journeys = community ? [
+  { name: 'verify-community', steps: community.steps, verify: community.verify, file: 'community.json' },
+] : [
   {
     name: 'verify-discover',
     steps: [
