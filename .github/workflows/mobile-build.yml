@@ -113,7 +113,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || !inputs.hosted_android_payment
     name: Build the iOS simulator app
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2

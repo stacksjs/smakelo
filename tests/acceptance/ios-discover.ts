@@ -236,17 +236,23 @@ try {
     simulator: { output: join(artifacts, 'driver'), controlUrl: controller.url.origin },
   })
   generateXcodeProject(await resolveXcodegen(process.cwd()), output)
+  const driverArguments = [
+    '-project', join(output, projectName + '.xcodeproj'),
+    '-scheme', projectName, '-destination', `id=${device}`,
+    '-derivedDataPath', join(artifacts, 'driver-build'),
+    'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'ONLY_ACTIVE_ARCH=YES',
+  ]
+  await run(['xcodebuild', 'build-for-testing', ...driverArguments])
   await run(['xcrun', 'simctl', 'boot', device])
   await run(['xcrun', 'simctl', 'bootstatus', device, '-b'])
   await run(['xcrun', 'simctl', 'install', device, resolve(appPath)])
+  // Xcode limits the test itself. The process deadline also covers its simulator runner starting.
   await run([
-    'xcodebuild', 'test', '-project', join(output, projectName + '.xcodeproj'),
-    '-scheme', projectName, '-destination', `id=${device}`, '-parallel-testing-enabled', 'NO',
-    '-derivedDataPath', join(artifacts, 'driver-build'),
+    'xcodebuild', 'test-without-building', ...driverArguments,
+    '-parallel-testing-enabled', 'NO',
     '-resultBundlePath', testResult,
     '-test-timeouts-enabled', 'YES', '-maximum-test-execution-time-allowance', '540',
-    'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'ONLY_ACTIVE_ARCH=YES',
-  ])
+  ], 1_200_000)
   assert.deepEqual([...verified], journeys.map(journey => journey.name), 'Verify every installed iOS journey in order')
 }
 catch (error) {
