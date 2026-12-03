@@ -100,7 +100,6 @@ const openNow = everything.filter(business => business.openState === 'open')
 const seeAllLabel = t('home.see_open', { count: openNow.length })
 // The activity section's own line, and the market its feed is narrowed to.
 const activityLede = t('activity.lede', { region: region.name })
-const activityMarket = region.market
 const howOrderBody = t('home.how_order_body', { count: partners.length })
 const subscribeBody = t('home.subscribe_body', { count: partners.length })
 
@@ -540,12 +539,12 @@ function typeIcon(type: string) {
               <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
             </a>
           </div>
-          <ActivityFeed market="{{ activityMarket }}" filters="true" pageSize="5" />
+          <ActivityFeed region="{{ region.slug }}" filters="true" pageSize="5" />
         </div>
       </section>
 
       <section class="home-section" aria-label="{{ t('social.community_title') }}">
-        <SocialShowcase market="{{ activityMarket }}" tasterLimit="4" listLimit="3" showCommunityLink="true" />
+        <SocialShowcase region="{{ region.slug }}" tasterLimit="4" listLimit="3" showCommunityLink="true" />
       </section>
 
       @if (receipt)

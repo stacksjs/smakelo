@@ -67,7 +67,7 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
         <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
         {{ t('nav.discover') }}
       </a>
-      <a href="{{ navPrefix }}/community" aria-current="{{ canonicalPath === '/community' ? 'page' : 'false' }}" :aria-current="currentPage('/community')">
+      <a href="{{ navPrefix }}/community?region={{ navRegion.slug }}" :href="communityPath(navQuery.get('region'))" aria-current="{{ canonicalPath === '/community' ? 'page' : 'false' }}" :aria-current="currentPage('/community')">
         <i class="h-4 w-4 i-hugeicons-user-group" aria-hidden="true"></i>
         {{ t('nav.community') }}
       </a>
@@ -125,12 +125,14 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
 
 <script client>
 import { deepLinks, followDeepLinks, hasNativeMobileHost } from '@stacksjs/mobile'
+import { communityPath } from '../functions/activity'
 import { say } from '../functions/i18n'
 import { ACCOUNT_CHANGED, me } from '../functions/session'
 
 const accountName = state('')
 const navigating = state(false)
 const route = useRoute()
+const navQuery = useSearchParams()
 const pathname = state(route.path)
 let navTimer
 

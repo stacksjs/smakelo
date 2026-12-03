@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { regionBySlug } from '../../app/Actions/Business/regions'
 import { voteOnReview } from '../../app/Actions/Review/write'
 import { recentActivity } from '../../app/Actions/Social/activity'
 import { featuredCuratedLists, featuredTasters } from '../../app/Actions/Social/discovery'
@@ -39,6 +40,41 @@ async function seedScene() {
 }
 
 describe('the activity feed', () => {
+  test('keeps city feeds and recommendations local when two cities share a market', async () => {
+    await seedScene()
+    const wuppertal = regionBySlug('wuppertal')!
+    const gescher = regionBySlug('gescher')!
+    const [marketId] = database.seed('markets', [factory.market({ slug: wuppertal.market })])
+    const [cafe] = database.seed('businesses', [wuppertal, gescher].map(region => factory.business({
+      slug: region.slug, market_id: marketId, is_partner: 1, latitude: region.latitude, longitude: region.longitude,
+    })))
+    const [reviewer, curator] = database.seed('users', ['Reviewer', 'Curator'].map(name => ({
+      uuid: crypto.randomUUID(), name, email: `${name.toLowerCase()}@demo.tipami.invalid`, password: 'hash',
+    })))
+    await updateProfile(reviewer!, { isPublic: true })
+    await updateProfile(curator!, { isPublic: true })
+    database.seed('business_reviews', [{
+      uuid: crypto.randomUUID(), business_id: cafe, customer_id: await customerForAccount(reviewer!),
+      rating: 5, title: '', body: 'Worth visiting.', is_published: 1,
+    }])
+    const list = await createCuratedList(curator!, { title: 'Gescher Farm Stops', city: 'Gescher', isPublic: true })
+    if (!list.ok)
+      throw new Error('Could not make the Gescher fixture list')
+    expect((await addBusinessToList(curator!, list.list.slug, 'gescher', {})).ok).toBe(true)
+
+    expect((await recentActivity({ region: wuppertal })).items.map(item => item.place?.slug)).toEqual(['wuppertal'])
+    expect((await recentActivity({ region: gescher })).items.map(item => item.list?.slug)).toEqual([list.list.slug])
+    expect((await featuredTasters({ region: wuppertal })).map(taster => taster.name)).toEqual(['Reviewer'])
+    expect((await featuredTasters({ region: gescher })).map(taster => taster.name)).toEqual(['Curator'])
+    expect(await featuredCuratedLists({ region: wuppertal })).toEqual([])
+    expect((await featuredCuratedLists({ region: gescher })).map(item => item.slug)).toEqual([list.list.slug])
+
+    expect((await addBusinessToList(curator!, list.list.slug, 'wuppertal')).ok).toBe(true)
+    const wuppertalList = (await featuredCuratedLists({ region: wuppertal }))[0]!
+    expect(wuppertalList.itemCount).toBe(2)
+    expect(wuppertalList.previewPlaces.map(place => place.slug)).toEqual(['wuppertal', 'gescher'])
+  })
+
   test('lists published reviews newest first, with who wrote them and where', async () => {
     const scene = await seedScene()
     const feed = await recentActivity({ limit: 10 })

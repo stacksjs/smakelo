@@ -1,7 +1,9 @@
+import type { Region } from '../Business/regions'
 import { db } from '@stacksjs/database/runtime'
 import { visualFor } from '../Business/identity'
 import { followedTasterIds } from './lists'
 import { personMark, publicHandles } from './profile'
+import { regionalBusinessCondition, regionalBusinessIds } from './region'
 
 /**
  * Social discovery helpers: active local tasters to follow and neighborhood
@@ -61,12 +63,14 @@ async function rows(sql: string, params: unknown[] = []): Promise<Array<Record<s
  * back to all active public tasters if a market is brand new.
  */
 export async function featuredTasters(options: {
+  region?: Region
   market?: string
   viewerUserId?: number | null
   limit?: number
 } = {}): Promise<FeaturedTaster[]> {
   const limit = Math.min(Math.max(Math.trunc(Number(options.limit) || 8), 1), 24)
-  const market = options.market?.trim() || ''
+  const market = options.region ? '' : options.market?.trim() || ''
+  const regionPlaces = options.region && await regionalBusinessIds(options.region)
 
   const marketScoreSql = market
     ? `EXISTS (
@@ -81,6 +85,8 @@ export async function featuredTasters(options: {
   const queryParams: unknown[] = []
   if (market)
     queryParams.push(market)
+  if (regionPlaces)
+    queryParams.push(regionPlaces, regionPlaces)
   queryParams.push(limit)
 
   const tasterRows = await rows(`
@@ -119,11 +125,15 @@ export async function featuredTasters(options: {
         EXISTS (
           SELECT 1 FROM business_reviews br
           JOIN customers c ON c.id = br.customer_id
+          ${regionPlaces ? 'JOIN businesses b ON b.id = br.business_id' : ''}
           WHERE c.user_id = p.user_id AND br.is_published = 1 AND br.deleted_at IS NULL
+            ${regionPlaces ? `AND b.deleted_at IS NULL AND ${regionalBusinessCondition}` : ''}
         )
         OR EXISTS (
           SELECT 1 FROM curated_lists cl
+          ${regionPlaces ? 'JOIN curated_list_items cli ON cli.curated_list_id = cl.id JOIN businesses b ON b.id = cli.business_id' : ''}
           WHERE cl.user_id = p.user_id AND cl.is_public = 1
+            ${regionPlaces ? `AND b.deleted_at IS NULL AND ${regionalBusinessCondition}` : ''}
         )
       )
     ORDER BY in_market DESC, (review_count * 2 + list_count * 3 + follower_count) DESC, p.user_id ASC
@@ -159,11 +169,13 @@ export async function featuredTasters(options: {
  * Public curated neighborhood food lists with cover previews.
  */
 export async function featuredCuratedLists(options: {
+  region?: Region
   market?: string
   limit?: number
 } = {}): Promise<FeaturedCuratedList[]> {
   const limit = Math.min(Math.max(Math.trunc(Number(options.limit) || 6), 1), 24)
-  const market = options.market?.trim() || ''
+  const market = options.region ? '' : options.market?.trim() || ''
+  const regionPlaces = options.region && await regionalBusinessIds(options.region)
 
   const inMarketSql = market
     ? `EXISTS (
@@ -177,6 +189,8 @@ export async function featuredCuratedLists(options: {
   const queryParams: unknown[] = []
   if (market)
     queryParams.push(market)
+  if (regionPlaces)
+    queryParams.push(regionPlaces)
   queryParams.push(limit)
 
   const listRows = await rows(`
@@ -201,6 +215,7 @@ export async function featuredCuratedLists(options: {
         SELECT 1 FROM curated_list_items cli
         JOIN businesses b ON b.id = cli.business_id
         WHERE cli.curated_list_id = cl.id AND b.deleted_at IS NULL
+          ${regionPlaces ? `AND ${regionalBusinessCondition}` : ''}
       )
     ORDER BY in_market DESC, item_count DESC, cl.id DESC
     LIMIT ?
@@ -221,8 +236,8 @@ export async function featuredCuratedLists(options: {
       JOIN businesses b ON b.id = cli.business_id
       WHERE cli.curated_list_id IN (${placeholders})
         AND b.deleted_at IS NULL
-      ORDER BY cli.position ASC, cli.id ASC
-    `, listIds),
+      ORDER BY ${regionPlaces ? `${regionalBusinessCondition} DESC, ` : ''}cli.position ASC, cli.id ASC
+    `, regionPlaces ? [...listIds, regionPlaces] : listIds),
     publicHandles(listRows.map(row => Number(row.user_id))),
   ])
 

@@ -7,7 +7,7 @@ import { t } from '../../app/Actions/Locale/translate'
  * Supports Everyone vs Following scope, place-type filters, and inline Helpful
  * votes on every review entry.
  */
-export const market = String($props.market || '')
+export const region = String($props.region || '')
 export const author = String($props.author || '')
 export const filters = $props.filters === true || $props.filters === 'true'
 export const pageSize = Number($props.pageSize || 6)
@@ -51,7 +51,7 @@ const clientStrings = JSON.stringify({
   'social.helpful_count': t('social.helpful_count', { count: '{count}' }),
 })
 
-defineClientPayload({ author, market, pageSize })
+defineClientPayload({ author, pageSize, region })
 </script>
 
 <script client lang="ts">
@@ -60,7 +60,7 @@ import { agoLabel, listPath, localePrefix, personPath, placePath } from '../func
 import { say } from '../functions/i18n'
 import { ACCOUNT_CHANGED, apiGet, send } from '../functions/session'
 
-const feedMarket = useReactiveProp('market', {{ market }})
+const feedRegion = useReactiveProp('region', {{ region }})
 const feedAuthor = useReactiveProp('author', {{ author }})
 const feedPageSize = useReactiveProp('pageSize', {{ pageSize }})
 
@@ -95,7 +95,7 @@ async function load(offset = 0) {
     const scopeParam = !feedAuthor() && scope() === 'following' ? '&scope=following' : ''
     const url = feedAuthor()
       ? `/api/people/${encodeURIComponent(feedAuthor())}?${query}`
-      : `/api/activity?${query}${feedMarket() ? `&market=${encodeURIComponent(feedMarket())}` : ''}${kind() ? `&type=${encodeURIComponent(kind())}` : ''}${scopeParam}`
+      : `/api/activity?${query}${feedRegion() ? `&region=${encodeURIComponent(feedRegion())}` : ''}${kind() ? `&type=${encodeURIComponent(kind())}` : ''}${scopeParam}`
     const answer = await apiGet(url, 'no-store')
     if (turn !== request)
       return

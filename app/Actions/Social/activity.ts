@@ -1,8 +1,10 @@
+import type { Region } from '../Business/regions'
 import { db } from '@stacksjs/database/runtime'
 import { visualFor } from '../Business/identity'
 import { customerForBuyer } from '../Visitor/identity'
 import { followedTasterIds } from './lists'
 import { personMark, publicHandles } from './profile'
+import { regionalBusinessCondition, regionalBusinessIds } from './region'
 
 /**
  * What people have been doing, newest first.
@@ -63,6 +65,7 @@ export interface ActivityItem {
 }
 
 export interface ActivityQuery {
+  region?: Region
   /** Only places in this market (`markets.slug`). */
   market?: string
   /** Only this kind of place: `restaurant`, `cafe`, `farm`... */
@@ -113,8 +116,13 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
 
   const where: string[] = ['br.is_published = 1', 'br.deleted_at IS NULL', 'b.deleted_at IS NULL']
   const params: unknown[] = []
+  const regionPlaces = query.region && await regionalBusinessIds(query.region)
 
-  if (query.market) {
+  if (regionPlaces) {
+    where.push(regionalBusinessCondition)
+    params.push(regionPlaces)
+  }
+  else if (query.market) {
     where.push('b.market_id IN (SELECT id FROM markets WHERE slug = ?)')
     params.push(query.market)
   }
@@ -156,14 +164,14 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
     listWhere.push(`cl.user_id IN (${followedIds.map(() => '?').join(',')})`)
     listParams.push(...followedIds)
   }
-  if (query.market) {
+  if (regionPlaces || query.market) {
     listWhere.push(`EXISTS (
       SELECT 1 FROM curated_list_items cli
       JOIN businesses b ON b.id = cli.business_id
-      JOIN markets m ON m.id = b.market_id
-      WHERE cli.curated_list_id = cl.id AND m.slug = ? AND b.deleted_at IS NULL
+      WHERE cli.curated_list_id = cl.id AND b.deleted_at IS NULL
+        AND ${regionPlaces ? regionalBusinessCondition : 'b.market_id IN (SELECT id FROM markets WHERE slug = ?)'}
     )`)
-    listParams.push(query.market)
+    listParams.push(regionPlaces || query.market)
   }
 
   const listRows = query.type

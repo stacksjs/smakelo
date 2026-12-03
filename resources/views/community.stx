@@ -12,7 +12,6 @@ const region = resolveRegion(requestQuery().region || requestQuery().market, loc
 const regions = REGIONS
 const prefix = locale === 'en' ? '' : `/${locale}`
 const communityPath = `${prefix}/community`
-const activityMarket = region.market
 
 const headingRest = t('social.community_heading_rest', { region: region.name })
 const pageTitle = `${t('social.community_title')} - Tipami`
@@ -58,8 +57,8 @@ const canonicalPath = '/community'
           </nav>
         </div>
 
-        <section class="mt-12" aria-label="{{ t('social.community_title') }}">
-          <SocialShowcase market="{{ activityMarket }}" tasterLimit="8" listLimit="6" />
+        <section class="community-showcase" aria-label="{{ t('social.community_title') }}">
+          <SocialShowcase region="{{ region.slug }}" tasterLimit="8" listLimit="6" />
         </section>
 
         <section class="mt-16" aria-labelledby="community-feed-heading">
@@ -67,9 +66,8 @@ const canonicalPath = '/community'
             <div class="home-activity-intro">
               <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-bubble-chat" aria-hidden="true"></i></span>
               <h2 id="community-feed-heading" class="mt-6 storefront-heading">{{ t('activity.title_lead') }} <span>{{ t('activity.title_rest') }}</span></h2>
-              <p>{{ t('social.community_lede') }}</p>
             </div>
-            <ActivityFeed market="{{ activityMarket }}" filters="true" pageSize="10" />
+            <ActivityFeed region="{{ region.slug }}" filters="true" pageSize="10" />
           </div>
         </section>
       </div>

@@ -141,11 +141,11 @@ async function loadBuyerOrders() {
  * is left silent.
  */
 async function loadFeed(version: number) {
-  const market = encodeURIComponent(region().market)
+  const selected = encodeURIComponent(region().slug)
   const [activityRes, peopleRes, listsRes] = await Promise.all([
-    api.readPublic(`/api/activity?market=${market}&limit=4`).catch(() => null),
-    api.readPublic(`/api/social/people?market=${market}&limit=6`).catch(() => null),
-    api.readPublic(`/api/social/lists?market=${market}&limit=4`).catch(() => null),
+    api.readPublic(`/api/activity?region=${selected}&limit=4`).catch(() => null),
+    api.readPublic(`/api/social/people?region=${selected}&limit=6`).catch(() => null),
+    api.readPublic(`/api/social/lists?region=${selected}&limit=4`).catch(() => null),
   ])
   if (!active || version !== loadVersion)
     return

@@ -43,13 +43,13 @@ async function load() {
   loading.set(true)
   error.set('')
   requiresSignIn.set(false)
-  const market = region().market
+  const selected = encodeURIComponent(region().slug)
   const scopeParam = scope() === 'following' ? '&scope=following' : ''
   try {
     const [peopleRes, listsRes, feedRes] = await Promise.all([
-      read(`/api/social/people?market=${encodeURIComponent(market)}&limit=8`),
-      read(`/api/social/lists?market=${encodeURIComponent(market)}&limit=6`),
-      read(`/api/activity?market=${encodeURIComponent(market)}&limit=12${scopeParam}`),
+      read(`/api/social/people?region=${selected}&limit=8`),
+      read(`/api/social/lists?region=${selected}&limit=6`),
+      read(`/api/activity?region=${selected}&limit=12${scopeParam}`),
     ])
     if (!active || version !== loadVersion)
       return
@@ -169,6 +169,7 @@ onMount(() => {
         <Pressable
           :for="entry in NATIVE_REGIONS"
           :key="entry.slug"
+          :testID="'native-community-region-' + entry.slug"
           :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
           @click="switchRegion(entry.slug)"
         >

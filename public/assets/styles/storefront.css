@@ -3353,10 +3353,12 @@ html::view-transition-group(stx-content) {
   .person-mark { background: hsl(var(--h, 20) 32% 24%); color: hsl(var(--h, 20) 70% 86%); }
 }
 
-.activity { display: grid; gap: 1.5rem; }
+.activity { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 
 .activity-kinds {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   gap: .45rem;
   margin: -4px;
   padding: 4px;
@@ -4063,6 +4065,7 @@ html::view-transition-group(stx-content) {
 
 /* Social showcase: local tasters, curated lists, following scope, and helpful votes. */
 .social-showcase { display: grid; gap: 3rem; }
+.community-showcase:has(.social-block) { margin-top: 3rem; }
 
 .taster-grid {
   display: grid;

@@ -24,6 +24,10 @@ export function listPath(slug: string): string {
   return `${localePrefix()}/lists/${encodeURIComponent(slug)}`
 }
 
+export function communityPath(region?: string): string {
+  return `${localePrefix()}/community${region ? `?region=${encodeURIComponent(region)}` : ''}`
+}
+
 export function placePath(slug: string): string {
   return `${localePrefix()}/places/${encodeURIComponent(slug)}`
 }

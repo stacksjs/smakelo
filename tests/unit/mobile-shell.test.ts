@@ -1923,7 +1923,7 @@ describe('the native activity feed and profile', () => {
       await screen.waitFor(() => screen.texts().includes('Maya Okafor'), 'Home lists the reviewer')
       expect(screen.texts()).toContain('A flat white that tastes of coffee.')
       expect(screen.texts().some(text => text.startsWith('wrote a review for Fog & Filter'))).toBe(true)
-      expect(screen.requests.some(request => request.startsWith('GET /api/activity?market=los-angeles'))).toBe(true)
+      expect(screen.requests.some(request => request.startsWith('GET /api/activity?region=los-angeles'))).toBe(true)
 
       const entry = screen.all().find(node => node.props.testID === 'native-home-activity')!
       const author = entry.children.find(child => typeof child !== 'string' && child.type === 'Pressable') as NativeNode
@@ -2334,6 +2334,11 @@ describe('unified Craft desktop and native social screens', () => {
       await screen.waitFor(() => screen.texts().includes('Sign in to see your following feed'), 'guest following tab asks to sign in')
       screen.press(screen.byTestID('native-community-list')!)
       expect(screen.opened).toContain('/lists/late-night-bowls-123456')
+      for (const region of ['wuppertal', 'gescher']) {
+        screen.press(screen.byTestID(`native-community-region-${region}`)!)
+        await screen.waitFor(() => ['/api/activity', '/api/social/people', '/api/social/lists'].every(path =>
+          screen.requests.some(request => request.startsWith(`GET ${path}?region=${region}&`))), `the ${region} feed, tasters, and lists load`)
+      }
     }
     finally {
       screen.unmount()

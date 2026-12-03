@@ -1,6 +1,7 @@
 import { response, route } from '@stacksjs/router'
 import type { Viewer } from '../app/Actions/Account/access'
 import { businessesFor, can, canActOnBusiness } from '../app/Actions/Account/access'
+import { regionBySlug } from '../app/Actions/Business/regions'
 import { courierConnectStatus, startCourierConnectOnboarding } from '../app/Actions/Courier/connect'
 import { courierStripeTransferTotals } from '../app/Actions/Courier/transfer'
 import { isOfferDeviceId, registerCourierOfferDevice, revokeCourierOfferDevice } from '../app/Actions/Courier/offer-notifications'
@@ -591,8 +592,11 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
 
   // ── Activity, social discovery, and public profiles ──
 
-  /** `GET /api/activity?market=&type=&scope=&offset=&limit=`: what people have been doing, newest first. */
+  /** `GET /api/activity?region=&market=&type=&scope=&offset=&limit=`: what people have been doing, newest first. */
   route.get('/activity', async (request: any) => {
+    const region = regionBySlug(request?.query?.region)
+    if (request?.query?.region && !region)
+      return response.json({ message: 'Unknown region.' }, 422)
     const viewerUserId = await signedInUserId(request)
     const scope = request?.query?.scope ? String(request.query.scope) : ''
     if (scope === 'following' && !viewerUserId) {
@@ -602,6 +606,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     }
     return response.json({
       data: await recentActivity({
+        region,
         market: request?.query?.market ? String(request.query.market) : undefined,
         type: request?.query?.type ? String(request.query.type) : undefined,
         followingUserId: scope === 'following' && viewerUserId ? viewerUserId : undefined,
@@ -613,11 +618,15 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     })
   })
 
-  /** `GET /api/social/people?market=&limit=`: active public local tasters to discover and follow. */
+  /** `GET /api/social/people?region=&market=&limit=`: active public local tasters to discover and follow. */
   route.get('/social/people', async (request: any) => {
+    const region = regionBySlug(request?.query?.region)
+    if (request?.query?.region && !region)
+      return response.json({ message: 'Unknown region.' }, 422)
     const viewerUserId = await signedInUserId(request)
     return response.json({
       data: await featuredTasters({
+        region,
         market: request?.query?.market ? String(request.query.market) : undefined,
         viewerUserId,
         limit: Number(request?.query?.limit ?? 8),
@@ -625,10 +634,14 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     })
   })
 
-  /** `GET /api/social/lists?market=&limit=`: featured public neighborhood food lists. */
+  /** `GET /api/social/lists?region=&market=&limit=`: featured public neighborhood food lists. */
   route.get('/social/lists', async (request: any) => {
+    const region = regionBySlug(request?.query?.region)
+    if (request?.query?.region && !region)
+      return response.json({ message: 'Unknown region.' }, 422)
     return response.json({
       data: await featuredCuratedLists({
+        region,
         market: request?.query?.market ? String(request.query.market) : undefined,
         limit: Number(request?.query?.limit ?? 6),
       }),

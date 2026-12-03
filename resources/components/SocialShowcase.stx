@@ -6,7 +6,7 @@ import { t } from '../../app/Actions/Locale/translate'
  * food lists. Shared between the homepage and the dedicated /community hub so
  * the social graph is front and center everywhere.
  */
-export const market = String($props.market || '')
+export const region = String($props.region || '')
 export const tasterLimit = Number($props.tasterLimit || 6)
 export const listLimit = Number($props.listLimit || 4)
 export const showCommunityLink = $props.showCommunityLink === true || $props.showCommunityLink === 'true'
@@ -30,16 +30,16 @@ const clientStrings = JSON.stringify({
   'list.by': t('list.by', { name: '{name}' }),
 })
 
-defineClientPayload({ listLimit, market, tasterLimit })
+defineClientPayload({ listLimit, region, tasterLimit })
 </script>
 
 <script client lang="ts">
 import type { FeaturedCuratedList, FeaturedTaster } from '../../app/Actions/Social/discovery'
-import { listPath, localePrefix, personPath } from '../functions/activity'
+import { communityPath, listPath, localePrefix, personPath } from '../functions/activity'
 import { say } from '../functions/i18n'
 import { ACCOUNT_CHANGED, apiGet, authToken, discard, send } from '../functions/session'
 
-const showcaseMarket = useReactiveProp('market', {{ market }})
+const showcaseRegion = useReactiveProp('region', {{ region }})
 const showcaseTasterLimit = useReactiveProp('tasterLimit', {{ tasterLimit }})
 const showcaseListLimit = useReactiveProp('listLimit', {{ listLimit }})
 
@@ -48,11 +48,6 @@ const lists = state<FeaturedCuratedList[]>([])
 const loading = state(true)
 const signedIn = state(Boolean(authToken()))
 const busyHandle = state('')
-
-function communityHref(): string {
-  const m = showcaseMarket()
-  return `${localePrefix()}/community${m ? `?market=${encodeURIComponent(m)}` : ''}`
-}
 
 function accountHref(): string {
   return `${localePrefix()}/account`
@@ -69,12 +64,12 @@ function listByline(name: string): string {
 async function load() {
   loading.set(true)
   signedIn.set(Boolean(authToken()))
-  const m = showcaseMarket()
-  const marketQuery = m ? `&market=${encodeURIComponent(m)}` : ''
+  const selected = showcaseRegion()
+  const regionQuery = selected ? `&region=${encodeURIComponent(selected)}` : ''
   try {
     const [peopleRes, listsRes] = await Promise.all([
-      apiGet(`/api/social/people?limit=${Number(showcaseTasterLimit()) || 6}${marketQuery}`, 'no-store'),
-      apiGet(`/api/social/lists?limit=${Number(showcaseListLimit()) || 4}${marketQuery}`, 'no-store'),
+      apiGet(`/api/social/people?limit=${Number(showcaseTasterLimit()) || 6}${regionQuery}`, 'no-store'),
+      apiGet(`/api/social/lists?limit=${Number(showcaseListLimit()) || 4}${regionQuery}`, 'no-store'),
     ])
     if (peopleRes.ok) {
       const body = await peopleRes.json()
@@ -139,7 +134,7 @@ void load()
           <p class="mt-1.5 text-[14px]" style="color: var(--ink-soft)">{{ strTastersLede }}</p>
         </div>
         @if (showCommunityLink)
-          <a :href="communityHref()" class="storefront-link">
+          <a :href="communityPath(showcaseRegion())" class="storefront-link">
             <span>{{ strExploreCommunity }}</span>
             <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
           </a>
