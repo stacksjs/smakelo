@@ -239,10 +239,10 @@ defineClientPayload({ operationLabels, showListingConnect })
 
   <section :if="active() === 'listings' && failure()?.status !== 401 && failure()?.status !== 403" class="mt-7" aria-labelledby="listing-management">
     <h2 id="listing-management" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('admin.listings') }}</h2>
-    <form @submit="searchListings($event)" class="flex flex-wrap gap-3 items-end mt-4">
+    <form @submit.prevent="searchListings()" class="flex flex-wrap gap-3 items-end mt-4" role="search" aria-label="{{ t('admin.find_listing') }}">
       <label class="block flex-1">
         <span class="block text-gray-700 text-sm dark:text-gray-300">{{ t('admin.find_listing') }}</span>
-        <input type="search" maxlength="100" :value="query()" @input="query.set($event.target.value)" class="mt-1 px-3 py-2 w-full text-gray-900 text-sm dark:text-white bg-white dark:bg-gray-900 border border-gray-300 rounded-lg dark:border-gray-700">
+        <input type="search" maxlength="100" :value="listingSearchDraft()" @input="listingSearchEdit.set($event.target.value)" class="mt-1 px-3 py-2 w-full text-gray-900 text-sm dark:text-white bg-white dark:bg-gray-900 border border-gray-300 rounded-lg dark:border-gray-700">
       </label>
       <Button type="submit" variant="secondary" :disabled="loading()">{{ t('marketplace.search') }}</Button>
     </form>
@@ -1124,8 +1124,10 @@ const olderFailed = state(false)
 const marketId = state(0)
 const market = derived(() => coverage()?.markets.find(entry => entry.id === marketId()) ?? null)
 const unstartedPickups = derived(() => (coverage()?.assignments ?? []).filter(assignment => assignment.marketId === marketId()))
-const query = state('')
-const search = state('')
+const listingSearchParam = derived(() => active() === 'listings' ? searchParams.get('q') : undefined)
+const listingSearch = derived(() => listingSearchParam()?.trim().slice(0, 100) ?? '')
+const listingSearchEdit = state<string | null>(null)
+const listingSearchDraft = derived(() => listingSearchEdit() ?? listingSearch())
 const listingCursors = state<(string | null)[]>([null])
 const listingPage = derived(() => listingCursors().length)
 const nextListingCursor = state<string | null>(null)
@@ -1156,6 +1158,7 @@ const pendingClaims = derived(() => claims().filter(claim => claim.status === 'p
 const decided = derived(() => claims().filter(claim => claim.status !== 'pending').slice(0, 8))
 const relativeTime = new Intl.RelativeTimeFormat(labels.numberLocale)
 let requestNumber = 0
+let loadedListingSearch = ''
 
 function issueTime(value: string | null | undefined) {
   const date = new Date(value ?? '')
@@ -1187,6 +1190,9 @@ function marketplaceLanguageUrl(locale: string) {
   const order = supportOrderFilter()
   if (order !== null)
     query.set('orderId', String(order))
+  const listing = listingSearch()
+  if (listing)
+    query.set('q', listing)
   return `/marketplace?${query}`
 }
 
@@ -1294,8 +1300,13 @@ async function load() {
         break
       }
       case 'listings': {
+        const listing = listingSearch()
+        if (listing !== loadedListingSearch) {
+          loadedListingSearch = listing
+          resetListingPages()
+        }
         const after = listingCursors().at(-1)
-        const query = new URLSearchParams({ q: search() })
+        const query = new URLSearchParams({ q: listing })
         if (after)
           query.set('after', after)
         await receive(dashboardApi<Data<CurationRow[]> & { nextCursor: string | null }>(`/api/admin/listings?${query}`), ({ data, nextCursor }) => {
@@ -1353,13 +1364,25 @@ function clearSupportOrder() {
     searchParams.delete('orderId')
 }
 
-function searchListings(event: Event) {
-  event.preventDefault()
-  search.set(query().trim())
+function resetListingPages() {
   listingCursors.set([null])
   nextListingCursor.set(null)
+}
+
+function searchListings() {
+  const value = listingSearchDraft().trim().slice(0, 100) || undefined
+  listingSearchEdit.set(null)
+  if (value !== listingSearchParam()) {
+    if (value)
+      searchParams.set('q', value)
+    else
+      searchParams.delete('q')
+    return
+  }
+
+  resetListingPages()
   notice.set(false)
-  load()
+  void load()
 }
 
 function moveListingPage(forward: boolean) {
@@ -1924,10 +1947,11 @@ async function postChange(change: Operation | null, close: () => void) {
   }
 }
 
-watch([active, supportOrderParam], () => {
+watch([active, supportOrderParam, listingSearchParam], () => {
   const order = supportOrderFilter()
   const param = supportOrderParam()
   supportOrderEdit.set(null)
+  listingSearchEdit.set(null)
   supportOrderError.set(param !== undefined && order === null ? labels.orderSupport.invalidOrder : '')
   settlementCheck.set(null)
   cancellationRefundCheck.set(null)
