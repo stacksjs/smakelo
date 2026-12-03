@@ -68,6 +68,21 @@ const DAILY_MORNINGS: SeedHours[] = [0, 1, 2, 3, 4, 5, 6].map(day => ({ day, ope
  */
 export const LISTINGS: SeedBusiness[] = [
   {
+    name: 'The Mulberry',
+    slug: 'the-mulberry',
+    source: 'osm',
+    sourceId: 'node/8356082493',
+    type: 'restaurant',
+    cuisine: 'Korean',
+    description: '',
+    address: '1800 Sawtelle Boulevard',
+    city: 'Los Angeles',
+    postalCode: '90025',
+    latitude: 34.0439067,
+    longitude: -118.445993,
+    priceTier: 2,
+  },
+  {
     name: 'SushiStop Sawtelle North',
     slug: 'sushistop-sawtelle-north',
     source: 'osm',

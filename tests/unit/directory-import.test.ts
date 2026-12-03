@@ -124,6 +124,48 @@ test('the Surfside migration preserves the original listing and favorites', asyn
   assertDatabaseHas('favorites', { customer_id: customer, business_id: listing, note: 'Saved place' })
 })
 
+test('The Mulberry gets its own listing while Plan Check retains its saved references', async () => {
+  const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
+  const [previous] = database.seed('businesses', [factory.business({
+    market_id: market, slug: 'plan-check', name: 'Plan Check', type: 'restaurant', source: 'curated', source_id: '',
+    address: '1800 Sawtelle Boulevard', city: 'Los Angeles', postal_code: '90025', latitude: 34.043907, longitude: -118.445993,
+  })])
+  const [customer] = database.seed('customers', [{ name: 'Diner', email: 'sawtelle-favorite@example.invalid', avatar: '' }])
+  database.seed('favorites', [{ customer_id: customer, business_id: previous, note: 'Saved place' }])
+  const claim = randomUUID()
+  database.seed('claims', [{ uuid: claim, business_id: previous, status: 'pending', claimant_name: 'Claimant', claimant_email: 'claimant@example.invalid', message: '' }])
+  const sql = await Bun.file('database/migrations/1796274189000-publish-the-mulberry-at-former-plan-check-address.sql').text()
+  const connection = database.connection()
+
+  connection.exec(sql)
+  expect(await businessBySlug('plan-check')).not.toBeNull()
+  expect(await businessBySlug('the-mulberry')).toBeNull()
+
+  connection.query("UPDATE claims SET status = 'rejected' WHERE uuid = ?").run(claim)
+  const [conflict] = database.seed('businesses', [factory.business({ slug: 'the-mulberry', name: 'Unrelated listing' })])
+  connection.exec(sql)
+  expect(await businessBySlug('plan-check')).not.toBeNull()
+  assertDatabaseHas('businesses', { id: conflict, name: 'Unrelated listing' })
+
+  connection.query("UPDATE businesses SET slug = 'unrelated-listing' WHERE id = ?").run(conflict)
+  connection.exec(sql)
+  connection.exec(sql)
+  expect(await businessBySlug('plan-check')).toBeNull()
+  const current = (await businessBySlug('the-mulberry'))?.business
+  expect(current).toMatchObject({
+    name: 'The Mulberry', source_id: 'node/8356082493', is_partner: 0, is_claimed: 0,
+    offers_delivery: 0, offers_pickup: 0, offers_dine_in: 0, offers_shop: 0,
+  })
+  expect(current!.id).not.toBe(previous)
+  assertDatabaseHas('favorites', { customer_id: customer, business_id: previous, note: 'Saved place' })
+  assertDatabaseHas('businesses', { id: previous, slug: 'plan-check', name: 'Plan Check', source_id: '' })
+  assertDatabaseCount('businesses', 3)
+
+  const stale = snapshot(entry({ sourceId: 'node/8356082493', slug: 'plan-check', name: 'Plan Check' }))
+  const reviewed = await reviewDirectoryImport(stale, ['node/8356082493'])
+  expect(reviewed.rows).toMatchObject([{ slug: 'plan-check', status: 'skipped', reason: 'retired listing' }])
+})
+
 test('a reviewed provider name can differ from the preserved display name', async () => {
   const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
   const [original] = database.seed('businesses', [factory.business({
