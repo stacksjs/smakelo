@@ -459,7 +459,9 @@ onMount(() => {
     </View>
     <ActivityIndicator :if="busy() && (shop() || receipt() || paymentPending())" class="my-4" />
     <Text :show="error()" :text="error() && copy.t(error(), { business: shop()?.name ?? '' })" :class="ui.danger" class="mx-4 my-2" />
-    <Button variant="secondary" :show="!busy() && !shop() && !receipt() && !paymentPending()" :class="ui.secondary" class="mx-4" :title="copy.t('common.retry')" @click="load()" />
+    <Pressable :show="!busy() && !shop() && !receipt() && !paymentPending()" :class="ui.secondary" class="mx-4" @click="load()">
+      <Text :class="ui.secondaryText" :text="copy.t('common.retry')" />
+    </Pressable>
 
     <View :show="receipt()" :class="ui.card" class="gap-3 mt-4">
       <Text :text="copy.t(payment() === 'payment' ? 'native.orders.payment_due' : 'status.pending')" :class="ui.titleStrong" />
@@ -471,7 +473,9 @@ onMount(() => {
       <Text :show="payment() === 'payment'" :class="ui.caption" :text="copy.t('native.checkout.kitchen_waits')" />
       <Button :show="payment() === 'payment' || !payment()" :class="ui.action" :disabled="busy()" :title="copy.t(payment() === 'payment' ? 'native.checkout.pay' : 'native.checkout.check_payment')" @click="pay()" testID="native-pay-order" />
       <Button :show="payment() === 'complete' || payment() === 'closed'" :class="ui.action" :title="copy.t('tracking.track_order')" @click="track()" />
-      <Button variant="secondary" :show="receipt()?.fulfilment === 'dine_in' && (table() || tableCode())" :class="ui.secondary" :title="copy.t('native.table.bill')" @click="openTableBill()" />
+      <Pressable :show="receipt()?.fulfilment === 'dine_in' && (table() || tableCode())" :class="ui.secondary" @click="openTableBill()">
+        <Text :class="ui.secondaryText" :text="copy.t('native.table.bill')" />
+      </Pressable>
     </View>
 
     <View :show="paymentPending() && !receipt()" :class="ui.card" class="gap-3 mt-4">
@@ -504,12 +508,16 @@ onMount(() => {
             <Text :class="savedAddress()?.id === address.id ? ui.chipActiveText : ui.chipText" :text="address.label + ' · ' + address.line" />
           </Pressable>
           <Text :show="!savedAddress() && confirmedAddress()" :text="confirmedAddress()?.label" :class="ui.body" />
-          <Button variant="secondary" :show="!confirmingAddress()" :class="ui.secondary" :title="copy.t('native.checkout.other_address')" @click="enterAnotherAddress()" />
+          <Pressable :show="!confirmingAddress()" :class="ui.secondary" @click="enterAnotherAddress()">
+            <Text :class="ui.secondaryText" :text="copy.t('native.checkout.other_address')" />
+          </Pressable>
           <View :show="confirmingAddress()" class="gap-2">
             <TextInput :class="ui.input" :accessibilityLabel="copy.t('checkout.street_number')" :placeholder="copy.t('checkout.street_number')" :maxLength="120" x-model="addressLine" testID="native-address-street" />
             <TextInput :class="ui.input" :accessibilityLabel="copy.t('checkout.address_city')" :placeholder="copy.t('checkout.address_city')" :maxLength="80" x-model="addressCity" testID="native-address-city" />
             <TextInput :show="requiresPostalCode()" :class="ui.input" :accessibilityLabel="copy.t('checkout.address_postal_code')" :placeholder="copy.t('checkout.address_postal_code')" keyboardType="number-pad" :maxLength="5" x-model="postalCode" testID="native-address-postal-code" />
-            <Button variant="secondary" :class="ui.secondary" :disabled="busy() || !canConfirmAddress()" :title="copy.t('checkout.address_check')" @click="verifyAddress()" />
+            <Pressable :class="ui.secondary" :disabled="busy() || !canConfirmAddress()" @click="verifyAddress()">
+              <Text :class="ui.secondaryText" :text="copy.t('checkout.address_check')" />
+            </Pressable>
           </View>
         </View>
 
@@ -522,7 +530,9 @@ onMount(() => {
         <View :show="fulfilment() !== 'dine_in' && times()" class="gap-2">
           <Text :class="ui.titleStrong" :text="copy.t('discover.when_label')" />
           <Text :show="times()?.state !== 'closed' || scheduledFor()" :text="dateLabel()" :class="ui.body" />
-          <Button variant="secondary" :show="!scheduling() && days().length" :class="ui.secondary" :title="copy.t('checkout.schedule')" @click="scheduling.set(true)" />
+          <Pressable :show="!scheduling() && days().length" :class="ui.secondary" @click="scheduling.set(true)">
+            <Text :class="ui.secondaryText" :text="copy.t('checkout.schedule')" />
+          </Pressable>
           <View :show="scheduling()" class="gap-2">
             <Pressable :show="times()?.state !== 'closed'" :class="ui.chip" @click="chooseTime()">
               <Text :class="ui.chipText" :text="copy.t('checkout.as_soon_as_possible')" />
@@ -558,16 +568,20 @@ onMount(() => {
           <Text :text="copy.t('checkout.wallet_credit_label')" :class="ui.body" class="font-semibold" />
           <Text :text="copy.t('checkout.wallet_credit_balance', { amount: format(pricing()?.walletCreditAvailableCents ?? 0) })" :class="ui.caption" />
           <Text :show="!pricing()?.walletCreditUsableCents" :text="copy.t('checkout.wallet_checkout_unavailable')" :class="ui.caption" />
-          <Button variant="secondary" :class="ui.secondary" :disabled="busy()" :show="(pricing()?.walletCreditUsableCents ?? 0) > 0"
-            :title="pricing()?.walletCreditAppliedCents ? copy.t('checkout.wallet_credit_remove') : copy.t('checkout.wallet_credit_apply', { amount: format(pricing()?.walletCreditUsableCents ?? 0) })"
-            @click="toggleWalletCredit()" testID="native-checkout-credit" />
+          <Pressable :class="ui.secondary" :disabled="busy()" :show="(pricing()?.walletCreditUsableCents ?? 0) > 0"
+            @click="toggleWalletCredit()" testID="native-checkout-credit"
+          >
+            <Text :class="ui.secondaryText" :text="pricing()?.walletCreditAppliedCents ? copy.t('checkout.wallet_credit_remove') : copy.t('checkout.wallet_credit_apply', { amount: format(pricing()?.walletCreditUsableCents ?? 0) })" />
+          </Pressable>
         </View>
         <View :show="(pricing()?.walletCreditAppliedCents ?? 0) > 0" class="gap-1" testID="native-checkout-credit-summary">
           <Text :text="copy.t('checkout.wallet_credit_label') + ' · ' + format(-(pricing()?.walletCreditAppliedCents ?? 0))" :class="ui.body" />
           <Text :text="copy.t('checkout.wallet_cash_due') + ' · ' + format(pricing()?.cashDueCents ?? 0)" :class="ui.titleStrong" />
         </View>
         <Button :class="ui.action" :disabled="busy()" :title="copy.t('order.place_order')" @click="place()" testID="native-place-order" />
-        <Button variant="secondary" :class="ui.secondary" :disabled="busy()" :title="copy.t('native.checkout.edit')" @click="edit()" />
+        <Pressable :class="ui.secondary" :disabled="busy()" @click="edit()">
+          <Text :class="ui.secondaryText" :text="copy.t('native.checkout.edit')" />
+        </Pressable>
       </View>
     </View>
   </ScrollView>

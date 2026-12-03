@@ -179,14 +179,14 @@ onMount(() => {
             :title="copy.t('shares.view_box')"
             @click="share.latestBox?.trackingToken && craft.navigation.open('/track?code=' + encodeURIComponent(share.latestBox.trackingToken))"
           />
-          <Button
-            variant="secondary"
+          <Pressable
             :disabled="working() !== null"
             :class="ui.secondary"
             :testID="'native-share-toggle-' + share.id"
-            :title="share.status === 'paused' ? copy.t('shares.start_again') : copy.t('studio.pause_two_weeks')"
             @click="togglePause(share)"
-          />
+          >
+            <Text :class="ui.secondaryText" :text="share.status === 'paused' ? copy.t('shares.start_again') : copy.t('studio.pause_two_weeks')" />
+          </Pressable>
         </View>
       </View>
     </View>

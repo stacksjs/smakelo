@@ -397,7 +397,9 @@ onMount(() => {
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-courier-scroll">
     <View :show="error" :class="ui.card" class="gap-2 mt-4">
       <Text :text="error() && copy.t(error())" :class="ui.danger" />
-      <Button variant="secondary" :title="copy.t('native.courier.refresh')" :disabled="loading || working" @click="refresh()" />
+      <Pressable :disabled="loading || working" @click="refresh()" :class="ui.secondary">
+        <Text :class="ui.secondaryText" :text="copy.t('native.courier.refresh')" />
+      </Pressable>
     </View>
     <View :if="loading() && !view()">
       <LoadingScreen variant="list" />
@@ -413,14 +415,18 @@ onMount(() => {
       <View :class="ui.card" class="gap-2 border border-line">
         <Text :text="view()?.courier.name" :class="ui.titleStrong" testID="native-courier-name" />
         <Text :text="copy.t(view()?.courier.status === 'on_delivery' ? 'native.courier.on_delivery' : (online() ? 'native.courier.online' : 'native.courier.off_shift'))" :class="online() ? ui.openBadge : ui.closedBadge" />
-        <Button variant="secondary" :disabled="working || loading || view()?.courier.status === 'on_delivery'" :title="copy.t(online() ? 'native.courier.end_shift' : 'courier.shift_start')" @click="toggleShift()" testID="native-courier-shift" />
+        <Pressable :disabled="working || loading || view()?.courier.status === 'on_delivery'" @click="toggleShift()" testID="native-courier-shift" :class="ui.secondary">
+          <Text :class="ui.secondaryText" :text="copy.t(online() ? 'native.courier.end_shift' : 'courier.shift_start')" />
+        </Pressable>
       </View>
 
       <View :if="offerAlerts.supported && (alertsConfigured() || alertsEnabled())" :class="ui.card" class="gap-2 border border-line">
         <Text :class="ui.titleStrong" :text="copy.t('native.courier.alerts_heading')" />
         <Text :class="ui.subtitle" :text="copy.t(alertsEnabled() ? 'native.courier.alerts_enabled' : 'native.courier.alerts_intro')" />
         <Text :if="alertsError()" :class="ui.danger" :text="copy.t(alertsError())" />
-        <Button variant="secondary" :disabled="loading() || alertsWorking()" :title="copy.t(alertsEnabled() ? 'native.courier.alerts_disable' : 'native.courier.alerts_enable')" @click="toggleOfferAlerts()" testID="native-courier-offer-alerts" />
+        <Pressable :disabled="loading() || alertsWorking()" @click="toggleOfferAlerts()" testID="native-courier-offer-alerts" :class="ui.secondary">
+          <Text :class="ui.secondaryText" :text="copy.t(alertsEnabled() ? 'native.courier.alerts_disable' : 'native.courier.alerts_enable')" />
+        </Pressable>
       </View>
 
       <View :show="current" :class="ui.card" class="gap-3 border border-line">
@@ -430,13 +436,17 @@ onMount(() => {
         <Text :show="current()?.type === 'dropoff'" :class="ui.subtitle" :text="copy.t(current()?.dropoffOption === 'hand' ? 'courier.hand_to_customer' : 'courier.leave_at_door')" />
         <Text :show="current()?.instructions" class="text-[15px] text-fg" :text="current()?.instructions" />
         <Button :show="!reporting()" :class="ui.action" :disabled="working || loading" :title="stopAction(current())" @click="advance()" testID="native-courier-advance" />
-        <Button :show="!reporting() && current()?.latitude != null && current()?.longitude != null" variant="secondary" :title="copy.t('native.courier.directions')" @click="openDirections()" />
+        <Pressable :show="!reporting() && current()?.latitude != null && current()?.longitude != null" @click="openDirections()" :class="ui.secondary">
+          <Text :class="ui.secondaryText" :text="copy.t('native.courier.directions')" />
+        </Pressable>
         <Button :show="!reporting()" variant="outline" :disabled="working || loading" :title="copy.t(current()?.type === 'pickup' ? 'courier.cannot_pick_up' : 'courier.cannot_drop_off')" @click="beginReport()" />
         <View :show="reporting" class="gap-2">
           <Text :class="ui.titleStrong" :text="copy.t('native.courier.reason_title')" />
           <TextInput :class="ui.input" :placeholder="copy.t('courier.stop_reason')" x-model="reason" maxLength="240" />
           <Button :class="ui.action" :disabled="working() || loading() || !reason().trim() || reason().trim().length > 240" :title="copy.t('courier.report_stop')" @click="submitReport()" />
-          <Button variant="secondary" :disabled="working" :title="copy.t('common.cancel')" @click="reportStopId.set(null)" />
+          <Pressable :disabled="working" @click="reportStopId.set(null)" :class="ui.secondary">
+            <Text :class="ui.secondaryText" :text="copy.t('common.cancel')" />
+          </Pressable>
         </View>
       </View>
 
@@ -445,7 +455,9 @@ onMount(() => {
         <Text :class="ui.subtitle" :text="copy.t(locationStatus())" testID="native-courier-location-status" />
         <Text :show="locationError" :text="locationError() && copy.t(locationError())" :class="ui.danger" />
         <Text :show="!locationSharing.supported" :class="ui.subtitle" :text="copy.t('native.courier.location_unavailable')" />
-        <Button :show="locationSharing.supported" variant="secondary" :disabled="locationPending || loading" :title="copy.t(recording() ? 'courier.stop_sharing' : 'courier.share_position')" @click="toggleLocation()" testID="native-courier-location-toggle" />
+        <Pressable :show="locationSharing.supported" :disabled="locationPending || loading" @click="toggleLocation()" testID="native-courier-location-toggle" :class="ui.secondary">
+          <Text :class="ui.secondaryText" :text="copy.t(recording() ? 'courier.stop_sharing' : 'courier.share_position')" />
+        </Pressable>
       </View>
 
       <View :show="offer" :class="ui.card" class="gap-3 border border-accent">
@@ -454,7 +466,9 @@ onMount(() => {
         <Text :text="offer()?.pickupAddress" :class="ui.subtitle" />
         <View class="flex-row gap-2">
           <Button class="flex-1" :class="ui.action" :disabled="working || loading" :title="copy.t('courier.offer_accept')" @click="respond(true)" testID="native-courier-accept" />
-          <Button class="flex-1" variant="secondary" :disabled="working || loading" :title="copy.t('courier.offer_decline')" @click="respond(false)" testID="native-courier-decline" />
+          <Pressable class="flex-1" :disabled="working || loading" @click="respond(false)" testID="native-courier-decline" :class="ui.secondary">
+            <Text :class="ui.secondaryText" :text="copy.t('courier.offer_decline')" />
+          </Pressable>
         </View>
       </View>
 
@@ -485,7 +499,9 @@ onMount(() => {
         </View>
         <Text :if="payoutError()" :class="ui.danger" :text="copy.t('courier_payout.unavailable')" />
         <Button :if="payoutStatus() === 'new' || payoutStatus() === 'onboarding'" :class="ui.action" :title="copy.t('merchant_connect.open')" :disabled="payoutWorking()" @click="updatePayout(true)" />
-        <Button :if="payoutStatus() !== 'new'" variant="secondary" :class="ui.secondary" :title="copy.t('merchant_connect.check_again')" :disabled="payoutWorking()" @click="updatePayout()" />
+        <Pressable :if="payoutStatus() !== 'new'" :class="ui.secondary" :disabled="payoutWorking()" @click="updatePayout()">
+          <Text :class="ui.secondaryText" :text="copy.t('merchant_connect.check_again')" />
+        </Pressable>
       </View>
     </View>
   </ScrollView>

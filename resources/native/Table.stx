@@ -69,7 +69,9 @@ onMount(() => {
       <LoadingScreen variant="table" />
     </View>
     <Text :show="error()" :text="error() && copy.t(error())" :class="ui.danger" class="mx-4 my-3" />
-    <Button variant="secondary" :show="!loading() && !session()" :class="ui.secondary" class="mx-4" :title="copy.t('common.retry')" @click="load()" />
+    <Pressable :show="!loading() && !session()" :class="ui.secondary" class="mx-4" @click="load()">
+      <Text :class="ui.secondaryText" :text="copy.t('common.retry')" />
+    </Pressable>
     <View :show="session()" :class="ui.card" class="gap-3.5 mt-4 border border-line">
       <View class="flex-row gap-3 items-center">
         <View :class="ui.iconTileAccent" class="h-11 w-11 rounded-[14px]">
@@ -85,7 +87,9 @@ onMount(() => {
         <Text :text="nativeMoney(session()?.tab.totalCents ?? 0, session()?.business.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[16px] text-fg" />
       </View>
       <Button :show="session()?.tab.status === 'open'" :class="ui.action" :title="copy.t('native.table.menu')" @click="openMenu()" />
-      <Button variant="secondary" :class="ui.secondary" :title="copy.t('native.table.bill')" @click="openBill()" />
+      <Pressable :class="ui.secondary" @click="openBill()">
+        <Text :class="ui.secondaryText" :text="copy.t('native.table.bill')" />
+      </Pressable>
     </View>
   </ScrollView>
 </View>

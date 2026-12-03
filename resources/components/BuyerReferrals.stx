@@ -243,24 +243,23 @@ onMount(() => {
 
 @if ($native)
   <div data-native="View" :class="ui.card" class="gap-3 mt-4 mx-4">
-    <button data-native="Button" variant="outline" :class="ui.secondary" :title="label('title')" :accessibilityState="{ expanded: open() }" @click="toggle()" testID="native-referrals-toggle"></button>
+    <div data-native="Pressable" :class="ui.secondary" :accessibilityState="{ expanded: open() }" @click="toggle()" testID="native-referrals-toggle"><span data-native="Text" :class="ui.secondaryText" :text="label('title')"></span></div>
     <div data-native="View" :show="open()" class="gap-3">
       <span data-native="Text" :show="activity() === 'read'" :class="ui.caption" :text="label('loading')"></span>
       <div data-native="View" :if="snapshot()" class="gap-3">
         <span data-native="Text" :class="ui.sectionHeader" :text="label('invite')"></span>
         <div data-native="View" class="flex-row flex-wrap gap-2">
-          <button data-native="Button" :for="offer in snapshot()?.offers ?? []" :key="offer.currency" variant="outline"
-            :class="currency() === offer.currency ? ui.chipActive : ui.chip" :accessibilityState="{ selected: currency() === offer.currency }"
-            :title="offer.currency.toUpperCase()" :disabled="Boolean(activity())" @click="selectCurrency(offer.currency)"></button>
+          <div data-native="Pressable" :for="offer in snapshot()?.offers ?? []" :key="offer.currency"
+            :class="currency() === offer.currency ? ui.chipActive : ui.chip" :accessibilityState="{ selected: currency() === offer.currency }" :disabled="Boolean(activity())" @click="selectCurrency(offer.currency)"><span data-native="Text" :class="currency() === offer.currency ? ui.chipTextActiveText : ui.chipText" :text="offer.currency.toUpperCase()"></span></div>
         </div>
         <span data-native="Text" :class="ui.caption" :text="inviteDescription()"></span>
         <span data-native="Text" :class="ui.subtitle" :text="displayMoney(selected()?.walletBalanceCents ?? 0, currency()) + ' · ' + label('wallet')"></span>
         <div data-native="View" :if="selected()?.code" class="gap-2">
           <span data-native="Text" class="font-semibold text-[19px] text-fg" :text="selected()?.code" testID="native-referrals-code"></span>
-          <button data-native="Button" variant="outline" :class="ui.secondary" :title="label('copy')" @click="copyCode()" testID="native-referrals-copy"></button>
+          <div data-native="Pressable" :class="ui.secondary" @click="copyCode()" testID="native-referrals-copy"><span data-native="Text" :class="ui.secondaryText" :text="label('copy')"></span></div>
         </div>
-        <button data-native="Button" :if="!selected()?.code" variant="outline" :class="ui.secondary" :title="label('create')"
-          :disabled="Boolean(activity())" @click="perform('create')" testID="native-referrals-create"></button>
+        <div data-native="Pressable" :if="!selected()?.code" :class="ui.secondary"
+          :disabled="Boolean(activity())" @click="perform('create')" testID="native-referrals-create"><span data-native="Text" :class="ui.secondaryText" :text="label('create')"></span></div>
         <span data-native="Text" :class="ui.sectionHeader" :text="label('redeem')"></span>
         <div data-native="View" :if="eligible()" class="gap-2">
           <span data-native="Text" :class="ui.caption" :text="orderLabel()"></span>
@@ -272,8 +271,8 @@ onMount(() => {
         <span data-native="Text" :if="!eligible()" :class="ui.caption" :text="eligibilityNote()"></span>
       </div>
       <span data-native="Text" :show="Boolean(error())" :class="ui.danger" :text="error()"></span>
-      <button data-native="Button" :show="!snapshot() && Boolean(error())" :class="ui.secondary" :title="label('retry')"
-        @click="perform('read')"></button>
+      <div data-native="Pressable" :show="!snapshot() && Boolean(error())" :class="ui.secondary"
+        @click="perform('read')"><span data-native="Text" :class="ui.secondaryText" :text="label('retry')"></span></div>
       <span data-native="Text" :show="Boolean(feedback()) && (!snapshot()?.rewarded || feedback() !== label('redeemed'))" :class="ui.subtitle" :text="feedback()"></span>
     </div>
   </div>

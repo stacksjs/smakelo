@@ -354,7 +354,9 @@ onMount(() => {
         <Text :show="!editingDelivery() && delivery()?.instructions" :text="delivery()?.instructions ?? ''" :class="ui.subtitle" />
         <Text :show="!editingDelivery() && delivery()?.phone" :text="delivery()?.phone ?? ''" :class="ui.subtitle" />
         <View :if="!editingDelivery() && delivery()?.editable">
-          <Button variant="secondary" :class="ui.secondary" :title="copy.t('checkout.instructions_title')" @click="openDelivery()" testID="native-track-edit-delivery" />
+          <Pressable :class="ui.secondary" @click="openDelivery()" testID="native-track-edit-delivery">
+            <Text :class="ui.secondaryText" :text="copy.t('checkout.instructions_title')" />
+          </Pressable>
         </View>
 
         <View :if="editingDelivery()" class="gap-2 mt-1">
@@ -374,7 +376,9 @@ onMount(() => {
             <Button :class="ui.action" :title="copy.t('common.save')" :disabled="savingDelivery()" @click="saveDelivery()" testID="native-track-save-delivery" />
           </View>
           <Text :show="!delivery()?.editable" :text="copy.t('tracking.delivery_locked')" :class="ui.danger" />
-          <Button variant="secondary" :class="ui.secondary" :title="copy.t('checkout.cancel')" :disabled="savingDelivery()" @click="closeDelivery()" />
+          <Pressable :class="ui.secondary" :disabled="savingDelivery()" @click="closeDelivery()">
+            <Text :class="ui.secondaryText" :text="copy.t('checkout.cancel')" />
+          </Pressable>
         </View>
       </View>
 
@@ -395,14 +399,14 @@ onMount(() => {
         </View>
       </View>
 
-      <Button
-        variant="secondary"
+      <Pressable
         :show="order()?.business?.slug"
         class="mx-4"
         :class="ui.secondary"
-        :title="copy.t('tracking.order_more')"
         @click="openPlace()"
-      />
+      >
+        <Text :class="ui.secondaryText" :text="copy.t('tracking.order_more')" />
+      </Pressable>
     </View>
   </ScrollView>
 </View>

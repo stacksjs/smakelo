@@ -26,7 +26,9 @@ export const nativeUi = {
   // Buttons.
   action: 'items-center justify-center min-h-[52px] px-5 rounded-control bg-inverse text-[17px] font-semibold text-inverse-ink',
   actionText: 'text-[17px] font-semibold text-inverse-ink',
-  secondary: 'items-center justify-center min-h-[48px] px-4 rounded-control bg-panel border border-line text-[15px] font-semibold text-fg',
+  // The box only: its words are a Text with `secondaryText` inside it, because
+  // a shared Button colours its own label in the accent and this one is ink.
+  secondary: 'items-center justify-center min-h-[48px] px-4 rounded-control bg-panel border border-line',
   secondaryText: 'text-[15px] font-semibold text-fg',
   floating: `${grouped.floatingButton} text-[15px] font-semibold text-fg`,
   danger: `text-[15px] ${grouped.destructive}`,

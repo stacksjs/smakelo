@@ -260,7 +260,9 @@ onMount(() => {
           <Text :text="surfaces()?.user?.email || ''" :class="ui.subtitle" />
         </View>
       </View>
-      <Button variant="secondary" class="mt-1" :class="ui.secondary" :disabled="busy" :title="copy.t('nav.sign_out')" @click="signOut()" />
+      <Pressable class="mt-1" :class="ui.secondary" :disabled="busy" @click="signOut()">
+        <Text :class="ui.secondaryText" :text="copy.t('nav.sign_out')" />
+      </Pressable>
     </View>
 
     <View :show="!loading() && !surfaces()?.user" :class="ui.card" class="gap-3 mt-4 border border-line">
@@ -387,7 +389,9 @@ onMount(() => {
           <Text :class="copy.locale === language.code ? ui.chipActiveText : ui.chipText" :text="language.label" />
         </Pressable>
       </View>
-      <Button variant="secondary" :class="ui.secondary" :disabled="savingLanguage" :title="copy.t('native.account.device_language')" @click="changeLanguage(null)" />
+      <Pressable :class="ui.secondary" :disabled="savingLanguage" @click="changeLanguage(null)">
+        <Text :class="ui.secondaryText" :text="copy.t('native.account.device_language')" />
+      </Pressable>
       <Text :show="languageError" :text="copy.t('native.account.language_failed')" :class="ui.danger" />
     </View>
 

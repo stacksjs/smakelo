@@ -1933,3 +1933,144 @@ describe('the native activity feed and profile', () => {
     }
   }, 75_000)
 })
+
+describe('the native community and own profile', () => {
+  const origin = 'https://tipami.example.invalid'
+  const sessionKey = `tipami.session:${origin}`
+  const question = {
+    id: 3,
+    body: 'Do I need to book for a Friday night?',
+    at: '2026-11-20 09:30:00',
+    person: { name: 'Sam Whitlock', initials: 'SW', hue: 10, handle: 'sam-whitlock-abc123' },
+    mine: false,
+    answerCount: 1,
+    answers: [{ id: 9, body: 'Book if you can, the bar is for walk-ins.', at: '2026-11-21 09:30:00', fromBusiness: true, mine: false, person: { name: 'Pia Marchetti', initials: 'PM', hue: 30, handle: null } }],
+  }
+
+  function placeApi(posted: Array<{ path: string, body: unknown }>) {
+    return (path: string, request: { method?: string, body?: unknown }) => {
+      if (path.endsWith('/questions?limit=5'))
+        return { data: { questions: [question], total: 1, nextOffset: null } }
+      if (path.endsWith('/questions') && String(request.method).toUpperCase() === 'POST') {
+        posted.push({ path, body: typeof request.body === 'string' ? JSON.parse(request.body) : request.body })
+        return { data: { id: 4 } }
+      }
+      if (path === '/api/saved')
+        return { data: [] }
+      if (path.endsWith('/menu'))
+        return { data: { business: { currency: 'usd', offersPickup: true }, sections: [] } }
+      if (path.endsWith('/reviews'))
+        return { data: { reviews: [] } }
+      if (path.endsWith('/plans'))
+        return { data: [] }
+      return { data: { business: { name: 'Nonna Pia', slug: 'nonna-pia', is_partner: true } } }
+    }
+  }
+
+  async function placeBundle() {
+    return (await compileNativeBundle({
+      screens: { Place: join(process.cwd(), 'resources/native/Place.stx') },
+      initialScreen: 'Place',
+      root: process.cwd(),
+    })).code
+  }
+
+  test('a place shows its questions and the business answer, and a guest is asked to sign in', async () => {
+    const posted: Array<{ path: string, body: unknown }> = []
+    const screen = mountNativeScreen(await placeBundle(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'nonna-pia' },
+      secureStorage: { 'tipami.visitor': 'communityguestfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api: placeApi(posted) as never,
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Do I need to book for a Friday night?'), 'the question is shown')
+      expect(screen.texts()).toContain('Book if you can, the bar is for walk-ins.')
+      expect(screen.texts()).toContain('From the business')
+      expect(screen.texts()).toContain('Sign in to ask a question')
+      screen.press(screen.byTestID('native-community-sign-in')!)
+      await screen.waitFor(() => screen.opened.length === 1, 'a guest is taken to sign in')
+      expect(screen.opened[0]).toBe('/account')
+      expect(posted).toEqual([])
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
+
+  test('your own profile can be edited on the phone', async () => {
+    const saved: unknown[] = []
+    const mine = {
+      handle: 'maya-okafor-abc123', name: 'Maya Okafor', initials: 'MO', hue: 20, bio: 'Eats late.', city: 'Santa Monica',
+      joinedAt: '2026-03-02 10:00:00', isPublic: true, showsSaved: false, isMe: true, isFollowing: false,
+      counts: { reviews: 0, photos: 0, followers: 0, following: 0, lists: 0 }, ratings: [0, 0, 0, 0, 0], lists: [], saved: [], photos: [], following: [], followers: [],
+    }
+    const { code } = await compileNativeBundle({ screens: { Person: join(process.cwd(), 'resources/native/Person.stx') }, initialScreen: 'Person', root: process.cwd() })
+    const screen = mountNativeScreen(code, 'Person', {
+      appURL: origin,
+      apiBase: origin,
+      params: { handle: 'maya-okafor-abc123' },
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'own-profile-token', 'tipami.visitor': 'ownprofilefixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path === '/api/profile' && String(request.method).toUpperCase() === 'POST') {
+          saved.push(typeof request.body === 'string' ? JSON.parse(request.body) : request.body)
+          return { data: { ...mine, city: 'Venice' } }
+        }
+        return { data: { profile: mine, timeline: { items: [], nextOffset: null } } }
+      },
+    })
+    try {
+      await screen.waitFor(() => Boolean(screen.byTestID('native-person-edit')) && screen.byTestID('native-person-edit')!.style.display !== 'none', 'your own profile offers editing')
+      expect(screen.byTestID('native-person-follow')?.style.display ?? 'none').toBe('none')
+      screen.press(screen.byTestID('native-person-edit')!)
+      await screen.settle()
+      screen.type(screen.byTestID('native-person-city')!, 'Venice')
+      screen.press(screen.byTestID('native-person-shows-saved')!)
+      await screen.settle()
+      screen.press(screen.byTestID('native-person-save')!)
+      await screen.waitFor(() => saved.length === 1, 'the profile is saved')
+      expect(saved[0]).toEqual({ bio: 'Eats late.', city: 'Venice', isPublic: true, showsSaved: true })
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
+
+  test('a signed-in visitor asks a question', async () => {
+    const posted: Array<{ path: string, body: unknown }> = []
+    const screen = mountNativeScreen(await placeBundle(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'nonna-pia' },
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'community-member-token', 'tipami.visitor': 'communitymemberfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api: placeApi(posted) as never,
+    })
+    try {
+      await screen.waitFor(() => Boolean(screen.byTestID('native-community-ask-input')) && screen.byTestID('native-community-ask-input')!.style.display !== 'none', 'the question box is shown')
+      screen.type(screen.byTestID('native-community-ask-input')!, 'Is there a high chair for a toddler?')
+      // The button is enabled by what was typed, a render later.
+      await screen.settle()
+      screen.press(screen.byTestID('native-community-ask')!)
+      await screen.waitFor(() => posted.length === 1, 'the question is sent')
+      expect(posted[0]).toEqual({ path: '/api/businesses/nonna-pia/questions', body: { body: 'Is there a high chair for a toddler?' } })
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
+})

@@ -1,7 +1,9 @@
 <script client lang="ts">
+import type { CommunityQuestion } from '../../app/Actions/Social/community'
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { Menu, MenuGroup, MenuItem } from '../../app/Actions/Order/menu'
 import type { NativeBasketLine } from '../lib/native-checkout'
+import { agoLabel } from '../functions/activity'
 import { nativeCheckout } from '../lib/native-checkout'
 import { basketLine, basketLineCents, defaultChoices, toggledChoices, unansweredGroup } from '../functions/cart'
 import {
@@ -37,6 +39,14 @@ const joiningShare = state(false)
 const shareError = state('')
 const joinedShare = state<{ planName: string, nextBoxAt?: string | null } | null>(null)
 const reviews = state<any[]>([])
+// Ask the community: questions about this place and what people answered.
+const questions = state<CommunityQuestion[]>([])
+const signedIn = state(false)
+const askDraft = state('')
+const answeringId = state<number | null>(null)
+const answerDraft = state('')
+const communityBusy = state(false)
+const communityError = state('')
 const saved = state(false)
 const menuQuery = state('')
 const cart = state<NativeBasketLine[]>([])
@@ -247,6 +257,75 @@ async function openMyShares() {
   await craft.navigation.open('/shares')
 }
 
+async function loadQuestions(version = loadVersion) {
+  const [answer, token] = await Promise.all([
+    api.send(`/api/businesses/${encodeURIComponent(slug)}/questions?limit=5`).catch(() => null),
+    api.readToken().catch(() => ''),
+  ])
+  if (!active || version !== loadVersion)
+    return
+  signedIn.set(Boolean(token))
+  questions.set(answer?.ok && Array.isArray(answer.body?.data?.questions) ? answer.body.data.questions : [])
+}
+
+/** Ask, or answer the question that is open. A guest is taken to sign in instead. */
+async function sendCommunity(questionId: number | null) {
+  if (communityBusy())
+    return
+  if (!signedIn()) {
+    void craft.navigation.open('/account')
+    return
+  }
+  const text = (questionId ? answerDraft() : askDraft()).trim()
+  if (text.length < (questionId ? 2 : 8))
+    return
+  communityBusy.set(true)
+  communityError.set('')
+  try {
+    const answer = await api.send(
+      questionId ? `/api/questions/${questionId}/answers` : `/api/businesses/${encodeURIComponent(slug)}/questions`,
+      'POST',
+      { body: text },
+    )
+    if (!active)
+      return
+    if (!answer.ok) {
+      communityError.set('community.failed')
+      return
+    }
+    void craft.haptics?.selection?.()
+    if (questionId) {
+      answerDraft.set('')
+      answeringId.set(null)
+    }
+    else {
+      askDraft.set('')
+    }
+    await loadQuestions()
+  }
+  catch {
+    if (active)
+      communityError.set('community.failed')
+  }
+  finally {
+    if (active)
+      communityBusy.set(false)
+  }
+}
+
+function openAnswer(id: number) {
+  if (!signedIn()) {
+    void craft.navigation.open('/account')
+    return
+  }
+  answerDraft.set('')
+  answeringId.set(answeringId() === id ? null : id)
+}
+
+function communityMeta(name: string, at: string): string {
+  return [name, agoLabel(at, copy.t('activity.just_now'), copy.locale)].filter(Boolean).join(' · ')
+}
+
 async function load() {
   const version = ++loadVersion
   const buyer = checkout
@@ -304,6 +383,9 @@ async function load() {
     menu.set(catalogue)
     sharePlans.set(plansRes?.ok && Array.isArray(plansRes.body?.data) ? plansRes.body.data : [])
     reviews.set(Array.isArray(reviewsRes.body?.data?.reviews) ? reviewsRes.body.data.reviews : [])
+    // Questions are an extra: read beside the rest and never allowed to hold the page up.
+    if (p.isPartner)
+      void loadQuestions(version)
     if (!current) {
       clearShopper()
       return
@@ -377,8 +459,11 @@ onMount(() => {
       <LoadingScreen variant="cards" />
     </View>
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
-    <Button variant="secondary" :show="!loading() && error()" :disabled="savingBasket()" :class="ui.secondary" class="mb-4 mx-4"
-      :title="copy.t('common.retry')" @click="retryLoad()" testID="native-retry-place" />
+    <Pressable :show="!loading() && error()" :disabled="savingBasket()" :class="ui.secondary" class="mb-4 mx-4"
+      @click="retryLoad()" testID="native-retry-place"
+    >
+      <Text :class="ui.secondaryText" :text="copy.t('common.retry')" />
+    </Pressable>
 
     <View :show="place">
       <Image :show="photo(place()?.photo)" :source="{ uri: photo(place()?.photo) }" class="h-56 w-full" resizeMode="cover" />
@@ -405,7 +490,9 @@ onMount(() => {
       <View :show="joinedShare()" :class="ui.card" class="gap-2 mt-5 border border-line" testID="native-share-joined">
         <Text :text="joinedShare()?.planName || ''" :class="ui.titleStrong" />
         <Text :show="joinedShare()?.nextBoxAt" :text="copy.t('shares.next_box') + ': ' + (joinedShare()?.nextBoxAt || '')" :class="ui.caption" />
-        <Button variant="secondary" :class="ui.secondary" :title="copy.t('shares.title')" @click="openMyShares()" />
+        <Pressable :class="ui.secondary" @click="openMyShares()">
+          <Text :class="ui.secondaryText" :text="copy.t('shares.title')" />
+        </Pressable>
       </View>
 
       <View :show="sharePlans().length > 0" class="gap-3 mt-5" testID="native-csa-plans">
@@ -485,6 +572,43 @@ onMount(() => {
       </View>
       <Text :show="orderError" :text="orderError() && copy.t(orderError())" :class="ui.danger" class="mx-4" />
 
+      <View :show="place()?.isPartner" testID="native-place-community">
+        <Text :class="ui.sectionHeader" :text="copy.t('community.title_lead') + ' ' + copy.t('community.title_rest')" />
+        <View :show="signedIn()" :class="ui.card" class="gap-2.5">
+          <TextInput :class="ui.input" maxLength="300" :placeholder="copy.t('community.ask_placeholder')" x-model="askDraft" testID="native-community-ask-input" />
+          <Button :disabled="communityBusy() || askDraft().trim().length < 8" :class="ui.action" :title="copy.t(communityBusy() ? 'community.asking' : 'community.ask')" testID="native-community-ask" @click="sendCommunity(null)" />
+        </View>
+        <Pressable :show="!signedIn()" :class="ui.row" class="mx-4 rounded-panel bg-panel border border-line" testID="native-community-sign-in" @click="craft.navigation.open('/account')">
+          <View :class="ui.iconTileInfo"><Icon symbol="questionmark.bubble" :class="ui.iconGlyphInfo" /></View>
+          <Text class="flex-1" :class="ui.title" :text="copy.t('community.sign_in_to_ask')" />
+          <Icon symbol="chevron.right" :class="ui.chevron" />
+        </Pressable>
+        <Text :show="communityError" :text="communityError() && copy.t(communityError())" :class="ui.danger" class="mt-2 mx-4" />
+        <Text :show="!questions().length" :class="ui.subtitle" class="mt-3 mx-5" :text="copy.t('community.empty')" />
+        <View :show="questions().length" class="gap-3 mt-3">
+          <View :for="question in questions()" :key="question.id" :class="ui.card" class="gap-2.5" testID="native-community-question">
+            <Text :text="question.body" class="font-semibold text-[16px] text-fg" />
+            <Text :text="communityMeta(question.person.name, question.at)" :class="ui.caption" />
+            <View :for="reply in question.answers" :key="reply.id" class="gap-1 pl-3 border-l border-line">
+              <View class="flex-row flex-wrap gap-2 items-center">
+                <Text :text="reply.person.name" class="font-semibold text-[13px] text-fg" />
+                <Text :show="reply.fromBusiness" :text="copy.t('community.from_business')" :class="ui.badgeAccent" />
+              </View>
+              <Text :text="reply.body" :class="ui.body" />
+            </View>
+            <Text :show="question.answerCount === 0" :text="copy.t('community.no_answers')" :class="ui.caption" />
+            <Text :show="question.answerCount > question.answers.length" :text="copy.t('community.answers_count', { count: question.answerCount })" :class="ui.caption" />
+            <Pressable class="self-start" :testID="'native-community-answer-' + question.id" @click="openAnswer(question.id)">
+              <Text :text="copy.t(signedIn() ? 'community.answer' : 'community.sign_in_to_answer')" class="font-semibold text-[14px] text-link" />
+            </Pressable>
+            <View :show="answeringId() === question.id" class="gap-2">
+              <TextInput :class="ui.textarea" multiline="true" maxLength="1000" :placeholder="copy.t('community.answer_placeholder')" x-model="answerDraft" />
+              <Button :disabled="communityBusy() || answerDraft().trim().length < 2" :class="ui.action" :title="copy.t(communityBusy() ? 'community.answering' : 'community.answer')" @click="sendCommunity(question.id)" />
+            </View>
+          </View>
+        </View>
+      </View>
+
       <Text :class="ui.sectionHeader" :text="copy.t('business.reviews')" />
       <Text :show="!reviews().length" :class="ui.subtitle" class="mx-4" :text="copy.t('business.no_reviews')" />
       <View :show="reviews().length" class="gap-3">
@@ -521,7 +645,9 @@ onMount(() => {
       </View>
       <TextInput :class="ui.input" :placeholder="copy.t('native.basket.item_note')" x-model="dishNote" />
       <Button :class="ui.action" :disabled="savingBasket() || Boolean(dish() && unansweredGroup(dish(), choices()))" :title="copy.t('native.basket.add')" @click="addDish()" />
-      <Button variant="secondary" :class="ui.secondary" :title="copy.t('common.cancel')" @click="dish.set(null)" />
+      <Pressable :class="ui.secondary" @click="dish.set(null)">
+        <Text :class="ui.secondaryText" :text="copy.t('common.cancel')" />
+      </Pressable>
     </View>
     <Text :show="orderError" :text="orderError() && copy.t(orderError())" :class="ui.danger" class="mx-4" />
   </ScrollView>
@@ -543,7 +669,9 @@ onMount(() => {
       <TextInput :class="ui.input" :placeholder="copy.t('cart.order_note')" x-model="shareNote" />
       <Text :show="shareError()" :text="shareError()" :class="ui.danger" />
       <Button :class="ui.action" :disabled="joiningShare()" :title="joiningPlan()?.testCheckout ? copy.t('shares.test_checkout_continue') : copy.t('place.join_share')" @click="submitShareJoin()" testID="native-share-confirm" />
-      <Button variant="secondary" :class="ui.secondary" :title="copy.t('common.cancel')" @click="joiningPlan.set(null)" />
+      <Pressable :class="ui.secondary" @click="joiningPlan.set(null)">
+        <Text :class="ui.secondaryText" :text="copy.t('common.cancel')" />
+      </Pressable>
     </View>
   </ScrollView>
 

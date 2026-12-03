@@ -20,7 +20,9 @@ import { nativeUi as ui } from '../functions/native-ui'
  */
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
-const { copy } = useNativeCopy(craft, 'profile.account_title', false)
+// No title key: the bar is named after the person once they load, and until
+// then says nothing rather than flashing a generic word first.
+const { copy } = useNativeCopy(craft)
 
 const handle = state(String(craft.route.params?.handle || ''))
 const person = state<PublicProfile | null>(null)
@@ -40,6 +42,57 @@ const joined = derived(() => {
   return month ? copy.t('profile.joined', { date: month }) : ''
 })
 const facts = derived(() => [person()?.city, joined()].filter(Boolean).join(' · '))
+// Your own profile's settings, edited in place.
+const editing = state(false)
+const bio = state('')
+const city = state('')
+const isPublic = state(true)
+const showsSaved = state(false)
+const saving = state(false)
+const savedNote = state('')
+
+function startEditing() {
+  const current = person()
+  if (!current)
+    return
+  bio.set(current.bio)
+  city.set(current.city)
+  isPublic.set(current.isPublic)
+  showsSaved.set(current.showsSaved)
+  savedNote.set('')
+  editing.set(true)
+}
+
+async function saveProfile() {
+  if (saving())
+    return
+  saving.set(true)
+  error.set('')
+  savedNote.set('')
+  try {
+    const session = await api.bindSession()
+    const answer = await session.send('/api/profile', 'POST', { bio: bio(), city: city(), isPublic: isPublic(), showsSaved: showsSaved() })
+    if (!active)
+      return
+    if (!answer.ok) {
+      error.set('profile.save_failed')
+      return
+    }
+    void craft.haptics?.selection?.()
+    editing.set(false)
+    savedNote.set('profile.saved_ok')
+    await load()
+  }
+  catch {
+    if (active)
+      error.set('profile.save_failed')
+  }
+  finally {
+    if (active)
+      saving.set(false)
+  }
+}
+
 const ratingRows = derived(() => (person()?.ratings ?? []).map((count, index) => ({ stars: 5 - index, count })))
 
 /** Read as whoever is signed in when somebody is, and as nobody otherwise. */
@@ -138,6 +191,10 @@ function openPlace(item: ActivityItem) {
     void craft.navigation.open(`/places/${encodeURIComponent(item.place.slug)}`)
 }
 
+function photoUrl(url: string): string {
+  return nativeImageUrl(craft, url)
+}
+
 function photo(place: { photo?: string }): string {
   return nativeImageUrl(craft, place?.photo)
 }
@@ -194,7 +251,32 @@ onMount(() => {
       <Text :show="person()?.bio" :text="person()?.bio || ''" class="leading-relaxed text-[16px] text-fg-strong" />
       <Text :show="person() && !person()?.isPublic" :text="copy.t('profile.private_badge')" :class="ui.caption" />
       <Button :show="person() && !person()?.isMe && !person()?.isFollowing" :disabled="busy" :class="ui.action" :title="copy.t('profile.follow')" testID="native-person-follow" @click="toggleFollow()" />
-      <Button variant="secondary" :show="person() && !person()?.isMe && person()?.isFollowing" :disabled="busy" :class="ui.secondary" :title="copy.t('profile.following')" testID="native-person-following" @click="toggleFollow()" />
+      <Pressable :show="person()?.isMe && !editing()" :class="ui.secondary" testID="native-person-edit" @click="startEditing()">
+        <Text :class="ui.secondaryText" :text="copy.t('profile.edit')" />
+      </Pressable>
+      <Text :show="savedNote()" :text="savedNote() && copy.t(savedNote())" class="font-semibold text-[14px] text-info" />
+      <Pressable :show="person() && !person()?.isMe && person()?.isFollowing" :disabled="busy" :class="ui.secondary" testID="native-person-following" @click="toggleFollow()">
+        <Text :class="ui.secondaryText" :text="copy.t('profile.following')" />
+      </Pressable>
+    </View>
+
+    <View :show="person()?.isMe && editing()" :class="ui.card" class="gap-3 mt-3" testID="native-person-edit-form">
+      <Text :text="copy.t('profile.bio_label')" :class="ui.caption" />
+      <TextInput :class="ui.textarea" multiline="true" maxLength="280" :placeholder="copy.t('profile.bio_placeholder')" x-model="bio" testID="native-person-bio" />
+      <Text :text="copy.t('profile.city_label')" :class="ui.caption" />
+      <TextInput :class="ui.input" maxLength="80" x-model="city" testID="native-person-city" />
+      <Pressable class="flex-row gap-3 items-center justify-between py-1" testID="native-person-public" @click="isPublic.set(!isPublic())">
+        <View class="flex-1 gap-0.5">
+          <Text :text="copy.t('profile.public_label')" :class="ui.title" />
+          <Text :text="copy.t('profile.public_hint')" :class="ui.caption" />
+        </View>
+        <View :class="isPublic() ? ui.chipActive : ui.chip"><Text :class="isPublic() ? ui.chipActiveText : ui.chipText" :text="copy.t(isPublic() ? 'place_info.yes' : 'place_info.no')" /></View>
+      </Pressable>
+      <Pressable class="flex-row gap-3 items-center justify-between py-1" testID="native-person-shows-saved" @click="showsSaved.set(!showsSaved())">
+        <Text class="flex-1" :text="copy.t('profile.saved_label')" :class="ui.title" />
+        <View :class="showsSaved() ? ui.chipActive : ui.chip"><Text :class="showsSaved() ? ui.chipActiveText : ui.chipText" :text="copy.t(showsSaved() ? 'place_info.yes' : 'place_info.no')" /></View>
+      </Pressable>
+      <Button :disabled="saving" :class="ui.action" :title="copy.t(saving() ? 'profile.saving' : 'profile.save')" testID="native-person-save" @click="saveProfile()" />
     </View>
 
     <View :show="person()" class="flex-row gap-2 mt-3 mx-4">
@@ -211,6 +293,15 @@ onMount(() => {
         <Text :text="copy.t('profile.stat_followers')" :class="ui.caption" />
       </View>
     </View>
+
+    <Text :show="(person()?.photos.length ?? 0) > 0" :class="ui.sectionHeader" :text="copy.t('profile.photos_title')" />
+    <ScrollView :show="(person()?.photos.length ?? 0) > 0" horizontal class="px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-2">
+        <Pressable :for="photo in person()?.photos ?? []" :key="photo.url" @click="craft.navigation.open('/places/' + encodeURIComponent(photo.placeSlug))">
+          <Image :source="{ uri: photoUrl(photo.url) }" class="h-[104px] w-[104px] rounded-[16px]" resizeMode="cover" :accessibilityLabel="photo.placeName" />
+        </Pressable>
+      </View>
+    </ScrollView>
 
     <Text :show="person() && (person()?.counts.reviews ?? 0) > 0" :class="ui.sectionHeader" :text="copy.t('profile.ratings_lead') + ' ' + copy.t('profile.ratings_rest')" />
     <View :show="person() && (person()?.counts.reviews ?? 0) > 0" :class="ui.group">
@@ -242,17 +333,16 @@ onMount(() => {
         </Pressable>
       </View>
     </View>
-    <Button
-      variant="secondary"
+    <Pressable
       :show="nextOffset() !== null"
       class="mt-4 mx-4"
       :class="ui.secondary"
       :disabled="loadingMore"
-      :loading="loadingMore"
-      :title="copy.t('activity.show_more')"
       testID="native-person-more"
       @click="showMore()"
-    />
+    >
+      <Text :class="ui.secondaryText" :text="loadingMore() ? copy.t('common.loading') : copy.t('activity.show_more')" />
+    </Pressable>
 
     <Text :show="(person()?.saved.length ?? 0) > 0" :class="ui.sectionHeader" :text="copy.t('profile.saved_title')" />
     <View :show="(person()?.saved.length ?? 0) > 0" :class="ui.group">

@@ -398,15 +398,14 @@ onMount(() => {
 
     <View :show="nextOffset() !== null" class="gap-2 mt-4 mx-4">
       <Text :show="moreFailed" :text="copy.t('native.browse.more_failed')" :class="ui.danger" />
-      <Button
+      <Pressable
         testID="native-discover-more"
-        variant="outline"
         :class="ui.secondary"
         :disabled="loadingMore"
-        :loading="loadingMore"
-        :title="copy.t(moreFailed() ? 'common.retry' : 'discover.load_more')"
         @click="loadMore()"
-      />
+      >
+        <Text :class="ui.secondaryText" :text="loadingMore() ? copy.t('common.loading') : copy.t(moreFailed() ? 'common.retry' : 'discover.load_more')" />
+      </Pressable>
     </View>
   </ScrollView>
 </View>
