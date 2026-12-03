@@ -1975,6 +1975,7 @@ describe('what a signed-in stranger still may not do', () => {
     const sessionKey = `tipami.session:${origin}`
     const credentials: Record<string, string> = { [sessionKey]: token, 'tipami.visitor': 'nativecouriertest1289' }
     let locationJournal: unknown = null
+    let locationAllowed = false
     let offersJournal: unknown = null
     const compiled = await compileNativeBundle({
       screens: { Courier: resolve('resources/native/Courier.stx') },
@@ -2026,8 +2027,13 @@ describe('what a signed-in stranger still may not do', () => {
           locationJournal = args[2]
           return true
         }
-        if (module === 'Location' && method === 'startRecording')
-          throw Object.assign(new Error('Location is not allowed'), { code: 'PERMISSION_DENIED' })
+        if (module === 'Location' && method === 'startRecording') {
+          if (!locationAllowed)
+            throw Object.assign(new Error('Location is not allowed'), { code: 'PERMISSION_DENIED' })
+          return { id: (args[0] as { recordingId: string }).recordingId, active: true }
+        }
+        if (module === 'Location' && method === 'stopRecording')
+          return { id: (args[0] as { expectedId: string }).expectedId, active: false }
       },
       async api(path, init) {
         if (init.method === 'GET' && path === `/api/courier/${courierId}/offer-notifications`)
@@ -2067,6 +2073,17 @@ describe('what a signed-in stranger still may not do', () => {
       await screen.waitFor(() => screen.texts().includes('12 Main Street'), 'assigned drop-off')
       await tap('native-courier-location-toggle', 'Share position')
       await screen.waitFor(() => screen.texts().includes('Allow location access to share your position.'), 'Location permission denied')
+      locationAllowed = true
+      await tap('native-courier-location-toggle', 'Share position')
+      await screen.waitFor(() => screen.texts().includes('Stop sharing'), 'Location sharing started')
+      locationJournal = (locationJournal as { phase: string }[]).map(entry => ({ ...entry, phase: 'stopped' }))
+      const interruption = translateFor('native.courier.location_interrupted', 'en')
+      await screen.waitFor(() => screen.texts().includes(interruption) && screen.texts().includes('Share position'),
+        'The open screen reports the interrupted recording', 7_500)
+      await tap('native-courier-location-toggle', 'Share position')
+      await tap('native-courier-location-toggle', 'Stop sharing')
+      await screen.waitFor(() => screen.texts().includes('Share position'), 'The courier stopped sharing')
+      expect(screen.texts()).not.toContain(interruption)
       await tap('native-courier-advance', 'On my way')
       await tap('native-courier-advance', 'Picked it up')
       await tap('native-courier-advance', 'On my way')
@@ -2228,6 +2245,19 @@ describe('what a signed-in stranger still may not do', () => {
       expect(stored.all(courierId, routeId)).toEqual([
         { recorded_at: new Date(timestamp).toISOString() },
         { recorded_at: new Date(timestamp + 1).toISOString() },
+      ])
+
+      fixes.length = 0
+      await journal.start(courierId, await api.bindSession())
+      const interrupted = activeRecording
+      expect(interrupted).toBeTruthy()
+      fixes.push({ latitude: 34.09, longitude: -118.42, timestamp: timestamp + 2 })
+      activeRecording = ''
+      await waitForNative(() => archived.includes(interrupted), 'foreground recorder stopped and its saved position was sent', 7_500)
+      expect(stored.all(courierId, routeId)).toEqual([
+        { recorded_at: new Date(timestamp).toISOString() },
+        { recorded_at: new Date(timestamp + 1).toISOString() },
+        { recorded_at: new Date(timestamp + 2).toISOString() },
       ])
     }
     finally {

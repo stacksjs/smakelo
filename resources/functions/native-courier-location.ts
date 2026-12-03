@@ -178,7 +178,6 @@ export function runNativeCourierLocation(host: NativeCraft, api: Pick<NativeApi,
   let again = false
   let owner: { scope: string, courierId: number | null } | undefined
   let recoverStarts = true
-  let checkRecorder = true
 
   async function sync() {
     if (disposed || host.lifecycle.getState() !== 'active')
@@ -190,18 +189,18 @@ export function runNativeCourierLocation(host: NativeCraft, api: Pick<NativeApi,
     running = true
     try {
       let list = await journal.records()
-      if (checkRecorder) {
-        const previousRuntime = recoverStarts
-        recoverStarts = false
-        checkRecorder = false
-        // A persisted start intent on app launch belonged to the old JS
-        // runtime. Confirm its native state before advertising it as active.
-        for (const recording of list.filter(entry => entry.phase === 'active' || (previousRuntime && entry.phase === 'starting'))) {
+      const pendingConfirmations = list.filter(entry => entry.phase === 'active' || (recoverStarts && entry.phase === 'starting'))
+      recoverStarts = false
+      if (pendingConfirmations.length) {
+        // Native recording can stop while Tipami stays open. Only recover
+        // a pending start on the first run, when it belongs to an old runtime.
+        for (const recording of pendingConfirmations) {
           try {
             const state = await location!.getRecordingState({ expectedId: recording.id })
-            if (state.id === recording.id)
+            const phase = state.active ? 'active' : 'stopped'
+            if (state.id === recording.id && phase !== recording.phase)
               await journal.replace(recording.id, entry => entry.phase === recording.phase
-                ? { ...entry, phase: state.active ? 'active' : 'stopped' }
+                ? { ...entry, phase }
                 : undefined)
           }
           catch (error) {
@@ -275,10 +274,8 @@ export function runNativeCourierLocation(host: NativeCraft, api: Pick<NativeApi,
   }
 
   const onActive = host.lifecycle.onStateChange((state) => {
-    if (state === 'active') {
-      checkRecorder = true
+    if (state === 'active')
       void sync()
-    }
   })
   const timer = setInterval(() => void sync(), 5_000)
   void sync()

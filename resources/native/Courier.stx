@@ -4,7 +4,7 @@ import type { CourierConsole, CourierRun } from '../../app/Actions/Courier/conso
 import type { CourierConnectStatus } from '../../app/Actions/Courier/connect'
 import type { courierStripeTransferTotals } from '../../app/Actions/Courier/transfer'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
-import { useNativeCopy } from '../functions/native-copy'
+import { announceNativeCopy, useNativeCopy } from '../functions/native-copy'
 import { nativeCourierLocation } from '../functions/native-courier-location'
 import { nativeCourierOffers } from '../functions/native-courier-offers'
 import { nativeUi as ui } from '../functions/native-ui'
@@ -196,8 +196,17 @@ async function refreshLocation() {
     return
   try {
     const records = await locationSharing.records()
-    if (active && view()?.courier.id === courierId)
-      locationRecords.set(records.filter(entry => entry.courierId === courierId))
+    if (active && view()?.courier.id === courierId) {
+      const courierRecords = records.filter(entry => entry.courierId === courierId)
+      const interrupted = !locationPending() && recording()?.phase === 'active'
+        && courierRecords.every(entry => entry.phase === 'stopped')
+      locationRecords.set(courierRecords)
+      if (interrupted) {
+        locationError.set('native.courier.location_interrupted')
+        if (visible)
+          announceNativeCopy(craft, copy.t('native.courier.location_interrupted'))
+      }
+    }
   }
   catch { /* The next refresh can read the durable state again. */ }
 }
