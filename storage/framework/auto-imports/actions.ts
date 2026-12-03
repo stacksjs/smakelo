@@ -71,6 +71,7 @@ export const actions = {
   'Actions/Loyalty/wallet-credit': '../../../app/Actions/Loyalty/wallet-credit.ts',
   'Actions/Media/photos': '../../../app/Actions/Media/photos.ts',
   'Actions/Merchant/board': '../../../app/Actions/Merchant/board.ts',
+  'Actions/Merchant/demo-kitchen-access': '../../../app/Actions/Merchant/demo-kitchen-access.ts',
   'Actions/Merchant/hours': '../../../app/Actions/Merchant/hours.ts',
   'Actions/Merchant/kitchen-ops': '../../../app/Actions/Merchant/kitchen-ops.ts',
   'Actions/Merchant/manage': '../../../app/Actions/Merchant/manage.ts',
