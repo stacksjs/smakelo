@@ -27,20 +27,10 @@ const footerTagline = t('footer.tagline', { regions: regionNames })
         </p>
       </div>
 
-      <div class="flex flex-wrap gap-2 items-center" aria-label="{{ t('nav.get_app') }}">
-        <a href="{{ footerPrefix }}/#get-the-app" class="footer-app-pill">
-          <i class="h-4 w-4 i-hugeicons-smart-phone-01" aria-hidden="true"></i>
-          <span>{{ t('app_download.ios_title') }}</span>
-        </a>
-        <a href="{{ footerPrefix }}/#get-the-app" class="footer-app-pill">
-          <i class="h-4 w-4 i-hugeicons-android" aria-hidden="true"></i>
-          <span>{{ t('app_download.android_title') }}</span>
-        </a>
-        <a href="{{ footerPrefix }}/#get-the-app" class="footer-app-pill">
-          <i class="h-4 w-4 i-hugeicons-laptop" aria-hidden="true"></i>
-          <span>{{ t('app_download.desktop_title') }}</span>
-        </a>
-      </div>
+      <a href="{{ footerPrefix }}/#get-the-app" class="footer-app-pill">
+        <i class="h-4 w-4 i-hugeicons-smart-phone-01" aria-hidden="true"></i>
+        <span>{{ t('nav.get_app') }}</span>
+      </a>
     </div>
 
     <div class="grid gap-8 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">

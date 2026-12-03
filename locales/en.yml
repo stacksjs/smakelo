@@ -146,7 +146,7 @@ nav:
   sign_out: Sign out
   shares: Shares
   community: Community
-  get_app: "Get the app"
+  get_app: "Apps"
   skip: "Skip to content"
   primary: "Main navigation"
 
@@ -2507,26 +2507,20 @@ list:
   not_found_body: "It may be private, or the link may be wrong."
 
 app_download:
-  eyebrow: "One app, everywhere"
-  title_lead: "Get Tipami on"
-  title_rest: "iOS, Android, and desktop"
-  body: "One shared STX and Craft interface across phone, desktop, and web. Browse nearby kitchens, follow local tasters, share neighborhood lists, and track live orders."
+  title_lead: "Tipami"
+  title_rest: "apps"
+  body: "Use Tipami in your browser or check for an app for your device."
   recommended: "Best for this device"
   ios_title: "iPhone & iPad"
-  ios_meta: "iOS 16+ · Native Craft App"
-  ios_desc: "SwiftUI screens, Live Activities on the Lock Screen, Apple Sign-In, and live courier tracking."
   ios_cta: "Get for iOS"
   android_title: "Android"
-  android_meta: "Android 10+ · Direct APK"
-  android_desc: "Native Craft screens, offline courier GPS sync, saved lists, and instant reorder."
   android_cta: "Get for Android"
-  desktop_title: "Desktop"
-  desktop_meta: "macOS 13+ · Native AppKit"
-  desktop_desc: "The same native Tipami UI on a wider screen for discovery, curated lists, and kitchen operations."
+  desktop_title: "macOS"
   desktop_cta: "Get for macOS"
+  unavailable: "Public download unavailable"
   qr_title: "Scan on your phone"
-  qr_body: "Point your camera to open Tipami on iOS or Android with your saved places and lists synced."
-  release_note: "Latest build v{version} · All platform releases on GitHub"
+  qr_body: "Scan to open this page on your phone."
+  release_note: "Release notes on GitHub"
 
 social:
   community_title: "Community"

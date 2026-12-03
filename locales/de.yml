@@ -145,7 +145,7 @@ nav:
   sign_out: Abmelden
   shares: Anteile
   community: Community
-  get_app: "App holen"
+  get_app: "Apps"
   skip: "Zum Inhalt springen"
   primary: "Hauptnavigation"
 
@@ -2505,26 +2505,20 @@ list:
   not_found_body: "Sie ist vielleicht privat, oder der Link stimmt nicht."
 
 app_download:
-  eyebrow: "Eine App, überall"
-  title_lead: "Tipami für"
-  title_rest: "iOS, Android und Desktop"
-  body: "Eine gemeinsame STX- und Craft-Oberfläche für Smartphone, Desktop und Web. Entdecke lokale Küchen, folge Genießern, teile Listen und verfolge Lieferungen live."
+  title_lead: "Apps"
+  title_rest: "von Tipami"
+  body: "Nutze Tipami im Browser oder schau nach einer App für dein Gerät."
   recommended: "Passend für dieses Gerät"
   ios_title: "iPhone & iPad"
-  ios_meta: "iOS 16+ · Native Craft-App"
-  ios_desc: "Native SwiftUI-Ansichten, Live Activities auf dem Sperrbildschirm, Apple Sign-In und Live-Tracking."
   ios_cta: "Für iOS holen"
   android_title: "Android"
-  android_meta: "Android 10+ · Direktes APK"
-  android_desc: "Native Craft-Ansichten, Offline-GPS-Sync für Kuriere, geteilte Listen und schnelles Nachbestellen."
   android_cta: "Für Android holen"
-  desktop_title: "Desktop"
-  desktop_meta: "macOS 13+ · Native AppKit-App"
-  desktop_desc: "Dieselbe native Tipami-Oberfläche auf dem großen Bildschirm zum Entdecken, für Listen und den Küchenbetrieb."
+  desktop_title: "macOS"
   desktop_cta: "Für macOS holen"
+  unavailable: "Kein öffentlicher Download verfügbar"
   qr_title: "Mit dem Handy scannen"
-  qr_body: "Halte deine Kamera auf den Code, um Tipami direkt auf iOS oder Android zu öffnen."
-  release_note: "Aktuelle Version v{version} · Alle Releases auf GitHub"
+  qr_body: "Scanne den Code, um diese Seite auf deinem Handy zu öffnen."
+  release_note: "Versionshinweise auf GitHub"
 
 social:
   community_title: "Community"

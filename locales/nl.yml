@@ -145,7 +145,7 @@ nav:
   sign_out: Uitloggen
   shares: Aandelen
   community: Community
-  get_app: "Download de app"
+  get_app: "Apps"
   skip: "Naar de inhoud"
   primary: "Hoofdnavigatie"
 
@@ -2505,26 +2505,20 @@ list:
   not_found_body: "Hij is misschien privé, of de link klopt niet."
 
 app_download:
-  eyebrow: "Eén app, overal"
-  title_lead: "Tipami op"
-  title_rest: "iOS, Android en desktop"
-  body: "Eén gedeelde STX- en Craft-interface op telefoon, desktop en web. Ontdek lokale keukens, volg fijnproevers, deel buurtlijsten en volg bestellingen live."
+  title_lead: "Apps"
+  title_rest: "van Tipami"
+  body: "Gebruik Tipami in je browser of kijk of er een app voor je apparaat is."
   recommended: "Aanbevolen voor dit apparaat"
   ios_title: "iPhone & iPad"
-  ios_meta: "iOS 16+ · Native Craft-app"
-  ios_desc: "Native SwiftUI-schermen, Live Activities op het toegangsscherm, inloggen met Apple en live koerierstracking."
   ios_cta: "Download voor iOS"
   android_title: "Android"
-  android_meta: "Android 10+ · Directe APK"
-  android_desc: "Native Craft-schermen, offline GPS-sync voor koeriers, gedeelde lijsten en snel opnieuw bestellen."
   android_cta: "Download voor Android"
-  desktop_title: "Desktop"
-  desktop_meta: "macOS 13+ · Native AppKit-app"
-  desktop_desc: "Dezelfde native Tipami-interface op een groot scherm voor ontdekken, buurtlijsten en keukenbeheer."
+  desktop_title: "macOS"
   desktop_cta: "Download voor macOS"
+  unavailable: "Geen openbare download beschikbaar"
   qr_title: "Scan met je telefoon"
-  qr_body: "Richt je camera om Tipami op iOS of Android te openen met al je bewaarde plekken en lijsten."
-  release_note: "Nieuwste versie v{version} · Alle releases op GitHub"
+  qr_body: "Scan de code om deze pagina op je telefoon te openen."
+  release_note: "Release-informatie op GitHub"
 
 social:
   community_title: "Community"

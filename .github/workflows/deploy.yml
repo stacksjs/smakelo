@@ -210,6 +210,9 @@ jobs:
           APP_DOMAIN: ${{ vars.APP_DOMAIN || 'tipami.org' }}
           DEPLOYMENT_ENV: ${{ inputs.environment || 'production' }}
           APP_KEY: ${{ secrets.APP_KEY }}
+          IOS_DOWNLOAD_URL: ${{ vars.IOS_DOWNLOAD_URL }}
+          ANDROID_DOWNLOAD_URL: ${{ vars.ANDROID_DOWNLOAD_URL }}
+          DESKTOP_DOWNLOAD_URL: ${{ vars.DESKTOP_DOWNLOAD_URL }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
@@ -277,6 +280,7 @@ jobs:
           done
 
           bun .github/scripts/write-social-env.ts
+          bun .github/scripts/write-download-env.ts
 
           if [ -n "$FCM_PROJECT_ID$FCM_CLIENT_EMAIL$FCM_PRIVATE_KEY" ]; then
             if [[ ! "$FCM_PROJECT_ID" =~ ^[a-z0-9-]+$ || ! "$FCM_CLIENT_EMAIL" =~ ^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$ || -z "$FCM_PRIVATE_KEY" ]]; then

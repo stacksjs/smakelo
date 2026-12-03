@@ -1,62 +1,50 @@
 <script server>
 import process from 'node:process'
 import { toSvg } from 'ts-qr-codes'
-import { t } from '../../app/Actions/Locale/translate'
-import mobile from '../../config/mobile'
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+import { storefrontOrigin } from '../../app/Actions/Request/context'
+import { appDownloadUrl, appDownloadVariables } from '../../config/downloads'
 
-/*
- * Download band for iOS, Android, and macOS Desktop.
- *
- * All three native apps share one STX/Craft screen architecture (`resources/native/`),
- * configured via `config/mobile.ts` and `config/desktop.ts`. Download links default
- * to the latest GitHub Release and can be overridden per platform via env vars
- * (`IOS_DOWNLOAD_URL`, `ANDROID_DOWNLOAD_URL`, `DESKTOP_DOWNLOAD_URL`).
- */
-const version = mobile.ios.version || '1.0.0'
 const releasesUrl = 'https://github.com/stacksjs/tipami/releases/latest'
-const iosUrl = process.env.IOS_DOWNLOAD_URL || releasesUrl
-const androidUrl = process.env.ANDROID_DOWNLOAD_URL || releasesUrl
-const desktopUrl = process.env.DESKTOP_DOWNLOAD_URL || releasesUrl
-const appOrigin = (process.env.APP_URL || 'https://tipami.org').replace(/\/$/, '')
-const qrUrl = `${appOrigin}/#get-the-app`
+const platforms = ([
+  ['ios', 'i-hugeicons-smart-phone-01'],
+  ['android', 'i-hugeicons-android'],
+  ['desktop', 'i-hugeicons-laptop'],
+] as const).map(([key, icon]) => ({
+  key,
+  icon,
+  title: t(`app_download.${key}_title`),
+  cta: t(`app_download.${key}_cta`),
+  url: appDownloadUrl(process.env[appDownloadVariables[key]]),
+}))
+const locale = currentLocale()
+const qrUrl = new URL(`${locale === 'en' ? '' : `/${locale}`}/#get-the-app`, storefrontOrigin()).href
 const qrSvg = toSvg(qrUrl, {
   size: 148,
   margin: 2,
   title: t('app_download.qr_title'),
 })
 
-const strEyebrow = t('app_download.eyebrow')
 const strTitleLead = t('app_download.title_lead')
 const strTitleRest = t('app_download.title_rest')
 const strBody = t('app_download.body')
 const strRecommended = t('app_download.recommended')
-const strIosTitle = t('app_download.ios_title')
-const strIosMeta = t('app_download.ios_meta')
-const strIosDesc = t('app_download.ios_desc')
-const strIosCta = t('app_download.ios_cta')
-const strAndroidTitle = t('app_download.android_title')
-const strAndroidMeta = t('app_download.android_meta')
-const strAndroidDesc = t('app_download.android_desc')
-const strAndroidCta = t('app_download.android_cta')
-const strDesktopTitle = t('app_download.desktop_title')
-const strDesktopMeta = t('app_download.desktop_meta')
-const strDesktopDesc = t('app_download.desktop_desc')
-const strDesktopCta = t('app_download.desktop_cta')
+const strUnavailable = t('app_download.unavailable')
 const strQrTitle = t('app_download.qr_title')
 const strQrBody = t('app_download.qr_body')
-const strReleaseNote = t('app_download.release_note', { version })
+const strReleaseNote = t('app_download.release_note')
 </script>
 
 <script client lang="ts">
-const detectedPlatform = state<'ios' | 'android' | 'desktop'>('desktop')
+const detectedPlatform = state<'ios' | 'android' | 'desktop' | null>(null)
 
-function detectVisitorPlatform(): 'ios' | 'android' | 'desktop' {
+function detectVisitorPlatform() {
   const ua = String(globalThis.navigator?.userAgent || '').toLowerCase()
-  if (/iphone|ipad|ipod/.test(ua))
+  if (/iphone|ipad|ipod/.test(ua) || (ua.includes('macintosh') && globalThis.navigator.maxTouchPoints > 1))
     return 'ios'
   if (/android/.test(ua))
     return 'android'
-  return 'desktop'
+  return ua.includes('macintosh') ? 'desktop' : null
 }
 
 detectedPlatform.set(detectVisitorPlatform())
@@ -67,11 +55,7 @@ detectedPlatform.set(detectVisitorPlatform())
     <div class="app-download-shell">
       <div class="app-download-head">
         <div class="max-w-2xl">
-          <p class="storefront-eyebrow">
-            <i class="h-3.5 w-3.5 i-hugeicons-smart-phone-01" aria-hidden="true"></i>
-            <span>{{ strEyebrow }}</span>
-          </p>
-          <h2 id="app-download-heading" class="mt-4 storefront-heading">
+          <h2 id="app-download-heading" class="storefront-heading">
             {{ strTitleLead }} <span>{{ strTitleRest }}</span>
           </h2>
           <p class="mt-3 max-w-[56ch] leading-relaxed text-[15px]" style="color: var(--ink-soft)">
@@ -80,53 +64,31 @@ detectedPlatform.set(detectVisitorPlatform())
         </div>
 
         <a href="{{ releasesUrl }}" target="_blank" rel="noopener noreferrer" class="shrink-0 storefront-link">
-          <i class="h-4 w-4 i-hugeicons-download-01" aria-hidden="true"></i>
+          <i class="h-4 w-4 i-hugeicons-arrow-up-right-01" aria-hidden="true"></i>
           <span>{{ strReleaseNote }}</span>
         </a>
       </div>
 
       <div class="app-download-grid">
-        <article class="app-download-card" :data-recommended="detectedPlatform() === 'ios' ? 'true' : 'false'">
-          <div class="app-download-card-top">
-            <span class="icon-tile"><i class="h-5 w-5 i-hugeicons-smart-phone-01" aria-hidden="true"></i></span>
-            <span :if="detectedPlatform() === 'ios'" x-cloak class="app-download-badge">{{ strRecommended }}</span>
-          </div>
-          <h3>{{ strIosTitle }}</h3>
-          <p class="app-download-meta">{{ strIosMeta }}</p>
-          <p class="app-download-desc">{{ strIosDesc }}</p>
-          <a href="{{ iosUrl }}" target="_blank" rel="noopener noreferrer" class="mt-5" :class="detectedPlatform() === 'ios' ? 'storefront-cta' : 'storefront-secondary'">
-            <i class="h-4 w-4 i-hugeicons-download-01" aria-hidden="true"></i>
-            <span>{{ strIosCta }}</span>
-          </a>
-        </article>
-
-        <article class="app-download-card" :data-recommended="detectedPlatform() === 'android' ? 'true' : 'false'">
-          <div class="app-download-card-top">
-            <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-android" aria-hidden="true"></i></span>
-            <span :if="detectedPlatform() === 'android'" x-cloak class="app-download-badge">{{ strRecommended }}</span>
-          </div>
-          <h3>{{ strAndroidTitle }}</h3>
-          <p class="app-download-meta">{{ strAndroidMeta }}</p>
-          <p class="app-download-desc">{{ strAndroidDesc }}</p>
-          <a href="{{ androidUrl }}" target="_blank" rel="noopener noreferrer" class="mt-5" :class="detectedPlatform() === 'android' ? 'storefront-cta' : 'storefront-secondary'">
-            <i class="h-4 w-4 i-hugeicons-download-01" aria-hidden="true"></i>
-            <span>{{ strAndroidCta }}</span>
-          </a>
-        </article>
-
-        <article class="app-download-card" :data-recommended="detectedPlatform() === 'desktop' ? 'true' : 'false'">
-          <div class="app-download-card-top">
-            <span class="icon-tile"><i class="h-5 w-5 i-hugeicons-laptop" aria-hidden="true"></i></span>
-            <span :if="detectedPlatform() === 'desktop'" x-cloak class="app-download-badge">{{ strRecommended }}</span>
-          </div>
-          <h3>{{ strDesktopTitle }}</h3>
-          <p class="app-download-meta">{{ strDesktopMeta }}</p>
-          <p class="app-download-desc">{{ strDesktopDesc }}</p>
-          <a href="{{ desktopUrl }}" target="_blank" rel="noopener noreferrer" class="mt-5" :class="detectedPlatform() === 'desktop' ? 'storefront-cta' : 'storefront-secondary'">
-            <i class="h-4 w-4 i-hugeicons-download-01" aria-hidden="true"></i>
-            <span>{{ strDesktopCta }}</span>
-          </a>
-        </article>
+        @foreach (platforms as platform)
+          <article class="app-download-card" data-platform="{{ platform.key }}" :data-recommended="{{ Boolean(platform.url) }} && detectedPlatform() === '{{ platform.key }}' ? 'true' : 'false'">
+            <div class="app-download-card-top">
+              <span class="icon-tile"><i class="h-5 w-5 {{ platform.icon }}" aria-hidden="true"></i></span>
+              @if (platform.url)
+                <span :if="detectedPlatform() === '{{ platform.key }}'" x-cloak class="app-download-badge">{{ strRecommended }}</span>
+              @endif
+            </div>
+            <h3>{{ platform.title }}</h3>
+            @if (platform.url)
+              <a href="{{ platform.url }}" target="_blank" rel="noopener noreferrer" class="mt-5 storefront-secondary">
+                <i class="h-4 w-4 i-hugeicons-download-01" aria-hidden="true"></i>
+                <span>{{ platform.cta }}</span>
+              </a>
+            @else
+              <p class="app-download-status">{{ strUnavailable }}</p>
+            @endif
+          </article>
+        @endforeach
 
         <aside class="app-download-qr-card" aria-label="{{ strQrTitle }}">
           <div class="app-download-qr-frame" aria-hidden="true">

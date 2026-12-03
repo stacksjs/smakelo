@@ -1,11 +1,17 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { getEnv } from '@stacksjs/env'
 import { withDisposableDatabase } from '@stacksjs/testing'
 import type { OpeningInterval } from '../../app/Actions/Business/hours'
 import { openStatus } from '../../app/Actions/Business/hours'
+import { downloadEnvironment } from '../../.github/scripts/write-download-env'
 import { socialEnvironment } from '../../.github/scripts/write-social-env'
 import { tsCloud } from '../../config/cloud'
+import { appDownloadUrl } from '../../config/downloads'
 
 test('Pantry, Docker and GitHub Actions use the same Bun release', async () => {
   const [pin, config, dockerfile] = await Promise.all([
@@ -30,6 +36,28 @@ test('the hosted dashboard keeps framework admin routes on its private API servi
   expect(dashboardApi?.env?.STACKS_DEFAULT_ROUTES).toBe('auth,dashboard')
   expect(dashboardApi?.env?.DB_DATABASE_PATH).toBe(main?.env?.DB_DATABASE_PATH)
   expect(dashboardApi?.env?.HOST).toBe('127.0.0.1')
+})
+
+test('public app links are optional, platform specific, and survive the deployment env parser', async () => {
+  const ios = 'https://testflight.apple.com/join/fixture'
+  const android = 'https://play.google.com/store/apps/details?id=org.tipami.app&ref=$source#install'
+  expect(downloadEnvironment({})).toEqual([])
+  const dir = await mkdtemp(join(tmpdir(), 'tipami-download-env-'))
+  try {
+    const file = join(dir, '.env')
+    const lines = downloadEnvironment({ IOS_DOWNLOAD_URL: ios, ANDROID_DOWNLOAD_URL: android, DESKTOP_DOWNLOAD_URL: '' })
+    await Bun.write(file, `${lines.join('\n')}\n`)
+    const parsed = getEnv(undefined, { file, format: 'json' })
+    expect(parsed.success).toBe(true)
+    expect(JSON.parse(parsed.output!)).toEqual({ IOS_DOWNLOAD_URL: ios, ANDROID_DOWNLOAD_URL: android })
+  }
+  finally {
+    await rm(dir, { recursive: true })
+  }
+  for (const value of ['javascript:alert(1)', 'http://example.com/app', 'https://tester:password@example.com/app', 'https://example.com/app\nAPP_ENV=local']) {
+    expect(appDownloadUrl(value)).toBeUndefined()
+    expect(() => downloadEnvironment({ DESKTOP_DOWNLOAD_URL: value })).toThrow('DESKTOP_DOWNLOAD_URL must be a public HTTPS URL')
+  }
 })
 
 test('deployment accepts only complete OAuth providers and uses the canonical callbacks', () => {

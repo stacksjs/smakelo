@@ -106,3 +106,5 @@ Run or package the desktop app with Stacks:
 Use `bun run release:desktop --package-only` to sign a macOS disk image targeting the hosted Tipami API. This command keeps the signed image on your machine. Public distribution requires notarization and a verified launch on the declared minimum macOS version. Keep the package version aligned with the shared native app version before preparing a new release.
 
 For Mac App Store / desktop signing readiness checks, Stacks provides `./buddy desktop:apple:doctor`.
+
+After verifying public installation, set `IOS_DOWNLOAD_URL`, `ANDROID_DOWNLOAD_URL`, or `DESKTOP_DOWNLOAD_URL` in the production GitHub Actions environment variables and deploy. Each variable supplies the HTTPS installation link for that platform. Platforms without a link show their download status. The release notes link opens GitHub separately.

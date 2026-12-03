@@ -3939,6 +3939,7 @@ html::view-transition-group(stx-content) {
 
 .app-download-card-top {
   display: flex;
+  flex-wrap: wrap;
   gap: .75rem;
   align-items: center;
   justify-content: space-between;
@@ -3963,19 +3964,10 @@ html::view-transition-group(stx-content) {
   letter-spacing: -.02em;
 }
 
-.app-download-meta {
-  margin-top: .25rem;
-  color: var(--ink-soft);
-  font-size: .8125rem;
-  font-weight: 500;
-}
-
-.app-download-desc {
-  flex: 1;
+.app-download-status {
   margin-top: .75rem;
   color: var(--ink-soft);
   font-size: .875rem;
-  line-height: 1.55;
 }
 
 .app-download-card a {
@@ -4049,7 +4041,7 @@ html::view-transition-group(stx-content) {
 }
 
 @media (hover: hover) {
-  .app-download-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-card); }
+  .app-download-card:has(a):hover { transform: translateY(-3px); box-shadow: var(--shadow-card); }
 }
 
 @media (max-width: 1120px) {
