@@ -346,6 +346,11 @@ onMount(() => {
     </View>
 
     <Text :show="loadFailed" :text="copy.t('native.browse.load_failed')" :class="ui.danger" class="mx-4 my-2" />
+    <Pressable :if="!loading() && loadFailed()" :class="ui.secondary" class="mb-2 mx-4"
+      @click="search()" testID="native-discover-retry"
+    >
+      <Text :class="ui.secondaryText" :text="copy.t('common.retry')" />
+    </Pressable>
     <View :if="loading() && !places().length">
       <LoadingScreen variant="cards" />
     </View>

@@ -211,6 +211,55 @@ test('Home displays the public directory without creating a guest session', asyn
   }
 }, 30_000)
 
+for (const [name, retryId] of [['Home', 'native-home-retry'], ['Discover', 'native-discover-retry']] as const) {
+  test(`${name} lets a buyer retry a failed catalog request in place`, async () => {
+    const { code } = await compileNativeBundle({
+      screens: { [name]: join(process.cwd(), 'resources/native', `${name}.stx`) },
+      initialScreen: name,
+      root: process.cwd(),
+    })
+    const catalogRequests: string[] = []
+    const recovered = Promise.withResolvers<void>()
+    const screen = mountNativeScreen(code, name, {
+      appURL: 'https://tipami.example.invalid',
+      apiBase: 'https://tipami.example.invalid',
+      params: { region: 'wuppertal', fulfilment: 'pickup' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'retrynativefixture'
+      },
+      async api(path) {
+        if (!path.startsWith('/api/businesses?'))
+          return { data: [] }
+        catalogRequests.push(path)
+        if (catalogRequests.length < 3)
+          return status(503, { error: 'Catalog unavailable' })
+        await recovered.promise
+        return { data: [{ id: 1, name: 'Fixture Kitchen', slug: 'fixture-kitchen', isPartner: true, type: 'restaurant' }], total: 1, nextOffset: null }
+      },
+    })
+    try {
+      await screen.waitFor(() => Boolean(screen.byTestID(retryId)), 'the failed request exposes a Retry button')
+      expect(screen.texts()).toContain('Try again')
+      expect(catalogRequests).toHaveLength(1)
+      screen.press(screen.byTestID(retryId)!)
+      await screen.waitFor(() => catalogRequests.length === 2 && Boolean(screen.byTestID(retryId)), 'a failed retry restores the button')
+      screen.press(screen.byTestID(retryId)!)
+      await screen.waitFor(() => catalogRequests.length === 3 && !screen.byTestID(retryId), 'retry starts loading and hides the button')
+      recovered.resolve()
+      await screen.waitFor(() => screen.texts().includes('Fixture Kitchen'), 'the recovered catalog appears on the same screen')
+      expect(screen.byTestID(retryId)).toBeUndefined()
+      expect(new Set(catalogRequests).size).toBe(1)
+      if (name === 'Discover')
+        expect(catalogRequests[0]).toContain('fulfilment=pickup')
+    }
+    finally {
+      recovered.resolve()
+      screen.unmount()
+    }
+  }, 30_000)
+}
+
 test('native checkout asks for a ZIP code only in the market that verifies it', async () => {
   const origin = 'https://tipami.example.invalid'
   const compiled = await compileNativeBundle({

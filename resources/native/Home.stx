@@ -273,6 +273,11 @@ onMount(() => {
     </ScrollView>
 
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="mt-4 mx-4" testID="native-home-error" />
+    <Pressable :if="!loading() && error() === 'native.browse.load_failed'" :class="ui.secondary" class="mt-2 mx-4"
+      @click="load()" testID="native-home-retry"
+    >
+      <Text :class="ui.secondaryText" :text="copy.t('common.retry')" />
+    </Pressable>
     <View :if="loading() && !places().length" testID="native-home-loading">
       <LoadingScreen variant="cards" heading="true" />
     </View>
