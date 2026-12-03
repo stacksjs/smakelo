@@ -91,6 +91,7 @@ export async function startCourierConnectOnboarding(
   courierId: number,
   userId: number,
   loadProvider = stripeCourierConnect,
+  { resume = false } = {},
 ): Promise<{ ok: true, url: string, accountId: string } | { ok: false, reason: string }> {
   const provider = await loadProvider()
   if (!provider)
@@ -102,7 +103,7 @@ export async function startCourierConnectOnboarding(
     const reservation = await db.transaction(async () => {
       const courier = await courierAccount(courierId)
       const country = await courierCountry(courierId)
-      if (!courier?.uuid || courier.user_id !== userId || !country
+      if (!courier?.uuid || courier.user_id !== userId || !country || (resume && !courier.stripe_account_id)
         || (courier.stripe_connect_country && courier.stripe_connect_country !== country))
         return
       if (!courier.stripe_account_id && !courier.stripe_connect_started_at) {
@@ -136,6 +137,8 @@ export async function startCourierConnectOnboarding(
           metadata: { tipamiCourier: courier.uuid! },
         }, `tipami.courier.connect:${courier.uuid}`)
     if (!ownsAccount(account, courier, country))
+      return unavailable
+    if (resume && account.payouts_enabled && account.capabilities?.transfers === 'active')
       return unavailable
 
     if (!courier.stripe_account_id) {

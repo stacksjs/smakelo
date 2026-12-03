@@ -144,7 +144,8 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const viewer = await viewerOf(request)
     if (!viewer || !await isThisCourier(viewer, courierId))
       return refuse(viewer)
-    const res = await startCourierConnectOnboarding(courierId, viewer.id)
+    const { resume } = await readJsonBody(request)
+    const res = await startCourierConnectOnboarding(courierId, viewer.id, undefined, { resume: resume === true })
     const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }
     return res.ok ? Response.json({ data: res }, { headers }) : Response.json({ message: res.reason }, { status: 422, headers })
   })

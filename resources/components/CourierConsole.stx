@@ -562,7 +562,7 @@ const operatorNothing = t('courier.not_a_courier')
     return `${(meters / 1000).toFixed(1)} km`
   }
 
-  async function loadCourierPayout() {
+  async function loadCourierPayout(resume = false) {
     if (payoutWorking() || !courierId())
       return
     payoutWorking.set(true)
@@ -575,26 +575,34 @@ const operatorNothing = t('courier.not_a_courier')
         payoutStatus.set((await response.json()).data)
     }
     catch {
-      if (!consoleClosed && payoutStatus())
+      if (!consoleClosed)
         payoutStatus.set({ state: 'unavailable', payoutsEnabled: false, stripeAccountId: null })
     }
     finally {
       payoutWorking.set(false)
     }
+
+    const status = payoutStatus()
+    if (resume && !consoleClosed && status?.state === 'onboarding' && status.stripeAccountId)
+      await openCourierStripe(true)
   }
 
-  async function openCourierStripe() {
+  async function openCourierStripe(resume = false) {
     if (payoutWorking() || !courierId())
       return
     payoutWorking.set(true)
     payoutError.set('')
     try {
-      const response = await send(`/api/courier/${courierId()}/connect`, {})
+      const response = await send(`/api/courier/${courierId()}/connect`, { resume })
       const payload = await response.json()
       if (!response.ok || !payload.data?.url)
         throw new Error('Stripe onboarding link unavailable')
-      if (!consoleClosed)
-        globalThis.location.assign(payload.data.url)
+      if (!consoleClosed) {
+        if (resume)
+          globalThis.location.replace(payload.data.url)
+        else
+          globalThis.location.assign(payload.data.url)
+      }
     }
     catch {
       if (!consoleClosed)
@@ -615,7 +623,8 @@ const operatorNothing = t('courier.not_a_courier')
      * existing link keeps working, but it cannot make you somebody else:
      * the console answers 403 for any courier but your own.
      */
-    const asked = Number(new URLSearchParams(location.search).get('courier') || 0)
+    const params = new URLSearchParams(globalThis.location.search)
+    const asked = Number(params.get('courier') || 0)
       || Number(account && account.courier ? account.courier.id : 0)
 
     courierId.set(asked)
@@ -629,7 +638,7 @@ const operatorNothing = t('courier.not_a_courier')
       await refreshConsole()
       if (view() && account?.courier?.id === asked && !consoleClosed) {
         void toggleTracking(true)
-        void loadCourierPayout()
+        void loadCourierPayout(params.get('connect') === 'refresh')
       }
     }
     finally {

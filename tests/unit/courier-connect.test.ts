@@ -73,3 +73,26 @@ test('resumes the same account after a lost Stripe response and stops when safe 
   expect(await startCourierConnectOnboarding(courierId, userId, load)).toMatchObject({ ok: false })
   expect(requests).toHaveLength(2)
 })
+
+test('replaces an expired onboarding link only for an existing pending account', async () => {
+  const { userId, courierId, account, provider, requests } = setup()
+  const links: Array<Parameters<CourierConnectProvider['link']>[0]> = []
+  provider.link = async (params) => {
+    links.push(params)
+    return { url: `https://connect.stripe.com/setup/fixture-${links.length}` }
+  }
+  const load = async () => provider
+
+  expect(await startCourierConnectOnboarding(courierId, userId, load, { resume: true })).toMatchObject({ ok: false })
+  expect(requests).toHaveLength(0)
+  expect(await startCourierConnectOnboarding(courierId, userId, load)).toMatchObject({ ok: true, url: expect.stringMatching(/fixture-1$/) })
+  expect(await startCourierConnectOnboarding(courierId, userId, load, { resume: true })).toMatchObject({ ok: true, url: expect.stringMatching(/fixture-2$/) })
+  expect(requests).toHaveLength(1)
+  expect(links).toHaveLength(2)
+  expect(links[1]).toEqual(links[0])
+
+  account.payouts_enabled = true
+  account.capabilities = { transfers: 'active' }
+  expect(await startCourierConnectOnboarding(courierId, userId, load, { resume: true })).toMatchObject({ ok: false })
+  expect(links).toHaveLength(2)
+})
