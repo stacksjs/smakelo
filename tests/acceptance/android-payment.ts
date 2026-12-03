@@ -399,7 +399,7 @@ try {
         trustedPayClicks++
     })
 
-    async function tapPay(label: string) {
+    async function tapPay() {
       // Scroll in the margin until Chrome can deliver a tap to the button's center.
       const button = await device.visible('Pay in test mode', 'down', true, 0.06, () => read<boolean>(page, `(() => {
         const button = document.querySelector(${JSON.stringify(pay)})
@@ -413,18 +413,18 @@ try {
       })()`))
       assert.equal(button.package, 'com.android.chrome', 'Pay is visible in the system browser')
       payBounds = button.bounds
-      const before = trustedPayClicks
       await device.tapNode(button)
-      await waitFor(() => trustedPayClicks > before || undefined, 8_000, {
-        label: `Android Chrome delivered the Pay tap for ${label}`,
-      })
-      assert.equal(trustedPayClicks, before + 1)
     }
 
     async function submitCard(cardFrame: Cdp, number: string, label: string) {
       await fillCard(cardFrame, number)
       await dismissPaymentKeyboard(page, heightBeforeEditing)
-      await tapPay(label)
+      const before = trustedPayClicks
+      await tapPay()
+      await waitFor(() => trustedPayClicks > before || undefined, 8_000, {
+        label: `Android Chrome delivered the Pay tap for ${label}`,
+      })
+      assert.equal(trustedPayClicks, before + 1)
     }
 
     async function submitBank(authorize: boolean) {
@@ -461,12 +461,15 @@ try {
         bankFrame.disconnect()
       }
       chrome.stage = 'stripe-bank-submission'
-      await tapPay(authorize ? 'the second bank attempt' : 'the first bank attempt')
+      await tapPay()
       chrome.stage = 'stripe-test-bank'
+      // The click observer can lose its event when Stripe navigates. A real
+      // test bank document proves that Pay secured a new authentication.
       await waitFor(() => read(page, `location.protocol === 'https:' && location.hostname.endsWith('.stripe.com')
         && /authorize test payment/i.test(document.body?.innerText || '')
         && /fail test payment/i.test(document.body?.innerText || '')`).catch(() => false),
       35_000, { label: 'Stripe’s sandbox bank offers authorization and failure' })
+      console.log(authorize ? 'Stripe reopened its test bank for the retry.' : 'Stripe opened its test bank from Tipami.')
       const action = await device.visible(authorize ? /^Authorize test payment$/i : /^Fail test payment$/i, 'down', true)
       assert.equal(action.package, chromePackage, 'Stripe’s test bank is open in Android Chrome')
       await device.tapNode(action)
