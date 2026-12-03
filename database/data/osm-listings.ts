@@ -1949,6 +1949,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "Tsukiji Sushi",
     "slug": "tsukiji-sushi",
+    "sourceId": "node/4259746596",
     "type": "restaurant",
     "cuisine": "Sushi",
     "description": "",
@@ -2686,6 +2687,7 @@ export const OSM_LISTINGS: SeedBusiness[] = [
   {
     "name": "The Sidewalk Cafe",
     "slug": "the-sidewalk-cafe",
+    "sourceId": "node/4718972691",
     "type": "restaurant",
     "cuisine": "American",
     "description": "",
