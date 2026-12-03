@@ -5,6 +5,29 @@ import { factory, refreshDatabase } from '../support/database'
 const database = refreshDatabase()
 
 describe('restaurant table setup and floor plan studio', () => {
+  test('gives each table in a large custom room its own saved position', async () => {
+    const [marketId] = database.seed('markets', [factory.market()])
+    for (const [count, rows] of [[24, 6], [21, 6], [20, 5], [17, 5], [16, 4], [13, 4], [12, 3]] as const) {
+      const slug = `custom-floor-${count}`
+      database.seed('businesses', [factory.business({
+        name: `Atelier Floor ${count}`, slug, market_id: marketId, is_partner: 1, offers_dine_in: 1,
+      })])
+      await addManagedTable(slug, { label: 'Window', seats: 4, posX: 68, posY: 44 })
+      const previous = (await managedTables(slug))!.tables[0]!
+
+      const result = await bulkAddManagedTables(slug, { count, zone: 'Event Room', shape: 'rectangle' })
+      expect('data' in result && result.data.created).toBe(count)
+
+      const floor = (await managedTables(slug))!
+      const room = floor.tables.filter(table => table.zone === 'Event Room')
+      expect(room).toHaveLength(count)
+      expect(new Set(room.map(table => `${table.posX},${table.posY}`)).size).toBe(count)
+      expect(new Set(room.map(table => table.posY)).size).toBe(rows)
+      expect(floor.summary.floorRows).toBe(rows)
+      expect(floor.tables.find(table => table.id === previous.id)).toEqual(previous)
+    }
+  })
+
   test('supports zones, shapes, notes, room presets, custom batch setup, and layout persistence', async () => {
     const slug = 'bistro-floor-test'
     const [marketId] = database.seed('markets', [factory.market()])

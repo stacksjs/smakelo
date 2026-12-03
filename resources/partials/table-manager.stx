@@ -138,7 +138,7 @@ const tableSeatPresets = [2, 4, 6, 8]
       </p>
       <div class="table-floor-viewport" role="region" tabindex="0" aria-label="{{ t('table_management.view_floor') }}" aria-describedby="table-floor-scroll-hint">
         <div class="table-floor-board">
-          <div class="table-floor-stage" @pointermove="moveTableDrag($event)">
+          <div class="table-floor-stage" :style="'--table-floor-rows: ' + (tableSetup()?.summary?.floorRows ?? 3)" @pointermove="moveTableDrag($event)">
             <button
               :for="table in visibleTables()" x-cloak
               type="button"

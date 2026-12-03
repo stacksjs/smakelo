@@ -3205,7 +3205,7 @@ html::view-transition-group(stx-content) {
 
 .table-floor-stage {
   position: relative;
-  min-height: 25rem;
+  min-height: max(25rem, calc(var(--table-floor-rows, 3) * 7rem));
   user-select: none;
 }
 

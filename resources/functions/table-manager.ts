@@ -25,6 +25,7 @@ export interface ManagedTableSetup {
     totalSeats: number
     openBills: number
     zones: string[]
+    floorRows: number
   }
   tables: ManagedTableItem[]
 }

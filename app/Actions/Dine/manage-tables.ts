@@ -7,6 +7,8 @@ export type TableShape = typeof TABLE_SHAPES[number]
 
 const tableFields = ['id', 'label', 'seats', 'is_active', 'qr_token', 'zone', 'shape', 'pos_x', 'pos_y', 'notes'] as const
 const openTabStates = ['open', 'awaiting_payment'] as const
+const tablesPerRow = 4
+const maxQuickSetupTables = 24
 
 interface ManagedTableRow {
   id: number
@@ -69,13 +71,16 @@ function cleanNotes(value: unknown): string | null {
   return trimmed ? trimmed.slice(0, 160) : null
 }
 
-function autoPosition(index: number): { posX: number, posY: number } {
-  const columns = 4
-  const col = index % columns
-  const row = Math.floor(index / columns)
+function autoPosition(index: number, roomRows = 3): { posX: number, posY: number } {
+  const col = index % tablesPerRow
+  const row = Math.floor(index / tablesPerRow)
+  // Spread larger rooms across the canvas on the editor's two-percent grid.
+  const posY = roomRows > 3
+    ? 12 + Math.round((row * 38) / (roomRows - 1)) * 2
+    : Math.min(84, 20 + row * 24)
   return {
     posX: Math.min(86, 16 + col * 22),
-    posY: Math.min(84, 20 + row * 24),
+    posY,
   }
 }
 
@@ -92,10 +97,13 @@ export async function managedTables(slug: string) {
     occupiedCents.set(row.table_id, prev + Number(row.total_cents ?? 0))
   }
 
-  const zonesSet = new Set<string>()
+  const zoneSizes = new Map<string, number>()
+  let largestZone = 0
   const mapped = tables.map((table, index) => {
     const zone = cleanZone(table.zone)
-    zonesSet.add(zone)
+    const zoneSize = (zoneSizes.get(zone) ?? 0) + 1
+    zoneSizes.set(zone, zoneSize)
+    largestZone = Math.max(largestZone, zoneSize)
     const fallback = autoPosition(index)
     const posX = clampCoord(table.pos_x, 6, 94) ?? fallback.posX
     const posY = clampCoord(table.pos_y, 10, 90) ?? fallback.posY
@@ -135,7 +143,8 @@ export async function managedTables(slug: string) {
       active: activeCount,
       totalSeats,
       openBills,
-      zones: [...zonesSet],
+      zones: [...zoneSizes.keys()],
+      floorRows: Math.ceil(Math.min(largestZone, maxQuickSetupTables) / tablesPerRow),
     },
     tables: mapped,
   }
@@ -271,16 +280,17 @@ export async function bulkAddManagedTables(slug: string, input: {
     const count = Number(input.count ?? 0)
     const seats = Number(input.seats ?? 4)
     if (!Number.isSafeInteger(start) || start < 1 || start > 900
-      || !Number.isSafeInteger(count) || count < 1 || count > 24
+      || !Number.isSafeInteger(count) || count < 1 || count > maxQuickSetupTables
       || !Number.isSafeInteger(seats) || seats < 1 || seats > 40
       || prefix.length > 30) {
       return { reason: 'invalid' } as const
     }
     const zone = cleanZone(input.zone)
     const shape = cleanShape(input.shape)
+    const rows = Math.ceil(count / tablesPerRow)
     for (let i = 0; i < count; i++) {
       const label = prefix ? `${prefix} ${start + i}` : String(start + i)
-      const pos = autoPosition(i)
+      const pos = autoPosition(i, rows)
       specs.push({ label, seats, zone, shape, posX: pos.posX, posY: pos.posY })
     }
   }
