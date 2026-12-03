@@ -150,6 +150,16 @@ test('production startup initializes empty data and preserves marketplace record
     expect(demoOrderTimes.filter(order => openStatus(hours.all(order.business_id), order.timezone, new Date(order.created_at)).state !== 'open')).toEqual([])
     const beforePings = database.query('SELECT count(*) AS count FROM courier_pings').get()
 
+    expect(database.query("SELECT count(*) AS count FROM demo_seed_batches WHERE name = 'community-v1'").get()).toEqual({ count: 1 })
+    expect(database.query('SELECT count(*) AS count FROM place_questions').get()).toEqual({ count: 4 })
+    expect(database.query('SELECT count(*) AS count FROM curated_lists').get()).toEqual({ count: 3 })
+    const communityQuestion = database.query<{ id: number }, []>('SELECT id FROM place_questions ORDER BY id LIMIT 1').get()!
+    database.query('UPDATE place_questions SET is_published = 0 WHERE id = ?').run(communityQuestion.id)
+    const tasterProfile = database.query<{ id: number }, []>(`
+      SELECT profiles.id FROM profiles JOIN users ON users.id = profiles.user_id WHERE users.email = 'maya@tipami.test'
+    `).get()!
+    database.query("UPDATE profiles SET bio = 'Edited profile', is_public = 0 WHERE id = ?").run(tasterProfile.id)
+
     const scanId = crypto.randomUUID()
     database.query('INSERT INTO storage_item_tasks (uuid, disk, path, kind, state) VALUES (?, ?, ?, ?, ?)')
       .run(scanId, 'local', 'release-qa/scan.txt', 'scan', 'queued')
@@ -194,6 +204,9 @@ test('production startup initializes empty data and preserves marketplace record
     await startRelease()
 
     expect(readMarketplace(path)).toEqual(curated)
+    expect(database.query('SELECT is_published FROM place_questions WHERE id = ?').get(communityQuestion.id)).toEqual({ is_published: 0 })
+    expect(database.query('SELECT bio, is_public FROM profiles WHERE id = ?').get(tasterProfile.id)).toEqual({ bio: 'Edited profile', is_public: 0 })
+    expect(database.query('SELECT count(*) AS count FROM curated_lists').get()).toEqual({ count: 3 })
     expect(database.query('SELECT kind, state FROM storage_item_tasks WHERE uuid = ?').get(scanId))
       .toEqual({ kind: 'scan', state: 'queued' })
     expect(database.query('SELECT count(*) AS count FROM courier_pings').get()).toEqual(beforePings)

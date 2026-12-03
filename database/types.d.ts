@@ -880,6 +880,13 @@ declare module '@stacksjs/database' {
       delivery_route_id: number
       order_id: number
     }
+    demo_seed_batches: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      name: string
+    }
     deployments: {
       // columns
       id: number
@@ -1944,6 +1951,27 @@ declare module '@stacksjs/database' {
       failure_reason: string
       order_id: number
       customer_id: number
+    }
+    place_answers: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      body: string
+      from_business: number
+      is_published: number
+      place_question_id: number
+      user_id: number
+    }
+    place_questions: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      body: string
+      is_published: number
+      business_id: number
+      user_id: number
     }
     pledges: {
       // columns

@@ -20,6 +20,7 @@ import type { Role } from '../Permissions'
 import { createBqbRbacStore, createPermission, createRole, findPermission, findRole, givePermissionToRole, register, setRbacStore, syncRoles } from '@stacksjs/auth'
 import { GUARD, PERMISSION_DESCRIPTIONS, PERMISSIONS, permissions, ROLE_DESCRIPTIONS, ROLES } from '../Permissions'
 import { DEMO_OPERATOR_EMAIL, DEMO_PASSWORD } from '../Actions/Account/surfaces'
+import { operates, viewerFor } from '../Actions/Account/access'
 import { resolveRegion } from '../Actions/Business/regions'
 import { ALL_BUSINESSES } from '../../database/data/businesses'
 import { demoBuyers, demoHistoryBusinesses } from '../../database/data/demo-history'
@@ -38,8 +39,8 @@ import { ensureProfile, updateProfile } from '../Actions/Social/profile'
  * written rather than generated. Faker would fill the same columns and
  * demonstrate nothing.
  *
- * Deploys use --if-empty to initialize a fresh marketplace. Existing
- * marketplaces retain their orders, listings, accounts, and operator changes.
+ * Deploys use --if-empty to initialize a fresh marketplace and apply new
+ * demo batches once without rewriting earlier records.
  */
 export default defineCommand((cli) => {
   cli
@@ -59,6 +60,7 @@ export default defineCommand((cli) => {
             await reconcileDemoOperator()
             await reconcileDemoCourierVehicles()
             await seedNewDemoCourier()
+            await seedSocialBatch()
             log.info('Marketplace already initialized. Keeping existing orders and listings.')
             return
           }
@@ -97,8 +99,7 @@ async function seedDemo(): Promise<void> {
   const memberCount = await seedCsaMembers()
   const history = await db.transaction(seedOrders, sqliteWriteOptions())
   const people = await seedAccounts(businessIds)
-  const social = await seedSocial(businessIds)
-  log.info(`Seeded ${social.tasters} tasters, ${social.reviews} of their reviews, ${social.lists} lists, ${social.questions} questions`)
+  await seedSocialBatch()
   const carts = await seedAbandonedCarts()
   const marketing = await seedMarketingSurface()
 
@@ -108,6 +109,7 @@ async function seedDemo(): Promise<void> {
 /** Clear demo data in foreign key order inside the reset transaction. */
 async function clearDemoRows(): Promise<void> {
   const tables = [
+    'demo_seed_batches',
     // The social layer first: it points at users and businesses both.
     'place_answers',
     'place_questions',
@@ -888,23 +890,25 @@ async function seedTables(businessIds: Record<string, number>): Promise<number> 
  * community (database/data/social.ts). Runs after the accounts, because a
  * business answers through the account that runs it.
  *
- * Idempotent like the rest: a review, list or question already there by its
- * title or wording is left as it is.
+ * Only newly registered fixture tasters take part in this batch.
  */
 async function seedSocial(businessIds: Record<string, number>): Promise<{ tasters: number, reviews: number, lists: number, questions: number }> {
   const userIdByName = new Map<string, number>()
+  let tasters = 0
   let reviews = 0
   let lists = 0
   let questions = 0
 
   for (const taster of TASTERS) {
     const existing = await db.selectFrom('users').where('email', '=', taster.email).select('id').executeTakeFirst()
-    if (!existing)
-      await register({ name: taster.name, email: taster.email, password: DEMO_PASSWORD } as never)
+    if (existing)
+      continue
+    await register({ name: taster.name, email: taster.email, password: DEMO_PASSWORD } as never)
     const user = await db.selectFrom('users').where('email', '=', taster.email).select('id').executeTakeFirstOrThrow()
     const userId = Number(user.id)
     await syncRoles(userId, ['customer'], GUARD)
     userIdByName.set(taster.name, userId)
+    tasters += 1
 
     await ensureProfile(userId)
     await updateProfile(userId, { bio: taster.bio, city: taster.city, isPublic: true, showsSaved: taster.showsSaved === true })
@@ -1006,6 +1010,8 @@ async function seedSocial(businessIds: Record<string, number>): Promise<{ taster
       const authorId = userIdByName.get(answer.author)
       if (!authorId)
         continue
+      if (answer.business && !await operates(await viewerFor(authorId), thread.place))
+        continue
       const ago = `-${Math.max(thread.daysAgo - index - 1, 0)} days`
       await db.unsafe(`INSERT INTO place_answers (place_question_id, user_id, body, from_business, created_at, updated_at) VALUES (?, ?, ?, ?, datetime('now', ?), datetime('now', ?))`,
         [Number(question!.id), authorId, answer.body, answer.business ? 1 : 0, ago, ago]).execute()
@@ -1013,7 +1019,26 @@ async function seedSocial(businessIds: Record<string, number>): Promise<{ taster
     questions += 1
   }
 
-  return { tasters: TASTERS.length, reviews, lists, questions }
+  return { tasters, reviews, lists, questions }
+}
+
+async function seedSocialBatch(): Promise<void> {
+  await db.transaction(async () => {
+    const batch = await db.selectFrom('demo_seed_batches').select('id').where('name', '=', 'community-v1').executeTakeFirst()
+    if (batch)
+      return
+
+    const partners = new Map(ALL_BUSINESSES.filter(entry => entry.partner).map(entry => [entry.slug, entry.name]))
+    const businesses = await db.selectFrom('businesses').select(['id', 'slug', 'name'])
+      .where('is_partner', '=', 1).where('deleted_at', 'is', null).where('slug', 'in', [...partners.keys()]).execute()
+    const businessIds = Object.fromEntries(businesses.filter(entry => partners.get(String(entry.slug)) === entry.name)
+      .map(entry => [String(entry.slug), Number(entry.id)]))
+    if (Object.keys(businessIds).length === 0)
+      return
+    const social = await seedSocial(businessIds)
+    await db.insertInto('demo_seed_batches').values({ name: 'community-v1' }).execute()
+    log.info(`Seeded ${social.tasters} tasters, ${social.reviews} of their reviews, ${social.lists} lists, ${social.questions} questions`)
+  }, sqliteWriteOptions())
 }
 
 async function seedAccountUser(account: DemoAccount): Promise<{ id: number, created: boolean }> {

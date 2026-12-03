@@ -32,6 +32,7 @@ const clientStrings = JSON.stringify({
   'community.answering': t('community.answering'),
   'community.more_answers': t('community.more_answers', { count: '{count}' }),
   'community.failed': t('community.failed'),
+  'community.remove_failed': t('community.remove_failed'),
   'activity.just_now': t('activity.just_now'),
 })
 const accountPath = '/account'
@@ -60,16 +61,23 @@ const answering = state<number | null>(null)
 const answerDraft = state('')
 const sendingAnswer = state(false)
 const expanded = state<Record<number, CommunityAnswer[]>>({})
+let loadVersion = 0
 
 async function load(offset = 0) {
-  if (offset === 0)
-    loading.set(true)
+  if (offset > 0 && loading())
+    return
+  const version = ++loadVersion
+  const slug = placeSlug()
+  loading.set(true)
   try {
-    const answer = await apiGet(`/api/businesses/${encodeURIComponent(placeSlug())}/questions?limit=5&offset=${offset}`, 'no-store')
+    const answer = await apiGet(`/api/businesses/${encodeURIComponent(slug)}/questions?limit=5&offset=${offset}`, 'no-store')
     if (!answer.ok)
       return
     const { data } = await answer.json()
-    questions.set(offset === 0 ? data.questions : [...questions(), ...data.questions])
+    if (version !== loadVersion || slug !== placeSlug())
+      return
+    const loadedIds = new Set(questions().map(question => question.id))
+    questions.set(offset === 0 ? data.questions : [...questions(), ...data.questions.filter((question: CommunityQuestion) => !loadedIds.has(question.id))])
     total.set(data.total)
     nextOffset.set(data.nextOffset)
   }
@@ -77,7 +85,8 @@ async function load(offset = 0) {
     // Questions are an extra on the page; a failure leaves the rest of it standing.
   }
   finally {
-    loading.set(false)
+    if (version === loadVersion)
+      loading.set(false)
   }
 }
 
@@ -135,15 +144,28 @@ async function showAll(question: CommunityQuestion) {
     expanded.set(rest)
     return
   }
+  const version = loadVersion
   const answer = await apiGet(`/api/questions/${question.id}/answers`, 'no-store').catch(() => null)
-  if (answer?.ok)
-    expanded.set({ ...expanded(), [question.id]: (await answer.json()).data })
+  if (answer?.ok) {
+    const { data } = await answer.json()
+    if (version === loadVersion)
+      expanded.set({ ...expanded(), [question.id]: data })
+  }
 }
 
-async function takeDown(kind: 'questions' | 'answers', id: number) {
+async function takeDown(kind: 'questions' | 'answers', id: number, questionId: number) {
+  const slug = placeSlug()
+  problem.set('')
   const answer = await send(`/api/${kind}/${id}/withdraw`, {}).catch(() => null)
-  if (answer?.ok)
-    await load()
+  if (slug !== placeSlug())
+    return
+  if (!answer?.ok) {
+    problem.set(say('community.remove_failed', 'Could not take this down. Try again.'))
+    return
+  }
+  const { [questionId]: replies, ...rest } = expanded()
+  expanded.set(kind === 'answers' && replies ? { ...rest, [questionId]: replies.filter(reply => reply.id !== id) } : rest)
+  await load()
 }
 
 function answersOf(question: CommunityQuestion): CommunityAnswer[] {
@@ -159,7 +181,21 @@ function when(at: string): string {
 }
 
 useEventListener(ACCOUNT_CHANGED, () => {
+  expanded.set({})
+  answering.set(null)
+  draft.set('')
+  answerDraft.set('')
   void whoAmI()
+  void load()
+})
+watch(placeSlug, () => {
+  questions.set([])
+  nextOffset.set(null)
+  expanded.set({})
+  answering.set(null)
+  draft.set('')
+  answerDraft.set('')
+  problem.set('')
   void load()
 })
 void whoAmI()
@@ -207,7 +243,7 @@ void load()
             <p class="community-meta">
               <a :if="question.person.handle" :href="personPath(question.person.handle)">{{ question.person.name }}</a><span :if="!question.person.handle">{{ question.person.name }}</span>
               <span>{{ when(question.at) }}</span>
-              <button :if="question.mine" type="button" class="community-link" @click="takeDown('questions', question.id)">{{ strRemove }}</button>
+              <button :if="question.mine" type="button" class="community-link" @click="takeDown('questions', question.id, question.id)">{{ strRemove }}</button>
             </p>
           </div>
         </div>
@@ -221,7 +257,7 @@ void load()
                 <a :if="reply.person.handle" :href="personPath(reply.person.handle)">{{ reply.person.name }}</a><strong :if="!reply.person.handle">{{ reply.person.name }}</strong>
                 <span :if="reply.fromBusiness" class="community-badge">{{ strFromBusiness }}</span>
                 <span>{{ when(reply.at) }}</span>
-                <button :if="reply.mine" type="button" class="community-link" @click="takeDown('answers', reply.id)">{{ strRemove }}</button>
+                <button :if="reply.mine" type="button" class="community-link" @click="takeDown('answers', reply.id, question.id)">{{ strRemove }}</button>
               </p>
               <p class="community-a-body">{{ reply.body }}</p>
             </div>
@@ -248,6 +284,6 @@ void load()
       </li>
     </ul>
 
-    <button :if="nextOffset() !== null" x-cloak type="button" class="mt-5 storefront-secondary" @click="load(nextOffset())">{{ strShowMore }}</button>
+    <button :if="nextOffset() !== null" x-cloak type="button" class="mt-5 storefront-secondary" :disabled="loading()" @click="load(nextOffset())">{{ strShowMore }}</button>
   </section>
 </template>

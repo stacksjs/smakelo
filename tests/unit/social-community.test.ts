@@ -87,4 +87,40 @@ describe('asking the community', () => {
     expect((await questionsFor(placeId)).total).toBe(0)
     expect(await answerQuestion(noorId, id, 'Yes, on the patio.')).toMatchObject({ ok: false, status: 404 })
   })
+
+  test('returns each submitted question and answer ID to the request that created it', async () => {
+    const { placeId, mayaId, noorId } = seedScene()
+    const prompts = ['Do you open for lunch on Sunday?', 'Does the patio have step-free access?']
+    const results = await Promise.all(prompts.map(prompt => askQuestion(mayaId, 'taqueria-sol', prompt)))
+    const questions = (await questionsFor(placeId)).questions
+    for (const [index, result] of results.entries()) {
+      expect(result.ok).toBe(true)
+      expect(result.ok && questions.find(question => question.id === result.id)?.body).toBe(prompts[index])
+    }
+    const [question] = questions
+    const replies = ['Our table was easy to reach.', 'There was a ramp by the entrance.']
+    const answers = await Promise.all(replies.map(reply => answerQuestion(noorId, question!.id, reply)))
+    const published = await answersFor(question!.id)
+    for (const [index, result] of answers.entries()) {
+      expect(result.ok).toBe(true)
+      expect(result.ok && published.find(reply => reply.id === result.id)?.body).toBe(replies[index])
+    }
+  })
+
+  test('withdraws an answer once and closes discussions when the partner listing is retired', async () => {
+    const { placeId, mayaId, noorId } = seedScene()
+    const asked = await askQuestion(mayaId, 'taqueria-sol', 'Can I bring the dog on the patio?')
+    const id = asked.ok ? asked.id : 0
+    const reply = await answerQuestion(noorId, id, 'Yes, on the patio.')
+    const replyId = reply.ok ? reply.id : 0
+    const results = await Promise.all([withdraw(noorId, 'answer', replyId), withdraw(noorId, 'answer', replyId)])
+    expect(results.filter(result => result.ok)).toHaveLength(1)
+    expect(await answersFor(id)).toEqual([])
+
+    await answerQuestion(noorId, id, 'Confirm with the host when you arrive.')
+    database.connection().query('UPDATE businesses SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?').run(placeId)
+    expect(await questionsFor(placeId)).toMatchObject({ questions: [], total: 0 })
+    expect(await answersFor(id)).toEqual([])
+    expect(await answerQuestion(noorId, id, 'New reply')).toMatchObject({ ok: false, status: 404 })
+  })
 })

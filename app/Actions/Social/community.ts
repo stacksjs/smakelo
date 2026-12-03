@@ -1,4 +1,4 @@
-import { db } from '@stacksjs/database/runtime'
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { operates, viewerFor } from '../Account/access'
 import { personMark, publicHandles } from './profile'
 
@@ -70,7 +70,9 @@ export async function questionsFor(
   const offset = Math.max(Math.trunc(Number(options.offset) || 0), 0)
   const viewer = Number(options.viewerUserId) || 0
 
-  const [counted] = await rows('SELECT COUNT(*) AS n FROM place_questions WHERE business_id = ? AND is_published = 1', [businessId])
+  const [counted] = await rows(`
+    SELECT COUNT(*) AS n FROM place_questions q JOIN businesses b ON b.id = q.business_id
+    WHERE q.business_id = ? AND q.is_published = 1 AND b.is_partner = 1 AND b.deleted_at IS NULL`, [businessId])
   const total = Number(counted?.n ?? 0)
 
   const questionRows = await rows(`
@@ -78,7 +80,8 @@ export async function questionsFor(
       (SELECT COUNT(*) FROM place_answers a WHERE a.place_question_id = q.id AND a.is_published = 1) AS answer_count
     FROM place_questions q
     JOIN users u ON u.id = q.user_id
-    WHERE q.business_id = ? AND q.is_published = 1
+    JOIN businesses b ON b.id = q.business_id
+    WHERE q.business_id = ? AND q.is_published = 1 AND b.is_partner = 1 AND b.deleted_at IS NULL
     ORDER BY q.created_at DESC, q.id DESC
     LIMIT ? OFFSET ?`, [businessId, limit, offset])
 
@@ -135,6 +138,7 @@ export async function answersFor(questionId: number, viewerUserId?: number | nul
     FROM place_answers a
     JOIN users u ON u.id = a.user_id
     JOIN place_questions q ON q.id = a.place_question_id
+    JOIN businesses b ON b.id = q.business_id AND b.is_partner = 1 AND b.deleted_at IS NULL
     WHERE a.place_question_id = ? AND a.is_published = 1 AND q.is_published = 1
     ORDER BY a.from_business DESC, a.created_at ASC, a.id ASC
     LIMIT 100`, [questionId])
@@ -153,7 +157,7 @@ export async function answersFor(questionId: number, viewerUserId?: number | nul
 type Refusal = { ok: false, status: 401 | 404 | 422, reason: string }
 
 function cleaned(text: unknown): string {
-  return String(text ?? '').replace(/\s+/g, ' ').trim()
+  return typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : ''
 }
 
 export async function askQuestion(userId: number | null, businessSlug: string, body: unknown): Promise<{ ok: true, id: number } | Refusal> {
@@ -166,17 +170,18 @@ export async function askQuestion(userId: number | null, businessSlug: string, b
   if (text.length > QUESTION_MAX)
     return { ok: false, status: 422, reason: `Keep a question to ${QUESTION_MAX} characters.` }
 
-  const [business] = await rows('SELECT id, is_partner FROM businesses WHERE slug = ? AND deleted_at IS NULL LIMIT 1', [businessSlug])
-  if (!business)
-    return { ok: false, status: 404, reason: 'That place is not listed.' }
-  // The same line reviews draw: a real place listed from open data agreed to
-  // nothing, so nobody's words about it are published here.
-  if (Number(business.is_partner) !== 1)
-    return { ok: false, status: 422, reason: 'Questions are open on partner places only.' }
+  return await db.transaction(async () => {
+    const business = await db.selectFrom('businesses').select(['id', 'is_partner'])
+      .where('slug', '=', businessSlug).where('deleted_at', 'is', null).executeTakeFirst()
+    if (!business)
+      return { ok: false, status: 404, reason: 'That place is not listed.' } as const
+    if (business.is_partner !== 1)
+      return { ok: false, status: 422, reason: 'Questions are open on partner places only.' } as const
 
-  await db.unsafe('INSERT INTO place_questions (business_id, user_id, body) VALUES (?, ?, ?)', [Number(business.id), userId, text]).execute()
-  const [made] = await rows('SELECT id FROM place_questions WHERE business_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1', [Number(business.id), userId])
-  return { ok: true, id: Number(made?.id) }
+    const made = await db.insertInto('place_questions').values({ business_id: business.id, user_id: userId, body: text })
+      .returning('id').executeTakeFirstOrThrow()
+    return { ok: true, id: Number(made.id) } as const
+  }, sqliteWriteOptions())
 }
 
 export async function answerQuestion(userId: number | null, questionId: number, body: unknown): Promise<{ ok: true, id: number, fromBusiness: boolean } | Refusal> {
@@ -189,21 +194,18 @@ export async function answerQuestion(userId: number | null, questionId: number, 
   if (text.length > ANSWER_MAX)
     return { ok: false, status: 422, reason: `Keep an answer to ${ANSWER_MAX} characters.` }
 
-  const [question] = await rows(`
-    SELECT q.id, b.slug FROM place_questions q
-    JOIN businesses b ON b.id = q.business_id
-    WHERE q.id = ? AND q.is_published = 1 LIMIT 1`, [questionId])
-  if (!question)
-    return { ok: false, status: 404, reason: 'That question is no longer there.' }
+  return await db.transaction(async () => {
+    const question = await db.selectFrom('place_questions as question').innerJoin('businesses as business', 'business.id', '=', 'question.business_id')
+      .select('business.slug').where('question.id', '=', questionId).where('question.is_published', '=', 1)
+      .where('business.is_partner', '=', 1).where('business.deleted_at', 'is', null).executeTakeFirst()
+    if (!question)
+      return { ok: false, status: 404, reason: 'That question is no longer there.' } as const
 
-  const fromBusiness = await operates(await viewerFor(userId), String(question.slug))
-
-  await db.unsafe(
-    'INSERT INTO place_answers (place_question_id, user_id, body, from_business) VALUES (?, ?, ?, ?)',
-    [questionId, userId, text, fromBusiness ? 1 : 0],
-  ).execute()
-  const [made] = await rows('SELECT id FROM place_answers WHERE place_question_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1', [questionId, userId])
-  return { ok: true, id: Number(made?.id), fromBusiness }
+    const fromBusiness = await operates(await viewerFor(userId), String(question.slug))
+    const made = await db.insertInto('place_answers').values({ place_question_id: questionId, user_id: userId, body: text, from_business: Number(fromBusiness) })
+      .returning('id').executeTakeFirstOrThrow()
+    return { ok: true, id: Number(made.id), fromBusiness } as const
+  }, sqliteWriteOptions())
 }
 
 /** The author takes their own question or answer down; it is hidden, not deleted. */
@@ -211,9 +213,8 @@ export async function withdraw(userId: number | null, kind: 'question' | 'answer
   if (!userId)
     return { ok: false }
   const table = kind === 'question' ? 'place_questions' : 'place_answers'
-  const [row] = await rows(`SELECT id FROM ${table} WHERE id = ? AND user_id = ? AND is_published = 1`, [id, userId])
-  if (!row)
-    return { ok: false }
-  await db.unsafe(`UPDATE ${table} SET is_published = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [id]).execute()
-  return { ok: true }
+  const row = await db.updateTable(table).set({ is_published: 0, updated_at: new Date().toISOString() })
+    .where('id', '=', id).where('user_id', '=', userId).where('is_published', '=', 1)
+    .returning('id').executeTakeFirst()
+  return { ok: Boolean(row) }
 }

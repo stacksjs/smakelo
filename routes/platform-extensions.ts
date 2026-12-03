@@ -651,18 +651,20 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
 
   // ── Ask the community ──
 
+  const communityHeaders = { 'Cache-Control': 'private, no-store' }
+
   /** `GET /api/businesses/{slug}/questions?offset=&limit=`: questions about a place, each with its first answers. Public. */
   route.get('/businesses/{slug}/questions', async (request: any) => {
     const placeId = await placeIdBySlug(String(request?.getParam?.('slug') ?? ''))
     if (!placeId)
       return response.json({ message: 'That place is not listed.' }, 404)
-    return response.json({
+    return Response.json({
       data: await questionsFor(placeId, {
         viewerUserId: await signedInUserId(request),
         offset: Number(request?.query?.offset ?? 0),
         limit: Number(request?.query?.limit ?? 5),
       }),
-    })
+    }, { headers: communityHeaders })
   })
 
   /** `POST /api/businesses/{slug}/questions` `{ body }`. */
@@ -676,7 +678,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
 
   /** `GET /api/questions/{id}/answers`: every answer to one question. */
   route.get('/questions/{id}/answers', async (request: any) => {
-    return response.json({ data: await answersFor(Number(request?.getParam?.('id') ?? 0), await signedInUserId(request)) })
+    return Response.json({ data: await answersFor(Number(request?.getParam?.('id') ?? 0), await signedInUserId(request)) }, { headers: communityHeaders })
   })
 
   /** `POST /api/questions/{id}/answers` `{ body }`. */

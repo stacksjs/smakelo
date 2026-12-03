@@ -21939,10 +21939,58 @@
             "type": "index"
           }
         ]
+      },
+      {
+        "table": "demo_seed_batches",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 80
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "demo_seed_batches_name_unique",
+            "columns": [
+              "name"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "733489fd7997cf211dfbecebfd78382465949379b4c87bad03505569963cc286",
+  "hash": "cf6933174643272da8bb6f9f46399739d7f3e53948b1f8309283f8ce7781f6ed",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-03T06:30:23.172Z"
+  "updatedAt": "2026-12-03T06:49:58.775Z"
 }
