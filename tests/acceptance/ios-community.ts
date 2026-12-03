@@ -63,6 +63,8 @@ export async function prepareIosCommunity(origin: string) {
     dismissKeyboardTip,
     { command: 'swipe', direction: 'up' },
     ...tapAfterScrolling(`native-community-reply-submit-${fixture.threadId}`),
+    // The draft already contains the reply text. Wait for the refreshed thread before looking for the published answer.
+    { command: 'expect', text: 'Show fewer', seconds: 25 },
     { command: 'scrollto', text: merchantReply },
     { command: 'absentid', text: replyInput },
     { command: 'scrollto', text: 'From the business' },
