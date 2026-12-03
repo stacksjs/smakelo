@@ -93,6 +93,14 @@ test('production startup initializes empty data and preserves marketplace record
     expect(before.tables.length).toBeGreaterThan(0)
 
     using database = new Database(path)
+    expect(database.query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'table_name'").get()).toBeNull()
+    expect(database.query(`
+      SELECT slug, source, source_id FROM businesses
+      WHERE slug IN ('the-sidewalk-cafe', 'tsukiji-sushi') ORDER BY slug
+    `).all()).toEqual([
+      { slug: 'the-sidewalk-cafe', source: 'osm', source_id: 'node/4718972691' },
+      { slug: 'tsukiji-sushi', source: 'osm', source_id: 'node/4259746596' },
+    ])
     expect(database.query("SELECT count(*) AS deliveries FROM orders WHERE status = 'DELIVERED'").get())
       .toEqual({ deliveries: 576 })
     expect(database.query(`
