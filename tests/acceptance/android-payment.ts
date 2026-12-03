@@ -8,10 +8,12 @@ import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, confirmation, dish, restaurant, reviewBuyerCheckout, slug } from './android-checkout'
 import { packageName, startAndroidDevice } from './android-device'
+import { chromeExitReasons, chromePackage, chromePageKind } from './android-payment-diagnostics'
 
 const [apk, artifactsDirectory] = Bun.argv.slice(2)
 const sdk = process.env.ANDROID_HOME
 assert(apk && artifactsDirectory && sdk, 'Supply the hosted APK, artifact directory, and Android SDK')
+const artifacts = resolve(artifactsDirectory)
 
 const origin = 'https://tipami.org'
 const total = 1_103
@@ -52,9 +54,26 @@ async function fixtureOrder(): Promise<BoardOrder | undefined> {
 
 assert.equal(await fixtureOrder(), undefined, 'This acceptance order does not already exist')
 const imageArch = process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64'
-const device = await startAndroidDevice(sdk, artifactsDirectory, `system-images;android-35;google_apis_playstore;${imageArch}`)
+const device = await startAndroidDevice(sdk, artifacts, `system-images;android-35;google_apis_playstore;${imageArch}`)
 let browserOpenedAt: number | undefined
 let returnTappedAt: number | undefined
+let inspectChromeTargets: (() => Promise<Target[]>) | undefined
+const chrome = {
+  stage: 'chrome-startup',
+  version: undefined as string | undefined,
+  preflight: undefined as { atExpectedOrigin: boolean, statuses: Array<number | null> } | undefined,
+  preflightFailures: [] as Array<{ path: string, reason: string }>,
+  targets: [] as Array<{ at: number, pages: string[] | null }>,
+  failureScreen: undefined as {
+    tipamiVisible: boolean, chromeVisible: boolean, androidErrorDialog: boolean, browserNetworkError?: string,
+  } | undefined,
+}
+
+async function recordChromeDiagnostics() {
+  const exits = await device.adb('shell', 'dumpsys', 'activity', 'exit-info', chromePackage).catch(() => undefined)
+  await Bun.write(resolve(artifacts, 'payment-chrome.json'),
+    JSON.stringify({ ...chrome, exits: exits === undefined ? undefined : chromeExitReasons(exits) }, null, 2))
+}
 
 async function recordPaymentHandoff() {
   if (browserOpenedAt === undefined)
@@ -69,16 +88,19 @@ async function recordPaymentHandoff() {
     if (!match)
       continue
 
-    const [, timestamp, event, detail] = match
+    const [, timestamp, event, detail = ''] = match
     const at = Math.round(Number(timestamp) * 1000)
-    const chrome = detail.includes('com.android.chrome') || detail.includes('org.chromium.chrome.')
-    const app = detail.includes(packageName) ? 'tipami' : chrome ? 'chrome' : null
-    if (app && at >= browserOpenedAt)
-      activities.push({ at, event, app, paymentReturn: detail.includes('tipami://payment-return') })
+    const isChrome = detail.includes(chromePackage) || detail.includes('org.chromium.chrome.')
+    const app = detail.includes(packageName) ? 'tipami' : isChrome ? 'chrome' : null
+    if (app && at >= browserOpenedAt) {
+      // Android's process death event begins with user ID, then process ID.
+      const pid = event === 'am_proc_died' ? /^\[\d+,(\d+),/.exec(detail)?.[1] : undefined
+      activities.push({ at, event, app, ...(pid ? { pid: Number(pid) } : {}), paymentReturn: detail.includes('tipami://payment-return') })
+    }
   }
 
   // Keep the activity names and timing without exporting raw intents or URLs.
-  await Bun.write(resolve(artifactsDirectory, 'payment-handoff.json'), JSON.stringify({ browserOpenedAt, returnTappedAt, activities }, null, 2))
+  await Bun.write(resolve(artifacts, 'payment-handoff.json'), JSON.stringify({ browserOpenedAt, returnTappedAt, activities }, null, 2))
 }
 
 interface Target {
@@ -141,41 +163,77 @@ let submitted = false
 let orderId: number | undefined
 let confirmedPayment = false
 try {
-  assert.match(await device.adb('shell', 'pm', 'path', 'com.android.chrome'), /^package:/)
+  assert.match(await device.adb('shell', 'pm', 'path', chromePackage), /^package:/)
+  const packageDetails = await device.adb('shell', 'dumpsys', 'package', chromePackage).catch(() => '')
+  chrome.version = /^\s*versionName=(\d+(?:\.\d+)+)\s*$/m.exec(packageDetails)?.[1]
   await device.adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW',
-    '-d', `${origin}/api/payment/notice`, '-p', 'com.android.chrome')
+    '-d', `${origin}/api/payment/notice`, '-p', chromePackage)
   const port = Number(await device.adb('forward', 'tcp:0', 'localabstract:chrome_devtools_remote'))
   assert(Number.isInteger(port) && port > 0, 'Android forwarded its Chrome debugger')
   const targets = async (): Promise<Target[]> => {
-    const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2_000) })
-    return await response.json()
+    let tabs: Target[] | null = null
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2_000) })
+      if (response.ok) {
+        const result: unknown = await response.json()
+        if (Array.isArray(result))
+          tabs = result
+      }
+    }
+    catch {
+      // Record debugger unavailability separately from an empty target list.
+    }
+    const pages = tabs?.filter(tab => tab.type === 'page').map(tab => chromePageKind(tab.url, origin)).sort() ?? null
+    if (JSON.stringify(pages) !== JSON.stringify(chrome.targets.at(-1)?.pages))
+      chrome.targets.push({ at: Date.now(), pages })
+    return tabs ?? []
   }
+  inspectChromeTargets = targets
   const attach = (id: string) => connect(`ws://127.0.0.1:${port}/devtools/page/${id}`, { connectTimeoutMs: 4_000 })
 
   const browser = await waitFor(async () => {
-    const pages = await targets().catch(() => [])
+    const pages = await targets()
     const notice = pages.find(page => page.type === 'page' && page.url === `${origin}/api/payment/notice`)
     if (notice)
       return notice
-    const prompt = (await device.uiNodes()).find(node => node.package === 'com.android.chrome'
+    const prompt = (await device.uiNodes()).find(node => node.package === chromePackage
       && ['Use without an account', 'No thanks', 'No, thanks'].includes(node.text ?? '') && node.enabled === 'true')
     if (prompt)
       await device.tapNode(prompt)
     return undefined
   }, 90_000, { label: 'Chrome completed first-run setup and opened the hosted site' })
+  chrome.stage = 'chrome-network-preflight'
   const preflight = await attach(browser.id)
   try {
-    const statuses = await preflight.evaluate<number[]>(`Promise.all(
-      ['/api/payment/notice', '/api/businesses/${slug}', '/api/businesses/${slug}/menu']
-        .map(async path => (await fetch(path, { signal: AbortSignal.timeout(15_000) })).status),
-    )`)
-    assert.deepEqual(statuses, [200, 200, 200], 'Android Chrome can reach the payment notice, restaurant and menu')
+    const paths = ['/api/payment/notice', `/api/businesses/${slug}`, `/api/businesses/${slug}/menu`]
+    const requests = new Map<string, string>()
+    preflight.on('Network.requestWillBeSent', ({ requestId, request }) => {
+      const path = paths.find(path => request.url === origin + path)
+      if (path)
+        requests.set(requestId, path)
+    })
+    preflight.on('Network.loadingFailed', ({ requestId, errorText }) => {
+      const path = requests.get(requestId)
+      if (path)
+        chrome.preflightFailures.push({ path, reason: /^net::ERR_[A-Z0-9_]+$/.test(errorText) ? errorText : 'network-error' })
+    })
+    await preflight.send('Network.enable')
+    chrome.preflight = await preflight.evaluate(`(async () => ({
+      atExpectedOrigin: location.origin === ${JSON.stringify(origin)},
+      statuses: await Promise.all(${JSON.stringify(paths)}.map(async path => {
+        try { return (await fetch(path, { signal: AbortSignal.timeout(15_000) })).status }
+        catch { return null }
+      })),
+    }))()`)
+    assert.deepEqual(chrome.preflight, { atExpectedOrigin: true, statuses: [200, 200, 200] },
+      'Android Chrome can reach the payment notice, restaurant and menu')
     console.log('Android Chrome read the hosted payment notice, restaurant and menu.')
   }
   finally {
     preflight.disconnect()
   }
 
+  chrome.stage = 'native-checkout'
   await device.adb('install', apk)
   await reviewBuyerCheckout(device, 'delivery', schedule, note)
   await device.visible(`Total · ${amount}`, 'down')
@@ -193,14 +251,16 @@ try {
   assert.deepEqual(order.items.map(({ name, quantity }) => ({ name, quantity })), [{ name: dish, quantity: 1 }])
   console.log(`Android placed one scheduled delivery, order ${orderId}, for ${amount}. The kitchen is waiting for payment.`)
 
+  chrome.stage = 'browser-handoff'
   browserOpenedAt = Date.now()
   await device.press('native-pay-order')
-  const target = await waitFor(async () => (await targets().catch(() => [])).find((tab) => {
+  const target = await waitFor(async () => (await targets()).find((tab) => {
     if (tab.type !== 'page' || !URL.canParse(tab.url))
       return false
     const url = new URL(tab.url)
     return url.origin === origin && url.pathname === '/payment/native'
   }), 35_000, { label: 'Pay securely opened the hosted checkout in Android Chrome' })
+  chrome.stage = 'payment-document'
   const page = await attach(target.id)
   const confirmStatuses: number[] = []
   const stripeStatuses: number[] = []
@@ -282,6 +342,7 @@ try {
       return Boolean(encoded && JSON.parse(atob(encoded.replaceAll('-', '+').replaceAll('_', '/'))).orderId === ${orderId})
     })()`), 'The hosted form belongs to the native receipt')
 
+    chrome.stage = 'stripe-card-frame'
     const frame = await waitFor(async () => {
       const { targetInfos } = await page.send('Target.getTargets')
       for (const target of targetInfos as Target[]) {
@@ -361,6 +422,7 @@ try {
       })()`)
 
       // Stripe's documented test cards exercise the actual card element.
+      chrome.stage = 'stripe-card-submission'
       await submitCard('4000000000000002', 'declined')
       await waitFor(async () => await read(page, `/declined/i.test(document.querySelector(${JSON.stringify(alert)})?.textContent || '') || undefined`),
         45_000, { label: 'The browser displays the Stripe card decline' })
@@ -398,6 +460,7 @@ try {
       frame.disconnect()
     }
 
+    chrome.stage = 'payment-return'
     const beforeReturn = await returnState()
     console.log('Paid checkout before using Return to Tipami', beforeReturn)
     try {
@@ -438,13 +501,23 @@ try {
   const paid = await fixtureOrder()
   assert(paid?.id === orderId && !paid.awaitingPayment && paid.status === 'PENDING', 'The same order reached the kitchen after payment')
   console.log(`The native app resumed the paid receipt and opened tracking for order ${orderId}.`)
+  chrome.stage = 'paid-receipt'
 }
 catch (error) {
+  await inspectChromeTargets?.().catch(() => {})
   try {
-    const snapshot = (await device.uiNodes())
+    const nodes = await device.uiNodes()
+    const chromeNodes = nodes.filter(node => node.package === chromePackage)
+    chrome.failureScreen = {
+      tipamiVisible: nodes.some(node => node.package === packageName),
+      chromeVisible: chromeNodes.length > 0,
+      androidErrorDialog: nodes.some(node => node['resource-id'] === 'android:id/aerr_close'),
+      browserNetworkError: chromeNodes.map(node => /\b(?:net::)?ERR_[A-Z0-9_]+\b/.exec(node.text ?? '')?.[0]).find(Boolean),
+    }
+    const snapshot = nodes
       .filter(node => node.package === packageName && node.class !== 'android.widget.EditText')
       .map(node => ({ id: node['resource-id'], text: node.text, label: node['content-desc'], bounds: node.bounds, enabled: node.enabled === 'true' }))
-    await Bun.write(resolve(artifactsDirectory, 'native-screen.json'), JSON.stringify(snapshot, null, 2))
+    await Bun.write(resolve(artifacts, 'native-screen.json'), JSON.stringify(snapshot, null, 2))
   }
   catch {
     console.warn('Could not capture the native screen after the acceptance failure.')
@@ -484,6 +557,7 @@ finally {
     }
   }
   finally {
+    await recordChromeDiagnostics().catch(() => console.warn('Could not record Android Chrome diagnostics.'))
     await device.dispose()
   }
 }
