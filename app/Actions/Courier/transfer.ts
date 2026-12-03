@@ -10,6 +10,9 @@ type TransferState = 'awaiting_balance' | 'awaiting_confirmation' | 'review' | '
 type TransferResult = { ok: true, state: TransferState } | { ok: false, reason: 'invalid' | 'limit' | 'conflict' | 'unavailable' }
 
 const replaySeconds = 23 * 60 * 60
+const reconcileLeaseSeconds = 120
+const reconcileBatchSize = 6
+const unixSeconds = () => Math.floor(Date.now() / 1000)
 
 async function eligibleCents(courierId: number, currency: string): Promise<number> {
   const rows = await db.unsafe(`
@@ -47,7 +50,7 @@ export async function courierTransferSummary(courierId: number, currency: string
   const pending = await pendingTransfer(courierId, currency)
   return {
     eligibleCents: pending ? 0 : await eligibleCents(courierId, currency),
-    pending: pending ? { requestId: pending.request_id, amountCents: pending.amount_cents } : null,
+    pending: pending ? { requestId: pending.request_id, amountCents: pending.amount_cents, needsReview: pending.next_reconcile_at === null } : null,
   }
 }
 
@@ -77,7 +80,7 @@ async function confirmTransfer(
     return match.state
 
   return await db.transaction(async () => {
-    const saved = await db.updateTable('courier_transfers').set({ stripe_transfer_id: transfer.id })
+    const saved = await db.updateTable('courier_transfers').set({ stripe_transfer_id: transfer.id, next_reconcile_at: null })
       .where('id', '=', plan.id).where('stripe_transfer_id', 'is', null).returning('id').executeTakeFirst()
     if (!saved)
       return (await transferByRequest(plan.request_id))?.stripe_transfer_id === transfer.id ? 'settled' : 'review'
@@ -102,6 +105,8 @@ async function sendTransfer(plan: Transfer, provider: CourierTransferProvider, r
 
   if (!plan.started_at && !previous.data.length) {
     const status = await readiness(plan.courier_id)
+    if (status.state === 'unavailable')
+      return 'awaiting_confirmation'
     if (status.state !== 'ready' || status.stripeAccountId !== plan.stripe_account_id || status.settlementCurrency !== plan.currency)
       return 'review'
     const candidate = await provider.funding(plan.stripe_account_id, plan.currency, plan.amount_cents)
@@ -124,6 +129,8 @@ async function sendTransfer(plan: Transfer, provider: CourierTransferProvider, r
     return await confirmTransfer(previous.data[0], plan, funding, group, provider)
 
   const status = await readiness(plan.courier_id)
+  if (status.state === 'unavailable')
+    return 'awaiting_confirmation'
   if (status.state !== 'ready' || status.stripeAccountId !== plan.stripe_account_id || status.settlementCurrency !== plan.currency
     || await eligibleCents(plan.courier_id, plan.currency) < plan.amount_cents)
     return 'review'
@@ -137,6 +144,47 @@ async function sendTransfer(plan: Transfer, provider: CourierTransferProvider, r
   return await confirmTransfer(transfer, plan, funding, group, provider)
 }
 
+async function reconcileTransfer(plan: Transfer, provider: CourierTransferProvider, readiness: typeof courierConnectStatus, now: () => number) {
+  const state = await sendTransfer(plan, provider, readiness, now).catch(() => 'awaiting_confirmation' as const)
+  if (state === 'settled')
+    return state
+
+  const next = state === 'review' ? null : now() + (state === 'awaiting_balance' ? 300 : 60)
+  const update = db.updateTable('courier_transfers').set({ next_reconcile_at: next })
+    .where('id', '=', plan.id).where('stripe_transfer_id', 'is', null)
+  // The earlier result cannot replace a newer worker's claim or a recorded settlement.
+  await (plan.next_reconcile_at === null ? update.where('next_reconcile_at', 'is', null)
+    : update.where('next_reconcile_at', '=', plan.next_reconcile_at)).execute()
+  return state
+}
+
+export async function reconcilePendingCourierTransfers(
+  loadProvider: () => Promise<CourierTransferProvider | null> = stripeWalletTransfers,
+  readiness = courierConnectStatus,
+  now = unixSeconds,
+): Promise<number> {
+  const tick = now()
+  const due = await db.selectFrom('courier_transfers').select('id').where('stripe_transfer_id', 'is', null)
+    .where('next_reconcile_at', '<=', tick).orderBy('next_reconcile_at').orderBy('id').limit(reconcileBatchSize).execute()
+  if (!due.length)
+    return 0
+  const provider = await loadProvider()
+  if (!provider)
+    return 0
+
+  let processed = 0
+  for (const candidate of due) {
+    const claimed = await db.updateTable('courier_transfers').set({ next_reconcile_at: now() + reconcileLeaseSeconds })
+      .where('id', '=', candidate.id).where('stripe_transfer_id', 'is', null).where('next_reconcile_at', '<=', tick)
+      .returningAll().executeTakeFirst()
+    if (claimed) {
+      await reconcileTransfer(claimed, provider, readiness, now)
+      processed++
+    }
+  }
+  return processed
+}
+
 export async function settleCourierTransfer(
   courierId: number,
   amountCents: number,
@@ -144,7 +192,7 @@ export async function settleCourierTransfer(
   requestId: string | undefined,
   loadProvider: () => Promise<CourierTransferProvider | null> = stripeWalletTransfers,
   readiness = courierConnectStatus,
-  now = () => Math.floor(Date.now() / 1000),
+  now = unixSeconds,
 ): Promise<TransferResult> {
   if (!Number.isSafeInteger(courierId) || courierId < 1 || !Number.isSafeInteger(amountCents) || amountCents < 1
     || (currency !== 'usd' && currency !== 'eur')
@@ -173,13 +221,13 @@ export async function settleCourierTransfer(
 
     const row = await db.insertInto('courier_transfers').values({
       courier_id: courierId, amount_cents: amountCents, currency, request_id: requestId,
-      stripe_account_id: status.stripeAccountId,
+      stripe_account_id: status.stripeAccountId, next_reconcile_at: now() + reconcileLeaseSeconds,
     }).returningAll().executeTakeFirstOrThrow()
     return { ok: true, row } as const
   }, sqliteWriteOptions())
 
   if (!plan.ok)
     return plan
-  const state = await sendTransfer(plan.row, provider, readiness, now).catch(() => 'awaiting_confirmation' as const)
+  const state = await reconcileTransfer(plan.row, provider, readiness, now)
   return { ok: true, state }
 }

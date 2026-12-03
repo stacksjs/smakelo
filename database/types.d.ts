@@ -638,6 +638,7 @@ declare module '@stacksjs/database' {
       fx_expires_at: number | null
       started_at: number | null
       stripe_transfer_id: string | null
+      next_reconcile_at: number | null
     }
     couriers: {
       // columns

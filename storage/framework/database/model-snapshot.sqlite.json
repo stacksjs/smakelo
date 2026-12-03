@@ -21722,6 +21722,15 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "next_reconcile_at",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
@@ -21746,12 +21755,20 @@
               "currency"
             ],
             "type": "index"
+          },
+          {
+            "name": "courier_transfers_due_index",
+            "columns": [
+              "stripe_transfer_id",
+              "next_reconcile_at"
+            ],
+            "type": "index"
           }
         ]
       }
     ]
   },
-  "hash": "ee05df87b7d061deedef8eca8ed9ef52952943bc492227c014927a9967a20f30",
+  "hash": "733489fd7997cf211dfbecebfd78382465949379b4c87bad03505569963cc286",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-03T06:12:58.247Z"
+  "updatedAt": "2026-12-03T06:30:23.172Z"
 }

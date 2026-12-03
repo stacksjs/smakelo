@@ -21,6 +21,11 @@ export default function (): void {
     .job('EscalateUnacknowledgedOrders')
     .everyTwoMinutes()
     .setTimeZone('UTC')
+
+  schedule
+    .job('ReconcileCourierTransfers')
+    .everyMinute()
+    .setTimeZone('UTC')
 }
 
 process.on('SIGINT', () => {

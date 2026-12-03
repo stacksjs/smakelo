@@ -1298,6 +1298,7 @@ earnings:
   courier_transfer_confirm: "Sende {amount} an das Stripe-Testguthaben des Kuriers. Stripe wickelt die Bankauszahlung separat ab."
   courier_transfer_awaiting_balance: "Im Stripe-Testkonto ist zu wenig Guthaben verfügbar. Prüfe den Status erneut, sobald Guthaben verfügbar ist."
   courier_transfer_pending: "Stripe-Überweisung steht aus"
+  courier_transfer_needs_review: "Stripe-Überweisung muss geprüft werden"
   courier_transfer_review: "Stripe konnte die Überweisung nicht bestätigen. Prüfe den Stripe-Eintrag vor einer weiteren Überweisung."
   courier_transfer_sent: "Stripe hat die Überweisung auf das Kurierguthaben bestätigt."
   courier_transfer_error_invalid: "Gib einen gültigen Betrag und eine gültige Währung ein."

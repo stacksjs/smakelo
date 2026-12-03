@@ -4,6 +4,7 @@ export { default as EscalateUnacknowledgedOrders } from '../../../app/Jobs/Escal
 export { default as ExpireDeliveryOffer } from '../../../app/Jobs/ExpireDeliveryOffer'
 export { default as ExpireWalletCheckout } from '../../../app/Jobs/ExpireWalletCheckout'
 export { default as PushOrderActivity } from '../../../app/Jobs/PushOrderActivity'
+export { default as ReconcileCourierTransfers } from '../../../app/Jobs/ReconcileCourierTransfers'
 export { default as ReconcileDeliveryCancellation } from '../../../app/Jobs/ReconcileDeliveryCancellation'
 export { default as ReconcileDineShareRefund } from '../../../app/Jobs/ReconcileDineShareRefund'
 export { default as ReconcileOrderIssueRefund } from '../../../app/Jobs/ReconcileOrderIssueRefund'

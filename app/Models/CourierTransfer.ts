@@ -10,6 +10,7 @@ export default defineModel({
     { name: 'courier_transfers_request_unique', columns: ['request_id'], unique: true },
     { name: 'courier_transfers_stripe_unique', columns: ['stripe_transfer_id'], unique: true },
     { name: 'courier_transfers_courier_currency_index', columns: ['courier_id', 'currency'] },
+    { name: 'courier_transfers_due_index', columns: ['stripe_transfer_id', 'next_reconcile_at'] },
   ],
   attributes: {
     courierId: { required: true, validation: { rule: schema.number().min(1) } },
@@ -23,6 +24,7 @@ export default defineModel({
     fxExpiresAt: { nullable: true, validation: { rule: schema.number().min(1) } },
     startedAt: { nullable: true, validation: { rule: schema.number().min(1) } },
     stripeTransferId: { nullable: true, validation: { rule: schema.string().max(255) } },
+    nextReconcileAt: { nullable: true, default: 0, validation: { rule: schema.number().min(0) } },
   },
   dashboard: { enabled: false },
 } as const)

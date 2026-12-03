@@ -1298,6 +1298,7 @@ earnings:
   courier_transfer_confirm: "Maak {amount} over naar het Stripe-testsaldo van de koerier. Stripe regelt de uitbetaling naar de bank apart."
   courier_transfer_awaiting_balance: "Er is onvoldoende saldo beschikbaar in de Stripe-testomgeving. Controleer opnieuw zodra er saldo beschikbaar is."
   courier_transfer_pending: "Stripe-overboeking in behandeling"
+  courier_transfer_needs_review: "Stripe-overboeking vereist controle"
   courier_transfer_review: "Stripe kon de overboeking niet bevestigen. Controleer de transactie in Stripe voordat je opnieuw geld overmaakt."
   courier_transfer_sent: "Stripe heeft de overboeking naar het koerierssaldo bevestigd."
   courier_transfer_error_invalid: "Voer een geldig bedrag en een geldige valuta in."

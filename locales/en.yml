@@ -1300,6 +1300,7 @@ earnings:
   courier_transfer_confirm: "Send {amount} to the courier’s Stripe sandbox balance. Stripe handles the bank payout separately."
   courier_transfer_awaiting_balance: "Stripe has insufficient available sandbox funds. Check again after funds become available."
   courier_transfer_pending: "Stripe transfer pending"
+  courier_transfer_needs_review: "Stripe transfer needs review"
   courier_transfer_review: "Stripe could not verify the transfer. Check the Stripe record before sending funds again."
   courier_transfer_sent: "Stripe confirmed the transfer to the courier’s balance."
   courier_transfer_error_invalid: "Enter a valid transfer amount and currency."

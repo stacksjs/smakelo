@@ -591,7 +591,11 @@ defineClientPayload({ operationLabels, showListingConnect })
       </p>
       <Button :if="isPayableStatement(ledgerStatement())" variant="secondary" class="mt-5" @click="askPayout">{{ t('earnings.record_payout') }}</Button>
       <div :if="ledgerStatement()?.courierTransfer?.pending" class="mt-5">
-        <p class="text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.courier_transfer_pending') }} · {{ amount(ledgerStatement()?.courierTransfer?.pending?.amountCents, ledgerStatement()?.currency) }}</p>
+        <p class="text-gray-600 text-sm dark:text-gray-400">
+          <span :if="ledgerStatement()?.courierTransfer?.pending?.needsReview">{{ t('earnings.courier_transfer_needs_review') }}</span>
+          <span :else>{{ t('earnings.courier_transfer_pending') }}</span>
+          · {{ amount(ledgerStatement()?.courierTransfer?.pending?.amountCents, ledgerStatement()?.currency) }}
+        </p>
         <Button variant="secondary" class="mt-2" :disabled="working()" @click="checkCourierTransfer">{{ t('earnings.check_courier_transfer') }}</Button>
       </div>
       <Button :if="canSendCourierTransfer()" variant="secondary" class="mt-5" @click="askPayout">{{ t('earnings.send_courier_transfer') }}</Button>
