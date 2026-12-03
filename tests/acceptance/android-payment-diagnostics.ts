@@ -21,10 +21,13 @@ export function chromePageKind(value: string, origin: string) {
 export function chromeExitReasons(dump: string) {
   const records = dump.split(/^\s*ApplicationExitInfo #\d+:/m).slice(1)
   return records.flatMap((record) => {
-    const pid = /^\s*pid=(\d+)\s*$/m.exec(record)?.[1]
-    const process = /^\s*process=(com\.android\.chrome(?::[\w.:]+)?)\s*$/m.exec(record)?.[1]
-    const reason = /^\s*reason=(\d+ \([A-Z0-9_ ]+\))\s*$/m.exec(record)?.[1]
-    const subreason = /^\s*subreason=(\d+ \([A-Z0-9_ ]+\))\s*$/m.exec(record)?.[1]
+    const pid = /^\s*(?:timestamp=[^\r\n]*?[ \t]+)?pid=(\d+)\b/m.exec(record)?.[1]
+    const processLine = /^\s*process=(com\.android\.chrome(?::[\w.:]+)?)(?=\s|$)([^\r\n]*)/m.exec(record)
+    const process = processLine?.[1]
+    const reason = /\breason=(\d+ \([A-Z0-9_ ]+\))/.exec(processLine?.[2] ?? '')?.[1]
+      ?? /^\s*reason=(\d+ \([A-Z0-9_ ]+\))\s*$/m.exec(record)?.[1]
+    const subreason = /\bsubreason=(\d+ \([A-Z0-9_ ]+\))/.exec(processLine?.[2] ?? '')?.[1]
+      ?? /^\s*subreason=(\d+ \([A-Z0-9_ ]+\))\s*$/m.exec(record)?.[1]
     if (!pid || !process || !reason)
       return []
     return [{ pid: Number(pid), process, reason, subreason }]

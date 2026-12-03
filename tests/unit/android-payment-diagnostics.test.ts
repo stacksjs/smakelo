@@ -15,12 +15,9 @@ test('classifies browser targets without exporting URLs, payment grants, or redi
 test('keeps only Chrome process IDs and Android exit codes from the device report', () => {
   const result = chromeExitReasons(`
   ApplicationExitInfo #0:
-    timestamp=2026-12-03 20:37:28.743
-    pid=4812
-    process=com.android.chrome
-    reason=5 (CRASH NATIVE)
-    subreason=0 (UNKNOWN)
-    description=intent=https://tipami.org/payment/native#secret
+    timestamp=2026-12-03 20:37:28.743 pid=4812 realUid=10154 packageUid=10154 definingUid=10154 user=0
+    process=com.android.chrome reason=5 (CRASH_NATIVE) subreason=0 (UNKNOWN) status=0
+    importance=100 pss=0 rss=0 description=intent=https://tipami.org/payment/native#secret state=empty trace=null
   ApplicationExitInfo #1:
     pid=4813
     process=com.android.chrome:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
@@ -32,7 +29,7 @@ test('keeps only Chrome process IDs and Android exit codes from the device repor
     reason=1 (EXIT SELF)
 `)
   expect(result).toEqual([
-    { pid: 4812, process: 'com.android.chrome', reason: '5 (CRASH NATIVE)', subreason: '0 (UNKNOWN)' },
+    { pid: 4812, process: 'com.android.chrome', reason: '5 (CRASH_NATIVE)', subreason: '0 (UNKNOWN)' },
     { pid: 4813, process: 'com.android.chrome:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0',
       reason: '2 (SIGNALED)', subreason: '0 (UNKNOWN)' },
   ])
