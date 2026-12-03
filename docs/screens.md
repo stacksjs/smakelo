@@ -7,7 +7,7 @@ description: "Every Tipami view captured automatically across guest, buyer, merc
 
 # Every Screen
 
-28 of 35 screens, captured automatically from the application's views with @stacksjs/docs 0.75.765. A new view appears here after the next capture.
+28 of 36 screens, captured automatically from the application's views with @stacksjs/docs 0.75.765. A new view appears here after the next capture.
 
 ## Walkthrough video (desktop)
 
@@ -495,6 +495,7 @@ These screens are part of the application and have no picture here.
 
 - Dashboard / marketplace (`/dashboard/marketplace`): Hosted separately on the Stacks Admin Dashboard (https://smakelo-ops.stacksjs.com/marketplace), not the storefront origin.
 - Errors / 404 (`/errors/404`): HTTP 404 fallback view rendered for unmatched routes.
+- Lists / by slug (`/lists/[slug]`): Needs a seeded example: give /lists/\[slug\] a concrete path, fixture resolver or model.
 - Order (`/order`): Single-order tokenized receipt view reached from an order confirmation link or /orders.
 - Payment / native (`/payment/native`): Native iOS/Android Stripe browser handoff screen; opened only with a live native checkout handoff token.
 - People / by handle (`/people/[handle]`): Needs a seeded example: give /people/\[handle\] a concrete path, fixture resolver or model.

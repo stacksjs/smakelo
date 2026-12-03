@@ -44,6 +44,12 @@ Privacy-first neighborhood home kitchens program and local permit guidance.
 
 ![Home kitchens](home-kitchens/guest-desktop.png)
 
+## Lists / by slug (guest, desktop)
+
+The Lists / by slug screen, served at /lists/\[slug\].
+
+**skipped:** Needs a seeded example: give /lists/\[slug\] a concrete path, fixture resolver or model.
+
 ## Order (guest, desktop)
 
 The Order screen, served at /order.
@@ -157,6 +163,12 @@ The Errors / 404 screen, served at /errors/404.
 Privacy-first neighborhood home kitchens program and local permit guidance.
 
 ![Home kitchens](home-kitchens/guest-mobile.png)
+
+## Lists / by slug (guest, mobile)
+
+The Lists / by slug screen, served at /lists/\[slug\].
+
+**skipped:** Needs a seeded example: give /lists/\[slug\] a concrete path, fixture resolver or model.
 
 ## Order (guest, mobile)
 
