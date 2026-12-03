@@ -8,4 +8,4 @@ spec=$(road_graph_slot "$slot")
 read -r port _ <<< "$spec"
 graph=$(readlink -e "/var/lib/tipami-road-routing/$slot/current")
 image=$(jq -er '.image' "$graph/manifest.json")
-run_road_graph "$image" "$graph" "$port" 65534:65534 --rm --name "tipami-road-$slot"
+run_road_graph "$image" "$graph" "$port" 65534:65534 --rm --pull=never --name "tipami-road-$slot"

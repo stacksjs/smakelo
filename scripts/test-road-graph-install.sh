@@ -83,4 +83,10 @@ sudo bash "$project/scripts/install-road-graph.sh" "$slot" "$work/$slot-261129.t
 test "$(readlink "$root/current")" != "$first"
 probe_road_graph "http://127.0.0.1:$port" "$profile" "$coordinates"
 
-printf 'Verified private graph install, checksum rejection, restart-free reapply, rollback, interrupted activation recovery, and refresh.\n'
+before_restart=$(docker inspect --format '{{.Id}}' "tipami-road-$slot")
+sudo systemctl restart docker.service
+probe_road_graph "http://127.0.0.1:$port" "$profile" "$coordinates"
+systemctl is-active "$unit" >/dev/null
+test "$(docker inspect --format '{{.Id}}' "tipami-road-$slot")" != "$before_restart"
+
+printf 'Verified private graph install, checksum rejection, reapply, rollback, interrupted activation recovery, refresh, and Docker restart.\n'
