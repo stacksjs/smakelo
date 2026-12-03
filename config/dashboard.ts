@@ -25,7 +25,8 @@ export const dashboardLanguages = [
  *     Data section itself stays — that's where every userland model under
  *     `app/Models/` is auto-listed, and you always want to see those.
  */
-const operatorRoles = ['admin']
+const marketplaceRoles = ['admin', 'demo-operator']
+const frameworkAdminRoles = ['admin']
 
 export default {
   enabled: true,
@@ -39,14 +40,14 @@ export default {
       title: 'Marketplace',
       titleKey: 'marketplace.navigation.title',
       items: [
-        { label: 'Operations', labelKey: 'admin.title', href: '/marketplace', icon: 'activity', roles: operatorRoles },
-        { label: 'Orders', labelKey: 'nav.orders', href: '/models/order', icon: 'orders', roles: operatorRoles },
-        { label: 'Order support', labelKey: 'support_queue.title', href: '/marketplace?section=orderSupport', icon: 'document', roles: operatorRoles },
-        { label: 'Business listings', labelKey: 'marketplace.navigation.listings', href: '/marketplace?section=listings', icon: 'cart', roles: operatorRoles },
-        { label: 'Claims', labelKey: 'claims.title', href: '/marketplace?section=claims', icon: 'document', roles: operatorRoles },
-        { label: 'Markets', labelKey: 'marketplace.markets', href: '/marketplace?section=markets', icon: 'globe', roles: operatorRoles },
-        { label: 'Couriers', labelKey: 'marketplace.navigation.couriers', href: '/models/courier', icon: 'user', roles: operatorRoles },
-        { label: 'Delivery routes', labelKey: 'marketplace.navigation.delivery_routes', href: '/models/delivery-route', icon: 'truck', roles: operatorRoles },
+        { label: 'Operations', labelKey: 'admin.title', href: '/marketplace', icon: 'activity', roles: marketplaceRoles },
+        { label: 'Orders', labelKey: 'nav.orders', href: '/models/order', icon: 'orders', roles: frameworkAdminRoles },
+        { label: 'Order support', labelKey: 'support_queue.title', href: '/marketplace?section=orderSupport', icon: 'document', roles: marketplaceRoles },
+        { label: 'Business listings', labelKey: 'marketplace.navigation.listings', href: '/marketplace?section=listings', icon: 'cart', roles: marketplaceRoles },
+        { label: 'Claims', labelKey: 'claims.title', href: '/marketplace?section=claims', icon: 'document', roles: marketplaceRoles },
+        { label: 'Markets', labelKey: 'marketplace.markets', href: '/marketplace?section=markets', icon: 'globe', roles: marketplaceRoles },
+        { label: 'Couriers', labelKey: 'marketplace.navigation.couriers', href: '/models/courier', icon: 'user', roles: frameworkAdminRoles },
+        { label: 'Delivery routes', labelKey: 'marketplace.navigation.delivery_routes', href: '/models/delivery-route', icon: 'truck', roles: frameworkAdminRoles },
       ],
     },
   ],
