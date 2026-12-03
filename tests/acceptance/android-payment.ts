@@ -61,16 +61,18 @@ async function recordPaymentHandoff() {
     return
 
   const events = await device.adb('logcat', '-d', '-b', 'events', '-v', 'epoch', '-s',
-    'wm_new_intent', 'wm_on_create_called', 'wm_on_paused_called', 'wm_on_resume_called', 'wm_on_stop_called')
+    'wm_new_intent', 'wm_on_create_called', 'wm_on_paused_called', 'wm_on_resume_called', 'wm_on_stop_called',
+    'wm_finish_activity', 'am_crash', 'am_proc_died')
   const activities = []
   for (const line of events.split('\n')) {
-    const match = line.match(/^[ \t]*(\d+\.\d+)\s+.*?\b(wm_\w+)\s*:\s*(.*)$/)
+    const match = line.match(/^[ \t]*(\d+\.\d+)\s+.*?\b((?:wm|am)_\w+)\s*:\s*(.*)$/)
     if (!match)
       continue
 
     const [, timestamp, event, detail] = match
     const at = Math.round(Number(timestamp) * 1000)
-    const app = detail.includes(packageName) ? 'tipami' : detail.includes('com.android.chrome') ? 'chrome' : null
+    const chrome = detail.includes('com.android.chrome') || detail.includes('org.chromium.chrome.')
+    const app = detail.includes(packageName) ? 'tipami' : chrome ? 'chrome' : null
     if (app && at >= browserOpenedAt)
       activities.push({ at, event, app, paymentReturn: detail.includes('tipami://payment-return') })
   }
@@ -257,8 +259,20 @@ try {
 
   try {
     await observePayments(page)
-    await waitFor(async () => await read(page, `document.body?.innerText.includes('Stripe test mode') || undefined`),
-      35_000, { label: 'The browser payment form identifies Stripe test mode' })
+    let readsBeforeDocument = 0
+    await waitFor(async () => {
+      try {
+        return await read(page, `document.body?.innerText.includes('Stripe test mode') || undefined`)
+      }
+      catch (error) {
+        // Chrome can expose the tab before it creates the first document context.
+        if (!(error instanceof Error) || error.message !== 'Cannot find default execution context')
+          throw error
+        readsBeforeDocument++
+        return undefined
+      }
+    }, 35_000, { label: 'The browser payment form identifies Stripe test mode' })
+    console.log('Android Chrome payment document is ready.', { readsBeforeDocument })
     assert(await read(page, `(() => {
       const url = new URL(location.href)
       const attempt = url.searchParams.get('attempt')
