@@ -231,6 +231,7 @@ jobs:
           STRIPE_CSA_WEBHOOK_SECRET: ${{ secrets.STRIPE_CSA_WEBHOOK_SECRET }}
           STRIPE_DINE_WEBHOOK_SECRET: ${{ secrets.STRIPE_DINE_WEBHOOK_SECRET }}
           TIPAMI_STRIPE_CONNECT_ENABLED: ${{ vars.TIPAMI_STRIPE_CONNECT_ENABLED }}
+          TIPAMI_STRIPE_EUR_CHECKOUT_CONFIGURATION: ${{ vars.TIPAMI_STRIPE_EUR_CHECKOUT_CONFIGURATION }}
           TIPAMI_DEMO_KITCHEN_ROSTER_BASE64: ${{ secrets.TIPAMI_DEMO_KITCHEN_ROSTER_BASE64 }}
           TIPAMI_OSRM_LA_CAR_URL: ${{ vars.TIPAMI_OSRM_LA_CAR_URL }}
           TIPAMI_OSRM_LA_BIKE_URL: ${{ vars.TIPAMI_OSRM_LA_BIKE_URL }}
@@ -345,6 +346,14 @@ jobs:
             ''|false) ;;
             *) echo '::error::TIPAMI_STRIPE_CONNECT_ENABLED must be true or false.'; exit 1 ;;
           esac
+
+          if [ -n "$TIPAMI_STRIPE_EUR_CHECKOUT_CONFIGURATION" ]; then
+            if [ "$TIPAMI_STRIPE_CONNECT_ENABLED" != 'true' ] || ! [[ "$TIPAMI_STRIPE_EUR_CHECKOUT_CONFIGURATION" =~ ^pmc_[A-Za-z0-9]+$ ]]; then
+              echo '::error::EUR bank checkout requires sandbox Connect and a Stripe payment method configuration ID.'
+              exit 1
+            fi
+            printf 'TIPAMI_STRIPE_EUR_CHECKOUT_CONFIGURATION=%s\n' "$TIPAMI_STRIPE_EUR_CHECKOUT_CONFIGURATION" >> .env
+          fi
 
           if [ -n "$STRIPE_ORDER_WEBHOOK_SECRET" ]; then
             if [ -z "$STRIPE_SECRET_KEY" ] || ! printf '%s' "$STRIPE_ORDER_WEBHOOK_SECRET" | grep -Eq '^whsec_[A-Za-z0-9]+$'; then

@@ -1676,6 +1676,7 @@ checkout:
   group_up_to: ", tot {max}"
   stripe_test: Stripe-testmodus
   stripe_card: Kaart 4242 4242 4242 4242, elke toekomstige vervaldatum, elke CVC. Er gaat geen geld heen.
+  stripe_bank_redirect: Kies iDEAL | Wero om naar de testbank van Stripe te gaan en na goedkeuring hier terug te keren.
   pay_test_mode: Betalen in testmodus
   placed_body: "Je bestelling is bij {name} binnen. Je kunt de status hier volgen."
 

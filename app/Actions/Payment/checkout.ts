@@ -1,5 +1,6 @@
 import type { Stripe } from '@stacksjs/payments'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { env } from '@stacksjs/env'
 import { t } from '../Locale/translate'
 import { captureOrderWalletCredit, orderWalletCents } from '../Loyalty/wallet-credit'
 import { separatelyChargedCents, unpaidRevision } from '../Order/adjustment-charges'
@@ -33,6 +34,7 @@ export interface PaymentSetup {
   publishableKey: string
   clientSecret?: string
   paymentPreference?: 'card' | 'wallet'
+  bankRedirect?: boolean
   paid?: boolean
   /** Cents, for the sandbox badge to state what would be charged. */
   amountCents?: number
@@ -55,7 +57,7 @@ type CheckoutOrder = {
   revision?: number
 }
 type CheckoutIntent = Pick<Stripe.PaymentIntent, 'id' | 'livemode' | 'amount' | 'amount_received' | 'currency' | 'metadata' | 'status' | 'client_secret'>
-  & Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount' | 'latest_charge' | 'transfer_group'>>
+  & Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount' | 'latest_charge' | 'transfer_group' | 'payment_method_types'>>
 type CheckedFunds = Awaited<ReturnType<typeof verifyConnectFunds>>
 type CheckoutPayment = { transaction_id: string | null, status: string, amount: number, currency: string }
 type Confirmation = { ok: true } | { ok: false, status: 404 | 409 | 422 | 502, reason: string, walletPending?: true }
@@ -66,6 +68,16 @@ export interface CheckoutProvider {
   retrieve: (id: string) => Promise<CheckoutIntent>
   destinationReady?: typeof destinationIsReady
   connectFunds?: ReadConnectFunds
+}
+
+export function connectCheckoutMethods(currency: string, destinationCharge: boolean, euroConfiguration?: string):
+  Pick<Stripe.PaymentIntentCreateParams, 'allowed_payment_method_types' | 'payment_method_configuration'> {
+  // Only the one-time EUR destination flow supports the bank redirect. The
+  // mixed wallet flow has a separate capture, transfer and expiry policy.
+  if (destinationCharge && currency.toLowerCase() === 'eur' && euroConfiguration)
+    return { payment_method_configuration: euroConfiguration }
+
+  return { allowed_payment_method_types: ['card'] }
 }
 
 async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
@@ -85,7 +97,7 @@ async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
       },
       ...(plan
         ? {
-            allowed_payment_method_types: ['card'],
+            ...connectCheckoutMethods(order.currency, isDestinationChargePlan(plan), env.TIPAMI_STRIPE_EUR_CHECKOUT_CONFIGURATION),
             ...(isDestinationChargePlan(plan)
               ? destinationPaymentIntentParams(plan.total_cents, { destination: plan.stripe_account_id, feeCents: connectFee(plan) })
               : { transfer_group: walletTransferGroup(plan.uuid!) }),
@@ -366,6 +378,7 @@ export async function preparePayment(
     publishableKey: provider.publishableKey,
     clientSecret: intent.client_secret,
     paymentPreference: current.payment_preference === 'wallet' ? 'wallet' : 'card',
+    ...(intent.payment_method_types?.includes('ideal') ? { bankRedirect: true } : {}),
     amountCents: order.total_amount,
     currency: order.currency,
   }

@@ -17,7 +17,7 @@ import { placeDemoOrder, placeOrder, previewOrder } from '../../app/Actions/Orde
 import { readCancellationRefundEvidence, reconcileOrderCancellation } from '../../app/Actions/Order/refund'
 import { readSupportRefundSettlement } from '../../app/Actions/Order/support-refund-settlement'
 import { expireWalletCheckout } from '../../app/Actions/Order/wallet-checkout'
-import { assessKeys, confirmPayment, nativeOrderPayment, preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
+import { assessKeys, confirmPayment, connectCheckoutMethods, nativeOrderPayment, preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
 import { connectTransferBalance } from '../../app/Actions/Payment/connect-transfer-balance'
 import { pendingDestinationSettlements, recheckDestinationSettlement } from '../../app/Actions/Payment/destination-settlement'
 import { orderConnectPayment, walletTransferGroup } from '../../app/Actions/Payment/order-connect'
@@ -72,6 +72,18 @@ describe('Stripe Connect transfer balance', () => {
  * Every other part of the checkout would work fine against a live account,
  * which is exactly why this check is worth a test of its own.
  */
+describe('sandbox Connect payment methods', () => {
+  test('selects the configured bank redirect only for EUR destination payments', () => {
+    const configuration = 'pmc_sandboxFixture'
+    const card = { allowed_payment_method_types: ['card'] }
+
+    expect(connectCheckoutMethods('EUR', true, configuration)).toEqual({ payment_method_configuration: configuration })
+    expect(connectCheckoutMethods('eur', true)).toEqual(card)
+    expect(connectCheckoutMethods('usd', true, configuration)).toEqual(card)
+    expect(connectCheckoutMethods('eur', false, configuration)).toEqual(card)
+  })
+})
+
 describe('assessKeys', () => {
   test('accepts a matched pair of test keys', () => {
     const result = assessKeys('sk_test_abc123', 'pk_test_abc123')

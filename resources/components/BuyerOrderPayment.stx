@@ -18,6 +18,7 @@ defineClientPayload({ paymentLocale })
   <div :show="payment()?.configured && !payment()?.paid && !failed()">
     <p class="mt-3 text-xs font-medium" style="color: var(--accent)">{{ t('checkout.stripe_test') }}</p>
     <p class="mt-1 text-sm" style="color: var(--ink-soft)">{{ t('checkout.stripe_card') }}</p>
+    <p :if="payment()?.bankRedirect" class="mt-1 text-sm" style="color: var(--ink-soft)">{{ t('checkout.stripe_bank_redirect') }}</p>
     <div ref="paymentElement" data-card-element class="mt-4 p-3 rounded-[1rem]" style="background: var(--paper-raised); border: 1px solid var(--line)"></div>
     <p :if="message()" role="alert" class="mt-3 text-sm" style="color: var(--accent)">{{ message() }}</p>
     <button type="button" @click="pay()" :disabled="!ready() || paying()" class="mt-4 storefront-cta">

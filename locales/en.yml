@@ -1677,6 +1677,7 @@ checkout:
   group_up_to: ", up to {max}"
   stripe_test: Stripe test mode
   stripe_card: Card 4242 4242 4242 4242, any future expiry, any CVC. No money moves.
+  stripe_bank_redirect: Choose iDEAL | Wero to continue to Stripe’s test bank and return here after approval.
   pay_test_mode: Pay in test mode
   placed_body: "Your order went to {name}. You can follow its status here."
 

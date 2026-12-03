@@ -1676,6 +1676,7 @@ checkout:
   group_up_to: ", bis zu {max}"
   stripe_test: Stripe-Testmodus
   stripe_card: Karte 4242 4242 4242 4242, ein beliebiges künftiges Ablaufdatum, eine beliebige Prüfziffer. Es fließt kein Geld.
+  stripe_bank_redirect: Wähle iDEAL | Wero, um zur Stripe-Testbank zu wechseln und nach der Bestätigung hierher zurückzukehren.
   pay_test_mode: Im Testmodus bezahlen
   placed_body: "Deine Bestellung ist bei {name} eingegangen. Den Status siehst du hier."
 
