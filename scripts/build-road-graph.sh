@@ -81,7 +81,8 @@ if [[ ! "$published_md5" =~ ^[a-f0-9]{32}$ || "$published_name" != "$source_name
   exit 1
 fi
 
-"${download[@]}" "$source_url" --output "$work/graph.osm.pbf"
+# The dated source supports byte ranges, and the checksum verifies the complete file after resuming.
+download_road_graph_source "$source_url" "$work/graph.osm.pbf"
 printf '%s  %s\n' "$published_md5" "$work/graph.osm.pbf" | md5sum --check
 source_sha256=$(sha256sum "$work/graph.osm.pbf" | cut -d ' ' -f 1)
 

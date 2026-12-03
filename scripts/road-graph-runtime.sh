@@ -1,5 +1,25 @@
 #!/usr/bin/env bash
 
+download_road_graph_source() {
+  local source_url=$1 destination=$2 attempt result
+  for attempt in 1 2 3 4; do
+    if curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --connect-timeout 20 --max-time 600 --continue-at - --output "$destination" "$source_url"; then
+      return 0
+    else
+      result=$?
+    fi
+    case "$result" in
+      5|6|7|18|22|28|52|55|56) ;; # HTTP and transient transport failures
+      *) return "$result" ;;
+    esac
+    if (( attempt < 4 )); then
+      sleep "$attempt"
+    fi
+  done
+  return "$result"
+}
+
 require_private_docker_ports() {
   local version
   version=$(docker version --format '{{.Server.Version}}') || return
