@@ -77,7 +77,10 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     const bounds = visibleBounds(node)
     assert(bounds, 'Expected a native control with visible screen bounds')
     const [left, top, right, bottom] = bounds
-    await adb('shell', 'input', 'tap', String(Math.round((left + right) / 2)), String(Math.round((top + bottom) / 2)))
+    const x = Math.round((left + right) / 2)
+    const y = Math.round((top + bottom) / 2)
+    await adb('shell', 'input', 'tap', String(x), String(y))
+    return { x, y }
   }
 
   async function findNode(label: string, scroll?: 'up' | 'down', enabled = false, swipeFraction = 0.5) {
@@ -105,13 +108,52 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     await tapNode(await findNode(label, scroll, true))
   }
 
+  function imeIsVisible(displays: string) {
+    return /\btype=ime\b[^\r\n]*\bvisible=true\b/.test(displays)
+  }
+
+  function describeFocus(node?: AndroidNode) {
+    return node ? {
+      packageName: node.package,
+      id: node['resource-id'],
+      className: node.class,
+      bounds: node.bounds,
+      enabled: node.enabled === 'true',
+      focused: node.focused === 'true',
+    } : null
+  }
+
   async function enterText(id: string, value: string, checkValue = true) {
-    const matchesField = (node: AndroidNode) => node.class === 'android.widget.EditText' && node.package === packageName
-      && node['resource-id'] === id && node.enabled === 'true'
+    const isField = (node: AndroidNode) => node.class === 'android.widget.EditText' && node.package === packageName
+      && node['resource-id'] === id
+    const matchesField = (node: AndroidNode) => isField(node) && node.enabled === 'true'
     const field = await waitFor(async () => (await uiNodes()).find(matchesField), 25_000, { label: id })
-    await tapNode(field)
-    await waitFor(async () => (await uiNodes()).find(node => matchesField(node) && node.focused === 'true'),
-      15_000, { label: `${id} has keyboard focus` })
+    const tappedAt = performance.now()
+    const tap = await tapNode(field)
+    const observations: {
+      elapsedMs: number
+      field: ReturnType<typeof describeFocus>
+      focusedControl: ReturnType<typeof describeFocus>
+    }[] = []
+    try {
+      await waitFor(async () => {
+        const nodes = await uiNodes()
+        observations.push({
+          elapsedMs: Math.round(performance.now() - tappedAt),
+          field: describeFocus(nodes.find(isField)),
+          focusedControl: describeFocus(nodes.find(node => node.focused === 'true')),
+        })
+        return nodes.find(node => matchesField(node) && node.focused === 'true')
+      }, 15_000, { label: `${id} has keyboard focus` })
+    }
+    catch (error) {
+      const displays = await adb('shell', 'dumpsys', 'window', 'displays').catch(() => null)
+      const window = displays?.match(/\bmCurrentFocus=Window\{[^\r\n]*?\bu\d+ ([\w.$/]+)/)?.[1] ?? null
+      const diagnostics = { field: describeFocus(field), tap, observations, window, imeVisible: displays === null ? null : imeIsVisible(displays) }
+      await Bun.write(resolve(artifactsDirectory, 'android-input-focus.json'), JSON.stringify(diagnostics, null, 2))
+        .catch(() => console.warn('Could not save Android input focus evidence.'))
+      throw error
+    }
 
     // Issue a fresh key event for each character, as the Android keyboard does.
     for (const character of value) {
@@ -123,8 +165,7 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
         15_000, { label: `${id} contains the fixture text` })
     }
     async function keyboardIsVisible() {
-      const displays = await adb('shell', 'dumpsys', 'window', 'displays')
-      return /\btype=ime\b[^\r\n]*\bvisible=true\b/.test(displays)
+      return imeIsVisible(await adb('shell', 'dumpsys', 'window', 'displays'))
     }
 
     if (await keyboardIsVisible()) {
