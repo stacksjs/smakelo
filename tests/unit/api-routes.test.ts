@@ -1031,6 +1031,25 @@ describe('what a signed-in stranger still may not do', () => {
       .toMatchObject({ title: 'Sandbox payments only', detail: expect.any(String) })
   })
 
+  test('guard findings follow the dashboard locale, with the request locale as fallback', async () => {
+    seedShop()
+    const token = await signIn(['admin'])
+    const headers = { authorization: `Bearer ${token}` }
+
+    for (const [locale, title, contactDetail] of [
+      ['de', 'Nur Sandbox-Zahlungen', 'Kundendatensatz'],
+      ['nl', 'Alleen sandbox-betalingen', 'klantregel'],
+      ['unsupported', 'Sandbox payments only', 'customer row'],
+    ]) {
+      const { status, body } = await get(`/admin/guards?locale=${locale}`, headers)
+
+      expect(status).toBe(200)
+      expect(body.data.results.find((check: { key: string }) => check.key === 'payments').title).toBe(title)
+      const contact = body.data.results.find((check: { key: string }) => check.key === 'contact')
+      expect(contact.detail).toContain(`${contact.detailValues.count} ${contactDetail}`)
+    }
+  })
+
   test('a role that runs a restaurant does not run the site', async () => {
     // A merchant may manage their own business and nothing else. The
     // operations pages are a different role, and the check is per action

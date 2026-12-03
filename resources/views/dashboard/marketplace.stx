@@ -1316,7 +1316,7 @@ async function load() {
         break
       }
       case 'guards':
-        await receive(dashboardApi<Data<GuardReport>>('/api/admin/guards'), ({ data }) => report.set(data))
+        await receive(dashboardApi<Data<GuardReport>>(`/api/admin/guards?locale=${encodeURIComponent(labels.numberLocale)}`), ({ data }) => report.set(data))
         break
       case 'markets':
         await receive(dashboardApi<Data<MarketStatus[]> & { canManage: boolean }>('/api/admin/markets'), ({ data, canManage }) => {

@@ -50,7 +50,8 @@ import { mergeCandidates, mergeListing } from '../app/Actions/Admin/listing-merg
 import type { Viewer } from '../app/Actions/Account/access'
 import { can, canActOnBusiness, canReadStatement, courierFor, viewerFor } from '../app/Actions/Account/access'
 import { meState } from '../app/Actions/Account/surfaces'
-import { currentLocale, t } from '../app/Actions/Locale/translate'
+import { currentLocale, t, translateFor } from '../app/Actions/Locale/translate'
+import { dashboardLanguages } from '../config/dashboard'
 import { runGuards } from '../app/Actions/Admin/guards'
 import { storefrontOrigin } from '../app/Actions/Request/context'
 import { claims, decideClaim, submitClaim } from '../app/Actions/Claim/claims'
@@ -1987,11 +1988,13 @@ route.get('/admin/guards', async (request: any) => {
   if (!can(viewer, 'guards.read'))
     return refuse(viewer)
 
+  const requestedLocale = new URL(request.url).searchParams.get('locale')
+  const locale = dashboardLanguages.find(language => language.code === requestedLocale)?.code ?? currentLocale()
   const report = await runGuards()
   const results = report.results.map(check => ({
     ...check,
-    title: t(`guard.${check.key}_name`),
-    detail: t(`guard.${check.key}_${check.detailKey}`, check.detailValues),
+    title: translateFor(`guard.${check.key}_name`, locale),
+    detail: translateFor(`guard.${check.key}_${check.detailKey}`, locale, check.detailValues),
   }))
 
   return Response.json({ data: { ...report, results } }, { headers: { 'Cache-Control': 'private, no-store' } })
