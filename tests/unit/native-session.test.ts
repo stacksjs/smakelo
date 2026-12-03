@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'bun:test'
+import { expect, mock, spyOn, test } from 'bun:test'
 import { createNativeApi } from '../../resources/functions/native-api'
 
 test('concurrent native sessions bind to the same secure guest value and sign-out invalidates it', async () => {
@@ -51,6 +51,46 @@ test('native builds without atomic insertion can read a saved guest but cannot c
   const freshOptions = { secureStorage: { get: () => null, set }, crypto: { randomUUID: async () => crypto.randomUUID() } }
   await expect(createNativeApi(freshOptions).bindSession()).rejects.toMatchObject({ code: 'SECURE_SESSION_UNAVAILABLE' })
   expect(set).not.toHaveBeenCalled()
+})
+
+test('a native request started by the previous buyer after sign-out never reaches the network', async () => {
+  const origin = 'https://native-buyer.example.invalid'
+  const store = new Map([['tipami.visitor', 'originalguestfixture']])
+  const host = {
+    crypto: { randomUUID: async () => crypto.randomUUID() },
+    secureStorage: {
+      get: (key: string) => store.get(key),
+      set: (key: string, value: string) => store.set(key, value),
+      setIfAbsent: (key: string, value: string) => {
+        if (store.has(key))
+          return false
+        store.set(key, value)
+        return true
+      },
+      delete: (key: string) => store.delete(key),
+    },
+  }
+  const orders = createNativeApi(host, origin)
+  const account = createNativeApi(host, origin)
+  await account.saveToken('fixture:previous-buyer')
+  const previous = await orders.bindSession()
+  await account.clearToken()
+  const replacement = await account.bindSession()
+
+  const network = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ data: [] }))
+  try {
+    await expect(previous.send('/api/orders/mine')).rejects.toThrow('Your session changed')
+    expect(network).not.toHaveBeenCalled()
+    expect(await replacement.send('/api/orders/mine')).toMatchObject({ ok: true, body: { data: [] } })
+    expect(network.mock.calls.map(([url, options]) => ({ url, headers: options?.headers }))).toEqual([{
+      url: `${origin}/api/orders/mine`,
+      headers: expect.objectContaining({ 'X-Visitor': replacement.scope.slice('guest:'.length) }),
+    }])
+    expect(new Headers(network.mock.calls[0]?.[1]?.headers).has('Authorization')).toBe(false)
+  }
+  finally {
+    network.mockRestore()
+  }
 })
 
 test('authenticates the native shell from its secure store and removes the old WebView bearer', async () => {
