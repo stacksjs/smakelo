@@ -54,6 +54,7 @@
     "release:minor": "./buddy release --bump minor",
     "release:major": "./buddy release --bump major",
     "release:ios": "APP_URL=https://tipami.org ./buddy release:ios",
+    "release:desktop": "APP_URL=https://tipami.org ./buddy release:desktop --native",
     "release:testflight": "./buddy release:testflight",
     "release:testers": "./buddy release:testers",
     "changelog": "./buddy changelog",

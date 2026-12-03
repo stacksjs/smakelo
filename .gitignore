@@ -16,6 +16,7 @@
 # Dependencies
 node_modules
 /pantry
+/.pantry/native/
 # Locally packed tarballs. These are throwaway artifacts of `bun pm pack` /
 # `npm pack` used to test an unpublished dependency, and one committed by
 # accident ships to every project scaffolded from this template.

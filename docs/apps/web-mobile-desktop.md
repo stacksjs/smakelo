@@ -103,4 +103,6 @@ Run or package the desktop app with Stacks:
 ./buddy build:dmg
 ```
 
+Use `bun run release:desktop --package-only` to sign a macOS disk image targeting the hosted Tipami API. This command keeps the signed image on your machine. Public distribution requires notarization and a verified launch on the declared minimum macOS version. Keep the package version aligned with the shared native app version before preparing a new release.
+
 For Mac App Store / desktop signing readiness checks, Stacks provides `./buddy desktop:apple:doctor`.
