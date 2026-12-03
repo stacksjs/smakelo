@@ -76,8 +76,8 @@ describe('shared web and native STX components', () => {
     const webHtml = await renderWebSnippet(`
       <LoadingScreen variant="cards" label="Loading kitchens" />
       <EmptyStateCard icon="i-hugeicons-favourite" symbol="heart" title="Nothing saved" actionLabel="Browse" actionHref="/discover" />
-      <SocialAuthButton provider="apple" label="Continue with Apple" href="/auth/apple" configured="true" />
-      <SocialAuthButton provider="google" label="Continue with Google" href="/auth/google" configured="true" />
+      <SocialAuthButton provider="apple" label="Continue with Apple" href="/auth/apple" configured="true" testID="web-apple-oauth" />
+      <SocialAuthButton provider="google" label="Continue with Google" href="/auth/google" configured="true" testID="web-google-oauth" />
       <BuyerReferrals />
       <ActiveOrderBanner eyebrow="Nonna Pia" title="On the way" subtitle="10 min" ctaLabel="Track" href="/track?code=abc" />
     `)
@@ -86,6 +86,10 @@ describe('shared web and native STX components', () => {
     expect(webHtml).toContain('storefront-empty')
     expect(webHtml).toContain('social-auth-btn-apple')
     expect(webHtml).toContain('social-auth-btn-google')
+    for (const provider of ['apple', 'google']) {
+      const link = webHtml.match(new RegExp(`<a\\b[^>]*data-testid="web-${provider}-oauth"[^>]*>`))?.[0]
+      expect(link).toContain('data-stx-no-router')
+    }
     expect(webHtml).toContain('order-card home-order')
     expect(webHtml).toContain('id="referral-content"')
 

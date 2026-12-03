@@ -56,6 +56,7 @@ function handlePress() {
     <a
       :if="isConfigured()"
       :href="buttonHref()"
+      data-stx-no-router
       @click="emit('press')"
       class="social-auth-btn {{ webVariantClass }}"
       @if(testID)data-testid="{{ testID }}"@endif
