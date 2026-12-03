@@ -7,6 +7,7 @@ import { generateXcodeProject, resolveXcodegen } from '@stacksjs/actions/build/i
 import { prepareIosSimulatorDriver, serializeSimulatorSteps } from '@stacksjs/mobile/testing'
 import mobile from '../../config/mobile'
 import { NATIVE_REGIONS } from '../../resources/functions/native-api'
+import { communityPlace } from './community-fixture'
 import { prepareBuyerSessionJourney } from './ios-buyer-session'
 import { prepareIosCommunity } from './ios-community'
 import { prepareCourierJourney } from './ios-courier'
@@ -68,6 +69,21 @@ const community = Bun.env.TIPAMI_IOS_TEST_JOURNEY === 'community' ? await prepar
 let device: string | undefined
 const courier = prepareCourierJourney(database, () => device, mobile.ios.bundleId)
 const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
+const communityRoutes = new Map([
+  ['GET /api/businesses', 'discover'],
+  [`GET /api/businesses/${communityPlace}`, 'restaurant'],
+  [`GET /api/businesses/${communityPlace}/menu`, 'menu'],
+  [`GET /api/businesses/${communityPlace}/questions`, 'questions'],
+  ['GET /api/csrf', 'guest-session'],
+  ['POST /login', 'sign-in'],
+])
+const communityTraffic: {
+  route: string
+  startedAt: number
+  upstreamStatus?: number | null
+  upstreamMs?: number
+  returnedMs?: number
+}[] = []
 const verified = new Set<string>()
 const journeys = community ? [
   { name: 'verify-community', steps: community.steps, verify: community.verify, file: 'community.json' },
@@ -116,6 +132,10 @@ const transport = Bun.serve({
       headers.delete(name)
     headers.set('accept-encoding', 'identity')
     const startedAt = performance.now()
+    const route = community && communityRoutes.get(`${request.method} ${incoming.pathname}`)
+    const trace: typeof communityTraffic[number] | undefined = route ? { route, startedAt: Date.now() } : undefined
+    if (trace)
+      communityTraffic.push(trace)
     const response = await fetch(upstream, {
       method: request.method,
       headers,
@@ -123,9 +143,17 @@ const transport = Bun.serve({
       redirect: 'manual',
       signal: incoming.pathname === '/api/orders/tracking/events' ? request.signal : AbortSignal.timeout(20_000),
     }).catch((error: unknown) => {
+      if (trace) {
+        trace.upstreamStatus = null
+        trace.upstreamMs = Math.round(performance.now() - startedAt)
+      }
       courier.observeConsoleRequest(incoming.pathname, request.method, headers, null)
       throw error
     })
+    if (trace) {
+      trace.upstreamStatus = response.status
+      trace.upstreamMs = Math.round(performance.now() - startedAt)
+    }
     courier.observeConsoleRequest(incoming.pathname, request.method, headers, response.status)
     const params = incoming.searchParams
     if (response.ok && request.method === 'GET' && incoming.pathname === '/api/businesses'
@@ -137,7 +165,10 @@ const transport = Bun.serve({
     await buyer.observe(incoming.pathname, headers, response)
     await courier.observe(incoming.pathname, request.method, headers, response)
     await localization.observe(incoming.pathname, request.method, headers, response)
-    return tracking.observe(incoming.pathname, headers, startedAt, response)
+    const result = await tracking.observe(incoming.pathname, headers, startedAt, response)
+    if (trace)
+      trace.returnedMs = Math.round(performance.now() - startedAt)
+    return result
   },
 })
 const controller = Bun.serve({
@@ -266,7 +297,10 @@ catch (error) {
   throw error
 }
 finally {
-  await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({ all: all.total, filtered: filtered.total, traffic, verified: [...verified] }, null, 2))
+  await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({
+    all: all.total, filtered: filtered.total, traffic, verified: [...verified],
+    ...(community ? { communityTraffic } : {}),
+  }, null, 2))
   buyer.close()
   controller.stop(true)
   transport.stop(true)
