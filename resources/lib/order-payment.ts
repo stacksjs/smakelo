@@ -10,7 +10,7 @@ type StripeElements = { create: (type: 'payment', options?: { paymentMethodOrder
 type StripeClient = {
   elements: (options: { clientSecret: string, appearance: { theme: 'night' | 'stripe' } }) => StripeElements
   confirmPayment: (options: { elements: StripeElements, redirect: 'if_required', confirmParams: { return_url: string } }) => Promise<{
-    error?: { message?: string }
+    error?: { type?: string, message?: string }
     paymentIntent?: { id: string }
   }>
 }
@@ -66,6 +66,14 @@ export async function loadOrderPayment(subject: PaymentSubject): Promise<Payment
   if (!response.ok || !data)
     throw new Error('Order payment is unavailable')
   return data
+}
+
+async function recheckNativePayment(subject: { nativeToken: string }) {
+  // The scoped setup route verifies the original intent and can reconcile a
+  // payment accepted before either confirmation response reached the browser.
+  const setup = await loadOrderPayment(subject).catch(() => null)
+  const paid = setup?.paid === true
+  return { paid, refresh: !paid }
 }
 
 function returnUrl(subject: PaymentSubject): string {
@@ -173,22 +181,30 @@ export async function mountOrderPayment(
   return {
     destroy: () => element.destroy(),
     async confirm() {
-      const result = await stripe.confirmPayment({ elements, redirect: 'if_required', confirmParams: { return_url: returnUrl(subject) } })
-      if (result.error)
+      const native = typeof subject !== 'number' && 'nativeToken' in subject ? subject : null
+      let result: Awaited<ReturnType<StripeClient['confirmPayment']>>
+      try {
+        result = await stripe.confirmPayment({ elements, redirect: 'if_required', confirmParams: { return_url: returnUrl(subject) } })
+      }
+      catch (error) {
+        if (native)
+          return recheckNativePayment(native)
+        throw error
+      }
+      if (result.error) {
+        if (native && (result.error.type === 'api_connection_error' || result.error.type === 'api_error'))
+          return recheckNativePayment(native)
         return { paid: false, providerError: result.error.message, refresh: false }
+      }
       if (!result.paymentIntent)
-        return { paid: false, refresh: true }
+        return native ? recheckNativePayment(native) : { paid: false, refresh: true }
 
       const transactionId = result.paymentIntent.id
       if (typeof subject !== 'number' && 'nativeToken' in subject) {
         const confirmation = await send('/api/payment/native/confirm', { token: subject.nativeToken, transactionId }).catch(() => null)
-        // Stripe may have accepted the card before the confirmation request was interrupted.
-        // Recheck the same order through its grant without submitting the card again.
-        const recovered = !confirmation || confirmation.status >= 500
-          ? await loadOrderPayment(subject).catch(() => null)
-          : null
-        const paid = confirmation?.ok === true || recovered?.paid === true
-        return { paid, refresh: !paid }
+        if (!confirmation || confirmation.status >= 500)
+          return recheckNativePayment(subject)
+        return { paid: confirmation.ok, refresh: !confirmation.ok }
       }
 
       const paid = typeof subject === 'number'
