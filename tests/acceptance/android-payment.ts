@@ -62,6 +62,7 @@ const chrome = {
   stage: 'chrome-startup',
   version: undefined as string | undefined,
   preflight: undefined as { atExpectedOrigin: boolean, statuses: Array<number | null> } | undefined,
+  preflightDocuments: [] as string[],
   preflightFailures: [] as Array<{ path: string, reason: string }>,
   targets: [] as Array<{ at: number, pages: string[] | null }>,
   failureScreen: undefined as {
@@ -218,6 +219,23 @@ try {
         chrome.preflightFailures.push({ path, reason: /^net::ERR_[A-Z0-9_]+$/.test(errorText) ? errorText : 'network-error' })
     })
     await preflight.send('Network.enable')
+    await waitFor(async () => {
+      try {
+        const page = await read<{ url: string, origin: string, readyState: string }>(preflight,
+          '({ url: location.href, origin: location.origin, readyState: document.readyState })')
+        const kind = chromePageKind(page.url, origin)
+        const state = `${kind}:${page.readyState}`
+        if (state !== chrome.preflightDocuments.at(-1))
+          chrome.preflightDocuments.push(state)
+        // The target can advertise the requested URL while the initial document is still active.
+        return kind === 'sandbox-preflight' && page.origin === origin && page.readyState === 'complete'
+      }
+      catch (error) {
+        if (!(error instanceof Error) || error.message !== 'Cannot find default execution context')
+          throw error
+        return false
+      }
+    }, 35_000, { label: 'Chrome committed and loaded the hosted payment notice' })
     chrome.preflight = await preflight.evaluate(`(async () => ({
       atExpectedOrigin: location.origin === ${JSON.stringify(origin)},
       statuses: await Promise.all(${JSON.stringify(paths)}.map(async path => {
