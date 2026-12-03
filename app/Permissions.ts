@@ -128,7 +128,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'claims.read': 'Read the claims people file about their own listing.',
   'claims.decide': 'Approve or reject a claim.',
   'deliveries.cancel': 'Cancel an undeliverable order and reconcile its payment.',
-  'payments.review': 'Review cancelled order payments and recheck the provider.',
+  'payments.review': 'Review order settlements and refunds with the payment provider.',
   'shares.review_holds': 'See grouped packing holds across farms and markets.',
   'deliveries.retry': 'Release an unstarted assignment or authorize a new pickup after an interrupted delivery.',
   'deliveries.read.issues': 'Read failed delivery attempts and the courier’s report.',

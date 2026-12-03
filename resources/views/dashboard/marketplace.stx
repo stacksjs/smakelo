@@ -70,6 +70,11 @@ export const operationLabels = {
   cancel: t('common.cancel'),
   recheckTransfer: t('marketplace.transfer_recheck'),
   recheckTransferConfirm: t('marketplace.transfer_recheck_confirm'),
+  destinationSettlementStates: {
+    settled: t('marketplace.destination_settlement_confirmed'),
+    pending: t('marketplace.destination_settlement_pending'),
+    unavailable: t('marketplace.destination_settlement_recheck_unavailable'),
+  },
   failed: t('common.error'),
   pickupFailed: t('marketplace.pickup_failed'),
   assignmentReleased: t('marketplace.assignment_released'),
@@ -440,6 +445,22 @@ defineClientPayload({ operationLabels, showListingConnect })
           </tr>
         </tbody>
       </table>
+    </section>
+    <section class="mt-5" aria-labelledby="marketplace-destination-settlements">
+      <h3 id="marketplace-destination-settlements" class="font-semibold text-gray-900 dark:text-white">{{ t('marketplace.destination_settlement_title') }}</h3>
+      <p :if="destinationSettlementNotice()" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ destinationSettlementNotice() }}</p>
+      <p :if="paymentPanels().destination === 'loading'" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('common.loading') }}</p>
+      <p :if="paymentPanels().destination === 'unavailable'" role="alert" class="mt-3 text-red-800 text-sm dark:text-red-200">{{ t('marketplace.destination_settlement_unavailable') }}</p>
+      <p :if="paymentPanels().destination === 'ready' && !destinationSettlements().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('marketplace.destination_settlement_empty') }}</p>
+      <div :if="paymentPanels().destination === 'ready' && destinationSettlements().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+        <article :for="payment in destinationSettlements()" :key="payment.orderId" class="flex flex-wrap gap-3 items-start justify-between py-4" x-cloak>
+          <div class="max-w-full min-w-0">
+            <h4 class="break-words font-medium text-gray-900 dark:text-white">{{ labels.orderReference.replace('{id}', String(payment.orderId)) }} · {{ payment.businessName }}</h4>
+            <p class="mt-1 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.destination_settlement_card_captured') }} · {{ amount(payment.amountCents, payment.currency) }}</p>
+          </div>
+          <Button type="button" variant="secondary" :disabled="working()" @click="recheckDestinationPayment(payment.orderId)">{{ t('marketplace.destination_settlement_recheck') }}</Button>
+        </article>
+      </div>
     </section>
     <section class="mt-5" aria-labelledby="marketplace-wallet-transfers">
       <h3 id="marketplace-wallet-transfers" class="font-semibold text-gray-900 dark:text-white">{{ t('marketplace.wallet_transfers_title') }}</h3>
@@ -1056,6 +1077,7 @@ import type { cancellationPayments } from '../../../app/Actions/Order/cancel'
 import type { CancellationRefundEvidence } from '../../../app/Actions/Order/refund'
 import type { SupportRefundSettlement } from '../../../app/Actions/Order/support-refund-settlement'
 import type { connectTransferBalance } from '../../../app/Actions/Payment/connect-transfer-balance'
+import type { pendingDestinationSettlements } from '../../../app/Actions/Payment/destination-settlement'
 import type { merchantConnectStatus } from '../../../app/Actions/Payment/merchant-connect'
 import type { pendingWalletTransfers } from '../../../app/Actions/Payment/wallet-transfer'
 import type { ReviewFlagRecord } from '../../../app/Actions/Review/moderation'
@@ -1074,6 +1096,7 @@ type InvitationLink = NonNullable<Awaited<ReturnType<typeof courierInvitationLin
 type SupportIssue = Awaited<ReturnType<typeof openAdminOrderIssues>>[number]
 type PaymentCheck = Awaited<ReturnType<typeof cancellationPayments>>[number]
 type TransferBalance = Awaited<ReturnType<typeof connectTransferBalance>>
+type DestinationSettlement = Awaited<ReturnType<typeof pendingDestinationSettlements>>[number]
 type WalletTransfer = Awaited<ReturnType<typeof pendingWalletTransfers>>[number]
 type DineRefund = Awaited<ReturnType<typeof marketplaceDineRefunds>>[number]
 type ConnectStatus = Awaited<ReturnType<typeof merchantConnectStatus>>['state']
@@ -1109,8 +1132,8 @@ const markets = state<MarketStatus[]>([])
 const canManageMarket = state(false)
 const deliveryIssues = state<DeliveryIssue[]>([])
 const paymentReview = state<PaymentCheck[]>([])
-type PaymentPanel = 'cancellations' | 'dineIn' | 'wallet'
-const loadingPaymentPanels = { cancellations: 'loading', dineIn: 'loading', wallet: 'loading' } as const
+type PaymentPanel = 'cancellations' | 'dineIn' | 'wallet' | 'destination'
+const loadingPaymentPanels = { cancellations: 'loading', dineIn: 'loading', wallet: 'loading', destination: 'loading' } as const
 const paymentPanels = state<Record<PaymentPanel, 'loading' | 'ready' | 'unavailable'>>(loadingPaymentPanels)
 const cancellationRefundCheck = state<{ id: number, data: CancellationRefundEvidence | null } | null>(null)
 const checkingCancellationRefund = state(false)
@@ -1127,6 +1150,8 @@ const cancellationRefundOutstanding = derived(() => {
   return data ? data.capturedCents - data.refundedCents : 0
 })
 const transferBalance = state<TransferBalance | null>(null)
+const destinationSettlements = state<DestinationSettlement[]>([])
+const destinationSettlementNotice = state('')
 const walletTransfers = state<WalletTransfer[]>([])
 const transferBalanceRows = derived(() => {
   const snapshot = transferBalance()
@@ -1296,10 +1321,12 @@ async function load() {
       case 'paymentReview':
         paymentPanels.set(loadingPaymentPanels)
         transferBalance.set(null)
+        destinationSettlementNotice.set('')
         await Promise.all([
           receivePaymentPanel('cancellations', dashboardApi<Data<PaymentCheck[]>>('/api/admin/cancellation-payments'), data => paymentReview.set(data)),
           receivePaymentPanel('dineIn', dashboardApi<Data<DineRefund[]>>('/api/admin/dine-refunds'), data => dineRefunds.set(data)),
           receivePaymentPanel('wallet', dashboardApi<Data<WalletTransfer[]>>('/api/admin/wallet-transfers'), data => walletTransfers.set(data)),
+          receivePaymentPanel('destination', dashboardApi<Data<DestinationSettlement[]>>('/api/admin/destination-settlements'), data => destinationSettlements.set(data)),
           receive(dashboardApi<Data<TransferBalance>>('/api/admin/connect-transfer-balance')
             .then(result => result.data).catch(() => ({ state: 'unavailable' } as const)), data => transferBalance.set(data)),
         ])
@@ -1765,6 +1792,26 @@ function askPaymentCheck(check: PaymentCheck) {
     label: labels.retryRefund,
     description: labels.retryRefundConfirm,
   })
+}
+
+async function recheckDestinationPayment(orderId: number) {
+  if (working())
+    return
+  const request = requestNumber
+  working.set(true)
+  destinationSettlementNotice.set('')
+  const result = await dashboardApi<Data<{ state: 'pending' | 'settled' }>>(
+    `/api/admin/destination-settlements/${orderId}/recheck`,
+    { method: 'POST', body: {} },
+  ).catch(() => null)
+  if (request === requestNumber && active() === 'paymentReview') {
+    const state = result?.data?.state ?? 'unavailable'
+    if (state === 'settled')
+      destinationSettlements.update(rows => rows.filter(row => row.orderId !== orderId))
+    const order = labels.orderReference.replace('{id}', String(orderId))
+    destinationSettlementNotice.set(`${order} · ${labels.destinationSettlementStates[state]}`)
+  }
+  working.set(false)
 }
 
 function askDineRefundCheck(check: DineRefund) {

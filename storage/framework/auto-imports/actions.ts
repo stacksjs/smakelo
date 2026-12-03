@@ -122,6 +122,7 @@ export const actions = {
   'Actions/Payment/checkout': '../../../app/Actions/Payment/checkout.ts',
   'Actions/Payment/connect-support-refund': '../../../app/Actions/Payment/connect-support-refund.ts',
   'Actions/Payment/connect-transfer-balance': '../../../app/Actions/Payment/connect-transfer-balance.ts',
+  'Actions/Payment/destination-settlement': '../../../app/Actions/Payment/destination-settlement.ts',
   'Actions/Payment/merchant-connect': '../../../app/Actions/Payment/merchant-connect.ts',
   'Actions/Payment/native-handoff': '../../../app/Actions/Payment/native-handoff.ts',
   'Actions/Payment/native-wallet': '../../../app/Actions/Payment/native-wallet.ts',

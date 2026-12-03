@@ -233,7 +233,8 @@ const canonicalPath = '/kitchen'
                       class="storefront-cta storefront-cta-small"
                     >{{ nextStep(order).label }}</button>
 
-                    <span :if="order.awaitingPayment" role="status" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.waiting_payment') }}</span>
+                    <span :if="order.awaitingSettlement" role="status" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.waiting_settlement') }}</span>
+                    <span :if="order.awaitingPayment && !order.awaitingSettlement" role="status" class="text-[13px]" style="color: var(--ink-soft)">{{ t('kitchen.waiting_payment') }}</span>
                     <span :if="!order.awaitingPayment && order.nextActionAt" class="text-[13px]" style="color: var(--ink-soft)">
                       <span>{{ t('kitchen.scheduled_wait') }}</span>
                       <time :datetime="order.nextActionAt">{{ scheduledTimeLabel(order.nextActionAt, board().business.timeZone) }}</time>

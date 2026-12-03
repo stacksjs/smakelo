@@ -863,6 +863,7 @@ kitchen:
   cancel_confirm: "This removes the order from the kitchen queue. Any card payment will be checked for a refund."
   keep_order: "Keep order"
   waiting_payment: Waiting for Stripe payment confirmation
+  waiting_settlement: Card payment received. Waiting for merchant settlement.
   payment_refunded: "Payment refunded."
   cancel_tab_closed: "This round belongs to a closed or partially paid tab."
   courier_retry_exhausted: "No courier took the retry offer"
@@ -1152,6 +1153,14 @@ marketplace:
   payment_review_title: "Payment review"
   payment_review_refresh: "Refresh"
   wallet_transfers_title: "Merchant transfers"
+  destination_settlement_title: "Card settlement"
+  destination_settlement_empty: "No captured card payments are waiting for settlement."
+  destination_settlement_unavailable: "Card settlements could not be loaded."
+  destination_settlement_card_captured: "Card payment received"
+  destination_settlement_recheck: "Recheck settlement"
+  destination_settlement_confirmed: "Merchant settlement verified."
+  destination_settlement_pending: "Stripe has yet to confirm merchant settlement."
+  destination_settlement_recheck_unavailable: "The settlement check is unavailable. Refresh the list and try again."
   wallet_transfers_empty: "All merchant transfers are up to date."
   wallet_transfers_unavailable: "Wallet transfers are unavailable. Refresh to try again."
   wallet_transfer_proceeds: "Merchant proceeds"

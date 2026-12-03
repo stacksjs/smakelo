@@ -697,6 +697,8 @@ describe('what is closed to a stranger', () => {
     ['GET', '/admin/cancellation-payments'],
     ['GET', '/admin/cancellation-payments/1/refund-evidence'],
     ['GET', '/admin/connect-transfer-balance'],
+    ['GET', '/admin/destination-settlements'],
+    ['POST', '/admin/destination-settlements/1/recheck'],
     ['GET', '/admin/wallet-transfers'],
     ['POST', '/admin/wallet-transfers/1/recheck'],
     ['GET', '/admin/farm-box-holds'],
@@ -1469,6 +1471,13 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get(evidencePath, admin)).status).toBe(404)
     expect((await get('/admin/connect-transfer-balance', merchant)).status).toBe(403)
     expect((await get('/admin/connect-transfer-balance', admin)).body.data).toEqual({ state: 'disabled' })
+    expect((await get('/admin/destination-settlements', merchant)).status).toBe(403)
+    expect((await post('/admin/destination-settlements/1/recheck', {}, merchant)).status).toBe(403)
+    const capturedQueue = await route.handleRequest(new Request('http://localhost/admin/destination-settlements', { headers: admin }))
+    expect(capturedQueue.status).toBe(200)
+    expect(capturedQueue.headers.get('cache-control')).toBe('private, no-store')
+    expect((await capturedQueue.json()).data).toEqual([])
+    expect((await post('/admin/destination-settlements/1/recheck', {}, admin)).status).toBe(404)
     expect((await get('/admin/wallet-transfers', merchant)).status).toBe(403)
     expect((await post('/admin/wallet-transfers/1/recheck', {}, merchant)).status).toBe(403)
     const walletQueue = await get('/admin/wallet-transfers', admin)

@@ -46,6 +46,7 @@ export interface BoardOrder {
   tableLabel: string | null
   dispatchProgress: DispatchProgress | null
   awaitingPayment: boolean
+  awaitingSettlement: boolean
   canCancel: boolean
   cancellationPayment: CancellationPaymentState | null
   csaBox: { planName: string, feeds: string, packingDate: string } | null
@@ -114,6 +115,10 @@ export async function boardFor(slug: string, now = new Date()): Promise<Merchant
       )
       SELECT orders.*, tabs.status AS tab_status, tabs.paid_cents AS tab_paid, cancellation.payment_state AS cancellation_payment,
         ${AWAITING_PAYMENT} AS awaiting_payment,
+        destination.id IS NOT NULL AND COALESCE(orders.checkout_wallet_cents, 0) = 0 AND EXISTS (
+          SELECT 1 FROM payments p WHERE p.order_id = orders.id AND p.payment_provider = 'stripe'
+            AND p.status = 'processing' AND p.provider_captured_at IS NOT NULL
+        ) AS captured_card_payment,
         box.plan_name AS csa_plan_name, box.feeds AS csa_feeds, box.packing_date AS csa_packing_date
       FROM visible JOIN orders ON orders.id = visible.id
       LEFT JOIN tabs ON tabs.id = orders.tab_id
@@ -302,6 +307,7 @@ async function shapeOrder(
     tableLabel,
     dispatchProgress,
     awaitingPayment: Number(order.awaiting_payment) === 1,
+    awaitingSettlement: Number(order.awaiting_payment) === 1 && Number(order.captured_card_payment) === 1,
     canCancel: canCancelInKitchen(order.status, order.order_type) && canChangeTab(order),
     cancellationPayment: (order.cancellation_payment ?? null) as CancellationPaymentState | null,
     csaBox: order.csa_packing_date ? {

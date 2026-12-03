@@ -862,6 +862,7 @@ kitchen:
   cancel_confirm: "Die Zubereitung der Bestellung wird beendet. Wir prüfen, ob eine Kartenzahlung erstattet werden muss."
   keep_order: "Bestellung behalten"
   waiting_payment: Warten auf die Zahlungsbestätigung von Stripe
+  waiting_settlement: Kartenzahlung erhalten. Die Abrechnung mit dem Betrieb steht aus.
   payment_refunded: "Zahlung erstattet."
   cancel_tab_closed: "Diese Runde gehört zu einer geschlossenen oder teilweise bezahlten Rechnung."
   courier_retry_exhausted: "Kein Kurier hat das erneute Angebot angenommen"
@@ -1151,6 +1152,14 @@ marketplace:
   payment_review_title: "Zahlungsprüfung"
   payment_review_refresh: "Aktualisieren"
   wallet_transfers_title: "Auszahlungen an Betriebe"
+  destination_settlement_title: "Abrechnung von Kartenzahlungen"
+  destination_settlement_empty: "Derzeit warten keine Kartenzahlungen auf die Abrechnung."
+  destination_settlement_unavailable: "Die Kartenzahlungen konnten nicht geladen werden."
+  destination_settlement_card_captured: "Kartenzahlung erhalten"
+  destination_settlement_recheck: "Abrechnung prüfen"
+  destination_settlement_confirmed: "Die Abrechnung mit dem Betrieb wurde bestätigt."
+  destination_settlement_pending: "Stripe hat die Abrechnung mit dem Betrieb noch nicht bestätigt."
+  destination_settlement_recheck_unavailable: "Die Abrechnung konnte nicht geprüft werden. Aktualisiere die Liste und versuche es erneut."
   wallet_transfers_empty: "Alle Auszahlungen an Betriebe sind auf dem aktuellen Stand."
   wallet_transfers_unavailable: "Überweisungen aus Guthaben sind nicht verfügbar. Lade die Ansicht erneut."
   wallet_transfer_proceeds: "Erlös für den Betrieb"

@@ -60,6 +60,7 @@ import { confirmPayment, nativeOrderPayment, paymentNotice, preparePayment } fro
 import { readNativePayment, signNativePayment } from '../app/Actions/Payment/native-handoff'
 import { receiveOrderPaymentWebhook } from '../app/Actions/Payment/order-webhook'
 import { connectTransferBalance } from '../app/Actions/Payment/connect-transfer-balance'
+import { pendingDestinationSettlements, recheckDestinationSettlement } from '../app/Actions/Payment/destination-settlement'
 import { merchantConnectAccess, merchantConnectStatus, startMerchantConnect } from '../app/Actions/Payment/merchant-connect'
 import { pendingWalletTransfers, recheckWalletTransfer } from '../app/Actions/Payment/wallet-transfer'
 import { beginShareCheckout, receiveShareBillingWebhook, shareBillingConfigured, shareCheckoutStatus } from '../app/Actions/Csa/billing'
@@ -2196,6 +2197,30 @@ route.get('/admin/wallet-transfers', async (request) => {
     return refuse(viewer)
 
   return Response.json({ data: await pendingWalletTransfers() }, { headers: { 'Cache-Control': 'private, no-store' } })
+})
+
+route.get('/admin/destination-settlements', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'payments.review'))
+    return refuse(viewer)
+  return Response.json({ data: await pendingDestinationSettlements() }, { headers: privatePaymentHeaders })
+})
+
+route.post('/admin/destination-settlements/{id}/recheck', async (request) => {
+  const viewer = await viewerOf(request)
+  if (!can(viewer, 'payments.review'))
+    return refuse(viewer)
+
+  const orderId = Number(request.getParam('id'))
+  if (!Number.isSafeInteger(orderId) || orderId < 1)
+    return Response.json({ data: null }, { status: 404, headers: privatePaymentHeaders })
+  try {
+    const state = await recheckDestinationSettlement(orderId)
+    return Response.json({ data: state ? { state } : null }, { status: state ? 200 : 404, headers: privatePaymentHeaders })
+  }
+  catch {
+    return Response.json({ data: null }, { status: 503, headers: privatePaymentHeaders })
+  }
 })
 
 route.post('/admin/wallet-transfers/{id}/recheck', async (request) => {

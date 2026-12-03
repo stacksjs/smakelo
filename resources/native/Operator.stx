@@ -635,6 +635,7 @@ onMount(() => {
           <Text class="text-[15px] text-fg" :text="formatOrderItems(order)" />
           <Text :show="order.note" :class="ui.subtitle" :text="'Note: ' + order.note" />
           <Text :class="ui.caption" :text="order.status + ' · ' + order.minutesAgo + ' min ago'" />
+          <Text :show="order.awaitingPayment" :class="ui.subtitle" :text="copy.t(order.awaitingSettlement ? 'kitchen.waiting_settlement' : 'kitchen.waiting_payment')" />
           <Button
             :show="Boolean(nextOrderAction(order))"
             :disabled="working()"

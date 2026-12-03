@@ -862,6 +862,7 @@ kitchen:
   cancel_confirm: "De bestelling verdwijnt uit de wachtrij in de keuken. We controleren of een kaartbetaling moet worden terugbetaald."
   keep_order: "Bestelling behouden"
   waiting_payment: Wachten op betalingsbevestiging van Stripe
+  waiting_settlement: Kaartbetaling ontvangen. De afrekening met de zaak is nog in behandeling.
   payment_refunded: "Betaling terugbetaald."
   cancel_tab_closed: "Deze ronde hoort bij een gesloten of gedeeltelijk betaalde rekening."
   courier_retry_exhausted: "Geen bezorger heeft het nieuwe aanbod aangenomen"
@@ -1151,6 +1152,14 @@ marketplace:
   payment_review_title: "Betalingscontrole"
   payment_review_refresh: "Vernieuwen"
   wallet_transfers_title: "Overboekingen aan zaken"
+  destination_settlement_title: "Afrekening van kaartbetalingen"
+  destination_settlement_empty: "Er wachten geen kaartbetalingen op afrekening."
+  destination_settlement_unavailable: "De kaartbetalingen konden niet worden geladen."
+  destination_settlement_card_captured: "Kaartbetaling ontvangen"
+  destination_settlement_recheck: "Afrekening controleren"
+  destination_settlement_confirmed: "De afrekening met de zaak is bevestigd."
+  destination_settlement_pending: "Stripe heeft de afrekening met de zaak nog niet bevestigd."
+  destination_settlement_recheck_unavailable: "De afrekening kon niet worden gecontroleerd. Vernieuw de lijst en probeer het opnieuw."
   wallet_transfers_empty: "Alle overboekingen aan zaken zijn bijgewerkt."
   wallet_transfers_unavailable: "Overboekingen uit tegoed zijn niet beschikbaar. Vernieuw de pagina om het opnieuw te proberen."
   wallet_transfer_proceeds: "Opbrengst voor de zaak"
