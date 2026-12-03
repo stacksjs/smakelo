@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
+import { voteOnReview } from '../../app/Actions/Review/write'
 import { recentActivity } from '../../app/Actions/Social/activity'
-import { followTaster } from '../../app/Actions/Social/lists'
+import { featuredCuratedLists, featuredTasters } from '../../app/Actions/Social/discovery'
+import { addBusinessToList, createCuratedList, followTaster, removeBusinessFromList } from '../../app/Actions/Social/lists'
 import { ensureProfile, publicProfile, updateProfile } from '../../app/Actions/Social/profile'
 import { customerForAccount, customerForVisitor } from '../../app/Actions/Visitor/identity'
 import { factory, refreshDatabase } from '../support/database'
@@ -9,7 +11,8 @@ const database = refreshDatabase()
 
 /** Two places in one market, an account that reviews, and a guest who does too. */
 async function seedScene() {
-  const [marketId] = database.seed('markets', [factory.market()])
+  const marketSlug = `los-angeles-${Math.random().toString(36).slice(2, 8)}`
+  const [marketId] = database.seed('markets', [factory.market({ slug: marketSlug })])
   const [tacosId, cafeId] = database.seed('businesses', [
     factory.business({ slug: 'taqueria-sol', name: 'Taqueria Sol', type: 'restaurant', is_partner: 1, market_id: marketId }),
     factory.business({ slug: 'fog-and-filter', name: 'Fog & Filter', type: 'cafe', is_partner: 1, market_id: marketId }),
@@ -32,7 +35,7 @@ async function seedScene() {
     { uuid: crypto.randomUUID(), business_review_id: newer, url: '/uploads/reviews/two.jpg', alt: '', position: 1 },
   ])
 
-  return { marketId: marketId!, tacosId: tacosId!, cafeId: cafeId!, mayaId: mayaId!, noorId: noorId!, older: older!, newer: newer!, guestReview: guestReview!, hidden: hidden! }
+  return { marketId: marketId!, marketSlug, tacosId: tacosId!, cafeId: cafeId!, mayaId: mayaId!, noorId: noorId!, older: older!, newer: newer!, guestReview: guestReview!, hidden: hidden! }
 }
 
 describe('the activity feed', () => {
@@ -85,6 +88,59 @@ describe('the activity feed', () => {
     const item = feed.items.find(entry => entry.id === `review-${scene.older}`)!
     expect(item.excerpt.length).toBeLessThanOrEqual(281)
     expect(item.truncated).toBe(true)
+  })
+
+  test('scopes the feed to followed tasters, includes market lists, and marks viewer helpful votes', async () => {
+    const scene = await seedScene()
+    await ensureProfile(scene.mayaId)
+    await followTaster(scene.noorId, scene.mayaId)
+
+    const created = await createCuratedList(scene.mayaId, {
+      title: 'Westside Coffee & Tacos',
+      description: 'Two stops worth the walk.',
+      city: 'Santa Monica',
+      isPublic: true,
+    })
+    expect(created.ok).toBe(true)
+    if (!created.ok)
+      return
+
+    await addBusinessToList(scene.mayaId, created.list.slug, 'fog-and-filter', {
+      note: 'Sit by the window.',
+      recommendedDish: 'Flat white',
+    })
+
+    await voteOnReview(scene.newer, undefined, true, scene.noorId)
+
+    const followingFeed = await recentActivity({
+      market: scene.marketSlug,
+      followingUserId: scene.noorId,
+      viewerUserId: scene.noorId,
+      limit: 10,
+    })
+    // Includes Maya's public list in the market AND her reviews, excludes Passing Guest.
+    expect(followingFeed.items.some(item => item.kind === 'list' && item.list?.slug === created.list.slug)).toBe(true)
+    expect(followingFeed.items.some(item => item.id === `review-${scene.guestReview}`)).toBe(false)
+
+    const votedReview = followingFeed.items.find(item => item.id === `review-${scene.newer}`)!
+    expect(votedReview.reviewId).toBe(scene.newer)
+    expect(votedReview.voted).toBe(true)
+    expect(votedReview.helpfulCount).toBe(1)
+
+    const tasters = await featuredTasters({ market: scene.marketSlug, viewerUserId: scene.noorId, limit: 6 })
+    expect(tasters.length).toBeGreaterThanOrEqual(1)
+    expect(tasters[0]!.name).toBe('Maya Okafor')
+    expect(tasters[0]!.isFollowing).toBe(true)
+    expect(tasters[0]!.counts.lists).toBe(1)
+
+    const lists = await featuredCuratedLists({ market: scene.marketSlug, limit: 6 })
+    expect(lists.map(list => list.slug)).toContain(created.list.slug)
+    expect(lists[0]!.previewPlaces.map(place => place.slug)).toContain('fog-and-filter')
+
+    const removed = await removeBusinessFromList(scene.mayaId, created.list.slug, 'fog-and-filter')
+    expect(removed.ok).toBe(true)
+    if (removed.ok)
+      expect(removed.list.items).toHaveLength(0)
   })
 })
 

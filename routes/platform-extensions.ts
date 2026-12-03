@@ -19,9 +19,10 @@ import { proposeSubstitution, respondToSubstitution } from '../app/Actions/Order
 import { readSupportRefundSettlement } from '../app/Actions/Order/support-refund-settlement'
 import { prepareNativePaymentSheet } from '../app/Actions/Payment/native-wallet'
 import { decideReviewFlag, flagReview, pendingReviewFlags } from '../app/Actions/Review/moderation'
-import { addBusinessToList, createCuratedList, followedTasterRecommendations, followTaster, publicCuratedList, unfollowTaster, userCuratedLists } from '../app/Actions/Social/lists'
+import { addBusinessToList, createCuratedList, followedTasterRecommendations, followTaster, publicCuratedList, removeBusinessFromList, unfollowTaster, userCuratedLists } from '../app/Actions/Social/lists'
 import { recentActivity } from '../app/Actions/Social/activity'
 import { answerQuestion, answersFor, askQuestion, placeIdBySlug, questionsFor, withdraw } from '../app/Actions/Social/community'
+import { featuredCuratedLists, featuredTasters } from '../app/Actions/Social/discovery'
 import { ensureProfile, profileByHandle, publicProfile, updateProfile } from '../app/Actions/Social/profile'
 import { customerForBuyer } from '../app/Actions/Visitor/identity'
 
@@ -576,16 +577,60 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     return response.json({ data: res.list })
   })
 
-  // ── Activity and public profiles ──
+  route.delete('/lists/{slug}/items/{businessSlug}', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const businessSlug = String(request?.getParam?.('businessSlug') ?? '')
+    const res = await removeBusinessFromList(userId, slug, businessSlug)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.list })
+  })
 
-  /** `GET /api/activity?market=&type=&offset=&limit=`: what people have been doing, newest first. Public. */
+  // ── Activity, social discovery, and public profiles ──
+
+  /** `GET /api/activity?market=&type=&scope=&offset=&limit=`: what people have been doing, newest first. */
   route.get('/activity', async (request: any) => {
+    const viewerUserId = await signedInUserId(request)
+    const scope = request?.query?.scope ? String(request.query.scope) : ''
+    if (scope === 'following' && !viewerUserId) {
+      return response.json({
+        data: { items: [], nextOffset: null, requiresSignIn: true },
+      })
+    }
     return response.json({
       data: await recentActivity({
         market: request?.query?.market ? String(request.query.market) : undefined,
         type: request?.query?.type ? String(request.query.type) : undefined,
+        followingUserId: scope === 'following' && viewerUserId ? viewerUserId : undefined,
+        viewerUserId,
+        viewerVisitorToken: visitorOf(request) || undefined,
         offset: Number(request?.query?.offset ?? 0),
         limit: Number(request?.query?.limit ?? 10),
+      }),
+    })
+  })
+
+  /** `GET /api/social/people?market=&limit=`: active public local tasters to discover and follow. */
+  route.get('/social/people', async (request: any) => {
+    const viewerUserId = await signedInUserId(request)
+    return response.json({
+      data: await featuredTasters({
+        market: request?.query?.market ? String(request.query.market) : undefined,
+        viewerUserId,
+        limit: Number(request?.query?.limit ?? 8),
+      }),
+    })
+  })
+
+  /** `GET /api/social/lists?market=&limit=`: featured public neighborhood food lists. */
+  route.get('/social/lists', async (request: any) => {
+    return response.json({
+      data: await featuredCuratedLists({
+        market: request?.query?.market ? String(request.query.market) : undefined,
+        limit: Number(request?.query?.limit ?? 6),
       }),
     })
   })
@@ -626,7 +671,13 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     if (!profile)
       return response.json({ message: 'Nobody here by that name.' }, 404)
     const owner = await profileByHandle(handle)
-    const timeline = await recentActivity({ authorUserId: owner!.userId, offset: Number(request?.query?.offset ?? 0), limit: Number(request?.query?.limit ?? 10) })
+    const timeline = await recentActivity({
+      authorUserId: owner!.userId,
+      viewerUserId: viewerId,
+      viewerVisitorToken: visitorOf(request) || undefined,
+      offset: Number(request?.query?.offset ?? 0),
+      limit: Number(request?.query?.limit ?? 10),
+    })
     return response.json({ data: { profile, timeline } })
   })
 

@@ -179,6 +179,36 @@ export async function addBusinessToList(
   return { ok: true, list: full! }
 }
 
+export async function removeBusinessFromList(
+  userId: number,
+  listSlug: string,
+  businessSlug: string,
+): Promise<{ ok: true, list: CuratedListView } | { ok: false, status: 403 | 404, reason: string }> {
+  const list = await db.selectFrom('curated_lists')
+    .where('slug', '=', listSlug)
+    .selectAll()
+    .executeTakeFirst() as Record<string, unknown> | undefined
+  if (!list)
+    return { ok: false, status: 404, reason: 'List not found.' }
+  if (Number(list.user_id) !== userId)
+    return { ok: false, status: 403, reason: 'Only the list creator can edit places.' }
+
+  const biz = await db.selectFrom('businesses')
+    .where('slug', '=', businessSlug)
+    .select(['id'])
+    .executeTakeFirst() as { id: number } | undefined
+  if (!biz)
+    return { ok: false, status: 404, reason: 'Business not found.' }
+
+  await db.deleteFrom('curated_list_items')
+    .where('curated_list_id', '=', Number(list.id))
+    .where('business_id', '=', Number(biz.id))
+    .execute()
+
+  const full = await loadListView(listSlug, userId)
+  return { ok: true, list: full! }
+}
+
 async function loadListView(listSlug: string, viewerUserId: number | null): Promise<CuratedListView | null> {
   const list = await db.selectFrom('curated_lists')
     .where('slug', '=', listSlug)

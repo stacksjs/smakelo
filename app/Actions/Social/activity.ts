@@ -1,5 +1,7 @@
 import { db } from '@stacksjs/database/runtime'
 import { visualFor } from '../Business/identity'
+import { customerForBuyer } from '../Visitor/identity'
+import { followedTasterIds } from './lists'
 import { personMark, publicHandles } from './profile'
 
 /**
@@ -41,6 +43,8 @@ export interface ActivityItem {
   /** Stable across pages: `review-12`, `list-4`. */
   id: string
   kind: 'review' | 'list'
+  /** Numeric id of the review when `kind === 'review'`, for helpful voting. */
+  reviewId: number | null
   /** When it happened, as the database wrote it. */
   at: string
   person: ActivityPerson
@@ -53,6 +57,8 @@ export interface ActivityItem {
   verified: boolean
   photos: Array<{ url: string, alt: string }>
   helpfulCount: number
+  /** Whether the current viewer has already marked this review helpful. */
+  voted: boolean
   list: { slug: string, title: string, city: string, itemCount: number } | null
 }
 
@@ -63,6 +69,12 @@ export interface ActivityQuery {
   type?: string
   /** Only what this account did: a profile's timeline. */
   authorUserId?: number
+  /** Only reviews and lists by people this user follows. */
+  followingUserId?: number
+  /** Current viewer user id for computing per-review helpful vote state. */
+  viewerUserId?: number | null
+  /** Current visitor token for computing guest helpful vote state. */
+  viewerVisitorToken?: string | null
   offset?: number
   limit?: number
 }
@@ -92,6 +104,13 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
   // One more than a page from each source, so the merge knows whether another page exists.
   const reach = offset + limit + 1
 
+  let followedIds: number[] | null = null
+  if (query.followingUserId) {
+    followedIds = await followedTasterIds(query.followingUserId)
+    if (followedIds.length === 0)
+      return { items: [], nextOffset: null }
+  }
+
   const where: string[] = ['br.is_published = 1', 'br.deleted_at IS NULL', 'b.deleted_at IS NULL']
   const params: unknown[] = []
 
@@ -107,6 +126,10 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
     where.push('c.user_id = ?')
     params.push(query.authorUserId)
   }
+  if (followedIds) {
+    where.push(`c.user_id IN (${followedIds.map(() => '?').join(',')})`)
+    params.push(...followedIds)
+  }
 
   const reviewRows = await rows(`
     SELECT br.id, br.rating, br.body, br.helpful_count, br.order_id, br.created_at,
@@ -119,18 +142,40 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
     ORDER BY br.created_at DESC, br.id DESC
     LIMIT ?`, [...params, reach])
 
-  // A list belongs to a person, not a place: it is on a profile's timeline and
-  // on the unfiltered feed, and not under "Coffee" or one market.
-  const listRows = query.type || query.market
+  // Public curated lists appear on the unfiltered feed, on profiles, on
+  // following feeds, and on market-scoped feeds when at least one place in
+  // the list sits in that market. Filtering by a single place type (e.g.
+  // "Coffee") focuses on place reviews only.
+  const listWhere: string[] = ['cl.is_public = 1']
+  const listParams: unknown[] = []
+  if (query.authorUserId) {
+    listWhere.push('cl.user_id = ?')
+    listParams.push(query.authorUserId)
+  }
+  if (followedIds) {
+    listWhere.push(`cl.user_id IN (${followedIds.map(() => '?').join(',')})`)
+    listParams.push(...followedIds)
+  }
+  if (query.market) {
+    listWhere.push(`EXISTS (
+      SELECT 1 FROM curated_list_items cli
+      JOIN businesses b ON b.id = cli.business_id
+      JOIN markets m ON m.id = b.market_id
+      WHERE cli.curated_list_id = cl.id AND m.slug = ? AND b.deleted_at IS NULL
+    )`)
+    listParams.push(query.market)
+  }
+
+  const listRows = query.type
     ? []
     : await rows(`
       SELECT cl.id, cl.slug, cl.title, cl.city, cl.created_at, cl.user_id, u.name AS author_name,
         (SELECT COUNT(*) FROM curated_list_items cli WHERE cli.curated_list_id = cl.id) AS item_count
       FROM curated_lists cl
       JOIN users u ON u.id = cl.user_id
-      WHERE cl.is_public = 1 ${query.authorUserId ? 'AND cl.user_id = ?' : ''}
+      WHERE ${listWhere.join(' AND ')}
       ORDER BY cl.created_at DESC, cl.id DESC
-      LIMIT ?`, query.authorUserId ? [query.authorUserId, reach] : [reach])
+      LIMIT ?`, [...listParams, reach])
 
   const merged = [
     ...reviewRows.map(row => ({ kind: 'review' as const, at: String(row.created_at ?? ''), id: Number(row.id), row })),
@@ -142,10 +187,12 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
 
   const reviewIds = page.filter(entry => entry.kind === 'review').map(entry => entry.id)
   const photosByReview = new Map<number, Array<{ url: string, alt: string }>>()
+  const votedReviewIds = new Set<number>()
 
   if (reviewIds.length > 0) {
+    const placeholders = reviewIds.map(() => '?').join(',')
     const photoRows = await rows(
-      `SELECT business_review_id, url, alt FROM review_photos WHERE business_review_id IN (${reviewIds.map(() => '?').join(',')}) ORDER BY position ASC, id ASC`,
+      `SELECT business_review_id, url, alt FROM review_photos WHERE business_review_id IN (${placeholders}) ORDER BY position ASC, id ASC`,
       reviewIds,
     )
     for (const photo of photoRows) {
@@ -153,6 +200,18 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
       const list = photosByReview.get(reviewId) ?? []
       list.push({ url: String(photo.url), alt: String(photo.alt ?? '') })
       photosByReview.set(reviewId, list)
+    }
+
+    if (query.viewerUserId || query.viewerVisitorToken) {
+      const viewerCustomerId = await customerForBuyer(query.viewerVisitorToken || undefined, query.viewerUserId ?? undefined).catch(() => null)
+      if (viewerCustomerId) {
+        const voteRows = await rows(
+          `SELECT business_review_id FROM review_votes WHERE customer_id = ? AND helpful = 1 AND business_review_id IN (${placeholders})`,
+          [viewerCustomerId, ...reviewIds],
+        )
+        for (const vote of voteRows)
+          votedReviewIds.add(Number(vote.business_review_id))
+      }
     }
   }
 
@@ -167,6 +226,7 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
       return {
         id: `list-${id}`,
         kind,
+        reviewId: null,
         at,
         person,
         place: null,
@@ -176,6 +236,7 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
         verified: false,
         photos: [],
         helpfulCount: 0,
+        voted: false,
         list: { slug: String(row.slug), title: String(row.title), city: String(row.city ?? ''), itemCount: Number(row.item_count ?? 0) },
       }
     }
@@ -185,6 +246,7 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
     return {
       id: `review-${id}`,
       kind,
+      reviewId: id,
       at,
       person,
       place: {
@@ -205,6 +267,7 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
       verified: row.order_id != null,
       photos: photosByReview.get(id) ?? [],
       helpfulCount: Number(row.helpful_count ?? 0),
+      voted: votedReviewIds.has(id),
       list: null,
     }
   })
