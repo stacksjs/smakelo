@@ -62,10 +62,15 @@ export async function openNativePayment(
     throw new Error('Secure payment could not open on this device.')
   if (!await api.current())
     throw new Error('Your session changed. Open checkout again.')
-  const result = await browser.open(api.origin + nativeLocalizedPath(payment.path as `/${string}`, language), { mode: 'auth', callbackScheme: 'tipami' })
-  if (result.error)
+  const result = await browser.open(api.origin + nativeLocalizedPath(payment.path as `/${string}`, language), {
+    mode: 'auth', callbackScheme: 'tipami',
+  }).catch(() => ({ error: true }))
+  if (!await api.current())
+    throw new Error('Your session changed. Open checkout again.')
+  const receipt = await nativePaymentFor(api, orderId)
+  if (result.error && receipt.state === 'payment')
     throw new Error('Secure payment could not open. Try again.')
-  return await nativePaymentFor(api, orderId)
+  return receipt
 }
 
 export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, host: NativeApiHost, slug: string) {

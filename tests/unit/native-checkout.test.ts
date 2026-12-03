@@ -197,3 +197,48 @@ test('native payment never opens an old buyer’s delayed browser grant', async 
   await expect(payment).rejects.toThrow('Your session changed')
   expect(opened).toBe(false)
 })
+
+test.each(['returned error', 'rejected call'])('a browser %s does not hide a payment the server has already verified', async (failure) => {
+  const grant = { state: 'payment', path: '/payment/native#grant.' + 'a'.repeat(43) }
+  let state: Record<string, string> = grant
+  const api = {
+    origin: 'https://tipami.example',
+    current: async () => true,
+    send: async () => ({ status: 200, ok: true, body: { data: state } }),
+  }
+  const browser = {
+    async open() {
+      if (failure === 'rejected call')
+        throw new Error('Browser session ended')
+      return { cancelled: false, error: 'Browser session ended' }
+    },
+  }
+
+  await expect(openNativePayment(api, browser, 9)).rejects.toThrow('Secure payment could not open')
+  expect(await openNativePayment(api, {
+    async open() {
+      state = { state: 'complete' }
+      return await browser.open()
+    },
+  }, 9)).toEqual({ state: 'complete' })
+})
+
+test('a browser return cannot refresh an old buyer’s receipt after the active session changes', async () => {
+  let current = true
+  let checks = 0
+  const result = openNativePayment({
+    origin: 'https://tipami.example',
+    current: async () => current,
+    async send() {
+      checks++
+      return { status: 200, ok: true, body: { data: { state: 'payment', path: '/payment/native#grant.' + 'a'.repeat(43) } } }
+    },
+  }, {
+    async open() {
+      current = false
+      return { cancelled: false }
+    },
+  }, 9)
+  await expect(result).rejects.toThrow('Your session changed')
+  expect(checks).toBe(1)
+})

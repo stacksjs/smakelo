@@ -58,7 +58,7 @@ type CheckoutIntent = Pick<Stripe.PaymentIntent, 'id' | 'livemode' | 'amount' | 
   & Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount' | 'latest_charge' | 'transfer_group'>>
 type CheckedFunds = Awaited<ReturnType<typeof verifyConnectFunds>>
 type CheckoutPayment = { transaction_id: string | null, status: string, amount: number, currency: string }
-type Confirmation = { ok: true } | { ok: false, status: 404 | 409 | 422 | 502, reason: string }
+type Confirmation = { ok: true } | { ok: false, status: 404 | 409 | 422 | 502, reason: string, walletPending?: true }
 
 export interface CheckoutProvider {
   publishableKey: string
@@ -190,7 +190,7 @@ function walletExpired(value: unknown): boolean {
   return typeof value === 'number' && value <= Date.now()
 }
 
-/** Describe an owned order, rechecking Stripe for older processing card payments. */
+/** Describe an owned order, reconciling an existing intent even if its confirmation has not arrived. */
 export async function nativeOrderPayment(
   orderId: number,
   buyer: Buyer,
@@ -213,15 +213,15 @@ export async function nativeOrderPayment(
     return { state: 'complete' }
   if (walletExpired(order.checkout_wallet_expires_at) || (payment && refunded(String(payment.status))))
     return { state: 'closed' }
-  if (payment?.status === 'processing' && payment.transaction_id && !order.checkout_wallet_cents) {
+  if (payment?.transaction_id && (payment.status === 'pending' || payment.status === 'processing')) {
     // A captured card can be processing locally while the merchant's
     // destination transfer and fee reconcile. The buyer can leave checkout.
-    if (payment.provider_captured_at)
+    if (payment.provider_captured_at && !order.checkout_wallet_cents)
       return { state: 'complete' }
     const confirmed = await confirmPayment(payment.transaction_id, buyer, loadProvider)
     if (confirmed.ok)
       return { state: 'complete' }
-    if (confirmed.status === 409)
+    if (confirmed.status === 409 && !confirmed.walletPending)
       return { state: 'closed' }
   }
   if (order.requires_checkout_payment == null && 'reason' in sandboxKeys())
@@ -515,7 +515,7 @@ export async function confirmPayment(
       return { ok: false, status: 422, reason: 'The payment does not match this order.' }
     const status = await savePayment(current, intent, plan, funds)
     if (current.checkout_wallet_cents && status === 'processing')
-      return { ok: false, status: 409, reason: 'The wallet credit on this order is still being verified.' }
+      return { ok: false, status: 409, reason: 'The wallet credit on this order is still being verified.', walletPending: true }
     // The buyer has paid even if Stripe has yet to expose the merchant's transfer and fee.
     return status === 'succeeded' || status === 'completed' || status === 'processing' ? { ok: true } : closed
   }, sqliteWriteOptions())

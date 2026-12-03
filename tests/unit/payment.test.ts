@@ -522,9 +522,13 @@ describe('card checkout and the kitchen', () => {
     expect((await boardFor('card-kitchen'))?.active).toMatchObject([{ id: orderId, awaitingPayment: true }])
 
     const intent = await (await load()).retrieve('pi_kitchencheckout')
+    expect(await nativeOrderPayment(orderId, buyer, load)).toMatchObject({ state: 'payment' })
     intent.status = 'succeeded'
     intent.amount_received = intent.amount
-    expect(await confirmPayment('pi_kitchencheckout', buyer, load)).toEqual({ ok: true })
+    assertDatabaseHas('payments', { order_id: orderId, transaction_id: intent.id, status: 'pending' })
+    expect(await nativeOrderPayment(orderId, buyer, load)).toEqual({ state: 'complete' })
+    assertDatabaseHas('payments', { order_id: orderId, transaction_id: intent.id, status: 'succeeded' })
+    assertDatabaseCount('payments', 1)
     expect((await boardFor('card-kitchen'))?.active).toMatchObject([{ id: orderId, awaitingPayment: false }])
     expect((await boardFor('card-kitchen'))?.today.grossCents).toBe(pricing.totalCents)
     expect(await statementFor('business', businessId)).toMatchObject({ outstandingCents: 1190, pendingCents: 0 })
@@ -853,8 +857,8 @@ describe('Stripe destination checkout', () => {
     expect(await preparePayment(orderId, buyer, async () => provider)).toMatchObject({ configured: true, amountCents: cash })
     assertDatabaseCount('jobs', 0)
     received = { ...intent, status: 'succeeded', amount_received: cash }
-    expect(await confirmPayment(intent.id, buyer, async () => provider)).toEqual({ ok: true })
-    expect(await confirmPayment(intent.id, buyer, async () => provider)).toEqual({ ok: true })
+    expect(await nativeOrderPayment(orderId, buyer, async () => provider)).toEqual({ state: 'complete' })
+    expect(await nativeOrderPayment(orderId, buyer, async () => provider)).toEqual({ state: 'complete' })
     assertDatabaseHas('payments', { order_id: orderId, amount: cash, status: 'succeeded' })
     assertDatabaseHas('order_connect_payments', { order_id: orderId, transfer_state: 'awaiting_confirmation', stripe_transfer_id: null })
     assertDatabaseHas('jobs', { queue: 'merchant-transfers' })
