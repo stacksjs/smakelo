@@ -144,6 +144,9 @@ jobs:
         with:
           # The exact commit CI approved, not whatever main points at now.
           ref: ${{ inputs.revision || github.sha }}
+          # Compare the tested commit with application releases several commits behind.
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Pantry
         if: steps.check.outputs.configured == 'true'
@@ -374,6 +377,15 @@ jobs:
           # write `APP_KEY=` and the deploy would fill it in for us.
           grep -q '^APP_KEY=.\+' .env || { echo '::error::APP_KEY is empty; refusing to deploy a generated one.'; exit 1; }
 
+      - name: Select production sites
+        id: scope
+        if: steps.check.outputs.configured == 'true' && inputs.revision != '' && (inputs.environment || 'production') == 'production'
+        env:
+          TARGET_SHA: ${{ inputs.revision }}
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN || 'tipami.org' }}
+        run: bun .github/scripts/production-release-scope.ts plan "$TARGET_SHA" "$RUNNER_TEMP/tipami-live-releases.json"
+
       # What is serving right now, so the check afterwards can tell a new
       # release from the old one still being up. Best effort: a site that is
       # down or does not exist yet records nothing, and the check below then
@@ -383,22 +395,61 @@ jobs:
         if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
+          DASHBOARD_URL: https://smakelo-ops.stacksjs.com
+          RELEASE_SITE: ${{ steps.scope.outputs.site }}
         run: |
-          build=$(curl -fsS --max-time 20 "$SITE_URL" 2>/dev/null | grep -o 'name="stx-build" content="[^"]*"' | head -1 | sed 's/.*content="//; s/"//') || build=
+          read_build() {
+            curl -fsS --max-time 20 "$1" | sed -n 's/.*name="stx-build" content="\([^"]*\)".*/\1/p'
+          }
+          build=$(read_build "$SITE_URL") || build=
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "Serving before this deploy: ${build:-(nothing reachable)}"
+          if [ "$RELEASE_SITE" = docs ]; then
+            dashboard=$(read_build "$DASHBOARD_URL/login")
+            [[ "$build" =~ ^[[:alnum:]-]+$ && "$dashboard" =~ ^[[:alnum:]-]+$ ]]
+            echo "dashboard=$dashboard" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Deploy
         id: deploy
         if: steps.check.outputs.configured == 'true'
         run: |
           case "${{ inputs.environment || 'production' }}" in
-            production) ./buddy deploy --prod --env-file .env --yes ;;
+            production)
+              if [ "$RELEASE_SITE" = docs ]; then
+                probe_log=$(mktemp "$RUNNER_TEMP/tipami-docs-checkout.XXXXXX")
+                probe_checkout() {
+                  while true; do
+                    if curl -fsS --max-time 8 "${SITE_URL%/}/api/payment/notice" | jq -e '.data.sandbox == true' >/dev/null; then
+                      echo available >> "$probe_log"
+                    else
+                      echo unavailable >> "$probe_log"
+                    fi
+                    sleep 5
+                  done
+                }
+                probe_checkout &
+                probe=$!
+                trap 'kill "$probe" 2>/dev/null || true' EXIT
+                ./buddy deploy --prod --env-file .env --site docs --yes
+                kill "$probe" 2>/dev/null || true
+                wait "$probe" 2>/dev/null || true
+                trap - EXIT
+                if ! grep -qx available "$probe_log" || grep -qx unavailable "$probe_log"; then
+                  echo '::error::Checkout health verification failed during the docs deployment.'
+                  exit 1
+                fi
+                echo "Checkout stayed available in $(grep -cx available "$probe_log") probes."
+              else
+                ./buddy deploy --prod --env-file .env --yes
+              fi ;;
             staging) ./buddy deploy --staging --yes ;;
             development) ./buddy deploy --dev --yes ;;
           esac
         env:
           APP_DOMAIN: ${{ vars.APP_DOMAIN || 'tipami.org' }}
+          SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
+          RELEASE_SITE: ${{ steps.scope.outputs.site }}
           # Decrypts .env.production. Without it the encrypted values silently
           # fall back to defaults, which is how an app deploys with the wrong
           # APP_KEY and invalidates every session it had.
@@ -425,8 +476,11 @@ jobs:
         env:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
           TARGET_SHA: ${{ inputs.revision || github.sha }}
+          RELEASE_SITE: ${{ steps.scope.outputs.site }}
         run: |
-          ./buddy deploy:rollback --env ${{ inputs.environment || 'production' }} --all --only-if-live "$TARGET_SHA" || echo "::error::The rollback did not complete; check which release each site serves."
+          target=(--all)
+          if [ "$RELEASE_SITE" = docs ]; then target=(docs); fi
+          ./buddy deploy:rollback --env ${{ inputs.environment || 'production' }} "${target[@]}" --only-if-live "$TARGET_SHA" || echo "::error::The rollback did not complete; check which release each site serves."
           echo "::error::Deploy of ${TARGET_SHA::7} failed; sites it had switched were rolled back."
           exit 1
 
@@ -440,7 +494,7 @@ jobs:
       # rather than checked once, because the gateway reload and the DNS or
       # certificate reconciliation above it are not instant.
       - name: Verify the deploy is live
-        if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
+        if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production' && steps.scope.outputs.site != 'docs'
         env:
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
           BEFORE: ${{ steps.before.outputs.build }}
@@ -583,6 +637,29 @@ jobs:
 
           echo "::error::The hosted dashboard did not come online with its sign-in gate, style assets and authenticated API."
           exit 1
+
+      - name: Verify the docs release left the application live
+        if: steps.scope.outputs.site == 'docs'
+        env:
+          TARGET_SHA: ${{ inputs.revision }}
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN || 'tipami.org' }}
+          SITE_URL: ${{ vars.SITE_URL || format('https://{0}/', vars.APP_DOMAIN || 'tipami.org') }}
+          DASHBOARD_URL: https://smakelo-ops.stacksjs.com
+          STOREFRONT_BEFORE: ${{ steps.before.outputs.build }}
+          DASHBOARD_BEFORE: ${{ steps.before.outputs.dashboard }}
+        run: |
+          bun .github/scripts/production-release-scope.ts verify "$TARGET_SHA" "$RUNNER_TEMP/tipami-live-releases.json"
+          read_build() {
+            curl -fsS --max-time 20 "$1" | sed -n 's/.*name="stx-build" content="\([^"]*\)".*/\1/p'
+          }
+          storefront=$(read_build "$SITE_URL")
+          dashboard=$(read_build "$DASHBOARD_URL/login")
+          if [ "$storefront" != "$STOREFRONT_BEFORE" ] || [ "$dashboard" != "$DASHBOARD_BEFORE" ]; then
+            echo '::error::The storefront or dashboard build changed during a docs deployment.'
+            exit 1
+          fi
+          echo 'The storefront and dashboard still serve the same builds.'
 
       - name: Verify generated Marketplace stylesheets
         if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
