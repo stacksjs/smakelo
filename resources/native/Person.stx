@@ -3,7 +3,7 @@ import type { NativeCraft } from '@stacksjs/stx/native'
 import type { PublicProfile } from '../../app/Actions/Social/profile'
 import type { ActivityItem } from '../../app/Actions/Social/activity'
 import { monthLabel } from '../functions/activity'
-import { nativeActivityItems, nativeActivityLine } from '../functions/native-activity'
+import { nativeActivityItems, nativeActivityWhen } from '../functions/native-activity'
 import { createNativeApi, nativeImageUrl, onNativeSessionChange } from '../functions/native-api'
 import { useNativeCopy } from '../functions/native-copy'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
@@ -226,7 +226,7 @@ onMount(() => {
       <View :for="item in entries()" :key="item.id" :class="ui.card" class="gap-3" testID="native-person-activity">
         <View class="gap-0.5">
           <Text :text="item.kind === 'list' ? (item.list?.title || '') : (item.place?.name || '')" class="font-semibold text-[17px] text-fg tracking-[-0.01em]" />
-          <Text :text="nativeActivityLine(copy, item)" :class="ui.caption" />
+          <Text :text="nativeActivityWhen(copy, item)" :class="ui.caption" />
         </View>
         <View :show="item.kind === 'review'" class="flex-row gap-1.5" :accessibilityLabel="copy.t('activity.stars', { count: item.rating || 0 })">
           <View :class="item.rating >= 1 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 1 ? ui.starOnText : ui.starOffText" /></View>
@@ -236,7 +236,7 @@ onMount(() => {
           <View :class="item.rating >= 5 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 5 ? ui.starOnText : ui.starOffText" /></View>
         </View>
         <Text :show="item.excerpt" :text="item.excerpt" class="leading-relaxed text-[15px] text-fg-strong" />
-        <Pressable :show="item.place" class="flex-row gap-3 items-center justify-between pt-3 border-t border-line" @click="openPlace(item)">
+        <Pressable :show="item.place" class="flex-row gap-3 items-center justify-between pt-3 border-line border-t" @click="openPlace(item)">
           <Text :text="[item.place?.cuisine, item.place?.city].filter(Boolean).join(' · ')" class="flex-1 text-[14px] text-fg-soft" />
           <Text :text="copy.t('activity.see_place')" class="font-semibold text-[14px] text-link" />
         </Pressable>

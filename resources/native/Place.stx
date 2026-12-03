@@ -74,6 +74,14 @@ const menuSections = derived(() => {
     .filter((sec: any) => sec.items.length > 0)
 })
 
+/*
+ * Who wrote a review, and whether they ordered. A review with no title is
+ * headed by its author's name, so the line under it does not say it again.
+ */
+function reviewByline(review: { title?: string, authorName: string, verified?: boolean }): string {
+  return [review.title ? review.authorName : '', review.verified ? copy.t('native.basket.verified_order') : ''].filter(Boolean).join(' · ')
+}
+
 function photo(url: string | null | undefined): string {
   return nativeImageUrl(craft, url)
 }
@@ -485,7 +493,7 @@ onMount(() => {
             <Text :text="review.title || review.authorName" :class="ui.titleStrong" />
             <Text :text="'★ ' + review.rating" :class="ui.ratingBadge" />
           </View>
-          <Text :show="!review.authorHandle" :text="review.authorName + (review.verified ? ' · ' + copy.t('native.basket.verified_order') : '')" :class="ui.caption" />
+          <Text :show="!review.authorHandle && reviewByline(review)" :text="reviewByline(review)" :class="ui.caption" />
           <Pressable :show="review.authorHandle" class="flex-row items-center" :testID="'native-place-review-author-' + review.id" @click="craft.navigation.open('/people/' + encodeURIComponent(review.authorHandle || ''))">
             <Text :text="review.authorName" class="font-semibold text-[13px] text-link" />
             <Text :text="review.verified ? ' · ' + copy.t('native.basket.verified_order') : ''" :class="ui.caption" />

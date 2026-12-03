@@ -63,6 +63,7 @@ declare global {
   const isPayableStatement: typeof autoImports.isPayableStatement
   const basemap: typeof autoImports.basemap
   const nativeActivityLine: typeof autoImports.nativeActivityLine
+  const nativeActivityWhen: typeof autoImports.nativeActivityWhen
   const nativeActivityItems: typeof autoImports.nativeActivityItems
   const nativePersonPath: typeof autoImports.nativePersonPath
   const nativeApiOrigin: typeof autoImports.nativeApiOrigin

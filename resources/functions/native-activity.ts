@@ -18,6 +18,18 @@ export function nativeActivityLine(copy: I18n, item: ActivityItem): string {
   return [what, when].filter(Boolean).join(' · ')
 }
 
+/**
+ * When it happened, and nothing else: "8 hours ago". On a profile the person
+ * is the page and the place is the entry's own title, so the sentence Home
+ * writes would say both of them twice. A list adds how long it is.
+ */
+export function nativeActivityWhen(copy: I18n, item: ActivityItem): string {
+  const when = agoLabel(item.at, copy.t('activity.just_now'), copy.locale)
+  const size = item.kind === 'list' ? copy.t('activity.list_places', { count: item.list?.itemCount ?? 0 }) : ''
+
+  return [size, when].filter(Boolean).join(' · ')
+}
+
 /** The feed as an answer from `/api/activity`, or nothing when the answer is not one. */
 export function nativeActivityItems(body: unknown): ActivityItem[] {
   const data = (body as { data?: { items?: unknown, timeline?: { items?: unknown } } } | null)?.data

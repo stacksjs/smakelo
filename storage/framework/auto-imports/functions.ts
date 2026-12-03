@@ -19,7 +19,7 @@ export type { GroupSignals, GroupCart } from '../../../resources/functions/group
 export { say } from '../../../resources/functions/i18n'
 export { loadOlderStatement, balancesByCurrency, ledgerAmount, ledgerPartyPath, statementPagePath, payoutFor, isLedgerPayee, isPayableStatement } from '../../../resources/functions/ledger'
 export { basemap } from '../../../resources/functions/map'
-export { nativeActivityLine, nativeActivityItems, nativePersonPath } from '../../../resources/functions/native-activity'
+export { nativeActivityLine, nativeActivityWhen, nativeActivityItems, nativePersonPath } from '../../../resources/functions/native-activity'
 export { nativeApiOrigin, nativeImageUrl, nativeMoney, nativeCurrencySymbol, nativePriceTier, nativeRating, nativeEta, nativeDistance, nativeDeliveryFee, nativeOpenLabel, regionBySlug, createNativeApi, onNativeSessionChange, TIPAMI_ORIGIN, SESSION_SNAPSHOT, NATIVE_REGIONS, NATIVE_CATEGORIES, NATIVE_ACTIVE_ORDER_STATES } from '../../../resources/functions/native-api'
 export type { NativeRegion, NativeResponse, NativeApiHost, NativeApi } from '../../../resources/functions/native-api'
 export { nativeOrderStatus, nativeBusinessType, announceNativeCopy, useNativeCopy } from '../../../resources/functions/native-copy'
