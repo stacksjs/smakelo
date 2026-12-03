@@ -25,6 +25,29 @@ export async function findCancellation(column: 'order_id' | 'delivery_stop_id', 
     .select(['id', 'payment_state']).executeTakeFirst() as Cancellation | undefined
 }
 
+export async function cancellationRefundTenders(orderId: number, cancellationId: number) {
+  const [row] = await db.unsafe(`
+    SELECT EXISTS(
+      SELECT 1 FROM order_wallet_allocations
+      WHERE order_id = ? AND captured_at IS NOT NULL AND released_at IS NOT NULL
+    ) AS wallet_restored,
+    EXISTS(
+      SELECT 1 FROM payments
+      WHERE order_id = ? AND payment_provider = 'stripe' AND status = 'refunded' AND refund_amount > 0
+      UNION ALL
+      SELECT 1 FROM order_adjustments
+      WHERE order_id = ? AND payment_reference IS NOT NULL AND status IN ('applied', 'paid')
+        AND CASE WHEN json_valid(payload) THEN
+          json_extract(payload, '$.refund.cents') > 0
+          AND json_extract(payload, '$.refund.cancellation') = ?
+          AND COALESCE(json_extract(payload, '$.refund.needsReview'), 0) = 0
+        END
+    ) AS card_refunded
+  `, [orderId, orderId, orderId, cancellationId]).execute() as Array<{ wallet_restored: number, card_refunded: number }>
+
+  return { walletRestored: Number(row?.wallet_restored) === 1, cardRefunded: Number(row?.card_refunded) === 1 }
+}
+
 /** Called in the transaction that just recorded a late Stripe intent. */
 export async function reconcileLateCancellationPayment(orderId: number): Promise<void> {
   const cancellation = await findCancellation('order_id', orderId)

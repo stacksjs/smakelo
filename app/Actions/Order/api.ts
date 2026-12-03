@@ -2,6 +2,7 @@ import type { PlaceOrderInput } from './place'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { allowedChangesFor, NO_CHANGES } from './adjustments'
 import { arrivalWindow } from './arrival-window'
+import { cancellationRefundTenders } from './cancel'
 import { orderHandoff, publicHandoff } from './handoff'
 import { scheduledHandoff } from './order-times'
 import { placeOrder, previewOrder } from './place'
@@ -174,7 +175,10 @@ export async function trackOrder(token: string, buyer?: { visitorToken: unknown,
   const changes = own ? await allowedChangesFor(tracked.orderId) : NO_CHANGES
   // `rateable` alone is no secret, and the lock screen asks by it: a delivered
   // order's Live Activity invites a rating whoever's phone it is on.
-  const seen = { ...snapshot, changes, rateable, ratePath: own && rateable ? ratePathFor(token) : null }
+  const cancellationRefund = own && tracked.cancellationId
+    ? await cancellationRefundTenders(tracked.orderId, tracked.cancellationId)
+    : null
+  const seen = { ...snapshot, cancellationRefund, changes, rateable, ratePath: own && rateable ? ratePathFor(token) : null }
   if (own)
     return seen
 
@@ -279,7 +283,7 @@ async function readTrackedOrder(token: string) {
   const latestStops = stops.filter(stop => stop.delivery_route_id === stops[0]?.delivery_route_id)
   const closed = order.status === 'CANCELLED' || order.status === 'REFUNDED'
   const cancellation = closed && await db.selectFrom('delivery_cancellations')
-    .where('order_id', '=', Number(order.id)).select('payment_state').executeTakeFirst()
+    .where('order_id', '=', Number(order.id)).select(['id', 'payment_state']).executeTakeFirst()
   const isActive = order.status !== 'DELIVERED' && !closed
   const failedStop = isActive ? latestStops.findLast(stop => stop.status === 'failed' || stop.release_id !== null) : undefined
   const openStop = isActive && !failedStop
@@ -389,6 +393,7 @@ async function readTrackedOrder(token: string) {
     leg,
     customerId: order.customer_id == null ? null : Number(order.customer_id),
     orderId: Number(order.id),
+    cancellationId: cancellation ? Number(cancellation.id) : null,
     // Delivered, at a place that can be reviewed, and not rated yet.
     rateable: orderIsRateable(order, business, csaBox) && !order.rated_at,
   }

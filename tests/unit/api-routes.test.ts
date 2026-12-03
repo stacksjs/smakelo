@@ -1512,6 +1512,49 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await post(`${queue}/${review.id}/recheck`, {}, admin)).status).toBe(409)
   })
 
+  test('a buyer sees the tender actually returned on a cancelled order', async () => {
+    const { businessId } = seedShop()
+    const email = 'cancelled-wallet-buyer@example.invalid'
+    const buyer = { authorization: `Bearer ${await signIn(['customer'], email)}` }
+    const stranger = { authorization: `Bearer ${await signIn(['customer'])}` }
+    const { id: userId } = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?').get(email)!
+    const [customer] = database.seed('customers', [{ name: 'Wallet buyer', email, avatar: '', user_id: userId }])
+    const scenarios = ['wallet', 'mixed', 'card', 'uncaptured']
+    const orders = database.seed('orders', scenarios.map(scenario => ({
+      uuid: crypto.randomUUID(), business_id: businessId, customer_id: customer, status: 'CANCELLED', order_type: 'PICKUP',
+      total_amount: 1000, currency: 'EUR', tracking_token: `cancelled-tender-${scenario}`,
+    })))
+    const cancellations = database.seed('delivery_cancellations', orders.map((order, index) => ({
+      uuid: crypto.randomUUID(), order_id: order, source: 'kitchen', payment_state: index === 3 ? 'none' : 'refunded',
+    })))
+    const [credit] = database.seed('store_credits', [{ uuid: crypto.randomUUID(), customer_id: customer, amount_cents: 3000, currency: 'eur' }])
+    database.seed('order_wallet_allocations', [0, 1, 3].map(index => ({
+      order_id: orders[index], store_credit_id: credit, amount_cents: 1000, captured_at: index === 3 ? null : 1700000000,
+      released_at: 1700000001,
+    })))
+    database.seed('payments', [{
+      uuid: crypto.randomUUID(), order_id: orders[2], transaction_id: 'pi_tracking_card_refunded', payment_provider: 'stripe',
+      amount: 1000, refund_amount: 1000, currency: 'EUR', status: 'refunded', method: 'creditCard',
+    }])
+    database.seed('order_adjustments', [{
+      uuid: crypto.randomUUID(), order_id: orders[1], kind: 'items', status: 'applied', amount_cents: 300,
+      payment_reference: 'pi_tracking_adjustment_refunded', payload: JSON.stringify({ refund: { cents: 300, cancellation: cancellations[1] } }),
+    }])
+
+    const tracking = '/orders/track/cancelled-tender-'
+    const expected = [
+      { walletRestored: true, cardRefunded: false }, { walletRestored: true, cardRefunded: true },
+      { walletRestored: false, cardRefunded: true }, { walletRestored: false, cardRefunded: false },
+    ]
+    for (const [index, scenario] of scenarios.entries()) {
+      const { status, body } = await get(tracking + scenario, buyer)
+      expect(status).toBe(200)
+      expect(body.data.cancellationRefund).toEqual(expected[index])
+    }
+    expect((await get(tracking + 'mixed')).body.data.cancellationRefund).toBeNull()
+    expect((await get(tracking + 'mixed', stranger)).body.data.cancellationRefund).toBeNull()
+  })
+
   test('kitchen cancellation reverses the order once and operations can recheck the card payment', async () => {
     const [teamId] = database.seed('teams', [{ name: 'A Shop', uuid: crypto.randomUUID() }])
     const { businessId, productId } = shopWithADish({ team_id: teamId })
