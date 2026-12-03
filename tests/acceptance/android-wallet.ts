@@ -54,7 +54,25 @@ try {
   await device.enterText('native-account-email', email)
   await device.enterText('native-account-password', DEMO_PASSWORD, false)
   await device.press('Sign in')
-  await device.visible('Sign out', 'down')
+  try {
+    await device.visible('Sign out', 'down')
+  }
+  catch (error) {
+    const copy = acceptanceCopy('en')
+    const nodes = await device.uiNodes()
+    const signInStates = [
+      'account.sign_in', 'account.one_moment', 'nav.sign_out', 'native.account.credentials_required',
+      'native.account.credentials_rejected', 'native.account.sign_in_failed', 'native.account.secure_sign_in_failed',
+      'native.account.secure_session_unavailable', 'native.account.load_failed',
+    ]
+    // Keep the screen state without recording the email, password, or accessibility values.
+    const reportedStates = signInStates.filter(key => nodes.some(node =>
+      node.text === copy.t(key) || node['content-desc'] === copy.t(key),
+    ))
+    await Bun.write(resolve(artifactsDirectory, 'wallet-sign-in.json'), JSON.stringify({ reportedStates }, null, 2))
+      .catch(() => {})
+    throw error
+  }
 
   for (const locale of acceptanceLocales) {
     const copy = acceptanceCopy(locale)
