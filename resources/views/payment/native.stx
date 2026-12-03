@@ -19,7 +19,7 @@ const canonicalPath = '/payment/native'
       <p class="mt-3 text-[15px]" style="color: var(--ink-soft)">{{ t('checkout.native_payment_body') }}</p>
       <p :if="!loading() && !token()" class="mt-5 text-[15px]" role="status">{{ t('checkout.native_payment_reopen') }}</p>
       <div :if="token()">
-        <BuyerOrderPayment :nativeToken="token()" />
+        <BuyerOrderPayment :nativeToken="token()" :nativeAttempt="attempt()" />
       </div>
       <a href="tipami://payment-return" class="storefront-secondary mt-5">{{ t('checkout.native_payment_return') }}</a>
     </main>
@@ -27,14 +27,17 @@ const canonicalPath = '/payment/native'
 </html>
 
 <script client>
-import { takeNativePaymentToken } from '../../lib/order-payment'
+import { takeNativePayment } from '../../lib/order-payment'
 
 const token = state('')
+const attempt = state('')
 const loading = state(true)
 
 onMount(() => {
   try {
-    token.set(takeNativePaymentToken())
+    const payment = takeNativePayment()
+    attempt.set(payment?.nativeAttempt ?? '')
+    token.set(payment?.nativeToken ?? '')
   }
   catch {
     token.set('')

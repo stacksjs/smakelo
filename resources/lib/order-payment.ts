@@ -50,7 +50,18 @@ export interface OrderChangePayment {
 }
 
 /** What a payment form is for: an order, by its id, or a change to one. */
-export type PaymentSubject = number | OrderChangePayment | { nativeToken: string }
+export type PaymentSubject = number | OrderChangePayment | NativeOrderPayment
+
+export interface NativeOrderPayment {
+  nativeToken: string
+  nativeAttempt: string
+}
+
+interface OrderPaymentConfirmation {
+  paid: boolean
+  refresh: boolean
+  providerError?: string
+}
 
 function changePath(change: OrderChangePayment): string {
   return `/api/orders/track/${encodeURIComponent(change.trackingCode)}/adjustments/${encodeURIComponent(change.changeId)}`
@@ -68,7 +79,7 @@ export async function loadOrderPayment(subject: PaymentSubject): Promise<Payment
   return data
 }
 
-async function recheckNativePayment(subject: { nativeToken: string }) {
+async function recheckNativePayment(subject: NativeOrderPayment) {
   // The scoped setup route verifies the original intent and can reconcile a
   // payment accepted before either confirmation response reached the browser.
   const setup = await loadOrderPayment(subject).catch(() => null)
@@ -83,29 +94,64 @@ function returnUrl(subject: PaymentSubject): string {
   const path = typeof subject === 'number'
     ? `/orders?pay=${subject}`
     : 'nativeToken' in subject
-      ? '/payment/native'
+      ? `/payment/native?attempt=${encodeURIComponent(subject.nativeAttempt)}`
       : `/track?code=${encodeURIComponent(subject.trackingCode)}&change=${encodeURIComponent(subject.changeId)}`
   return new URL(prefix + path, globalThis.location.origin).href
 }
 
 const PROVIDER_RETURN_KEYS = ['payment_intent', 'payment_intent_client_secret', 'redirect_status']
+const NATIVE_GRANT = /^[\w-]{1,468}\.[\w-]{43}$/
+const NATIVE_ATTEMPT = /^[\da-f]{32}$/
+const NATIVE_ATTEMPTS_KEY = 'tipami.native-payment-attempts'
+const NATIVE_ATTEMPT_LIFETIME = 30 * 60_000
 
-export function takeNativePaymentToken(): string {
+type StoredAttempt = { token: string, expiresAt: number }
+
+function readNativeAttempts(): Record<string, StoredAttempt> {
+  try {
+    const attempts = JSON.parse(globalThis.sessionStorage.getItem(NATIVE_ATTEMPTS_KEY) ?? '{}')
+    return Object.fromEntries(Object.entries<StoredAttempt>(attempts).filter(([key, attempt]) =>
+      NATIVE_ATTEMPT.test(key) && attempt?.expiresAt > Date.now() && NATIVE_GRANT.test(attempt.token)))
+  }
+  catch {
+    return {}
+  }
+}
+
+export function takeNativePayment(): NativeOrderPayment | null {
   const url = new URL(globalThis.location.href)
   const token = url.hash.slice(1)
-  const storageKey = 'tipami.native-payment'
-  const valid = /^[\w-]{1,468}\.[\w-]{43}$/
-  if (valid.test(token))
-    globalThis.sessionStorage.setItem(storageKey, token)
-  if (url.hash || PROVIDER_RETURN_KEYS.some(key => url.searchParams.has(key))) {
-    url.hash = ''
-    for (const key of PROVIDER_RETURN_KEYS)
-      url.searchParams.delete(key)
-    globalThis.history.replaceState(globalThis.history.state, '', url)
+  let attempt = url.searchParams.get('attempt') ?? ''
+  const starting = NATIVE_GRANT.test(token)
+  if (starting) {
+    // Only an opaque lookup key goes into browser history and Stripe's return URL.
+    attempt = crypto.randomUUID().replaceAll('-', '')
+    url.searchParams.set('attempt', attempt)
   }
-  if (token)
-    return valid.test(token) ? token : ''
-  return globalThis.sessionStorage.getItem(storageKey) ?? ''
+  else if (token || !NATIVE_ATTEMPT.test(attempt)) {
+    attempt = ''
+    url.searchParams.delete('attempt')
+  }
+  url.hash = ''
+  for (const key of PROVIDER_RETURN_KEYS)
+    url.searchParams.delete(key)
+  if (url.href !== globalThis.location.href)
+    globalThis.history.replaceState(globalThis.history.state, '', url)
+
+  if (!attempt)
+    return null
+  const attempts = readNativeAttempts()
+  if (starting) {
+    attempts[attempt] = { token, expiresAt: Date.now() + NATIVE_ATTEMPT_LIFETIME }
+    try {
+      globalThis.sessionStorage.setItem(NATIVE_ATTEMPTS_KEY, JSON.stringify(attempts))
+    }
+    catch {
+      // The open page can still use its own grant when browser storage is unavailable.
+    }
+  }
+  const saved = attempts[attempt]
+  return saved ? { nativeToken: saved.token, nativeAttempt: attempt } : null
 }
 
 /** Recover the change a provider redirect was paying for, and leave the address bar as it was. */
@@ -180,7 +226,7 @@ export async function mountOrderPayment(
 
   return {
     destroy: () => element.destroy(),
-    async confirm() {
+    async confirm(): Promise<OrderPaymentConfirmation> {
       const native = typeof subject !== 'number' && 'nativeToken' in subject ? subject : null
       let result: Awaited<ReturnType<StripeClient['confirmPayment']>>
       try {
