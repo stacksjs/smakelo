@@ -31,7 +31,9 @@ const assignment = database.query<{
 `).get()
 assert(assignment, 'The seeded courier must have a delivery to pick up')
 
-const { adb, uiNodes, tapNode, visible, press, enterText, open, dispose } = await startAndroidDevice(sdk, artifactsDirectory)
+// The courier recorder uses Google Play services for foreground and background fixes.
+const courierImage = process.arch === 'arm64' ? 'system-images;android-35;google_apis_playstore;arm64-v8a' : undefined
+const { adb, uiNodes, tapNode, visible, press, enterText, open, dispose } = await startAndroidDevice(sdk, artifactsDirectory, courierImage)
 
 async function answerLocationPermission(button: string) {
   const choice = await waitFor(async () => (await uiNodes()).find(node =>
