@@ -28,6 +28,7 @@ export async function prepareIosLocalization(database: Database, origin: string)
       )
     }
     locale = language
+    const viewBasket = copy.t('native.basket.view', { count: 1 })
     steps.push(
       { command: 'openurl', url: `tipami://places/${slug}` },
       { command: 'expectid', text: 'native-place-scroll', seconds: 40 },
@@ -41,7 +42,10 @@ export async function prepareIosLocalization(database: Database, origin: string)
       { command: 'scrollto', text: copy.t('cart.add') },
       { command: 'tapexact', text: copy.t('cart.add') },
       { command: 'tapexact', text: copy.t('native.basket.add') },
-      { command: 'tapexact', text: copy.t('native.basket.view', { count: 1 }) },
+      // A failed assertion retains the accessibility tree, including offscreen controls.
+      { command: 'expectexact', text: viewBasket, seconds: 10 },
+      { command: 'labelid', id: 'native-review-checkout', text: viewBasket },
+      { command: 'tapexact', text: viewBasket },
       { command: 'expectid', text: 'native-checkout-scroll', seconds: 35 },
       { command: 'tapexact', text: copy.t('order.pickup') },
       { command: 'scrollto', text: copy.t('checkout.schedule') },

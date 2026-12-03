@@ -559,7 +559,7 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
-  test('Place searches dish names as typed and restores the menu when the search is cleared', async () => {
+  test('Place searches dish names and names the basket action in the selected language', async () => {
     const slug = 'fixture-kitchen'
     const screen = mountNativeScreen(await screens(), 'Place', {
       appURL: origin,
@@ -604,6 +604,16 @@ describe('native buyer changes', () => {
       screen.type(screen.byTestID('native-menu-search')!, '')
       await screen.waitFor(() => screen.texts().includes(exact) && screen.texts().includes('Reibekuchen'), 'clearing restores the whole menu')
       expect(screen.texts()).not.toContain('Keine passenden Gerichte gefunden.')
+
+      screen.type(screen.byTestID('native-menu-search')!, exact)
+      await screen.waitFor(() => !screen.texts().includes('Reibekuchen'), 'only the selected dish is shown')
+      screen.press(visibleButton(screen, 'Hinzufügen')!)
+      await screen.waitFor(() => Boolean(visibleButton(screen, 'In den Warenkorb')), 'the dish confirmation is visible')
+      screen.press(visibleButton(screen, 'In den Warenkorb')!)
+      const basket = () => screen.byTestID('native-review-checkout')
+      await screen.waitFor(() => basket()?.props.accessibilityLabel === 'Warenkorb ansehen · 1', 'the basket action announces its localized count')
+      screen.press(basket()!)
+      await screen.waitFor(() => screen.opened.includes(`/checkout/${slug}`), 'the basket action opens checkout')
     }
     finally {
       screen.unmount()

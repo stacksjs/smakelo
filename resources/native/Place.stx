@@ -55,6 +55,9 @@ let basketVersion = 0
 let favoriteVersion = 0
 
 const cartCount = derived(() => cart().reduce((sum, line) => sum + line.quantity, 0))
+const basketAction = derived(() => pendingOrder()
+  ? copy.t('native.basket.continue_order')
+  : copy.t('native.basket.view', { count: cartCount() }))
 const currency = derived(() => nativeCurrencySymbol(menu()?.business.currency ?? place()?.currency))
 const canOrder = derived(() => Boolean(place()?.isPartner && !place()?.ordersPaused && menu()
   && (place()?.offersDelivery || place()?.offersPickup || place()?.offersDineIn)))
@@ -537,6 +540,6 @@ onMount(() => {
   </ScrollView>
 
   <View :show="!dish() && !joiningPlan() && (cartCount() > 0 || pendingOrder())" class="px-4 py-3 bg-panel border-line border-t">
-    <Button :class="ui.action" :disabled="savingBasket()" :title="pendingOrder() ? copy.t('native.basket.continue_order') : copy.t('native.basket.view', { count: cartCount() })" @click="openCheckout()" testID="native-review-checkout" />
+    <Button :class="ui.action" :disabled="savingBasket()" :title="basketAction()" :ariaLabel="basketAction()" @click="openCheckout()" testID="native-review-checkout" />
   </View>
 </View>
