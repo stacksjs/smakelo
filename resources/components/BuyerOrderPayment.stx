@@ -2,7 +2,7 @@
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
 const paymentLocale = currentLocale()
-defineClientPayload({ paymentLocale })
+defineClientPayload({ paymentLocale, bankDeclinedMessage: t('checkout.stripe_bank_declined') })
 </script>
 
 <section class="mt-6 p-4 sm:p-5 rounded-[1.25rem]" style="background: var(--paper)" :data-payment-order="orderId()">
@@ -101,6 +101,8 @@ async function load() {
       return
 
     payment.set(setup)
+    if (setup.bankDeclined)
+      message.set(bankDeclinedMessage)
     if (setup.paid) {
       markPaid(setup)
     }

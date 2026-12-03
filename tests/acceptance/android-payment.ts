@@ -123,11 +123,11 @@ function viewportHeight(page: Cdp) {
   return read<number>(page, 'Math.round(visualViewport.height)')
 }
 
-async function dismissCardKeyboard(page: Cdp, heightBeforeEditing: number) {
+async function dismissPaymentKeyboard(page: Cdp, heightBeforeEditing: number) {
   // Android Chrome shrinks the visible page when the keyboard opens.
   if (await viewportHeight(page) < heightBeforeEditing)
     await device.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-  await waitFor(async () => await viewportHeight(page) >= heightBeforeEditing, 12_000, { label: 'Android Chrome restored its viewport after card entry' })
+  await waitFor(async () => await viewportHeight(page) >= heightBeforeEditing, 12_000, { label: 'Android Chrome restored its viewport after payment entry' })
 }
 
 async function fillCard(frame: Cdp, number: string) {
@@ -362,20 +362,26 @@ try {
       return Boolean(encoded && JSON.parse(atob(encoded.replaceAll('-', '+').replaceAll('_', '/'))).orderId === ${orderId})
     })()`), 'The hosted form belongs to the native receipt')
 
+    async function stripeFrame(contains: string, label: string) {
+      return await waitFor(async () => {
+        const { targetInfos } = await page.send('Target.getTargets')
+        for (const target of targetInfos as Target[]) {
+          if (target.type !== 'iframe' || !URL.canParse(target.url) || new URL(target.url).origin !== 'https://js.stripe.com')
+            continue
+          const child = await attach(target.targetId).catch(() => undefined)
+          if (!child)
+            continue
+          if (await read(child, contains).catch(() => false))
+            return child
+          child.disconnect()
+        }
+      }, 35_000, { label })
+    }
+
     chrome.stage = method === 'card' ? 'stripe-card-frame' : 'stripe-bank-choice'
-    const frame = method === 'card' ? await waitFor(async () => {
-      const { targetInfos } = await page.send('Target.getTargets')
-      for (const target of targetInfos as Target[]) {
-        if (target.type !== 'iframe' || !URL.canParse(target.url) || new URL(target.url).origin !== 'https://js.stripe.com')
-          continue
-        const child = await attach(target.targetId).catch(() => undefined)
-        if (!child)
-          continue
-        if (await read(child, `Boolean(document.querySelector('input[name="number"]'))`).catch(() => false))
-          return child
-        child.disconnect()
-      }
-    }, 35_000, { label: 'The live Stripe card frame is ready on the Android device' }) : null
+    const frame = method === 'card'
+      ? await stripeFrame(`Boolean(document.querySelector('input[name="number"]'))`, 'The live Stripe card frame is ready on the Android device')
+      : null
 
     const pay = 'section[data-payment-order] button.storefront-cta:not([disabled])'
     const alert = 'section[data-payment-order] [role="alert"]'
@@ -417,7 +423,7 @@ try {
 
     async function submitCard(cardFrame: Cdp, number: string, label: string) {
       await fillCard(cardFrame, number)
-      await dismissCardKeyboard(page, heightBeforeEditing)
+      await dismissPaymentKeyboard(page, heightBeforeEditing)
       await tapPay(label)
     }
 
@@ -426,6 +432,34 @@ try {
       const option = await device.visible(/^iDEAL(?:\s*[|/]\s*Wero)?$/i, 'down', true)
       assert.equal(option.package, chromePackage, 'iDEAL is a selectable option in Android Chrome')
       await device.tapNode(option)
+      const bankFrame = await stripeFrame(`/iDEAL/i.test(document.body?.innerText || '')`, 'The Stripe Payment Element exposes its iDEAL fields')
+      try {
+        await observePayments(bankFrame)
+        const height = await viewportHeight(page)
+        const filled = []
+        for (const [field, selector, value] of [
+          ['name', 'input[autocomplete="name"], input[name="name"]', 'Tipami Sandbox Buyer'],
+          ['email', 'input[autocomplete="email"], input[name="email"]', 'buyer@example.com'],
+        ] as const) {
+          const ready = await read<boolean>(bankFrame, `(() => {
+            const field = document.querySelector(${JSON.stringify(selector)})
+            if (!field?.getClientRects().length || field.value.trim()) return false
+            field.focus()
+            return true
+          })()`)
+          if (ready) {
+            await bankFrame.send('Input.insertText', { text: value })
+            assert(await read(bankFrame, `document.querySelector(${JSON.stringify(selector)})?.value === ${JSON.stringify(value)}`),
+              `Stripe accepted the sandbox billing ${field}`)
+            filled.push(field)
+          }
+        }
+        await dismissPaymentKeyboard(page, height)
+        console.log('Stripe iDEAL billing fields filled', { filled })
+      }
+      finally {
+        bankFrame.disconnect()
+      }
       chrome.stage = 'stripe-bank-submission'
       await tapPay(authorize ? 'the second bank attempt' : 'the first bank attempt')
       chrome.stage = 'stripe-test-bank'
@@ -476,6 +510,8 @@ try {
       }
       else {
         await submitBank(false)
+        await waitFor(() => read(page, `document.querySelector(${JSON.stringify(alert)})?.textContent?.includes('Your bank did not approve the payment.')`),
+          35_000, { label: 'The private payment page explains the verified bank refusal' })
         await read(page, observeInput)
       }
       const pending = await fixtureOrder()
@@ -507,6 +543,7 @@ try {
           alertPresent: Boolean(message),
           declined: /declined/i.test(message),
           incomplete: /incomplete|invalid|enter your/i.test(message),
+          missingBillingDetails: /name|email|billing|address|required/i.test(message),
         }
       })()`).catch(() => null)
       console.log('Browser payment state after failure', { paymentState, heightBeforeEditing, payBounds, checkoutInput })

@@ -160,6 +160,24 @@ describe('recording the buyer’s sandbox payment', () => {
     return { orderId: orderId!, buyer, intent }
   }
 
+  test('returns a verified bank decline and keeps the original intent payable', async () => {
+    const { orderId, buyer, intent } = checkout()
+    const error = { code: 'payment_method_customer_decline', payment_method: { type: 'ideal' } }
+    Object.assign(intent, { payment_method_types: ['card', 'ideal'], last_payment_error: error })
+    const create = spyOn({ create: async () => intent }, 'create')
+    const provider: CheckoutProvider = { publishableKey: 'pk_test_checkout', create, retrieve: async () => intent }
+    const load = async () => provider
+
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({
+      configured: true, bankRedirect: true, bankDeclined: true, clientSecret: intent.client_secret,
+    })
+    assertDatabaseHas('payments', { order_id: orderId, status: 'pending', transaction_id: intent.id })
+
+    error.payment_method.type = 'card'
+    expect(await preparePayment(orderId, buyer, load)).not.toHaveProperty('bankDeclined')
+    expect(create).toHaveBeenCalledTimes(1)
+  })
+
   test('captures the reserved wallet only with verified cash and refunds only that cash after cancellation', async () => {
     const { orderId, buyer, intent } = checkout(500)
     intent.id = 'pi_checkoutwallet'

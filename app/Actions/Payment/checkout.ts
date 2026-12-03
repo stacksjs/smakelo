@@ -35,6 +35,7 @@ export interface PaymentSetup {
   clientSecret?: string
   paymentPreference?: 'card' | 'wallet'
   bankRedirect?: boolean
+  bankDeclined?: boolean
   paid?: boolean
   /** Cents, for the sandbox badge to state what would be charged. */
   amountCents?: number
@@ -58,6 +59,7 @@ type CheckoutOrder = {
 }
 type CheckoutIntent = Pick<Stripe.PaymentIntent, 'id' | 'livemode' | 'amount' | 'amount_received' | 'currency' | 'metadata' | 'status' | 'client_secret'>
   & Partial<Pick<Stripe.PaymentIntent, 'transfer_data' | 'application_fee_amount' | 'latest_charge' | 'transfer_group' | 'payment_method_types'>>
+  & { last_payment_error?: { code?: string, payment_method?: { type: string } | null } | null }
 type CheckedFunds = Awaited<ReturnType<typeof verifyConnectFunds>>
 type CheckoutPayment = { transaction_id: string | null, status: string, amount: number, currency: string }
 type Confirmation = { ok: true } | { ok: false, status: 404 | 409 | 422 | 502, reason: string, walletPending?: true }
@@ -373,12 +375,16 @@ export async function preparePayment(
   if (!intent.client_secret || !['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(intent.status))
     return unavailable(intent.status === 'processing' ? 'The payment is still processing.' : 'This payment is closed.', order)
 
+  const bankDeclined = intent.status === 'requires_payment_method'
+    && intent.last_payment_error?.code === 'payment_method_customer_decline'
+    && intent.last_payment_error.payment_method?.type === 'ideal'
   return {
     configured: true,
     publishableKey: provider.publishableKey,
     clientSecret: intent.client_secret,
     paymentPreference: current.payment_preference === 'wallet' ? 'wallet' : 'card',
     ...(intent.payment_method_types?.includes('ideal') ? { bankRedirect: true } : {}),
+    ...(bankDeclined ? { bankDeclined: true } : {}),
     amountCents: order.total_amount,
     currency: order.currency,
   }

@@ -1677,6 +1677,7 @@ checkout:
   stripe_test: Stripe-testmodus
   stripe_card: Kaart 4242 4242 4242 4242, elke toekomstige vervaldatum, elke CVC. Er gaat geen geld heen.
   stripe_bank_redirect: Kies iDEAL | Wero om naar de testbank van Stripe te gaan en na goedkeuring hier terug te keren.
+  stripe_bank_declined: Je bank heeft de betaling niet goedgekeurd. Probeer het opnieuw of kies een andere betaalmethode.
   pay_test_mode: Betalen in testmodus
   placed_body: "Je bestelling is bij {name} binnen. Je kunt de status hier volgen."
 
