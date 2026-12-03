@@ -1,3 +1,4 @@
+import { popularDishIds, placeFacts as sharedPlaceFacts } from '../../../resources/functions/place-details'
 import { translateFor } from '../Locale/translate'
 import { businessPhone, businessWebsite } from './contact'
 import { formatMinuteOfDay, MINUTES_PER_DAY, waitLabel } from './hours'
@@ -295,20 +296,12 @@ function baseViewModel(found: any, locale: string): Omit<PlaceViewModel, 'popula
 function popularItems(vm: Omit<PlaceViewModel, 'popularItems' | 'facts'>): PlaceViewModel['popularItems'] {
   const items = vm.menu.flatMap(section => section.items)
   const byId = new Map(items.map(item => [item.id, item]))
-  const chosen: PlaceViewModel['popularItems'] = []
-  const take = (item: { id: number, name: string, price: string } | undefined) => {
-    if (item && chosen.length < 6 && !chosen.some(entry => entry.id === item.id))
-      chosen.push({ id: item.id, name: item.name, price: item.price })
-  }
-
-  for (const dish of vm.topDishes)
-    take(byId.get(dish.productId))
-  for (const item of items.filter(entry => (entry as { badge?: string | null }).badge))
-    take(item)
-  for (const item of items)
-    take(item)
-
-  return chosen
+  const ids = popularDishIds(
+    vm.topDishes.map(dish => dish.productId),
+    items.map(item => ({ id: item.id, favourite: Boolean((item as { badge?: string | null }).badge) })),
+    { fill: true },
+  )
+  return ids.map(id => byId.get(id)!).map(item => ({ id: item.id, name: item.name, price: item.price }))
 }
 
 /**
@@ -319,25 +312,15 @@ function popularItems(vm: Omit<PlaceViewModel, 'popularItems' | 'facts'>): Place
 function placeFacts(found: any, vm: Omit<PlaceViewModel, 'popularItems' | 'facts'>, locale: string): PlaceViewModel['facts'] {
   const business = found?.business ?? {}
   const flag = (value: unknown) => Number(value ?? 0) === 1
-  const tags = new Set(vm.menu.flatMap(section => section.items.flatMap(item => item.dietaryTags.map(tag => tag.toLowerCase()))))
-  const facts: PlaceViewModel['facts'] = [
-    { label: say('place_info.fact_delivery', locale), yes: flag(business.offers_delivery) },
-    { label: say('place_info.fact_pickup', locale), yes: flag(business.offers_pickup) },
-    { label: say('place_info.fact_dine_in', locale), yes: flag(business.offers_dine_in) },
-    { label: say('place_info.fact_order_online', locale), yes: vm.isPartner && vm.menu.length > 0 },
-    { label: say('place_info.fact_waitlist', locale), yes: vm.acceptsWaitlist },
-    { label: say('place_info.fact_loyalty', locale), yes: Boolean(vm.loyaltyLabel) },
-  ]
-
-  // Only a menu that tags its dishes can say there are none of a kind; an
-  // untagged one says nothing, so neither does this panel.
-  if (tags.size > 0) {
-    facts.push({ label: say('place_info.fact_vegetarian', locale), yes: tags.has('vegetarian') || tags.has('vegan') })
-    facts.push({ label: say('place_info.fact_vegan', locale), yes: tags.has('vegan') })
-    facts.push({ label: say('place_info.fact_gluten_free', locale), yes: tags.has('gluten-free') || tags.has('gluten_free') || tags.has('glutenfree') })
-  }
-
-  return facts
+  return sharedPlaceFacts({
+    offersDelivery: flag(business.offers_delivery),
+    offersPickup: flag(business.offers_pickup),
+    offersDineIn: flag(business.offers_dine_in),
+    ordersOnline: vm.isPartner && vm.menu.length > 0,
+    acceptsWaitlist: vm.acceptsWaitlist,
+    hasLoyalty: Boolean(vm.loyaltyLabel),
+    dietaryTags: vm.menu.flatMap(section => section.items.flatMap(item => item.dietaryTags)),
+  }).map(fact => ({ label: say(fact.key, locale), yes: fact.yes }))
 }
 
 /**

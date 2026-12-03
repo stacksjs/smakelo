@@ -3,7 +3,9 @@ import type { CommunityAnswer, CommunityQuestion } from '../../app/Actions/Socia
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { Menu, MenuGroup, MenuItem } from '../../app/Actions/Order/menu'
 import type { NativeBasketLine } from '../lib/native-checkout'
+import type { ReviewSort } from '../functions/place-details'
 import { agoLabel } from '../functions/activity'
+import { placeFacts, popularDishIds, REVIEW_SORTS, shownReviews } from '../functions/place-details'
 import { nativeCheckout } from '../lib/native-checkout'
 import { basketLine, basketLineCents, defaultChoices, toggledChoices, unansweredGroup } from '../functions/cart'
 import {
@@ -39,6 +41,15 @@ const joiningShare = state(false)
 const shareError = state('')
 const joinedShare = state<{ planName: string, nextBoxAt?: string | null } | null>(null)
 const reviews = state<any[]>([])
+const reviewSort = state<ReviewSort>('newest')
+const reviewQuery = state('')
+// What the place detail says beyond the menu: the side panels on the web page.
+const extras = state<{ acceptsWaitlist: boolean, hasLoyalty: boolean, topDishIds: number[], dietaryTags: string[] }>({
+  acceptsWaitlist: false,
+  hasLoyalty: false,
+  topDishIds: [],
+  dietaryTags: [],
+})
 const questions = state<CommunityQuestion[]>([])
 const signedIn = state(false)
 const questionOffset = state<number | null>(null)
@@ -76,6 +87,30 @@ const basketAction = derived(() => pendingOrder()
 const currency = derived(() => nativeCurrencySymbol(menu()?.business.currency ?? place()?.currency))
 const canOrder = derived(() => Boolean(place()?.isPartner && !place()?.ordersPaused && menu()
   && (place()?.offersDelivery || place()?.offersPickup || place()?.offersDineIn)))
+const facts = derived(() => {
+  const p = place()
+  if (!p)
+    return []
+  const flag = (value: unknown) => Number(value ?? 0) === 1
+  return placeFacts({
+    offersDelivery: flag(p.offers_delivery),
+    offersPickup: flag(p.offers_pickup),
+    offersDineIn: flag(p.offers_dine_in),
+    ordersOnline: Boolean(p.isPartner && menu()?.sections.length),
+    acceptsWaitlist: extras().acceptsWaitlist,
+    hasLoyalty: extras().hasLoyalty,
+    dietaryTags: extras().dietaryTags,
+  })
+})
+// Only dishes the place's own orders made popular: the whole menu is right below.
+const popularItems = derived(() => {
+  const items: MenuItem[] = (menu()?.sections ?? []).flatMap(section => section.items)
+  const byId = new Map(items.map(item => [item.id, item]))
+  return popularDishIds(extras().topDishIds, items.map(item => ({ id: item.id, favourite: item.popular })))
+    .map(id => byId.get(id)!)
+})
+const reviewSorts = derived(() => REVIEW_SORTS.filter(sort => sort !== 'helpful' || reviews().some(review => Number(review.helpfulCount) > 0)))
+const visibleReviews = derived(() => shownReviews(reviews(), reviewSort(), reviewQuery()))
 const menuSections = derived(() => {
   const raw = menu()?.sections ?? []
   const needle = menuQuery().trim().toLowerCase()
@@ -522,6 +557,14 @@ async function load() {
       offersPickup: catalogue?.business.offersPickup,
       offersDineIn: catalogue?.business.offersDineIn,
     }
+    extras.set({
+      acceptsWaitlist: detail.acceptsWaitlist === true,
+      hasLoyalty: Boolean(detail.loyaltyProgram),
+      topDishIds: Array.isArray(detail.topDishes) ? detail.topDishes.map((dish: { productId: unknown }) => Number(dish.productId)) : [],
+      dietaryTags: Array.isArray(detail.menu)
+        ? detail.menu.flatMap((section: { items?: Array<{ dietaryTags?: unknown }> }) => (section.items ?? []).flatMap(item => Array.isArray(item.dietaryTags) ? item.dietaryTags.map(String) : []))
+        : [],
+    })
     place.set(p)
     craft.navigation.setOptions({ title: p.name, largeTitle: false })
     menu.set(catalogue)
@@ -672,6 +715,26 @@ onMount(() => {
         </View>
       </View>
 
+      <View :show="popularItems().length" testID="native-place-popular">
+        <Text :class="ui.sectionHeader" :text="copy.t('place_info.popular_title')" />
+        <ScrollView horizontal class="px-4" showsHorizontalScrollIndicator="false">
+          <View class="flex-row gap-3">
+            <Pressable
+              :for="item in popularItems()"
+              :key="item.id"
+              class="gap-1.5 w-[148px]"
+              :disabled="!canOrder() || pendingOrder() || !checkoutReady()"
+              :testID="'native-place-popular-' + item.id"
+              @click="openDish(item)"
+            >
+              <Image :show="photo(item.photo)" :source="{ uri: photo(item.photo) }" class="h-[104px] w-[148px] rounded-[16px]" resizeMode="cover" />
+              <Text :text="item.name" :class="ui.titleStrong" numberOfLines="2" />
+              <Text :text="nativeMoney(item.priceCents, currency(), copy.locale)" :class="ui.caption" />
+            </Pressable>
+          </View>
+        </ScrollView>
+      </View>
+
       <View :show="menu()?.sections.length" class="gap-3 mt-5 px-4">
         <TextInput
           :class="ui.input"
@@ -726,6 +789,14 @@ onMount(() => {
 
       </View>
       <Text :show="orderError" :text="orderError() && copy.t(orderError())" :class="ui.danger" class="mx-4" />
+
+      <Text :show="facts().length" :class="ui.sectionHeader" :text="copy.t('place_info.facts_title')" />
+      <View :show="facts().length" :class="ui.group" testID="native-place-facts">
+        <View :for="fact in facts()" :key="fact.key" :class="ui.row" class="border-b border-line" :accessibilityLabel="copy.t(fact.key) + ', ' + copy.t(fact.yes ? 'place_info.yes' : 'place_info.no')">
+          <Text class="flex-1" :text="copy.t(fact.key)" :class="ui.title" />
+          <Text :text="copy.t(fact.yes ? 'place_info.yes' : 'place_info.no')" :class="fact.yes ? ui.value : ui.caption" />
+        </View>
+      </View>
 
       <View :show="place()?.isPartner" testID="native-place-community">
         <Text :class="ui.sectionHeader" :text="copy.t('community.title_lead') + ' ' + copy.t('community.title_rest')" />
@@ -788,8 +859,34 @@ onMount(() => {
 
       <Text :class="ui.sectionHeader" :text="copy.t('business.reviews')" />
       <Text :show="!reviews().length" :class="ui.subtitle" class="mx-4" :text="copy.t('business.no_reviews')" />
-      <View :show="reviews().length" class="gap-3">
-        <View :for="review in reviews()" :key="review.id" :class="ui.card" class="gap-1.5 border border-line">
+      <View :show="reviews().length > 3" class="gap-2.5 mb-3 px-4" testID="native-place-review-tools">
+        <TextInput
+          :class="ui.input"
+          :placeholder="copy.t('reviews_tools.search_placeholder')"
+          :accessibilityLabel="copy.t('reviews_tools.search_label')"
+          clearButtonMode="always"
+          returnKeyType="search"
+          x-model="reviewQuery"
+          testID="native-place-review-search"
+        />
+        <ScrollView horizontal showsHorizontalScrollIndicator="false">
+          <View class="flex-row gap-2" :accessibilityLabel="copy.t('reviews_tools.sort_label')">
+            <Pressable
+              :for="sort in reviewSorts()"
+              :key="sort"
+              :class="reviewSort() === sort ? ui.chipActive : ui.chip"
+              :accessibilityState="{ selected: reviewSort() === sort }"
+              :testID="'native-place-review-sort-' + sort"
+              @click="reviewSort.set(sort)"
+            >
+              <Text :class="reviewSort() === sort ? ui.chipActiveText : ui.chipText" :text="copy.t('reviews_tools.sort_' + sort)" />
+            </Pressable>
+          </View>
+        </ScrollView>
+        <Text :show="reviews().length && !visibleReviews().length" :text="copy.t('reviews_tools.no_match')" :class="ui.caption" />
+      </View>
+      <View :show="visibleReviews().length" class="gap-3" testID="native-place-reviews">
+        <View :for="review in visibleReviews()" :key="review.id" :class="ui.card" class="gap-1.5 border border-line">
           <View class="flex-row items-center justify-between">
             <Text :text="review.title || review.authorName" :class="ui.titleStrong" />
             <Text :text="'★ ' + review.rating" :class="ui.ratingBadge" />

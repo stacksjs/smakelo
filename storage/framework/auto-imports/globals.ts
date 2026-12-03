@@ -67,6 +67,7 @@ declare global {
   const nativeActivityWhen: typeof autoImports.nativeActivityWhen
   const nativeActivityItems: typeof autoImports.nativeActivityItems
   const nativePersonPath: typeof autoImports.nativePersonPath
+  const nativeListPath: typeof autoImports.nativeListPath
   const nativeApiOrigin: typeof autoImports.nativeApiOrigin
   const nativeImageUrl: typeof autoImports.nativeImageUrl
   const nativeMoney: typeof autoImports.nativeMoney
@@ -103,6 +104,10 @@ declare global {
   const nativeUi: typeof autoImports.nativeUi
   const newChangeSheet: typeof autoImports.newChangeSheet
   const orderChangeHandlers: typeof autoImports.orderChangeHandlers
+  const placeFacts: typeof autoImports.placeFacts
+  const popularDishIds: typeof autoImports.popularDishIds
+  const shownReviews: typeof autoImports.shownReviews
+  const REVIEW_SORTS: typeof autoImports.REVIEW_SORTS
   const placeMap: typeof autoImports.placeMap
   const placeHandlers: typeof autoImports.placeHandlers
   const newRatingForm: typeof autoImports.newRatingForm

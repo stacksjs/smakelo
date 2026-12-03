@@ -2105,6 +2105,71 @@ describe('the native community and own profile', () => {
     }
   }, 75_000)
 
+  test('a place shows its popular dishes, what it offers, and reviews that can be sorted and searched', async () => {
+    const dish = (id: number, name: string, popular = false) => ({ id, name, description: '', priceCents: 1200, prepMinutes: 10, availableAtMenuTime: true, timed: false, popular, allergens: [], iconClass: '', photo: '', photoSrcset: '', photoBlur: '', groups: [] })
+    const review = (id: number, rating: number, title: string) => ({ id, rating, title, body: '', authorName: 'Guest', authorHandle: null, helpfulCount: 0, photos: [] })
+    const screen = mountNativeScreen(await placeBundle(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'nonna-pia' },
+      secureStorage: { 'tipami.visitor': 'placedetailsfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path: string) {
+        if (path.includes('/questions'))
+          return { data: { questions: [], total: 0, nextOffset: null } }
+        if (path === '/api/saved')
+          return { data: [] }
+        if (path.endsWith('/menu')) {
+          return { data: {
+            business: { currency: 'usd', offersPickup: true, offersDelivery: false, offersDineIn: true },
+            sections: [{ name: 'Pasta', items: [dish(1, 'Ragu'), dish(2, 'Cacio e Pepe', true), dish(3, 'Vongole')] }],
+          } }
+        }
+        if (path.endsWith('/reviews'))
+          return { data: { reviews: [review(11, 3, 'Fine'), review(12, 5, 'Great pasta'), review(13, 1, 'Cold'), review(14, 4, 'Good')] } }
+        if (path.endsWith('/plans'))
+          return { data: [] }
+        return { data: {
+          business: { name: 'Nonna Pia', slug: 'nonna-pia', is_partner: 1, offers_pickup: 1, offers_delivery: 0, offers_dine_in: 1 },
+          acceptsWaitlist: true,
+          loyaltyProgram: null,
+          topDishes: [{ productId: 3 }],
+          menu: [{ section: 'Pasta', items: [{ dietaryTags: ['vegetarian'] }] }],
+        } }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Great pasta'), 'the reviews are shown')
+      // Most ordered first, then what the menu marks popular; nothing padded in.
+      expect(screen.byTestID('native-place-popular-3')).toBeTruthy()
+      expect(screen.byTestID('native-place-popular-2')).toBeTruthy()
+      expect(screen.byTestID('native-place-popular-1')).toBeFalsy()
+
+      const facts = screen.byTestID('native-place-facts')!
+      const labels = (node: any): string[] => [node.props?.accessibilityLabel, ...(node.children ?? []).flatMap(labels)].filter(Boolean)
+      expect(labels(facts)).toEqual(expect.arrayContaining(['Delivery, No', 'Pickup, Yes', 'Waitlist, Yes', 'Loyalty card, No', 'Vegetarian dishes, Yes', 'Vegan dishes, No']))
+
+      // texts() lists nodes as they were made; the order on screen is the tree's.
+      const inTreeOrder = (node: any): string[] => (node?.children ?? []).flatMap((child: any) => typeof child === 'string' ? [child] : inTreeOrder(child))
+      const order = () => inTreeOrder(screen.byTestID('native-place-reviews')).filter(text => ['Fine', 'Great pasta', 'Cold', 'Good'].includes(text))
+      expect(order()).toEqual(['Fine', 'Great pasta', 'Cold', 'Good'])
+      // Nobody has voted, so there is no "most helpful" to sort by.
+      expect(screen.byTestID('native-place-review-sort-helpful')).toBeFalsy()
+      screen.press(screen.byTestID('native-place-review-sort-highest')!)
+      await screen.waitFor(() => order()[0] === 'Great pasta', 'the reviews are sorted by rating')
+      expect(order()).toEqual(['Great pasta', 'Good', 'Fine', 'Cold'])
+      screen.type(screen.byTestID('native-place-review-search')!, 'cold')
+      await screen.waitFor(() => order().length === 1, 'the reviews are searched')
+      expect(order()).toEqual(['Cold'])
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
+
   test('a profile lists who they follow and who follows them, each a way to that person', async () => {
     const someone = {
       handle: 'priya-natarajan-abc123', name: 'Priya Natarajan', initials: 'PN', hue: 40, bio: '', city: 'Los Angeles',
