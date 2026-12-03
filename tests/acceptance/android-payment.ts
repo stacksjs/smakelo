@@ -10,15 +10,16 @@ import { buyerSchedule, confirmation, dish, restaurant, reviewBuyerCheckout, slu
 import { packageName, startAndroidDevice } from './android-device'
 import { chromeExitReasons, chromePackage, chromePageKind } from './android-payment-diagnostics'
 
-const [apk, artifactsDirectory] = Bun.argv.slice(2)
+const [apk, artifactsDirectory, method = 'card'] = Bun.argv.slice(2)
 const sdk = process.env.ANDROID_HOME
 assert(apk && artifactsDirectory && sdk, 'Supply the hosted APK, artifact directory, and Android SDK')
+assert(method === 'card' || method === 'ideal', 'Use card or ideal for the hosted checkout')
 const artifacts = resolve(artifactsDirectory)
 
 const origin = 'https://tipami.org'
 const total = 1_103
 const amount = nativeMoney(total, '€', 'en')
-const note = `Android checkout QA ${crypto.randomUUID().slice(0, 8)}`
+const note = `Android ${method} checkout QA ${crypto.randomUUID().slice(0, 8)}`
 const schedule = await buyerSchedule(origin)
 const notice = await fetch(`${origin}/api/payment/notice`, { redirect: 'error', signal: AbortSignal.timeout(20_000) })
 assert.equal(notice.status, 200)
@@ -59,6 +60,7 @@ let browserOpenedAt: number | undefined
 let returnTappedAt: number | undefined
 let inspectChromeTargets: (() => Promise<Target[]>) | undefined
 const chrome = {
+  method,
   stage: 'chrome-startup',
   version: undefined as string | undefined,
   preflight: undefined as { atExpectedOrigin: boolean, statuses: Array<number | null> } | undefined,
@@ -360,8 +362,8 @@ try {
       return Boolean(encoded && JSON.parse(atob(encoded.replaceAll('-', '+').replaceAll('_', '/'))).orderId === ${orderId})
     })()`), 'The hosted form belongs to the native receipt')
 
-    chrome.stage = 'stripe-card-frame'
-    const frame = await waitFor(async () => {
+    chrome.stage = method === 'card' ? 'stripe-card-frame' : 'stripe-bank-choice'
+    const frame = method === 'card' ? await waitFor(async () => {
       const { targetInfos } = await page.send('Target.getTargets')
       for (const target of targetInfos as Target[]) {
         if (target.type !== 'iframe' || !URL.canParse(target.url) || new URL(target.url).origin !== 'https://js.stripe.com')
@@ -373,7 +375,7 @@ try {
           return child
         child.disconnect()
       }
-    }, 35_000, { label: 'The live Stripe card frame is ready on the Android device' })
+    }, 35_000, { label: 'The live Stripe card frame is ready on the Android device' }) : null
 
     const pay = 'section[data-payment-order] button.storefront-cta:not([disabled])'
     const alert = 'section[data-payment-order] [role="alert"]'
@@ -391,9 +393,7 @@ try {
         trustedPayClicks++
     })
 
-    async function submitCard(number: string, label: string) {
-      await fillCard(frame, number)
-      await dismissCardKeyboard(page, heightBeforeEditing)
+    async function tapPay(label: string) {
       // Scroll in the margin until Chrome can deliver a tap to the button's center.
       const button = await device.visible('Pay in test mode', 'down', true, 0.06, () => read<boolean>(page, `(() => {
         const button = document.querySelector(${JSON.stringify(pay)})
@@ -410,16 +410,44 @@ try {
       const before = trustedPayClicks
       await device.tapNode(button)
       await waitFor(() => trustedPayClicks > before || undefined, 8_000, {
-        label: `Android Chrome delivered the Pay tap for the ${label} card`,
+        label: `Android Chrome delivered the Pay tap for ${label}`,
       })
       assert.equal(trustedPayClicks, before + 1)
     }
 
+    async function submitCard(cardFrame: Cdp, number: string, label: string) {
+      await fillCard(cardFrame, number)
+      await dismissCardKeyboard(page, heightBeforeEditing)
+      await tapPay(label)
+    }
+
+    async function submitBank(authorize: boolean) {
+      chrome.stage = 'stripe-bank-choice'
+      const option = await device.visible(/^iDEAL(?:\s*[|/]\s*Wero)?$/i, 'down', true)
+      assert.equal(option.package, chromePackage, 'iDEAL is a selectable option in Android Chrome')
+      await device.tapNode(option)
+      chrome.stage = 'stripe-bank-submission'
+      await tapPay(authorize ? 'the second bank attempt' : 'the first bank attempt')
+      chrome.stage = 'stripe-test-bank'
+      await waitFor(() => read(page, `location.protocol === 'https:' && location.hostname.endsWith('.stripe.com')
+        && /authorize test payment/i.test(document.body?.innerText || '')
+        && /fail test payment/i.test(document.body?.innerText || '')`).catch(() => false),
+      35_000, { label: 'Stripe’s sandbox bank offers authorization and failure' })
+      const action = await device.visible(authorize ? /^Authorize test payment$/i : /^Fail test payment$/i, 'down', true)
+      assert.equal(action.package, chromePackage, 'Stripe’s test bank is open in Android Chrome')
+      await device.tapNode(action)
+      chrome.stage = 'stripe-bank-return'
+      await waitFor(() => read(page, `location.origin === ${JSON.stringify(origin)} && location.pathname === '/payment/native'
+        && Boolean(document.querySelector('section[data-payment-order]'))`).catch(() => false),
+      35_000, { label: 'Stripe returned to the private Tipami payment page' })
+    }
+
     try {
-      await observePayments(frame)
+      if (frame)
+        await observePayments(frame)
       await page.send('Runtime.addBinding', { name: 'recordTipamiCheckoutInput' })
       await page.send('Runtime.addBinding', { name: 'recordTipamiBrowserTransition' })
-      await read(page, `(() => {
+      const observeInput = `(() => {
         for (const type of ['pointerdown', 'pointerup', 'click']) {
           document.addEventListener(type, (event) => {
             if (event.isTrusted && event.target instanceof Element) {
@@ -437,18 +465,28 @@ try {
         }))
         document.addEventListener('visibilitychange', record)
         for (const event of ['focus', 'blur', 'pagehide']) globalThis.addEventListener(event, record)
-      })()`)
+      })()`
+      await read(page, observeInput)
 
-      // Stripe's documented test cards exercise the actual card element.
-      chrome.stage = 'stripe-card-submission'
-      await submitCard('4000000000000002', 'declined')
-      await waitFor(async () => await read(page, `/declined/i.test(document.querySelector(${JSON.stringify(alert)})?.textContent || '') || undefined`),
-        45_000, { label: 'The browser displays the Stripe card decline' })
+      if (frame) {
+        chrome.stage = 'stripe-card-submission'
+        await submitCard(frame, '4000000000000002', 'the declined card')
+        await waitFor(async () => await read(page, `/declined/i.test(document.querySelector(${JSON.stringify(alert)})?.textContent || '') || undefined`),
+          45_000, { label: 'The browser displays the Stripe card decline' })
+      }
+      else {
+        await submitBank(false)
+        await read(page, observeInput)
+      }
       const pending = await fixtureOrder()
-      assert(pending?.id === orderId && pending.awaitingPayment, 'A declined card keeps the original kitchen order unpaid')
-      console.log('Stripe declined the first test card and kept the same order payable.')
+      assert(pending?.id === orderId && pending.awaitingPayment, 'A failed payment keeps the original kitchen order unpaid')
+      console.log(frame ? 'Stripe declined the first test card and kept the same order payable.'
+        : 'The test bank refused payment and returned to the same payable order.')
 
-      await submitCard('4242424242424242', 'replacement')
+      if (frame)
+        await submitCard(frame, '4242424242424242', 'the replacement card')
+      else
+        await submitBank(true)
       await waitFor(async () => await read(page, `/paid, in test mode/i.test(document.querySelector('section[data-payment-order] [role="status"]')?.textContent || '') || undefined`),
         70_000, { label: 'The browser confirms a successful Stripe sandbox payment' })
       confirmedPayment = true
@@ -475,7 +513,7 @@ try {
       throw error
     }
     finally {
-      frame.disconnect()
+      frame?.disconnect()
     }
 
     chrome.stage = 'payment-return'
@@ -516,8 +554,10 @@ try {
   await device.visible(`1 × ${dish}`, 'down')
   await device.visible(amount, 'down')
 
-  const paid = await fixtureOrder()
-  assert(paid?.id === orderId && !paid.awaitingPayment && paid.status === 'PENDING', 'The same order reached the kitchen after payment')
+  await waitFor(async () => {
+    const paid = await fixtureOrder()
+    return paid && paid.id === orderId && !paid.awaitingPayment && paid.status === 'PENDING'
+  }, 40_000, { label: 'The same paid order reached the kitchen after merchant settlement' })
   console.log(`The native app resumed the paid receipt and opened tracking for order ${orderId}.`)
   chrome.stage = 'paid-receipt'
 }

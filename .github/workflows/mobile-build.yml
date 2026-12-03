@@ -98,9 +98,14 @@ on:
   workflow_dispatch:
     inputs:
       hosted_android_payment:
-        description: Run an Android card checkout against the hosted Stripe sandbox
+        description: Run an Android checkout against the hosted Stripe sandbox
         type: boolean
         default: false
+      hosted_android_payment_method:
+        description: Payment method for the hosted checkout
+        type: choice
+        options: [card, ideal]
+        default: card
 
 concurrency:
   group: mobile-builds-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
@@ -380,13 +385,15 @@ jobs:
           name: tipami-android-debug
           path: ${{ runner.temp }}/tipami-hosted-android-apk
       - name: Pay and track a sandbox delivery in the installed app
+        env:
+          PAYMENT_METHOD: ${{ inputs.hosted_android_payment_method }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tipami-hosted-payment"
           sudo chown "$(id -u):$(id -g)" /dev/kvm
           bun tests/acceptance/android-payment.ts \
             "$RUNNER_TEMP/tipami-hosted-android-apk/app-debug.apk" \
-            "$RUNNER_TEMP/tipami-hosted-payment"
+            "$RUNNER_TEMP/tipami-hosted-payment" "${PAYMENT_METHOD:-card}"
       - name: Upload hosted payment device logs
         if: always()
         uses: actions/upload-artifact@v7

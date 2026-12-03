@@ -11,7 +11,9 @@ function normalized(text: string) {
   return text.replace(/\s+/g, ' ').trim()
 }
 
-function matching(label: string) {
+function matching(label: string | RegExp) {
+  if (label instanceof RegExp)
+    return (node: AndroidNode) => [node.text, node['content-desc']].some(text => text && label.test(normalized(text)))
   const expected = normalized(label)
   return (node: AndroidNode) => normalized(node.text ?? '') === expected
     || normalized(node['content-desc'] ?? '') === expected
@@ -84,7 +86,7 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
   }
 
   async function findNode(
-    label: string,
+    label: string | RegExp,
     scroll?: 'up' | 'down',
     enabled = false,
     swipeFraction = 0.5,
@@ -107,7 +109,7 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
         await adb('shell', 'input', 'swipe', x, scroll === 'down' ? start : end, x, scroll === 'down' ? end : start, '350')
       }
       return undefined
-    }, 35_000, { label })
+    }, 35_000, { label: String(label) })
   }
 
   async function press(label: string, scroll?: 'up' | 'down') {
