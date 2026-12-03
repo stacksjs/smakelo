@@ -49,6 +49,8 @@ export { default as OrderWalletAllocation } from '../../../app/Models/OrderWalle
 export { default as OrderWalletRestoration } from '../../../app/Models/OrderWalletRestoration'
 export { default as OrderWalletTransferReversal } from '../../../app/Models/OrderWalletTransferReversal'
 export { default as Payment } from '../../../app/Models/Payment'
+export { default as PlaceAnswer } from '../../../app/Models/PlaceAnswer'
+export { default as PlaceQuestion } from '../../../app/Models/PlaceQuestion'
 export { default as Product } from '../../../app/Models/Product'
 export { default as Profile } from '../../../app/Models/Profile'
 export { default as ReviewPhoto } from '../../../app/Models/ReviewPhoto'

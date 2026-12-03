@@ -108,6 +108,8 @@ declare global {
   const OrderWalletRestoration: typeof import('../../../app/Models/OrderWalletRestoration')['default']
   const OrderWalletTransferReversal: typeof import('../../../app/Models/OrderWalletTransferReversal')['default']
   const Payment: typeof import('../../../app/Models/Payment')['default']
+  const PlaceAnswer: typeof import('../../../app/Models/PlaceAnswer')['default']
+  const PlaceQuestion: typeof import('../../../app/Models/PlaceQuestion')['default']
   const Product: typeof import('../../../app/Models/Product')['default']
   const Profile: typeof import('../../../app/Models/Profile')['default']
   const ReviewPhoto: typeof import('../../../app/Models/ReviewPhoto')['default']

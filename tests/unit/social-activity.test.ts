@@ -104,6 +104,12 @@ describe('a public profile', () => {
     expect(profile!.isMe).toBe(false)
     expect(profile!.saved).toEqual([])
 
+    expect(profile!.photos.map(photo => photo.url)).toEqual(['/uploads/reviews/one.jpg', '/uploads/reviews/two.jpg'])
+    expect(profile!.photos[0]!.placeSlug).toBe('fog-and-filter')
+    // Noor never opened her profile; it is made the first time she is listed.
+    expect(profile!.followers.map(person => person.name)).toEqual(['Noor Haddad'])
+    expect(profile!.following).toEqual([])
+
     const timeline = await recentActivity({ authorUserId: scene.mayaId, limit: 10 })
     expect(timeline.items.map(item => item.id)).toEqual([`review-${scene.newer}`, `review-${scene.older}`])
   })

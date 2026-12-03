@@ -163,11 +163,40 @@ defineClientPayload({ profileHandle })
             </section>
 
             <aside>
+              <div :if="person().photos.length > 0" class="mb-10">
+                <h2 class="profile-aside-title">{{ t('profile.photos_title') }}</h2>
+                <ul class="profile-photos">
+                  <li :for="photo in person().photos" :key="photo.url">
+                    <a :href="placePath(photo.placeSlug)" :aria-label="photo.placeName">
+                      <img :src="photo.url" :alt="photo.alt" loading="lazy" decoding="async" width="200" height="200">
+                    </a>
+                  </li>
+                </ul>
+              </div>
+
+              <div :if="person().following.length > 0" class="mb-10">
+                <h2 class="profile-aside-title">{{ t('profile.following_title') }}</h2>
+                <ul class="profile-people">
+                  <li :for="other in person().following" :key="other.handle">
+                    <a :href="personPath(other.handle)" class="person-mark person-mark-small" :style="'--h: ' + other.hue" :title="other.name" :aria-label="other.name">{{ other.initials }}</a>
+                  </li>
+                </ul>
+              </div>
+
+              <div :if="person().followers.length > 0" class="mb-10">
+                <h2 class="profile-aside-title">{{ t('profile.followers_title') }}</h2>
+                <ul class="profile-people">
+                  <li :for="other in person().followers" :key="other.handle">
+                    <a :href="personPath(other.handle)" class="person-mark person-mark-small" :style="'--h: ' + other.hue" :title="other.name" :aria-label="other.name">{{ other.initials }}</a>
+                  </li>
+                </ul>
+              </div>
+
               <div :if="person().lists.length > 0" class="mb-10">
                 <h2 class="profile-aside-title">{{ t('profile.lists_title') }}</h2>
                 <ul class="mt-3">
                   <li :for="list in person().lists" :key="list.slug" class="profile-list">
-                    <strong class="font-semibold truncate">{{ list.title }}</strong>
+                    <a :href="listPath(list.slug)" class="font-semibold truncate hover:underline underline-offset-4">{{ list.title }}</a>
                     <span>{{ listSize(list.itemCount) }}</span>
                   </li>
                 </ul>
@@ -196,7 +225,7 @@ defineClientPayload({ profileHandle })
 
     <script client>
       import type { PublicProfile } from '../../../app/Actions/Social/profile'
-      import { monthLabel, placePath } from '../../functions/activity'
+      import { listPath, monthLabel, personPath, placePath } from '../../functions/activity'
       import { say } from '../../functions/i18n'
       import { ACCOUNT_CHANGED, apiGet, discard, me, send } from '../../functions/session'
 

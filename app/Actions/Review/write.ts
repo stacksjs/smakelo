@@ -375,6 +375,22 @@ export async function reviewsFor(businessId: number, visitorToken?: unknown, use
         .execute() as Array<{ business_review_id: number }>).map(row => Number(row.business_review_id)))
     : new Set<number>()
 
+  // The photographs taken for each review, in the order they were added.
+  const reviewIds = rows.map(row => Number(row.id))
+  const photosByReview = new Map<number, Array<{ url: string, alt: string }>>()
+  if (reviewIds.length > 0) {
+    const photoRows = await db.selectFrom('review_photos')
+      .where('business_review_id', 'in', reviewIds)
+      .orderBy('position', 'asc')
+      .select(['business_review_id', 'url', 'alt'])
+      .execute() as Array<{ business_review_id: number, url: string, alt: string | null }>
+    for (const photo of photoRows) {
+      const list = photosByReview.get(Number(photo.business_review_id)) ?? []
+      list.push({ url: String(photo.url), alt: String(photo.alt ?? '') })
+      photosByReview.set(Number(photo.business_review_id), list)
+    }
+  }
+
   const out = []
 
   for (const row of rows) {
@@ -388,6 +404,7 @@ export async function reviewsFor(businessId: number, visitorToken?: unknown, use
     out.push({
       id: Number(row.id),
       authorHandle,
+      photos: photosByReview.get(Number(row.id)) ?? [],
       rating: Number(row.rating),
       title: String(row.title ?? ''),
       body: String(row.body ?? ''),

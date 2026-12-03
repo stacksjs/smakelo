@@ -65,6 +65,16 @@ export interface PublicProfile extends PersonMark {
   lists: Array<{ slug: string, title: string, city: string, itemCount: number }>
   /** Empty unless the owner chose to show them. */
   saved: ProfilePlace[]
+  /** The most recent photographs from their reviews, with the place each was taken at. */
+  photos: Array<{ url: string, alt: string, placeSlug: string, placeName: string }>
+  /** A few of the people they follow and who follow them, with public profiles only. */
+  following: ProfilePerson[]
+  followers: ProfilePerson[]
+}
+
+export interface ProfilePerson extends PersonMark {
+  name: string
+  handle: string
 }
 
 const BIO_LIMIT = 280
@@ -250,6 +260,32 @@ export async function publicProfile(handle: string, viewerUserId: number | null)
 
   const saved = profile.showsSaved ? await savedPlaces(profile.userId) : []
 
+  const [photoRows, followingRows, followerRows] = await Promise.all([
+    rows(`
+      SELECT rp.url, rp.alt, b.slug, b.name AS business_name
+      FROM review_photos rp
+      JOIN business_reviews br ON br.id = rp.business_review_id
+      JOIN customers c ON c.id = br.customer_id
+      JOIN businesses b ON b.id = br.business_id
+      WHERE c.user_id = ? AND br.is_published = 1 AND br.deleted_at IS NULL AND b.deleted_at IS NULL
+      ORDER BY br.created_at DESC, rp.position ASC
+      LIMIT 9`, [profile.userId]),
+    rows(`
+      SELECT u.id, u.name FROM taster_follows f
+      JOIN users u ON u.id = f.followed_user_id
+      LEFT JOIN profiles p ON p.user_id = u.id
+      WHERE f.follower_user_id = ? AND (p.id IS NULL OR p.is_public = 1) ORDER BY f.id DESC LIMIT 8`, [profile.userId]),
+    rows(`
+      SELECT u.id, u.name FROM taster_follows f
+      JOIN users u ON u.id = f.follower_user_id
+      LEFT JOIN profiles p ON p.user_id = u.id
+      WHERE f.followed_user_id = ? AND (p.id IS NULL OR p.is_public = 1) ORDER BY f.id DESC LIMIT 8`, [profile.userId]),
+  ])
+  const peopleHandles = await publicHandles([...followingRows, ...followerRows].map(row => Number(row.id)))
+  const people = (list: Array<Record<string, unknown>>): ProfilePerson[] => list
+    .filter(row => peopleHandles.has(Number(row.id)))
+    .map(row => ({ name: String(row.name ?? ''), handle: peopleHandles.get(Number(row.id))!, ...personMark(String(row.name ?? '')) }))
+
   return {
     handle: profile.handle,
     name,
@@ -270,6 +306,14 @@ export async function publicProfile(handle: string, viewerUserId: number | null)
       itemCount: Number(row.item_count ?? 0),
     })),
     saved,
+    photos: photoRows.map(row => ({
+      url: String(row.url),
+      alt: String(row.alt ?? ''),
+      placeSlug: String(row.slug),
+      placeName: String(row.business_name),
+    })),
+    following: people(followingRows),
+    followers: people(followerRows),
   }
 }
 

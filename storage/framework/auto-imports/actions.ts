@@ -143,6 +143,7 @@ export const actions = {
   'Actions/RobotsAction': '../../../app/Actions/RobotsAction.ts',
   'Actions/SendWelcomeEmail': '../../../app/Actions/SendWelcomeEmail.ts',
   'Actions/Social/activity': '../../../app/Actions/Social/activity.ts',
+  'Actions/Social/community': '../../../app/Actions/Social/community.ts',
   'Actions/Social/lists': '../../../app/Actions/Social/lists.ts',
   'Actions/Social/profile': '../../../app/Actions/Social/profile.ts',
   'Actions/Subscriber/subscribe': '../../../app/Actions/Subscriber/subscribe.ts',

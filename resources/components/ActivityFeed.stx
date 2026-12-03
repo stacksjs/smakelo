@@ -52,7 +52,7 @@ defineClientPayload({ author, market, pageSize })
 
 <script client lang="ts">
 import type { ActivityItem } from '../../app/Actions/Social/activity'
-import { agoLabel, personPath, placePath } from '../functions/activity'
+import { agoLabel, listPath, personPath, placePath } from '../functions/activity'
 import { say } from '../functions/i18n'
 import { apiGet } from '../functions/session'
 
@@ -203,7 +203,7 @@ void load()
           <p :if="item.kind === 'list'" class="activity-line">
             <a :if="item.person.handle" :href="personPath(item.person.handle)">{{ item.person.name }}</a><strong :if="!item.person.handle">{{ item.person.name }}</strong>
             {{ strList }}
-            <strong>{{ item.list.title }}</strong>
+            <a :href="listPath(item.list.slug)">{{ item.list.title }}</a>
           </p>
 
           <p class="activity-meta">

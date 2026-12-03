@@ -21,6 +21,7 @@ import { prepareNativePaymentSheet } from '../app/Actions/Payment/native-wallet'
 import { decideReviewFlag, flagReview, pendingReviewFlags } from '../app/Actions/Review/moderation'
 import { addBusinessToList, createCuratedList, followedTasterRecommendations, followTaster, publicCuratedList, unfollowTaster, userCuratedLists } from '../app/Actions/Social/lists'
 import { recentActivity } from '../app/Actions/Social/activity'
+import { answerQuestion, answersFor, askQuestion, placeIdBySlug, questionsFor, withdraw } from '../app/Actions/Social/community'
 import { ensureProfile, profileByHandle, publicProfile, updateProfile } from '../app/Actions/Social/profile'
 import { customerForBuyer } from '../app/Actions/Visitor/identity'
 
@@ -647,6 +648,55 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
 
   route.post('/people/{handle}/follow', (request: any) => followByHandle(request, true))
   route.delete('/people/{handle}/follow', (request: any) => followByHandle(request, false))
+
+  // ── Ask the community ──
+
+  /** `GET /api/businesses/{slug}/questions?offset=&limit=`: questions about a place, each with its first answers. Public. */
+  route.get('/businesses/{slug}/questions', async (request: any) => {
+    const placeId = await placeIdBySlug(String(request?.getParam?.('slug') ?? ''))
+    if (!placeId)
+      return response.json({ message: 'That place is not listed.' }, 404)
+    return response.json({
+      data: await questionsFor(placeId, {
+        viewerUserId: await signedInUserId(request),
+        offset: Number(request?.query?.offset ?? 0),
+        limit: Number(request?.query?.limit ?? 5),
+      }),
+    })
+  })
+
+  /** `POST /api/businesses/{slug}/questions` `{ body }`. */
+  route.post('/businesses/{slug}/questions', async (request: any) => {
+    const body = await readJsonBody(request)
+    const result = await askQuestion(await signedInUserId(request), String(request?.getParam?.('slug') ?? ''), body.body)
+    if (!result.ok)
+      return response.json({ message: result.reason }, result.status)
+    return response.json({ data: { id: result.id } }, 201)
+  })
+
+  /** `GET /api/questions/{id}/answers`: every answer to one question. */
+  route.get('/questions/{id}/answers', async (request: any) => {
+    return response.json({ data: await answersFor(Number(request?.getParam?.('id') ?? 0), await signedInUserId(request)) })
+  })
+
+  /** `POST /api/questions/{id}/answers` `{ body }`. */
+  route.post('/questions/{id}/answers', async (request: any) => {
+    const body = await readJsonBody(request)
+    const result = await answerQuestion(await signedInUserId(request), Number(request?.getParam?.('id') ?? 0), body.body)
+    if (!result.ok)
+      return response.json({ message: result.reason }, result.status)
+    return response.json({ data: { id: result.id, fromBusiness: result.fromBusiness } }, 201)
+  })
+
+  /** `POST /api/questions/{id}/withdraw` and `POST /api/answers/{id}/withdraw`: the author takes their own down. */
+  route.post('/questions/{id}/withdraw', async (request: any) => {
+    const result = await withdraw(await signedInUserId(request), 'question', Number(request?.getParam?.('id') ?? 0))
+    return result.ok ? response.json({ data: result }) : response.json({ message: 'Not yours to take down.' }, 404)
+  })
+  route.post('/answers/{id}/withdraw', async (request: any) => {
+    const result = await withdraw(await signedInUserId(request), 'answer', Number(request?.getParam?.('id') ?? 0))
+    return result.ok ? response.json({ data: result }) : response.json({ message: 'Not yours to take down.' }, 404)
+  })
 
   // ── Live Dine-In Waitlist ──
   route.get('/businesses/{slug}/waitlist', async (request: any) => {

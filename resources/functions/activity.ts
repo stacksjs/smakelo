@@ -20,6 +20,10 @@ export function personPath(handle: string): string {
   return `${localePrefix()}/people/${encodeURIComponent(handle)}`
 }
 
+export function listPath(slug: string): string {
+  return `${localePrefix()}/lists/${encodeURIComponent(slug)}`
+}
+
 export function placePath(slug: string): string {
   return `${localePrefix()}/places/${encodeURIComponent(slug)}`
 }

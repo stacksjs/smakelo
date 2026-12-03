@@ -1,0 +1,253 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+/*
+ * Ask the community: questions about one place, answered by people who have
+ * been and by the place itself.
+ *
+ * Drawn in the browser from /api/businesses/{slug}/questions. Reading is open
+ * to everyone; asking and answering take an account, and a guest is shown the
+ * way to one in place of the form.
+ */
+export const slug = String($props.slug || '')
+export const placeName = String($props.name || '')
+
+const strLede = t('community.lede', { name: placeName })
+const strAskLabel = t('community.ask_label')
+const strAskPlaceholder = t('community.ask_placeholder')
+const strAnswerLabel = t('community.answer_label')
+const strAnswerPlaceholder = t('community.answer_placeholder')
+const strSignInAsk = t('community.sign_in_to_ask')
+const strSignInAnswer = t('community.sign_in_to_answer')
+const strFromBusiness = t('community.from_business')
+const strNoAnswers = t('community.no_answers')
+const strEmpty = t('community.empty')
+const strShowMore = t('community.show_more')
+const strRemove = t('community.remove')
+const strFewer = t('community.fewer_answers')
+const clientStrings = JSON.stringify({
+  'community.ask': t('community.ask'),
+  'community.asking': t('community.asking'),
+  'community.answer': t('community.answer'),
+  'community.answering': t('community.answering'),
+  'community.more_answers': t('community.more_answers', { count: '{count}' }),
+  'community.failed': t('community.failed'),
+  'activity.just_now': t('activity.just_now'),
+})
+const accountPath = '/account'
+
+defineClientPayload({ slug })
+</script>
+
+<script client lang="ts">
+import type { CommunityAnswer, CommunityQuestion } from '../../app/Actions/Social/community'
+import { agoLabel, personPath } from '../functions/activity'
+import { say } from '../functions/i18n'
+import { ACCOUNT_CHANGED, apiGet, me, send } from '../functions/session'
+
+const placeSlug = useReactiveProp('slug', {{ slug }})
+
+const questions = state<CommunityQuestion[]>([])
+const total = state(0)
+const nextOffset = state<number | null>(null)
+const loading = state(true)
+const signedIn = state(false)
+const draft = state('')
+const asking = state(false)
+const problem = state('')
+// Which question has its answer form open, what is typed in it, and which show every answer.
+const answering = state<number | null>(null)
+const answerDraft = state('')
+const sendingAnswer = state(false)
+const expanded = state<Record<number, CommunityAnswer[]>>({})
+
+async function load(offset = 0) {
+  if (offset === 0)
+    loading.set(true)
+  try {
+    const answer = await apiGet(`/api/businesses/${encodeURIComponent(placeSlug())}/questions?limit=5&offset=${offset}`, 'no-store')
+    if (!answer.ok)
+      return
+    const { data } = await answer.json()
+    questions.set(offset === 0 ? data.questions : [...questions(), ...data.questions])
+    total.set(data.total)
+    nextOffset.set(data.nextOffset)
+  }
+  catch {
+    // Questions are an extra on the page; a failure leaves the rest of it standing.
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function whoAmI() {
+  const account = await me()
+  signedIn.set(Boolean(account?.user))
+}
+
+async function ask() {
+  const text = draft().trim()
+  if (!text || asking())
+    return
+  asking.set(true)
+  problem.set('')
+  const answer = await send(`/api/businesses/${encodeURIComponent(placeSlug())}/questions`, { body: text }).catch(() => null)
+  asking.set(false)
+  if (!answer?.ok) {
+    const body = answer ? await answer.json().catch(() => ({})) : {}
+    problem.set(body.message || say('community.failed', 'That did not send. Try again in a moment.'))
+    return
+  }
+  draft.set('')
+  await load()
+}
+
+function openAnswer(id: number) {
+  answering.set(answering() === id ? null : id)
+  answerDraft.set('')
+  problem.set('')
+}
+
+async function postAnswer(id: number) {
+  const text = answerDraft().trim()
+  if (!text || sendingAnswer())
+    return
+  sendingAnswer.set(true)
+  problem.set('')
+  const answer = await send(`/api/questions/${id}/answers`, { body: text }).catch(() => null)
+  sendingAnswer.set(false)
+  if (!answer?.ok) {
+    const body = answer ? await answer.json().catch(() => ({})) : {}
+    problem.set(body.message || say('community.failed', 'That did not send. Try again in a moment.'))
+    return
+  }
+  answering.set(null)
+  answerDraft.set('')
+  const { [id]: _dropped, ...rest } = expanded()
+  expanded.set(rest)
+  await load()
+}
+
+async function showAll(question: CommunityQuestion) {
+  if (expanded()[question.id]) {
+    const { [question.id]: _dropped, ...rest } = expanded()
+    expanded.set(rest)
+    return
+  }
+  const answer = await apiGet(`/api/questions/${question.id}/answers`, 'no-store').catch(() => null)
+  if (answer?.ok)
+    expanded.set({ ...expanded(), [question.id]: (await answer.json()).data })
+}
+
+async function takeDown(kind: 'questions' | 'answers', id: number) {
+  const answer = await send(`/api/${kind}/${id}/withdraw`, {}).catch(() => null)
+  if (answer?.ok)
+    await load()
+}
+
+function answersOf(question: CommunityQuestion): CommunityAnswer[] {
+  return expanded()[question.id] ?? question.answers
+}
+
+function moreLabel(question: CommunityQuestion): string {
+  return say('community.more_answers', 'See all {count} answers').replace('{count}', String(question.answerCount))
+}
+
+function when(at: string): string {
+  return agoLabel(at, say('activity.just_now', 'just now'))
+}
+
+useEventListener(ACCOUNT_CHANGED, () => {
+  void whoAmI()
+  void load()
+})
+void whoAmI()
+void load()
+</script>
+
+<template>
+  <section id="community" class="mt-16 scroll-mt-6 community" aria-labelledby="community-heading">
+    <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+    <div class="community-head">
+      <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-help-circle" aria-hidden="true"></i></span>
+      <div>
+        <h2 id="community-heading" class="font-semibold text-[28px] tracking-[-0.03em]">{{ t('community.title_lead') }} <span class="font-light">{{ t('community.title_rest') }}</span></h2>
+        <p class="mt-1 text-[14px]" style="color: var(--ink-soft)">{{ strLede }}</p>
+      </div>
+    </div>
+
+    <form :if="signedIn()" x-cloak class="community-ask" @submit="$event.preventDefault(); ask()">
+      <label class="sr-only" for="community-question">{{ strAskLabel }}</label>
+      <input id="community-question" type="text" maxlength="300" placeholder="{{ strAskPlaceholder }}" :value="draft()" @input="draft.set($event.target.value)">
+      <button type="submit" class="storefront-cta storefront-cta-small" :disabled="asking() || draft().trim().length < 8">
+        {{ asking() ? say('community.asking', 'Sending') : say('community.ask', 'Ask') }}
+      </button>
+    </form>
+    <a :if="!signedIn()" href="{{ accountPath }}" class="community-ask community-ask-guest">
+      <i class="h-4 w-4 i-hugeicons-help-circle" aria-hidden="true"></i>
+      <span>{{ strSignInAsk }}</span>
+      <i class="ml-auto h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+    </a>
+    <p :if="problem()" role="alert" class="mt-3 font-medium text-[13px]" style="color: var(--action)">{{ problem() }}</p>
+
+    <div :if="loading()" x-no-cloak class="mt-6 space-y-3" aria-hidden="true">
+      <div class="h-28 rounded-[1.5rem] skeleton"></div>
+    </div>
+
+    <p :if="!loading() && questions().length === 0" x-cloak class="mt-6 text-[15px]" style="color: var(--ink-soft)">{{ strEmpty }}</p>
+
+    <ul class="community-list">
+      <li :for="question in questions()" :key="question.id" x-cloak class="community-question">
+        <div class="community-q">
+          <span class="community-q-mark" aria-hidden="true">?</span>
+          <div class="min-w-0">
+            <p class="community-q-body">{{ question.body }}</p>
+            <p class="community-meta">
+              <a :if="question.person.handle" :href="personPath(question.person.handle)">{{ question.person.name }}</a><span :if="!question.person.handle">{{ question.person.name }}</span>
+              <span>{{ when(question.at) }}</span>
+              <button :if="question.mine" type="button" class="community-link" @click="takeDown('questions', question.id)">{{ strRemove }}</button>
+            </p>
+          </div>
+        </div>
+
+        <ul :if="answersOf(question).length > 0" class="community-answers">
+          <li :for="reply in answersOf(question)" :key="reply.id" class="community-answer">
+            <a :if="reply.person.handle" :href="personPath(reply.person.handle)" class="person-mark person-mark-small" :style="'--h: ' + reply.person.hue" :aria-label="reply.person.name">{{ reply.person.initials }}</a>
+            <span :if="!reply.person.handle" class="person-mark person-mark-small" :style="'--h: ' + reply.person.hue" aria-hidden="true">{{ reply.person.initials }}</span>
+            <div class="min-w-0">
+              <p class="community-meta">
+                <a :if="reply.person.handle" :href="personPath(reply.person.handle)">{{ reply.person.name }}</a><strong :if="!reply.person.handle">{{ reply.person.name }}</strong>
+                <span :if="reply.fromBusiness" class="community-badge">{{ strFromBusiness }}</span>
+                <span>{{ when(reply.at) }}</span>
+                <button :if="reply.mine" type="button" class="community-link" @click="takeDown('answers', reply.id)">{{ strRemove }}</button>
+              </p>
+              <p class="community-a-body">{{ reply.body }}</p>
+            </div>
+          </li>
+        </ul>
+        <p :if="question.answerCount === 0" class="community-none">{{ strNoAnswers }}</p>
+
+        <div class="community-actions">
+          <button :if="question.answerCount > question.answers.length" type="button" class="community-link" @click="showAll(question)">
+            <span :if="!expanded()[question.id]">{{ moreLabel(question) }}</span>
+            <span :if="expanded()[question.id]">{{ strFewer }}</span>
+          </button>
+          <button :if="signedIn()" type="button" class="community-link" :aria-expanded="answering() === question.id ? 'true' : 'false'" @click="openAnswer(question.id)">{{ say('community.answer', 'Answer') }}</button>
+          <a :if="!signedIn()" href="{{ accountPath }}" class="community-link">{{ strSignInAnswer }}</a>
+        </div>
+
+        <form :if="answering() === question.id" class="community-reply" @submit="$event.preventDefault(); postAnswer(question.id)">
+          <label class="sr-only" :for="'community-answer-' + question.id">{{ strAnswerLabel }}</label>
+          <textarea :id="'community-answer-' + question.id" rows="2" maxlength="1000" placeholder="{{ strAnswerPlaceholder }}" :value="answerDraft()" @input="answerDraft.set($event.target.value)"></textarea>
+          <button type="submit" class="storefront-cta storefront-cta-small" :disabled="sendingAnswer() || answerDraft().trim().length < 2">
+            {{ sendingAnswer() ? say('community.answering', 'Sending') : say('community.answer', 'Answer') }}
+          </button>
+        </form>
+      </li>
+    </ul>
+
+    <button :if="nextOffset() !== null" x-cloak type="button" class="mt-5 storefront-secondary" @click="load(nextOffset())">{{ strShowMore }}</button>
+  </section>
+</template>

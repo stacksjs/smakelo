@@ -1,0 +1,110 @@
+<script server>
+/*
+ * A list somebody made public: places, in their order, with why each is on it.
+ *
+ * Rendered on the server from the list itself: it changes when its author edits
+ * it, not by the minute, so it can be a plain page that a link preview can read.
+ * A private list, or one that does not exist, is a 404 either way.
+ */
+import { currentLocale, t } from '../../../app/Actions/Locale/translate'
+import { visualFor } from '../../../app/Actions/Business/identity'
+import { publicCuratedList } from '../../../app/Actions/Social/lists'
+import { ensureProfile } from '../../../app/Actions/Social/profile'
+
+const listSlug = String(params.slug ?? '')
+const list = listSlug ? await publicCuratedList(listSlug, null) : null
+if (!list)
+  setResponseStatus(404)
+
+const prefix = currentLocale() === 'en' ? '' : `/${currentLocale()}`
+const authorProfile = list ? await ensureProfile(list.authorUserId) : null
+const authorPath = authorProfile?.isPublic ? `${prefix}/people/${encodeURIComponent(authorProfile.handle)}` : ''
+const listTitle = list?.title ?? t('list.not_found_title')
+const listByline = list ? t('list.by', { name: list.authorName }) : ''
+const listMeta = list ? [list.city, t('activity.list_places', { count: list.items.length })].filter(Boolean).join(' · ') : ''
+const items = (list?.items ?? []).map((item, index) => {
+  const visual = visualFor({ name: item.name, slug: item.slug, cuisine: item.cuisine })
+  return {
+    number: index + 1,
+    name: item.name,
+    path: `${prefix}/places/${encodeURIComponent(item.slug)}`,
+    meta: [item.cuisine, item.city].filter(Boolean).join(' · '),
+    note: item.note,
+    dish: item.recommendedDish ? t('list.order', { dish: item.recommendedDish }) : '',
+    hue: visual.hue,
+    hueEnd: visual.hueEnd,
+    photo: visual.photo,
+    photoSrcset: visual.photoSrcset,
+    photoBlur: visual.photoBlur,
+  }
+})
+
+const pageTitle = list ? `${list.title} - Tipami` : `${t('list.not_found_title')} - Tipami`
+const pageDescription = list?.description || t('list.meta_description')
+const canonicalPath = `/lists/${listSlug}`
+const discoverPath = `${prefix}/discover`
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+  </head>
+
+  <body>
+    @include('chrome')
+
+    <main class="mx-auto px-4 sm:px-8 max-w-3xl" data-stx-content>
+      <div class="pb-24 pt-12 sm:pb-40">
+        @if (list)
+          <p class="storefront-eyebrow">
+            <i class="h-3.5 w-3.5 i-hugeicons-bookmark-02" aria-hidden="true"></i>
+            {{ listMeta }}
+          </p>
+          <h1 class="mt-3 storefront-heading">{{ listTitle }}</h1>
+          @if (list.description)
+            <p class="mt-3 max-w-xl leading-relaxed text-[16px]" style="color: var(--ink-soft)">{{ list.description }}</p>
+          @endif
+          <p class="mt-4 text-[14px]" style="color: var(--ink-soft)">
+            @if (authorPath)
+              <a href="{{ authorPath }}" class="font-semibold underline-offset-4 hover:underline" style="color: var(--ink)">{{ listByline }}</a>
+            @else
+              {{ listByline }}
+            @endif
+          </p>
+
+          <ol class="curated-items">
+            @foreach (items as item)
+              <li>
+                <a href="{{ item.path }}" class="curated-item">
+                  <span class="curated-number" aria-hidden="true">{{ item.number }}</span>
+                  <div class="cover" data-blur="{{ item.photoBlur }}" style="--h: {{ item.hue }}; --h2: {{ item.hueEnd }}">
+                    <img class="cover-photo" src="{{ item.photo }}" srcset="{{ item.photoSrcset }}" sizes="96px" alt="" loading="lazy" decoding="async" width="160" height="160">
+                  </div>
+                  <div class="min-w-0">
+                    <h2>{{ item.name }}</h2>
+                    <p>{{ item.meta }}</p>
+                    @if (item.note)
+                      <p class="mt-1.5" style="color: var(--ink)">{{ item.note }}</p>
+                    @endif
+                    @if (item.dish)
+                      <p class="curated-dish">{{ item.dish }}</p>
+                    @endif
+                  </div>
+                </a>
+              </li>
+            @endforeach
+          </ol>
+        @else
+          <div class="storefront-empty">
+            <i class="h-8 w-8 i-hugeicons-bookmark-02" aria-hidden="true"></i>
+            <h3>{{ t('list.not_found_title') }}</h3>
+            <p>{{ t('list.not_found_body') }}</p>
+            <a href="{{ discoverPath }}" class="storefront-cta">{{ t('nav.discover') }}</a>
+          </div>
+        @endif
+      </div>
+    </main>
+    @include('footer')
+  </body>
+</html>

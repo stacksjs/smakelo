@@ -129,6 +129,10 @@ export interface PlaceViewModel {
   statusLabel: string
   prepTimeMinutes: number
   fulfilment: string[]
+  /** What people order here, with what it costs: the most ordered first, then the menu's favourites. */
+  popularItems: Array<{ id: number, name: string, price: string }>
+  /** Plain facts about the place, each a yes or a no, from what is actually stored. */
+  facts: Array<{ label: string, yes: boolean }>
   week: Array<{ name: string, text: string }>
   menu: Array<{
     section: string
@@ -162,6 +166,11 @@ export interface PlaceViewModel {
 }
 
 export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
+  const vm = baseViewModel(found, locale)
+  return { ...vm, popularItems: popularItems(vm), facts: placeFacts(found, vm, locale) }
+}
+
+function baseViewModel(found: any, locale: string): Omit<PlaceViewModel, 'popularItems' | 'facts'> {
   const business = found?.business ?? {}
   const hours = found?.hours ?? []
   const status = found?.status ?? { state: 'unknown' }
@@ -276,6 +285,59 @@ export function placeViewModel(found: any, locale = 'en'): PlaceViewModel {
       })
     })(),
   }
+}
+
+/**
+ * Up to six dishes with their prices. The ones people order most come first,
+ * because "what should I get?" is the question this panel is for; the rest of
+ * the places are filled from the menu's own favourites, then the menu's order.
+ */
+function popularItems(vm: Omit<PlaceViewModel, 'popularItems' | 'facts'>): PlaceViewModel['popularItems'] {
+  const items = vm.menu.flatMap(section => section.items)
+  const byId = new Map(items.map(item => [item.id, item]))
+  const chosen: PlaceViewModel['popularItems'] = []
+  const take = (item: { id: number, name: string, price: string } | undefined) => {
+    if (item && chosen.length < 6 && !chosen.some(entry => entry.id === item.id))
+      chosen.push({ id: item.id, name: item.name, price: item.price })
+  }
+
+  for (const dish of vm.topDishes)
+    take(byId.get(dish.productId))
+  for (const item of items.filter(entry => (entry as { badge?: string | null }).badge))
+    take(item)
+  for (const item of items)
+    take(item)
+
+  return chosen
+}
+
+/**
+ * Yes-or-no facts, each read off a column or the menu. Nothing here is
+ * guessed: a place that never said whether it takes cards is not listed as
+ * taking them, so the panel only carries what Tipami itself knows.
+ */
+function placeFacts(found: any, vm: Omit<PlaceViewModel, 'popularItems' | 'facts'>, locale: string): PlaceViewModel['facts'] {
+  const business = found?.business ?? {}
+  const flag = (value: unknown) => Number(value ?? 0) === 1
+  const tags = new Set(vm.menu.flatMap(section => section.items.flatMap(item => item.dietaryTags.map(tag => tag.toLowerCase()))))
+  const facts: PlaceViewModel['facts'] = [
+    { label: say('place_info.fact_delivery', locale), yes: flag(business.offers_delivery) },
+    { label: say('place_info.fact_pickup', locale), yes: flag(business.offers_pickup) },
+    { label: say('place_info.fact_dine_in', locale), yes: flag(business.offers_dine_in) },
+    { label: say('place_info.fact_order_online', locale), yes: vm.isPartner && vm.menu.length > 0 },
+    { label: say('place_info.fact_waitlist', locale), yes: vm.acceptsWaitlist },
+    { label: say('place_info.fact_loyalty', locale), yes: Boolean(vm.loyaltyLabel) },
+  ]
+
+  // Only a menu that tags its dishes can say there are none of a kind; an
+  // untagged one says nothing, so neither does this panel.
+  if (tags.size > 0) {
+    facts.push({ label: say('place_info.fact_vegetarian', locale), yes: tags.has('vegetarian') || tags.has('vegan') })
+    facts.push({ label: say('place_info.fact_vegan', locale), yes: tags.has('vegan') })
+    facts.push({ label: say('place_info.fact_gluten_free', locale), yes: tags.has('gluten-free') || tags.has('gluten_free') || tags.has('glutenfree') })
+  }
+
+  return facts
 }
 
 /**

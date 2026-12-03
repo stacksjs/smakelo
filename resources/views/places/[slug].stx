@@ -144,6 +144,21 @@ const canonicalPath = vm.canonicalPath
       const saved = state(false)
       const menuFilter = state('')
       const reviews = state<Awaited<ReturnType<typeof reviewsFor>>>([])
+      // How the reviews are ordered and what they are filtered to, on the page only.
+      const reviewSort = state('newest')
+      const reviewQuery = state('')
+      const shownReviews = derived(() => {
+        const needle = reviewQuery().trim().toLowerCase()
+        const list = reviews().filter(review => !needle || [review.title, review.body, review.dishes, review.authorName].join(' ').toLowerCase().includes(needle))
+        const sort = reviewSort()
+        if (sort === 'highest')
+          return [...list].sort((a, b) => b.rating - a.rating || b.id - a.id)
+        if (sort === 'lowest')
+          return [...list].sort((a, b) => a.rating - b.rating || b.id - a.id)
+        if (sort === 'helpful')
+          return [...list].sort((a, b) => b.helpfulCount - a.helpfulCount || b.id - a.id)
+        return list
+      })
       const stats = state(null)
       const canReview = state(false)
       const loadingReviews = state(true)

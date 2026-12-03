@@ -25,6 +25,9 @@ import { ALL_BUSINESSES } from '../../database/data/businesses'
 import { demoBuyers, demoHistoryBusinesses } from '../../database/data/demo-history'
 import { MENUS } from '../../database/data/menus'
 import { REVIEWS } from '../../database/data/reviews'
+import { FOLLOWS, LISTS, TASTERS, THREADS } from '../../database/data/social'
+import { dishPhotoFor } from '../Actions/Business/imagery'
+import { ensureProfile, updateProfile } from '../Actions/Social/profile'
 
 /**
  * Seed the demo.
@@ -94,6 +97,8 @@ async function seedDemo(): Promise<void> {
   const memberCount = await seedCsaMembers()
   const history = await db.transaction(seedOrders, sqliteWriteOptions())
   const people = await seedAccounts(businessIds)
+  const social = await seedSocial(businessIds)
+  log.info(`Seeded ${social.tasters} tasters, ${social.reviews} of their reviews, ${social.lists} lists, ${social.questions} questions`)
   const carts = await seedAbandonedCarts()
   const marketing = await seedMarketingSurface()
 
@@ -103,6 +108,13 @@ async function seedDemo(): Promise<void> {
 /** Clear demo data in foreign key order inside the reset transaction. */
 async function clearDemoRows(): Promise<void> {
   const tables = [
+    // The social layer first: it points at users and businesses both.
+    'place_answers',
+    'place_questions',
+    'curated_list_items',
+    'curated_lists',
+    'taster_follows',
+    'profiles',
     'business_hours',
     'business_photos',
     'review_photos',
@@ -868,6 +880,140 @@ async function seedTables(businessIds: Record<string, number>): Promise<number> 
   }
 
   return count
+}
+
+/**
+ * The social layer: tasters with accounts and public profiles, their reviews
+ * and photographs, their lists, who follows whom, and questions asked of the
+ * community (database/data/social.ts). Runs after the accounts, because a
+ * business answers through the account that runs it.
+ *
+ * Idempotent like the rest: a review, list or question already there by its
+ * title or wording is left as it is.
+ */
+async function seedSocial(businessIds: Record<string, number>): Promise<{ tasters: number, reviews: number, lists: number, questions: number }> {
+  const userIdByName = new Map<string, number>()
+  let reviews = 0
+  let lists = 0
+  let questions = 0
+
+  for (const taster of TASTERS) {
+    const existing = await db.selectFrom('users').where('email', '=', taster.email).select('id').executeTakeFirst()
+    if (!existing)
+      await register({ name: taster.name, email: taster.email, password: DEMO_PASSWORD } as never)
+    const user = await db.selectFrom('users').where('email', '=', taster.email).select('id').executeTakeFirstOrThrow()
+    const userId = Number(user.id)
+    await syncRoles(userId, ['customer'], GUARD)
+    userIdByName.set(taster.name, userId)
+
+    await ensureProfile(userId)
+    await updateProfile(userId, { bio: taster.bio, city: taster.city, isPublic: true, showsSaved: taster.showsSaved === true })
+
+    const customerId = await customerForBuyer(undefined, userId, taster.name)
+    if (!customerId)
+      continue
+
+    for (const slug of taster.saved ?? []) {
+      const businessId = businessIds[slug]
+      if (!businessId)
+        continue
+      const saved = await db.selectFrom('favorites').where('business_id', '=', businessId).where('customer_id', '=', customerId).select(['id']).executeTakeFirst()
+      if (!saved)
+        await db.insertInto('favorites').values({ uuid: crypto.randomUUID(), business_id: businessId, customer_id: customerId, note: '' } as never).executeTakeFirst()
+    }
+
+    for (const review of taster.reviews) {
+      const businessId = businessIds[review.place]
+      if (!businessId)
+        continue
+      const found = await db.selectFrom('business_reviews').where('business_id', '=', businessId).where('title', '=', review.title).select(['id']).executeTakeFirst()
+      if (found)
+        continue
+
+      await db.unsafe(`
+        INSERT INTO business_reviews (uuid, business_id, customer_id, rating, title, body, dishes, owner_response, helpful_count, is_published, tags, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, 1, '[]', datetime('now', ?), datetime('now', ?))`,
+      [crypto.randomUUID(), businessId, customerId, review.rating, review.title, review.body, review.dishes ?? '', `-${review.daysAgo} days`, `-${review.daysAgo} days`]).execute()
+      const made = await db.selectFrom('business_reviews').where('business_id', '=', businessId).where('title', '=', review.title).select(['id']).executeTakeFirstOrThrow()
+
+      const cuisine = ALL_BUSINESSES.find(entry => entry.slug === review.place)?.cuisine ?? ''
+      for (const [position, dish] of (review.photos ?? []).entries()) {
+        const photo = dishPhotoFor(dish, cuisine).photo
+        if (!photo)
+          continue
+        await db.insertInto('review_photos').values({
+          uuid: crypto.randomUUID(),
+          business_review_id: Number(made.id),
+          url: photo,
+          alt: dish,
+          position,
+        } as never).executeTakeFirst()
+      }
+
+      reviews += 1
+    }
+  }
+
+  for (const businessId of new Set(TASTERS.flatMap(taster => taster.reviews.map(review => businessIds[review.place])).filter(Boolean)))
+    await recomputeRating(Number(businessId))
+
+  for (const account of ACCOUNTS) {
+    const user = await db.selectFrom('users').where('email', '=', account.email).select('id').executeTakeFirst()
+    if (user)
+      userIdByName.set(account.name, Number(user.id))
+  }
+
+  for (const list of LISTS) {
+    const authorId = userIdByName.get(list.author)
+    if (!authorId)
+      continue
+    const existing = await db.unsafe('SELECT id FROM curated_lists WHERE user_id = ? AND title = ? LIMIT 1', [authorId, list.title]).execute() as unknown as Array<{ id: number }>
+    if (existing.length > 0)
+      continue
+    const slug = `${list.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48)}-${crypto.randomUUID().slice(0, 6)}`
+    await db.unsafe('INSERT INTO curated_lists (uuid, user_id, slug, title, description, city, is_public) VALUES (?, ?, ?, ?, ?, ?, 1)',
+      [crypto.randomUUID(), authorId, slug, list.title, list.description, list.city]).execute()
+    const [made] = await db.unsafe('SELECT id FROM curated_lists WHERE slug = ?', [slug]).execute() as unknown as Array<{ id: number }>
+    for (const [position, item] of list.items.entries()) {
+      const businessId = businessIds[item.place]
+      if (businessId) {
+        await db.unsafe('INSERT OR IGNORE INTO curated_list_items (curated_list_id, business_id, note, recommended_dish, position) VALUES (?, ?, ?, ?, ?)',
+          [Number(made!.id), businessId, item.note, item.dish ?? '', position]).execute()
+      }
+    }
+    lists += 1
+  }
+
+  for (const [follower, followed] of FOLLOWS) {
+    const from = userIdByName.get(follower)
+    const to = userIdByName.get(followed)
+    if (from && to)
+      await db.unsafe('INSERT OR IGNORE INTO taster_follows (follower_user_id, followed_user_id) VALUES (?, ?)', [from, to]).execute()
+  }
+
+  for (const thread of THREADS) {
+    const businessId = businessIds[thread.place]
+    const askerId = userIdByName.get(thread.asker)
+    if (!businessId || !askerId)
+      continue
+    const existing = await db.unsafe('SELECT id FROM place_questions WHERE business_id = ? AND body = ? LIMIT 1', [businessId, thread.question]).execute() as unknown as Array<{ id: number }>
+    if (existing.length > 0)
+      continue
+    await db.unsafe(`INSERT INTO place_questions (business_id, user_id, body, created_at, updated_at) VALUES (?, ?, ?, datetime('now', ?), datetime('now', ?))`,
+      [businessId, askerId, thread.question, `-${thread.daysAgo} days`, `-${thread.daysAgo} days`]).execute()
+    const [question] = await db.unsafe('SELECT id FROM place_questions WHERE business_id = ? AND body = ? LIMIT 1', [businessId, thread.question]).execute() as unknown as Array<{ id: number }>
+    for (const [index, answer] of thread.answers.entries()) {
+      const authorId = userIdByName.get(answer.author)
+      if (!authorId)
+        continue
+      const ago = `-${Math.max(thread.daysAgo - index - 1, 0)} days`
+      await db.unsafe(`INSERT INTO place_answers (place_question_id, user_id, body, from_business, created_at, updated_at) VALUES (?, ?, ?, ?, datetime('now', ?), datetime('now', ?))`,
+        [Number(question!.id), authorId, answer.body, answer.business ? 1 : 0, ago, ago]).execute()
+    }
+    questions += 1
+  }
+
+  return { tasters: TASTERS.length, reviews, lists, questions }
 }
 
 async function seedAccountUser(account: DemoAccount): Promise<{ id: number, created: boolean }> {

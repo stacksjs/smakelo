@@ -12,6 +12,7 @@ Object.assign(globalThis, autoImports)
 declare global {
   const localePrefix: typeof autoImports.localePrefix
   const personPath: typeof autoImports.personPath
+  const listPath: typeof autoImports.listPath
   const placePath: typeof autoImports.placePath
   const agoLabel: typeof autoImports.agoLabel
   const monthLabel: typeof autoImports.monthLabel
