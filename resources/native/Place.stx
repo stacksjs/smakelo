@@ -607,7 +607,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView :show="!dish() && !joiningPlan()" class="flex-1 pb-10" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-place-scroll">
+  <ScrollView :show="!dish() && !joiningPlan()" class="flex-1 pb-10" keyboardDismissMode="on-drag" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-place-scroll">
     <View :if="loading() && !place()">
       <LoadingScreen variant="cards" />
     </View>
