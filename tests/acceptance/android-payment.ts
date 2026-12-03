@@ -205,8 +205,12 @@ try {
     await waitFor(async () => await read(page, `document.body?.innerText.includes('Stripe test mode') || undefined`),
       35_000, { label: 'The browser payment form identifies Stripe test mode' })
     assert(await read(page, `(() => {
-      const encoded = sessionStorage.getItem('tipami.native-payment')?.split('.')[0]
-      return encoded && JSON.parse(atob(encoded.replaceAll('-', '+').replaceAll('_', '/'))).orderId === ${orderId}
+      const url = new URL(location.href)
+      const attempt = url.searchParams.get('attempt')
+      if (url.hash || !/^[a-f0-9]{32}$/.test(attempt ?? '')) return false
+      const stored = JSON.parse(sessionStorage.getItem('tipami.native-payment-attempts') ?? '{}')
+      const encoded = stored[attempt]?.token?.split('.')[0]
+      return Boolean(encoded && JSON.parse(atob(encoded.replaceAll('-', '+').replaceAll('_', '/'))).orderId === ${orderId})
     })()`), 'The hosted form belongs to the native receipt')
 
     const frame = await waitFor(async () => {
