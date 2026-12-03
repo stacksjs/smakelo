@@ -212,50 +212,58 @@ test('Home displays the public directory without creating a guest session', asyn
 }, 30_000)
 
 for (const [name, retryId] of [['Home', 'native-home-retry'], ['Discover', 'native-discover-retry']] as const) {
-  test(`${name} lets a buyer retry a failed catalog request in place`, async () => {
+  test(`${name} lets a buyer retry a failed catalog request in the app language`, async () => {
     const { code } = await compileNativeBundle({
       screens: { [name]: join(process.cwd(), 'resources/native', `${name}.stx`) },
       initialScreen: name,
       root: process.cwd(),
     })
-    const catalogRequests: string[] = []
-    const recovered = Promise.withResolvers<void>()
-    const screen = mountNativeScreen(code, name, {
-      appURL: 'https://tipami.example.invalid',
-      apiBase: 'https://tipami.example.invalid',
-      params: { region: 'wuppertal', fulfilment: 'pickup' },
-      native(module, method, args) {
-        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
-          return 'retrynativefixture'
-      },
-      async api(path) {
-        if (!path.startsWith('/api/businesses?'))
-          return { data: [] }
-        catalogRequests.push(path)
-        if (catalogRequests.length < 3)
-          return status(503, { error: 'Catalog unavailable' })
-        await recovered.promise
-        return { data: [{ id: 1, name: 'Fixture Kitchen', slug: 'fixture-kitchen', isPartner: true, type: 'restaurant' }], total: 1, nextOffset: null }
-      },
-    })
-    try {
-      await screen.waitFor(() => Boolean(screen.byTestID(retryId)), 'the failed request exposes a Retry button')
-      expect(screen.texts()).toContain('Try again')
-      expect(catalogRequests).toHaveLength(1)
-      screen.press(screen.byTestID(retryId)!)
-      await screen.waitFor(() => catalogRequests.length === 2 && Boolean(screen.byTestID(retryId)), 'a failed retry restores the button')
-      screen.press(screen.byTestID(retryId)!)
-      await screen.waitFor(() => catalogRequests.length === 3 && !screen.byTestID(retryId), 'retry starts loading and hides the button')
-      recovered.resolve()
-      await screen.waitFor(() => screen.texts().includes('Fixture Kitchen'), 'the recovered catalog appears on the same screen')
-      expect(screen.byTestID(retryId)).toBeUndefined()
-      expect(new Set(catalogRequests).size).toBe(1)
-      if (name === 'Discover')
-        expect(catalogRequests[0]).toContain('fulfilment=pickup')
-    }
-    finally {
-      recovered.resolve()
-      screen.unmount()
+    const retryLabels = { 'en-US': 'Try again', 'de-DE': 'Erneut versuchen', 'nl-NL': 'Opnieuw proberen' }
+    for (const [locale, label] of Object.entries(retryLabels)) {
+      const catalogRequests: string[] = []
+      const recovered = Promise.withResolvers<void>()
+      const screen = mountNativeScreen(code, name, {
+        appURL: 'https://tipami.example.invalid',
+        apiBase: 'https://tipami.example.invalid',
+        globals: { navigator: { languages: [locale], language: locale } },
+        params: { region: 'wuppertal', fulfilment: 'pickup', partners: '1' },
+        native(module, method, args) {
+          if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+            return 'retrynativefixture'
+        },
+        async api(path) {
+          if (!path.startsWith('/api/businesses?'))
+            return { data: [] }
+          catalogRequests.push(path)
+          if (catalogRequests.length < 3)
+            return status(503, { error: 'Catalog unavailable' })
+          await recovered.promise
+          return { data: [{ id: 1, name: 'Fixture Kitchen', slug: 'fixture-kitchen', isPartner: true, type: 'restaurant' }], total: 1, nextOffset: null }
+        },
+      })
+      try {
+        await screen.waitFor(() => Boolean(screen.byTestID(retryId)), `${locale} exposes Retry after the failed request`)
+        expect(screen.texts()).toContain(label)
+        expect(catalogRequests).toHaveLength(1)
+        screen.press(screen.byTestID(retryId)!)
+        await screen.waitFor(() => catalogRequests.length === 2 && Boolean(screen.byTestID(retryId)), `${locale} restores Retry after another failure`)
+        expect(screen.texts()).toContain(label)
+        screen.press(screen.byTestID(retryId)!)
+        await screen.waitFor(() => catalogRequests.length === 3 && !screen.byTestID(retryId), `${locale} hides Retry while loading`)
+        recovered.resolve()
+        await screen.waitFor(() => screen.texts().includes('Fixture Kitchen'), `${locale} displays the recovered catalog in place`)
+        expect(screen.byTestID(retryId)).toBeUndefined()
+        expect(new Set(catalogRequests).size).toBe(1)
+        if (name === 'Discover') {
+          expect(catalogRequests[0]).toContain('lat=51.2562')
+          expect(catalogRequests[0]).toContain('fulfilment=pickup')
+          expect(catalogRequests[0]).toContain('partners_only=1')
+        }
+      }
+      finally {
+        recovered.resolve()
+        screen.unmount()
+      }
     }
   }, 30_000)
 }
