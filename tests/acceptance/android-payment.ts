@@ -53,6 +53,31 @@ async function fixtureOrder(): Promise<BoardOrder | undefined> {
 assert.equal(await fixtureOrder(), undefined, 'This acceptance order does not already exist')
 const imageArch = process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64'
 const device = await startAndroidDevice(sdk, artifactsDirectory, `system-images;android-35;google_apis_playstore;${imageArch}`)
+let browserOpenedAt: number | undefined
+let returnTappedAt: number | undefined
+
+async function recordPaymentHandoff() {
+  if (browserOpenedAt === undefined)
+    return
+
+  const events = await device.adb('logcat', '-d', '-b', 'events', '-v', 'epoch', '-s',
+    'wm_new_intent', 'wm_on_create_called', 'wm_on_paused_called', 'wm_on_resume_called', 'wm_on_stop_called')
+  const activities = []
+  for (const line of events.split('\n')) {
+    const match = line.match(/^[ \t]*(\d+\.\d+)\s+.*?\b(wm_\w+)\s*:\s*(.*)$/)
+    if (!match)
+      continue
+
+    const [, timestamp, event, detail] = match
+    const at = Math.round(Number(timestamp) * 1000)
+    const app = detail.includes(packageName) ? 'tipami' : detail.includes('com.android.chrome') ? 'chrome' : null
+    if (app && at >= browserOpenedAt)
+      activities.push({ at, event, app, paymentReturn: detail.includes('tipami://payment-return') })
+  }
+
+  // Keep the activity names and timing without exporting raw intents or URLs.
+  await Bun.write(resolve(artifactsDirectory, 'payment-handoff.json'), JSON.stringify({ browserOpenedAt, returnTappedAt, activities }, null, 2))
+}
 
 interface Target {
   id: string
@@ -166,6 +191,7 @@ try {
   assert.deepEqual(order.items.map(({ name, quantity }) => ({ name, quantity })), [{ name: dish, quantity: 1 }])
   console.log(`Android placed one scheduled delivery, order ${orderId}, for ${amount}. The kitchen is waiting for payment.`)
 
+  browserOpenedAt = Date.now()
   await device.press('native-pay-order')
   const target = await waitFor(async () => (await targets().catch(() => [])).find((tab) => {
     if (tab.type !== 'page' || !URL.canParse(tab.url))
@@ -363,6 +389,7 @@ try {
     try {
       const link = await device.visible(returnLabel, 'down', true)
       assert.equal(link.package, 'com.android.chrome', 'Return to Tipami is visible in Chrome')
+      returnTappedAt = Date.now()
       await device.tapNode(link)
     }
     catch (error) {
@@ -402,7 +429,7 @@ catch (error) {
   try {
     const snapshot = (await device.uiNodes())
       .filter(node => node.package === packageName && node.class !== 'android.widget.EditText')
-      .map(node => ({ id: node['resource-id'], text: node.text, label: node['content-desc'], bounds: node.bounds }))
+      .map(node => ({ id: node['resource-id'], text: node.text, label: node['content-desc'], bounds: node.bounds, enabled: node.enabled === 'true' }))
     await Bun.write(resolve(artifactsDirectory, 'native-screen.json'), JSON.stringify(snapshot, null, 2))
   }
   catch {
@@ -412,6 +439,7 @@ catch (error) {
 }
 finally {
   try {
+    await recordPaymentHandoff().catch(() => console.warn('Could not record the Android payment handoff activity.'))
     if (submitted) {
       let order = await fixtureOrder()
       if (!order && !orderId) {
