@@ -332,7 +332,7 @@ async function seedBusinesses(marketIds: Record<string, number>): Promise<Record
       rating_count: 0,
       source: partner ? 'partner' : seed.source ?? 'curated',
       source_id: seed.sourceId ?? '',
-      source_name: seed.source === 'osm' && seed.sourceId ? seed.name : '',
+      source_name: seed.source === 'osm' && seed.sourceId ? seed.sourceName ?? seed.name : '',
     } as never).executeTakeFirst()
 
     const row = await db.selectFrom('businesses').where('slug', '=', seed.slug).select(['id']).executeTakeFirst() as { id: number }

@@ -102,6 +102,14 @@ test('production startup initializes empty data and preserves marketplace record
       { slug: 'the-sidewalk-cafe', source: 'osm', source_id: 'node/4718972691' },
       { slug: 'tsukiji-sushi', source: 'osm', source_id: 'node/4259746596' },
     ])
+    expect(database.query(`
+      SELECT slug, name, source_id, source_name FROM businesses
+      WHERE slug IN ('sushistop-sawtelle-north', 'tsujita-ramen', 'wuppertal-cafe-moritz') ORDER BY slug
+    `).all()).toEqual([
+      { slug: 'sushistop-sawtelle-north', name: 'SushiStop Sawtelle North', source_id: 'node/6655857187', source_name: 'SushiStop' },
+      { slug: 'tsujita-ramen', name: 'Tsujita Ramen', source_id: 'node/8356232919', source_name: 'Tsujita Artisan Noodle' },
+      { slug: 'wuppertal-cafe-moritz', name: 'Café Moritz', source_id: 'node/898866916', source_name: 'Café Moritz' },
+    ])
     expect(database.query("SELECT count(*) AS deliveries FROM orders WHERE status = 'DELIVERED'").get())
       .toEqual({ deliveries: 576 })
     expect(database.query(`

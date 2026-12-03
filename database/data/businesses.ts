@@ -47,6 +47,7 @@ export interface SeedBusiness {
   partner?: boolean
   source?: 'osm'
   sourceId?: string
+  sourceName?: string
   /**
    * Which region in `app/Actions/Business/regions.ts` this sits in. Absent
    * means Los Angeles, which is every row that predates the second region and
@@ -66,6 +67,57 @@ const DAILY_MORNINGS: SeedHours[] = [0, 1, 2, 3, 4, 5, 6].map(day => ({ day, ope
  * Real places. `partner` is absent on every one of them, deliberately.
  */
 export const LISTINGS: SeedBusiness[] = [
+  {
+    name: 'SushiStop Sawtelle North',
+    slug: 'sushistop-sawtelle-north',
+    source: 'osm',
+    sourceId: 'node/6655857187',
+    sourceName: 'SushiStop',
+    type: 'restaurant',
+    cuisine: 'Sushi',
+    description: '',
+    address: '2053 Sawtelle Boulevard',
+    city: 'Los Angeles',
+    postalCode: '90025',
+    latitude: 34.039686,
+    longitude: -118.442761,
+    priceTier: 2,
+    hours: [0, 1, 2, 3, 4, 5, 6].map(day => ({ day, open: 690, close: day >= 5 ? 1380 : 1320 })),
+  },
+  {
+    name: 'Tsujita Ramen',
+    slug: 'tsujita-ramen',
+    source: 'osm',
+    sourceId: 'node/8356232919',
+    sourceName: 'Tsujita Artisan Noodle',
+    type: 'restaurant',
+    cuisine: 'Noodle, Japanese',
+    description: '',
+    address: '2057 Sawtelle Boulevard',
+    city: 'Los Angeles',
+    postalCode: '90025',
+    latitude: 34.039579,
+    longitude: -118.442684,
+    priceTier: 2,
+    hours: [0, 1, 2, 3, 4, 5, 6].map(day => ({ day, open: 660, close: day >= 5 ? 1350 : 1320 })),
+  },
+  {
+    name: 'Café Moritz',
+    slug: 'wuppertal-cafe-moritz',
+    source: 'osm',
+    sourceId: 'node/898866916',
+    type: 'restaurant',
+    cuisine: '',
+    description: '',
+    address: 'Höhne 22',
+    city: 'Wuppertal',
+    postalCode: '42275',
+    latitude: 51.269962,
+    longitude: 7.199906,
+    priceTier: 2,
+    region: 'wuppertal',
+    hours: [1, 2, 3, 4, 5].map(day => ({ day, open: 540, close: 1320 })),
+  },
   // Venice
   {
     name: 'Gjelina',
@@ -819,6 +871,7 @@ export const NRW_PARTNERS: SeedBusiness[] = [
 import { OSM_LISTINGS } from './osm-listings'
 import { OSM_LISTINGS_GESCHER } from './osm-listings-gescher'
 import { OSM_LISTINGS_WUPPERTAL } from './osm-listings-wuppertal'
+import { isRetiredOsmListing } from './retired-osm-listings'
 
 /**
  * Home kitchens.
@@ -962,7 +1015,10 @@ export const NRW_HOME_KITCHENS: SeedBusiness[] = [
  */
 const curated = [...LISTINGS, ...PARTNERS, ...NRW_PARTNERS, ...HOME_KITCHENS, ...NRW_HOME_KITCHENS]
 const curatedSlugs = new Set(curated.map(business => business.slug))
+const curatedSourceIds = new Set(curated.map(business => business.sourceId).filter(Boolean))
 export const IMPORTED_LISTINGS = [...OSM_LISTINGS, ...OSM_LISTINGS_WUPPERTAL, ...OSM_LISTINGS_GESCHER]
-  .filter(business => !curatedSlugs.has(business.slug))
+  .filter(business => !curatedSlugs.has(business.slug)
+    && !curatedSourceIds.has(business.sourceId)
+    && !isRetiredOsmListing(business.region ?? 'los-angeles', business.sourceId, business.slug))
   .map(business => ({ ...business, source: 'osm' as const }))
 export const ALL_BUSINESSES: SeedBusiness[] = [...curated, ...IMPORTED_LISTINGS]

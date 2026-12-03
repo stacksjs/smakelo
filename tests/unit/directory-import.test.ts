@@ -124,6 +124,25 @@ test('the Surfside migration preserves the original listing and favorites', asyn
   assertDatabaseHas('favorites', { customer_id: customer, business_id: listing, note: 'Saved place' })
 })
 
+test('a reviewed provider name can differ from the preserved display name', async () => {
+  const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
+  const [original] = database.seed('businesses', [factory.business({
+    market_id: market, slug: 'sushistop-sawtelle-north', name: 'SushiStop Sawtelle North', type: 'restaurant', source: 'curated',
+    address: '2053 Sawtelle Boulevard', city: 'Los Angeles', postal_code: '90025', latitude: 34.039686, longitude: -118.442761,
+  })])
+  const [customer] = database.seed('customers', [{ name: 'Diner', email: 'sawtelle-diner@example.invalid', avatar: '' }])
+  database.seed('favorites', [{ customer_id: customer, business_id: original, note: 'North' }])
+  database.connection().exec(await Bun.file('database/migrations/1796265993000-link-reviewed-restaurant-map-identities.sql').text())
+
+  const sourceId = 'node/6655857187'
+  const input = snapshot(entry({ sourceId, slug: 'sushistop', name: 'SushiStop', type: 'restaurant', address: '2053 Sawtelle Boulevard',
+    city: 'Los Angeles', postalCode: '90025', latitude: 34.039686, longitude: -118.442761, hours: [] }))
+  const review = await reviewDirectoryImport(input, [sourceId])
+  expect(review.rows).toMatchObject([{ slug: 'sushistop-sawtelle-north', status: 'unchanged' }])
+  assertDatabaseHas('businesses', { id: original, slug: 'sushistop-sawtelle-north', name: 'SushiStop Sawtelle North', source_id: sourceId, source_name: 'SushiStop' })
+  assertDatabaseHas('favorites', { customer_id: customer, business_id: original, note: 'North' })
+})
+
 test('a prior snapshot row can adopt its provider ID only while the reviewed database still matches', async () => {
   const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
   const slug = 'danny-s-bistro-and-cafe'
