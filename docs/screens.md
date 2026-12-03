@@ -7,7 +7,7 @@ description: "Every Tipami view captured automatically across guest, buyer, merc
 
 # Every Screen
 
-28 of 35 screens, captured automatically from the application's views with @stacksjs/docs 0.75.764. A new view appears here after the next capture.
+28 of 35 screens, captured automatically from the application's views with @stacksjs/docs 0.75.765. A new view appears here after the next capture.
 
 ## Walkthrough video (desktop)
 
