@@ -1949,6 +1949,7 @@ declare module '@stacksjs/database' {
       refund_amount: number
       notes: string
       failure_reason: string
+      provider_captured_at: number | null
       order_id: number
       customer_id: number
     }

@@ -10223,6 +10223,14 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "provider_captured_at",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -21990,7 +21998,7 @@
       }
     ]
   },
-  "hash": "cf6933174643272da8bb6f9f46399739d7f3e53948b1f8309283f8ce7781f6ed",
+  "hash": "a9db026c93af7a73b6e4ee028d9947122a301e65529e660e3389352e17f12a39",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-03T06:49:58.775Z"
+  "updatedAt": "2026-12-03T08:10:05.555Z"
 }

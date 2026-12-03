@@ -190,8 +190,12 @@ function walletExpired(value: unknown): boolean {
   return typeof value === 'number' && value <= Date.now()
 }
 
-/** Describe an owned order before opening an external browser, without calling Stripe. */
-export async function nativeOrderPayment(orderId: number, buyer: Buyer): Promise<{ state: 'complete' | 'closed' } | { state: 'payment', grant: NativePaymentGrant } | null> {
+/** Describe an owned order, rechecking Stripe for older processing card payments. */
+export async function nativeOrderPayment(
+  orderId: number,
+  buyer: Buyer,
+  loadProvider = stripeSandbox,
+): Promise<{ state: 'complete' | 'closed' } | { state: 'payment', grant: NativePaymentGrant } | null> {
   const order = await buyerOrder(orderId, buyer)
   if (!order)
     return null
@@ -204,11 +208,22 @@ export async function nativeOrderPayment(orderId: number, buyer: Buyer): Promise
     return { state: 'complete' }
 
   const payment = await db.selectFrom('payments').where('order_id', '=', order.id)
-    .where('payment_provider', '=', 'stripe').select('status').executeTakeFirst()
+    .where('payment_provider', '=', 'stripe').select(['status', 'transaction_id', 'provider_captured_at']).executeTakeFirst()
   if (payment?.status === 'succeeded' || payment?.status === 'completed')
     return { state: 'complete' }
   if (walletExpired(order.checkout_wallet_expires_at) || (payment && refunded(String(payment.status))))
     return { state: 'closed' }
+  if (payment?.status === 'processing' && payment.transaction_id && !order.checkout_wallet_cents) {
+    // A captured card can be processing locally while the merchant's
+    // destination transfer and fee reconcile. The buyer can leave checkout.
+    if (payment.provider_captured_at)
+      return { state: 'complete' }
+    const confirmed = await confirmPayment(payment.transaction_id, buyer, loadProvider)
+    if (confirmed.ok)
+      return { state: 'complete' }
+    if (confirmed.status === 409)
+      return { state: 'closed' }
+  }
   if (order.requires_checkout_payment == null && 'reason' in sandboxKeys())
     return { state: 'complete' }
 
@@ -221,27 +236,30 @@ export async function resumableOrderPayments(orders: Array<Record<string, unknow
   if ('reason' in sandboxKeys())
     return available
 
-  const ids = orders.filter(order => order.requires_checkout_payment !== 0 && !walletExpired(order.checkout_wallet_expires_at)
+  const eligible = orders.filter(order => order.requires_checkout_payment !== 0 && !walletExpired(order.checkout_wallet_expires_at)
     && (order.order_type === 'PICKUP' || order.order_type === 'DELIVERY') && !paymentBlock({
     tab_id: order.tab_id,
     status: order.status,
     total_amount: Number(order.total_amount) - Number(order.checkout_wallet_cents ?? 0),
     uuid: order.uuid,
-  })).map(order => Number(order.id))
-  if (ids.length === 0)
+  }))
+  if (eligible.length === 0)
     return available
 
+  const ids = eligible.map(order => Number(order.id))
+  const walletOrders = new Set(eligible.filter(order => Number(order.checkout_wallet_cents ?? 0) > 0).map(order => Number(order.id)))
   const rows = await db.selectFrom('payments')
     .where('order_id', 'in', ids)
     .where('payment_provider', '=', 'stripe')
-    .select(['order_id', 'status', 'transaction_id'])
+    .select(['order_id', 'status', 'transaction_id', 'provider_captured_at'])
     .execute()
   const seen = new Set<number>()
   for (const id of ids)
     available.add(id)
   for (const row of rows) {
     const id = Number(row.order_id)
-    if (seen.has(id) || !row.transaction_id || (row.status !== 'pending' && row.status !== 'processing'))
+    if (seen.has(id) || !row.transaction_id || (row.status !== 'pending' && row.status !== 'processing')
+      || (row.provider_captured_at && !walletOrders.has(id)))
       available.delete(id)
     seen.add(id)
   }
@@ -387,8 +405,8 @@ async function savePayment(
 
   const existing = await db.selectFrom('payments')
     .where('transaction_id', '=', intent.id)
-    .select(['id', 'order_id', 'payment_provider', 'status'])
-    .executeTakeFirst() as { id: number, order_id: number, payment_provider: string, status: string } | undefined
+    .select(['id', 'order_id', 'payment_provider', 'status', 'provider_captured_at'])
+    .executeTakeFirst()
 
   if (existing && (existing.order_id !== order.id || existing.payment_provider !== 'stripe' || refunded(existing.status)))
     return
@@ -396,6 +414,7 @@ async function savePayment(
   if (!existing && await db.selectFrom('payments').where('order_id', '=', order.id).where('payment_provider', '=', 'stripe').select('id').executeTakeFirst())
     return
 
+  const capturedAt = existing?.provider_captured_at ?? (intent.status === 'succeeded' ? Date.now() : null)
   if (intent.status === 'succeeded') {
     status = 'processing'
     const fundsConfirmed = !plan || isWalletTransferPlan(plan)
@@ -407,10 +426,11 @@ async function savePayment(
   if (existing) {
     // An older provider response can arrive after the payment settled.
     if (!['pending', 'processing', 'failed'].includes(existing.status)
+      || (existing.provider_captured_at && intent.status !== 'succeeded')
       || (status === 'pending' && existing.status !== 'pending'))
       return existing.status
 
-    await db.updateTable('payments').set({ status }).where('id', '=', existing.id).execute()
+    await db.updateTable('payments').set({ status, provider_captured_at: capturedAt }).where('id', '=', existing.id).execute()
   }
   else {
     await db.insertInto('payments').values({
@@ -423,6 +443,7 @@ async function savePayment(
       status,
       payment_provider: 'stripe',
       transaction_id: intent.id,
+      provider_captured_at: capturedAt,
       reference_number: '',
       notes: 'Stripe test mode. No money moved.',
     } as never).execute()
