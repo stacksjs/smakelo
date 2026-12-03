@@ -513,8 +513,13 @@ try {
       }
       else {
         await submitBank(false)
-        await waitFor(() => read(page, `document.querySelector(${JSON.stringify(alert)})?.textContent?.includes('Your bank did not approve the payment.')`),
-          35_000, { label: 'The private payment page explains the verified bank refusal' })
+        await waitFor(() => read(page, `(() => {
+          const message = document.querySelector(${JSON.stringify(alert)})
+          const form = document.querySelector('[data-card-element]')
+          return message?.textContent?.includes('Your bank did not approve the payment.')
+            && message.getClientRects().length > 0 && form
+            && Boolean(message.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING)
+        })()`), 35_000, { label: 'The verified bank refusal appears before the payment form' })
         await read(page, observeInput)
       }
       const pending = await fixtureOrder()
