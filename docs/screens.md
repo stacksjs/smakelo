@@ -7,19 +7,19 @@ description: "Every Tipami view captured automatically across guest, buyer, merc
 
 # Every Screen
 
-28 of 36 screens, captured automatically from the application's views with @stacksjs/docs 0.75.766. A new view appears here after the next capture.
+29 of 37 screens, captured automatically from the application's views with @stacksjs/docs 0.75.766. A new view appears here after the next capture.
 
 ## Walkthrough video (desktop)
 
 <video controls playsinline preload="none" src="/screens/film-desktop.mp4" poster="/screens/index/guest-desktop.png" style="width:100%;max-width:1100px;height:auto"></video>
 
-29 screens in 58 seconds. [Download the video](/screens/film-desktop.mp4).
+30 screens in 60 seconds. [Download the video](/screens/film-desktop.mp4).
 
 ## Walkthrough video (mobile)
 
 <video controls playsinline preload="none" src="/screens/film-mobile.mp4" poster="/screens/index/guest-mobile.png" style="width:100%;max-width:390px;height:auto"></video>
 
-21 screens in 42 seconds. [Download the video](/screens/film-mobile.mp4).
+22 screens in 44 seconds. [Download the video](/screens/film-mobile.mp4).
 
 ## Account
 
@@ -91,6 +91,24 @@ Address: `/codes/nonna-pia`
 <figure>
   <img src="/screens/codes-slug/merchant-mobile.png" alt="Printable table QR codes, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
   <figcaption>mobile, 390 by 844, signed in as merchant</figcaption>
+</figure>
+
+## Community
+
+### Community
+
+Local tasters to follow, curated neighborhood food lists, and the live Everyone / Following activity stream.
+
+Address: `/community`
+
+<figure>
+  <img src="/screens/community/guest-desktop.png" alt="Community, desktop" width="1280" height="800" loading="lazy" style="display:block;width:100%;max-width:1280px;height:auto">
+  <figcaption>desktop, 1280 by 800, signed in as guest</figcaption>
+</figure>
+
+<figure>
+  <img src="/screens/community/guest-mobile.png" alt="Community, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
+  <figcaption>mobile, 390 by 844, signed in as guest</figcaption>
 </figure>
 
 ## Courier

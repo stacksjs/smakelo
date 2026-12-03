@@ -14,6 +14,12 @@ Sign-in screen for guests and role-scoped account hub for signed-in buyers.
 
 ![Account hub](account/guest-desktop.png)
 
+## Community (guest, desktop)
+
+Local tasters to follow, curated neighborhood food lists, and the live Everyone / Following activity stream.
+
+![Community](community/guest-desktop.png)
+
 ## Dashboard / marketplace (guest, desktop)
 
 The Dashboard / marketplace screen, served at /dashboard/marketplace.
@@ -133,6 +139,12 @@ Editorial storefront homepage with Yelp/DoorDash-style sticky search, quick cate
 Sign-in screen for guests and role-scoped account hub for signed-in buyers.
 
 ![Account hub](account/guest-mobile.png)
+
+## Community (guest, mobile)
+
+Local tasters to follow, curated neighborhood food lists, and the live Everyone / Following activity stream.
+
+![Community](community/guest-mobile.png)
 
 ## Dashboard / marketplace (guest, mobile)
 
