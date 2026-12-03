@@ -67,6 +67,10 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
         <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
         {{ t('nav.discover') }}
       </a>
+      <a href="{{ navPrefix }}/community" aria-current="{{ canonicalPath === '/community' ? 'page' : 'false' }}" :aria-current="currentPage('/community')">
+        <i class="h-4 w-4 i-hugeicons-user-group" aria-hidden="true"></i>
+        {{ t('nav.community') }}
+      </a>
       @if (navFarms)
         <a href="{{ navFarmsHref }}" class="storefront-nav-farm">
           <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>

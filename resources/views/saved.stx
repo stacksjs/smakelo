@@ -17,11 +17,17 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
  */
 const clientStrings = JSON.stringify({
   'business.rating_from': t('business.rating_from', { average: '{average}', count: '{count}' }),
+  'activity.list_places': t('activity.list_places', { count: '{count}' }),
+  'social.copy_list_link': t('social.copy_list_link'),
+  'social.list_link_copied': t('social.list_link_copied'),
+  'social.create_list_failed': t('social.create_list_failed'),
+  'social.added_to_list': t('social.added_to_list'),
 })
 
 const pageTitle = t('meta.saved_title')
 const pageDescription = t('meta.saved_description')
 const canonicalPath = '/saved'
+const savedPrefix = currentLocale() === 'en' ? '' : '/' + currentLocale()
 </script>
 
 <!DOCTYPE html>
@@ -102,16 +108,79 @@ const canonicalPath = '/saved'
             </div>
           </div>
         </div>
+
+        <section class="mt-16 pt-12 border-t" style="border-color: var(--line)" aria-labelledby="saved-lists-heading">
+          <div class="flex flex-wrap gap-4 items-end justify-between">
+            <div>
+              <h2 id="saved-lists-heading" class="storefront-heading">{{ t('social.your_lists_title') }}</h2>
+              <p class="mt-2 max-w-xl text-[14px]" style="color: var(--ink-soft)">{{ t('social.your_lists_lede') }}</p>
+            </div>
+            <button :if="signedIn()" x-cloak type="button" class="storefront-secondary" @click="showListForm.set(!showListForm())">
+              <i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
+              <span>{{ t('social.create_list') }}</span>
+            </button>
+          </div>
+
+          <div :if="!signedIn()" class="mt-6 p-6 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+            <p class="text-[14px]" style="color: var(--ink-soft)">{{ t('social.sign_in_for_lists') }}</p>
+            <a href="{{ savedPrefix }}/account" class="mt-4 storefront-cta">{{ t('nav.sign_in') }}</a>
+          </div>
+
+          <form :if="signedIn() && showListForm()" x-cloak class="mt-6 p-6 space-y-4 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)" @submit="$event.preventDefault(); createList()">
+            <label class="block">
+              <span class="font-medium text-[14px]">{{ t('social.create_list_title') }}</span>
+              <input type="text" maxlength="100" required placeholder="{{ t('social.create_list_placeholder') }}" class="mt-1.5 account-input" :value="newListTitle()" @input="newListTitle.set($event.target.value)">
+            </label>
+            <label class="block">
+              <span class="font-medium text-[14px]">{{ t('social.create_list_desc') }}</span>
+              <input type="text" maxlength="500" class="mt-1.5 account-input" :value="newListDesc()" @input="newListDesc.set($event.target.value)">
+            </label>
+            <label class="block">
+              <span class="font-medium text-[14px]">{{ t('social.create_list_city') }}</span>
+              <input type="text" maxlength="80" class="mt-1.5 account-input" :value="newListCity()" @input="newListCity.set($event.target.value)">
+            </label>
+            <div class="flex flex-wrap gap-3 items-center">
+              <button type="submit" class="storefront-cta" :disabled="creatingList() || newListTitle().trim().length < 3">
+                {{ creatingList() ? t('social.create_list_creating') : t('social.create_list_submit') }}
+              </button>
+              <p :if="listError()" role="alert" class="font-medium text-[13px]" style="color: var(--action)">{{ listError() }}</p>
+            </div>
+          </form>
+
+          <p :if="signedIn() && !listsLoading() && myLists().length === 0" x-cloak class="mt-6 text-[14px]" style="color: var(--ink-soft)">
+            {{ t('social.no_lists_yet') }}
+          </p>
+
+          <div :if="signedIn() && myLists().length > 0" x-cloak class="grid gap-4 sm:grid-cols-2 mt-6">
+            <article :for="list in myLists()" :key="list.slug" class="p-5 rounded-[1.4rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)">
+              <p class="font-semibold text-[12px] tracking-[0.06em] uppercase" style="color: var(--ink-soft)">
+                <span :if="list.city">{{ list.city }} · </span>{{ listSize(list.itemCount) }}
+              </p>
+              <h3 class="mt-1 font-semibold text-[17px]">{{ list.title }}</h3>
+              <div class="flex flex-wrap gap-2 items-center mt-4">
+                <a :href="listPath(list.slug)" class="storefront-cta storefront-cta-small">{{ t('social.open_list') }}</a>
+                <button type="button" class="pill" @click="copyListLink(list.slug)">
+                  <i class="h-3.5 w-3.5 i-hugeicons-link-01" aria-hidden="true"></i>
+                  <span>{{ copiedSlug() === list.slug ? say('social.list_link_copied', 'List link copied') : say('social.copy_list_link', 'Copy list link') }}</span>
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
       </div>
     </main>
 
     <script client>
       import type { SavedPlace } from '../../app/Actions/Favorite/favorites'
+      import { listPath } from '../functions/activity'
       import { say } from '../functions/i18n'
       import { ACCOUNT_CHANGED, apiGet, authToken, send } from '../functions/session'
 
       const signedIn = state(Boolean(authToken()))
-      useEventListener(ACCOUNT_CHANGED, () => signedIn.set(Boolean(authToken())))
+      useEventListener(ACCOUNT_CHANGED, () => {
+        signedIn.set(Boolean(authToken()))
+        void loadLists()
+      })
 
       /* A place's rating, with the numbers where the sentence wants them. */
       function ratingLine(place: SavedPlace) {
@@ -120,11 +189,83 @@ const canonicalPath = '/saved'
           .replace('{count}', String(place.ratingCount))
       }
 
+      function listSize(count: number) {
+        return say('activity.list_places', '{count} places').replace('{count}', String(count))
+      }
+
       const places = state<SavedPlace[]>([])
       const loading = state(true)
       const failed = state(false)
       const removing = state('')
       const removeFailed = state(false)
+
+      const myLists = state<Array<{ slug: string, title: string, city: string, itemCount: number }>>([])
+      const listsLoading = state(false)
+      const showListForm = state(false)
+      const newListTitle = state('')
+      const newListDesc = state('')
+      const newListCity = state('')
+      const creatingList = state(false)
+      const listError = state('')
+      const copiedSlug = state('')
+
+      async function loadLists() {
+        if (!authToken()) {
+          myLists.set([])
+          return
+        }
+        listsLoading.set(true)
+        try {
+          const response = await apiGet('/api/lists/mine', 'no-store')
+          if (response.ok) {
+            const { data } = await response.json()
+            myLists.set(Array.isArray(data) ? data : [])
+          }
+        }
+        finally {
+          listsLoading.set(false)
+        }
+      }
+
+      async function createList() {
+        if (creatingList() || newListTitle().trim().length < 3)
+          return
+        creatingList.set(true)
+        listError.set('')
+        try {
+          const response = await send('/api/lists', {
+            title: newListTitle().trim(),
+            description: newListDesc().trim() || undefined,
+            city: newListCity().trim() || undefined,
+            isPublic: true,
+          })
+          if (!response.ok) {
+            listError.set(say('social.create_list_failed', 'Could not create the list. Check the title and try again.'))
+            return
+          }
+          newListTitle.set('')
+          newListDesc.set('')
+          newListCity.set('')
+          showListForm.set(false)
+          await loadLists()
+        }
+        finally {
+          creatingList.set(false)
+        }
+      }
+
+      async function copyListLink(slug: string) {
+        const href = `${globalThis.location.origin}${listPath(slug)}`
+        try {
+          await globalThis.navigator?.clipboard?.writeText(href)
+          copiedSlug.set(slug)
+          setTimeout(() => {
+            if (copiedSlug() === slug)
+              copiedSlug.set('')
+          }, 2200)
+        }
+        catch {}
+      }
 
       async function load() {
         loading.set(true)
@@ -177,6 +318,7 @@ const canonicalPath = '/saved'
       }
 
       load()
+      loadLists()
     </script>
     @include('footer')
   </body>

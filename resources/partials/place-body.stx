@@ -103,6 +103,7 @@ function menuAnchor(name: string): string {
               <i class="h-4 w-4 i-hugeicons-favourite" aria-hidden="true"></i>
               {{ saved() ? say('business.saved', 'Saved') : say('business.save', 'Save') }}
             </button>
+            <AddToListButton slug="{{ vm.slug }}" city="{{ vm.city }}" />
             @include('place-share')
           </div>
         </div>

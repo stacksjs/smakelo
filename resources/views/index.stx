@@ -535,9 +535,17 @@ function typeIcon(type: string) {
             <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-bubble-chat" aria-hidden="true"></i></span>
             <h2 id="home-activity" class="mt-6 storefront-heading">{{ t('activity.title_lead') }} <span>{{ t('activity.title_rest') }}</span></h2>
             <p>{{ activityLede }}</p>
+            <a href="{{ homePathPrefix }}/community" class="mt-5 storefront-link">
+              {{ t('social.explore_community') }}
+              <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+            </a>
           </div>
           <ActivityFeed market="{{ activityMarket }}" filters="true" pageSize="5" />
         </div>
+      </section>
+
+      <section class="home-section" aria-label="{{ t('social.community_title') }}">
+        <SocialShowcase market="{{ activityMarket }}" tasterLimit="4" listLimit="3" showCommunityLink="true" />
       </section>
 
       @if (receipt)
@@ -597,11 +605,13 @@ function typeIcon(type: string) {
             <div>
               <h3>{{ t('storefront_refresh.app_title') }}</h3>
               <p>{{ t('storefront_refresh.app_body') }}</p>
-              <a href="https://github.com/stacksjs/tipami/releases" class="storefront-link">{{ t('storefront_refresh.app_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+              <a href="#get-the-app" class="storefront-link">{{ t('storefront_refresh.app_link') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
             </div>
           </article>
         </div>
       </section>
+
+      <AppDownloadBand />
 
       {{-- What you can actually do here, in three lines. Last, because it is
         the part somebody reads only if the rows above have not already

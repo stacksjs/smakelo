@@ -1,0 +1,255 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+/*
+ * Add any place directly to one of the signed-in user's curated lists, or
+ * create a new public list on the spot.
+ */
+export const slug = String($props.slug || '')
+export const city = String($props.city || '')
+
+const strAddToList = t('social.add_to_list')
+const strChooseList = t('social.choose_list')
+const strDish = t('social.recommended_dish')
+const strNote = t('social.list_note')
+const strNewList = t('social.create_list')
+const strListTitle = t('social.create_list_title')
+const strListPlaceholder = t('social.create_list_placeholder')
+const strCreateList = t('social.create_list_submit')
+const strSignInLists = t('social.sign_in_for_lists')
+
+const clientStrings = JSON.stringify({
+  'social.added_to_list': t('social.added_to_list'),
+  'social.create_list_failed': t('social.create_list_failed'),
+})
+
+defineClientPayload({ city, slug })
+</script>
+
+<script client lang="ts">
+import { localePrefix } from '../functions/activity'
+import { say } from '../functions/i18n'
+import { ACCOUNT_CHANGED, apiGet, authToken, send } from '../functions/session'
+
+const placeSlug = useReactiveProp('slug', {{ slug }})
+const placeCity = useReactiveProp('city', {{ city }})
+
+const open = state(false)
+const signedIn = state(Boolean(authToken()))
+const lists = state<Array<{ slug: string, title: string, city: string, itemCount: number }>>([])
+const loading = state(false)
+const saving = state(false)
+const selectedSlug = state('')
+const dish = state('')
+const note = state('')
+const newTitle = state('')
+const creatingNew = state(false)
+const notice = state('')
+const problem = state('')
+
+function accountHref(): string {
+  return `${localePrefix()}/account`
+}
+
+async function loadLists() {
+  signedIn.set(Boolean(authToken()))
+  if (!signedIn())
+    return
+  loading.set(true)
+  try {
+    const res = await apiGet('/api/lists/mine', 'no-store')
+    if (res.ok) {
+      const body = await res.json()
+      const items = Array.isArray(body?.data) ? body.data : []
+      lists.set(items)
+      if (!selectedSlug() && items[0]?.slug)
+        selectedSlug.set(items[0].slug)
+    }
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+function toggleOpen() {
+  const next = !open()
+  open.set(next)
+  notice.set('')
+  problem.set('')
+  if (next)
+    void loadLists()
+}
+
+async function addSelected() {
+  const target = selectedSlug()
+  if (!target || saving())
+    return
+  saving.set(true)
+  problem.set('')
+  notice.set('')
+  try {
+    const res = await send(`/api/lists/${encodeURIComponent(target)}/items`, {
+      businessSlug: placeSlug(),
+      recommendedDish: dish().trim() || undefined,
+      note: note().trim() || undefined,
+    })
+    if (!res.ok) {
+      problem.set(say('social.create_list_failed', 'Could not update the list. Try again.'))
+      return
+    }
+    dish.set('')
+    note.set('')
+    notice.set(say('social.added_to_list', 'Added to list'))
+    await loadLists()
+  }
+  finally {
+    saving.set(false)
+  }
+}
+
+async function createAndAdd() {
+  const title = newTitle().trim()
+  if (title.length < 3 || saving())
+    return
+  saving.set(true)
+  problem.set('')
+  notice.set('')
+  try {
+    const created = await send('/api/lists', {
+      title,
+      city: placeCity() || undefined,
+      isPublic: true,
+    })
+    if (!created.ok) {
+      problem.set(say('social.create_list_failed', 'Could not create the list. Check the title and try again.'))
+      return
+    }
+    const createdBody = await created.json()
+    const slug = String(createdBody?.data?.slug || '')
+    if (slug) {
+      await send(`/api/lists/${encodeURIComponent(slug)}/items`, {
+        businessSlug: placeSlug(),
+        recommendedDish: dish().trim() || undefined,
+        note: note().trim() || undefined,
+      })
+      selectedSlug.set(slug)
+    }
+    newTitle.set('')
+    dish.set('')
+    note.set('')
+    creatingNew.set(false)
+    notice.set(say('social.added_to_list', 'Added to list'))
+    await loadLists()
+  }
+  finally {
+    saving.set(false)
+  }
+}
+
+useEventListener(ACCOUNT_CHANGED, () => {
+  signedIn.set(Boolean(authToken()))
+  if (open())
+    void loadLists()
+})
+</script>
+
+<template>
+  <div class="inline-block relative">
+    <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+    <button type="button" class="pill" :aria-expanded="open() ? 'true' : 'false'" @click="toggleOpen()">
+      <i class="h-4 w-4 i-hugeicons-bookmark-add-02" aria-hidden="true"></i>
+      <span>{{ strAddToList }}</span>
+    </button>
+
+    <div
+      :if="open()"
+      x-cloak
+      class="mt-3 p-4 w-[min(22rem,calc(100vw-2rem))] rounded-[1.35rem]"
+      style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)"
+    >
+      <div :if="!signedIn()" class="space-y-3">
+        <p class="leading-relaxed text-[13px]" style="color: var(--ink-soft)">{{ strSignInLists }}</p>
+        <a :href="accountHref()" class="storefront-cta storefront-cta-small">{{ strAddToList }}</a>
+      </div>
+
+      <div :if="signedIn()" class="space-y-3">
+        <div :if="!creatingNew() && lists().length > 0" class="space-y-2.5">
+          <label class="block font-medium text-[12px]" style="color: var(--ink-soft)">
+            <span>{{ strChooseList }}</span>
+            <select
+              class="mt-1 px-3 py-2 w-full text-[14px] rounded-[0.85rem]"
+              style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
+              :value="selectedSlug()"
+              @change="selectedSlug.set($event.target.value)"
+            >
+              <option :for="item in lists()" :key="item.slug" :value="item.slug">{{ item.title }}</option>
+            </select>
+          </label>
+          <input
+            type="text"
+            maxlength="120"
+            placeholder="{{ strDish }}"
+            class="px-3 py-2 w-full text-[13px] rounded-[0.85rem]"
+            style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
+            :value="dish()"
+            @input="dish.set($event.target.value)"
+          >
+          <input
+            type="text"
+            maxlength="240"
+            placeholder="{{ strNote }}"
+            class="px-3 py-2 w-full text-[13px] rounded-[0.85rem]"
+            style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
+            :value="note()"
+            @input="note.set($event.target.value)"
+          >
+          <div class="flex flex-wrap gap-2 items-center">
+            <button type="button" class="storefront-cta storefront-cta-small" :disabled="saving()" @click="addSelected()">
+              {{ strAddToList }}
+            </button>
+            <button type="button" class="pill" @click="creatingNew.set(true)">
+              <i class="h-3.5 w-3.5 i-hugeicons-plus-sign" aria-hidden="true"></i>
+              {{ strNewList }}
+            </button>
+          </div>
+        </div>
+
+        <div :if="creatingNew() || (!loading() && lists().length === 0)" class="space-y-2.5">
+          <label class="block font-medium text-[12px]" style="color: var(--ink-soft)">
+            <span>{{ strListTitle }}</span>
+            <input
+              type="text"
+              maxlength="100"
+              placeholder="{{ strListPlaceholder }}"
+              class="mt-1 px-3 py-2 w-full text-[14px] rounded-[0.85rem]"
+              style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
+              :value="newTitle()"
+              @input="newTitle.set($event.target.value)"
+            >
+          </label>
+          <input
+            type="text"
+            maxlength="120"
+            placeholder="{{ strDish }}"
+            class="px-3 py-2 w-full text-[13px] rounded-[0.85rem]"
+            style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
+            :value="dish()"
+            @input="dish.set($event.target.value)"
+          >
+          <div class="flex flex-wrap gap-2 items-center">
+            <button type="button" class="storefront-cta storefront-cta-small" :disabled="saving() || newTitle().trim().length < 3" @click="createAndAdd()">
+              {{ strCreateList }}
+            </button>
+            <button :if="lists().length > 0" type="button" class="pill" @click="creatingNew.set(false)">
+              {{ strChooseList }}
+            </button>
+          </div>
+        </div>
+
+        <p :if="notice()" role="status" class="font-medium text-[13px]" style="color: var(--info)">{{ notice() }}</p>
+        <p :if="problem()" role="alert" class="font-medium text-[13px]" style="color: var(--action)">{{ problem() }}</p>
+      </div>
+    </div>
+  </div>
+</template>

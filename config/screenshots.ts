@@ -182,10 +182,14 @@ export default defineScreenshotConfig({
     'resources/components/HomeKitchenControls.stx',
     'resources/components/KitchenBusyBar.stx',
     'resources/components/LoadingScreen.stx',
+    'resources/components/ActivityFeed.stx',
+    'resources/components/AddToListButton.stx',
+    'resources/components/AppDownloadBand.stx',
     'resources/components/MerchantGrowthTools.stx',
     'resources/components/OperatorHeaderCard.stx',
     'resources/components/PlaceWaitlistWidget.stx',
     'resources/components/SocialAuthButton.stx',
+    'resources/components/SocialShowcase.stx',
     'resources/components/TrackOrderSupport.stx',
     'public/assets/styles/storefront.css',
     'public/images/logos/tipami.svg',
@@ -216,6 +220,11 @@ export default defineScreenshotConfig({
       '/discover': {
         title: 'Discover',
         description: 'Full local marketplace directory with dish search, dietary tags, open-now market-time filtering, Bayesian sorting, and interactive map.',
+        profiles: ['guest'],
+      },
+      '/community': {
+        title: 'Community',
+        description: 'Local tasters to follow, curated neighborhood food lists, and the live Everyone / Following activity stream.',
         profiles: ['guest'],
       },
       '/places/[slug]': {

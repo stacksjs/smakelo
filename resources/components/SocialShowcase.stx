@@ -1,0 +1,223 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+/*
+ * Social showcase: active local tasters to follow and neighborhood curated
+ * food lists. Shared between the homepage and the dedicated /community hub so
+ * the social graph is front and center everywhere.
+ */
+export const market = String($props.market || '')
+export const tasterLimit = Number($props.tasterLimit || 6)
+export const listLimit = Number($props.listLimit || 4)
+export const showCommunityLink = $props.showCommunityLink === true || $props.showCommunityLink === 'true'
+
+const strTastersLead = t('social.tasters_lead')
+const strTastersRest = t('social.tasters_rest')
+const strTastersLede = t('social.tasters_lede')
+const strListsLead = t('social.lists_lead')
+const strListsRest = t('social.lists_rest')
+const strListsLede = t('social.lists_lede')
+const strExploreCommunity = t('social.explore_community')
+const strSignInFollow = t('profile.sign_in_to_follow')
+
+const clientStrings = JSON.stringify({
+  'profile.follow': t('profile.follow'),
+  'profile.following': t('profile.following'),
+  'social.reviews_stat': t('social.reviews_stat', { count: '{count}' }),
+  'social.lists_stat': t('social.lists_stat', { count: '{count}' }),
+  'social.followers_stat': t('social.followers_stat', { count: '{count}' }),
+  'activity.list_places': t('activity.list_places', { count: '{count}' }),
+  'list.by': t('list.by', { name: '{name}' }),
+})
+
+defineClientPayload({ listLimit, market, tasterLimit })
+</script>
+
+<script client lang="ts">
+import type { FeaturedCuratedList, FeaturedTaster } from '../../app/Actions/Social/discovery'
+import { listPath, localePrefix, personPath } from '../functions/activity'
+import { say } from '../functions/i18n'
+import { ACCOUNT_CHANGED, apiGet, authToken, discard, send } from '../functions/session'
+
+const showcaseMarket = useReactiveProp('market', {{ market }})
+const showcaseTasterLimit = useReactiveProp('tasterLimit', {{ tasterLimit }})
+const showcaseListLimit = useReactiveProp('listLimit', {{ listLimit }})
+
+const tasters = state<FeaturedTaster[]>([])
+const lists = state<FeaturedCuratedList[]>([])
+const loading = state(true)
+const signedIn = state(Boolean(authToken()))
+const busyHandle = state('')
+
+function communityHref(): string {
+  const m = showcaseMarket()
+  return `${localePrefix()}/community${m ? `?market=${encodeURIComponent(m)}` : ''}`
+}
+
+function accountHref(): string {
+  return `${localePrefix()}/account`
+}
+
+function statLabel(key: string, fallback: string, count: number): string {
+  return say(key, fallback).replace('{count}', String(count))
+}
+
+function listByline(name: string): string {
+  return say('list.by', 'A list by {name}').replace('{name}', name)
+}
+
+async function load() {
+  loading.set(true)
+  signedIn.set(Boolean(authToken()))
+  const m = showcaseMarket()
+  const marketQuery = m ? `&market=${encodeURIComponent(m)}` : ''
+  try {
+    const [peopleRes, listsRes] = await Promise.all([
+      apiGet(`/api/social/people?limit=${Number(showcaseTasterLimit()) || 6}${marketQuery}`, 'no-store'),
+      apiGet(`/api/social/lists?limit=${Number(showcaseListLimit()) || 4}${marketQuery}`, 'no-store'),
+    ])
+    if (peopleRes.ok) {
+      const body = await peopleRes.json()
+      tasters.set(Array.isArray(body?.data) ? body.data : [])
+    }
+    if (listsRes.ok) {
+      const body = await listsRes.json()
+      lists.set(Array.isArray(body?.data) ? body.data : [])
+    }
+  }
+  catch {
+    // Showcase degrades cleanly when offline.
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function toggleFollow(taster: FeaturedTaster) {
+  if (!signedIn() || busyHandle() === taster.handle || taster.isMe)
+    return
+  busyHandle.set(taster.handle)
+  const url = `/api/people/${encodeURIComponent(taster.handle)}/follow`
+  try {
+    const res = await (taster.isFollowing ? discard(url) : send(url, {}))
+    if (res.ok) {
+      const nextFollowing = !taster.isFollowing
+      tasters.update(list => list.map(item =>
+        item.handle === taster.handle
+          ? {
+              ...item,
+              isFollowing: nextFollowing,
+              counts: {
+                ...item.counts,
+                followers: Math.max(0, item.counts.followers + (nextFollowing ? 1 : -1)),
+              },
+            }
+          : item,
+      ))
+    }
+  }
+  finally {
+    busyHandle.set('')
+  }
+}
+
+useEventListener(ACCOUNT_CHANGED, () => {
+  signedIn.set(Boolean(authToken()))
+  void load()
+})
+void load()
+</script>
+
+<template>
+  <div class="social-showcase">
+    <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+    <div :if="!loading() && tasters().length > 0" x-cloak class="social-block">
+      <div class="home-section-heading">
+        <div>
+          <h2 class="storefront-heading">{{ strTastersLead }} <span>{{ strTastersRest }}</span></h2>
+          <p class="mt-1.5 text-[14px]" style="color: var(--ink-soft)">{{ strTastersLede }}</p>
+        </div>
+        @if (showCommunityLink)
+          <a :href="communityHref()" class="storefront-link">
+            <span>{{ strExploreCommunity }}</span>
+            <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+          </a>
+        @endif
+      </div>
+
+      <div class="taster-grid">
+        <article :for="taster in tasters()" :key="taster.handle" class="taster-card">
+          <div class="taster-card-top">
+            <a :href="personPath(taster.handle)" class="person-mark" :style="'--h: ' + taster.hue" :aria-label="taster.name">
+              {{ taster.initials }}
+            </a>
+            <div class="flex-1 min-w-0">
+              <a :href="personPath(taster.handle)" class="taster-name">{{ taster.name }}</a>
+              <p :if="taster.city" class="taster-city">
+                <i class="h-3.5 w-3.5 i-hugeicons-location-01" aria-hidden="true"></i>
+                <span>{{ taster.city }}</span>
+              </p>
+            </div>
+            <button
+              :if="!taster.isMe && signedIn()"
+              type="button"
+              class="taster-follow-btn"
+              :data-following="taster.isFollowing ? 'true' : 'false'"
+              :aria-pressed="taster.isFollowing ? 'true' : 'false'"
+              :disabled="busyHandle() === taster.handle"
+              @click="toggleFollow(taster)"
+            >
+              <i :if="!taster.isFollowing" class="h-3.5 w-3.5 i-hugeicons-user-add-01" aria-hidden="true"></i>
+              <i :if="taster.isFollowing" class="h-3.5 w-3.5 i-hugeicons-user-check-01" aria-hidden="true"></i>
+              <span>{{ taster.isFollowing ? say('profile.following', 'Following') : say('profile.follow', 'Follow') }}</span>
+            </button>
+            <a :if="!taster.isMe && !signedIn()" :href="accountHref()" class="taster-follow-btn" :title="'{{ strSignInFollow }}'">
+              <i class="h-3.5 w-3.5 i-hugeicons-user-add-01" aria-hidden="true"></i>
+              <span>{{ say('profile.follow', 'Follow') }}</span>
+            </a>
+          </div>
+
+          <p :if="taster.bio" class="taster-bio">{{ taster.bio }}</p>
+
+          <p class="taster-stats">
+            <span>{{ statLabel('social.reviews_stat', '{count} reviews', taster.counts.reviews) }}</span>
+            <span :if="taster.counts.lists > 0">{{ statLabel('social.lists_stat', '{count} lists', taster.counts.lists) }}</span>
+            <span>{{ statLabel('social.followers_stat', '{count} followers', taster.counts.followers) }}</span>
+          </p>
+        </article>
+      </div>
+    </div>
+
+    <div :if="!loading() && lists().length > 0" x-cloak class="social-block">
+      <div class="home-section-heading">
+        <div>
+          <h2 class="storefront-heading">{{ strListsLead }} <span>{{ strListsRest }}</span></h2>
+          <p class="mt-1.5 text-[14px]" style="color: var(--ink-soft)">{{ strListsLede }}</p>
+        </div>
+      </div>
+
+      <div class="social-lists-grid">
+        <a :for="list in lists()" :key="list.slug" :href="listPath(list.slug)" class="group social-list-card">
+          <div class="social-list-collage">
+            <div :for="place in list.previewPlaces" :key="place.slug" class="cover social-list-tile" :data-blur="place.photoBlur" :style="'--h: ' + place.hue + '; --h2: ' + place.hueEnd">
+              <img class="cover-photo" :src="place.photo" :srcset="place.photoSrcset" sizes="180px" alt="" loading="lazy" decoding="async" width="240" height="180">
+            </div>
+          </div>
+          <div class="social-list-copy">
+            <p class="social-list-meta">
+              <span :if="list.city">{{ list.city }}</span>
+              <span>{{ statLabel('activity.list_places', '{count} places', list.itemCount) }}</span>
+            </p>
+            <h3>{{ list.title }}</h3>
+            <p :if="list.description" class="social-list-desc">{{ list.description }}</p>
+            <div class="social-list-author">
+              <span class="person-mark person-mark-small" :style="'--h: ' + list.author.hue" aria-hidden="true">{{ list.author.initials }}</span>
+              <span>{{ listByline(list.author.name) }}</span>
+            </div>
+          </div>
+        </a>
+      </div>
+    </div>
+  </div>
+</template>

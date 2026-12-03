@@ -1,0 +1,80 @@
+<script server>
+import { REGIONS, resolveRegion } from '../../app/Actions/Business/regions'
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+import { requestQuery } from '../../app/Actions/Request/context'
+
+/*
+ * Community hub: local tasters to follow, curated neighborhood food lists,
+ * and the live Everyone / Following activity feed.
+ */
+const locale = currentLocale()
+const region = resolveRegion(requestQuery().region || requestQuery().market, locale)
+const regions = REGIONS
+const prefix = locale === 'en' ? '' : `/${locale}`
+const communityPath = `${prefix}/community`
+const activityMarket = region.market
+
+const headingRest = t('social.community_heading_rest', { region: region.name })
+const pageTitle = `${t('social.community_title')} - Tipami`
+const pageDescription = t('social.community_lede')
+const canonicalPath = '/community'
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+  </head>
+
+  <body>
+    @include('chrome')
+
+    <main class="mx-auto px-4 sm:px-8 max-w-7xl" data-stx-content>
+      <div class="pb-24 pt-10 sm:pb-36">
+        <div class="flex flex-wrap gap-4 items-end justify-between">
+          <div class="max-w-2xl">
+            <p class="storefront-eyebrow">
+              <i class="h-3.5 w-3.5 i-hugeicons-user-group" aria-hidden="true"></i>
+              <span>{{ t('social.community_title') }}</span>
+            </p>
+            <h1 class="mt-3 storefront-heading">
+              {{ t('social.community_heading_lead') }} <span>{{ headingRest }}</span>
+            </h1>
+            <p class="mt-3 leading-relaxed text-[15px]" style="color: var(--ink-soft)">
+              {{ t('social.community_lede') }}
+            </p>
+          </div>
+
+          <nav class="flex flex-wrap gap-1.5 items-center" aria-label="{{ t('region.label') }}">
+            @foreach (regions as entry)
+              <a
+                href="{{ communityPath }}?region={{ entry.slug }}"
+                class="market-link"
+                aria-current="{{ entry.slug === region.slug ? 'true' : 'false' }}"
+              >
+                {{ entry.name }}
+              </a>
+            @endforeach
+          </nav>
+        </div>
+
+        <section class="mt-12" aria-label="{{ t('social.community_title') }}">
+          <SocialShowcase market="{{ activityMarket }}" tasterLimit="8" listLimit="6" />
+        </section>
+
+        <section class="mt-16" aria-labelledby="community-feed-heading">
+          <div class="home-activity">
+            <div class="home-activity-intro">
+              <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-bubble-chat" aria-hidden="true"></i></span>
+              <h2 id="community-feed-heading" class="mt-6 storefront-heading">{{ t('activity.title_lead') }} <span>{{ t('activity.title_rest') }}</span></h2>
+              <p>{{ t('social.community_lede') }}</p>
+            </div>
+            <ActivityFeed market="{{ activityMarket }}" filters="true" pageSize="10" />
+          </div>
+        </section>
+      </div>
+    </main>
+
+    @include('footer')
+  </body>
+</html>

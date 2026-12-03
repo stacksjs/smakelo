@@ -2,32 +2,34 @@
 import { t } from '../../app/Actions/Locale/translate'
 
 /*
- * The activity feed: who reviewed where, newest first.
+ * The activity feed: who reviewed where and what lists they published, newest first.
  *
- * Drawn in the browser from /api/activity, because what it shows changes by
- * the minute and the page around it is built once. Until the answer arrives
- * the list is three placeholders the size of an entry, and the entries take
- * their place where they stand.
- *
- * `market` narrows it to one region and `author` (a profile handle) to one
- * person. `filters` adds the row that narrows it to one kind of place.
+ * Supports Everyone vs Following scope, place-type filters, and inline Helpful
+ * votes on every review entry.
  */
 export const market = String($props.market || '')
 export const author = String($props.author || '')
 export const filters = $props.filters === true || $props.filters === 'true'
 export const pageSize = Number($props.pageSize || 6)
 
-// Plain values: a template expression that names a call is read as a client binding.
 const strBefore = t('activity.reviewed_before')
 const strAfter = t('activity.reviewed_after')
 const strList = t('activity.list_before')
 const strVerified = t('review.verified')
 const strReadMore = t('activity.read_more')
 const strSeePlace = t('activity.see_place')
+const strOpenList = t('social.open_list')
 const strShowMore = t('activity.show_more')
 const strLoading = t('activity.loading')
 const strEmptyTitle = t('activity.empty_title')
 const strEmptyBody = t('activity.empty_body')
+const strFollowingEmptyTitle = t('social.following_empty_title')
+const strFollowingEmptyBody = t('social.following_empty_body')
+const strFollowingSignInTitle = t('social.following_signin_title')
+const strFollowingSignInBody = t('social.following_signin_body')
+const strSignIn = t('nav.sign_in')
+const strScopeEveryone = t('social.scope_everyone')
+const strScopeFollowing = t('social.scope_following')
 const strFailed = t('activity.failed')
 const strRetry = t('common.retry')
 const strFilterLabel = t('activity.filter_label')
@@ -45,6 +47,8 @@ const clientStrings = JSON.stringify({
   'activity.stars': t('activity.stars', { count: '{count}' }),
   'activity.list_places': t('activity.list_places', { count: '{count}' }),
   'activity.more_photos': t('activity.more_photos', { count: '{count}' }),
+  'social.helpful': t('social.helpful'),
+  'social.helpful_count': t('social.helpful_count', { count: '{count}' }),
 })
 
 defineClientPayload({ author, market, pageSize })
@@ -52,9 +56,9 @@ defineClientPayload({ author, market, pageSize })
 
 <script client lang="ts">
 import type { ActivityItem } from '../../app/Actions/Social/activity'
-import { agoLabel, listPath, personPath, placePath } from '../functions/activity'
+import { agoLabel, listPath, localePrefix, personPath, placePath } from '../functions/activity'
 import { say } from '../functions/i18n'
-import { apiGet } from '../functions/session'
+import { ACCOUNT_CHANGED, apiGet, send } from '../functions/session'
 
 const feedMarket = useReactiveProp('market', {{ market }})
 const feedAuthor = useReactiveProp('author', {{ author }})
@@ -62,16 +66,25 @@ const feedPageSize = useReactiveProp('pageSize', {{ pageSize }})
 
 const entries = state<ActivityItem[]>([])
 const kind = state('')
+const scope = state<'everyone' | 'following'>('everyone')
+const requiresSignIn = state(false)
 const loading = state(true)
 const loadingMore = state(false)
 const failed = state(false)
 const nextOffset = state<number | null>(null)
+const votingId = state<number | null>(null)
 let request = 0
+
+function accountHref(): string {
+  return `${localePrefix()}/account`
+}
 
 async function load(offset = 0) {
   const turn = ++request
   const more = offset > 0
   failed.set(false)
+  if (!more)
+    requiresSignIn.set(false)
   if (more)
     loadingMore.set(true)
   else
@@ -79,9 +92,10 @@ async function load(offset = 0) {
 
   try {
     const query = `offset=${offset}&limit=${Number(feedPageSize()) || 6}`
+    const scopeParam = !feedAuthor() && scope() === 'following' ? '&scope=following' : ''
     const url = feedAuthor()
       ? `/api/people/${encodeURIComponent(feedAuthor())}?${query}`
-      : `/api/activity?${query}${feedMarket() ? `&market=${encodeURIComponent(feedMarket())}` : ''}${kind() ? `&type=${encodeURIComponent(kind())}` : ''}`
+      : `/api/activity?${query}${feedMarket() ? `&market=${encodeURIComponent(feedMarket())}` : ''}${kind() ? `&type=${encodeURIComponent(kind())}` : ''}${scopeParam}`
     const answer = await apiGet(url, 'no-store')
     if (turn !== request)
       return
@@ -90,6 +104,7 @@ async function load(offset = 0) {
 
     const { data } = await answer.json()
     const page = feedAuthor() ? data.timeline : data
+    requiresSignIn.set(Boolean(page?.requiresSignIn))
     entries.set(more ? [...entries(), ...page.items] : page.items)
     nextOffset.set(page.nextOffset)
   }
@@ -105,6 +120,15 @@ async function load(offset = 0) {
   }
 }
 
+function chooseScope(next: 'everyone' | 'following') {
+  if (scope() === next)
+    return
+  scope.set(next)
+  entries.set([])
+  nextOffset.set(null)
+  void load()
+}
+
 function choose(type: string) {
   if (kind() === type)
     return
@@ -118,6 +142,32 @@ function showMore() {
   const offset = nextOffset()
   if (offset !== null && !loadingMore())
     void load(offset)
+}
+
+async function toggleHelpful(item: ActivityItem) {
+  if (!item.reviewId || votingId() === item.reviewId)
+    return
+  votingId.set(item.reviewId)
+  try {
+    const res = await send(`/api/reviews/${item.reviewId}/helpful`, { helpful: true })
+    if (res.ok) {
+      const body = await res.json()
+      const voted = Boolean(body?.data?.voted)
+      const helpfulCount = Number(body?.data?.helpfulCount ?? item.helpfulCount)
+      entries.update(list => list.map(entry =>
+        entry.id === item.id ? { ...entry, voted, helpfulCount } : entry,
+      ))
+    }
+  }
+  finally {
+    votingId.set(null)
+  }
+}
+
+function helpfulLabel(item: ActivityItem): string {
+  if (item.helpfulCount > 0)
+    return say('social.helpful_count', 'Helpful ({count})').replace('{count}', String(item.helpfulCount))
+  return say('social.helpful', 'Helpful')
 }
 
 function when(item: ActivityItem): string {
@@ -142,6 +192,7 @@ function hiddenPhotos(item: ActivityItem): string {
   return extra > 0 ? say('activity.more_photos', '{count} more').replace('{count}', String(extra)) : ''
 }
 
+useEventListener(ACCOUNT_CHANGED, () => { void load() })
 void load()
 </script>
 
@@ -149,7 +200,29 @@ void load()
   <div class="activity">
     <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
-    @if (filters)
+    @if (!author)
+      <div class="activity-toolbar">
+        <div class="activity-scope" role="group" aria-label="{{ strFilterLabel }}">
+          <button type="button" :aria-pressed="scope() === 'everyone' ? 'true' : 'false'" @click="chooseScope('everyone')">
+            {{ strScopeEveryone }}
+          </button>
+          <button type="button" :aria-pressed="scope() === 'following' ? 'true' : 'false'" @click="chooseScope('following')">
+            {{ strScopeFollowing }}
+          </button>
+        </div>
+
+        @if (filters)
+          <div class="activity-kinds" role="group" aria-label="{{ strFilterLabel }}">
+            @foreach (kinds as entry)
+              <button type="button" class="pill" :aria-pressed="kind() === '{{ entry.type }}' ? 'true' : 'false'" @click="choose('{{ entry.type }}')">
+                <i class="h-4 w-4 i-hugeicons-{{ entry.icon }}" aria-hidden="true"></i>
+                {{ entry.label }}
+              </button>
+            @endforeach
+          </div>
+        @endif
+      </div>
+    @elseif (filters)
       <div class="activity-kinds" role="group" aria-label="{{ strFilterLabel }}">
         @foreach (kinds as entry)
           <button type="button" class="pill" :aria-pressed="kind() === '{{ entry.type }}' ? 'true' : 'false'" @click="choose('{{ entry.type }}')">
@@ -227,11 +300,31 @@ void load()
             <blockquote>
               <p :if="item.excerpt">{{ item.excerpt }}</p>
               <p :if="!item.excerpt" class="activity-quote-place"><strong>{{ item.place.name }}</strong><span>{{ item.place.cuisine || item.place.city }}</span></p>
-              <a :href="placePath(item.place.slug) + '#reviews'" class="storefront-link">
-                <span :if="item.truncated">{{ strReadMore }}</span>
-                <span :if="!item.truncated">{{ strSeePlace }}</span>
-              </a>
+              <div class="activity-footer-actions">
+                <a :href="placePath(item.place.slug) + '#reviews'" class="storefront-link">
+                  <span :if="item.truncated">{{ strReadMore }}</span>
+                  <span :if="!item.truncated">{{ strSeePlace }}</span>
+                </a>
+                <button
+                  :if="item.reviewId"
+                  type="button"
+                  class="activity-helpful"
+                  :aria-pressed="item.voted ? 'true' : 'false'"
+                  :disabled="votingId() === item.reviewId"
+                  @click="toggleHelpful(item)"
+                >
+                  <i class="h-3.5 w-3.5 i-hugeicons-thumbs-up" aria-hidden="true"></i>
+                  <span>{{ helpfulLabel(item) }}</span>
+                </button>
+              </div>
             </blockquote>
+          </div>
+
+          <div :if="item.kind === 'list'" class="activity-footer-actions">
+            <a :href="listPath(item.list.slug)" class="storefront-link">
+              <i class="h-4 w-4 i-hugeicons-bookmark-02" aria-hidden="true"></i>
+              <span>{{ strOpenList }}</span>
+            </a>
           </div>
 
           <ul :if="item.photos.length > 0" class="activity-photos">
@@ -244,7 +337,20 @@ void load()
       </li>
     </ol>
 
-    <div :if="!loading() && !failed() && entries().length === 0" x-cloak class="storefront-empty">
+    <div :if="!loading() && !failed() && requiresSignIn()" x-cloak class="storefront-empty">
+      <i class="h-8 w-8 i-hugeicons-user-group" aria-hidden="true"></i>
+      <h3>{{ strFollowingSignInTitle }}</h3>
+      <p>{{ strFollowingSignInBody }}</p>
+      <a :href="accountHref()" class="mt-4 storefront-cta">{{ strSignIn }}</a>
+    </div>
+
+    <div :if="!loading() && !failed() && !requiresSignIn() && entries().length === 0 && scope() === 'following'" x-cloak class="storefront-empty">
+      <i class="h-8 w-8 i-hugeicons-user-group" aria-hidden="true"></i>
+      <h3>{{ strFollowingEmptyTitle }}</h3>
+      <p>{{ strFollowingEmptyBody }}</p>
+    </div>
+
+    <div :if="!loading() && !failed() && !requiresSignIn() && entries().length === 0 && scope() !== 'following'" x-cloak class="storefront-empty">
       <i class="h-8 w-8 i-hugeicons-bubble-chat" aria-hidden="true"></i>
       <h3>{{ strEmptyTitle }}</h3>
       <p>{{ strEmptyBody }}</p>
