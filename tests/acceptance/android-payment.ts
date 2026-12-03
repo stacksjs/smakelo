@@ -177,7 +177,10 @@ try {
   const confirmStatuses: number[] = []
   const stripeStatuses: number[] = []
   let trustedPayClicks = 0
-  const checkoutInput: { type: string, onPayButton: boolean, x: number, y: number }[] = []
+  const checkoutInput: { type: string, onPayButton: boolean, onReturnLink: boolean, x: number, y: number }[] = []
+  const returnLink = 'a[href="tipami://payment-return"]'
+  const returnLabel = 'Return to Tipami'
+  const browserTransitions: { event: string, visibility: string, focused: boolean, sinceNavigationMs: number }[] = []
   let payBounds: string | undefined
   let stripeConfirmRequests = 0
   const isStripeConfirmation = (url: URL) => url.origin === 'https://api.stripe.com'
@@ -198,6 +201,32 @@ try {
         confirmStatuses.push(response.status)
     })
     await target.send('Network.enable')
+  }
+
+  async function returnState() {
+    const [browser, nodes] = await Promise.all([
+      read(page, `(() => {
+        const link = document.querySelector(${JSON.stringify(returnLink)})
+        const rect = link?.getBoundingClientRect()
+        const viewport = globalThis.visualViewport
+        return {
+          visibility: document.visibilityState,
+          focused: document.hasFocus(),
+          linkPresent: Boolean(link),
+          linkInViewport: Boolean(rect && viewport && rect.bottom > viewport.offsetTop
+            && rect.top < viewport.offsetTop + viewport.height),
+        }
+      })()`).catch(() => null),
+      device.uiNodes(),
+    ])
+    return {
+      browser,
+      chromeOnScreen: nodes.some(node => node.package === 'com.android.chrome'),
+      returnLinkExposed: nodes.some(node => node.package === 'com.android.chrome'
+        && (node.text === returnLabel || node['content-desc'] === returnLabel)),
+      paidReceiptOnScreen: nodes.some(node => node.package === packageName && node.text === 'Order received'),
+      trackOrderExposed: nodes.some(node => node.package === packageName && node.text === 'Track order'),
+    }
   }
 
   try {
@@ -231,6 +260,10 @@ try {
     const alert = 'section[data-payment-order] [role="alert"]'
     const heightBeforeEditing = await viewportHeight(page)
     page.on('Runtime.bindingCalled', ({ name, payload }) => {
+      if (name === 'recordTipamiBrowserTransition') {
+        browserTransitions.push(JSON.parse(payload) as (typeof browserTransitions)[number])
+        return
+      }
       if (name !== 'recordTipamiCheckoutInput')
         return
       const input = JSON.parse(payload) as (typeof checkoutInput)[number]
@@ -268,16 +301,26 @@ try {
     try {
       await observePayments(frame)
       await page.send('Runtime.addBinding', { name: 'recordTipamiCheckoutInput' })
-      await read(page, `for (const type of ['pointerdown', 'pointerup', 'click']) {
-        document.addEventListener(type, (event) => {
-          if (event.isTrusted && event.target instanceof Element) {
-            recordTipamiCheckoutInput(JSON.stringify({
-              type, onPayButton: Boolean(event.target.closest(${JSON.stringify(pay)})),
-              x: event.clientX, y: event.clientY,
-            }))
-          }
-        }, true)
-      }`)
+      await page.send('Runtime.addBinding', { name: 'recordTipamiBrowserTransition' })
+      await read(page, `(() => {
+        for (const type of ['pointerdown', 'pointerup', 'click']) {
+          document.addEventListener(type, (event) => {
+            if (event.isTrusted && event.target instanceof Element) {
+              recordTipamiCheckoutInput(JSON.stringify({
+                type, onPayButton: Boolean(event.target.closest(${JSON.stringify(pay)})),
+                onReturnLink: Boolean(event.target.closest(${JSON.stringify(returnLink)})),
+                x: event.clientX, y: event.clientY,
+              }))
+            }
+          }, true)
+        }
+        const record = (event) => recordTipamiBrowserTransition(JSON.stringify({
+          event: event.type, visibility: document.visibilityState, focused: document.hasFocus(),
+          sinceNavigationMs: Math.round(performance.now()),
+        }))
+        document.addEventListener('visibilitychange', record)
+        for (const event of ['focus', 'blur', 'pagehide']) globalThis.addEventListener(event, record)
+      })()`)
 
       // Stripe's documented test cards exercise the actual card element.
       await submitCard('4000000000000002', 'declined')
@@ -317,12 +360,29 @@ try {
       frame.disconnect()
     }
 
-    await device.press('Return to Tipami', 'down')
+    const beforeReturn = await returnState()
+    console.log('Paid checkout before using Return to Tipami', beforeReturn)
+    try {
+      const link = await device.visible(returnLabel, 'down', true)
+      assert.equal(link.package, 'com.android.chrome', 'Return to Tipami is visible in Chrome')
+      await device.tapNode(link)
+    }
+    catch (error) {
+      console.log('Android payment return control could not be pressed', await returnState())
+      throw error
+    }
     console.log('The system browser confirmed the charge and opened Return to Tipami.')
   }
   finally {
-    // Collect only counts and status codes. Stripe confirmation URLs and bodies contain payment data.
-    console.log('Confirmation observations', { trustedPayClicks, stripeConfirmRequests, stripeStatuses, confirmStatuses })
+    // Keep browser evidence to status codes, UI state, and trusted input counts.
+    console.log('Confirmation observations', {
+      trustedPayClicks,
+      trustedReturnClicks: checkoutInput.filter(input => input.type === 'click' && input.onReturnLink).length,
+      stripeConfirmRequests,
+      stripeStatuses,
+      confirmStatuses,
+      browserTransitions,
+    })
     page.disconnect()
   }
 
