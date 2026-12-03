@@ -77,7 +77,7 @@ Each job verifies the Geofabrik checksum, extracts/partitions/customizes the MLD
 
 ### Installing and Refreshing OSRM Graphs
 
-Use the Linux host that runs the Tipami API so it can reach the private listeners. The host needs Docker, systemd, `jq`, and `zstd`. Allow disk space for the installed graph, its replacement, and a staging copy of the compressed archive for each slot. Build the archives on GitHub Actions and download the four artifacts from the same successful run.
+Use the Linux host that runs the Tipami API so it can reach the private listeners. The host needs Docker Engine 28 or newer with default bridge routing, systemd, `jq`, and `zstd`. Allow disk space for the installed graph, its replacement, and a staging copy of the compressed archive for each slot. Build the archives on GitHub Actions and download the four artifacts from the same successful run. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
 Install the service files once on that host from a trusted checkout whose pinned OSRM image matches the artifacts.
 

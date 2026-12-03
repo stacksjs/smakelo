@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
 
+require_private_docker_ports() {
+  local version
+  version=$(docker version --format '{{.Server.Version}}') || return
+  if [[ ! "$version" =~ ^([0-9]+)\. ]] || (( 10#${BASH_REMATCH[1]} < 28 )); then
+    echo "Docker Engine 28 or newer is required for private routing ports. Found $version." >&2
+    return 1
+  fi
+}
+
 # Stage only the files recognized by this version of osrm-routed.
 stage_road_graph() {
   local image=$1 source_dir=$2 destination=$3 inputs requirement suffix

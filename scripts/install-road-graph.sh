@@ -11,6 +11,7 @@ source "$project/scripts/road-graph-runtime.sh"
 slot=$1
 spec=$(road_graph_slot "$slot")
 read -r port profile coordinates <<< "$spec"
+require_private_docker_ports
 bundle=$(realpath -- "$2")
 name=${bundle##*/}
 if [[ ! "$name" =~ ^$slot-([0-9]{6})\.tar\.zst$ ]]; then
