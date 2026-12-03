@@ -106,7 +106,12 @@ const canonicalPath = '/track'
 
           <p :if="order().cancellationPayment === 'none' && !order().cancellationRefund?.walletRestored" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_no_payment') }}</p>
           <p :if="order().cancellationPayment === 'pending'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_pending') }}</p>
-          <p :if="order().cancellationPayment === 'refunded' || order().cancellationRefund?.walletRestored" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ cancellationRefundLabel() }}</p>
+          <p :if="order().cancellationPayment === 'refunded' || order().cancellationRefund?.walletRestored" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">
+            <span :if="cancellationRefundTender() === 'mixed'">{{ t('tracking.cancelled_card_and_wallet_refunded') }}</span>
+            <span :if="cancellationRefundTender() === 'wallet'">{{ t('tracking.cancelled_wallet_restored') }}</span>
+            <span :if="cancellationRefundTender() === 'card'">{{ t('tracking.cancelled_payment_refunded') }}</span>
+            <span :if="cancellationRefundTender() === null">{{ t('tracking.cancelled_refund_complete') }}</span>
+          </p>
           <p :if="order().cancellationPayment === 'review'" role="status" class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('tracking.cancelled_payment_review') }}</p>
 
           {{-- What was agreed about the door, and the few things that can
@@ -376,14 +381,14 @@ const canonicalPath = '/track'
         return data?.cancellationPayment === 'pending' || data?.cancellationPayment === 'review'
       }
 
-      function cancellationRefundLabel() {
+      const cancellationRefundTender = derived(() => {
         const data = order()
         const refund = data?.cancellationRefund
         const cardRefunded = data?.cancellationPayment === 'refunded' && refund?.cardRefunded
         if (refund?.walletRestored)
-          return cardRefunded ? t('tracking.cancelled_card_and_wallet_refunded') : t('tracking.cancelled_wallet_restored')
-        return cardRefunded ? t('tracking.cancelled_payment_refunded') : t('tracking.cancelled_refund_complete')
-      }
+          return cardRefunded ? 'mixed' : 'wallet'
+        return cardRefunded ? 'card' : null
+      })
 
       function shouldMonitorConfirmedRefund(data: TrackingSnapshot) {
         return data?.handoff?.mine && data.cancellationPayment === 'refunded'
