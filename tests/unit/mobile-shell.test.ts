@@ -2095,6 +2095,38 @@ describe('the native community and own profile', () => {
     }
   }, 75_000)
 
+  test('a profile lists who they follow and who follows them, each a way to that person', async () => {
+    const someone = {
+      handle: 'priya-natarajan-abc123', name: 'Priya Natarajan', initials: 'PN', hue: 40, bio: '', city: 'Los Angeles',
+      joinedAt: '2026-03-02 10:00:00', isPublic: true, showsSaved: false, isMe: false, isFollowing: false,
+      counts: { reviews: 0, photos: 0, followers: 1, following: 1, lists: 0 }, ratings: [0, 0, 0, 0, 0], lists: [], saved: [], photos: [],
+      following: [{ name: 'Maya Okafor', initials: 'MO', hue: 20, handle: 'maya-okafor-abc123' }],
+      followers: [{ name: 'Sam Whitlock', initials: 'SW', hue: 10, handle: 'sam-whitlock-abc123' }],
+    }
+    const { code } = await compileNativeBundle({ screens: { Person: join(process.cwd(), 'resources/native/Person.stx') }, initialScreen: 'Person', root: process.cwd() })
+    const screen = mountNativeScreen(code, 'Person', {
+      appURL: origin,
+      apiBase: origin,
+      params: { handle: someone.handle },
+      secureStorage: { 'tipami.visitor': 'followlistsfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api: () => ({ data: { profile: someone, timeline: { items: [], nextOffset: null } } }),
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Sam Whitlock'), 'the follow lists are shown')
+      expect(screen.texts()).toContain('Maya Okafor')
+      screen.press(screen.byTestID('native-person-follower-row')!)
+      await screen.waitFor(() => screen.opened.length === 1, 'a follower opens their profile')
+      expect(screen.opened[0]).toBe('/people/sam-whitlock-abc123')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
+
   test('a signed-in visitor asks a question', async () => {
     const posted: Array<{ path: string, body: unknown }> = []
     const screen = mountNativeScreen(await placeBundle(), 'Place', {

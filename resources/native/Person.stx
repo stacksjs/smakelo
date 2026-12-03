@@ -360,5 +360,35 @@ onMount(() => {
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
     </View>
+
+    <Text :show="(person()?.following.length ?? 0) > 0" :class="ui.sectionHeader" :text="copy.t('profile.following_title')" />
+    <View :show="(person()?.following.length ?? 0) > 0" :class="ui.group">
+      <Pressable
+        :for="someone in person()?.following ?? []"
+        :key="someone.handle"
+        class="flex-row gap-3.5 items-center px-4 py-3 border-b border-line"
+        testID="native-person-following-row"
+        @click="craft.navigation.open('/people/' + encodeURIComponent(someone.handle))"
+      >
+        <View :class="ui.personMark"><Text :class="ui.personMarkText" :text="someone.initials" /></View>
+        <Text class="flex-1" :text="someone.name" :class="ui.titleStrong" />
+        <Icon symbol="chevron.right" :class="ui.chevron" />
+      </Pressable>
+    </View>
+
+    <Text :show="(person()?.followers.length ?? 0) > 0" :class="ui.sectionHeader" :text="copy.t('profile.followers_title')" />
+    <View :show="(person()?.followers.length ?? 0) > 0" :class="ui.group">
+      <Pressable
+        :for="someone in person()?.followers ?? []"
+        :key="someone.handle"
+        class="flex-row gap-3.5 items-center px-4 py-3 border-b border-line"
+        testID="native-person-follower-row"
+        @click="craft.navigation.open('/people/' + encodeURIComponent(someone.handle))"
+      >
+        <View :class="ui.personMark"><Text :class="ui.personMarkText" :text="someone.initials" /></View>
+        <Text class="flex-1" :text="someone.name" :class="ui.titleStrong" />
+        <Icon symbol="chevron.right" :class="ui.chevron" />
+      </Pressable>
+    </View>
   </ScrollView>
 </View>

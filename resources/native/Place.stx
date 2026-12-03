@@ -377,8 +377,10 @@ async function refreshReplies(id: number, isCurrent: () => boolean, open: boolea
   questions.set(questions().map(question => question.id === id
     ? { ...question, answers: page.replies.slice(0, 3), answerCount: page.nextOffset === null ? page.replies.length : question.answerCount }
     : question))
+  // Keep the full thread open only while it holds more than the card shows;
+  // otherwise the card already has every answer and "Show fewer" would do nothing.
   if (open)
-    thread.set(page)
+    thread.set(page.replies.length > 3 || page.nextOffset !== null ? page : null)
 }
 
 /** Ask, or answer the question that is open. A guest is taken to sign in instead. */
@@ -798,6 +800,11 @@ onMount(() => {
             <Text :text="review.verified ? ' · ' + copy.t('native.basket.verified_order') : ''" :class="ui.caption" />
           </Pressable>
           <Text :show="review.body" :text="review.body" :class="ui.body" class="mt-1" />
+          <ScrollView :show="review.photos && review.photos.length" horizontal class="mt-1.5" showsHorizontalScrollIndicator="false">
+            <View class="flex-row gap-2">
+              <Image :for="shot in review.photos || []" :key="shot.url" :source="{ uri: nativeImageUrl(craft, shot.url) }" class="h-[88px] w-[88px] rounded-[14px]" resizeMode="cover" :accessibilityLabel="shot.alt" />
+            </View>
+          </ScrollView>
         </View>
       </View>
     </View>
