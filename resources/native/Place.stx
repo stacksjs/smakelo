@@ -773,7 +773,7 @@ onMount(() => {
                 <Text :text="copy.t(signedIn() ? 'community.answer' : 'community.sign_in_to_answer')" class="font-semibold text-[14px] text-link" />
               </Pressable>
             </View>
-            <View :show="answeringId() === question.id" class="gap-2">
+            <View :if="answeringId() === question.id" class="gap-2">
               <TextInput :class="ui.textarea" multiline="true" maxLength="1000" :placeholder="copy.t('community.answer_placeholder')" x-model="answerDraft" :testID="'native-community-reply-input-' + question.id" />
               <Button :disabled="communityBusy() || communityLoading() || answerDraft().trim().length < 2" :class="ui.action" :title="copy.t('community.answer')" :testID="'native-community-reply-submit-' + question.id" @click="sendCommunity(question.id)" />
             </View>

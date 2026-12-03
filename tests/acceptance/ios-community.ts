@@ -64,6 +64,8 @@ export async function prepareIosCommunity(origin: string) {
     { command: 'swipe', direction: 'up' },
     ...tapAfterScrolling(`native-community-reply-submit-${fixture.threadId}`),
     { command: 'scrollto', text: merchantReply },
+    { command: 'absentid', text: replyInput },
+    { command: 'scrollto', text: 'From the business' },
     { command: 'expectexact', text: 'From the business', seconds: 25 },
     dismissKeyboardTip,
     { command: 'shot', name: 'community-business-reply' },

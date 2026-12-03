@@ -2102,6 +2102,11 @@ describe('the native community and own profile', () => {
           return { data: { questions: [{ ...question, answerCount: replies.length, answers: replies.slice(0, 3) }], total: 6, nextOffset: 5 } }
         }
         if (url.pathname === '/api/questions/3/answers') {
+          if (request.method === 'POST') {
+            const payload = typeof request.body === 'string' ? JSON.parse(request.body) : request.body
+            replies.push({ ...replies[0]!, id: 70, body: payload.body, fromBusiness: false, mine: true })
+            return { data: { id: 70, fromBusiness: false } }
+          }
           const offset = Number(url.searchParams.get('offset'))
           return { data: replies.slice(offset, offset + Number(url.searchParams.get('limit'))) }
         }
@@ -2132,6 +2137,14 @@ describe('the native community and own profile', () => {
       await screen.waitFor(() => !screen.texts().includes(later.body), 'the buyer can take down the older question')
       expect(screen.requests).toContain('POST /api/answers/33/withdraw')
       expect(screen.requests).toContain('POST /api/questions/12/withdraw')
+      await screen.settle()
+      screen.press(screen.byTestID('native-community-answer-3')!)
+      await screen.waitFor(() => Boolean(screen.byTestID('native-community-reply-input-3')), 'the reply composer mounts')
+      screen.type(screen.byTestID('native-community-reply-input-3')!, 'Thanks, we will book ahead.')
+      await screen.settle()
+      screen.press(screen.byTestID('native-community-reply-submit-3')!)
+      await screen.waitFor(() => !screen.byTestID('native-community-reply-input-3'), 'posting unmounts the focused reply composer')
+      expect(screen.requests).toContain('POST /api/questions/3/answers')
     }
     finally {
       screen.unmount()
