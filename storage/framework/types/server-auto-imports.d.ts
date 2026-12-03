@@ -72,6 +72,7 @@ declare global {
   const CourierMarket: typeof import('../../../app/Models/CourierMarket')['default']
   const CourierPing: typeof import('../../../app/Models/CourierPing')['default']
   const CourierRating: typeof import('../../../app/Models/CourierRating')['default']
+  const CourierTransfer: typeof import('../../../app/Models/CourierTransfer')['default']
   const CsaBox: typeof import('../../../app/Models/CsaBox')['default']
   const CsaEnrollment: typeof import('../../../app/Models/CsaEnrollment')['default']
   const CsaInvoice: typeof import('../../../app/Models/CsaInvoice')['default']

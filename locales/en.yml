@@ -1293,6 +1293,19 @@ earnings:
   dine_share_refund: Dine-in share refund
   dine_refund_failed: Dine-in refund failed
   stripe_merchant_transfer: Stripe transfer to merchant balance
+  stripe_courier_transfer: "Stripe transfer to courier balance"
+  courier_transfers_recorded: "Transfers recorded"
+  send_courier_transfer: "Send Stripe transfer"
+  check_courier_transfer: "Check Stripe transfer"
+  courier_transfer_confirm: "Send {amount} to the courier’s Stripe sandbox balance. Stripe handles the bank payout separately."
+  courier_transfer_awaiting_balance: "Stripe has insufficient available sandbox funds. Check again after funds become available."
+  courier_transfer_pending: "Stripe transfer pending"
+  courier_transfer_review: "Stripe could not verify the transfer. Check the Stripe record before sending funds again."
+  courier_transfer_sent: "Stripe confirmed the transfer to the courier’s balance."
+  courier_transfer_error_invalid: "Enter a valid transfer amount and currency."
+  courier_transfer_error_limit: "The transfer exceeds eligible completed delivery earnings."
+  courier_transfer_error_conflict: "Another transfer request already exists. Refresh the statement and check its status."
+  courier_transfer_error_unavailable: "The courier’s Stripe sandbox account is unavailable or still being verified."
   stripe_transfer_reversal: Stripe transfer reversal
   demo_payout: Demo payout
   refunds: Refunds

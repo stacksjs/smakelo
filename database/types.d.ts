@@ -622,6 +622,23 @@ declare module '@stacksjs/database' {
       order_id: number
       courier_id: number
     }
+    courier_transfers: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      courier_id: number
+      request_id: string
+      stripe_account_id: string
+      currency: "usd" | "eur"
+      amount_cents: number
+      funding_currency: "usd" | "eur" | null
+      funding_cents: number | null
+      fx_quote_id: string | null
+      fx_expires_at: number | null
+      started_at: number | null
+      stripe_transfer_id: string | null
+    }
     couriers: {
       // columns
       id: number

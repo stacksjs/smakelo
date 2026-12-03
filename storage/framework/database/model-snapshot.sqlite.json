@@ -13586,6 +13586,24 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "owner_type",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "owner_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
           }
         ],
         "indexes": [
@@ -14679,19 +14697,11 @@
           },
           {
             "name": "meter",
-            "type": "enum",
+            "type": "string",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
-            "hasDefault": false,
-            "enumValues": [
-              "contacts",
-              "email_sends",
-              "sms_segments",
-              "ai_generations",
-              "storage_bytes"
-            ],
-            "enumTypeName": "usage_events_meter_type"
+            "hasDefault": false
           },
           {
             "name": "quantity",
@@ -21579,10 +21589,169 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "courier_transfers",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "courier_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "couriers",
+              "column": "id",
+              "onDelete": "restrict"
+            }
+          },
+          {
+            "name": "request_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 36
+          },
+          {
+            "name": "stripe_account_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "currency",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "enumValues": [
+              "usd",
+              "eur"
+            ]
+          },
+          {
+            "name": "amount_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "funding_currency",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "enumValues": [
+              "usd",
+              "eur"
+            ]
+          },
+          {
+            "name": "funding_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "fx_quote_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "fx_expires_at",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "started_at",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "stripe_transfer_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "courier_transfers_request_unique",
+            "columns": [
+              "request_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "courier_transfers_stripe_unique",
+            "columns": [
+              "stripe_transfer_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "courier_transfers_courier_currency_index",
+            "columns": [
+              "courier_id",
+              "currency"
+            ],
+            "type": "index"
+          }
+        ]
       }
     ]
   },
-  "hash": "eaa0779f135b633c5f2ddc297ca81b8d5ee4a3d8a9fa1ccd21ce516f79e35091",
+  "hash": "ee05df87b7d061deedef8eca8ed9ef52952943bc492227c014927a9967a20f30",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-02T20:11:04.289Z"
+  "updatedAt": "2026-12-03T06:12:58.247Z"
 }

@@ -63,11 +63,12 @@ export async function loadOlderStatement(current: Statement, read: (path: string
 }
 
 export function payoutFor(statement: Statement) {
+  const transfer = statement.party.partyType === 'courier' ? statement.courierTransfer : undefined
   return {
     path: `${ledgerPartyPath(statement.party)}/payout`,
-    amountCents: statement.outstandingCents,
+    amountCents: transfer?.pending?.amountCents ?? transfer?.eligibleCents ?? statement.outstandingCents,
     currency: statement.currency,
-    requestId: crypto.randomUUID(),
+    requestId: transfer?.pending?.requestId ?? crypto.randomUUID(),
   }
 }
 
@@ -76,5 +77,5 @@ export function isLedgerPayee(party: Statement['party']): boolean {
 }
 
 export function isPayableStatement(statement: Statement | null): boolean {
-  return Boolean(statement && isLedgerPayee(statement.party) && statement.outstandingCents > 0)
+  return Boolean(statement?.party.partyType === 'business' && isLedgerPayee(statement.party) && statement.outstandingCents > 0)
 }

@@ -73,6 +73,7 @@ import { orderRating, pendingRatePath, rateOrder } from '../app/Actions/Review/o
 import { respondToReview, reviewsFor, statsFor, submitReview, voteOnReview } from '../app/Actions/Review/write'
 import type { PartyType } from '../app/Actions/Money/statements'
 import { ledgerCurrency, outstandingBalances, recordPayout, statementCursor, statementFor } from '../app/Actions/Money/statements'
+import { settleCourierTransfer } from '../app/Actions/Courier/transfer'
 import { registerPlatformExtensionRoutes } from './platform-extensions'
 
 /**
@@ -1108,6 +1109,16 @@ route.post('/money/{partyType}/{id}/payout', async (request: any) => {
   if (typeof body?.amountCents !== 'number' || (body.currency !== undefined && typeof body.currency !== 'string')
     || (body.requestId !== undefined && typeof body.requestId !== 'string'))
     return response.json({ message: t('earnings.payout_error_invalid') }, 422)
+
+  if (partyType === 'courier') {
+    const transfer = await settleCourierTransfer(partyId, body.amountCents, ledgerCurrency(body.currency), body.requestId?.toLowerCase())
+    const headers = { 'Cache-Control': 'private, no-store' }
+    if (!transfer.ok)
+      return Response.json({ message: t(`earnings.courier_transfer_error_${transfer.reason}`) }, {
+        status: transfer.reason === 'conflict' ? 409 : 422, headers,
+      })
+    return Response.json({ data: { state: transfer.state } }, { status: transfer.state === 'settled' ? 200 : 202, headers })
+  }
 
   const result = await recordPayout(partyType, partyId, body.amountCents, { currency: body.currency, requestId: body.requestId })
 

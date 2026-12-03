@@ -120,6 +120,14 @@ export const operationLabels = {
   farmHoldCopy: farmHoldCopy(),
   recordPayout: t('earnings.record_payout'),
   payoutConfirm: t('earnings.payout_confirm', { amount: '{amount}', currency: '{currency}' }),
+  sendCourierTransfer: t('earnings.send_courier_transfer'),
+  courierTransferConfirm: t('earnings.courier_transfer_confirm', { amount: '{amount}' }),
+  courierTransferStates: {
+    awaiting_balance: t('earnings.courier_transfer_awaiting_balance'),
+    awaiting_confirmation: t('earnings.courier_transfer_pending'),
+    review: t('earnings.courier_transfer_review'),
+    settled: t('earnings.courier_transfer_sent'),
+  },
   entriesShown: t('earnings.entries_shown', { count: '{count}' }),
   listingPage: t('marketplace.listing_page', { page: '{page}' }),
   loadOlder: t('earnings.load_older'),
@@ -548,7 +556,7 @@ defineClientPayload({ operationLabels, showListingConnect })
       <button type="button" @click="closeStatement()" class="font-medium text-blue-700 text-sm dark:text-blue-300">{{ t('earnings.all_balances') }}</button>
       <h3 class="mt-4 break-words font-semibold text-gray-900 text-lg dark:text-white">{{ ledgerName(ledgerStatement()?.party) }}</h3>
       <p class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ ledgerStatement()?.currency.toUpperCase() }}</p>
-      <p :if="courierPayout()" role="status" class="mt-2 text-gray-600 text-sm dark:text-gray-400">{{ courierPayout() }}</p>
+      <p :if="courierPayout()" role="status" class="mt-2 text-gray-600 text-sm dark:text-gray-400">{{ labels.courierPayoutStates[courierPayout()?.state] }}</p>
 
       <div :if="(ledgerStatement()?.currencies.length ?? 0) > 1" class="flex flex-wrap gap-2 mt-3" role="group" aria-label="{{ t('earnings.statement_currency') }}">
         <button
@@ -566,7 +574,10 @@ defineClientPayload({ operationLabels, showListingConnect })
           <dd class="mt-1 font-semibold tabular-nums">{{ amount((ledgerStatement()?.outstandingCents ?? 0) + (ledgerStatement()?.paidOutCents ?? 0), ledgerStatement()?.currency) }}</dd>
         </div>
         <div>
-          <dt class="text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.paid_out') }}</dt>
+          <dt class="text-gray-600 text-sm dark:text-gray-400">
+            <span :if="ledgerStatement()?.party.partyType === 'courier'">{{ t('earnings.courier_transfers_recorded') }}</span>
+            <span :else>{{ t('earnings.paid_out') }}</span>
+          </dt>
           <dd class="mt-1 font-semibold tabular-nums">{{ amount(ledgerStatement()?.paidOutCents, ledgerStatement()?.currency) }}</dd>
         </div>
         <div>
@@ -579,6 +590,13 @@ defineClientPayload({ operationLabels, showListingConnect })
         {{ t('earnings.pending_settlement') }} · {{ amount(ledgerStatement()?.pendingCents, ledgerStatement()?.currency) }}
       </p>
       <Button :if="isPayableStatement(ledgerStatement())" variant="secondary" class="mt-5" @click="askPayout">{{ t('earnings.record_payout') }}</Button>
+      <div :if="ledgerStatement()?.courierTransfer?.pending" class="mt-5">
+        <p class="text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.courier_transfer_pending') }} · {{ amount(ledgerStatement()?.courierTransfer?.pending?.amountCents, ledgerStatement()?.currency) }}</p>
+        <Button variant="secondary" class="mt-2" :disabled="working()" @click="checkCourierTransfer">{{ t('earnings.check_courier_transfer') }}</Button>
+      </div>
+      <Button :if="canSendCourierTransfer()" variant="secondary" class="mt-5" @click="askPayout">{{ t('earnings.send_courier_transfer') }}</Button>
+      <p :if="courierTransferNotice()" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ courierTransferNotice() }}</p>
+      <p :if="!task() && mutationError()" role="alert" class="mt-3 text-red-700 text-sm dark:text-red-300">{{ mutationError() }}</p>
       <h4 class="mt-6 font-semibold">{{ t('earnings.activity') }}</h4>
       <p :if="!ledgerStatement()?.lines.length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('earnings.nothing_yet') }}</p>
       <ul :if="ledgerStatement()?.lines.length" :aria-busy="loadingOlder() ? 'true' : 'false'" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
@@ -1056,7 +1074,7 @@ type WalletTransfer = Awaited<ReturnType<typeof pendingWalletTransfers>>[number]
 type DineRefund = Awaited<ReturnType<typeof marketplaceDineRefunds>>[number]
 type ConnectStatus = Awaited<ReturnType<typeof merchantConnectStatus>>['state']
 type LedgerParty = Statement['party']
-type Operation = { path: string, body?: unknown }
+type Operation = { path: string, body?: unknown, courierTransfer?: boolean }
 type Confirmation = Operation & { title: string, label: string, description: string, danger?: boolean, kind?: 'wallet-transfer' }
 
 const labels = operationLabels
@@ -1117,7 +1135,11 @@ const issueDate = new Intl.DateTimeFormat(labels.numberLocale, { dateStyle: 'med
 const balances = state<Balance[]>([])
 const balanceGroups = derived(() => balancesByCurrency(balances()))
 const balanceSelection = state<{ row: LedgerParty, currency: string } | null>(null)
-const courierPayout = state('')
+type CourierPayout = { state: keyof typeof labels.courierPayoutStates, settlementCurrency?: string }
+const courierPayout = state<CourierPayout | null>(null)
+const courierTransferNotice = state('')
+const canSendCourierTransfer = derived(() => courierPayout()?.state === 'ready'
+  && courierPayout()?.settlementCurrency === ledgerStatement()?.currency && (ledgerStatement()?.courierTransfer?.eligibleCents ?? 0) > 0)
 const ledgerStatement = state<Statement | null>(null)
 const loadingOlder = state(false)
 const olderFailed = state(false)
@@ -1280,17 +1302,17 @@ async function load() {
         break
       case 'balances': {
         const selected = balanceSelection()
-        courierPayout.set('')
+        courierPayout.set(null)
         if (selected) {
           await receive(dashboardApi<Data<Statement>>(statementPagePath(selected.row, selected.currency)), ({ data }) => ledgerStatement.set(data))
           if (showListingConnect && selected.row.partyType === 'courier' && selected.row.partyId > 0) {
-            const result = await dashboardApi<Data<{ state: 'disabled' | keyof typeof labels.courierPayoutStates }>>(
+            const result = await dashboardApi<Data<CourierPayout | { state: 'disabled' }>>(
               `/api/courier/${selected.row.partyId}/connect`,
             ).catch(() => null)
             if (request === requestNumber) {
-              const state = result?.data.state ?? 'unavailable'
-              if (state !== 'disabled')
-                courierPayout.set(labels.courierPayoutStates[state])
+              const status = result?.data ?? { state: 'unavailable' as const }
+              if (status.state !== 'disabled')
+                courierPayout.set(status)
             }
           }
         }
@@ -1864,12 +1886,17 @@ function openStatement(row: LedgerParty | undefined, currency: string) {
     return
 
   notice.set(false)
+  courierTransferNotice.set('')
+  mutationError.set('')
+  ledgerStatement.set(null)
   balanceSelection.set({ row, currency })
   load()
 }
 
 function closeStatement() {
   notice.set(false)
+  courierTransferNotice.set('')
+  mutationError.set('')
   balanceSelection.set(null)
   ledgerStatement.set(null)
   load()
@@ -1900,20 +1927,34 @@ async function loadOlder() {
 
 function askPayout() {
   const statement = ledgerStatement()
-  if (!statement || !isPayableStatement(statement))
+  const courierTransfer = canSendCourierTransfer()
+  if (!statement || (!isPayableStatement(statement) && !courierTransfer))
     return
 
   const { path, ...body } = payoutFor(statement)
+  const title = courierTransfer ? labels.sendCourierTransfer : labels.recordPayout
+  const description = courierTransfer ? labels.courierTransferConfirm : labels.payoutConfirm
+  courierTransferNotice.set('')
   mutationError.set('')
   task.set({
     path,
     body,
-    title: labels.recordPayout,
-    label: labels.recordPayout,
-    description: labels.payoutConfirm
+    courierTransfer,
+    title,
+    label: title,
+    description: description
       .replace('{amount}', amount(body.amountCents, body.currency))
       .replace('{currency}', body.currency.toUpperCase()),
   })
+}
+
+async function checkCourierTransfer() {
+  const statement = ledgerStatement()
+  if (!statement?.courierTransfer?.pending)
+    return
+  courierTransferNotice.set('')
+  const { path, ...body } = payoutFor(statement)
+  await postChange({ path, body, courierTransfer: true }, () => {})
 }
 
 async function apply() {
@@ -1925,21 +1966,25 @@ async function postChange(change: Operation | null, close: () => void) {
     return
 
   const section = active()
+  const statement = balanceSelection()
+  const observingChange = () => active() === section && (!change.courierTransfer || balanceSelection() === statement)
   working.set(true)
   mutationError.set('')
   notice.set(false)
 
   try {
-    await dashboardApi(change.path, { method: 'POST', body: change.body ?? {} })
+    const result = await dashboardApi<Data<{ state?: keyof typeof labels.courierTransferStates }>>(change.path, { method: 'POST', body: change.body ?? {} })
     if (section === 'paymentReview')
       cancellationRefundCheck.set(null)
     close()
     await load()
-    if (active() === section)
+    if (observingChange() && change.courierTransfer && result?.data?.state)
+      courierTransferNotice.set(labels.courierTransferStates[result.data.state])
+    else if (observingChange())
       notice.set(true)
   }
   catch (error) {
-    if (active() === section)
+    if (observingChange())
       mutationError.set(error instanceof DashboardApiError ? error.message : labels.failed)
   }
   finally {

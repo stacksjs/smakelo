@@ -35,6 +35,7 @@ const clientStrings = JSON.stringify({
   'common.error': t('common.error'),
   'common.cancel': t('common.cancel'),
   'earnings.paid_out': t('earnings.paid_out'),
+  'earnings.courier_transfers_recorded': t('earnings.courier_transfers_recorded'),
   'earnings.owed_to': t('earnings.owed_to'),
   'earnings.kept_by_platform': t('earnings.kept_by_platform'),
   'earnings.sales_tax_held': t('earnings.sales_tax_held'),
@@ -162,6 +163,9 @@ const canonicalPath = '/earnings'
 
           <p :if="statement().pendingCents > 0" class="mt-4 text-[14px]" style="color: var(--ink-soft)">
             {{ t('earnings.pending_settlement') }} · {{ amount(statement().pendingCents, statement().currency) }}
+          </p>
+          <p :if="statement().courierTransfer?.pending" role="status" class="mt-4 text-[14px]" style="color: var(--ink-soft)">
+            {{ t('earnings.courier_transfer_pending') }} · {{ amount(statement().courierTransfer?.pending?.amountCents, statement().currency) }}
           </p>
 
           <section :if="earned().length > 0" class="mt-8 console-section-card">
@@ -361,7 +365,7 @@ const canonicalPath = '/earnings'
 
         return [
           { label: say('earnings.earned', 'Earned'), cents: earned().reduce((total, row) => total + row.cents, 0) },
-          { label: say('earnings.paid_out', 'Paid out'), cents: current.paidOutCents },
+          { label: current.party.partyType === 'courier' ? say('earnings.courier_transfers_recorded', 'Transfers recorded') : say('earnings.paid_out', 'Paid out'), cents: current.paidOutCents },
           { label: say('earnings.outstanding', 'Outstanding'), cents: current.outstandingCents },
         ]
       })
@@ -369,7 +373,7 @@ const canonicalPath = '/earnings'
       const eligibleForPayout = derived(() => canRecordPayouts() && isPayableStatement(statement()))
       const choosePayoutCurrency = derived(() => {
         const current = statement()
-        return canRecordPayouts() && current && isLedgerPayee(current.party) && current.currencies.length > 1
+        return canRecordPayouts() && current && current.party.partyType === 'business' && isLedgerPayee(current.party) && current.currencies.length > 1
           && requestedCurrency() !== current.currency
       })
       const canPayOut = derived(() => eligibleForPayout() && !choosePayoutCurrency())

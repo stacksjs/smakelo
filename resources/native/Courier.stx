@@ -2,6 +2,7 @@
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { CourierConsole, CourierRun } from '../../app/Actions/Courier/console'
 import type { CourierConnectStatus } from '../../app/Actions/Courier/connect'
+import type { courierStripeTransferTotals } from '../../app/Actions/Courier/transfer'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { useNativeCopy } from '../functions/native-copy'
 import { nativeCourierLocation } from '../functions/native-courier-location'
@@ -26,6 +27,7 @@ const working = state(false)
 const unavailable = state(false)
 const error = state('')
 const payoutStatus = state<CourierConnectStatus['state'] | null>(null)
+const payoutTransfers = state<Awaited<ReturnType<typeof courierStripeTransferTotals>>>([])
 const payoutWorking = state(false)
 const payoutError = state(false)
 const alertsEnabled = state(false)
@@ -168,6 +170,7 @@ async function updatePayout(open = false) {
       throw new Error('Stripe payout setup is unavailable')
     if (!open) {
       payoutStatus.set(response.body.data.state)
+      payoutTransfers.set(response.body.data.transfers ?? [])
       return
     }
     const url = response.body?.data?.url
@@ -336,11 +339,16 @@ function total(amount: CourierConsole['earnings']['amounts'][number]) {
   return nativeMoney(amount.feeCents + amount.tipCents, amount.currency === 'eur' ? '€' : '$', copy.locale)
 }
 
+function transferAmount(cents: number, currency: string) {
+  return nativeMoney(cents, currency === 'eur' ? '€' : '$', copy.locale)
+}
+
 onMount(() => {
   const stopSession = onNativeSessionChange(craft, () => {
     courierSession = null
     view.set(null)
     payoutStatus.set(null)
+    payoutTransfers.set([])
     payoutError.set(false)
     alertsEnabled.set(false)
     alertsConfigured.set(false)
@@ -471,6 +479,10 @@ onMount(() => {
       <View :if="payoutStatus() && payoutStatus() !== 'disabled'" :class="ui.card" class="gap-2">
         <Text :class="ui.titleStrong" :text="copy.t('courier_payout.title')" />
         <Text :class="ui.subtitle" :text="copy.t('courier_payout.' + payoutStatus())" />
+        <View :for="transfer in payoutTransfers()" :key="transfer.currency" class="gap-1">
+          <Text :if="transfer.sentCents > 0" :class="ui.subtitle" :text="copy.t('earnings.stripe_courier_transfer') + ' · ' + transferAmount(transfer.sentCents, transfer.currency)" />
+          <Text :if="transfer.pendingCents > 0" :class="ui.subtitle" :text="copy.t('earnings.courier_transfer_pending') + ' · ' + transferAmount(transfer.pendingCents, transfer.currency)" />
+        </View>
         <Text :if="payoutError()" :class="ui.danger" :text="copy.t('courier_payout.unavailable')" />
         <Button :if="payoutStatus() === 'new' || payoutStatus() === 'onboarding'" :class="ui.action" :title="copy.t('merchant_connect.open')" :disabled="payoutWorking()" @click="updatePayout(true)" />
         <Button :if="payoutStatus() !== 'new'" variant="secondary" :class="ui.secondary" :title="copy.t('merchant_connect.check_again')" :disabled="payoutWorking()" @click="updatePayout()" />

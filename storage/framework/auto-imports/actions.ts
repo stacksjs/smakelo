@@ -33,6 +33,7 @@ export const actions = {
   'Actions/Courier/invitations': '../../../app/Actions/Courier/invitations.ts',
   'Actions/Courier/offer-notifications': '../../../app/Actions/Courier/offer-notifications.ts',
   'Actions/Courier/pings': '../../../app/Actions/Courier/pings.ts',
+  'Actions/Courier/transfer': '../../../app/Actions/Courier/transfer.ts',
   'Actions/Courier/vehicle-type': '../../../app/Actions/Courier/vehicle-type.ts',
   'Actions/Csa/billing-state': '../../../app/Actions/Csa/billing-state.ts',
   'Actions/Csa/billing': '../../../app/Actions/Csa/billing.ts',

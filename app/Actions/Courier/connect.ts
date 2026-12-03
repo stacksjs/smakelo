@@ -5,7 +5,7 @@ import { sandboxKeys } from '../Payment/sandbox'
 import { storefrontOrigin } from '../Request/context'
 
 type Country = 'US' | 'DE'
-type Account = Pick<Stripe.Account, 'id' | 'country' | 'metadata' | 'capabilities' | 'payouts_enabled'>
+type Account = Pick<Stripe.Account, 'id' | 'country' | 'metadata' | 'capabilities' | 'payouts_enabled' | 'default_currency'>
 
 export interface CourierConnectProvider {
   create: (params: Stripe.AccountCreateParams, key: string) => Promise<Account>
@@ -17,6 +17,7 @@ export interface CourierConnectStatus {
   state: 'disabled' | 'new' | 'onboarding' | 'ready' | 'unavailable'
   payoutsEnabled: boolean
   stripeAccountId: string | null
+  settlementCurrency?: 'usd' | 'eur'
 }
 
 // Stripe Accounts v1 can prune an idempotency key after 24 hours.
@@ -80,7 +81,11 @@ export async function courierConnectStatus(courierId: number, loadProvider = str
     const ready = verified && account?.payouts_enabled === true && account.capabilities?.transfers === 'active'
     const saved = await db.updateTable('couriers').set({ stripe_payouts_enabled: Number(ready) })
       .where('id', '=', courierId).where('stripe_account_id', '=', stripeAccountId).returning('id').executeTakeFirst()
-    return status(saved && verified ? (ready ? 'ready' : 'onboarding') : 'unavailable')
+    const result = status(saved && verified ? (ready ? 'ready' : 'onboarding') : 'unavailable')
+    const currency = account?.default_currency
+    return result.state === 'ready' && (currency === 'usd' || currency === 'eur')
+      ? { ...result, settlementCurrency: currency }
+      : result
   }
   catch {
     return status('unavailable')

@@ -12,6 +12,7 @@ const descriptions = {
   dine_share_refund: { kind: 'refund', text: 'Dine-in share refund' },
   dine_refund_failed: { kind: 'refund', text: 'Dine-in refund failed' },
   stripe_merchant_transfer: { kind: 'payout', text: 'Stripe transfer to merchant balance' },
+  stripe_courier_transfer: { kind: 'payout', text: 'Stripe transfer to courier balance' },
   stripe_transfer_reversal: { kind: 'payout', text: 'Stripe transfer reversal' },
   demo_payout: { kind: 'payout', text: 'Payout' },
 } as const

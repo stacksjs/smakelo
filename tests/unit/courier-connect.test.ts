@@ -16,7 +16,7 @@ function setup() {
   database.seed('courier_markets', [{ courier_id: courierId, market_id: marketId }])
   const account: Awaited<ReturnType<CourierConnectProvider['create']>> = {
     id: 'acct_courierTest', country: 'DE', metadata: { tipamiCourier: courierUuid },
-    capabilities: { transfers: 'pending' }, payouts_enabled: false,
+    capabilities: { transfers: 'pending' }, payouts_enabled: false, default_currency: 'eur',
   }
   const requests: Array<{ key: string, country: string | undefined, cardPayments: boolean | undefined }> = []
   const provider: CourierConnectProvider = {
@@ -46,7 +46,7 @@ test('refreshes the payout and transfer capabilities and refuses a mismatched St
   expect(await courierConnectStatus(courierId, load)).toMatchObject({ state: 'onboarding', payoutsEnabled: false })
   account.payouts_enabled = true
   account.capabilities = { transfers: 'active' }
-  expect(await courierConnectStatus(courierId, load)).toMatchObject({ state: 'ready', payoutsEnabled: true })
+  expect(await courierConnectStatus(courierId, load)).toMatchObject({ state: 'ready', payoutsEnabled: true, settlementCurrency: 'eur' })
   assertDatabaseHas('couriers', { id: courierId, stripe_payouts_enabled: 1 })
   account.capabilities = { transfers: 'inactive' }
   expect(await courierConnectStatus(courierId, load)).toMatchObject({ state: 'onboarding', payoutsEnabled: false })

@@ -1488,19 +1488,19 @@ describe('what a signed-in stranger still may not do', () => {
     expect(database.connection().query("SELECT COUNT(*) AS count FROM jobs WHERE queue = 'delivery-refunds'").get()).toEqual({ count: 2 })
   })
 
-  test('only operations can record a currency-selected payout and retry it safely', async () => {
-    const [courierId] = database.seed('couriers', [factory.courier()])
+  test('only operations can record a currency-selected business payout and retry it safely', async () => {
+    const [businessId] = database.seed('businesses', [factory.business()])
     database.seed('ledger_entries', ['eur', 'usd'].map(currency => ({
       uuid: crypto.randomUUID(),
-      party_type: 'courier',
-      party_id: courierId,
+      party_type: 'business',
+      party_id: businessId,
       kind: 'delivery_fee',
       currency,
       amount_cents: currency === 'eur' ? 550 : 400,
     })))
     const token = await signIn(['admin'])
     const headers = { authorization: `Bearer ${token}` }
-    const statementPath = `/money/courier/${courierId}`
+    const statementPath = `/money/business/${businessId}`
     const payoutPath = `${statementPath}/payout`
     const requestId = crypto.randomUUID()
 
@@ -1515,6 +1515,20 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await post(payoutPath, { amountCents: 550, currency: 'usd', requestId }, headers)).status).toBe(409)
     expect((await get(statementPath + '?currency=eur', headers)).body.data.outstandingCents).toBe(0)
     expect((await get(statementPath + '?currency=usd', headers)).body.data.outstandingCents).toBe(400)
+  })
+
+  test('refuses to record a courier settlement when Stripe is unavailable', async () => {
+    const [courierId] = database.seed('couriers', [factory.courier()])
+    database.seed('ledger_entries', [{
+      uuid: crypto.randomUUID(), party_type: 'courier', party_id: courierId,
+      kind: 'delivery_fee', currency: 'eur', amount_cents: 550,
+    }])
+    const token = await signIn(['admin'])
+    const headers = { authorization: `Bearer ${token}` }
+    const path = `/money/courier/${courierId}`
+    const before = await get(path + '?currency=eur', headers)
+    expect((await post(path + '/payout', { amountCents: 550, currency: 'eur', requestId: crypto.randomUUID() }, headers)).status).toBe(422)
+    expect((await get(path + '?currency=eur', headers)).body.data).toEqual(before.body.data)
   })
 
   test('only a statement viewer can use its cursor, and pages stay scoped to the selected currency', async () => {

@@ -1,4 +1,5 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { courierTransferSummary } from '../Courier/transfer'
 import type { LedgerDescriptionKey } from './entry-description'
 import { ledgerDescription, statementDescriptionKey } from './entry-description'
 import type { SettlementStatus } from './settlement'
@@ -38,6 +39,7 @@ export interface Statement {
   outstandingCents: number
   pendingCents: number
   byKind: Record<string, number>
+  courierTransfer?: Awaited<ReturnType<typeof courierTransferSummary>>
   lines: StatementLine[]
   nextCursor: string | null
 }
@@ -156,6 +158,7 @@ export async function statementFor(partyType: PartyType, partyId: number, curren
       outstandingCents: balanceCents,
       pendingCents: selectedBalance?.pending ?? 0,
       byKind,
+      ...(partyType === 'courier' && partyId > 0 ? { courierTransfer: await courierTransferSummary(partyId, selected) } : {}),
       lines: rows.slice(0, statementPageSize).map(row => ({
         orderId: row.order_id ?? 0,
         orderType: row.order_type,

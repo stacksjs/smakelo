@@ -13,6 +13,7 @@ export { default as CourierInvitation } from '../../../app/Models/CourierInvitat
 export { default as CourierMarket } from '../../../app/Models/CourierMarket'
 export { default as CourierPing } from '../../../app/Models/CourierPing'
 export { default as CourierRating } from '../../../app/Models/CourierRating'
+export { default as CourierTransfer } from '../../../app/Models/CourierTransfer'
 export { default as CsaBox } from '../../../app/Models/CsaBox'
 export { default as CsaEnrollment } from '../../../app/Models/CsaEnrollment'
 export { default as CsaInvoice } from '../../../app/Models/CsaInvoice'

@@ -5,7 +5,9 @@ import { storeJob } from '@stacksjs/queue/utils'
 import { orderWalletCents } from '../Loyalty/wallet-credit'
 import { ledgerDescription } from '../Money/entry-description'
 import { isWalletTransferPlan, orderConnectPayment, walletTransferGroup } from './order-connect'
-import { stripeWalletTransfers } from './wallet-transfer-provider'
+import { readConnectRecipient, stripeWalletTransfers, walletTransferObjectId } from './wallet-transfer-provider'
+
+export { walletTransferObjectId } from './wallet-transfer-provider'
 
 export type WalletTransferState = 'awaiting_balance' | 'awaiting_confirmation' | 'review' | 'settled'
 type ActivePlan = OrderConnectPayment & { uuid: string, wallet_credit_cents: number, cash_cents: number }
@@ -25,10 +27,6 @@ export async function queueWalletTransfer(plan: OrderConnectPayment): Promise<vo
     .returning('id').executeTakeFirst()
   if (queued)
     await enqueueTransfer(plan.order_id, 0, 0)
-}
-
-export function walletTransferObjectId(value: string | { id: string } | null | undefined) {
-  return typeof value === 'string' ? value : value?.id
 }
 
 export function walletTransferFunding(plan: OrderConnectPayment): TransferFunding | null {
@@ -93,19 +91,7 @@ export async function verifyWalletRecipient(transfer: WalletTransfer, plan: Orde
 }
 
 export async function readWalletRecipient(transfer: WalletTransfer, plan: OrderConnectPayment, funding: TransferFunding, provider: Pick<WalletTransferProvider, 'recipientPayment'>) {
-  const recipientId = walletTransferObjectId(transfer.destination_payment)
-  if (!recipientId)
-    return { state: 'awaiting_confirmation' } as const
-  const recipient = await provider.recipientPayment(plan.stripe_account_id, recipientId)
-  if (recipient.id !== recipientId || recipient.livemode !== false || !recipient.paid || walletTransferObjectId(recipient.source_transfer) !== transfer.id
-    || recipient.amount !== funding.cents || recipient.currency !== funding.currency)
-    return { state: 'review' } as const
-  const balance = recipient.balance_transaction
-  if (!balance || typeof balance === 'string')
-    return { state: 'awaiting_confirmation' } as const
-  if (walletTransferObjectId(balance.source) !== recipientId || balance.currency !== plan.currency || balance.net !== plan.merchant_cents)
-    return { state: 'review' } as const
-  return { state: 'matched', rate: balance.currency === funding.currency ? 1 : balance.exchange_rate } as const
+  return await readConnectRecipient(transfer, { account: plan.stripe_account_id, currency: plan.currency, cents: plan.merchant_cents }, funding, provider)
 }
 
 async function confirmTransfer(transfer: WalletTransfer, plan: ActivePlan, group: string, funding: TransferFunding, provider: WalletTransferProvider): Promise<WalletTransferState> {

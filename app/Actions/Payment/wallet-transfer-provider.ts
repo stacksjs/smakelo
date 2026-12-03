@@ -19,6 +19,35 @@ export interface WalletTransferProvider {
   recipientPayment: (account: string, payment: string) => Promise<WalletRecipientPayment>
 }
 
+export interface CourierTransferProvider extends Pick<WalletTransferProvider, 'funding' | 'available' | 'list' | 'recipientPayment'> {
+  createCourier: WalletTransferProvider['create']
+}
+
+export function walletTransferObjectId(value: string | { id: string } | null | undefined) {
+  return typeof value === 'string' ? value : value?.id
+}
+
+export async function readConnectRecipient(
+  transfer: WalletTransfer,
+  destination: { account: string, currency: Currency, cents: number },
+  funding: TransferFunding,
+  provider: Pick<WalletTransferProvider, 'recipientPayment'>,
+) {
+  const recipientId = walletTransferObjectId(transfer.destination_payment)
+  if (!recipientId)
+    return { state: 'awaiting_confirmation' } as const
+  const recipient = await provider.recipientPayment(destination.account, recipientId)
+  if (recipient.id !== recipientId || recipient.livemode !== false || !recipient.paid || walletTransferObjectId(recipient.source_transfer) !== transfer.id
+    || recipient.amount !== funding.cents || recipient.currency !== funding.currency)
+    return { state: 'review' } as const
+  const balance = recipient.balance_transaction
+  if (!balance || typeof balance === 'string')
+    return { state: 'awaiting_confirmation' } as const
+  if (walletTransferObjectId(balance.source) !== recipientId || balance.currency !== destination.currency || balance.net !== destination.cents)
+    return { state: 'review' } as const
+  return { state: 'matched', rate: balance.currency === funding.currency ? 1 : balance.exchange_rate } as const
+}
+
 export type WalletReversal = Pick<Stripe.TransferReversal, 'id' | 'amount' | 'currency' | 'destination_payment_refund' | 'metadata' | 'source_refund' | 'transfer'> & {
   balance_transaction: Pick<Stripe.BalanceTransaction, 'amount' | 'currency' | 'net' | 'source'> | string | null
 }
@@ -43,7 +72,7 @@ interface TransferFxQuote {
   usage?: { type: string, transfer?: { destination: string } }
 }
 
-export async function stripeWalletTransfers(): Promise<WalletTransferProvider & WalletReversalProvider | null> {
+export async function stripeWalletTransfers(): Promise<WalletTransferProvider & WalletReversalProvider & CourierTransferProvider | null> {
   const keys = sandboxKeys()
   if ('reason' in keys)
     return null
@@ -55,6 +84,16 @@ export async function stripeWalletTransfers(): Promise<WalletTransferProvider & 
     if (balance.livemode !== false)
       throw new Error('Expected Stripe sandbox transfer funds.')
     return balance.available
+  }
+
+  async function createTransfer(account: string, group: string, reference: string, funding: TransferFunding, purpose: 'wallet' | 'courier'): Promise<WalletTransfer> {
+    const metadata: Stripe.MetadataParam = purpose === 'wallet' ? { tipamiConnectOrder: reference } : { tipamiCourierTransfer: reference }
+    const params = { destination: account, transfer_group: group, amount: funding.cents,
+      currency: funding.currency, source_type: 'card' as const, metadata }
+    const options = { ...opts, idempotencyKey: stacksIdempotencyKey(`tipami.${purpose}-transfer`, reference) }
+    return funding.fxQuote
+      ? stripe.rawRequest('POST', '/v1/transfers', { ...params, fx_quote: funding.fxQuote }, { ...options, apiVersion: fxVersion })
+      : stripe.transfers.create(params, options)
   }
 
   return {
@@ -87,14 +126,8 @@ export async function stripeWalletTransfers(): Promise<WalletTransferProvider & 
     },
     available: async currency => stripeCardBalance(await balances(), currency),
     list: group => stripe.transfers.list({ transfer_group: group, limit: 2 }, opts),
-    create: (account, group, order, funding) => {
-      const params = { destination: account, transfer_group: group, amount: funding.cents,
-        currency: funding.currency, source_type: 'card' as const, metadata: { tipamiConnectOrder: order } }
-      const options = { ...opts, idempotencyKey: stacksIdempotencyKey('tipami.wallet-transfer', order) }
-      return funding.fxQuote
-        ? stripe.rawRequest('POST', '/v1/transfers', { ...params, fx_quote: funding.fxQuote }, { ...options, apiVersion: fxVersion })
-        : stripe.transfers.create(params, options)
-    },
+    create: (account, group, order, funding) => createTransfer(account, group, order, funding, 'wallet'),
+    createCourier: (account, group, request, funding) => createTransfer(account, group, request, funding, 'courier'),
     recipientPayment: (account, payment) => stripe.charges.retrieve(payment, { expand: ['balance_transaction'] }, { ...opts, stripeAccount: account }),
     reversals: id => stripe.transfers.listReversals(id, { limit: 100, expand: ['data.balance_transaction'] }, opts),
     async reverse(transfer, amount, reference, reason) {

@@ -1291,6 +1291,19 @@ earnings:
   dine_share_refund: Rückerstattung eines Rechnungsanteils
   dine_refund_failed: Rückerstattung der Tischbestellung fehlgeschlagen
   stripe_merchant_transfer: Stripe-Überweisung an den Betrieb
+  stripe_courier_transfer: "Stripe-Überweisung auf das Kurierguthaben"
+  courier_transfers_recorded: "Gebuchte Überweisungen"
+  send_courier_transfer: "Stripe-Überweisung senden"
+  check_courier_transfer: "Stripe-Überweisung prüfen"
+  courier_transfer_confirm: "Sende {amount} an das Stripe-Testguthaben des Kuriers. Stripe wickelt die Bankauszahlung separat ab."
+  courier_transfer_awaiting_balance: "Im Stripe-Testkonto ist zu wenig Guthaben verfügbar. Prüfe den Status erneut, sobald Guthaben verfügbar ist."
+  courier_transfer_pending: "Stripe-Überweisung steht aus"
+  courier_transfer_review: "Stripe konnte die Überweisung nicht bestätigen. Prüfe den Stripe-Eintrag vor einer weiteren Überweisung."
+  courier_transfer_sent: "Stripe hat die Überweisung auf das Kurierguthaben bestätigt."
+  courier_transfer_error_invalid: "Gib einen gültigen Betrag und eine gültige Währung ein."
+  courier_transfer_error_limit: "Die Überweisung übersteigt die freigegebenen Einnahmen aus abgeschlossenen Zustellungen."
+  courier_transfer_error_conflict: "Es gibt bereits einen Überweisungsauftrag. Lade die Abrechnung neu und prüfe den Status."
+  courier_transfer_error_unavailable: "Das Stripe-Testkonto des Kuriers ist nicht verfügbar oder wird noch geprüft."
   stripe_transfer_reversal: Stripe-Überweisung rückgängig gemacht
   demo_payout: Demo-Auszahlung
   refunds: Rückerstattungen

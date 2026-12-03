@@ -2,6 +2,7 @@ import { response, route } from '@stacksjs/router'
 import type { Viewer } from '../app/Actions/Account/access'
 import { businessesFor, can, canActOnBusiness } from '../app/Actions/Account/access'
 import { courierConnectStatus, startCourierConnectOnboarding } from '../app/Actions/Courier/connect'
+import { courierStripeTransferTotals } from '../app/Actions/Courier/transfer'
 import { isOfferDeviceId, registerCourierOfferDevice, revokeCourierOfferDevice } from '../app/Actions/Courier/offer-notifications'
 import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistStatus, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
 import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
@@ -136,7 +137,9 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const viewer = await viewerOf(request)
     if (!viewer || !(await isThisCourier(viewer, courierId) || can(viewer, 'couriers.manage')))
       return refuse(viewer)
-    return Response.json({ data: await courierConnectStatus(courierId) }, { headers: { 'Cache-Control': 'private, no-store' } })
+    const status = await courierConnectStatus(courierId)
+    const transfers = await courierStripeTransferTotals(courierId)
+    return Response.json({ data: { ...status, transfers } }, { headers: { 'Cache-Control': 'private, no-store' } })
   })
 
   route.post('/courier/{id}/connect', async (request: any) => {
