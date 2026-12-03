@@ -1019,6 +1019,7 @@ merchant_connect:
 
 courier_payout:
   title: Stripe sandbox payouts
+  checking: Checking Stripe payout status…
   new: No Stripe payout account is linked.
   onboarding: Stripe is still verifying the payout account.
   ready: Stripe has enabled test payouts.

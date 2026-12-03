@@ -148,6 +148,7 @@ export const operationLabels = {
     unavailable: t('merchant_connect.unavailable'),
   },
   courierPayoutStates: {
+    checking: t('courier_payout.checking'),
     new: t('courier_payout.new'),
     onboarding: t('courier_payout.onboarding'),
     ready: t('courier_payout.ready'),
@@ -583,7 +584,7 @@ defineClientPayload({ operationLabels, showListingConnect })
 
     <div :if="ledgerStatement()" class="mt-4" :data-currency="ledgerStatement()?.currency">
       <button type="button" @click="closeStatement()" class="font-medium text-blue-700 text-sm dark:text-blue-300">{{ t('earnings.all_balances') }}</button>
-      <h3 class="mt-4 break-words font-semibold text-gray-900 text-lg dark:text-white">{{ ledgerName(ledgerStatement()?.party) }}</h3>
+      <h3 ref="ledgerStatementHeading" tabindex="-1" class="mt-4 break-words font-semibold text-gray-900 text-lg dark:text-white scroll-mt-20">{{ ledgerName(ledgerStatement()?.party) }}</h3>
       <p class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ ledgerStatement()?.currency.toUpperCase() }}</p>
       <p :if="courierPayout()" role="status" class="mt-2 text-gray-600 text-sm dark:text-gray-400">{{ labels.courierPayoutStates[courierPayout()?.state ?? 'unavailable'] }}</p>
 
@@ -1172,12 +1173,17 @@ const issueDate = new Intl.DateTimeFormat(labels.numberLocale, { dateStyle: 'med
 const balances = state<Balance[]>([])
 const balanceGroups = derived(() => balancesByCurrency(balances()))
 const balanceSelection = state<{ row: LedgerParty, currency: string } | null>(null)
-type CourierPayout = { state: keyof typeof labels.courierPayoutStates, settlementCurrency?: string }
-const courierPayout = state<CourierPayout | null>(null)
+type CourierPayout = { state: Exclude<keyof typeof labels.courierPayoutStates, 'checking'>, settlementCurrency?: string }
+const courierPayout = state<CourierPayout | { state: 'checking' } | null>(null)
 const courierTransferNotice = state('')
-const canSendCourierTransfer = derived(() => courierPayout()?.state === 'ready'
-  && courierPayout()?.settlementCurrency === ledgerStatement()?.currency && (ledgerStatement()?.courierTransfer?.eligibleCents ?? 0) > 0)
+const canSendCourierTransfer = derived(() => {
+  const status = courierPayout()
+  const statement = ledgerStatement()
+  return status?.state === 'ready' && status.settlementCurrency === statement?.currency
+    && (statement?.courierTransfer?.eligibleCents ?? 0) > 0
+})
 const ledgerStatement = state<Statement | null>(null)
+const ledgerStatementHeading = useRef('ledgerStatementHeading')
 const loadingOlder = state(false)
 const olderFailed = state(false)
 const marketId = state(0)
@@ -1349,15 +1355,13 @@ async function load() {
         courierPayout.set(null)
         if (selected) {
           await receive(dashboardApi<Data<Statement>>(statementPagePath(selected.row, selected.currency)), ({ data }) => ledgerStatement.set(data))
-          if (showListingConnect && selected.row.partyType === 'courier' && selected.row.partyId > 0) {
-            const result = await dashboardApi<Data<CourierPayout | { state: 'disabled' }>>(
-              `/api/courier/${selected.row.partyId}/connect`,
-            ).catch(() => null)
-            if (request === requestNumber) {
-              const status = result?.data ?? { state: 'unavailable' as const }
-              if (status.state !== 'disabled')
-                courierPayout.set(status)
-            }
+          if (request === requestNumber && showListingConnect && selected.row.partyType === 'courier' && selected.row.partyId > 0) {
+            courierPayout.set({ state: 'checking' })
+            void receive(
+              dashboardApi<Data<CourierPayout | { state: 'disabled' }>>(`/api/courier/${selected.row.partyId}/connect`)
+                .then(({ data }) => data).catch(() => ({ state: 'unavailable' } as const)),
+              status => courierPayout.set(status.state === 'disabled' ? null : status),
+            )
           }
         }
         else {
@@ -1959,7 +1963,7 @@ function ledgerName(row: LedgerParty | undefined) {
   return row.name
 }
 
-function openStatement(row: LedgerParty | undefined, currency: string) {
+async function openStatement(row: LedgerParty | undefined, currency: string) {
   if (!row)
     return
 
@@ -1967,8 +1971,13 @@ function openStatement(row: LedgerParty | undefined, currency: string) {
   courierTransferNotice.set('')
   mutationError.set('')
   ledgerStatement.set(null)
-  balanceSelection.set({ row, currency })
-  load()
+  const selection = { row, currency }
+  balanceSelection.set(selection)
+  await load()
+  void nextTick(() => {
+    if (active() === 'balances' && balanceSelection() === selection && ledgerStatement())
+      ledgerStatementHeading.current?.focus()
+  })
 }
 
 function closeStatement() {
