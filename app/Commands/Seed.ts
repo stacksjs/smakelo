@@ -2,6 +2,7 @@ import { defineCommand, log } from '@stacksjs/cli'
 import { shippings } from '@stacksjs/commerce'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { addDays, todayIn, zonedTimeToUtc } from '@stacksjs/datetime'
+import { env } from '@stacksjs/env'
 import { makeHash } from '@stacksjs/security'
 import historyBike from '../../database/data/demo-history-bike.json'
 import historyCar from '../../database/data/demo-history-car.json'
@@ -13,6 +14,7 @@ import { isCourierVehicleType } from '../Actions/Courier/vehicle-type'
 import { nextPackingDay } from '../Actions/Csa/membership'
 import { dispatchOrder, offerReadyDeliveries } from '../Actions/Delivery/dispatch'
 import { advanceOrder } from '../Actions/Merchant/board'
+import { demoKitchenRoster, seedDemoKitchenAccess } from '../Actions/Merchant/demo-kitchen-access'
 import { orderSchedule } from '../Actions/Order/order-times'
 import { placeDemoOrder } from '../Actions/Order/place'
 import { customerForBuyer } from '../Actions/Visitor/identity'
@@ -58,6 +60,7 @@ export default defineCommand((cli) => {
 
           if (listing) {
             await reconcileDemoOperator()
+            await reconcileDemoKitchenAccess()
             await reconcileDemoCourierVehicles()
             await seedNewDemoCourier()
             await seedSocialBatch()
@@ -99,6 +102,7 @@ async function seedDemo(): Promise<void> {
   const memberCount = await seedCsaMembers()
   const history = await db.transaction(seedOrders, sqliteWriteOptions())
   const people = await seedAccounts(businessIds)
+  await reconcileDemoKitchenAccess()
   await seedSocialBatch()
   const carts = await seedAbandonedCarts()
   const marketing = await seedMarketingSurface()
@@ -1057,6 +1061,20 @@ async function seedAccountUser(account: DemoAccount): Promise<{ id: number, crea
   }
 
   return { id: Number(user.id), created: !existing }
+}
+
+async function reconcileDemoKitchenAccess(): Promise<void> {
+  const encoded = env.TIPAMI_DEMO_KITCHEN_ROSTER_BASE64 ?? ''
+  const roster = demoKitchenRoster(Buffer.from(encoded, 'base64').toString('utf8'))
+  if (!roster.size)
+    return
+
+  await seedRoles()
+  const result = await seedDemoKitchenAccess(roster)
+  if (result.created)
+    log.info(`Provisioned ${result.created} demo kitchen accounts.`)
+  if (result.skipped)
+    log.warn(`Skipped ${result.skipped} demo kitchen accounts because an identity or team needs review.`)
 }
 
 async function migrateDemoAccounts(): Promise<void> {

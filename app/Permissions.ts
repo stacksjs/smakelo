@@ -24,7 +24,7 @@ import { defineRolePermissions } from '@stacksjs/auth'
  * the framework's RBAC tables.
  */
 
-export type Role = 'admin' | 'demo-operator' | 'merchant' | 'farmer' | 'courier' | 'customer'
+export type Role = 'admin' | 'demo-operator' | 'merchant' | 'farmer' | 'kitchen' | 'courier' | 'customer'
 
 export type Permission =
   /* The operations surface. */
@@ -100,13 +100,15 @@ export const permissions = defineRolePermissions<Role, Permission>({
    */
   farmer: [...RUNS_A_BUSINESS, 'shares.manage', ...EVERYONE],
 
+  kitchen: ['business.board'],
+
   courier: ['courier.console', 'earnings.read.own', ...EVERYONE],
 
   customer: [...EVERYONE],
 })
 
 /** Every role, in the order a list of accounts reads best. */
-export const ROLES: Role[] = ['admin', 'demo-operator', 'merchant', 'farmer', 'courier', 'customer']
+export const ROLES: Role[] = ['admin', 'demo-operator', 'merchant', 'farmer', 'kitchen', 'courier', 'customer']
 
 /** What each role is, for the seeder and for anything that lists them. */
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
@@ -114,6 +116,7 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   'demo-operator': 'Operates the Tipami marketplace demonstration.',
   merchant: 'Runs a restaurant, cafe, bakery, bar or shop: menu, hours, orders board, table codes, own earnings.',
   farmer: 'Runs a farm: everything a merchant has, plus CSA plans and the shares people take.',
+  kitchen: 'Works the orders board of an assigned kitchen.',
   courier: 'Carries orders: shifts, position, the stop in hand, own earnings.',
   customer: 'Orders, saves places, writes reviews, takes a share.',
 }

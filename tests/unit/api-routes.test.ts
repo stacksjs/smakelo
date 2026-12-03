@@ -10,6 +10,7 @@ import { mountNativeScreen, status as nativeStatus, type NativeNode, waitFor as 
 import { localTime } from '../../app/Actions/Business/hours'
 import { placeViewModel } from '../../app/Actions/Business/place-view'
 import { translateFor } from '../../app/Actions/Locale/translate'
+import { demoKitchenRoster, seedDemoKitchenAccess } from '../../app/Actions/Merchant/demo-kitchen-access'
 import type { CourierVehicleType } from '../../app/Actions/Courier/vehicle-type'
 import { farmDate } from '../../app/Actions/Csa/calendar'
 import { viewerFor } from '../../app/Actions/Account/access'
@@ -1150,6 +1151,43 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/merchant/cafe-berg-role-missing/board', farmOwner)).status).toBe(403)
     expect((await get('/admin/listings?q=cafe-berg-no-ordering', operator)).body.data).toMatchObject([{ kitchenAccess: null }])
     expect((await get('/admin/listings?q=cafe-berg-directory', operator)).body.data).toMatchObject([{ kitchenAccess: null }])
+  })
+
+  test('a provisioned demo kitchen signs in to its own board and keeps existing accounts and shared teams untouched', async () => {
+    const { Auth, createBqbRbacStore, setRbacStore } = await import('@stacksjs/auth')
+    setRbacStore(createBqbRbacStore())
+    database.seed('roles', [{ name: 'kitchen', guard_name: 'web', description: '' }])
+    const { marketId } = seedShop()
+    const [team, shared, collision] = database.seed('teams', ['Kitchen', 'Shared', 'Collision'].map(name => ({ name })))
+    const slug = 'bergischer-kaffeegarten'
+    const other = 'kaffeehaus-nordbahn'
+    const taken = 'baeckerei-morgenrot'
+    database.seed('businesses', [
+      { slug, team_id: team },
+      { slug: other, team_id: shared },
+      { slug: 'shared-other-business', team_id: shared },
+      { slug: taken, team_id: collision },
+    ].map(values => factory.business({ source: 'partner', market_id: marketId, is_partner: 1, offers_pickup: 1, ...values })))
+    const collisionToken = await signIn(['customer'], `kitchen-${taken}@tipami.test`)
+    const operator = { authorization: `Bearer ${await signIn(['demo-operator'])}` }
+    const password = crypto.randomUUID() + crypto.randomUUID()
+    const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 12 })
+    const roster = demoKitchenRoster(JSON.stringify({ [slug]: hash, [other]: hash, [taken]: hash }))
+    expect(() => demoKitchenRoster(JSON.stringify({ [slug]: password }))).toThrow('invalid bcrypt hash')
+    expect(() => demoKitchenRoster(JSON.stringify({ 'a-shop': hash }))).toThrow('unknown partner')
+    expect(await seedDemoKitchenAccess(roster)).toEqual({ created: 1, skipped: 2 })
+    expect(await seedDemoKitchenAccess(roster)).toEqual({ created: 0, skipped: 2 })
+
+    const session = await Auth.login({ email: `kitchen-${slug}@tipami.test`, password })
+    expect(session?.token).toEqual(expect.any(String))
+    const kitchen = { authorization: `Bearer ${session?.token}` }
+    expect((await get('/me', kitchen)).body.data.surfaces).toEqual([
+      { key: 'kitchen', href: `/kitchen?business=${slug}`, businessSlug: slug },
+    ])
+    expect((await get(`/merchant/${slug}/board`, kitchen)).status).toBe(200)
+    expect((await get(`/merchant/${other}/board`, kitchen)).status).toBe(403)
+    expect((await get(`/merchant/${taken}/board`, { authorization: `Bearer ${collisionToken}` })).status).toBe(403)
+    expect((await get(`/admin/listings?q=${slug}`, operator)).body.data).toMatchObject([{ kitchenAccess: 'ready' }])
   })
 
   test('a merchant publishes timed section and dish menus without changing a shared section for another restaurant', async () => {

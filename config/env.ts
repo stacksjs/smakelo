@@ -35,6 +35,11 @@ const envSchema = defineEnv({
     default: false,
   },
 
+  TIPAMI_DEMO_KITCHEN_ROSTER_BASE64: {
+    validation: schema.string(),
+    default: '',
+  },
+
   PORT: {
     validation: schema.number(),
     default: 3000,
