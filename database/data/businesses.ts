@@ -1068,6 +1068,6 @@ const curatedSourceIds = new Set(curated.map(business => business.sourceId).filt
 export const IMPORTED_LISTINGS = [...OSM_LISTINGS, ...OSM_LISTINGS_WUPPERTAL, ...OSM_LISTINGS_GESCHER]
   .filter(business => !curatedSlugs.has(business.slug)
     && !curatedSourceIds.has(business.sourceId)
-    && !isRetiredOsmListing(business.region ?? 'los-angeles', business.sourceId, business.slug))
+    && !isRetiredOsmListing(business.region ?? 'los-angeles', business))
   .map(business => ({ ...business, source: 'osm' as const }))
 export const ALL_BUSINESSES: SeedBusiness[] = [...curated, ...IMPORTED_LISTINGS]

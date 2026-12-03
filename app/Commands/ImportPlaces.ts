@@ -105,7 +105,7 @@ export default defineCommand((cli) => {
       for (const element of elements) {
         const listing = shape(element, region)
 
-        if (!listing || isRetiredOsmListing(region.slug, listing.sourceId, listing.slug))
+        if (!listing || isRetiredOsmListing(region.slug, listing))
           continue
 
         // Two nodes for one restaurant is normal in OSM: a building and a

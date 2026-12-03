@@ -5,8 +5,22 @@ const formerLosAngelesListings = new Map([
   ['cafe-venice', 'node/5695534771'],
 ])
 
-// The preserved legacy seed snapshot predates provider IDs.
-export function isRetiredOsmListing(region: string, sourceId: string | undefined, slug: string): boolean {
-  const formerSourceId = formerLosAngelesListings.get(slug)
-  return region === 'los-angeles' && formerSourceId !== undefined && (sourceId === undefined || sourceId === formerSourceId)
+interface DirectoryIdentity {
+  slug: string
+  sourceId?: string
+  latitude: number
+  longitude: number
+}
+
+export function isRetiredOsmListing(region: string, listing: DirectoryIdentity): boolean {
+  if (region === 'los-angeles') {
+    const formerSourceId = formerLosAngelesListings.get(listing.slug)
+    // The preserved legacy seed snapshot predates provider IDs.
+    return formerSourceId !== undefined && (listing.sourceId === undefined || listing.sourceId === formerSourceId)
+  }
+
+  // The former Ellenbeek bakery has no verified provider ID.
+  return region === 'wuppertal' && listing.slug === 'wuppertal-richrather-muhle'
+    && Math.abs(listing.latitude - 51.284769) < 0.0001
+    && Math.abs(listing.longitude - 7.049407) < 0.0001
 }

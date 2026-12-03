@@ -134,7 +134,7 @@ async function directoryPlan(snapshot: Snapshot, only: string[]) {
     .orderBy('day_of_week').orderBy('opens_at').orderBy('closes_at').execute()
 
   const rows = listings.map((listing) => {
-    if (isRetiredOsmListing(region.slug, listing.sourceId, listing.slug))
+    if (isRetiredOsmListing(region.slug, listing))
       return { status: 'skipped', reason: 'retired listing', listing, row: undefined } as const
     const { row, reason } = reviewMatch(listing, candidates, market.id, locked)
     if (reason)

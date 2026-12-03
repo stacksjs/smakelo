@@ -124,6 +124,69 @@ test('the Surfside migration preserves the original listing and favorites', asyn
   assertDatabaseHas('favorites', { customer_id: customer, business_id: listing, note: 'Saved place' })
 })
 
+test('directory review distinguishes the retired bakery from a different business at the same address', async () => {
+  const [market] = database.seed('markets', [factory.market({ slug: 'nordrhein-westfalen' })])
+  const location = { address: 'Ellenbeek 4', city: 'Wülfrath', postalCode: '42489', latitude: 51.284769, longitude: 7.049407 }
+  const sourceId = 'node/2001'
+  const input = readDirectorySnapshot({
+    region: 'wuppertal',
+    listings: [
+      entry({ ...location, sourceId, slug: 'wuppertal-richrather-muhle', name: 'Richrather Mühle', type: 'bakery' }),
+      entry({ ...location, sourceId: 'node/2002', slug: 'wuppertal-current-bakery', name: 'Current Bakery', type: 'bakery' }),
+    ],
+  })
+
+  expect((await reviewDirectoryImport(input, [])).rows).toMatchObject([
+    { slug: 'wuppertal-richrather-muhle', status: 'skipped', reason: 'retired listing' },
+    { slug: 'wuppertal-current-bakery', status: 'add' },
+  ])
+  const reviewed = await reviewDirectoryImport(input, [sourceId])
+  await expect(applyDirectoryImport(input, [sourceId], reviewed.revision)).rejects.toThrow('protected or unresolved')
+  assertDatabaseCount('businesses', 0)
+
+  database.seed('businesses', [factory.business({
+    market_id: market, slug: 'wuppertal-richrather-muhle', name: 'Richrather Mühle', type: 'bakery',
+    address: location.address, city: location.city, postal_code: location.postalCode,
+    latitude: location.latitude, longitude: location.longitude, deleted_at: '2026-12-03',
+  })])
+  expect((await reviewDirectoryImport(input, ['node/2002'])).rows)
+    .toMatchObject([{ status: 'skipped', reason: 'nearby existing listing' }])
+})
+
+test('the Ellenbeek migration hides only the historical bakery and preserves its saved references', async () => {
+  const [market] = database.seed('markets', [factory.market({ slug: 'nordrhein-westfalen' })])
+  const location = { market_id: market, address: 'Ellenbeek 4', city: 'Wülfrath', postal_code: '42489', latitude: 51.284769, longitude: 7.049407 }
+  const slug = 'wuppertal-richrather-muhle'
+  const [listing, neighbor] = database.seed('businesses', [
+    factory.business({ ...location, slug, name: 'Richrather Mühle', type: 'bakery', source: 'curated', source_id: '' }),
+    factory.business({ ...location, slug: 'wuppertal-current-bakery', name: 'Current Bakery', type: 'bakery', source: 'osm', source_id: 'node/2002' }),
+  ])
+  const [customer] = database.seed('customers', [{ name: 'Diner', email: 'ellenbeek-diner@example.invalid', avatar: '' }])
+  database.seed('favorites', [{ customer_id: customer, business_id: listing, note: 'Saved place' }])
+  const claim = randomUUID()
+  database.seed('claims', [{ uuid: claim, business_id: listing, status: 'pending', claimant_name: 'Claimant', claimant_email: 'claimant@example.invalid', message: '' }])
+
+  const sql = await Bun.file('database/migrations/1796274189008-hide-closed-ellenbeek-bakery.sql').text()
+  const connection = database.connection()
+  connection.exec(sql)
+  expect(await businessBySlug(slug)).not.toBeNull()
+
+  connection.query("UPDATE claims SET status = 'rejected' WHERE uuid = ?").run(claim)
+  connection.query("UPDATE businesses SET source_id = 'node/2001' WHERE id = ?").run(listing)
+  connection.exec(sql)
+  expect(await businessBySlug(slug)).not.toBeNull()
+
+  connection.query("UPDATE businesses SET source_id = '' WHERE id = ?").run(listing)
+  connection.exec(sql)
+  expect(await businessBySlug(slug)).toBeNull()
+  assertDatabaseHas('businesses', { id: listing, slug, name: 'Richrather Mühle', source_id: '' })
+  assertDatabaseHas('businesses', { id: neighbor, slug: 'wuppertal-current-bakery', deleted_at: null })
+  assertDatabaseHas('favorites', { customer_id: customer, business_id: listing, note: 'Saved place' })
+  const hidden = connection.query('SELECT deleted_at FROM businesses WHERE id = ?').get(listing)
+  connection.exec(sql)
+  expect(connection.query('SELECT deleted_at FROM businesses WHERE id = ?').get(listing)).toEqual(hidden)
+})
+
 test('The Mulberry gets its own listing while Plan Check retains its saved references', async () => {
   const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
   const [previous] = database.seed('businesses', [factory.business({

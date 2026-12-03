@@ -94,7 +94,7 @@ test('production startup initializes empty data and preserves marketplace record
 
     using database = new Database(path)
     expect(database.query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'table_name'").get()).toBeNull()
-    expect(database.query("SELECT id FROM businesses WHERE slug = 'surfside'").get()).toBeNull()
+    expect(database.query("SELECT id FROM businesses WHERE slug IN ('surfside', 'wuppertal-richrather-muhle')").all()).toEqual([])
     expect(database.query("SELECT id FROM businesses WHERE slug = 'plan-check'").get()).toBeNull()
     expect(database.query("SELECT source, source_id, is_partner FROM businesses WHERE slug = 'the-mulberry'").get())
       .toEqual({ source: 'osm', source_id: 'node/8356082493', is_partner: 0 })
