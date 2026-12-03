@@ -7,15 +7,19 @@ export function readAndroidAnrEvents(log: string) {
   }))
 }
 
-export function readAndroidAnrMainStack(traces: string, event: ReturnType<typeof readAndroidAnrEvents>[number]) {
+export function readAndroidAnrStacks(traces: string, event: ReturnType<typeof readAndroidAnrEvents>[number]) {
   const process = traces.split(/(?=^----- pid \d+ at )/m).find((section) => {
     const pid = section.match(/^----- pid (\d+) at /)?.[1]
     const name = section.match(/^Cmd line: ([\w.$:-]+)\s*$/m)?.[1]
     return Number(pid) === event.pid && name === event.processName
   })
-  const main = process?.split(/(?=^"[^"\r\n]+" )/m).find(section => section.startsWith('"main" '))
-  return main?.split(/\r?\n/).map(line => line.trim()).filter(line =>
-    /^at [\w.$<>]+\([\w.$: -]+\)$/.test(line)
-    || /^native: #\d+ pc [0-9a-f]+ [\w./@+-]+(?: \([\w.+-]+\+\d+\))?$/.test(line),
-  ) ?? []
+  const threads = process?.split(/(?=^"[^"\r\n]+" )/m) ?? []
+  function frames(name: string) {
+    const thread = threads.find(section => section.startsWith(`"${name}" `))
+    return thread?.split(/\r?\n/).map(line => line.trim()).filter(line =>
+      /^at [\w.$<>]+\([\w.$: -]+\)$/.test(line)
+      || /^native: #\d+ pc [0-9a-f]+ +[\w./@+-]+(?: \([\w.:@$~<>,*&+ -]+\+\d+\))?(?: \(BuildId: [0-9a-f]+\))?$/.test(line),
+    ) ?? []
+  }
+  return { mainStack: frames('main'), renderStack: frames('RenderThread') }
 }

@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { waitFor } from '@stacksjs/testing/browser'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
-import { readAndroidAnrEvents, readAndroidAnrMainStack } from './android-anr'
+import { readAndroidAnrEvents, readAndroidAnrStacks } from './android-anr'
 import { packageName, startAndroidDevice } from './android-device'
 
 const [apk, databasePath, artifactsDirectory] = Bun.argv.slice(2)
@@ -247,11 +247,9 @@ catch (error) {
   const dialogVisible = nodes.some(node => node.package === 'android' && node['resource-id'] === 'android:id/aerr_wait')
   const latestEvent = events.at(-1)
   if (latestEvent || dialogVisible) {
-    const mainStack = latestEvent
-      ? await adb('shell', 'dumpsys', '-t', '15', 'activity', 'lastanr-traces')
-          .then(traces => readAndroidAnrMainStack(traces, latestEvent)).catch(() => [])
-      : []
-    await Bun.write(resolve(artifactsDirectory, 'android-anr.json'), JSON.stringify({ dialogVisible, events, mainStack }, null, 2))
+    const traces = latestEvent ? await adb('shell', 'dumpsys', '-t', '15', 'activity', 'lastanr-traces').catch(() => '') : ''
+    const stacks = latestEvent ? readAndroidAnrStacks(traces, latestEvent) : { mainStack: [], renderStack: [] }
+    await Bun.write(resolve(artifactsDirectory, 'android-anr.json'), JSON.stringify({ dialogVisible, events, ...stacks }, null, 2))
       .catch(() => console.warn('Could not save Android ANR evidence.'))
   }
   await Promise.all([
