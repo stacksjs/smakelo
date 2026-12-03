@@ -129,7 +129,7 @@ defineClientPayload({ historyLabels, historyLocale })
     <script client>
       import type { ordersForBuyer } from '../../app/Actions/Order/api'
       import { takePaymentReturn } from '../lib/order-payment'
-      import { LIVE_STATUSES, orderHistoryStatus } from '../lib/order-progress'
+      import { LIVE_STATUSES, orderHistorySchedule, orderHistoryStatus } from '../lib/order-progress'
       import { placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
       import { ACCOUNT_CHANGED, apiGet, authToken, money } from '../functions/session'
 
@@ -205,6 +205,7 @@ defineClientPayload({ historyLabels, historyLocale })
             detailsPath: order.trackingToken ? `/${historyLocale}/track?code=${encodeURIComponent(order.trackingToken)}` : null,
             ratePath: order.ratePath ? `/${historyLocale}${order.ratePath}` : null,
             placedDate: placedOrderDate(order.placedAt, order.timeZone, historyLocale),
+            scheduledFor: orderHistorySchedule(order),
             statusLabel: orderHistoryStatus(order, historyLabel),
             typeLabel: historyLabel('order.' + String(order.orderType ?? '').toLowerCase(), ''),
           }))

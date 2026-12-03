@@ -4,6 +4,7 @@ import { NATIVE_ACTIVE_ORDER_STATES, createNativeApi, nativeMoney, onNativeSessi
 import { nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
 import { openNativePayment } from '../lib/native-checkout'
+import { orderHistorySchedule } from '../lib/order-progress'
 import { placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
 
 interface BuyerOrder {
@@ -48,8 +49,9 @@ function orderContext(order: BuyerOrder): string {
   if (!timeZone)
     return method
 
-  if (order.scheduledFor && (type === 'DELIVERY' || type === 'PICKUP')) {
-    const scheduled = scheduledTimeLabel(order.scheduledFor, timeZone, copy.locale)
+  const scheduledFor = orderHistorySchedule(order)
+  if (scheduledFor && (type === 'DELIVERY' || type === 'PICKUP')) {
+    const scheduled = scheduledTimeLabel(scheduledFor, timeZone, copy.locale)
     return type === 'DELIVERY'
       ? `${method} · ${copy.t('checkout.courier_handoff')} ${scheduled}`
       : `${copy.t('checkout.scheduled_for')} ${scheduled}`

@@ -98,6 +98,10 @@ export function orderHistoryStatus(order: OrderStageInput, say: Say): string {
     ?? say('status.unavailable', 'Status unavailable')
 }
 
+export function orderHistorySchedule(order: Pick<TrackedOrder, 'status' | 'scheduledFor'>): string | null {
+  return CLOSED.includes(order.status) ? null : order.scheduledFor ?? null
+}
+
 /**
  * Whether the courier is close enough that minutes have stopped meaning anything.
  *

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { orderActivity, orderActivityEnd, trackingLink } from '../../resources/lib/order-activity'
-import { orderHistoryStatus, orderProgress } from '../../resources/lib/order-progress'
+import { orderHistorySchedule, orderHistoryStatus, orderProgress } from '../../resources/lib/order-progress'
 import { placedOrderDate } from '../../resources/lib/order-time'
 
 /** English, as a page with no strings would say it. */
@@ -81,6 +81,15 @@ describe('where an order is', () => {
 })
 
 describe('a buyer looking through order history', () => {
+  test('cancellation and refund clear the scheduled fulfilment label', () => {
+    const scheduledFor = '2026-12-03T16:00:00.000Z'
+    expect(orderHistorySchedule({ status: 'CANCELLED', scheduledFor })).toBeNull()
+    expect(orderHistorySchedule({ status: 'REFUNDED', scheduledFor })).toBeNull()
+    expect(orderHistorySchedule({ status: 'PENDING', scheduledFor })).toBe(scheduledFor)
+    expect(orderHistorySchedule({ status: 'DELIVERED', scheduledFor })).toBe(scheduledFor)
+    expect(orderHistorySchedule({ status: 'PENDING' })).toBeNull()
+  })
+
   test('shows the right short status for the fulfilment mode', () => {
     expect(orderHistoryStatus({ status: 'SHIPPED', orderType: 'PICKUP' }, say)).toBe('Ready for pickup')
     expect(orderHistoryStatus({ status: 'SHIPPED', orderType: 'DELIVERY' }, say)).toBe('Ready for the courier')
