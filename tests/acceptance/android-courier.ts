@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { waitFor } from '@stacksjs/testing/browser'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
+import { readAndroidAnrEvents, readAndroidAnrMainStack } from './android-anr'
 import { packageName, startAndroidDevice } from './android-device'
 
 const [apk, databasePath, artifactsDirectory] = Bun.argv.slice(2)
@@ -238,7 +239,21 @@ try {
   console.log('The native Courier handoff appeared in the buyer’s native tracking screen.')
 }
 catch (error) {
-  const [log, nodes] = await Promise.all([adb('logcat', '-d', '-t', '1000').catch(String), uiNodes()])
+  const [log, nodes, events] = await Promise.all([
+    adb('logcat', '-d', '-t', '1000').catch(String),
+    uiNodes(),
+    adb('logcat', '-d', '-b', 'events', '-v', 'epoch', '-s', 'am_anr').then(readAndroidAnrEvents).catch(() => []),
+  ])
+  const dialogVisible = nodes.some(node => node.package === 'android' && node['resource-id'] === 'android:id/aerr_wait')
+  const latestEvent = events.at(-1)
+  if (latestEvent || dialogVisible) {
+    const mainStack = latestEvent
+      ? await adb('shell', 'dumpsys', '-t', '15', 'activity', 'lastanr-traces')
+          .then(traces => readAndroidAnrMainStack(traces, latestEvent)).catch(() => [])
+      : []
+    await Bun.write(resolve(artifactsDirectory, 'android-anr.json'), JSON.stringify({ dialogVisible, events, mainStack }, null, 2))
+      .catch(() => console.warn('Could not save Android ANR evidence.'))
+  }
   await Promise.all([
     Bun.write(resolve(artifactsDirectory, 'device-log.txt'), log),
     Bun.write(resolve(artifactsDirectory, 'courier-traffic.json'), JSON.stringify(courierTraffic, null, 2)),
