@@ -275,9 +275,8 @@ try {
     async function submitCard(number: string, label: string) {
       await fillCard(frame, number)
       await dismissCardKeyboard(page, heightBeforeEditing)
-      // Scroll in the page margin so Android never starts the swipe inside Stripe's input frame.
-      await device.visible('Pay in test mode', 'down', true, 0.06)
-      await waitFor(() => read<boolean>(page, `(() => {
+      // Scroll in the margin until Chrome can deliver a tap to the button's center.
+      const button = await device.visible('Pay in test mode', 'down', true, 0.06, () => read<boolean>(page, `(() => {
         const button = document.querySelector(${JSON.stringify(pay)})
         if (!button || !visualViewport) return false
         const rect = button.getBoundingClientRect()
@@ -286,8 +285,7 @@ try {
         return x >= visualViewport.offsetLeft && x < visualViewport.offsetLeft + visualViewport.width
           && y >= visualViewport.offsetTop && y < visualViewport.offsetTop + visualViewport.height
           && button.contains(document.elementFromPoint(x, y))
-      })()`), 12_000, { label: 'The Pay control can receive touch inside the visible Chrome viewport' })
-      const button = await device.visible('Pay in test mode', undefined, true)
+      })()`))
       assert.equal(button.package, 'com.android.chrome', 'Pay is visible in the system browser')
       payBounds = button.bounds
       const before = trustedPayClicks

@@ -83,13 +83,19 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     return { x, y }
   }
 
-  async function findNode(label: string, scroll?: 'up' | 'down', enabled = false, swipeFraction = 0.5) {
+  async function findNode(
+    label: string,
+    scroll?: 'up' | 'down',
+    enabled = false,
+    swipeFraction = 0.5,
+    ready?: (node: AndroidNode) => boolean | Promise<boolean>,
+  ) {
     let remaining = scroll ? 8 : 0
     const matches = matching(label)
     return waitFor(async () => {
       const nodes = await uiNodes()
       const target = nodes.find(node => matches(node) && (!enabled || node.enabled === 'true') && visibleBounds(node))
-      if (target)
+      if (target && (!ready || await ready(target)))
         return target
       const scrollBounds = nodes.filter(node => node.scrollable === 'true').map(visibleBounds).find(Boolean)
       if (scrollBounds && remaining > 0) {
