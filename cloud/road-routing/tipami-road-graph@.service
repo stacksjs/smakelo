@@ -1,0 +1,15 @@
+[Unit]
+Description=Tipami private road graph (%i)
+Requires=docker.service
+After=docker.service
+
+[Service]
+ExecStart=/bin/bash /opt/tipami-road-routing/scripts/serve-road-graph.sh %i
+ExecStop=-/usr/bin/docker stop --time 10 tipami-road-%i
+ExecStopPost=-/usr/bin/docker rm -f tipami-road-%i
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

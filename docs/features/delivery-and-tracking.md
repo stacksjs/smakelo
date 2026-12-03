@@ -75,6 +75,32 @@ gh workflow run road-graphs.yml -f snapshot=261128
 
 Each job verifies the Geofabrik checksum, extracts/partitions/customizes the MLD graph in Docker with `--network none`, validates sample routes over loopback, and publishes a 7-day archive with its `sha256sum` file and runtime manifest.
 
+### Installing and Refreshing OSRM Graphs
+
+Use the Linux host that runs the Tipami API so it can reach the private listeners. The host needs Docker, systemd, `jq`, and `zstd`. Allow disk space for the installed graph, its replacement, and a staging copy of the compressed archive for each slot. Build the archives on GitHub Actions and download the four artifacts from the same successful run.
+
+Install the service files once on that host from a trusted checkout whose pinned OSRM image matches the artifacts.
+
+```bash
+sudo install -D -m 0644 scripts/road-graph-runtime.sh /opt/tipami-road-routing/scripts/road-graph-runtime.sh
+sudo install -D -m 0644 scripts/serve-road-graph.sh /opt/tipami-road-routing/scripts/serve-road-graph.sh
+sudo install -m 0644 cloud/road-routing/tipami-road-graph@.service /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+Keep each archive with its `.sha256` file. Install or refresh each slot with the same command. The version below is an example. Use the date on the downloaded artifacts.
+
+```bash
+sudo bash scripts/install-road-graph.sh los-angeles-car los-angeles-car-261128.tar.zst
+sudo bash scripts/install-road-graph.sh los-angeles-bike los-angeles-bike-261128.tar.zst
+sudo bash scripts/install-road-graph.sh nordrhein-westfalen-car nordrhein-westfalen-car-261128.tar.zst
+sudo bash scripts/install-road-graph.sh nordrhein-westfalen-bike nordrhein-westfalen-bike-261128.tar.zst
+```
+
+The installer verifies the archive and runs a route against the candidate before restarting the service. A failed activation restores the previous graph. After an interrupted activation, the next run restores the last verified graph before starting. Reapplying a healthy version keeps its service running. The OSRM containers bind to loopback, mount their graphs read-only, and suppress request logs.
+
+Point the production deployment variables at `http://127.0.0.1:15080`, `:15081`, `:15082`, and `:15083` in the same order. After deployment, verify an active buyer route in each market and vehicle mode. After those checks, remove older inactive releases from `/var/lib/tipami-road-routing/<slot>/releases`, keeping the active graph and its preceding verified version.
+
 ## Delivery Issues, Release, Retry, and Cancellation
 
 When a delivery stalls or fails, operators resolve it from Operations (`/admin`) or the Marketplace Dashboard:

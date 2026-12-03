@@ -74,12 +74,14 @@ On release startup (`preStart`), `main` runs:
 
 All four variables must be loopback HTTP/HTTPS origins (`http://127.0.0.1:<port>` or `http://[::1]:<port>`):
 
-| Variable | Market and Profile |
-| --- | --- |
-| `TIPAMI_OSRM_LA_CAR_URL` | Los Angeles car and motor scooter routing |
-| `TIPAMI_OSRM_LA_BIKE_URL` | Los Angeles bicycle routing |
-| `TIPAMI_OSRM_NRW_CAR_URL` | Nordrhein-Westfalen car and motor scooter routing |
-| `TIPAMI_OSRM_NRW_BIKE_URL` | Nordrhein-Westfalen bicycle routing |
+| Variable | Market and Profile | Installed service origin |
+| --- | --- | --- |
+| `TIPAMI_OSRM_LA_CAR_URL` | Los Angeles car and motor scooter routing | `http://127.0.0.1:15080` |
+| `TIPAMI_OSRM_LA_BIKE_URL` | Los Angeles bicycle routing | `http://127.0.0.1:15081` |
+| `TIPAMI_OSRM_NRW_CAR_URL` | Nordrhein-Westfalen car and motor scooter routing | `http://127.0.0.1:15082` |
+| `TIPAMI_OSRM_NRW_BIKE_URL` | Nordrhein-Westfalen bicycle routing | `http://127.0.0.1:15083` |
+
+[Install and refresh the private road graphs](/features/delivery-and-tracking#installing-and-refreshing-osrm-graphs)
 
 ### Optional Social Sign-In and Mobile Builds
 
