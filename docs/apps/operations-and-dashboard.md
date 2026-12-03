@@ -13,7 +13,7 @@ Tipami makes explicit promises about its public demonstration data. Rather than 
 
 | Guard key | What it verifies |
 | --- | --- |
-| `payments` | Neither `STRIPE_SECRET_KEY` nor `STRIPE_PUBLISHABLE_KEY` starts with `sk_live_` or `pk_live_`. |
+| `payments` | Stripe uses a complete sandbox key pair or is intentionally unconfigured. Live keys, including restricted live keys, and incomplete or invalid test keys fail the check. |
 | `reviews` | Zero rows in `business_reviews` belong to a non-partner (`is_partner = 0`) business. |
 | `orders` | Zero rows in `orders` belong to a non-partner (`is_partner = 0`) business. |
 | `contact` | Zero rows in `customers` carry a reachable real email address (all demo/visitor emails end in `@demo.tipami.invalid` or `.test`). |

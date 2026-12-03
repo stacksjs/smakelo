@@ -95,15 +95,31 @@ describe('assessKeys', () => {
     expect('reason' in result).toBe(true)
   })
 
+  test('reports both restricted live keys and live keys with a missing counterpart', () => {
+    for (const [secret, publishable] of [['rk_live_fixture', 'pk_test_fixture'], ['sk_live_fixture', ''], ['', 'pk_live_fixture']] as const) {
+      const result = assessKeys(secret, publishable)
+
+      expect('reason' in result && result.reason).toContain('refuses live Stripe keys')
+      expect('detailKey' in result && result.detailKey).toBe('live_key')
+    }
+  })
+
   test('refuses anything that is not recognisably a Stripe test key', () => {
-    for (const pair of [['whatever', 'pk_test_abc'], ['sk_test_abc', 'whatever'], ['sk_', 'pk_']])
-      expect('reason' in assessKeys(pair[0] as string, pair[1] as string)).toBe(true)
+    const cases = [
+      ['whatever', 'pk_test_abc'], ['sk_test_abc', 'whatever'], ['sk_', 'pk_'],
+      ['sk_test_', 'pk_test_abc'], ['sk_test_abc', 'pk_test_'], ['sk_test_abc', ''], ['sk_test_abc\n', 'pk_test_abc'],
+    ] as const
+    for (const [secret, publishable] of cases) {
+      const result = assessKeys(secret, publishable)
+      expect('detailKey' in result && result.detailKey).toBe('invalid_keys')
+    }
   })
 
   test('says so plainly when nothing is configured', () => {
     const result = assessKeys('', '')
 
     expect((result as { reason: string }).reason).toBe('No payment provider is configured.')
+    expect('detailKey' in result && result.detailKey).toBe('no_provider')
   })
 })
 

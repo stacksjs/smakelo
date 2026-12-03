@@ -24,6 +24,7 @@ const clientStrings = JSON.stringify({
   'guard.payments_matters': t('guard.payments_matters'),
   'guard.payments_live_key': t('guard.payments_live_key', { count: '{count}' }),
   'guard.payments_test_keys': t('guard.payments_test_keys', { count: '{count}' }),
+  'guard.payments_invalid_keys': t('guard.payments_invalid_keys'),
   'guard.payments_no_provider': t('guard.payments_no_provider', { count: '{count}' }),
   'guard.reviews_name': t('guard.reviews_name'),
   'guard.reviews_matters': t('guard.reviews_matters'),

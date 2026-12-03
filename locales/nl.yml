@@ -1694,6 +1694,7 @@ guard:
   payments_matters: De zaken waar besteld kan worden zijn verzonnen. Een live sleutel zou een echte kaart belasten namens een restaurant dat niet bestaat.
   payments_live_key: Er is een live Stripe-sleutel ingesteld. De kassa weigert hem, maar hij hoort hier niet.
   payments_test_keys: Stripe-testsleutels ingesteld. De kassa draait in sandbox.
+  payments_invalid_keys: De Stripe-testsleutels zijn onvolledig of ongeldig. Betalen met een kaart is niet beschikbaar.
   payments_no_provider: Geen betaalprovider ingesteld. De kassa zegt dat en boekt de bestelling als onbetaald.
   reviews_name: Geen reviews bij echte zaken
   reviews_matters: De vermeldingen komen uit open data. Verzonnen meningen publiceren onder de naam van een echte zaak is het enige wat deze site nooit mag doen.

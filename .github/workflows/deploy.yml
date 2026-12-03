@@ -315,13 +315,10 @@ jobs:
           done
 
           if [ -n "$STRIPE_SECRET_KEY" ] || [ -n "$STRIPE_PUBLISHABLE_KEY" ]; then
-            case "$STRIPE_SECRET_KEY:$STRIPE_PUBLISHABLE_KEY" in
-              sk_test_?*:pk_test_?*) ;;
-              *)
-                echo '::error::Set both Stripe sandbox keys on the deployment environment.'
-                exit 1
-                ;;
-            esac
+            if [[ ! "$STRIPE_SECRET_KEY" =~ ^sk_test_[A-Za-z0-9_]+$ || ! "$STRIPE_PUBLISHABLE_KEY" =~ ^pk_test_[A-Za-z0-9_]+$ ]]; then
+              echo '::error::Set both Stripe sandbox keys on the deployment environment.'
+              exit 1
+            fi
             if [ "$DEPLOYMENT_ENV" = 'production' ] && [ -z "$STRIPE_ORDER_WEBHOOK_SECRET" ]; then
               echo '::error::Hosted card checkout requires an order webhook signing secret.'
               exit 1

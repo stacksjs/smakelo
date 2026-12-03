@@ -1694,6 +1694,7 @@ guard:
   payments_matters: Die Betriebe, bei denen bestellt werden kann, sind erfunden. Ein Live-Schlüssel würde eine echte Karte im Namen eines Restaurants belasten, das es nicht gibt.
   payments_live_key: Ein Live-Schlüssel von Stripe ist hinterlegt. Die Kasse weist ihn ab, aber er gehört nicht hierher.
   payments_test_keys: Stripe-Testschlüssel hinterlegt. Die Kasse läuft in der Sandbox.
+  payments_invalid_keys: Die Stripe-Testschlüssel sind unvollständig oder ungültig. Kartenzahlungen sind nicht verfügbar.
   payments_no_provider: Kein Zahlungsanbieter hinterlegt. Die Kasse sagt das und verbucht die Bestellung als unbezahlt.
   reviews_name: Keine Bewertungen bei echten Betrieben
   reviews_matters: Die Einträge stammen aus offenen Daten. Erfundene Meinungen unter dem Namen eines echten Restaurants zu veröffentlichen ist das Einzige, was diese Seite niemals tun darf.

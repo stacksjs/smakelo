@@ -2,6 +2,9 @@ import { config } from '@stacksjs/config'
 
 export const MIN_STRIPE_CHARGE_CENTS = 50
 
+type SandboxKeys = { secret: string, publishable: string }
+  | { reason: string, detailKey: 'no_provider' | 'live_key' | 'invalid_keys' }
+
 /**
  * A test key, and only a test key.
  *
@@ -11,20 +14,21 @@ export const MIN_STRIPE_CHARGE_CENTS = 50
  * standing between demonstrating a checkout and charging a stranger for food
  * from a restaurant that does not exist is this string comparison.
  */
-export function assessKeys(secret: string, publishable: string): { secret: string, publishable: string } | { reason: string } {
-  if (!secret || !publishable)
-    return { reason: 'No payment provider is configured.' }
+export function assessKeys(secret: string, publishable: string): SandboxKeys {
+  const liveKey = /^\s*(?:sk|rk|pk)_live_/
+  if (liveKey.test(secret) || liveKey.test(publishable))
+    return { detailKey: 'live_key', reason: 'Tipami refuses live Stripe keys. This is a demonstration and must never take a real payment.' }
 
-  if (secret.startsWith('sk_live_') || publishable.startsWith('pk_live_'))
-    return { reason: 'Tipami refuses live Stripe keys. This is a demonstration and must never take a real payment.' }
+  if (!secret && !publishable)
+    return { detailKey: 'no_provider', reason: 'No payment provider is configured.' }
 
-  if (!secret.startsWith('sk_test_') || !publishable.startsWith('pk_test_'))
-    return { reason: 'Those do not look like Stripe test keys.' }
+  if (!/^sk_test_[A-Za-z0-9_]+$/.test(secret) || !/^pk_test_[A-Za-z0-9_]+$/.test(publishable))
+    return { detailKey: 'invalid_keys', reason: 'Those do not look like a complete pair of Stripe test keys.' }
 
   return { secret, publishable }
 }
 
-export function sandboxKeys(): { secret: string, publishable: string } | { reason: string } {
+export function sandboxKeys(): SandboxKeys {
   const payment = config.payment as Record<string, any> | undefined
 
   return assessKeys(

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { db } from '@stacksjs/database'
-import { assessKeys } from '../Payment/checkout'
+import { sandboxKeys } from '../Payment/sandbox'
 
 /**
  * Check the demo's promises against the database, rather than trusting them.
@@ -39,7 +39,7 @@ export interface GuardResult {
 export async function runGuards(): Promise<{ results: GuardResult[], allPassed: boolean }> {
   const results: GuardResult[] = []
 
-  results.push(await paymentGuard())
+  results.push(paymentGuard())
   results.push(await reviewGuard())
   results.push(await orderGuard())
   results.push(await contactGuard())
@@ -49,22 +49,15 @@ export async function runGuards(): Promise<{ results: GuardResult[], allPassed: 
   return { results, allPassed: results.every(result => result.ok) }
 }
 
-/** No live Stripe key, ever. */
-async function paymentGuard(): Promise<GuardResult> {
-  const { config } = await import('@stacksjs/config')
-  const payment = config.payment as Record<string, any> | undefined
-
-  const secret = String(payment?.stripe?.secretKey ?? '')
-  const publishable = String(payment?.stripe?.publishableKey ?? '')
-  const verdict = assessKeys(secret, publishable)
-
-  const configured = !('reason' in verdict)
-  const live = secret.startsWith('sk_live_') || publishable.startsWith('pk_live_')
+/** Report the same payment setup that checkout accepts. */
+function paymentGuard(): GuardResult {
+  const verdict = sandboxKeys()
+  const detailKey = 'reason' in verdict ? verdict.detailKey : 'test_keys'
 
   return {
     key: 'payments',
-    ok: !live,
-    detailKey: live ? 'live_key' : configured ? 'test_keys' : 'no_provider',
+    ok: detailKey === 'test_keys' || detailKey === 'no_provider',
+    detailKey,
   }
 }
 

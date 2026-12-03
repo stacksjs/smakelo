@@ -1695,6 +1695,7 @@ guard:
   payments_matters: The businesses that can be ordered from are invented. A live key would charge a real card on behalf of a restaurant that does not exist.
   payments_live_key: A live Stripe key is configured. Checkout will refuse it, but it should not be here.
   payments_test_keys: Stripe test keys configured. Checkout runs in sandbox.
+  payments_invalid_keys: Stripe test keys are incomplete or invalid. Card checkout is unavailable.
   payments_no_provider: No payment provider configured. Checkout says so and records the order unpaid.
   reviews_name: No reviews on real businesses
   reviews_matters: "The listings come from open data. Publishing invented opinions under a real restaurant's name is the one thing this site must never do."
