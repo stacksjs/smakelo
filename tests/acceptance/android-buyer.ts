@@ -267,7 +267,7 @@ try {
   await device.enterText('native-account-email', demoBuyerEmail)
   await device.enterText('native-account-password', DEMO_PASSWORD, false)
   await device.press('Sign in')
-  await device.visible('Sign out', 'down')
+  await device.visible('Sign out', 'up')
   await device.press('Orders')
   await device.visible('native-orders-scroll')
   await device.visible(amount(delivery.total_amount))
@@ -279,7 +279,7 @@ try {
   assert.equal(linkedBuyer?.email, demoBuyerEmail, 'The checkout customer was linked to the signed-in account')
 
   await device.press('Account')
-  await device.press('Sign out', 'down')
+  await device.press('Sign out', 'up')
   await device.visible('Sign in to Tipami')
   await device.press('Orders')
   await device.visible('You have not ordered anything yet.')

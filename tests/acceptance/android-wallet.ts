@@ -55,7 +55,7 @@ try {
   await device.enterText('native-account-password', DEMO_PASSWORD, false)
   await device.press('Sign in')
   try {
-    await device.visible('Sign out', 'down')
+    await device.visible('Sign out', 'up')
   }
   catch (error) {
     const copy = acceptanceCopy('en')
