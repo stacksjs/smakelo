@@ -22,6 +22,7 @@ Tipami's documentation site is served at `https://tipami.org/docs/` behind `rpx`
 - **Deploy-time enforcement:** `.github/workflows/deploy.yml` refuses to deploy if `DOCS_AUTH_USER` or `DOCS_AUTH_PASSWORD` is missing, and verifies post-deploy that `GET https://tipami.org/docs/` returns `401` unauthenticated and `200` with valid credentials.
 - **Crawler protection:** `config/docs.ts` emits `robots.txt` with `Disallow: /` and `<meta name="robots" content="noindex, nofollow">` on every docs page.
 - **Automated screenshots and user stories:** `.github/workflows/docs-media.yml` runs `./buddy docs:screenshots` (`config/screenshots.ts`) and `./buddy docs:stories` (`config/stories.ts`) automatically whenever views or components change (and on a weekly schedule), updating `/screens` (`docs/screens.md`), `docs/public/screens/`, `/stories/` (`docs/stories/`), and every embedded guide screenshot without manual link edits.
+- **Docs-only releases:** After main CI passes, the deploy reads the active release on each site. When a commit changes only `docs/` and all four application sites already serve the tested application content, Buddy publishes the documentation site by itself. If a previous application change is still pending or a release cannot be verified, the tested revision goes through the full deploy. Use the maintainer's **Deploy** workflow for an environment or secret change.
 
 ### Persistent SQLite Database and Uploads
 
@@ -37,7 +38,8 @@ On release startup (`preStart`), `main` runs:
 
 `.github/workflows/deploy.yml` verifies the live deployment before reporting success:
 
-- Polls `https://tipami.org/` until `<meta name="stx-build">` changes to the new release build ID.
+- For a full production release, polls `https://tipami.org/` until `<meta name="stx-build">` changes to the new release build ID.
+- For a docs-only release, probes checkout during deployment and checks that the tested docs revision is live while all four application release IDs and the storefront and dashboard build IDs stay the same.
 - Confirms `resources/assets/styles/ts-maps.css` matches `/assets/styles/ts-maps.css` byte for byte.
 - Verifies configured Google and Apple social sign-in providers and redirect URLs.
 - When Stripe sandbox secrets are present, verifies `/api/payment/notice`, `/api/payment/order-webhook`, `/api/csa/cardoon-farm/plans`, `/api/csa/billing/webhook`, and `/api/dine/billing/webhook` enforce signed webhooks.
