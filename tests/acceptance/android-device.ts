@@ -120,6 +120,16 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     return /\btype=ime\b[^\r\n]*\bvisible=true\b/.test(displays)
   }
 
+  async function dismissKeyboard() {
+    const keyboardIsVisible = async () => imeIsVisible(await adb('shell', 'dumpsys', 'window', 'displays'))
+    if (!await keyboardIsVisible())
+      return false
+
+    await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    await waitFor(async () => !await keyboardIsVisible(), 12_000, { label: 'Android dismissed the keyboard' })
+    return true
+  }
+
   function describeFocus(node?: AndroidNode) {
     return node ? {
       packageName: node.package,
@@ -172,14 +182,7 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
       await waitFor(async () => (await uiNodes()).find(node => matchesField(node) && node.text === value),
         15_000, { label: `${id} contains the fixture text` })
     }
-    async function keyboardIsVisible() {
-      return imeIsVisible(await adb('shell', 'dumpsys', 'window', 'displays'))
-    }
-
-    if (await keyboardIsVisible()) {
-      await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-      await waitFor(async () => !await keyboardIsVisible(), 12_000, { label: 'Android dismissed the keyboard' })
-    }
+    await dismissKeyboard()
   }
 
   async function open(path: string) {
@@ -192,5 +195,5 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     await adb('pull', deviceImage, resolve(artifactsDirectory, `${name}.png`))
   }
 
-  return { adb, uiNodes, tapNode, visible: findNode, press, enterText, open, screenshot, dispose: emulator.dispose }
+  return { adb, uiNodes, tapNode, visible: findNode, press, enterText, dismissKeyboard, open, screenshot, dispose: emulator.dispose }
 }

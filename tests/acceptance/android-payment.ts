@@ -123,13 +123,6 @@ function viewportHeight(page: Cdp) {
   return read<number>(page, 'Math.round(visualViewport.height)')
 }
 
-async function dismissPaymentKeyboard(page: Cdp, heightBeforeEditing: number) {
-  // Android Chrome shrinks the visible page when the keyboard opens.
-  if (await viewportHeight(page) < heightBeforeEditing)
-    await device.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-  await waitFor(async () => await viewportHeight(page) >= heightBeforeEditing, 12_000, { label: 'Android Chrome restored its viewport after payment entry' })
-}
-
 async function fillCard(frame: Cdp, number: string) {
   const expiry = `12${String(new Date().getUTCFullYear() + 3).slice(-2)}`
   const country = await read<string>(frame, 'document.querySelector(\'select[name="country"]\')?.value || "DE"')
@@ -418,7 +411,7 @@ try {
 
     async function submitCard(cardFrame: Cdp, number: string, label: string) {
       await fillCard(cardFrame, number)
-      await dismissPaymentKeyboard(page, heightBeforeEditing)
+      await device.dismissKeyboard()
       const before = trustedPayClicks
       await tapPay()
       await waitFor(() => trustedPayClicks > before || undefined, 8_000, {
@@ -432,10 +425,10 @@ try {
       const option = await device.visible(/^iDEAL(?:\s*[|/]\s*Wero)?$/i, 'down', true)
       assert.equal(option.package, chromePackage, 'iDEAL is a selectable option in Android Chrome')
       await device.tapNode(option)
+      chrome.stage = 'stripe-bank-billing'
       const bankFrame = await stripeFrame(`/iDEAL/i.test(document.body?.innerText || '')`, 'The Stripe Payment Element exposes its iDEAL fields')
       try {
         await observePayments(bankFrame)
-        const height = await viewportHeight(page)
         const filled = []
         for (const [field, selector, value] of [
           ['name', 'input[autocomplete="name"], input[name="name"]', 'Tipami Sandbox Buyer'],
@@ -454,12 +447,13 @@ try {
             filled.push(field)
           }
         }
-        await dismissPaymentKeyboard(page, height)
         console.log('Stripe iDEAL billing fields filled', { filled })
       }
       finally {
         bankFrame.disconnect()
       }
+      const keyboardDismissed = await device.dismissKeyboard()
+      console.log('Android keyboard after iDEAL billing entry', { keyboardDismissed })
       chrome.stage = 'stripe-bank-submission'
       await tapPay()
       chrome.stage = 'stripe-test-bank'
