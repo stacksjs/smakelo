@@ -98,6 +98,15 @@ test('production startup initializes empty data and preserves marketplace record
     expect(database.query("SELECT id FROM businesses WHERE slug = 'plan-check'").get()).toBeNull()
     expect(database.query("SELECT source, source_id, is_partner FROM businesses WHERE slug = 'the-mulberry'").get())
       .toEqual({ source: 'osm', source_id: 'node/8356082493', is_partner: 0 })
+    expect(database.query("SELECT id FROM businesses WHERE slug IN ('green-olive', 'cafe-venice')").all()).toEqual([])
+    expect(database.query(`
+      SELECT slug, source_id, is_partner, COUNT(business_hours.id) AS days
+      FROM businesses LEFT JOIN business_hours ON business_hours.business_id = businesses.id
+      WHERE slug IN ('bbq-rice-west-la', 'ministry-of-coffee-venice') GROUP BY businesses.id ORDER BY slug
+    `).all()).toEqual([
+      { slug: 'bbq-rice-west-la', source_id: 'node/5444430428', is_partner: 0, days: 7 },
+      { slug: 'ministry-of-coffee-venice', source_id: 'node/5695534771', is_partner: 0, days: 7 },
+    ])
     expect(database.query(`
       SELECT slug, source, source_id FROM businesses
       WHERE slug IN ('the-sidewalk-cafe', 'tsukiji-sushi') ORDER BY slug

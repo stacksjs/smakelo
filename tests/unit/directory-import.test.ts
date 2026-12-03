@@ -166,6 +166,60 @@ test('The Mulberry gets its own listing while Plan Check retains its saved refer
   expect(reviewed.rows).toMatchObject([{ slug: 'plan-check', status: 'skipped', reason: 'retired listing' }])
 })
 
+test('publishes the reviewed West LA and Venice occupants independently of old claims', async () => {
+  const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
+  const [greenOlive, cafeVenice] = database.seed('businesses', [
+    factory.business({ market_id: market, slug: 'green-olive', name: 'Green Olive', type: 'restaurant', source: 'osm',
+      address: '11086 Santa Monica Boulevard', latitude: 34.047406, longitude: -118.44365 }),
+    factory.business({ market_id: market, slug: 'cafe-venice', name: 'Cafe Venice', type: 'cafe', source: 'osm',
+      address: '', latitude: 33.990719, longitude: -118.476884 }),
+  ])
+  const [customer] = database.seed('customers', [{ name: 'Diner', email: 'saved-venice@example.invalid', avatar: '' }])
+  database.seed('favorites', [greenOlive, cafeVenice].map(business_id => ({ customer_id: customer, business_id, note: 'Original occupant' })))
+  const [claim] = database.seed('claims', [{
+    uuid: randomUUID(), business_id: cafeVenice, status: 'pending', claimant_name: 'Claimant',
+    claimant_email: 'claimant@example.invalid', message: '',
+  }])
+  const sql = await Bun.file('database/migrations/1796274189005-publish-reviewed-west-la-and-venice-replacements.sql').text()
+  const connection = database.connection()
+  connection.exec(sql)
+  expect(await businessBySlug('green-olive')).toBeNull()
+  expect(await businessBySlug('cafe-venice')).not.toBeNull()
+  expect(await businessBySlug('ministry-of-coffee-venice')).toBeNull()
+  const bbq = (await businessBySlug('bbq-rice-west-la'))!.business
+  expect(bbq).toMatchObject({ source_id: 'node/5444430428', source_name: 'BBQ+Rice', is_partner: 0, is_claimed: 0 })
+  expect(bbq.id).not.toBe(greenOlive)
+
+  connection.query("UPDATE claims SET status = 'rejected' WHERE id = ?").run(claim!)
+  const [conflict] = database.seed('businesses', [factory.business({ slug: 'unrelated-coffee', source: 'osm', source_id: 'node/5695534771' })])
+  connection.exec(sql)
+  expect(await businessBySlug('cafe-venice')).not.toBeNull()
+  expect(await businessBySlug('ministry-of-coffee-venice')).toBeNull()
+  connection.query("UPDATE businesses SET source_id = 'node/1234567' WHERE id = ?").run(conflict!)
+  connection.exec(sql)
+  connection.exec(sql)
+  expect(await businessBySlug('cafe-venice')).toBeNull()
+  const coffee = (await businessBySlug('ministry-of-coffee-venice'))!.business
+  expect(coffee).toMatchObject({ source_id: 'node/5695534771', source_name: 'Ministry of Coffee', type: 'cafe', is_partner: 0, is_claimed: 0 })
+  expect(coffee.id).not.toBe(cafeVenice)
+  assertDatabaseHas('business_hours', { business_id: bbq.id, day_of_week: 0, opens_at: 660, closes_at: 1230 })
+  assertDatabaseHas('business_hours', { business_id: coffee.id, day_of_week: 3, opens_at: 420, closes_at: 1020 })
+  assertDatabaseCount('business_hours', 14)
+  assertDatabaseHas('favorites', { customer_id: customer, business_id: greenOlive, note: 'Original occupant' })
+  assertDatabaseHas('favorites', { customer_id: customer, business_id: cafeVenice, note: 'Original occupant' })
+  assertDatabaseHas('claims', { id: claim, business_id: cafeVenice, status: 'rejected' })
+
+  const stale = snapshot(
+    entry({ sourceId: 'node/5444430428', slug: 'green-olive', name: 'Green Olive' }),
+    entry({ sourceId: 'node/5695534771', slug: 'cafe-venice', name: 'Cafe Venice' }),
+  )
+  const review = await reviewDirectoryImport(stale, ['node/5444430428', 'node/5695534771'])
+  expect(review.rows).toMatchObject([
+    { slug: 'green-olive', status: 'skipped', reason: 'retired listing' },
+    { slug: 'cafe-venice', status: 'skipped', reason: 'retired listing' },
+  ])
+})
+
 test('a reviewed provider name can differ from the preserved display name', async () => {
   const [market] = database.seed('markets', [factory.market({ slug: 'los-angeles' })])
   const [original] = database.seed('businesses', [factory.business({
