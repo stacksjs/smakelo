@@ -3,7 +3,7 @@ import type { NativeCraft } from '@stacksjs/stx/native'
 import type { PublicProfile } from '../../app/Actions/Social/profile'
 import type { ActivityItem } from '../../app/Actions/Social/activity'
 import { monthLabel } from '../functions/activity'
-import { nativeActivityItems, nativeActivityWhen } from '../functions/native-activity'
+import { nativeActivityItems, nativeActivityWhen, nativeListPath } from '../functions/native-activity'
 import { createNativeApi, nativeImageUrl, onNativeSessionChange } from '../functions/native-api'
 import { useNativeCopy } from '../functions/native-copy'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
@@ -191,6 +191,10 @@ function openPlace(item: ActivityItem) {
     void craft.navigation.open(`/places/${encodeURIComponent(item.place.slug)}`)
 }
 
+function openList(slug: string) {
+  void craft.navigation.open(nativeListPath(slug))
+}
+
 function photoUrl(url: string): string {
   return nativeImageUrl(craft, url)
 }
@@ -331,6 +335,10 @@ onMount(() => {
           <Text :text="[item.place?.cuisine, item.place?.city].filter(Boolean).join(' · ')" class="flex-1 text-[14px] text-fg-soft" />
           <Text :text="copy.t('activity.see_place')" class="font-semibold text-[14px] text-link" />
         </Pressable>
+        <Pressable :show="item.kind === 'list' && item.list" class="flex-row gap-3 items-center justify-between pt-3 border-line border-t" @click="openList(item.list.slug)">
+          <Text :text="copy.t('activity.list_places', { count: item.list?.itemCount || 0 })" :class="ui.caption" />
+          <Text :text="copy.t('social.open_list')" class="font-semibold text-[14px] text-link" />
+        </Pressable>
       </View>
     </View>
     <Pressable
@@ -343,6 +351,23 @@ onMount(() => {
     >
       <Text :class="ui.secondaryText" :text="loadingMore() ? copy.t('common.loading') : copy.t('activity.show_more')" />
     </Pressable>
+
+    <Text :show="(person()?.lists.length ?? 0) > 0" :class="ui.sectionHeader" :text="copy.t('profile.lists_title')" />
+    <View :show="(person()?.lists.length ?? 0) > 0" :class="ui.group">
+      <Pressable
+        :for="list in person()?.lists ?? []"
+        :key="list.slug"
+        class="flex-row gap-3.5 items-center px-4 py-3.5 border-b border-line"
+        testID="native-person-list-row"
+        @click="openList(list.slug)"
+      >
+        <View class="flex-1 gap-0.5">
+          <Text :text="list.title" :class="ui.titleStrong" />
+          <Text :text="[list.city, copy.t('activity.list_places', { count: list.itemCount })].filter(Boolean).join(' · ')" :class="ui.caption" />
+        </View>
+        <Icon symbol="chevron.right" :class="ui.chevron" />
+      </Pressable>
+    </View>
 
     <Text :show="(person()?.saved.length ?? 0) > 0" :class="ui.sectionHeader" :text="copy.t('profile.saved_title')" />
     <View :show="(person()?.saved.length ?? 0) > 0" :class="ui.group">

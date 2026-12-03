@@ -40,3 +40,7 @@ export function nativeActivityItems(body: unknown): ActivityItem[] {
 export function nativePersonPath(handle: string): string {
   return `/people/${encodeURIComponent(handle)}`
 }
+
+export function nativeListPath(slug: string): string {
+  return `/lists/${encodeURIComponent(slug)}`
+}

@@ -3,8 +3,10 @@ import type { NativeNode } from '@stacksjs/stx/native/testing'
 import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { loadMacosDesktop, validateMacosDesktop } from '@stacksjs/desktop-build'
 import { compileNativeBundle } from '@stacksjs/stx/native'
 import { mountNativeScreen, status } from '@stacksjs/stx/native/testing'
+import desktop from '../../config/desktop'
 import mobile from '../../config/mobile'
 import site from '../../config/site'
 import { SESSION_SNAPSHOT, createNativeApi } from '../../resources/functions/native-api'
@@ -2234,6 +2236,155 @@ describe('the native community and own profile', () => {
       screen.press(screen.byTestID('native-community-reply-submit-3')!)
       await screen.waitFor(() => !screen.byTestID('native-community-reply-input-3'), 'posting unmounts the focused reply composer')
       expect(screen.requests).toContain('POST /api/questions/3/answers')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
+})
+
+describe('unified Craft desktop and native social screens', () => {
+  const origin = 'https://tipami.example.invalid'
+
+  test('macOS desktop config shares the exact same Craft native screens and app entry as mobile', async () => {
+    const resolved = await loadMacosDesktop(process.cwd(), mobile.ios.version)
+    expect(resolved).not.toBeNull()
+    expect(validateMacosDesktop(resolved!)).toEqual([])
+    expect(desktop.macos.nativeScreensDir).toBe(mobile.ios.nativeScreensDir)
+    expect(desktop.macos.nativeScreens).toEqual(Object.values(mobile.ios.nativeScreens!))
+    expect(desktop.macos.nativeApp).toBe(mobile.ios.nativeApp)
+    expect(desktop.macos.version).toBe(mobile.ios.version)
+    expect(desktop.macos.icon).toBe(mobile.ios.appIcon)
+    expect(mobile.ios.nativeScreens).toMatchObject({
+      '/community': 'Community',
+      '/lists/:slug': 'List',
+    })
+  })
+
+  test('Community screen shows local tasters, curated lists, and switches between Everyone and Following', async () => {
+    const { code } = await compileNativeBundle({
+      screens: { Community: join(process.cwd(), 'resources/native/Community.stx') },
+      initialScreen: 'Community',
+      root: process.cwd(),
+    })
+    const screen = mountNativeScreen(code, 'Community', {
+      appURL: origin,
+      apiBase: origin,
+      api(path) {
+        if (path.startsWith('/api/social/people')) {
+          return {
+            data: [{
+              handle: 'maya-okafor-abc123',
+              name: 'Maya Okafor',
+              initials: 'MO',
+              hue: 18,
+              city: 'Santa Monica',
+              bio: 'Eats late, mostly noodles.',
+              counts: { reviews: 3, photos: 4, lists: 1, followers: 2 },
+              isFollowing: false,
+              isMe: false,
+            }],
+          }
+        }
+        if (path.startsWith('/api/social/lists')) {
+          return {
+            data: [{
+              slug: 'late-night-bowls-123456',
+              title: 'Late-night bowls',
+              description: 'Broth after nine.',
+              city: 'Santa Monica',
+              itemCount: 3,
+              author: { name: 'Maya Okafor', handle: 'maya-okafor-abc123', initials: 'MO', hue: 18 },
+              previewPlaces: [],
+            }],
+          }
+        }
+        if (path.startsWith('/api/activity') && path.includes('scope=following'))
+          return { data: { items: [], nextOffset: null, requiresSignIn: true } }
+        if (path.startsWith('/api/activity')) {
+          return {
+            data: {
+              items: [{
+                id: 'review-9',
+                kind: 'review',
+                reviewId: 9,
+                at: new Date().toISOString(),
+                person: { name: 'Maya Okafor', initials: 'MO', hue: 18, handle: 'maya-okafor-abc123' },
+                place: { slug: 'little-bird-ramen', name: 'Little Bird Ramen', type: 'restaurant', cuisine: 'Ramen', city: 'Santa Monica', hue: 20, hueEnd: 35, icon: 'restaurant-01', photo: '', photoSrcset: '', photoBlur: '' },
+                rating: 5,
+                excerpt: 'Rich chicken paitan.',
+                truncated: false,
+                verified: true,
+                photos: [],
+                helpfulCount: 2,
+                voted: false,
+                list: null,
+              }],
+              nextOffset: null,
+            },
+          }
+        }
+        return { data: [] }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Maya Okafor') && screen.texts().includes('Late-night bowls'), 'tasters and curated lists load')
+      expect(screen.texts()).toContain('Rich chicken paitan.')
+      screen.press(screen.byTestID('native-community-following')!)
+      await screen.waitFor(() => screen.texts().includes('Sign in to see your following feed'), 'guest following tab asks to sign in')
+      screen.press(screen.byTestID('native-community-list')!)
+      expect(screen.opened).toContain('/lists/late-night-bowls-123456')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
+
+  test('List screen loads ranked places and opens a place on tap', async () => {
+    const { code } = await compileNativeBundle({
+      screens: { List: join(process.cwd(), 'resources/native/List.stx') },
+      initialScreen: 'List',
+      root: process.cwd(),
+    })
+    const screen = mountNativeScreen(code, 'List', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'late-night-bowls-123456' },
+      api(path) {
+        if (path === '/api/lists/late-night-bowls-123456') {
+          return {
+            data: {
+              id: 1,
+              uuid: 'list-uuid',
+              slug: 'late-night-bowls-123456',
+              title: 'Late-night bowls',
+              description: 'Broth after nine.',
+              city: 'Santa Monica',
+              isPublic: true,
+              authorUserId: 1,
+              authorName: 'Maya Okafor',
+              items: [{
+                businessId: 4,
+                slug: 'little-bird-ramen',
+                name: 'Little Bird Ramen',
+                cuisine: 'Ramen',
+                city: 'Santa Monica',
+                ratingAverage: 4.8,
+                priceTier: 2,
+                note: 'Sit at the counter.',
+                recommendedDish: 'Chicken Paitan',
+                position: 1,
+              }],
+            },
+          }
+        }
+        return { data: null }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Late-night bowls') && screen.texts().includes('Little Bird Ramen'), 'curated list renders')
+      screen.press(screen.byTestID('native-list-item')!)
+      expect(screen.opened).toContain('/places/little-bird-ramen')
     }
     finally {
       screen.unmount()

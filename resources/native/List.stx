@@ -1,0 +1,147 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import type { CuratedListView } from '../../app/Actions/Social/lists'
+import { createNativeApi, onNativeSessionChange } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
+import { nativeUi as ui } from '../functions/native-ui'
+
+/*
+ * Native Curated List screen shared across iOS, Android, and macOS Desktop:
+ * renders any public or owned neighborhood food list with ranked spots,
+ * curator notes, recommended dishes, and native share sheet support.
+ */
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft)
+
+const slug = state(String(craft.route.params?.slug || ''))
+const list = state<CuratedListView | null>(null)
+const loading = state(true)
+const missing = state(false)
+const error = state('')
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
+let active = true
+let loadVersion = 0
+
+async function read(path: string) {
+  const session = await api.bindExistingSession().catch(() => null)
+  return session ? await session.send(path) : await api.readPublic(path)
+}
+
+async function load() {
+  const version = ++loadVersion
+  loading.set(true)
+  error.set('')
+  missing.set(false)
+  try {
+    const res = await read(`/api/lists/${encodeURIComponent(slug())}`)
+    if (!active || version !== loadVersion)
+      return
+    if (res.status === 404) {
+      list.set(null)
+      missing.set(true)
+      return
+    }
+    if (!res.ok || !res.body?.data)
+      throw new Error('List unavailable')
+    const data = res.body.data as CuratedListView
+    list.set(data)
+    craft.navigation.setOptions({ title: data.title, largeTitle: false })
+  }
+  catch {
+    if (active && version === loadVersion)
+      error.set('common.error')
+  }
+  finally {
+    if (active && version === loadVersion)
+      loading.set(false)
+  }
+}
+
+async function shareList() {
+  const current = list()
+  if (!current || !craft.share)
+    return
+  void craft.haptics?.selection?.()
+  await craft.share.share({
+    title: current.title,
+    url: `${api.origin}/lists/${encodeURIComponent(current.slug)}`,
+  }).catch(() => undefined)
+}
+
+function openPlace(placeSlug: string) {
+  void craft.navigation.open(`/places/${encodeURIComponent(placeSlug)}`)
+}
+
+onMount(() => {
+  const unsubParams = craft.route.onParams((params: Record<string, unknown>) => {
+    const next = String(params.slug || '')
+    if (next && next !== slug()) {
+      slug.set(next)
+      list.set(null)
+      void load()
+    }
+  })
+  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  void load()
+  return () => {
+    active = false
+    unsubParams()
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-list-scroll">
+    <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
+
+    <View :if="loading() && !list()">
+      <LoadingScreen variant="cards" />
+    </View>
+
+    <View :show="!loading() && missing()">
+      <EmptyStateCard
+        symbol="bookmark"
+        icon="i-hugeicons-bookmark-02"
+        :title="copy.t('list.not_found_title')"
+        :description="copy.t('list.not_found_body')"
+        :actionLabel="copy.t('nav.discover')"
+        @action="craft.navigation.open('/discover')"
+      />
+    </View>
+
+    <View :show="list()" class="gap-4 mt-4">
+      <View :class="ui.card" class="gap-2.5">
+        <Text :text="[list()?.city, copy.t('activity.list_places', { count: list()?.items.length || 0 })].filter(Boolean).join(' · ')" :class="ui.caption" />
+        <Text :text="list()?.title || ''" class="font-bold text-[24px] text-fg tracking-[-0.03em]" />
+        <Text :show="list()?.description" :text="list()?.description || ''" class="leading-relaxed text-[15px] text-fg-soft" />
+        <View class="flex-row gap-3 items-center justify-between pt-2 border-line border-t">
+          <Text :text="copy.t('list.by', { name: list()?.authorName || '' })" :class="ui.subtitle" />
+          <Pressable :class="ui.pill" @click="shareList()">
+            <Text :class="ui.pillText" :text="copy.t('social.share_list')" />
+          </Pressable>
+        </View>
+      </View>
+
+      <View :show="(list()?.items.length ?? 0) > 0" :class="ui.group">
+        <Pressable
+          :for="item in list()?.items ?? []"
+          :key="item.slug"
+          class="flex-row gap-3.5 items-center px-4 py-3.5 border-b border-line"
+          testID="native-list-item"
+          @click="openPlace(item.slug)"
+        >
+          <View class="flex-1 gap-1">
+            <Text :text="item.name" :class="ui.titleStrong" />
+            <Text :text="[item.cuisine, item.city].filter(Boolean).join(' · ')" :class="ui.caption" />
+            <Text :show="item.note" :text="item.note" class="text-[14px] text-fg" />
+            <Text :show="item.recommendedDish" :text="copy.t('list.order', { dish: item.recommendedDish })" class="font-semibold text-[13px] text-link" />
+          </View>
+          <Icon symbol="chevron.right" :class="ui.chevron" />
+        </Pressable>
+      </View>
+    </View>
+  </ScrollView>
+</View>

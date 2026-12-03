@@ -93,6 +93,14 @@ Apple only lets an API key with the Admin role send that invitation. With any ot
 
 ## Desktop Apps via Craft
 
-Stacks and STX include Craft desktop packaging (`./buddy dev:desktop`, `./buddy build:desktop`, and desktop port `config/ports.ts` -> `PORT_DESKTOP`), allowing the same Tipami storefront, kitchen order board, or operations workspace to run as a native desktop window with zero duplicated frontend code.
+`config/desktop.ts` declares Tipami's native macOS Craft AppKit app (`org.tipami.app.desktop`) sharing the exact same `resources/native/` STX screens, `resources/mobile-app.ts` entry point, version, icon, and `tipami://` URL scheme as `config/mobile.ts`. That means iOS, Android, and macOS Desktop all build from one unified STX + Craft UI alongside the web storefront.
+
+Run or package the desktop app with Stacks:
+
+```bash
+./buddy dev:desktop
+./buddy build:desktop
+./buddy build:dmg
+```
 
 For Mac App Store / desktop signing readiness checks, Stacks provides `./buddy desktop:apple:doctor`.

@@ -8,6 +8,7 @@ import {
   nativeRating,
   onNativeSessionChange,
 } from '../functions/native-api'
+import { nativeListPath } from '../functions/native-activity'
 import { nativeBusinessType, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
@@ -17,6 +18,13 @@ const api = createNativeApi(craft)
 const { copy } = useNativeCopy(craft, 'nav.favorites')
 
 const places = state<any[]>([])
+const myLists = state<Array<{ slug: string, title: string, city: string, itemCount: number }>>([])
+const signedIn = state(false)
+const showCreateList = state(false)
+const newListTitle = state('')
+const newListCity = state('')
+const creatingList = state(false)
+const listError = state('')
 const loading = state(true)
 const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const error = state('')
@@ -76,6 +84,16 @@ async function load() {
       throw new Error('Saved places are unavailable')
     listBuyer = buyer
     places.set(Array.isArray(res.body?.data) ? res.body.data : [])
+    const hasToken = Boolean(await api.readToken().catch(() => ''))
+    signedIn.set(hasToken)
+    if (hasToken) {
+      const listsRes = await buyer.send('/api/lists/mine').catch(() => null)
+      if (active && version === loadVersion)
+        myLists.set(listsRes?.ok && Array.isArray(listsRes.body?.data) ? listsRes.body.data : [])
+    }
+    else {
+      myLists.set([])
+    }
   }
   catch {
     if (active && version === loadVersion)
@@ -87,6 +105,37 @@ async function load() {
   }
 }
 
+async function createList() {
+  const title = newListTitle().trim()
+  if (title.length < 3 || creatingList())
+    return
+  creatingList.set(true)
+  listError.set('')
+  try {
+    const buyer = await api.bindSession()
+    const res = await buyer.send('/api/lists', 'POST', {
+      title,
+      city: newListCity().trim() || undefined,
+      isPublic: true,
+    })
+    if (!active)
+      return
+    if (!res.ok) {
+      listError.set('social.create_list_failed')
+      return
+    }
+    void craft.haptics?.selection?.()
+    newListTitle.set('')
+    newListCity.set('')
+    showCreateList.set(false)
+    await load()
+  }
+  finally {
+    if (active)
+      creatingList.set(false)
+  }
+}
+
 onMount(() => {
   const unsubAppear = craft.navigation.onAppear(() => { void load() })
   const unsubSession = onNativeSessionChange(craft, () => {
@@ -94,6 +143,9 @@ onMount(() => {
     sessionVersion++
     listBuyer = null
     places.set([])
+    myLists.set([])
+    signedIn.set(false)
+    showCreateList.set(false)
     removing.set([])
     loading.set(true)
     if (craft.navigation.isFocused())
@@ -145,6 +197,54 @@ onMount(() => {
             <Text :class="ui.pillText" :text="copy.t('saved.remove')" />
           </Pressable>
         </View>
+      </View>
+    </View>
+
+    <View :show="signedIn()" class="mt-6">
+      <View class="flex-row gap-2 items-center justify-between px-4">
+        <Text :text="copy.t('social.your_lists_title')" class="font-semibold text-[20px] text-fg tracking-[-0.02em]" />
+        <Pressable testID="native-saved-new-list" :class="ui.pill" @click="showCreateList.set(!showCreateList())">
+          <Text :class="ui.pillText" :text="copy.t('social.create_list')" />
+        </Pressable>
+      </View>
+
+      <View :show="showCreateList()" :class="ui.card" class="gap-3 mt-3">
+        <TextInput
+          testID="native-list-title-input"
+          :class="ui.input"
+          :value="newListTitle"
+          :placeholder="copy.t('social.create_list_placeholder')"
+          @input="newListTitle.set($event)"
+        />
+        <TextInput
+          :class="ui.input"
+          :value="newListCity"
+          :placeholder="copy.t('social.create_list_city')"
+          @input="newListCity.set($event)"
+        />
+        <Text :show="listError" :text="listError() && copy.t(listError())" :class="ui.danger" />
+        <Button
+          :class="ui.action"
+          :title="creatingList() ? copy.t('social.create_list_creating') : copy.t('social.create_list_submit')"
+          :disabled="creatingList() || newListTitle().trim().length < 3"
+          @click="createList()"
+        />
+      </View>
+
+      <View :show="myLists().length > 0" :class="ui.group" class="mt-3">
+        <Pressable
+          :for="list in myLists()"
+          :key="list.slug"
+          class="flex-row gap-3 items-center px-4 py-3.5 border-b border-line"
+          testID="native-saved-list-row"
+          @click="craft.navigation.open(nativeListPath(list.slug))"
+        >
+          <View class="flex-1 gap-0.5">
+            <Text :text="list.title" :class="ui.titleStrong" />
+            <Text :text="[list.city, copy.t('activity.list_places', { count: list.itemCount })].filter(Boolean).join(' · ')" :class="ui.caption" />
+          </View>
+          <Icon symbol="chevron.right" :class="ui.chevron" />
+        </Pressable>
       </View>
     </View>
   </ScrollView>

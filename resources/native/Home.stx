@@ -17,7 +17,8 @@ import {
   regionBySlug,
 } from '../functions/native-api'
 import type { ActivityItem } from '../../app/Actions/Social/activity'
-import { nativeActivityItems, nativeActivityLine, nativePersonPath } from '../functions/native-activity'
+import type { FeaturedCuratedList, FeaturedTaster } from '../../app/Actions/Social/discovery'
+import { nativeActivityItems, nativeActivityLine, nativeListPath, nativePersonPath } from '../functions/native-activity'
 import { nativeBusinessType, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
@@ -32,8 +33,10 @@ const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const error = state('')
 const places = state<any[]>([])
 const activeOrder = state<any>(null)
-// Who has been eating where around here: the first few entries of the feed.
+// Who has been eating where around here: activity feed, local tasters, and curated lists.
 const feed = state<ActivityItem[]>([])
+const tasters = state<FeaturedTaster[]>([])
+const featuredLists = state<FeaturedCuratedList[]>([])
 let orderBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 let active = true
 let loadVersion = 0
@@ -91,6 +94,14 @@ function openDiscover(params = '') {
   void craft.navigation.open(`/discover?${query}`)
 }
 
+function openCommunity() {
+  void craft.navigation.open(`/community?region=${encodeURIComponent(regionSlug())}`)
+}
+
+function openList(slug: string) {
+  void craft.navigation.open(nativeListPath(slug))
+}
+
 function switchRegion(slug: string) {
   if (regionSlug() === slug)
     return
@@ -125,13 +136,27 @@ async function loadBuyerOrders() {
 }
 
 /*
- * The feed is read beside the places and never holds them up: a home screen
- * without it is still a home screen, so a failure here is left silent.
+ * The social feed, tasters, and lists are read beside the places and never hold
+ * them up: a home screen without them is still a home screen, so a failure here
+ * is left silent.
  */
 async function loadFeed(version: number) {
-  const answer = await api.readPublic(`/api/activity?market=${encodeURIComponent(region().market)}&limit=4`).catch(() => null)
-  if (active && version === loadVersion)
-    feed.set(answer?.ok ? nativeActivityItems(answer.body) : [])
+  const market = encodeURIComponent(region().market)
+  const [activityRes, peopleRes, listsRes] = await Promise.all([
+    api.readPublic(`/api/activity?market=${market}&limit=4`).catch(() => null),
+    api.readPublic(`/api/social/people?market=${market}&limit=6`).catch(() => null),
+    api.readPublic(`/api/social/lists?market=${market}&limit=4`).catch(() => null),
+  ])
+  if (!active || version !== loadVersion)
+    return
+  feed.set(activityRes?.ok ? nativeActivityItems(activityRes.body) : [])
+  tasters.set(peopleRes?.ok && Array.isArray(peopleRes.body?.data) ? peopleRes.body.data : [])
+  featuredLists.set(listsRes?.ok && Array.isArray(listsRes.body?.data) ? listsRes.body.data : [])
+}
+
+function openPersonHandle(handle: string | null) {
+  if (handle)
+    void craft.navigation.open(nativePersonPath(handle))
 }
 
 function openPerson(item: ActivityItem) {
@@ -251,6 +276,9 @@ onMount(() => {
         <Pressable :class="ui.chip" @click="openDiscover('partners=1')">
           <Text :class="ui.chipText" :text="copy.t('home.demo_kitchens')" />
         </Pressable>
+        <Pressable testID="native-home-community-chip" :class="ui.chip" @click="openCommunity()">
+          <Text :class="ui.chipText" :text="copy.t('social.community_title')" />
+        </Pressable>
       </View>
     </ScrollView>
 
@@ -328,6 +356,47 @@ onMount(() => {
       </Pressable>
     </View>
 
+    <Text :show="tasters().length" :class="ui.sectionHeader" :text="copy.t('social.tasters_lead') + ' ' + copy.t('social.tasters_rest')" />
+    <ScrollView :show="tasters().length" horizontal class="px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-3">
+        <Pressable
+          :for="taster in tasters()"
+          :key="taster.handle"
+          class="gap-2.5 p-3.5 w-[188px] bg-panel border border-line rounded-[1.35rem]"
+          testID="native-home-taster"
+          @click="openPersonHandle(taster.handle)"
+        >
+          <View class="flex-row gap-2.5 items-center">
+            <View :class="ui.personMark">
+              <Text :class="ui.personMarkText" :text="taster.initials" />
+            </View>
+            <View class="flex-1 gap-0.5">
+              <Text :text="taster.name" class="font-semibold text-[15px] text-fg" />
+              <Text :show="taster.city" :text="taster.city" :class="ui.caption" />
+            </View>
+          </View>
+          <Text :text="copy.t('social.reviews_stat', { count: taster.counts.reviews })" :class="ui.caption" />
+        </Pressable>
+      </View>
+    </ScrollView>
+
+    <Text :show="featuredLists().length" :class="ui.sectionHeader" :text="copy.t('social.lists_lead') + ' ' + copy.t('social.lists_rest')" />
+    <ScrollView :show="featuredLists().length" horizontal class="px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-3">
+        <Pressable
+          :for="list in featuredLists()"
+          :key="list.slug"
+          class="gap-1.5 p-4 w-[228px] bg-panel border border-line rounded-[1.35rem]"
+          testID="native-home-list"
+          @click="openList(list.slug)"
+        >
+          <Text :text="[list.city, copy.t('activity.list_places', { count: list.itemCount })].filter(Boolean).join(' · ')" :class="ui.caption" />
+          <Text :text="list.title" class="font-semibold text-[16px] text-fg" />
+          <Text :text="copy.t('list.by', { name: list.author.name })" :class="ui.caption" />
+        </Pressable>
+      </View>
+    </ScrollView>
+
     <Text :show="feed().length" :class="ui.sectionHeader" :text="copy.t('activity.title_lead') + ' ' + copy.t('activity.title_rest')" />
     <View :show="feed().length" class="gap-3">
       <View :for="item in feed()" :key="item.id" :class="ui.card" class="gap-3" testID="native-home-activity">
@@ -353,8 +422,22 @@ onMount(() => {
           <Text :text="[item.place?.cuisine, item.place?.city].filter(Boolean).join(' · ')" class="flex-1 text-[14px] text-fg-soft" />
           <Text :text="copy.t('activity.see_place')" class="font-semibold text-[14px] text-link" />
         </Pressable>
+        <Pressable :show="item.kind === 'list' && item.list" class="flex-row gap-3 items-center justify-between pt-3 border-line border-t" @click="openList(item.list.slug)">
+          <Text :text="copy.t('activity.list_places', { count: item.list?.itemCount || 0 })" :class="ui.caption" />
+          <Text :text="copy.t('social.open_list')" class="font-semibold text-[14px] text-link" />
+        </Pressable>
       </View>
     </View>
+
+    <Pressable
+      :show="feed().length || tasters().length"
+      class="mt-4 mx-4"
+      :class="ui.secondary"
+      testID="native-home-open-community"
+      @click="openCommunity()"
+    >
+      <Text :class="ui.secondaryText" :text="copy.t('social.explore_community')" />
+    </Pressable>
 
     <Button
       class="mt-6 mx-4"

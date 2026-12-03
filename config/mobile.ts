@@ -8,12 +8,15 @@ const androidGoogleServices = process.env.ANDROID_GOOGLE_SERVICES_FILE || undefi
 const appUrl = process.env.APP_URL || 'https://tipami.org/'
 const mobileUrl = new URL(appUrl.includes('://') ? appUrl : `https://${appUrl}`).href
 
-// Native STX screens rendered by Craft on iOS (UIKit/SwiftUI) and Android Views.
+// Native STX screens rendered by Craft on iOS (UIKit/SwiftUI), Android Views,
+// and macOS AppKit (`config/desktop.ts`). One shared native UI everywhere.
 const nativeScreens = {
   '/': 'Home',
   '/discover': 'Discover',
+  '/community': 'Community',
   '/places/:slug': 'Place',
   '/people/:handle': 'Person',
+  '/lists/:slug': 'List',
   '/checkout/:slug': 'Checkout',
   '/t/:token': 'Table',
   '/saved': 'Saved',

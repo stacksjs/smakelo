@@ -1,0 +1,314 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import type { ActivityItem } from '../../app/Actions/Social/activity'
+import type { FeaturedCuratedList, FeaturedTaster } from '../../app/Actions/Social/discovery'
+import { nativeActivityItems, nativeActivityLine, nativeListPath, nativePersonPath } from '../functions/native-activity'
+import { NATIVE_REGIONS, createNativeApi, nativeImageUrl, onNativeSessionChange, regionBySlug } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
+import { nativeUi as ui } from '../functions/native-ui'
+
+/*
+ * Native Community screen shared across iOS, Android, and macOS Desktop:
+ * local tasters to follow, curated neighborhood food lists, and the live
+ * Everyone / Following activity feed with inline Helpful voting.
+ */
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'social.community_title')
+
+const regionSlug = state(String(craft.route.params?.region || 'los-angeles'))
+const scope = state<'everyone' | 'following'>('everyone')
+const loading = state(true)
+const error = state('')
+const requiresSignIn = state(false)
+const tasters = state<FeaturedTaster[]>([])
+const lists = state<FeaturedCuratedList[]>([])
+const feed = state<ActivityItem[]>([])
+const busyHandle = state('')
+const votingId = state<number | null>(null)
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
+let active = true
+let loadVersion = 0
+
+const region = derived(() => regionBySlug(regionSlug()))
+
+async function read(path: string) {
+  const session = await api.bindExistingSession().catch(() => null)
+  return session ? await session.send(path) : await api.readPublic(path)
+}
+
+async function load() {
+  const version = ++loadVersion
+  loading.set(true)
+  error.set('')
+  requiresSignIn.set(false)
+  const market = region().market
+  const scopeParam = scope() === 'following' ? '&scope=following' : ''
+  try {
+    const [peopleRes, listsRes, feedRes] = await Promise.all([
+      read(`/api/social/people?market=${encodeURIComponent(market)}&limit=8`),
+      read(`/api/social/lists?market=${encodeURIComponent(market)}&limit=6`),
+      read(`/api/activity?market=${encodeURIComponent(market)}&limit=12${scopeParam}`),
+    ])
+    if (!active || version !== loadVersion)
+      return
+    tasters.set(peopleRes.ok && Array.isArray(peopleRes.body?.data) ? peopleRes.body.data : [])
+    lists.set(listsRes.ok && Array.isArray(listsRes.body?.data) ? listsRes.body.data : [])
+    if (!feedRes.ok)
+      throw new Error('Community feed unavailable')
+    requiresSignIn.set(Boolean(feedRes.body?.data?.requiresSignIn))
+    feed.set(nativeActivityItems(feedRes.body))
+  }
+  catch {
+    if (active && version === loadVersion)
+      error.set('activity.failed')
+  }
+  finally {
+    if (active && version === loadVersion)
+      loading.set(false)
+  }
+}
+
+function switchRegion(slug: string) {
+  if (regionSlug() === slug)
+    return
+  void craft.haptics?.selection?.()
+  regionSlug.set(slug)
+  void load()
+}
+
+function switchScope(next: 'everyone' | 'following') {
+  if (scope() === next)
+    return
+  void craft.haptics?.selection?.()
+  scope.set(next)
+  void load()
+}
+
+async function toggleFollow(taster: FeaturedTaster) {
+  if (busyHandle() === taster.handle || taster.isMe)
+    return
+  if (!await api.readToken()) {
+    void craft.navigation.open('/account')
+    return
+  }
+  void craft.haptics?.selection?.()
+  busyHandle.set(taster.handle)
+  try {
+    const session = await api.bindSession()
+    const res = await session.send(`/api/people/${encodeURIComponent(taster.handle)}/follow`, taster.isFollowing ? 'DELETE' : 'POST', {})
+    if (active && res.ok)
+      await load()
+  }
+  finally {
+    if (active)
+      busyHandle.set('')
+  }
+}
+
+async function toggleHelpful(item: ActivityItem) {
+  if (!item.reviewId || votingId() === item.reviewId)
+    return
+  void craft.haptics?.selection?.()
+  votingId.set(item.reviewId)
+  try {
+    const session = await api.bindSession()
+    const res = await session.send(`/api/reviews/${item.reviewId}/helpful`, 'POST', { helpful: true })
+    if (active && res.ok) {
+      const voted = Boolean(res.body?.data?.voted)
+      const helpfulCount = Number(res.body?.data?.helpfulCount ?? item.helpfulCount)
+      feed.set(feed().map(entry => entry.id === item.id ? { ...entry, voted, helpfulCount } : entry))
+    }
+  }
+  finally {
+    if (active)
+      votingId.set(null)
+  }
+}
+
+function helpfulText(item: ActivityItem): string {
+  if (item.helpfulCount > 0)
+    return copy.t('social.helpful_count', { count: item.helpfulCount })
+  return copy.t('social.helpful')
+}
+
+function coverForList(list: FeaturedCuratedList): string {
+  return nativeImageUrl(craft, list.previewPlaces[0]?.photo)
+}
+
+function openPerson(handle: string | null) {
+  if (handle)
+    void craft.navigation.open(nativePersonPath(handle))
+}
+
+function openList(slug: string) {
+  void craft.navigation.open(nativeListPath(slug))
+}
+
+function openPlace(slug: string) {
+  void craft.navigation.open(`/places/${encodeURIComponent(slug)}`)
+}
+
+onMount(() => {
+  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  void load()
+  return () => {
+    active = false
+    unsubAppear()
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-community-scroll">
+    <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-2">
+        <Pressable
+          :for="entry in NATIVE_REGIONS"
+          :key="entry.slug"
+          :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
+          @click="switchRegion(entry.slug)"
+        >
+          <Text :class="regionSlug() === entry.slug ? ui.chipActiveText : ui.chipText" :text="entry.name" />
+        </Pressable>
+      </View>
+    </ScrollView>
+
+    <View class="flex-row gap-2 mt-3 px-4">
+      <Pressable
+        testID="native-community-everyone"
+        :class="scope() === 'everyone' ? ui.chipActive : ui.chip"
+        @click="switchScope('everyone')"
+      >
+        <Text :class="scope() === 'everyone' ? ui.chipActiveText : ui.chipText" :text="copy.t('social.scope_everyone')" />
+      </Pressable>
+      <Pressable
+        testID="native-community-following"
+        :class="scope() === 'following' ? ui.chipActive : ui.chip"
+        @click="switchScope('following')"
+      >
+        <Text :class="scope() === 'following' ? ui.chipActiveText : ui.chipText" :text="copy.t('social.scope_following')" />
+      </Pressable>
+    </View>
+
+    <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="mt-4 mx-4" />
+
+    <View :if="loading() && !feed().length && !tasters().length">
+      <LoadingScreen variant="cards" heading="true" />
+    </View>
+
+    <Text :show="tasters().length" :class="ui.sectionHeader" :text="copy.t('social.tasters_lead') + ' ' + copy.t('social.tasters_rest')" />
+    <ScrollView :show="tasters().length" horizontal class="px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-3">
+        <View
+          :for="taster in tasters()"
+          :key="taster.handle"
+          class="gap-3 p-4 w-[240px] bg-panel border border-line rounded-[1.4rem]"
+          testID="native-community-taster"
+        >
+          <Pressable class="flex-row gap-3 items-center" @click="openPerson(taster.handle)">
+            <View :class="ui.personMark">
+              <Text :class="ui.personMarkText" :text="taster.initials" />
+            </View>
+            <View class="flex-1 gap-0.5">
+              <Text :text="taster.name" class="font-semibold text-[16px] text-fg" />
+              <Text :show="taster.city" :text="taster.city" :class="ui.caption" />
+            </View>
+          </Pressable>
+          <Text :show="taster.bio" :text="taster.bio" class="text-[13px] text-fg-soft" />
+          <View class="flex-row gap-2 items-center justify-between pt-2 border-line border-t">
+            <Text :text="copy.t('social.reviews_stat', { count: taster.counts.reviews })" :class="ui.caption" />
+            <Pressable
+              :show="!taster.isMe"
+              :class="taster.isFollowing ? ui.chipActive : ui.pill"
+              :disabled="busyHandle() === taster.handle"
+              @click="toggleFollow(taster)"
+            >
+              <Text :class="taster.isFollowing ? ui.chipActiveText : ui.pillText" :text="taster.isFollowing ? copy.t('profile.following') : copy.t('profile.follow')" />
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </ScrollView>
+
+    <Text :show="lists().length" :class="ui.sectionHeader" :text="copy.t('social.lists_lead') + ' ' + copy.t('social.lists_rest')" />
+    <ScrollView :show="lists().length" horizontal class="px-4" showsHorizontalScrollIndicator="false">
+      <View class="flex-row gap-3">
+        <Pressable
+          :for="list in lists()"
+          :key="list.slug"
+          class="overflow-hidden w-[250px] bg-panel border border-line rounded-[1.4rem]"
+          testID="native-community-list"
+          @click="openList(list.slug)"
+        >
+          <Image :show="coverForList(list)" :source="{ uri: coverForList(list) }" class="h-28 w-full" resizeMode="cover" />
+          <View class="gap-1 p-3.5">
+            <Text :text="[list.city, copy.t('activity.list_places', { count: list.itemCount })].filter(Boolean).join(' · ')" :class="ui.caption" />
+            <Text :text="list.title" class="font-semibold text-[16px] text-fg" />
+            <Text :text="copy.t('list.by', { name: list.author.name })" :class="ui.caption" />
+          </View>
+        </Pressable>
+      </View>
+    </ScrollView>
+
+    <Text :class="ui.sectionHeader" :text="copy.t('activity.title_lead') + ' ' + copy.t('activity.title_rest')" />
+
+    <View :show="!loading() && requiresSignIn()">
+      <EmptyStateCard
+        symbol="person.2.fill"
+        icon="i-hugeicons-user-group"
+        :title="copy.t('social.following_signin_title')"
+        :description="copy.t('social.following_signin_body')"
+        :actionLabel="copy.t('nav.sign_in')"
+        @action="craft.navigation.open('/account')"
+      />
+    </View>
+
+    <View :show="!loading() && !requiresSignIn() && !feed().length">
+      <EmptyStateCard
+        symbol="bubble.left.and.bubble.right"
+        icon="i-hugeicons-bubble-chat"
+        :title="scope() === 'following' ? copy.t('social.following_empty_title') : copy.t('activity.empty_title')"
+        :description="scope() === 'following' ? copy.t('social.following_empty_body') : copy.t('activity.empty_body')"
+      />
+    </View>
+
+    <View :show="feed().length" class="gap-3">
+      <View :for="item in feed()" :key="item.id" :class="ui.card" class="gap-3" testID="native-community-activity">
+        <Pressable class="flex-row gap-3 items-center" :disabled="!item.person.handle" @click="openPerson(item.person.handle)">
+          <View :class="ui.personMark">
+            <Text :class="ui.personMarkText" :text="item.person.initials" />
+          </View>
+          <View class="flex-1 gap-0.5">
+            <Text :text="item.person.name" class="font-semibold text-[16px] text-fg" />
+            <Text :text="nativeActivityLine(copy, item)" :class="ui.caption" />
+          </View>
+          <Icon :show="item.person.handle" symbol="chevron.right" :class="ui.chevron" />
+        </Pressable>
+        <View :show="item.kind === 'review'" class="flex-row gap-1.5" :accessibilityLabel="copy.t('activity.stars', { count: item.rating || 0 })">
+          <View :class="item.rating >= 1 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 1 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 2 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 2 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 3 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 3 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 4 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 4 ? ui.starOnText : ui.starOffText" /></View>
+          <View :class="item.rating >= 5 ? ui.starOn : ui.starOff"><Text text="★" :class="item.rating >= 5 ? ui.starOnText : ui.starOffText" /></View>
+        </View>
+        <Text :show="item.excerpt" :text="item.excerpt" class="leading-relaxed text-[15px] text-fg-strong" />
+        <View :show="item.kind === 'review'" class="flex-row gap-3 items-center justify-between pt-3 border-line border-t">
+          <Pressable :show="item.reviewId" :class="item.voted ? ui.chipActive : ui.pill" :disabled="votingId() === item.reviewId" @click="toggleHelpful(item)">
+            <Text :class="item.voted ? ui.chipActiveText : ui.pillText" :text="helpfulText(item)" />
+          </Pressable>
+          <Pressable :show="item.place" @click="openPlace(item.place.slug)">
+            <Text :text="copy.t('activity.see_place')" class="font-semibold text-[14px] text-link" />
+          </Pressable>
+        </View>
+        <Pressable :show="item.kind === 'list' && item.list" class="flex-row gap-3 items-center justify-between pt-3 border-line border-t" @click="openList(item.list.slug)">
+          <Text :text="copy.t('activity.list_places', { count: item.list?.itemCount || 0 })" :class="ui.caption" />
+          <Text :text="copy.t('social.open_list')" class="font-semibold text-[14px] text-link" />
+        </Pressable>
+      </View>
+    </View>
+  </ScrollView>
+</View>
