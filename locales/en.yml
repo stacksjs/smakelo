@@ -2212,6 +2212,7 @@ support_queue:
   connect_settlement_mismatch: The Stripe Connect records could not be matched to this refund.
   connect_settlement_unavailable: The Stripe Connect reversal could not be checked. Try again.
   transfer_reversal: Reversed merchant transfer
+  merchant_balance_debit: Debited from the merchant balance
   charge_fee_refunded: Application fee refunded on this charge
 
 storefront_refresh:

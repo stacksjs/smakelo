@@ -769,8 +769,10 @@ defineClientPayload({ operationLabels, showListingConnect })
             <dl :if="settlementCheck()?.data?.connect?.state === 'verified'" class="grid gap-x-3 gap-y-1 grid-cols-2 max-w-sm tabular-nums">
               <dt>{{ t('support_queue.transfer_reversal') }}</dt>
               <dd>{{ amount(settlementCheck()?.data?.connect?.transferReversal?.cents, settlementCheck()?.data?.connect?.transferReversal?.currency) }}</dd>
-              <dt>{{ t('support_queue.charge_fee_refunded') }}</dt>
-              <dd>{{ amount(settlementCheck()?.data?.connect?.chargeFeeRefunded?.cents, settlementCheck()?.data?.connect?.chargeFeeRefunded?.currency) }}</dd>
+              <dt :if="settlementCheck()?.data?.connect?.merchantDebit && settlementCheck()?.data?.connect?.merchantDebit?.currency !== settlementCheck()?.data?.connect?.transferReversal?.currency">{{ t('support_queue.merchant_balance_debit') }}</dt>
+              <dd :if="settlementCheck()?.data?.connect?.merchantDebit && settlementCheck()?.data?.connect?.merchantDebit?.currency !== settlementCheck()?.data?.connect?.transferReversal?.currency">{{ amount(settlementCheck()?.data?.connect?.merchantDebit?.cents, settlementCheck()?.data?.connect?.merchantDebit?.currency) }}</dd>
+              <dt :if="settlementCheck()?.data?.connect?.chargeFeeRefunded">{{ t('support_queue.charge_fee_refunded') }}</dt>
+              <dd :if="settlementCheck()?.data?.connect?.chargeFeeRefunded">{{ amount(settlementCheck()?.data?.connect?.chargeFeeRefunded?.cents, settlementCheck()?.data?.connect?.chargeFeeRefunded?.currency) }}</dd>
             </dl>
           </div>
         </div>

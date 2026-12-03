@@ -1,9 +1,12 @@
 import type { Stripe } from '@stacksjs/payments'
 import type { FailedDestinationRefundSettlement, SupportConnectProvider } from '../Payment/connect-support-refund'
+import type { WalletReversalProvider } from '../Payment/wallet-transfer-provider'
 import { db } from '@stacksjs/database/runtime'
 import { paymentNotice } from '../Payment/checkout'
 import { verifyFailedDestinationRefundSettlement } from '../Payment/connect-support-refund'
-import { isDestinationChargePlan, orderConnectPayment, readStripeConnectFunds } from '../Payment/order-connect'
+import { isDestinationChargePlan, isWalletTransferPlan, orderConnectPayment, readStripeConnectFunds } from '../Payment/order-connect'
+import { readWalletSupportSettlement } from '../Payment/wallet-support-refund'
+import { stripeWalletTransfers } from '../Payment/wallet-transfer-provider'
 
 type ProviderReference = string | { id: string } | null
 type RefundBalance = Pick<Stripe.BalanceTransaction, 'amount' | 'currency' | 'exchange_rate' | 'fee' | 'id' | 'net' | 'source' | 'status' | 'type'>
@@ -32,7 +35,12 @@ export interface SupportRefundSettlement {
   walletCents: number
   currency: string
   balance?: { amountCents: number, feeCents: number, netCents: number, currency: string }
-  connect?: FailedDestinationRefundSettlement
+  connect?: (FailedDestinationRefundSettlement & { merchantDebit?: never }) | {
+    state: 'verified'
+    transferReversal: { cents: number, currency: string }
+    merchantDebit: { cents: number, currency: string }
+    chargeFeeRefunded?: never
+  }
 }
 
 async function readStripeRefund(id: string): Promise<RefundEvidence | null> {
@@ -62,6 +70,7 @@ export async function readSupportRefundSettlement(
   id: number,
   readRefund: ReadRefund = readStripeRefund,
   connectProvider = stripeConnectProvider,
+  loadWalletProvider: () => Promise<Omit<WalletReversalProvider, 'reverse'> | null> = stripeWalletTransfers,
 ): Promise<SupportRefundSettlement | null> {
   const [issue] = await db.unsafe(`
     SELECT issue.uuid, issue.order_id, issue.stripe_refund_id, issue.approved_cents,
@@ -114,10 +123,18 @@ export async function readSupportRefundSettlement(
     return { ...summary, state: 'mismatch' }
 
   const plan = await orderConnectPayment(issue.order_id)
-  const connect = plan && isDestinationChargePlan(plan)
-    ? await verifyFailedDestinationRefundSettlement(plan, { ...refund, charge: charge.id }, connectProvider)
+  let connect: SupportRefundSettlement['connect']
+  if (plan) {
+    if (isDestinationChargePlan(plan)) {
+      connect = await verifyFailedDestinationRefundSettlement(plan, { ...refund, charge: charge.id }, connectProvider)
         .catch(() => ({ state: 'unavailable' as const }))
-    : undefined
+    }
+    else if (isWalletTransferPlan(plan)) {
+      connect = await readWalletSupportSettlement(plan, { id, uuid: issue.uuid, order_id: issue.order_id },
+        { refundId: refund.id, walletCents: issue.wallet_cents }, loadWalletProvider)
+        .catch(() => ({ state: 'unavailable' as const }))
+    }
+  }
   return { ...summary, state: returned.status === 'available' ? 'available' : 'pending', ...(connect && { connect }),
     balance: { amountCents: returned.amount, feeCents: returned.fee, netCents: returned.net, currency: returned.currency } }
 }

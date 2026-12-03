@@ -73,7 +73,9 @@ function findIssue(id: number) {
 
 type Issue = NonNullable<Awaited<ReturnType<typeof findIssue>>>
 
-export async function recordSupportRefundFailure(refund: Stripe.Refund): Promise<boolean> {
+export async function recordSupportRefundFailure(
+  refund: Pick<Stripe.Refund, 'id' | 'payment_intent' | 'metadata' | 'status' | 'amount' | 'currency'>,
+): Promise<boolean> {
   const intentId = typeof refund.payment_intent === 'string' ? refund.payment_intent : refund.payment_intent?.id
   const issueUuid = refund.metadata?.tipamiOrderIssue
   if (refund.status !== 'failed' || !intentId || !issueUuid || !/^re_[a-z0-9]+$/i.test(refund.id)

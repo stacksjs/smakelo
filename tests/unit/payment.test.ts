@@ -11,7 +11,7 @@ import { recordPayout, statementFor } from '../../app/Actions/Money/statements'
 import { ordersForBuyer } from '../../app/Actions/Order/api'
 import { recordOrderCancellation, retryCancellationPayment } from '../../app/Actions/Order/cancel'
 import { openAdminOrderIssues } from '../../app/Actions/Order/issues'
-import { reconcileOrderIssueRefund } from '../../app/Actions/Order/issue-refund'
+import { reconcileOrderIssueRefund, recordSupportRefundFailure } from '../../app/Actions/Order/issue-refund'
 import type { IssueRefundProvider } from '../../app/Actions/Order/issue-refund'
 import { placeDemoOrder, placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { readCancellationRefundEvidence, reconcileOrderCancellation } from '../../app/Actions/Order/refund'
@@ -1077,6 +1077,30 @@ describe('Stripe destination checkout', () => {
       const payouts = await db.selectFrom('ledger_entries').where('order_id', '=', orderId).where('kind', '=', 'payout')
         .select('amount_cents').orderBy('id').execute()
       expect(payouts.map(row => row.amount_cents)).toEqual([-plan.merchant_cents, merchantPart, plan.merchant_cents - merchantPart])
+      if (!walletOnly) {
+        const [refund] = refunds
+        const returned = { id: 'txn_returned', type: 'refund_failure' as const, amount: cash, fee: 0, net: cash,
+          currency, exchange_rate: null, status: 'available' as const, source: refund.id }
+        const failed = { ...refund, status: 'failed' as const,
+          charge: { id: chargeId, amount_captured: cash, currency, paid: true, livemode: false,
+            payment_intent: intent.id, metadata: intent.metadata },
+          balance_transaction: { ...returned, id: 'txn_original', type: 'refund' as const, amount: -cash, net: -cash },
+          failure_balance_transaction: returned,
+        }
+        await recordSupportRefundFailure(failed)
+        const checkSettlement = () => readSupportRefundSettlement(issueId!, async () => failed, undefined, async () => reversalProvider)
+        expect(await checkSettlement()).toMatchObject({
+          state: 'available', cardCents: cash, walletCents: approved - cash,
+          connect: { state: 'verified', transferReversal: { cents: sourcePart, currency: sourceCurrency },
+            merchantDebit: { cents: merchantPart, currency } },
+        })
+        assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'review' })
+        assertDatabaseHas('order_wallet_restorations', { order_issue_id: issueId, amount_cents: approved - cash })
+        await db.updateTable('order_wallet_transfer_reversals').set({ stripe_refund_id: 're_other' })
+          .where('order_issue_id', '=', issueId!).execute()
+        expect(await checkSettlement()).toMatchObject({ connect: { state: 'mismatch' } })
+        expect(reversals).toHaveLength(2)
+      }
     })
   }
 

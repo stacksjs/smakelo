@@ -7,6 +7,7 @@ import { verifyWalletTransferReversal } from './wallet-transfer-reversal'
 
 type Unverified = { state: 'pending' } | { state: 'review' }
 type IssueReference = { id: number, uuid: string, order_id: number }
+type ReadWalletReversals = Omit<WalletReversalProvider, 'reverse'>
 
 type WalletSupportAttempt = {
   uuid: string
@@ -31,7 +32,7 @@ export async function walletSupportAttempts(plan: OrderConnectPayment) {
 export async function inspectWalletReversals(
   plan: OrderConnectPayment,
   transfer: WalletTransfer,
-  provider: WalletReversalProvider,
+  provider: ReadWalletReversals,
   expected: { issueId?: number, cancellation?: string } = {},
 ): Promise<Unverified | {
   state: 'matched'
@@ -100,6 +101,69 @@ function sourcePortion(merchant: number, sourceLeft: number, merchantLeft: numbe
     && Math.round((sourceLeft - candidate) * rate) === merchantLeft - merchant) ?? 0
 }
 
+async function readSettledWalletTransfer(plan: OrderConnectPayment, provider: ReadWalletReversals) {
+  if (!plan.uuid)
+    return { state: 'review' } as const
+  const funding = walletTransferFunding(plan)
+  if (!funding || !plan.stripe_transfer_id)
+    return { state: plan.transfer_state === 'review' ? 'review' : 'pending' } as const
+  const group = walletTransferGroup(plan.uuid)
+  const list = await provider.list(group)
+  if (list.has_more || list.data.length > 1)
+    return { state: 'review' } as const
+  const [transfer] = list.data
+  if (!transfer)
+    return { state: 'pending' } as const
+  if (plan.stripe_transfer_id !== transfer.id || !walletTransferMatches(transfer, plan, group, funding))
+    return { state: 'review' } as const
+  const recipient = await readWalletRecipient(transfer, plan, funding, provider)
+  if (recipient.state !== 'matched')
+    return { state: recipient.state === 'review' ? 'review' : 'pending' } as const
+  return { state: 'matched', funding, transfer, rate: recipient.rate } as const
+}
+
+export async function readWalletSupportSettlement(
+  plan: OrderConnectPayment,
+  issue: IssueReference,
+  tender: { walletCents: number, refundId: string },
+  loadProvider: () => Promise<ReadWalletReversals | null>,
+) {
+  const attempt = (await walletSupportAttempts(plan)).find(row => row.order_issue_id === issue.id)
+  const booked = await db.selectFrom('ledger_entries').where('order_id', '=', plan.order_id)
+    .where('kind', '=', 'payout').where('external_reference', 'like', `support-connect-refund:${issue.uuid}:%`)
+    .select(['external_reference', 'currency', 'amount_cents']).execute()
+  if (!attempt)
+    return booked.length ? { state: 'mismatch' } as const : undefined
+  if (attempt.order_id !== issue.order_id || attempt.uuid !== issue.uuid
+    || attempt.wallet_cents !== tender.walletCents || attempt.stripe_refund_id !== tender.refundId)
+    return { state: 'mismatch' } as const
+
+  const provider = await loadProvider()
+  if (!provider)
+    return { state: 'unavailable' } as const
+  const transfer = await readSettledWalletTransfer(plan, provider)
+  if (transfer.state !== 'matched')
+    return { state: transfer.state === 'review' ? 'mismatch' : 'pending' } as const
+  const cancellation = await db.selectFrom('delivery_cancellations').where('order_id', '=', plan.order_id)
+    .select('uuid').executeTakeFirst()
+  const cancellationUuid = typeof cancellation?.uuid === 'string' ? cancellation.uuid : undefined
+  const history = await inspectWalletReversals(plan, transfer.transfer, provider, { issueId: issue.id, cancellation: cancellationUuid })
+  if (history.state !== 'matched')
+    return { state: history.state === 'review' ? 'mismatch' : 'pending' } as const
+  const reversal = history.current
+  if (!reversal)
+    return { state: 'pending' } as const
+  const [entry] = booked
+  if (!entry || booked.length !== 1 || entry.external_reference !== `support-connect-refund:${issue.uuid}:${reversal.id}`
+    || entry.currency !== plan.currency || entry.amount_cents !== attempt.merchant_cents)
+    return { state: 'mismatch' } as const
+  return {
+    state: 'verified',
+    transferReversal: { cents: reversal.amount, currency: reversal.currency },
+    merchantDebit: { cents: attempt.merchant_cents, currency: plan.currency },
+  } as const
+}
+
 export async function reconcileWalletSupportReversal(
   plan: OrderConnectPayment,
   issue: IssueReference,
@@ -108,23 +172,10 @@ export async function reconcileWalletSupportReversal(
   provider: WalletReversalProvider,
   readOnly: boolean,
 ): Promise<Unverified | { state: 'matched', merchantCents: number, reversalId: string | null } | { state: 'cancelled' }> {
-  if (!plan.uuid)
-    return { state: 'review' }
-  const funding = walletTransferFunding(plan)
-  if (!funding || !plan.stripe_transfer_id)
-    return { state: plan.transfer_state === 'review' ? 'review' : 'pending' }
-  const group = walletTransferGroup(plan.uuid)
-  const list = await provider.list(group)
-  if (list.has_more || list.data.length > 1)
-    return { state: 'review' }
-  const [transfer] = list.data
-  if (!transfer)
-    return { state: 'pending' }
-  if (plan.stripe_transfer_id !== transfer.id || !walletTransferMatches(transfer, plan, group, funding))
-    return { state: 'review' }
-  const recipient = await readWalletRecipient(transfer, plan, funding, provider)
-  if (recipient.state !== 'matched')
-    return { state: recipient.state === 'review' ? 'review' : 'pending' }
+  const settled = await readSettledWalletTransfer(plan, provider)
+  if (settled.state !== 'matched')
+    return settled
+  const { funding, transfer, rate } = settled
   const history = await inspectWalletReversals(plan, transfer, provider, { issueId: issue.id })
   if (history.state !== 'matched')
     return history
@@ -136,7 +187,7 @@ export async function reconcileWalletSupportReversal(
   const merchantCents = Math.min(merchantLiability, merchantLeft)
   if (merchantCents === 0)
     return previous ? { state: 'review' } : { state: 'matched', merchantCents: 0, reversalId: null }
-  const sourceCents = sourcePortion(merchantCents, funding.cents - history.supportSourceCents, merchantLeft, recipient.rate)
+  const sourceCents = sourcePortion(merchantCents, funding.cents - history.supportSourceCents, merchantLeft, rate)
   if (sourceCents <= 0)
     return { state: 'review' }
   if (readOnly)
