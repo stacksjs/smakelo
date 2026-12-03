@@ -19,6 +19,7 @@ const holdCopy = farmHoldCopy()
 const heldBoxesLabel = t('farm_holds.affected_boxes')
 const manageLocale = currentLocale()
 const tableMessages = {
+  saved: t('table_management.saved'),
   retire: t('table_management.retire'),
   restore: t('table_management.restore'),
   rotate: t('table_management.rotate'),
@@ -876,6 +877,7 @@ const canonicalPath = '/manage'
         startTableDrag,
         moveTableDrag,
         endTableDrag,
+        activateFloorTable,
         nudgeDraft,
         saveFloorLayout,
         copyTableLink,
