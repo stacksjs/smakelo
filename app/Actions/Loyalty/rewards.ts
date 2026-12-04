@@ -257,57 +257,6 @@ export async function previewCheckoutLoyaltyDiscount(
   }
 }
 
-/**
- * Consume a buyer's completed stamp card directly on a checkout subtotal
- * (applying the exact percentage or fixed reward instead of a generic voucher).
- */
-export async function applyCheckoutLoyaltyDiscount(
-  businessSlug: string,
-  buyer: { visitorToken: unknown, userId: number | null },
-  orderSubtotalCents: number,
-): Promise<{ ok: true, discountCents: number, rewardPercent: number, remainingStamps: number } | { ok: false, status: 403 | 404 | 409, reason: string }> {
-  const preview = await previewCheckoutLoyaltyDiscount(businessSlug, buyer, orderSubtotalCents)
-  if (!preview.eligible || preview.discountCents <= 0)
-    return { ok: false, status: 409, reason: `Collect ${preview.targetStamps || 5} stamps to apply this reward at checkout.` }
-
-  const customerIds = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
-  if (!customerIds.length)
-    return { ok: false, status: 403, reason: 'Sign in to apply your stamp card.' }
-
-  const biz = await db.selectFrom('businesses')
-    .where('slug', '=', businessSlug)
-    .select(['id', 'loyalty_target_stamps'] as never)
-    .executeTakeFirst() as { id: number, loyalty_target_stamps: number } | undefined
-  if (!biz)
-    return { ok: false, status: 404, reason: 'Business not found.' }
-
-  return await db.transaction(async () => {
-    const card = await db.selectFrom('loyalty_cards')
-      .where('business_id', '=', Number(biz.id))
-      .where('customer_id', 'in', customerIds)
-      .selectAll()
-      .executeTakeFirst() as Record<string, unknown> | undefined
-
-    const target = Number(biz.loyalty_target_stamps ?? 0)
-    if (!card || Number(card.stamps ?? 0) < target)
-      return { ok: false as const, status: 409 as const, reason: `Collect ${target} stamps before redeeming.` }
-
-    const remaining = Number(card.stamps) - target
-    await db.updateTable('loyalty_cards').set({
-      stamps: remaining,
-      lifetime_redemptions: Number(card.lifetime_redemptions ?? 0) + 1,
-      updated_at: new Date().toISOString(),
-    } as never).where('id', '=', Number(card.id)).execute()
-
-    return {
-      ok: true as const,
-      discountCents: preview.discountCents,
-      rewardPercent: preview.rewardPercent,
-      remainingStamps: remaining,
-    }
-  }, sqliteWriteOptions())
-}
-
 export async function activateMembershipPass(
   userId: number,
   currency = 'usd',

@@ -7,7 +7,7 @@ import { courierStripeTransferTotals } from '../app/Actions/Courier/transfer'
 import { isOfferDeviceId, registerCourierOfferDevice, revokeCourierOfferDevice } from '../app/Actions/Courier/offer-notifications'
 import { publicFarmPlans } from '../app/Actions/Csa/membership'
 import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistStatus, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
-import { activateMembershipPass, applyCheckoutLoyaltyDiscount, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, previewCheckoutLoyaltyDiscount, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
+import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
 import { renderListOgCard, renderPersonOgCard, renderPlaceOgCard } from '../app/Actions/Media/og-card'
 import { readMediaPhoto, uploadBusinessPhoto, uploadReviewPhoto } from '../app/Actions/Media/photos'
 import { activeSurplusBags, businessSurplusReservations, collectSurplusPickup, createSurplusBag, redeemSurplusReservation, reserveSurplusBag, verifySurplusPickup } from '../app/Actions/Business/surplus'
@@ -1035,24 +1035,6 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const slug = String(request?.getParam?.('slug') ?? '')
     const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
     const res = await redeemLoyaltyCard(slug, buyer)
-    if (!res.ok)
-      return response.json({ message: res.reason }, res.status)
-    return response.json({ data: res })
-  })
-
-  route.post('/loyalty/{slug}/checkout-preview', async (request: any) => {
-    const slug = String(request?.getParam?.('slug') ?? '')
-    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
-    const body = await readJsonBody(request)
-    const data = await previewCheckoutLoyaltyDiscount(slug, buyer, Number(body.subtotalCents ?? 0))
-    return response.json({ data })
-  })
-
-  route.post('/loyalty/{slug}/checkout-apply', async (request: any) => {
-    const slug = String(request?.getParam?.('slug') ?? '')
-    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
-    const body = await readJsonBody(request)
-    const res = await applyCheckoutLoyaltyDiscount(slug, buyer, Number(body.subtotalCents ?? 0))
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
     return response.json({ data: res })

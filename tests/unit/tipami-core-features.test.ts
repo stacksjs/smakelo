@@ -8,7 +8,7 @@ import { businessBySlug, isLocalsRecommended, searchBusinesses } from '../../app
 import { activeSurplusBags, businessSurplusReservations, createSurplusBag, redeemSurplusReservation, reserveSurplusBag } from '../../app/Actions/Business/surplus'
 import { syncRecurringSurplusBags } from '../../app/Actions/Business/surplus-schedule'
 import { getMarketplaceConfig, invalidateMarketplaceConfigCache, saveBusinessFeatureSettings, saveMarketplaceConfigOverride } from '../../app/Actions/Config/marketplace'
-import { applyCheckoutLoyaltyDiscount, buyerLoyaltyOverview, configureLoyaltyProgram, previewCheckoutLoyaltyDiscount, recordLoyaltyStamp, redeemLoyaltyCard } from '../../app/Actions/Loyalty/rewards'
+import { buyerLoyaltyOverview, configureLoyaltyProgram, previewCheckoutLoyaltyDiscount, recordLoyaltyStamp, redeemLoyaltyCard } from '../../app/Actions/Loyalty/rewards'
 import { submitPartnerInquiry } from '../../app/Actions/Merchant/inquiries'
 import { inviteReferredRestaurant, merchantReferralSummary, qualifyMerchantReferral } from '../../app/Actions/Merchant/referrals'
 import { saveBusinessStory } from '../../app/Actions/Merchant/story'
@@ -322,7 +322,7 @@ describe('Tipami 10 core product features', () => {
     const synced = await syncRecurringSurplusBags(new Date('2026-12-04T16:00:00Z'))
     expect(synced.republished).toBeGreaterThanOrEqual(1)
 
-    // 3. Direct 50%-off checkout stamp card preview & application
+    // 3. A 50%-off loyalty preview leaves the buyer's stamps available.
     await configureLoyaltyProgram('osteria-wupper', { targetStamps: 5, rewardCents: 0, rewardPercent: 50 })
     for (let i = 0; i < 5; i++)
       await recordLoyaltyStamp(world.osteriaId, world.customerId, 2400)
@@ -331,12 +331,8 @@ describe('Tipami 10 core product features', () => {
     expect(preview.eligible).toBe(true)
     expect(preview.discountCents).toBe(1800)
 
-    const applied = await applyCheckoutLoyaltyDiscount('osteria-wupper', { visitorToken: '', userId: world.userId }, 3600)
-    expect(applied.ok).toBe(true)
-    if (applied.ok) {
-      expect(applied.discountCents).toBe(1800)
-      expect(applied.remainingStamps).toBe(0)
-    }
+    const afterPreview = await previewCheckoutLoyaltyDiscount('osteria-wupper', { visitorToken: '', userId: world.userId }, 3600)
+    expect(afterPreview.stamps).toBe(5)
 
     // 4. Per-business feature toggle hides loyalty and story cleanly on placeViewModel
     await saveBusinessFeatureSettings('osteria-wupper', { loyaltyEnabled: false, storyEnabled: false, rescueBagsEnabled: false })
@@ -485,7 +481,6 @@ describe('Tipami 10 core product features', () => {
     const nativeDiscover = readFileSync('resources/native/Discover.stx', 'utf8')
     const nativeShares = readFileSync('resources/native/Shares.stx', 'utf8')
 
-    expect(placeBody).toContain('CheckoutLoyaltyBanner')
     expect(placeBody).toContain('menuDietFilter')
     expect(placeBody).toContain('storefront-select')
     expect(groupSheets).toContain('qrDataUri(groupShareLink())')

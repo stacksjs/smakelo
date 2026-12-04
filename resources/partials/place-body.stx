@@ -1376,8 +1376,6 @@ function menuAnchor(name: string): string {
           <p :if="unavailableItemInCart() && !cartError()" role="status" class="mt-4 text-sm" style="color: var(--accent)">{{ t('menu_availability.review_basket') }}</p>
           <p :if="cartError()" role="alert" class="mt-5 px-4 py-3 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ cartError() }}</p>
 
-          <CheckoutLoyaltyBanner slug="{{ vm.slug }}" :subtotalCents="quote()?.subtotalCents || 0" />
-
           <div :if="quote() && quote().walletCreditAvailableCents > 0" class="flex flex-wrap gap-x-4 gap-y-2 items-center justify-between mt-5">
             <div class="min-w-0">
               <p class="font-semibold text-[14px]">{{ t('checkout.wallet_credit_label') }}</p>
