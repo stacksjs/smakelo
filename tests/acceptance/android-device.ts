@@ -91,6 +91,7 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     enabled = false,
     swipeFraction = 0.5,
     ready?: (node: AndroidNode) => boolean | Promise<boolean>,
+    scrollWithin?: string,
   ) {
     let remaining = scroll ? 8 : 0
     const matches = matching(label)
@@ -101,7 +102,8 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
         if (!ready || await ready(candidate))
           return candidate
       }
-      const scrollBounds = nodes.filter(node => node.scrollable === 'true').map(visibleBounds).find(Boolean)
+      const scrollBounds = nodes.filter(node => node.scrollable === 'true'
+        && (!scrollWithin || node['resource-id'] === scrollWithin)).map(visibleBounds).find(Boolean)
       if (scrollBounds && remaining > 0) {
         remaining--
         const [left, top, right, bottom] = scrollBounds
@@ -114,8 +116,8 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     }, 35_000, { label: String(label) })
   }
 
-  async function press(label: string, scroll?: 'up' | 'down') {
-    await tapNode(await findNode(label, scroll, true))
+  async function press(label: string, scroll?: 'up' | 'down', scrollWithin?: string) {
+    await tapNode(await findNode(label, scroll, true, undefined, undefined, scrollWithin))
   }
 
   async function pressInHorizontalRow(label: string, rowId: string, toward: 'start' | 'end') {
