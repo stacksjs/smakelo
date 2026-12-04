@@ -159,6 +159,19 @@ const showListingConnect = merchantConnectEnabled()
 const marketplaceLanguage = currentLocale()
 const listingPageButton = `inline-flex gap-1.5 items-center justify-center px-3 min-h-11 font-medium text-[13px] rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 disabled:cursor-not-allowed ${buttonVariantClasses.secondary}`
 const queueButton = 'inline-flex gap-1.5 items-center px-3.5 min-h-10 font-semibold text-gray-700 text-xs sm:text-sm dark:text-gray-200 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-2xs transition-all hover:border-gray-300 dark:hover:border-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 marketplace-tab'
+const queues = [
+  { section: 'claims', label: t('claims.title'), icon: 'i-hugeicons-legal-document-01' },
+  { section: 'listings', label: t('admin.listings'), icon: 'i-hugeicons-store-01' },
+  { section: 'reviewFlags', label: t('review_flag.queue'), icon: 'i-hugeicons-flag-01' },
+  { section: 'orderSupport', label: t('support_queue.title'), icon: 'i-hugeicons-customer-support' },
+  { section: 'markets', label: t('marketplace.markets'), icon: 'i-hugeicons-location-01' },
+  { section: 'coverage', label: t('marketplace.coverage_title'), icon: 'i-hugeicons-bicycle-01' },
+  { section: 'deliveryIssues', label: t('marketplace.delivery_issues'), icon: 'i-hugeicons-alert-02' },
+  { section: 'farmBoxHolds', label: t('farm_holds.title'), icon: 'i-hugeicons-plant-01' },
+  { section: 'paymentReview', label: t('marketplace.payment_review_title'), icon: 'i-hugeicons-credit-card' },
+  { section: 'balances', label: t('earnings.balances'), icon: 'i-hugeicons-coins-01' },
+  { section: 'guards', label: t('marketplace.demo_checks'), icon: 'i-hugeicons-shield-01' },
+] as const
 defineClientPayload({ operationLabels, showListingConnect })
 </script>
 
@@ -189,18 +202,20 @@ defineClientPayload({ operationLabels, showListingConnect })
       </nav>
     </div>
 
-    <div class="flex flex-wrap gap-2 mt-5 pt-5 border-gray-100 border-t dark:border-gray-800" role="group" aria-label="{{ t('marketplace.operations') }}">
-      <button type="button" :aria-pressed="active() === 'claims'" @click="select('claims')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-legal-document-01" aria-hidden="true"></i>{{ t('claims.title') }}</button>
-      <button type="button" :aria-pressed="active() === 'listings'" @click="select('listings')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>{{ t('admin.listings') }}</button>
-      <button type="button" :aria-pressed="active() === 'reviewFlags'" @click="select('reviewFlags')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-flag-01" aria-hidden="true"></i>{{ t('review_flag.queue') }}</button>
-      <button type="button" :aria-pressed="active() === 'orderSupport'" @click="select('orderSupport')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-customer-support" aria-hidden="true"></i>{{ t('support_queue.title') }}</button>
-      <button type="button" :aria-pressed="active() === 'markets'" @click="select('markets')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-location-01" aria-hidden="true"></i>{{ t('marketplace.markets') }}</button>
-      <button type="button" :aria-pressed="active() === 'coverage'" @click="select('coverage')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-bicycle-01" aria-hidden="true"></i>{{ t('marketplace.coverage_title') }}</button>
-      <button type="button" :aria-pressed="active() === 'deliveryIssues'" @click="select('deliveryIssues')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-alert-02" aria-hidden="true"></i>{{ t('marketplace.delivery_issues') }}</button>
-      <button type="button" :aria-pressed="active() === 'farmBoxHolds'" @click="select('farmBoxHolds')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-plant-01" aria-hidden="true"></i>{{ t('farm_holds.title') }}</button>
-      <button type="button" :aria-pressed="active() === 'paymentReview'" @click="select('paymentReview')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-credit-card" aria-hidden="true"></i>{{ t('marketplace.payment_review_title') }}</button>
-      <button type="button" :aria-pressed="active() === 'balances'" @click="select('balances')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-coins-01" aria-hidden="true"></i>{{ t('earnings.balances') }}</button>
-      <button type="button" :aria-pressed="active() === 'guards'" @click="select('guards')" class="{{ queueButton }}"><i class="h-4 w-4 i-hugeicons-shield-01" aria-hidden="true"></i>{{ t('marketplace.demo_checks') }}</button>
+    <div class="mt-5 pt-5 border-gray-100 border-t dark:border-gray-800">
+      <div class="sm:hidden">
+        <label for="marketplace-work-queue" class="block mb-1.5 font-medium text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.work_queue') }}</label>
+        <select id="marketplace-work-queue" :value="active()" @change="select($event.target.value)" class="marketplace-field">
+          @foreach (queues as queue)
+            <option value="{{ queue.section }}">{{ queue.label }}</option>
+          @endforeach
+        </select>
+      </div>
+      <div class="hidden flex-wrap gap-2 sm:flex" role="group" aria-label="{{ t('marketplace.operations') }}">
+        @foreach (queues as queue)
+          <button type="button" :aria-pressed="queueIsActive('{{ queue.section }}')" @click="select('{{ queue.section }}')" class="{{ queueButton }}"><i class="h-4 w-4 {{ queue.icon }}" aria-hidden="true"></i>{{ queue.label }}</button>
+        @endforeach
+      </div>
     </div>
   </header>
 
@@ -1250,9 +1265,14 @@ function packingDay(day: string) {
   return packingDate.format(new Date(day + 'T00:00:00Z'))
 }
 
-function select(section: Section) {
-  if (section !== active())
-    searchParams.set('section', section)
+function queueIsActive(section: string) {
+  return section === active()
+}
+
+function select(section: string) {
+  const queue = sections.find(candidate => candidate === section)
+  if (queue && !queueIsActive(queue))
+    searchParams.set('section', queue)
 }
 
 function marketplaceLanguageUrl(locale: string) {
