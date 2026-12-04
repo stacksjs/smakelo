@@ -1072,7 +1072,7 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
-  test('a native order waits five seconds for a last look and can be taken back', async () => {
+  test('a native order waits five seconds and cancels its last look when checkout loses focus', async () => {
     const stored: Record<string, string> = { 'tipami.visitor': 'nativecountdownfixture' }
     const secureStorage = {
       get: (key: string) => stored[key] ?? null,
@@ -1126,12 +1126,30 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => shown('native-place-review') && screen.texts().includes('Looks good (0:05)'), 'the last look starts at five seconds')
       expect(screen.texts()).toContain('Placing order…')
       expect(screen.texts()).toContain('2× Fixture taco')
+      screen.press(screen.byTestID('native-checkout-store-tip')!)
+      await screen.settle()
+      expect(quotes).toBe(1)
       await screen.waitFor(() => screen.texts().includes('Looks good (0:04)'), 'the count goes down', 3_000)
       screen.press(screen.byTestID('native-place-back')!)
       await screen.waitFor(() => !shown('native-place-review') && Boolean(visibleButton(screen, 'Place order')), 'going back returns to the review')
       await Bun.sleep(1_500)
       expect(placed).toEqual([])
       await screen.settle()
+      screen.press(screen.byTestID('native-place-order')!)
+      await screen.waitFor(() => shown('native-place-review'), 'a new last look starts')
+      screen.appState('inactive')
+      screen.background()
+      await screen.waitFor(() => !shown('native-place-review'), 'backgrounding checkout cancels the last look')
+      await Bun.sleep(5_200)
+      expect(placed).toEqual([])
+      screen.resume()
+      await screen.waitFor(() => Boolean(visibleButton(screen, 'Place order')), 'foregrounding checkout returns to review')
+      screen.press(screen.byTestID('native-place-order')!)
+      await screen.waitFor(() => shown('native-place-review'), 'the buyer restarts the last look')
+      screen.disappear()
+      await screen.waitFor(() => !shown('native-place-review'), 'leaving checkout cancels the last look')
+      screen.appear()
+      await screen.waitFor(() => Boolean(visibleButton(screen, 'Place order')), 'returning to checkout keeps the reviewed total')
       screen.press(screen.byTestID('native-place-order')!)
       await screen.waitFor(() => placed.length === 1, 'the order places itself when the count ends', 8_000)
     }

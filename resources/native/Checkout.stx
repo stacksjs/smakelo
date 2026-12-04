@@ -45,6 +45,7 @@ const accepted = state<{ draft: NativeOrderDraft, handoff: string } | null>(null
 const receipt = state<NativeReceipt | null>(null)
 const payment = state<'complete' | 'closed' | 'payment' | null>(null)
 const busy = state(true)
+const reviewLeft = state(0)
 const error = state('')
 const extras = state<NativeCheckoutExtras>({ ...NO_CHECKOUT_EXTRAS })
 const tipPercent = state(0)
@@ -71,6 +72,7 @@ const days = derived(() => times()?.days ?? [])
 const slots = derived(() => days().find(day => day.date === scheduleDay())?.slots ?? [])
 const dateLabel = derived(() => scheduleLabel(scheduledFor(), scheduledTimeLabel) || copy.t('checkout.as_soon_as_possible'))
 const reviewing = derived(() => Boolean(pricing() && accepted()))
+const reviewLocked = derived(() => busy() || reviewLeft() > 0)
 const checkoutErrorAliases: Record<string, string> = { order_total_changed: 'total_changed', order_attempt_conflict: 'attempt_conflict' }
 
 function scheduleLabel(instant: string | undefined, format: typeof orderDayLabel): string {
@@ -253,6 +255,8 @@ async function requote() {
 }
 
 function chooseTip(percent: number) {
+  if (reviewLocked())
+    return
   // Pressing the chosen one again takes the tip off, as on the site.
   const next = tipPercent() === percent ? 0 : percent
   tipPercent.set(next)
@@ -261,6 +265,8 @@ function chooseTip(percent: number) {
 }
 
 function toggleStoreTip() {
+  if (reviewLocked())
+    return
   setExtra('storeTip', !extras().storeTip)
   void requote()
 }
@@ -268,7 +274,7 @@ function toggleStoreTip() {
 async function toggleWalletCredit() {
   const review = accepted()
   const quote = pricing()
-  if (busy() || !review || !quote)
+  if (reviewLocked() || !review || !quote)
     return
 
   const credit = quote.walletCreditAppliedCents ? 0 : quote.walletCreditUsableCents ?? 0
@@ -361,7 +367,6 @@ async function review() {
 }
 
 const REVIEW_SECONDS = 5
-const reviewLeft = state(0)
 let countdownTimer: ReturnType<typeof setInterval> | undefined
 
 function stopCountdown() {
@@ -371,8 +376,12 @@ function stopCountdown() {
   reviewLeft.set(0)
 }
 
+function canPlaceFromReview(): boolean {
+  return active && craft.navigation.isFocused() && craft.lifecycle.getState() === 'active' && !busy() && reviewing()
+}
+
 function startPlace() {
-  if (busy() || reviewLeft() || !reviewing())
+  if (reviewLeft() || !canPlaceFromReview())
     return
   reviewLeft.set(REVIEW_SECONDS)
   countdownTimer = setInterval(() => {
@@ -387,8 +396,10 @@ function startPlace() {
 function confirmPlace() {
   if (!reviewLeft())
     return
+  const ready = canPlaceFromReview()
   stopCountdown()
-  void place()
+  if (ready)
+    void place()
 }
 
 function countdownLabel(): string {
@@ -420,7 +431,7 @@ async function place() {
       payment.set(status.state)
   }
   catch (cause) {
-      if (!isCurrent(owner))
+    if (!isCurrent(owner))
       return
     edit()
     const stored = await owner.read().catch(() => null)
@@ -523,6 +534,11 @@ async function track() {
 
 onMount(() => {
   void load()
+  const stopDisappear = craft.navigation.onDisappear(stopCountdown)
+  const stopLifecycle = craft.lifecycle.onStateChange((state) => {
+    if (state !== 'active')
+      stopCountdown()
+  })
   const stopSession = onNativeSessionChange(craft, () => {
     checkout = nativeCheckout(api, craft, slug)
     shop.set(null)
@@ -559,6 +575,8 @@ onMount(() => {
     active = false
     stopCountdown()
     stopSession()
+    stopDisappear()
+    stopLifecycle()
   }
 })
 </script>
@@ -718,7 +736,7 @@ onMount(() => {
               :for="percent in tipPercents"
               :key="percent"
               :class="tipPercent() === percent ? ui.chipActive : ui.chip"
-              :disabled="busy()"
+              :disabled="reviewLocked()"
               :accessibilityState="{ selected: tipPercent() === percent }"
               :testID="'native-checkout-tip-' + percent"
               @click="chooseTip(percent)"
@@ -727,7 +745,7 @@ onMount(() => {
             </Pressable>
           </View>
         </View>
-        <Pressable :show="accepted()?.draft.fulfilment !== 'dine_in'" :class="ui.row" class="bg-panel border border-line rounded-panel" :disabled="busy()" :accessibilityState="{ checked: extras().storeTip }" testID="native-checkout-store-tip" @click="toggleStoreTip()">
+        <Pressable :show="accepted()?.draft.fulfilment !== 'dine_in'" :class="ui.row" class="bg-panel border border-line rounded-panel" :disabled="reviewLocked()" :accessibilityState="{ checked: extras().storeTip }" testID="native-checkout-store-tip" @click="toggleStoreTip()">
           <View class="flex-1 gap-0.5">
             <Text :class="ui.title" :text="copy.t('checkout.store_tip', { amount: format(STORE_TIP_CENTS) })" />
             <Text :class="ui.caption" :text="copy.t('checkout.store_tip_hint')" />
@@ -749,7 +767,7 @@ onMount(() => {
           <Text :text="copy.t('checkout.wallet_credit_label')" :class="ui.body" class="font-semibold" />
           <Text :text="copy.t('checkout.wallet_credit_balance', { amount: format(pricing()?.walletCreditAvailableCents ?? 0) })" :class="ui.caption" />
           <Text :show="!pricing()?.walletCreditUsableCents" :text="copy.t('checkout.wallet_checkout_unavailable')" :class="ui.caption" />
-          <Pressable :class="ui.secondary" :disabled="busy()" :show="(pricing()?.walletCreditUsableCents ?? 0) > 0"
+          <Pressable :class="ui.secondary" :disabled="reviewLocked()" :show="(pricing()?.walletCreditUsableCents ?? 0) > 0"
             @click="toggleWalletCredit()" testID="native-checkout-credit"
           >
             <Text :class="ui.secondaryText" :text="pricing()?.walletCreditAppliedCents ? copy.t('checkout.wallet_credit_remove') : copy.t('checkout.wallet_credit_apply', { amount: format(pricing()?.walletCreditUsableCents ?? 0) })" />

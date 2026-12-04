@@ -9,6 +9,7 @@ import { acceptanceCopy, acceptanceLocales, buyerSchedule, dish, restaurant, slu
 export async function prepareIosLocalization(database: Database, origin: string) {
   const schedule = await buyerSchedule(origin)
   const orders: Array<{ locale: string, id: number, code: string, totalCents: number, scheduledFor: string }> = []
+  let placementRequests = 0
   const tracked = new Set<number>()
   const inHistory = new Set<number>()
   const steps: SimulatorStep[] = []
@@ -58,6 +59,16 @@ export async function prepareIosLocalization(database: Database, origin: string)
       { command: 'tapexact', text: copy.t('native.checkout.review_total') },
       { command: 'expectexact', text: copy.t('native.checkout.review_title'), seconds: 35 },
       { command: 'scrollto', text: copy.t('order.place_order') },
+    )
+    if (language === 'en') {
+      steps.push(
+        { command: 'tapexact', text: copy.t('order.place_order') },
+        { command: 'background', seconds: 6 },
+        { command: 'expectid', text: 'native-checkout-scroll', seconds: 15 },
+        { command: 'scrollto', text: copy.t('order.place_order') },
+      )
+    }
+    steps.push(
       { command: 'tapexact', text: copy.t('order.place_order') },
       { command: 'expectexact', text: copy.t('status.pending'), seconds: 40 },
       { command: 'scrollto', text: copy.t('tracking.track_order') },
@@ -81,9 +92,12 @@ export async function prepareIosLocalization(database: Database, origin: string)
   return {
     steps,
     async observe(path: string, method: string, headers: Headers, response: Response) {
+      const placing = method === 'POST' && path === '/api/orders'
+      if (placing)
+        placementRequests++
       if (!response.ok)
         return
-      if (method === 'POST' && path === '/api/orders' && response.status === 201) {
+      if (placing && response.status === 201) {
         const order = (await response.clone().json()).data
         orders.push({
           locale: headers.get('accept-language') ?? '',
@@ -112,6 +126,7 @@ export async function prepareIosLocalization(database: Database, origin: string)
       }
     },
     verify() {
+      assert.equal(placementRequests, acceptanceLocales.length, 'Backgrounding the checkout sends no extra placement request')
       assert.deepEqual(orders.map(order => order.locale), [...acceptanceLocales], 'Place one installed pickup in each selected language')
       for (const order of orders) {
         const stored = database.query<{ currency: string, total_amount: number, scheduled_for: string }, [number]>(
