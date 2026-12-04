@@ -13,7 +13,9 @@ export function nativeActivityLine(copy: I18n, item: ActivityItem): string {
   const when = agoLabel(item.at, copy.t('activity.just_now'), copy.locale)
   const what = item.kind === 'list'
     ? [copy.t('activity.list_before'), item.list?.title].filter(Boolean).join(' ')
-    : [copy.t('activity.reviewed_before'), item.place?.name, copy.t('activity.reviewed_after')].filter(Boolean).join(' ')
+    : item.kind === 'checkin'
+      ? [copy.t('social.ate_here'), item.place?.name, item.dishName ? `(${item.dishName})` : ''].filter(Boolean).join(' ')
+      : [copy.t('activity.reviewed_before'), item.place?.name, copy.t('activity.reviewed_after')].filter(Boolean).join(' ')
 
   return [what, when].filter(Boolean).join(' · ')
 }

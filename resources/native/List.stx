@@ -19,6 +19,8 @@ const slug = state(String(craft.route.params?.slug || ''))
 const list = state<CuratedListView | null>(null)
 const loading = state(true)
 const missing = state(false)
+const busy = state(false)
+const notice = state('')
 const error = state('')
 const { refreshing, pullRefresh } = useNativePullRefresh(load)
 let active = true
@@ -74,6 +76,52 @@ function openPlace(placeSlug: string) {
   void craft.navigation.open(`/places/${encodeURIComponent(placeSlug)}`)
 }
 
+async function cloneList() {
+  const current = list()
+  if (!current || busy())
+    return
+  const session = await api.bindExistingSession().catch(() => null)
+  if (!session)
+    return
+  busy.set(true)
+  notice.set('')
+  try {
+    const res = await session.send(`/api/lists/${encodeURIComponent(current.slug)}/clone`, 'POST', {})
+    if (active && res?.ok && res.body?.data?.slug) {
+      notice.set(copy.t('social.list_cloned'))
+      void craft.haptics?.notification?.('success')
+      await craft.navigation.open(`/lists/${encodeURIComponent(String(res.body.data.slug))}`)
+    }
+  }
+  catch {}
+  finally {
+    if (active)
+      busy.set(false)
+  }
+}
+
+async function removeStop(businessSlug: string) {
+  const current = list()
+  if (!current || !current.isMine || busy())
+    return
+  const session = await api.bindExistingSession().catch(() => null)
+  if (!session)
+    return
+  busy.set(true)
+  try {
+    const res = await session.send(`/api/lists/${encodeURIComponent(current.slug)}/items/${encodeURIComponent(businessSlug)}`, 'DELETE')
+    if (active && res?.ok) {
+      list.set({ ...current, items: current.items.filter(item => item.slug !== businessSlug) })
+      void craft.haptics?.selection?.()
+    }
+  }
+  catch {}
+  finally {
+    if (active)
+      busy.set(false)
+  }
+}
+
 onMount(() => {
   const unsubParams = craft.route.onParams((params: Record<string, unknown>) => {
     const next = String(params.slug || '')
@@ -117,30 +165,39 @@ onMount(() => {
         <Text :text="[list()?.city, copy.t('activity.list_places', { count: list()?.items.length || 0 })].filter(Boolean).join(' · ')" :class="ui.caption" />
         <Text :text="list()?.title || ''" class="font-bold text-[24px] text-fg tracking-[-0.03em]" />
         <Text :show="list()?.description" :text="list()?.description || ''" class="leading-relaxed text-[15px] text-fg-soft" />
-        <View class="flex-row gap-3 items-center justify-between pt-2 border-line border-t">
+        <View class="flex-row flex-wrap gap-2 items-center justify-between pt-2 border-line border-t">
           <Text :text="copy.t('list.by', { name: list()?.authorName || '' })" :class="ui.subtitle" />
-          <Pressable :class="ui.pill" @click="shareList()">
-            <Text :class="ui.pillText" :text="copy.t('social.share_list')" />
-          </Pressable>
+          <View class="flex-row gap-2">
+            <Pressable :show="list() && !list()?.isMine" :class="ui.pill" :disabled="busy()" testID="native-list-clone" @click="cloneList()">
+              <Text :class="ui.pillText" :text="copy.t('social.list_clone')" />
+            </Pressable>
+            <Pressable :class="ui.pill" @click="shareList()">
+              <Text :class="ui.pillText" :text="copy.t('social.share_list')" />
+            </Pressable>
+          </View>
         </View>
+        <Text :show="notice()" :text="notice()" class="font-semibold text-[13px] text-accent" />
       </View>
 
       <View :show="(list()?.items.length ?? 0) > 0" :class="ui.group">
-        <Pressable
+        <View
           :for="item in list()?.items ?? []"
           :key="item.slug"
-          class="flex-row gap-3.5 items-center px-4 py-3.5 border-b border-line"
-          testID="native-list-item"
-          @click="openPlace(item.slug)"
+          class="flex-row gap-3 items-center px-4 py-3.5 border-b border-line"
         >
-          <View class="flex-1 gap-1">
+          <Pressable class="flex-1 gap-1" testID="native-list-item" @click="openPlace(item.slug)">
             <Text :text="item.name" :class="ui.titleStrong" />
             <Text :text="[item.cuisine, item.city].filter(Boolean).join(' · ')" :class="ui.caption" />
             <Text :show="item.note" :text="item.note" class="text-[14px] text-fg" />
             <Text :show="item.recommendedDish" :text="copy.t('list.order', { dish: item.recommendedDish })" class="font-semibold text-[13px] text-link" />
-          </View>
-          <Icon symbol="chevron.right" :class="ui.chevron" />
-        </Pressable>
+          </Pressable>
+          <Pressable :show="list()?.isMine" :class="ui.pill" :disabled="busy()" @click="removeStop(item.slug)">
+            <Text :class="ui.pillText" :text="copy.t('social.remove_from_list')" />
+          </Pressable>
+          <Pressable :show="!list()?.isMine" @click="openPlace(item.slug)">
+            <Icon symbol="chevron.right" :class="ui.chevron" />
+          </Pressable>
+        </View>
       </View>
     </View>
   </ScrollView>

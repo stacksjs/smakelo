@@ -955,7 +955,7 @@ onMount(() => {
             :for="entry in myLists()"
             :key="entry.slug"
             :class="ui.row"
-            class="border-t border-line px-0"
+            class="px-0 border-line border-t"
             :disabled="listBusy()"
             @click="addPlaceToList(entry.slug)"
           >
@@ -966,11 +966,11 @@ onMount(() => {
 
         <View :show="extras().acceptsWaitlist && waitlistStatus()?.enabled" :class="ui.card" class="gap-2 mt-2 mx-0 border border-line" testID="native-place-waitlist">
           <View class="flex-row items-center justify-between">
-            <Text :text="copy.t('waitlist.title')" :class="ui.titleStrong" />
+            <Text :text="copy.t('storefront_refresh.waitlist_title')" :class="ui.titleStrong" />
             <Text :text="(waitlistStatus()?.estimatedWaitMinutes || 10) + ' min'" :class="ui.caption" />
           </View>
           <Pressable :class="waitlistJoined() ? ui.secondary : ui.chipActive" :disabled="!checkoutReady() || waitlistBusy() || waitlistJoined()" @click="joinNativeWaitlist()">
-            <Text :class="waitlistJoined() ? ui.secondaryText : ui.chipActiveText" :text="copy.t(waitlistJoined() ? 'waitlist.joined' : 'waitlist.join')" />
+            <Text :class="waitlistJoined() ? ui.secondaryText : ui.chipActiveText" :text="copy.t(waitlistJoined() ? 'common.saved' : 'storefront_refresh.waitlist_join')" />
           </Pressable>
         </View>
       </View>

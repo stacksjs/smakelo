@@ -15,6 +15,29 @@ const { copy, refresh } = useNativeCopy(craft, 'nav.account')
 const account = state<any>(null)
 const surfaces = state<any>(null)
 const publicHandle = state('')
+const dietaryTags = state<string[]>([])
+const allergenExclusions = state<string[]>([])
+const dietaryBusy = state(false)
+const unreadNotifs = state(0)
+const DIETARY_OPTIONS = [
+  { value: 'vegetarian', label: 'Vegetarian' },
+  { value: 'vegan', label: 'Vegan' },
+  { value: 'gluten_free', label: 'Gluten-free' },
+  { value: 'halal', label: 'Halal' },
+  { value: 'kosher', label: 'Kosher' },
+  { value: 'dairy_free', label: 'Dairy-free' },
+  { value: 'nut_free', label: 'Nut-free' },
+  { value: 'spicy', label: 'Loves spice' },
+]
+const ALLERGEN_OPTIONS = [
+  { value: 'nuts', label: 'Nuts' },
+  { value: 'dairy', label: 'Dairy' },
+  { value: 'gluten', label: 'Gluten' },
+  { value: 'shellfish', label: 'Shellfish' },
+  { value: 'soy', label: 'Soy' },
+  { value: 'eggs', label: 'Eggs' },
+  { value: 'sesame', label: 'Sesame' },
+]
 const email = state('')
 const password = state('')
 const busy = state(false)
@@ -178,12 +201,53 @@ async function signOut() {
 }
 
 async function loadPublicProfile(buyer: NonNullable<typeof accountBuyer>, version: number) {
-  const profile = await buyer.send('/api/profile').catch(() => null)
+  const [profile, notifs] = await Promise.all([
+    buyer.send('/api/profile').catch(() => null),
+    buyer.send('/api/social/notifications?limit=5').catch(() => null),
+  ])
   const current = await buyer.current().catch(() => false)
   if (!active || version !== loadVersion || !current)
     return
 
   publicHandle.set(profile?.ok ? String(profile.body?.data?.handle ?? '') : '')
+  dietaryTags.set(Array.isArray(profile?.body?.data?.dietaryTags) ? profile.body.data.dietaryTags : [])
+  allergenExclusions.set(Array.isArray(profile?.body?.data?.allergenExclusions) ? profile.body.data.allergenExclusions : [])
+  unreadNotifs.set(Number(notifs?.body?.data?.unreadCount || 0))
+}
+
+async function saveDietary(nextTags: string[], nextAllergens: string[]) {
+  const buyer = accountBuyer
+  if (!buyer || dietaryBusy())
+    return
+  dietaryBusy.set(true)
+  try {
+    const res = await buyer.send('/api/profile', 'POST', {
+      dietaryTags: nextTags,
+      allergenExclusions: nextAllergens,
+    })
+    if (active && res?.ok) {
+      dietaryTags.set(Array.isArray(res.body?.data?.dietaryTags) ? res.body.data.dietaryTags : nextTags)
+      allergenExclusions.set(Array.isArray(res.body?.data?.allergenExclusions) ? res.body.data.allergenExclusions : nextAllergens)
+      void craft.haptics?.selection?.()
+    }
+  }
+  catch {}
+  finally {
+    if (active)
+      dietaryBusy.set(false)
+  }
+}
+
+function toggleDietary(value: string) {
+  const current = dietaryTags()
+  const next = current.includes(value) ? current.filter(v => v !== value) : [...current, value]
+  void saveDietary(next, allergenExclusions())
+}
+
+function toggleAllergen(value: string) {
+  const current = allergenExclusions()
+  const next = current.includes(value) ? current.filter(v => v !== value) : [...current, value]
+  void saveDietary(dietaryTags(), next)
 }
 
 async function load() {
@@ -336,6 +400,14 @@ onMount(() => {
 
     <Text :class="ui.header" :text="copy.t('native.account.quick_links')" />
     <View :class="ui.group">
+      <Pressable :class="ui.row" class="border-b border-line" testID="native-account-community" @click="craft.navigation.open('/community')">
+        <View :class="ui.iconTileAccent">
+          <Icon symbol="person.2.fill" :class="ui.iconGlyphAccent" />
+        </View>
+        <Text class="flex-1" :class="ui.title" :text="copy.t('nav.community')" />
+        <Text :show="unreadNotifs() > 0" :text="String(unreadNotifs())" class="px-2 py-0.5 font-semibold text-[12px] text-accent bg-accent-soft rounded-full" />
+        <Icon symbol="chevron.right" :class="ui.chevron" />
+      </Pressable>
       <Pressable :show="publicHandle()" :class="ui.row" class="border-b border-line" testID="native-account-profile" @click="craft.navigation.open('/people/' + encodeURIComponent(publicHandle()))">
         <View :class="ui.iconTileInfo">
           <Icon symbol="person.crop.circle" :class="ui.iconGlyphInfo" />
@@ -371,6 +443,37 @@ onMount(() => {
         <Text class="flex-1" :class="ui.title" :text="copy.t('account.surface_courier')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
+    </View>
+
+    <View :show="surfaces()?.user" testID="native-account-dietary">
+      <Text :class="ui.header" :text="copy.t('social.dietary_title')" />
+      <View :class="ui.card" class="gap-3 border border-line">
+        <Text :text="copy.t('social.dietary_hint')" :class="ui.caption" />
+        <Text :text="copy.t('social.dietary_tags_label')" :class="ui.titleStrong" />
+        <View class="flex-row flex-wrap gap-2">
+          <Pressable
+            :for="tag in DIETARY_OPTIONS"
+            :key="tag.value"
+            :class="dietaryTags().includes(tag.value) ? ui.chipActive : ui.chip"
+            :disabled="dietaryBusy()"
+            @click="toggleDietary(tag.value)"
+          >
+            <Text :class="dietaryTags().includes(tag.value) ? ui.chipActiveText : ui.chipText" :text="tag.label" />
+          </Pressable>
+        </View>
+        <Text :text="copy.t('social.allergens_label')" :class="ui.titleStrong" />
+        <View class="flex-row flex-wrap gap-2">
+          <Pressable
+            :for="item in ALLERGEN_OPTIONS"
+            :key="item.value"
+            :class="allergenExclusions().includes(item.value) ? ui.chipActive : ui.chip"
+            :disabled="dietaryBusy()"
+            @click="toggleAllergen(item.value)"
+          >
+            <Text :class="allergenExclusions().includes(item.value) ? ui.chipActiveText : ui.chipText" :text="item.label" />
+          </Pressable>
+        </View>
+      </View>
     </View>
 
     <Text :class="ui.header" :text="copy.t('footer.language')" />
