@@ -1069,6 +1069,76 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
+  test('native delivery checkout sends drop-off, speed, a promo code and tips, and shows what they cost', async () => {
+    const stored: Record<string, string> = { 'tipami.visitor': 'nativeextrasfixture' }
+    const secureStorage = {
+      get: (key: string) => stored[key] ?? null,
+      set: (key: string, value: string) => { stored[key] = value },
+    }
+    const api = createNativeApi({ secureStorage }, origin)
+    await api.saveToken('extras-fixture-token')
+    await nativeCheckout(api, { secureStorage }, 'a-shop').saveBasket([{
+      productId: 1, quantity: 2, modifierIds: [], notes: '', key: 'dish', name: 'Fixture dish', labels: [], unitCents: 1000,
+    }])
+    const address = { id: 4, label: 'Home', line: '1 Fixture St', city: 'Los Angeles', postalCode: '90012', verifiedMarket: 'los-angeles' }
+    const quotes: any[] = []
+    let refusePromo = true
+    const screen = mountNativeScreen(await screens(), 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'a-shop' },
+      secureStorage: stored,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return { data: { business: { name: 'Fixture Kitchen', currency: 'usd', market: 'los-angeles', offersDelivery: true } } }
+        if (path === '/api/addresses')
+          return { data: [address] }
+        if (path.endsWith('/order-times'))
+          return { data: { state: 'open', days: [] } }
+        const body = JSON.parse(String(request.body))
+        expect(path).toBe('/api/orders/quote')
+        quotes.push(body)
+        if (body.promoCode && refusePromo)
+          return status(422, { message: 'That code has been used up.', code: 'promo_invalid' })
+        return { data: {
+          subtotalCents: 2000, discountCents: body.promoCode ? 200 : 0, undiscountedTotalCents: 2500, deliveryFeeCents: 300,
+          priorityFeeCents: body.deliverySpeed === 'priority' ? 299 : 0, tipCents: body.tipCents ?? 0, storeTipCents: body.storeTipCents ?? 0, totalCents: 2300,
+        } }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Fixture Kitchen') && Boolean(visibleButton(screen, 'Review total')), 'native basket loads')
+      screen.press(visibleButton(screen, 'Home · 1 Fixture St')!)
+      screen.press(screen.byTestID('native-checkout-dropoff-hand')!)
+      screen.press(screen.byTestID('native-checkout-speed-priority')!)
+      screen.type(screen.byTestID('native-checkout-instructions')!, 'Gate 4')
+      screen.type(screen.byTestID('native-checkout-promo')!, 'save10')
+      await screen.settle()
+      screen.press(screen.byTestID('native-quote-order')!)
+      await screen.waitFor(() => screen.texts().includes('That code has been used up.'), 'a refused code says why')
+      expect(quotes[0]).toMatchObject({ fulfilment: 'delivery', deliveryAddressId: 4, dropoffOption: 'hand', deliverySpeed: 'priority', deliveryInstructions: 'Gate 4', promoCode: 'SAVE10', tipCents: 0, storeTipCents: 0 })
+
+      refusePromo = false
+      screen.press(screen.byTestID('native-quote-order')!)
+      await screen.waitFor(() => screen.texts().includes('Promo · -$2.00'), 'the code comes off the review')
+      expect(screen.texts()).toEqual(expect.arrayContaining(['Priority · $2.99', '15% · $3.00']))
+      expect(screen.byTestID('native-checkout-tip')?.style.display).not.toBe('none')
+
+      screen.press(screen.byTestID('native-checkout-tip-15')!)
+      await screen.waitFor(() => screen.texts().includes('Tip · $3.00'), 'a 15% tip on the food is quoted')
+      screen.press(screen.byTestID('native-checkout-store-tip')!)
+      await screen.waitFor(() => screen.texts().includes('Kitchen tip · $2.00'), 'the kitchen tip is quoted')
+      expect(quotes.at(-1)).toMatchObject({ tipCents: 300, storeTipCents: 200, promoCode: 'SAVE10' })
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('checkout ignores a previous buyer’s delayed addresses and clears the entered draft', async () => {
     const firstAddress = { id: 1, label: 'First fixture', line: 'First street', city: 'Los Angeles', postalCode: '90012', verifiedMarket: 'los-angeles' }
     const nextAddress = { ...firstAddress, id: 2, label: 'Second fixture', line: 'Second street' }

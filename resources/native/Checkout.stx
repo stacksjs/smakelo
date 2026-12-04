@@ -5,12 +5,14 @@ import type { TableSession } from '../../app/Actions/Dine/tables'
 import type { Menu } from '../../app/Actions/Order/menu'
 import type { OrderTimes } from '../../app/Actions/Order/order-times'
 import type { CheckoutQuotePricing } from '../../app/Actions/Order/place'
-import type { NativeBasketLine, NativeOrderDraft, NativeReceipt } from '../lib/native-checkout'
+import type { NativeBasketLine, NativeCheckoutExtras, NativeOrderDraft, NativeReceipt } from '../lib/native-checkout'
+import { DEFAULT_PRIORITY_FEE_CENTS } from '@stacksjs/commerce/marketplace-pricing'
+import { STORE_TIP_CENTS, TIP_PERCENTS } from '../functions/cart'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { useNativeCopy } from '../functions/native-copy'
 import { nativeLocalizedPath } from '../functions/native-language'
 import { nativeUi as ui } from '../functions/native-ui'
-import { nativeCheckout, nativePaymentFor, nativeTableCode, openNativePayment } from '../lib/native-checkout'
+import { checkoutExtraFields, nativeCheckout, nativePaymentFor, nativeTableCode, NO_CHECKOUT_EXTRAS, openNativePayment, tipForPercent } from '../lib/native-checkout'
 import { orderDayLabel, orderSlotLabel, scheduledTimeLabel } from '../lib/order-time'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
@@ -44,6 +46,16 @@ const receipt = state<NativeReceipt | null>(null)
 const payment = state<'complete' | 'closed' | 'payment' | null>(null)
 const busy = state(true)
 const error = state('')
+const extras = state<NativeCheckoutExtras>({ ...NO_CHECKOUT_EXTRAS })
+const tipPercent = state(0)
+const giftOpen = state(false)
+const promoError = state('')
+const instructions = state('')
+const contactPhone = state('')
+const giftMessage = state('')
+const promoCode = state('')
+const priorityFeeCents = Number(DEFAULT_PRIORITY_FEE_CENTS)
+const tipPercents = [...TIP_PERCENTS]
 
 const currency = derived(() => (receipt()?.currency ?? shop()?.currency) === 'eur' ? '€' : '$')
 const requiresPostalCode = derived(() => shop()?.market === 'los-angeles')
@@ -207,6 +219,52 @@ async function quoteDraft(owner: typeof checkout, draft: NativeOrderDraft, hando
   }
 }
 
+function setExtra<K extends keyof NativeCheckoutExtras>(field: K, value: NativeCheckoutExtras[K]) {
+  extras.set({ ...extras(), [field]: value })
+}
+
+/** The extras as the order sends them, for the draft being reviewed. */
+function extraFields(draft: Pick<NativeOrderDraft, 'fulfilment' | 'scheduledFor'>): Partial<NativeOrderDraft> {
+  const typed = { deliveryInstructions: instructions(), contactPhone: contactPhone(), giftMessage: giftMessage(), promoCode: promoCode() }
+  return checkoutExtraFields(draft.fulfilment, Boolean(draft.scheduledFor), { ...extras(), ...typed }, STORE_TIP_CENTS)
+}
+
+/** A tip or kitchen tip changed on the review: ask for the total again with it. */
+async function requote() {
+  const review = accepted()
+  if (busy() || !review)
+    return
+  busy.set(true)
+  error.set('')
+  const owner = checkout
+  try {
+    await quoteDraft(owner, { ...review.draft, ...extraFields(review.draft) }, review.handoff)
+  }
+  catch (cause) {
+    if (isCurrent(owner)) {
+      edit()
+      error.set(checkoutError(cause, 'native.checkout.review_failed'))
+    }
+  }
+  finally {
+    if (isCurrent(owner))
+      busy.set(false)
+  }
+}
+
+function chooseTip(percent: number) {
+  // Pressing the chosen one again takes the tip off, as on the site.
+  const next = tipPercent() === percent ? 0 : percent
+  tipPercent.set(next)
+  setExtra('tipCents', next ? tipForPercent(pricing()?.subtotalCents ?? 0, next) : 0)
+  void requote()
+}
+
+function toggleStoreTip() {
+  setExtra('storeTip', !extras().storeTip)
+  void requote()
+}
+
 async function toggleWalletCredit() {
   const review = accepted()
   const quote = pricing()
@@ -276,7 +334,11 @@ async function review() {
       draft.tabId = session.tab.id
       handoff = session.table.label
     }
-    await quoteDraft(owner, draft, handoff)
+    // A tip is a share of the food, so it is worked out again for this basket.
+    if (tipPercent() && draft.fulfilment === 'delivery')
+      setExtra('tipCents', tipForPercent(basket().reduce((sum, line) => sum + line.unitCents * line.quantity, 0), tipPercent()))
+    promoError.set('')
+    await quoteDraft(owner, { ...draft, ...extraFields(draft) }, handoff)
   }
   catch (cause) {
     if (!isCurrent(owner))
@@ -284,6 +346,11 @@ async function review() {
     if (cause instanceof Error && 'code' in cause
       && (cause.code === 'order_closed' || cause.code === 'order_time_unavailable'))
       await refreshTimes(owner).catch(() => {})
+    // The server says why a code was refused, in the buyer's language.
+    if (cause instanceof Error && 'code' in cause && cause.code === 'promo_invalid') {
+      promoError.set(cause.message)
+      return
+    }
     if (isCurrent(owner))
       error.set(checkoutError(cause, 'native.checkout.review_failed'))
   }
@@ -441,6 +508,14 @@ onMount(() => {
     tableCode.set(routedTableCode)
     table.set(null)
     notes.set('')
+    extras.set({ ...NO_CHECKOUT_EXTRAS })
+    tipPercent.set(0)
+    giftOpen.set(false)
+    promoError.set('')
+    instructions.set('')
+    contactPhone.set('')
+    giftMessage.set('')
+    promoCode.set('')
     edit()
     void load()
   })
@@ -550,7 +625,46 @@ onMount(() => {
           </View>
         </View>
 
+        <View :show="fulfilment() === 'delivery'" class="gap-2" testID="native-checkout-delivery-options">
+          <Text :class="ui.titleStrong" :text="copy.t('checkout.instructions_title')" />
+          <View class="flex-row gap-2">
+            <Pressable :class="extras().dropoffOption === 'door' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: extras().dropoffOption === 'door' }" testID="native-checkout-dropoff-door" @click="setExtra('dropoffOption', 'door')">
+              <Text :class="extras().dropoffOption === 'door' ? ui.chipActiveText : ui.chipText" :text="copy.t('checkout.dropoff_door')" />
+            </Pressable>
+            <Pressable :class="extras().dropoffOption === 'hand' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: extras().dropoffOption === 'hand' }" testID="native-checkout-dropoff-hand" @click="setExtra('dropoffOption', 'hand')">
+              <Text :class="extras().dropoffOption === 'hand' ? ui.chipActiveText : ui.chipText" :text="copy.t('checkout.dropoff_hand')" />
+            </Pressable>
+          </View>
+          <TextInput :class="ui.textarea" multiline="true" maxLength="500" :accessibilityLabel="copy.t('checkout.instructions_label')" :placeholder="copy.t('checkout.instructions_placeholder')" x-model="instructions" testID="native-checkout-instructions" />
+          <TextInput :class="ui.input" keyboardType="phone-pad" maxLength="32" :accessibilityLabel="copy.t('checkout.phone_label')" :placeholder="copy.t('checkout.phone_add')" x-model="contactPhone" testID="native-checkout-phone" />
+          <Text :class="ui.caption" :text="copy.t('checkout.phone_hint')" />
+          <View :show="!scheduledFor() && times()?.state !== 'closed'" class="flex-row gap-2">
+            <Pressable :class="!extras().priority ? ui.chipActive : ui.chip" :accessibilityState="{ selected: !extras().priority }" testID="native-checkout-speed-standard" @click="setExtra('priority', false)">
+              <Text :class="!extras().priority ? ui.chipActiveText : ui.chipText" :text="copy.t('checkout.standard')" />
+            </Pressable>
+            <Pressable :class="extras().priority ? ui.chipActive : ui.chip" :accessibilityState="{ selected: extras().priority }" testID="native-checkout-speed-priority" @click="setExtra('priority', true)">
+              <Text :class="extras().priority ? ui.chipActiveText : ui.chipText" :text="copy.t('checkout.priority') + ' · +' + format(priorityFeeCents)" />
+            </Pressable>
+          </View>
+        </View>
+
         <TextInput :class="ui.input" :placeholder="copy.t('cart.order_note')" :accessibilityLabel="copy.t('cart.order_note')" x-model="notes" testID="native-order-note" />
+
+        <Pressable :class="ui.row" class="bg-panel border border-line rounded-panel" :accessibilityState="{ expanded: giftOpen() }" testID="native-checkout-gift" @click="giftOpen.set(!giftOpen())">
+          <Text class="flex-1" :class="ui.title" :text="copy.t('cart.gift_row')" />
+          <Text :text="giftMessage().trim() ? '✓' : copy.t('cart.gift_hint')" :class="ui.caption" />
+        </Pressable>
+        <View :show="giftOpen()" class="gap-1.5">
+          <Text :class="ui.caption" :text="copy.t('cart.gift_body')" />
+          <TextInput :class="ui.textarea" multiline="true" maxLength="300" :placeholder="copy.t('cart.gift_placeholder')" x-model="giftMessage" testID="native-checkout-gift-message" />
+        </View>
+
+        <View class="gap-1.5">
+          <Text :class="ui.titleStrong" :text="copy.t('checkout.promo_add')" />
+          <Text :class="ui.caption" :text="copy.t('checkout.promo_body')" />
+          <TextInput :class="ui.input" autoCapitalize="characters" :autoCorrect="false" maxLength="40" :accessibilityLabel="copy.t('checkout.promo_add')" x-model="promoCode" testID="native-checkout-promo" />
+          <Text :show="promoError()" :text="promoError()" :class="ui.danger" testID="native-checkout-promo-error" />
+        </View>
         <Button :class="ui.action" :disabled="busy()" :title="copy.t('native.checkout.review_total')" @click="review()" testID="native-quote-order" />
       </View>
 
@@ -559,10 +673,40 @@ onMount(() => {
         <Text :text="accepted()?.handoff || copy.t('order.pickup')" :class="ui.body" />
         <Text :show="accepted()?.draft.fulfilment !== 'dine_in'" :text="dateLabel()" :class="ui.caption" />
         <Text :for="line in basket()" :key="line.key" :text="line.quantity + ' × ' + line.name + (line.labels.length ? ' · ' + line.labels.join(', ') : '')" :class="ui.body" />
+        <View :show="accepted()?.draft.fulfilment === 'delivery'" class="gap-2" testID="native-checkout-tip">
+          <Text :class="ui.titleStrong" :text="copy.t('checkout.tip_title')" />
+          <Text :class="ui.caption" :text="copy.t('checkout.tip_body')" />
+          <View class="flex-row flex-wrap gap-2">
+            <Pressable
+              :for="percent in tipPercents"
+              :key="percent"
+              :class="tipPercent() === percent ? ui.chipActive : ui.chip"
+              :disabled="busy()"
+              :accessibilityState="{ selected: tipPercent() === percent }"
+              :testID="'native-checkout-tip-' + percent"
+              @click="chooseTip(percent)"
+            >
+              <Text :class="tipPercent() === percent ? ui.chipActiveText : ui.chipText" :text="percent + '% · ' + format(tipForPercent(pricing()?.subtotalCents ?? 0, percent))" />
+            </Pressable>
+          </View>
+        </View>
+        <Pressable :show="accepted()?.draft.fulfilment !== 'dine_in'" :class="ui.row" class="bg-panel border border-line rounded-panel" :disabled="busy()" :accessibilityState="{ checked: extras().storeTip }" testID="native-checkout-store-tip" @click="toggleStoreTip()">
+          <View class="flex-1 gap-0.5">
+            <Text :class="ui.title" :text="copy.t('checkout.store_tip', { amount: format(STORE_TIP_CENTS) })" />
+            <Text :class="ui.caption" :text="copy.t('checkout.store_tip_hint')" />
+          </View>
+          <Text :text="extras().storeTip ? '✓' : ''" class="font-semibold text-[18px] text-accent" />
+        </Pressable>
         <Text :text="copy.t('native.tracking.items') + ' · ' + format(pricing()?.subtotalCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.discountCents" :text="copy.t('checkout.promo_line') + ' · ' + format(-(pricing()?.discountCents ?? 0))" class="text-[15px] text-accent" testID="native-checkout-discount" />
         <Text :show="pricing()?.deliveryFeeCents" :text="copy.t('order.delivery_fee') + ' · ' + format(pricing()?.deliveryFeeCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.distanceFeeCents" :text="copy.t('checkout.distance_fee') + ' · ' + format(pricing()?.distanceFeeCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.priorityFeeCents" :text="copy.t('checkout.priority') + ' · ' + format(pricing()?.priorityFeeCents ?? 0)" :class="ui.body" />
         <Text :show="pricing()?.serviceFeeCents" :text="copy.t('order.service_fee') + ' · ' + format(pricing()?.serviceFeeCents ?? 0)" :class="ui.body" />
         <Text :show="pricing()?.taxCents" :text="copy.t(pricing()?.taxMode === 'inclusive' ? 'native.checkout.included_tax' : 'order.tax') + ' · ' + format(pricing()?.taxCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.tipCents" :text="copy.t('order.tip') + ' · ' + format(pricing()?.tipCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.storeTipCents" :text="copy.t('checkout.store_tip_line') + ' · ' + format(pricing()?.storeTipCents ?? 0)" :class="ui.body" />
+        <Text :show="pricing()?.discountCents" :text="copy.t('checkout.was') + ' ' + format(pricing()?.undiscountedTotalCents ?? 0)" :class="ui.caption" />
         <Text :text="copy.t('order.total') + ' · ' + format(pricing()?.totalCents ?? 0)" :class="ui.titleStrong" />
         <View :show="(pricing()?.walletCreditAvailableCents ?? 0) > 0" class="gap-2">
           <Text :text="copy.t('checkout.wallet_credit_label')" :class="ui.body" class="font-semibold" />

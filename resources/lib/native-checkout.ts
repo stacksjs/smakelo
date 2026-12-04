@@ -10,7 +10,61 @@ export interface NativeBasketLine extends Required<OrderRequestLine> {
 }
 
 export type NativeOrderDraft = Pick<PlaceOrderInput, 'businessSlug' | 'fulfilment' | 'lines' | 'notes'
-  | 'deliveryAddressId' | 'deliveryAddressToken' | 'scheduledFor' | 'tableCode' | 'tabId' | 'walletCreditCents'>
+  | 'deliveryAddressId' | 'deliveryAddressToken' | 'scheduledFor' | 'tableCode' | 'tabId' | 'walletCreditCents'
+  | 'tipCents' | 'storeTipCents' | 'promoCode' | 'giftMessage' | 'dropoffOption' | 'deliveryInstructions' | 'contactPhone' | 'deliverySpeed'>
+
+export interface NativeCheckoutExtras {
+  tipCents: number
+  storeTip: boolean
+  promoCode: string
+  giftMessage: string
+  dropoffOption: 'door' | 'hand'
+  deliveryInstructions: string
+  contactPhone: string
+  priority: boolean
+}
+
+export const NO_CHECKOUT_EXTRAS: NativeCheckoutExtras = {
+  tipCents: 0,
+  storeTip: false,
+  promoCode: '',
+  giftMessage: '',
+  dropoffOption: 'door',
+  deliveryInstructions: '',
+  contactPhone: '',
+  priority: false,
+}
+
+/**
+ * The extras a native order sends, by the same rules as the web checkout: a
+ * courier tip, drop-off and speed only for delivery, priority only for an
+ * order wanted now, and the kitchen tip never on a table's bill.
+ */
+export function checkoutExtraFields(
+  fulfilment: NativeOrderDraft['fulfilment'],
+  scheduled: boolean,
+  extras: NativeCheckoutExtras,
+  storeTipCents: number,
+): Partial<NativeOrderDraft> {
+  const fields: Partial<NativeOrderDraft> = {
+    promoCode: extras.promoCode.trim().toUpperCase(),
+    giftMessage: extras.giftMessage.trim(),
+    storeTipCents: extras.storeTip && fulfilment !== 'dine_in' ? storeTipCents : 0,
+    tipCents: fulfilment === 'delivery' ? Math.max(0, Math.round(extras.tipCents)) : 0,
+  }
+  if (fulfilment === 'delivery') {
+    fields.dropoffOption = extras.dropoffOption === 'hand' ? 'hand' : 'door'
+    fields.deliveryInstructions = extras.deliveryInstructions.trim()
+    fields.contactPhone = extras.contactPhone.trim()
+    fields.deliverySpeed = extras.priority && !scheduled ? 'priority' : 'standard'
+  }
+  return fields
+}
+
+/** A courier tip as a share of the food, rounded to the cent. */
+export function tipForPercent(subtotalCents: number, percent: number): number {
+  return Math.round((Math.max(0, subtotalCents) * percent) / 100)
+}
 export type NativeReceipt = Pick<PlacedOrder, 'orderId' | 'trackingToken' | 'fulfilment' | 'pricing' | 'scheduledFor' | 'timeZone' | 'currency' | 'walletPaymentExpiresAt'>
 export type NativePlacement = NativeOrderDraft & { placementKey: string, expectedTotalCents: number }
 type NativePayment = { state: 'complete' | 'closed' } | { state: 'payment', path: string }
