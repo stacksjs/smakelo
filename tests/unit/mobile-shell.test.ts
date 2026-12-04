@@ -927,6 +927,35 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
+  test('Discover crops listing photos and keeps photo-free cards readable', async () => {
+    const places = [
+      { id: 1, name: 'Photo Kitchen', slug: 'photo-kitchen', type: 'restaurant', photo: '/images/fixture.jpg' },
+      { id: 2, name: 'Corner Kitchen', slug: 'corner-kitchen', type: 'restaurant' },
+    ]
+    const screen = mountNativeScreen(await screens(), 'Discover', {
+      appURL: origin,
+      apiBase: origin,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativebuyerfixture'
+      },
+      api(path) {
+        return path.startsWith('/api/businesses?') ? { data: places, total: 2, nextOffset: null } : { data: [] }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Corner Kitchen'), 'both listings appear')
+      const photos = screen.ofType('Image').filter(image => image.style.display !== 'none')
+      expect(photos).toHaveLength(1)
+      expect(photos[0].props.source?.uri).toBe(origin + '/images/fixture.jpg')
+      expect(photos[0].props.objectFit).toBe('cover')
+      expect(screen.texts()).toContain('Photo Kitchen')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('Discover keeps a rendered favorite action bound to the shopper who loaded it', async () => {
     const place = { id: 1, name: 'Fixture Kitchen', slug: 'fixture-kitchen', type: 'restaurant' }
     const favorites = Promise.withResolvers<{ data: typeof place[] }>()

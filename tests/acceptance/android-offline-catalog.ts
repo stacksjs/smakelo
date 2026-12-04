@@ -87,7 +87,15 @@ try {
     probe.begin(locale, 'discover')
     await device.pressInHorizontalRow(copy.t('order.pickup'), filters, 'end')
     await recover('discover', locale)
+    if (locale === 'de') {
+      await device.visible('Ayşes Küche', 'down')
+      await device.screenshot('discover-german-pickup-card')
+    }
     await device.press(copy.t('native.browse.reset_filters'), 'up')
+    if (locale === 'de') {
+      await device.visible('Die Zwei', 'down')
+      await device.screenshot('discover-german-directory-card')
+    }
   }
   probe.verify(acceptanceLocales)
 }

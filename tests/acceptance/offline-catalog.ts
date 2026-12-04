@@ -59,15 +59,16 @@ export function createOfflineCatalogProbe() {
         return undefined
       if (params.get('limit') !== (active.screen === 'home' ? '80' : '20'))
         return undefined
-      // Discover can request its default catalog before the selected filters
-      // are applied. Wait for the intended search on entry, then record every retry.
-      if (active.screen === 'discover' && active.attempts.length === 1 && !filteredPickup(params))
+      const language = request.headers.get('accept-language') ?? ''
+      // A previous language or Discover's default filters can still be
+      // loading on entry. Once the target search begins, record every retry.
+      if (active.attempts.length === 1 && (language !== active.locale || (active.screen === 'discover' && !filteredPickup(params))))
         return undefined
       const attempt = active.attempts.at(-1)!
       return {
         unavailable: attempt.expectedStatus === 503,
         record(status: number) {
-          attempt.requests.push({ query: params.toString(), language: request.headers.get('accept-language') ?? '', status })
+          attempt.requests.push({ query: params.toString(), language, status })
         },
       }
     },
