@@ -190,6 +190,68 @@ try {
   inspectChromeTargets = targets
   const attach = (id: string) => connect(`ws://127.0.0.1:${port}/devtools/page/${id}`, { connectTimeoutMs: 4_000 })
 
+  async function stripeFrame(page: Cdp, contains: string, label: string) {
+    return await waitFor(async () => {
+      const { targetInfos } = await page.send('Target.getTargets')
+      for (const target of targetInfos as Target[]) {
+        if (target.type !== 'iframe' || !URL.canParse(target.url) || new URL(target.url).origin !== 'https://js.stripe.com')
+          continue
+        const child = await attach(target.targetId).catch(() => undefined)
+        if (!child)
+          continue
+        if (await read(child, contains).catch(() => false))
+          return child
+        child.disconnect()
+      }
+    }, 35_000, { label })
+  }
+
+  const pay = 'section[data-payment-order] button.storefront-cta:not([disabled])'
+  const paidInTestMode = `/paid, in test mode/i.test(document.querySelector('section[data-payment-order] [role="status"]')?.textContent || '')`
+  const cardField = `Boolean(document.querySelector('input[name="number"]'))`
+  const returnLabel = 'Return to Tipami'
+
+  function visiblePayButton(page: Cdp) {
+    return device.visible('Pay in test mode', 'down', true, 0.06, () => read<boolean>(page, `(() => {
+      const button = document.querySelector(${JSON.stringify(pay)})
+      if (!button || !visualViewport) return false
+      const rect = button.getBoundingClientRect()
+      const x = rect.left + rect.width / 2
+      const y = rect.top + rect.height / 2
+      return x >= visualViewport.offsetLeft && x < visualViewport.offsetLeft + visualViewport.width
+        && y >= visualViewport.offsetTop && y < visualViewport.offsetTop + visualViewport.height
+        && button.contains(document.elementFromPoint(x, y))
+    })()`))
+  }
+
+  async function changePayment(previousAttempt?: string) {
+    return await waitFor(async () => {
+      for (const target of await targets()) {
+        if (target.type !== 'page' || !URL.canParse(target.url))
+          continue
+        const url = new URL(target.url)
+        const attempt = url.searchParams.get('attempt')
+        if (url.origin !== origin || url.pathname !== '/payment/native' || !attempt || !/^[a-f0-9]{32}$/.test(attempt) || attempt === previousAttempt)
+          continue
+        const tab = await attach(target.id).catch(() => undefined)
+        if (!tab)
+          continue
+        // Read only the receipt and change identity. Leave the payment token in the browser.
+        const changeId = await read<string | null>(tab, `(() => {
+          if (document.visibilityState !== 'visible' || !document.body?.innerText.includes('Stripe test mode')) return null
+          const attempts = JSON.parse(sessionStorage.getItem('tipami.native-payment-attempts') || '{}')
+          const encoded = attempts[${JSON.stringify(attempt)}]?.token?.split('.')[0]
+          if (!encoded) return null
+          const grant = JSON.parse(atob(encoded.replaceAll('-', '+').replaceAll('_', '/')))
+          return grant.orderId === ${orderId} && /^[0-9a-f-]{36}$/.test(grant.changeId) ? grant.changeId : null
+        })()`).catch(() => null)
+        if (changeId)
+          return { tab, attempt, changeId }
+        tab.disconnect()
+      }
+    }, 35_000, { label: 'Chrome opened the sandbox payment page for this order change' })
+  }
+
   const browser = await waitFor(async () => {
     const pages = await targets()
     const notice = pages.find(page => page.type === 'page' && page.url === `${origin}/api/payment/notice`)
@@ -283,7 +345,6 @@ try {
   let trustedPayClicks = 0
   const checkoutInput: { type: string, onPayButton: boolean, onReturnLink: boolean, x: number, y: number }[] = []
   const returnLink = 'a[href="tipami://payment-return"]'
-  const returnLabel = 'Return to Tipami'
   const browserTransitions: { event: string, visibility: string, focused: boolean, sinceNavigationMs: number }[] = []
   let payBounds: string | undefined
   let stripeConfirmRequests = 0
@@ -363,28 +424,11 @@ try {
       return Boolean(encoded && JSON.parse(atob(encoded.replaceAll('-', '+').replaceAll('_', '/'))).orderId === ${orderId})
     })()`), 'The hosted form belongs to the native receipt')
 
-    async function stripeFrame(contains: string, label: string) {
-      return await waitFor(async () => {
-        const { targetInfos } = await page.send('Target.getTargets')
-        for (const target of targetInfos as Target[]) {
-          if (target.type !== 'iframe' || !URL.canParse(target.url) || new URL(target.url).origin !== 'https://js.stripe.com')
-            continue
-          const child = await attach(target.targetId).catch(() => undefined)
-          if (!child)
-            continue
-          if (await read(child, contains).catch(() => false))
-            return child
-          child.disconnect()
-        }
-      }, 35_000, { label })
-    }
-
     chrome.stage = method === 'card' ? 'stripe-card-frame' : 'stripe-bank-choice'
     const frame = method === 'card'
-      ? await stripeFrame(`Boolean(document.querySelector('input[name="number"]'))`, 'The live Stripe card frame is ready on the Android device')
+      ? await stripeFrame(page, cardField, 'The live Stripe card frame is ready on the Android device')
       : null
 
-    const pay = 'section[data-payment-order] button.storefront-cta:not([disabled])'
     const alert = 'section[data-payment-order] [role="alert"]'
     const visibleAlerts = `[...document.querySelectorAll(${JSON.stringify(alert)})]
       .filter(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible')
@@ -405,16 +449,7 @@ try {
 
     async function tapPay() {
       // Scroll in the margin until Chrome can deliver a tap to the button's center.
-      const button = await device.visible('Pay in test mode', 'down', true, 0.06, () => read<boolean>(page, `(() => {
-        const button = document.querySelector(${JSON.stringify(pay)})
-        if (!button || !visualViewport) return false
-        const rect = button.getBoundingClientRect()
-        const x = rect.left + rect.width / 2
-        const y = rect.top + rect.height / 2
-        return x >= visualViewport.offsetLeft && x < visualViewport.offsetLeft + visualViewport.width
-          && y >= visualViewport.offsetTop && y < visualViewport.offsetTop + visualViewport.height
-          && button.contains(document.elementFromPoint(x, y))
-      })()`))
+      const button = await visiblePayButton(page)
       assert.equal(button.package, 'com.android.chrome', 'Pay is visible in the system browser')
       payBounds = button.bounds
       await device.tapNode(button)
@@ -437,7 +472,7 @@ try {
       assert.equal(option.package, chromePackage, 'iDEAL is a selectable option in Android Chrome')
       await device.tapNode(option)
       chrome.stage = 'stripe-bank-billing'
-      const bankFrame = await stripeFrame(`/iDEAL/i.test(document.body?.innerText || '')`, 'The Stripe Payment Element exposes its iDEAL fields')
+      const bankFrame = await stripeFrame(page, `/iDEAL/i.test(document.body?.innerText || '')`, 'The Stripe Payment Element exposes its iDEAL fields')
       try {
         await observePayments(bankFrame)
         const filled = []
@@ -547,7 +582,7 @@ try {
         await submitCard(frame, '4242424242424242', 'the replacement card')
       else
         await submitBank(true)
-      await waitFor(async () => await read(page, `/paid, in test mode/i.test(document.querySelector('section[data-payment-order] [role="status"]')?.textContent || '') || undefined`),
+      await waitFor(() => read<boolean>(page, paidInTestMode),
         70_000, { label: 'The browser confirms a successful Stripe sandbox payment' })
       confirmedPayment = true
     }
@@ -623,6 +658,65 @@ try {
   }, 40_000, { label: 'The same paid order reached the kitchen after merchant settlement' })
   console.log(`The native app resumed the paid receipt and opened tracking for order ${orderId}.`)
   chrome.stage = 'paid-receipt'
+
+  if (method === 'card') {
+    chrome.stage = 'order-change-first-payment'
+    const tipCents = 200
+    const tipAmount = nativeMoney(tipCents, '€', 'en')
+    await device.press('native-track-change-tip', 'down')
+    await device.visible('native-track-change-tip-amount', 'down')
+    await device.enterText('native-track-change-tip-amount', '2.00')
+    await device.visible(`Add ${tipAmount}`, 'down')
+    await device.press('native-track-change-confirm', 'down')
+    const first = await changePayment()
+    try {
+      const unpaidCard = await stripeFrame(first.tab, cardField, 'Stripe is ready to take the original tip payment')
+      unpaidCard.disconnect()
+    }
+    finally {
+      first.tab.disconnect()
+    }
+
+    chrome.stage = 'order-change-browser-closed'
+    await device.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    await device.visible('native-track-scroll')
+    assert.equal((await fixtureOrder())?.totalCents, total, 'Closing the unpaid change leaves the order total intact')
+    await device.visible(`Tip for your courier · ${tipAmount}`, 'down')
+    const resumeId = `native-track-resume-change-${first.changeId}`
+    await device.press(resumeId, 'down')
+    chrome.stage = 'order-change-resumed-payment'
+    const second = await changePayment(first.attempt)
+    try {
+      assert(second.changeId === first.changeId, 'The resumed checkout belongs to the original adjustment')
+      const card = await stripeFrame(second.tab, cardField, 'Stripe is ready to take the resumed tip payment')
+      try {
+        await fillCard(card, '4242424242424242')
+        await device.dismissKeyboard()
+        const button = await visiblePayButton(second.tab)
+        assert.equal(button.package, chromePackage)
+        await device.tapNode(button)
+        await waitFor(() => read<boolean>(second.tab, paidInTestMode), 70_000, { label: 'Stripe verified the resumed tip payment' })
+      }
+      finally {
+        card.disconnect()
+      }
+      const link = await device.visible(returnLabel, 'down', true)
+      assert.equal(link.package, chromePackage)
+      await device.tapNode(link)
+    }
+    finally {
+      second.tab.disconnect()
+    }
+
+    await device.visible(nativeMoney(total + tipCents, '€', 'en'), 'down')
+    await waitFor(async () => {
+      const updated = await fixtureOrder()
+      return updated?.id === orderId && updated?.totalCents === total + tipCents
+        && !(await device.uiNodes()).some(node => node['resource-id'] === resumeId)
+    }, 40_000, { label: 'The original paid order includes exactly one tip and no longer offers its pending payment' })
+    chrome.stage = 'order-change-paid'
+    console.log('Android closed and resumed the same Stripe tip adjustment. The order total increased by exactly one tip.')
+  }
 }
 catch (error) {
   await inspectChromeTargets?.().catch(() => {})
