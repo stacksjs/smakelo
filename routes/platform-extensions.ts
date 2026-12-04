@@ -10,7 +10,7 @@ import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistSta
 import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
 import { renderListOgCard, renderPersonOgCard, renderPlaceOgCard } from '../app/Actions/Media/og-card'
 import { readMediaPhoto, uploadBusinessPhoto, uploadReviewPhoto } from '../app/Actions/Media/photos'
-import { activeSurplusBags, createSurplusBag, reserveSurplusBag } from '../app/Actions/Business/surplus'
+import { activeSurplusBags, collectSurplusPickup, createSurplusBag, reserveSurplusBag, verifySurplusPickup } from '../app/Actions/Business/surplus'
 import { submitPartnerInquiry } from '../app/Actions/Merchant/inquiries'
 import { kitchenStatusFor, kitchenTicketForOrder, merchantAnalytics, saveKitchenPrinter, setKitchenBusyMode } from '../app/Actions/Merchant/kitchen-ops'
 import { applyMenuImport, previewMenuImport } from '../app/Actions/Merchant/menu-import'
@@ -1161,6 +1161,24 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
     return response.json({ data: res.bag }, 201)
+  })
+
+  route.post('/merchant/{slug}/surplus/pickups/{operation}', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!viewer || !await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const operation = request?.getParam?.('operation')
+    if (operation !== 'verify' && operation !== 'collect')
+      return response.json({ code: 'pickup_not_found' }, 404)
+    const body = await readJsonBody(request)
+    const result = operation === 'verify'
+      ? await verifySurplusPickup(slug, body.pickupCode)
+      : await collectSurplusPickup(slug, Number(body.reservationId), body.pickupCode, viewer.id)
+    return Response.json(result.ok ? { data: result.pickup } : { code: result.code }, {
+      status: result.ok ? 200 : result.status,
+      headers: { 'Cache-Control': 'private, no-store' },
+    })
   })
 
   // ── Restaurant Story & Team Profile ──

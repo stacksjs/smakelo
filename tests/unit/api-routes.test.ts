@@ -3618,6 +3618,60 @@ describe('what a signed-in stranger still may not do', () => {
       .toEqual({ quantity_remaining: 0 })
   })
 
+  test('only the assigned kitchen can verify and collect a rescue bag once', async () => {
+    const [teamId, otherTeamId] = database.seed('teams', [
+      { name: 'Rescue Team', uuid: crypto.randomUUID() },
+      { name: 'Other Team', uuid: crypto.randomUUID() },
+    ])
+    const { businessId } = shopWithADish({ team_id: teamId })
+    seedShop({ slug: 'other-shop', team_id: otherTeamId })
+    const [bagId] = database.seed('surplus_bags', [{
+      uuid: crypto.randomUUID(), business_id: businessId, title: 'Rescue Box',
+      original_price_cents: 1200, rescue_price_cents: 400, quantity_total: 1, quantity_remaining: 1,
+      pickup_start: '17:30', pickup_end: '19:00',
+    }])
+    const guest = { 'x-visitor': 'rescuecollectguest123456' }
+    const [staff, other, customer] = await Promise.all([
+      signIn(['kitchen'], 'rescue-kitchen@example.invalid'),
+      signIn(['kitchen'], 'rescue-other@example.invalid'),
+      signIn(['customer'], 'rescue-customer@example.invalid'),
+    ])
+    const member = database.connection().query<{ id: number }, [string]>('SELECT id FROM users WHERE email = ?')
+    database.seed('team_members', [
+      { team_id: teamId, user_id: member.get('rescue-kitchen@example.invalid')!.id, role: 'member', status: 'active' },
+      { team_id: otherTeamId, user_id: member.get('rescue-other@example.invalid')!.id, role: 'member', status: 'active' },
+      { team_id: teamId, user_id: member.get('rescue-customer@example.invalid')!.id, role: 'member', status: 'active' },
+    ])
+    const auth = (token: string) => ({ authorization: `Bearer ${token}` })
+    const { reservation } = (await post(`/surplus/${bagId}/reserve`, { quantity: 1 }, guest)).body.data
+    const code = { pickupCode: reservation.pickupCode.toLowerCase() }
+    const verify = '/merchant/a-shop/surplus/pickups/verify'
+    const collect = '/merchant/a-shop/surplus/pickups/collect'
+    expect((await post(verify, code)).status).toBe(401)
+    expect((await post(verify, code, auth(customer))).status).toBe(403)
+    expect((await post(verify, code, auth(other))).status).toBe(403)
+    expect((await post('/merchant/other-shop/surplus/pickups/verify', code, auth(other))).status).toBe(404)
+    expect((await post('/merchant/other-shop/surplus/pickups/collect', { ...code, reservationId: reservation.id }, auth(other))).status).toBe(404)
+    const verified = await post(verify, code, auth(staff))
+    expect(verified).toEqual({ status: 200, body: { data: {
+      id: reservation.id, title: 'Rescue Box', quantity: 1, totalCents: 400, currency: 'usd',
+      pickupStart: '17:30', pickupEnd: '19:00', collectedAt: null,
+    } } })
+    expect((await post(collect, { ...code, reservationId: reservation.id + 1 }, auth(staff))).status).toBe(404)
+    expect((await get('/orders/mine', guest)).body.surplusReservations[0].collectedAt).toBeNull()
+    database.connection().query('DELETE FROM surplus_reservation_details WHERE reservation_id = ?').run(reservation.id)
+    const collectBody = { ...code, reservationId: reservation.id }
+    const collected = await Promise.all([post(collect, collectBody, auth(staff)), post(collect, collectBody, auth(staff))])
+    expect(collected.map(res => res.status)).toEqual([200, 200])
+    expect(collected[0].body.data.collectedAt).toBeString()
+    expect(collected[1]).toEqual(collected[0])
+    expect(database.connection().query('SELECT collected_by_user_id FROM surplus_reservation_details WHERE reservation_id = ?').get(reservation.id))
+      .toEqual({ collected_by_user_id: member.get('rescue-kitchen@example.invalid')!.id })
+    expect((await post(verify, code, auth(staff))).body).toEqual(collected[0].body)
+    expect((await get('/orders/mine', guest)).body.surplusReservations[0])
+      .toMatchObject({ pickupCode: reservation.pickupCode, collectedAt: collected[0].body.data.collectedAt })
+  })
+
   test('history offers independent payments only on the buyer’s eligible orders', async () => {
     const { businessId, productId } = shopWithADish()
     const visitor = { 'x-visitor': 'repeatorderbuyer123456' }

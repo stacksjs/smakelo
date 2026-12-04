@@ -1,0 +1,114 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+const pickupTitle = t('tipami_features.rescue_history_code')
+const verifyLabel = t('tipami_features.rescue_verify')
+const collectLabel = t('tipami_features.rescue_collect')
+const collectedLabel = t('tipami_features.rescue_collected')
+const paymentLabel = t('tipami_features.rescue_collect_payment')
+const invalidCode = t('tipami_features.rescue_invalid_code')
+const pickupNotFound = t('tipami_features.rescue_pickup_not_found')
+const codeConflict = t('tipami_features.rescue_code_conflict')
+const requestFailed = t('tipami_features.rescue_collection_error')
+defineClientPayload({ invalidCode, pickupNotFound, codeConflict, requestFailed })
+</script>
+
+<script client lang="ts">
+import type { SurplusPickup } from '../../app/Actions/Business/surplus'
+import { ACCOUNT_CHANGED, authToken, money, send } from '../functions/session'
+
+const slug = useReactiveProp<string>('slug', '')
+const code = state('')
+const pickup = state<SurplusPickup | null>(null)
+const busy = state(false)
+const error = state('')
+const errors: Record<string, string> = {
+  invalid_pickup_code: {{ invalidCode }},
+  pickup_not_found: {{ pickupNotFound }},
+  pickup_code_conflict: {{ codeConflict }},
+}
+const fallbackError = {{ requestFailed }}
+let sessionVersion = 0
+
+function resetPickup() {
+  pickup.set(null)
+  error.set('')
+}
+
+useEventListener(ACCOUNT_CHANGED, () => {
+  sessionVersion++
+  code.set('')
+  busy.set(false)
+  resetPickup()
+})
+
+async function submitPickup(operation: 'verify' | 'collect') {
+  const shop = slug()
+  const owner = authToken()
+  if (!shop || !owner || busy())
+    return
+  const version = sessionVersion
+  const current = () => version === sessionVersion && shop === slug() && owner === authToken()
+  const reservationId = operation === 'collect' ? pickup()?.id : undefined
+  if (operation === 'verify')
+    resetPickup()
+  busy.set(true)
+  error.set('')
+  try {
+    const response = await send(`/api/merchant/${encodeURIComponent(shop)}/surplus/pickups/${operation}`, {
+      pickupCode: code(),
+      reservationId,
+    })
+    const result = await response.json()
+    if (!current())
+      return
+    if (response.ok && result.data)
+      pickup.set(result.data)
+    else
+      error.set(errors[result.code] || fallbackError)
+  }
+  catch {
+    if (current())
+      error.set(fallbackError)
+  }
+  finally {
+    if (version === sessionVersion)
+      busy.set(false)
+  }
+}
+</script>
+
+<template>
+  <details class="mt-5 console-stat-card">
+    <summary class="font-semibold cursor-pointer">{{ t('tipami_features.rescue_kitchen_title') }}</summary>
+    <form @submit.prevent="submitPickup('verify')" class="grid gap-2 mt-3">
+      <label for="kitchen-rescue-code" class="font-medium text-sm">{{ pickupTitle }}</label>
+      <div class="flex flex-wrap gap-2 items-center">
+        <input
+          id="kitchen-rescue-code"
+          x-model="code"
+          @input="resetPickup()"
+          :disabled="busy()"
+          class="px-3 min-h-11 w-44 font-mono border border-current rounded-lg"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          maxlength="10"
+          required
+        >
+        <button type="submit" :disabled="busy() || !code().trim()" class="storefront-cta-small storefront-secondary">{{ verifyLabel }}</button>
+      </div>
+    </form>
+    <p :if="error()" role="alert" class="mt-2 font-medium text-sm">{{ error() }}</p>
+    <div :if="pickup()" class="grid gap-2 mt-4 text-sm">
+      <div class="flex flex-wrap gap-2 items-center">
+        <strong>{{ pickup().quantity }} × {{ pickup().title }}</strong>
+        <span class="tabular-nums">{{ money(pickup().totalCents, pickup().currency) }}</span>
+        <span>{{ pickup().pickupStart }} - {{ pickup().pickupEnd }}</span>
+      </div>
+      <p :if="pickup().collectedAt" role="status" class="font-semibold">{{ collectedLabel }}</p>
+      <p :if="!pickup().collectedAt">{{ paymentLabel }}</p>
+      <button :if="!pickup().collectedAt" :disabled="busy()" type="button" @click="submitPickup('collect')" class="justify-self-start storefront-cta-small">{{ collectLabel }}</button>
+    </div>
+  </details>
+</template>

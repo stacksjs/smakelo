@@ -26,5 +26,13 @@ export default defineModel({
       required: true,
       validation: { rule: schema.string().required().max(20) },
     },
+    collectedAt: {
+      nullable: true,
+      validation: { rule: schema.string().max(30) },
+    },
+    collectedByUserId: {
+      nullable: true,
+      validation: { rule: schema.number() },
+    },
   },
 } as const)

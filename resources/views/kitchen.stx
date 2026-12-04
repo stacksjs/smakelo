@@ -165,6 +165,7 @@ const canonicalPath = '/kitchen'
           </div>
 
           <KitchenBusyBar :slug="slug()" />
+          <KitchenRescuePickup :slug="slug()" />
 
           <section class="mt-8">
             <h2 class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">

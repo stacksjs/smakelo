@@ -1555,13 +1555,14 @@ onMount(() => {
               <Text :text="'-' + bag.savingsPercent + '%'" class="font-semibold text-[12px] text-success" />
             </View>
             <Text :show="bag.description" :text="bag.description" :class="ui.caption" />
-            <Text :text="bag.pickupStart + ' - ' + bag.pickupEnd + ' · ' + bag.quantityRemaining + ' left'" :class="ui.caption" />
+            <Text :text="copy.t('tipami_features.rescue_pickup', { start: bag.pickupStart, end: bag.pickupEnd }) + ' · ' + copy.t('tipami_features.rescue_left', { count: bag.quantityRemaining })" :class="ui.caption" />
             <View class="flex-row gap-2 items-center justify-between mt-1">
               <Text :text="nativeMoney(bag.rescuePriceCents, nativeCurrencySymbol(bag.currency))" class="font-bold text-[15px] text-fg" />
               <Pressable :class="ui.chipActive" :disabled="surplusBusyId() !== null || bag.quantityRemaining < 1" @click="reserveSurplus(bag.id)">
                 <Text :class="ui.chipActiveText" :text="bag.quantityRemaining < 1 ? copy.t('tipami_features.rescue_sold_out') : copy.t('tipami_features.rescue_reserve')" />
               </Pressable>
             </View>
+            <Text :text="copy.t('tipami_features.rescue_pay_short')" :class="ui.caption" />
             <Text :show="surplusCodes()[bag.id]" :text="copy.t('tipami_features.rescue_history_code') + ' ' + (surplusCodes()[bag.id] || '')" class="font-semibold text-[13px] text-success" />
             <Text :show="surplusNotice()?.bagId === bag.id" :text="surplusNotice()?.message || ''" :class="ui.caption" />
             <Pressable :show="surplusCodes()[bag.id] || (surplusNotice()?.bagId === bag.id && surplusNotice()?.uncertain)" :class="ui.secondary" @click="craft.navigation.open('/orders')">

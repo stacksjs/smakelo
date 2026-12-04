@@ -189,7 +189,8 @@ onMount(() => {
         </View>
         <Text :text="reservation.businessName" :class="ui.body" />
         <Text :text="copy.t('tipami_features.rescue_pickup', { start: reservation.pickupStart, end: reservation.pickupEnd })" :class="ui.caption" />
-        <Text :text="copy.t('tipami_features.rescue_history_code') + ' ' + reservation.pickupCode" class="font-semibold text-[15px] text-fg" />
+        <Text :show="!reservation.collectedAt" :text="copy.t('tipami_features.rescue_history_code') + ' ' + reservation.pickupCode" class="font-semibold text-[15px] text-fg" />
+        <Text :text="copy.t(reservation.collectedAt ? 'tipami_features.rescue_collected' : 'tipami_features.rescue_pay_at_pickup')" :class="ui.caption" />
       </View>
     </View>
 

@@ -59,6 +59,7 @@ export interface SurplusReservationView {
   pickupCode: string
   pickupStart: string
   pickupEnd: string
+  collectedAt: string | null
 }
 
 function toReservationView(row: Record<string, unknown>): SurplusReservationView {
@@ -75,12 +76,13 @@ function toReservationView(row: Record<string, unknown>): SurplusReservationView
     pickupCode: String(row.pickup_code),
     pickupStart: String(row.pickup_start ?? '19:30'),
     pickupEnd: String(row.pickup_end ?? '21:00'),
+    collectedAt: row.collected_at == null ? null : String(row.collected_at),
   }
 }
 
 const reservationSelect = `
   SELECT sr.id, sr.uuid, sr.surplus_bag_id, sr.customer_id, sr.quantity, sr.total_cents, sr.pickup_code,
-    sb.title, sb.quantity_remaining, b.slug AS business_slug, b.name AS business_name,
+    sb.title, sb.quantity_remaining, b.slug AS business_slug, b.name AS business_name, details.collected_at,
     COALESCE(details.pickup_start, sb.pickup_start) AS pickup_start,
     COALESCE(details.pickup_end, sb.pickup_end) AS pickup_end,
     COALESCE(details.currency, m.currency, 'usd') AS currency
@@ -99,10 +101,67 @@ export async function surplusReservationsForBuyer(visitorToken: unknown, userId:
   const placeholders = customerIds.map(() => '?').join(', ')
   const rows = await db.unsafe(`
     ${reservationSelect}
-    WHERE sr.customer_id IN (${placeholders}) AND sr.status = 'reserved'
+    WHERE sr.customer_id IN (${placeholders}) AND sr.status IN ('reserved', 'collected')
     ORDER BY sr.id DESC
   `, customerIds).execute() as Array<Record<string, unknown>>
   return rows.map(toReservationView)
+}
+
+export type SurplusPickup = Pick<SurplusReservationView,
+  'id' | 'title' | 'quantity' | 'totalCents' | 'currency' | 'pickupStart' | 'pickupEnd' | 'collectedAt'>
+
+type PickupResult =
+  | { ok: true, pickup: SurplusPickup }
+  | { ok: false, status: 404 | 409 | 422, code: 'pickup_not_found' | 'pickup_code_conflict' | 'invalid_pickup_code' }
+
+export async function verifySurplusPickup(businessSlug: string, input: unknown, reservationId?: number): Promise<PickupResult> {
+  const code = typeof input === 'string' ? input.trim().toUpperCase() : ''
+  if (!/^RES-[A-F0-9]{6}$/.test(code))
+    return { ok: false, status: 422, code: 'invalid_pickup_code' }
+
+  const rows = await db.unsafe(`
+    ${reservationSelect}
+    WHERE b.slug = ? AND b.deleted_at IS NULL AND sr.pickup_code = ?
+      AND sr.status IN ('reserved', 'collected')
+      AND (? IS NULL OR sr.id = ?)
+    LIMIT 2
+  `, [businessSlug, code, reservationId ?? null, reservationId ?? null]).execute() as Array<Record<string, unknown>>
+  if (!rows.length)
+    return { ok: false, status: 404, code: 'pickup_not_found' }
+  if (rows.length > 1)
+    return { ok: false, status: 409, code: 'pickup_code_conflict' }
+
+  const { id, title, quantity, totalCents, currency, pickupStart, pickupEnd, collectedAt } = toReservationView(rows[0]!)
+  return { ok: true, pickup: { id, title, quantity, totalCents, currency, pickupStart, pickupEnd, collectedAt } }
+}
+
+export async function collectSurplusPickup(
+  businessSlug: string,
+  reservationId: number,
+  pickupCode: unknown,
+  staffId: number,
+): Promise<PickupResult> {
+  if (!Number.isSafeInteger(reservationId) || reservationId < 1)
+    return { ok: false, status: 404, code: 'pickup_not_found' }
+
+  return await db.transaction(async () => {
+    const result = await verifySurplusPickup(businessSlug, pickupCode, reservationId)
+    if (!result.ok || result.pickup.collectedAt)
+      return result
+
+    const { pickup } = result
+    const collectedAt = new Date().toISOString()
+    await db.unsafe(`
+      INSERT INTO surplus_reservation_details
+        (reservation_id, currency, pickup_start, pickup_end, collected_at, collected_by_user_id)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (reservation_id) DO UPDATE SET
+        collected_at = excluded.collected_at,
+        collected_by_user_id = excluded.collected_by_user_id
+    `, [pickup.id, pickup.currency, pickup.pickupStart, pickup.pickupEnd, collectedAt, staffId]).execute()
+    await db.unsafe("UPDATE surplus_reservations SET status = 'collected' WHERE id = ?", [pickup.id]).execute()
+    return { ok: true, pickup: { ...pickup, collectedAt } }
+  }, sqliteWriteOptions())
 }
 
 function parseTags(raw: unknown): string[] {
@@ -271,6 +330,21 @@ export async function createSurplusBag(
   return { ok: true, bag: toBagView(inserted[0]!) }
 }
 
+async function nextSurplusPickupCode(businessId: number): Promise<string> {
+  while (true) {
+    const code = `RES-${crypto.randomUUID().slice(0, 6).toUpperCase()}`
+    const [existing] = await db.unsafe(`
+      SELECT 1
+      FROM surplus_reservations sr
+      JOIN surplus_bags sb ON sb.id = sr.surplus_bag_id
+      WHERE sb.business_id = ? AND sr.pickup_code = ?
+      LIMIT 1
+    `, [businessId, code]).execute() as unknown as unknown[]
+    if (!existing)
+      return code
+  }
+}
+
 export async function reserveSurplusBag(
   bagId: number,
   buyer: { visitorToken: unknown, userId: number | null },
@@ -337,7 +411,7 @@ export async function reserveSurplusBag(
     ).execute()
 
     const uuid = attemptKey ?? crypto.randomUUID()
-    const pickupCode = `RES-${crypto.randomUUID().slice(0, 6).toUpperCase()}`
+    const pickupCode = await nextSurplusPickupCode(Number(bag.business_id))
     const totalCents = Number(bag.rescue_price_cents) * quantity
 
     const [inserted] = await db.unsafe(`
