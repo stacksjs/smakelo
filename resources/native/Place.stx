@@ -2049,14 +2049,14 @@ onMount(() => {
     <View :class="ui.card" class="gap-3 mt-5 border border-line">
       <Text :text="dish()?.name" :class="ui.titleStrong" />
       <Text :show="dish()?.allergens.length" :text="copy.t('native.basket.contains', { allergens: (dish()?.allergens ?? []).join(', ') })" :class="ui.caption" />
-      <View :for="group in dish()?.groups ?? []" :key="group.id" class="gap-2">
-        <Text :text="group.name + ' · ' + copy.t(group.min ? 'native.basket.required' : 'native.basket.optional')" :class="ui.titleStrong" />
-        <View :for="option in group.options" :key="option.id">
+      <View :for="modifierGroup in dish()?.groups ?? []" :key="modifierGroup.id" class="gap-2">
+        <Text :text="modifierGroup.name + ' · ' + copy.t(modifierGroup.min ? 'native.basket.required' : 'native.basket.optional')" :class="ui.titleStrong" />
+        <View :for="option in modifierGroup.options" :key="option.id">
           <Pressable
-            :class="choices()[group.id]?.includes(option.id) ? ui.chipActive : ui.chip"
-            @click="chooseOption(group, option.id)"
+            :class="choices()[modifierGroup.id]?.includes(option.id) ? ui.chipActive : ui.chip"
+            @click="chooseOption(modifierGroup, option.id)"
           >
-            <Text :class="choices()[group.id]?.includes(option.id) ? ui.chipActiveText : ui.chipText" :text="option.name + (option.priceDeltaCents ? ' · ' + nativeMoney(option.priceDeltaCents, currency(), copy.locale) : '') + (choices()[group.id]?.includes(option.id) ? ' · ' + copy.t('native.basket.selected') : '')" />
+            <Text :class="choices()[modifierGroup.id]?.includes(option.id) ? ui.chipActiveText : ui.chipText" :text="option.name + (option.priceDeltaCents ? ' · ' + nativeMoney(option.priceDeltaCents, currency(), copy.locale) : '') + (choices()[modifierGroup.id]?.includes(option.id) ? ' · ' + copy.t('native.basket.selected') : '')" />
           </Pressable>
         </View>
       </View>
