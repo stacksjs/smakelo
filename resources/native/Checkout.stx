@@ -870,11 +870,17 @@ async function track() {
     return
   const owner = checkout
   try {
-    if (!await owner.current() || !isCurrent(owner) || receipt() !== order)
+    console.info('[checkout tracking] checking buyer session')
+    if (!await owner.current() || !isCurrent(owner) || receipt() !== order) {
+      console.info('[checkout tracking] buyer session or receipt changed')
       return
+    }
+    console.info('[checkout tracking] dispatching navigation')
     craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken) + '&checkout=1')
+    console.info('[checkout tracking] navigation message sent')
   }
   catch (cause) {
+    console.info('[checkout tracking] handoff failed')
     if (isCurrent(owner))
       error.set(checkoutError(cause, 'native.tracking.load_failed'))
   }

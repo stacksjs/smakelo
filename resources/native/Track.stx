@@ -156,7 +156,11 @@ async function refresh(view: TrackingView, showLoading = false) {
     buyer ??= await api.bindSession()
     if (tracking !== view)
       return
+    if (checkoutReceipt)
+      console.info('[checkout tracking] requesting the order')
     const res = await buyer.send(`/api/orders/track/${encodeURIComponent(view.code)}`)
+    if (checkoutReceipt)
+      console.info('[checkout tracking] order response status', res.status)
     if (!await currentBuyer(view, buyer) || view.deliveryRevision !== deliveryRevision)
       return
     if (!res.ok || !res.body?.data) {
@@ -231,6 +235,8 @@ async function refresh(view: TrackingView, showLoading = false) {
 function startTracking() {
   if (tracking || !code || !craft.navigation.isFocused() || craft.lifecycle.getState() === 'background')
     return
+  if (checkoutReceipt)
+    console.info('[checkout tracking] tracking screen is active')
   tracking = { code, refreshing: false, queued: null, missing: false, deliveryRevision: 0, supportRequest: 0 }
   void refresh(tracking, true)
 }
