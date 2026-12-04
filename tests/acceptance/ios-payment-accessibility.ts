@@ -19,7 +19,7 @@ const editableRoles = ['TextField', 'SecureTextField', 'TextView']
 
 /** Report the WebKit subtree and known field names without returning any AX text or values. */
 export function reportPaymentAccessibility(snapshot: string) {
-  const labels = Object.fromEntries(paymentLabels.map(label => [label, false])) as Record<typeof paymentLabels[number], boolean>
+  const labels: Record<string, boolean> = Object.fromEntries(paymentLabels.map(label => [label, false]))
   const fieldAttributes: Partial<Record<keyof typeof fieldNames, Set<string>>> = {}
   const editableRolesInWebViews: Record<string, number> = {}
   let webViewCount = 0
@@ -45,7 +45,7 @@ export function reportPaymentAccessibility(snapshot: string) {
       const name = attribute[1]!
       const value = attribute[2]!
       if (name === 'label' && Object.hasOwn(labels, value))
-        labels[value as keyof typeof labels] = true
+        labels[value] = true
       if (!editableRoles.includes(role))
         continue
       const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, '')
