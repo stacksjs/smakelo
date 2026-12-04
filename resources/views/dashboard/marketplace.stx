@@ -457,7 +457,7 @@ defineClientPayload({ operationLabels, showListingConnect })
   <section :if="active() === 'paymentReview' && !failure()" class="mt-7" aria-labelledby="marketplace-payment-review">
     <div class="flex flex-wrap gap-2 items-center justify-between">
       <h2 id="marketplace-payment-review" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('marketplace.payment_review_title') }}</h2>
-      <Button variant="secondary" :disabled="working()" @click="load">{{ t('marketplace.payment_review_refresh') }}</Button>
+      <Button variant="secondary" :disabled="working()" @click="refreshPaymentReview">{{ t('marketplace.payment_review_refresh') }}</Button>
     </div>
     <form @submit.prevent="findCancellationPayment()" class="flex flex-wrap gap-2 items-end mt-4" role="search" aria-label="{{ t('marketplace.find_cancellation') }}">
       <div class="w-full sm:w-52">
@@ -1219,7 +1219,7 @@ const cancellationOrderEdit = state<string | null>(null)
 const cancellationOrderDraft = derived(() => cancellationOrderEdit() ?? cancellationOrderParam() ?? '')
 const cancellationLookup = state<{ state: 'loading' | 'invalid' | 'missing' | 'unavailable' | 'ready', data?: CancellationLookup } | null>(null)
 const foundCancellation = derived(() => cancellationLookup()?.data ?? null)
-let cancellationLookupRequest = 0
+let cancellationLookupRequest: AbortController | undefined
 type PaymentPanel = 'cancellations' | 'dineIn' | 'wallet' | 'destination'
 const loadingPaymentPanels = { cancellations: 'loading', dineIn: 'loading', wallet: 'loading', destination: 'loading' } as const
 const paymentPanels = state<Record<PaymentPanel, 'loading' | 'ready' | 'unavailable'>>(loadingPaymentPanels)
@@ -1442,7 +1442,6 @@ async function load() {
         transferBalance.set(null)
         destinationSettlementNotice.set('')
         await Promise.all([
-          cancellationLookup()?.state === 'ready' ? loadCancellationPayment() : null,
           receivePaymentPanel('cancellations', read<Data<PaymentCheck[]>>('/api/admin/cancellation-payments'), data => paymentReview.set(data)),
           receivePaymentPanel('dineIn', read<Data<DineRefund[]>>('/api/admin/dine-refunds'), data => dineRefunds.set(data)),
           receivePaymentPanel('wallet', read<Data<WalletTransfer[]>>('/api/admin/wallet-transfers'), data => walletTransfers.set(data)),
@@ -1503,7 +1502,10 @@ async function load() {
   }
 }
 
-onDestroy(() => queueRequest?.abort())
+onDestroy(() => {
+  queueRequest?.abort()
+  cancellationLookupRequest?.abort()
+})
 
 function supportOrderNumber(value: string | undefined) {
   if (value === undefined || !/^[0-9]+$/.test(value))
@@ -1521,7 +1523,7 @@ function editCancellationOrder(value: string) {
 function findCancellationPayment() {
   const order = supportOrderNumber(cancellationOrderDraft().trim())
   if (order === null) {
-    cancellationLookupRequest++
+    cancellationLookupRequest?.abort()
     cancellationLookup.set({ state: 'invalid' })
     return
   }
@@ -1535,14 +1537,14 @@ function findCancellationPayment() {
 
 function clearCancellationOrder() {
   cancellationOrderEdit.set(null)
-  cancellationLookupRequest++
+  cancellationLookupRequest?.abort()
   cancellationLookup.set(null)
   if (cancellationOrderParam() !== undefined)
     searchParams.delete('orderId')
 }
 
 async function loadCancellationPayment() {
-  const request = ++cancellationLookupRequest
+  cancellationLookupRequest?.abort()
   const param = cancellationOrderParam()
   if (param === undefined) {
     cancellationLookup.set(null)
@@ -1554,10 +1556,12 @@ async function loadCancellationPayment() {
     return
   }
 
+  const request = new AbortController()
+  cancellationLookupRequest = request
   cancellationLookup.set({ state: 'loading' })
-  const remainsCurrent = () => request === cancellationLookupRequest && cancellationOrderParam() === param
+  const remainsCurrent = () => !request.signal.aborted && cancellationOrderParam() === param
   try {
-    const { data } = await dashboardApi<Data<CancellationLookup>>(`/api/admin/cancellation-payments/by-order/${order}`)
+    const { data } = await dashboardApi<Data<CancellationLookup>>(`/api/admin/cancellation-payments/by-order/${order}`, { signal: request.signal })
     if (remainsCurrent())
       cancellationLookup.set({ state: 'ready', data })
   }
@@ -1565,6 +1569,10 @@ async function loadCancellationPayment() {
     if (remainsCurrent())
       cancellationLookup.set({ state: error instanceof DashboardApiError && error.status === 404 ? 'missing' : 'unavailable' })
   }
+}
+
+async function refreshPaymentReview() {
+  await Promise.all([load(), loadCancellationPayment()])
 }
 
 function findSupportOrder() {
@@ -2221,7 +2229,10 @@ async function postChange(change: Operation | null, close: () => void) {
     if (section === 'paymentReview')
       cancellationRefundCheck.set(null)
     close()
-    await load()
+    if (active() === 'paymentReview')
+      await refreshPaymentReview()
+    else
+      await load()
     if (observingChange() && change.courierTransfer && result?.data?.state)
       courierTransferNotice.set(labels.courierTransferStates[result.data.state])
     else if (observingChange())

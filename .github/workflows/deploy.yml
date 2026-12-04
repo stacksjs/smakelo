@@ -674,6 +674,10 @@ jobs:
         if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
         run: bun .github/scripts/verify-marketplace-styles.ts
 
+      - name: Verify Marketplace Payment Review in Chromium
+        if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production' && steps.scope.outputs.site != 'docs'
+        run: bun tests/acceptance/marketplace-payment-review.ts
+
       - name: Verify password-protected documentation
         if: steps.check.outputs.configured == 'true' && (inputs.environment || 'production') == 'production'
         env:
