@@ -3,6 +3,7 @@ import type { CatalogScreen } from './offline-catalog'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
 import process from 'node:process'
+import { waitFor } from '@stacksjs/testing/browser'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { nativeLanguageOptions } from '../../resources/functions/native-language'
 import { acceptanceCopy, acceptanceLocales } from './android-checkout'
@@ -86,6 +87,21 @@ async function selectLanguage(locale: AcceptanceLocale) {
   await device.visible(acceptanceCopy(locale).t('native.account.language_selected', { language: language.label }))
 }
 
+async function showHome(label: string) {
+  await device.press(label)
+  const screen = await waitFor(async () => {
+    const ids = (await device.uiNodes()).map(node => node['resource-id'])
+    if (ids.includes('native-home-scroll'))
+      return 'home'
+    if (ids.includes('native-place-scroll'))
+      return 'place'
+  }, 35_000, { label: 'The selected Home tab or its retained place' })
+  if (screen === 'place') {
+    await device.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    await device.visible('native-home-scroll')
+  }
+}
+
 async function verifyNarrowCards() {
   checkingCardPhotos = true
   const english = acceptanceCopy('en')
@@ -159,7 +175,7 @@ try {
     await selectLanguage(locale)
 
     probe.begin(locale, 'home')
-    await device.press(copy.t('nav.home'))
+    await showHome(copy.t('nav.home'))
     await recover('home', locale)
 
     await device.open('discover')
