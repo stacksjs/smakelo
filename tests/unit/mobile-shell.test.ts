@@ -1902,6 +1902,63 @@ describe('live native order tracking', () => {
     }
   }, 30_000)
 
+  test('a buyer adds a photo for the courier from tracking and can take it back', async () => {
+    const uploads: any[] = []
+    const removed: string[] = []
+    let photos: Array<{ id: string, url: string, kind: string }> = []
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      sessionTokenKey: `tipami.session:${origin}`,
+      secureStorage: { [`tipami.session:${origin}`]: 'photo-buyer-fixture', 'tipami.visitor': 'nativetrackingfixture' },
+      capabilities: ['files'],
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+        if (module === 'Files' && method === 'pickImage')
+          return { path: '/tmp/door.jpg', name: 'door.jpg', type: 'image/jpeg', size: 2048, source: (args[0] as any).source }
+      },
+      api(path, request) {
+        if (path.endsWith('/issues'))
+          return { data: [], canReport: false, reportableItems: [] }
+        if (path.endsWith('/photos') && request?.method === 'POST') {
+          uploads.push(request.body)
+          photos = [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', url: '/api/order-photos/aaaa', kind: 'instruction' }]
+          return status(201, { data: photos[0] })
+        }
+        if (path.includes('/photos/') && request?.method === 'DELETE') {
+          removed.push(path.split('/').pop()!)
+          photos = []
+          return { data: { id: removed.at(-1) } }
+        }
+        return { data: {
+          status: 'PROCESSING', orderType: 'DELIVERY', currency: 'usd', business: { name: 'Fixture Kitchen' },
+          deliveryAddress: '1 Fixture St', delivery: { dropoffOption: 'door', instructions: '', phone: '', editable: true },
+          handoff: { photos: { instruction: photos, dish: [], dropoff: null } }, items: [], totalCents: 1800,
+        } }
+      },
+    })
+    const shown = (id: string) => screen.byTestID(id)?.style.display !== 'none'
+    try {
+      await screen.waitFor(() => Boolean(screen.byTestID('native-track-photo-camera')) && shown('native-track-photos'), 'photos for the courier are offered')
+      await screen.settle()
+      screen.press(screen.byTestID('native-track-photo-camera')!)
+      await screen.waitFor(() => uploads.length === 1, 'the photo is sent')
+      const form = uploads[0]
+      expect(form.get('kind')).toBe('instruction')
+      expect(form.get('photo')).toMatchObject({ path: '/tmp/door.jpg', type: 'image/jpeg' })
+      await screen.waitFor(() => Boolean(screen.byTestID('native-track-photo-remove-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')), 'the photo is listed')
+      expect(screen.ofType('Image').some(node => node.props.source?.uri === 'file:///tmp/door.jpg')).toBe(true)
+
+      screen.press(screen.byTestID('native-track-photo-remove-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')!)
+      await screen.waitFor(() => removed.length === 1 && !screen.byTestID('native-track-photo-remove-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), 'the photo is taken back')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('discards delayed snapshots from a previous tracking code', async () => {
     const stale = Promise.withResolvers<{ data: object }>()
     const first = { business: { name: 'Previous fixture kitchen' }, status: 'PENDING', orderType: 'DELIVERY' }

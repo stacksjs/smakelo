@@ -69,6 +69,10 @@ const tipamiShell = {
     secureStorage: true,
     haptics: true,
     share: true,
+    // A buyer shows the courier their door: a photo taken or chosen on the
+    // device, sent from tracking (resources/native/Track.stx).
+    camera: true,
+    filePicker: true,
     // An order on its way is a Live Activity, and a tap on it comes back in
     // as a `tipami://` link (resources/lib/order-activity.ts).
     liveActivities: true,
@@ -93,6 +97,8 @@ const shells = {
     usageDescriptions: {
       NSLocationWhenInUseUsageDescription: 'Share your courier location so Tipami can assign deliveries and show customers your progress.',
       NSLocationAlwaysAndWhenInUseUsageDescription: 'While courier location sharing is on, Tipami can record your position in the background. You can stop sharing in the courier console.',
+      NSCameraUsageDescription: 'Take a photo of your door or entrance so your courier knows where to leave your order.',
+      NSPhotoLibraryUsageDescription: 'Choose a photo of your door or entrance so your courier knows where to leave your order.',
     },
     deviceFamilies: ['iphone'],
     orientations: ['portrait'],

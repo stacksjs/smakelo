@@ -247,7 +247,9 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
       headers['X-Visitor'] = visitor
     if (token)
       headers.Authorization = `Bearer ${token}`
-    if (body !== undefined)
+    // A form (a photo) goes as the host builds it, multipart with its own boundary.
+    const form = isNativeForm(body)
+    if (body !== undefined && !form)
       headers['Content-Type'] = 'application/json'
     if (!token && !['GET', 'HEAD', 'OPTIONS'].includes(upper)) {
       const csrf = await guestCsrfHeaders()
@@ -257,7 +259,7 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
     return await request(path, {
       method: upper,
       headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : { body: form ? body as BodyInit : JSON.stringify(body) }),
     })
   }
 
@@ -293,6 +295,11 @@ export function createNativeApi(host: NativeApiHost, origin = nativeApiOrigin(ho
   }
 
   return { origin, readToken, saveToken, clearToken, browseBusinesses, readPublic, send, bindSession, bindExistingSession }
+}
+
+function isNativeForm(body: unknown): boolean {
+  const Form = (globalThis as { FormData?: new () => unknown }).FormData
+  return typeof Form === 'function' && body instanceof Form
 }
 
 export function onNativeSessionChange(host: NativeApiHost, callback: () => void): () => void {

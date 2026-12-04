@@ -796,6 +796,84 @@ function changeArrival(): string {
   return arrival && zone ? copy.t('tracking.arrives_window', { window: timeWindowLabel(arrival.earliest, arrival.latest, zone, copy.locale) }) : ''
 }
 
+// Photos for the courier: which door, gate or entrance. Taken or chosen on
+// the device and sent as the web sends them, one file in the field `photo`.
+interface InstructionPhoto { id: string, url: string }
+const photoSending = state(false)
+const photoError = state('')
+const localPhotos = state<Record<string, string>>({})
+const instructionPhotos = derived(() => ((handoff()?.photos?.instruction ?? []) as InstructionPhoto[]))
+const canAddPhotos = derived(() => Boolean(delivery()?.editable) && typeof craft.files?.pickImage === 'function' && instructionPhotos().length < 3)
+
+function photosPath(view: TrackingView, suffix = ''): string {
+  return `/api/orders/track/${encodeURIComponent(view.code)}/photos${suffix}`
+}
+
+async function addPhoto(source: 'camera' | 'library') {
+  const view = tracking
+  const buyer = view?.buyer
+  if (!view || !buyer || photoSending() || !craft.files)
+    return
+  photoError.set('')
+  const file = await craft.files.pickImage({ source, maxPixels: 2048, quality: 0.8 }).catch(() => null)
+  if (!file || tracking !== view)
+    return
+  photoSending.set(true)
+  try {
+    const form = new FormData()
+    form.append('kind', 'instruction')
+    form.append('photo', file as unknown as Blob)
+    const res = await buyer.send(photosPath(view), 'POST', form)
+    if (tracking !== view)
+      return
+    if (!res.ok || !res.body?.data?.id) {
+      photoError.set(String(res.body?.message || copy.t('order_photos.failed')))
+      return
+    }
+    localPhotos.set({ ...localPhotos(), [res.body.data.id]: file.path })
+    refreshTracking()
+  }
+  catch {
+    if (tracking === view)
+      photoError.set(copy.t('order_photos.failed'))
+  }
+  finally {
+    if (tracking === view)
+      photoSending.set(false)
+  }
+}
+
+async function removePhoto(id: string) {
+  const view = tracking
+  const buyer = view?.buyer
+  if (!view || !buyer || photoSending())
+    return
+  photoSending.set(true)
+  photoError.set('')
+  try {
+    const res = await buyer.send(photosPath(view, '/' + encodeURIComponent(id)), 'DELETE')
+    if (tracking !== view)
+      return
+    if (res.ok)
+      refreshTracking()
+    else
+      photoError.set(String(res.body?.message || copy.t('order_photos.remove_failed')))
+  }
+  catch {
+    if (tracking === view)
+      photoError.set(copy.t('order_photos.remove_failed'))
+  }
+  finally {
+    if (tracking === view)
+      photoSending.set(false)
+  }
+}
+
+function localPhoto(id: string): string {
+  const path = localPhotos()[id]
+  return path ? (path.startsWith('file:') ? path : 'file://' + path) : ''
+}
+
 function openPlace() {
   const slug = order()?.business?.slug
   if (slug)
@@ -870,6 +948,28 @@ onMount(() => {
           <Pressable :class="ui.secondary" @click="openDelivery()" testID="native-track-edit-delivery">
             <Text :class="ui.secondaryText" :text="copy.t('checkout.instructions_title')" />
           </Pressable>
+        </View>
+
+        <View :show="delivery() && (instructionPhotos().length || canAddPhotos())" class="gap-2 mt-1" testID="native-track-photos">
+          <Text :text="copy.t('order_photos.instruction_title')" :class="ui.body" class="font-semibold" />
+          <Text :text="copy.t('order_photos.instruction_hint')" :class="ui.caption" />
+          <View :for="(photo, index) in instructionPhotos()" :key="photo.id" :class="ui.row" class="border-b border-line">
+            <Image :show="localPhoto(photo.id)" :source="{ uri: localPhoto(photo.id) }" class="h-12 w-12 rounded-[10px]" resizeMode="cover" />
+            <Icon :show="!localPhoto(photo.id)" symbol="photo" class="text-[22px] text-fg-muted" />
+            <Text class="flex-1" :class="ui.body" :text="copy.t('order_photos.instruction_title') + ' · ' + (index + 1)" />
+            <Pressable :show="delivery()?.editable" :disabled="photoSending()" :accessibilityLabel="copy.t('order_photos.remove')" :testID="'native-track-photo-remove-' + photo.id" @click="removePhoto(photo.id)">
+              <Icon symbol="trash" class="text-[17px] text-fg" />
+            </Pressable>
+          </View>
+          <View :show="canAddPhotos()" class="flex-row gap-2">
+            <Pressable class="flex-1" :class="ui.secondary" :disabled="photoSending()" testID="native-track-photo-camera" @click="addPhoto('camera')">
+              <Text :class="ui.secondaryText" :text="photoSending() ? copy.t('order_photos.sending') : copy.t('order_photos.proof_take')" />
+            </Pressable>
+            <Pressable class="flex-1" :class="ui.secondary" :disabled="photoSending()" testID="native-track-photo-library" @click="addPhoto('library')">
+              <Text :class="ui.secondaryText" :text="copy.t('order_photos.add')" />
+            </Pressable>
+          </View>
+          <Text :show="photoError()" :text="photoError()" :class="ui.danger" testID="native-track-photo-error" />
         </View>
 
         <View :if="editingDelivery()" class="gap-2 mt-1">
