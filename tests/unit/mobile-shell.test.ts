@@ -1813,6 +1813,7 @@ describe('live native order tracking', () => {
     const quotes: any[] = []
     const made: any[] = []
     const opened: any[] = []
+    const pendingTip = Promise.withResolvers<object>()
     let confirmed = 0
     let paid = false
     const screen = mountNativeScreen(await trackingScreen(), 'Track', {
@@ -1855,12 +1856,14 @@ describe('live native order tracking', () => {
           if (request?.method === 'POST') {
             const body = JSON.parse(String(request.body))
             made.push(body)
+            if (paid)
+              return pendingTip.promise
             return { data: { adjustment: { id: 'chg-' + made.length, kind: body.kind, amountCents: body.expectedCents, status: paid ? 'pending' : 'applied', needsPayment: paid }, quote: {} } }
           }
           return { data: { paid, tipCents: 0, subtotalCents: 2000, totalCents: 1800, currency: 'usd', market: 'los-angeles', changes: {}, adjustments: [] } }
         }
         return { data: {
-          status: 'PROCESSING', orderType: 'DELIVERY', currency: 'usd', business: { name: 'Fixture Kitchen', slug: 'fixture-kitchen' },
+          status: 'PROCESSING', orderType: 'DELIVERY', currency: 'usd', business: { name: path.endsWith(nextCode) ? 'Replacement Kitchen' : 'Fixture Kitchen', slug: 'fixture-kitchen' },
           items: [{ name: 'Tacos', quantity: 2 }], totalCents: 1800, changes: { items: true, tip: true, priority: false, address: false },
         } }
       },
@@ -1891,13 +1894,34 @@ describe('live native order tracking', () => {
       await screen.waitFor(() => screen.texts().includes('Add $3.00'), 'the tip is priced')
       expect(screen.texts()).toContain('Your order is already paid, so this is a separate payment.')
       screen.press(screen.byTestID('native-track-change-confirm')!)
+      await screen.waitFor(() => made.length === 2, 'the tip submission is in flight')
+      expect(screen.byTestID('native-track-change-items')?.props.disabled).toBe(true)
+      expect(screen.byTestID('native-track-change-tip-amount')?.props.editable).toBe(false)
+      expect(screen.byTestID('native-track-change-confirm')?.props.disabled).toBe(true)
+      screen.press(screen.byTestID('native-track-change-confirm')!)
+      expect(made).toHaveLength(2)
+      pendingTip.resolve({ data: { adjustment: { id: 'chg-2', needsPayment: true } } })
       await screen.waitFor(() => confirmed === 1, 'the separate charge is confirmed with the server')
       expect(opened).toHaveLength(1)
       expect(String(opened[0][0])).toBe(`${origin}/payment/native#grantfixture.${'a'.repeat(43)}`)
       expect(opened[0][1]).toMatchObject({ mode: 'auth', callbackScheme: 'tipami' })
       await screen.waitFor(() => screen.texts().includes('Your order was updated.'), 'the paid tip is reported')
+
+      await screen.settle()
+      screen.press(screen.byTestID('native-track-change-tip')!)
+      await screen.waitFor(() => Boolean(screen.byTestID('native-track-change-tip-15')), 'another tip can be drafted')
+      screen.press(screen.byTestID('native-track-change-tip-15')!)
+      await screen.waitFor(() => screen.texts().includes('Add $3.00'), 'the original order has an open quote')
+      screen.newParams({ code: nextCode })
+      await screen.waitFor(() => screen.texts().includes('Replacement Kitchen'), 'the replacement order is loaded')
+      await screen.settle()
+      expect(screen.byTestID('native-track-change-panel')?.style?.display).toBe('none')
+      expect(screen.byTestID('native-track-change-confirm')?.props.disabled).toBe(true)
+      expect(screen.texts()).not.toContain('Add $3.00')
+      expect(made).toHaveLength(2)
     }
     finally {
+      pendingTip.resolve({})
       screen.unmount()
     }
   }, 30_000)

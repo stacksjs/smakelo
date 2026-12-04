@@ -85,6 +85,8 @@ function stopTracking() {
   if (view)
     closeUpdates(view)
   closeDelivery()
+  closeChange()
+  changeNotice.set('')
   resetSupport()
   savingDelivery.set(false)
   const snapshot = order()
@@ -523,6 +525,7 @@ const changeKind = state<AdjustmentKind | null>(null)
 const changeAccount = state<ChangeAccount | null>(null)
 const changeQuote = state<AdjustmentQuote | null>(null)
 const changeBusy = state(false)
+const changeSubmitting = state(false)
 const changeError = state('')
 const changeNotice = state('')
 const changeTipPercent = state(0)
@@ -559,14 +562,18 @@ function changesPath(view: TrackingView, suffix = ''): string {
 function closeChange() {
   changeRound += 1
   changeKind.set(null)
+  changeAccount.set(null)
   changeQuote.set(null)
   changeBusy.set(false)
+  changeSubmitting.set(false)
   changeError.set('')
   changeTipPercent.set(0)
   changeTipCents.set(0)
   seenTipDraft = ''
   changeTipDraft.set('')
+  changeAddresses.set([])
   changeAddressId.set(0)
+  changeItems.set([])
   changeCart.set({})
 }
 
@@ -587,7 +594,7 @@ function changeRequest(): Record<string, unknown> | null {
 async function openChange(kind: AdjustmentKind) {
   const view = tracking
   const buyer = view?.buyer
-  if (!view || !buyer)
+  if (!view || !buyer || changeSubmitting())
     return
   if (changeKind() === kind) {
     closeChange()
@@ -636,8 +643,10 @@ async function quoteChange() {
   const mine = ++changeRound
   changeQuote.set(null)
   changeError.set('')
-  if (!view || !buyer || !body)
+  if (!view || !buyer || !body) {
+    changeBusy.set(false)
     return
+  }
   changeBusy.set(true)
   try {
     const res = await buyer.send(changesPath(view, '/quote'), 'POST', body)
@@ -659,6 +668,8 @@ async function quoteChange() {
 }
 
 function chooseChangeTip(percent: number, cents: number) {
+  if (changeSubmitting())
+    return
   changeTipPercent.set(percent)
   changeTipCents.set(cents)
   seenTipDraft = ''
@@ -675,6 +686,8 @@ effect(() => {
 
 function typeChangeTip(text: string) {
   seenTipDraft = text
+  if (changeSubmitting())
+    return
   if (!text.trim() && changeTipPercent())
     return
   const cents = parseMoneyTextToCents(text)
@@ -684,11 +697,15 @@ function typeChangeTip(text: string) {
 }
 
 function chooseChangeAddress(id: number) {
+  if (changeSubmitting())
+    return
   changeAddressId.set(id)
   void quoteChange()
 }
 
 function changeItem(id: number, step: number) {
+  if (changeSubmitting())
+    return
   const next = Math.max(0, Math.min(20, (changeCart()[id] ?? 0) + step))
   changeCart.set({ ...changeCart(), [id]: next })
   void quoteChange()
@@ -707,6 +724,8 @@ function finishChange(notice: string) {
 async function payChange(view: TrackingView, buyer: TrackingBuyer, id: string): Promise<string> {
   const path = changesPath(view, '/' + encodeURIComponent(id))
   const link = await buyer.send(path + '/native', 'POST')
+  if (!await currentBuyer(view, buyer))
+    return ''
   const data = link.body?.data
   if (!link.ok || !data)
     throw new Error(link.body?.message || copy.t('order_changes.unavailable'))
@@ -727,10 +746,10 @@ async function confirmChange() {
   const buyer = view?.buyer
   const quote = changeQuote()
   const body = changeRequest()
-  if (!view || !buyer || !quote || !body || changeBusy())
+  if (!view || !buyer || !quote || !body || changeBusy() || changeSubmitting())
     return
   const mine = changeRound
-  changeBusy.set(true)
+  changeSubmitting.set(true)
   changeError.set('')
   try {
     const res = await buyer.send(changesPath(view), 'POST', { ...body, expectedCents: quote.amountCents })
@@ -738,9 +757,9 @@ async function confirmChange() {
       return
     if (!res.ok || !res.body?.data) {
       refreshTracking()
-      changeBusy.set(false)
       await quoteChange()
-      changeError.set(String(res.body?.message || copy.t('order_changes.unavailable')))
+      if (tracking === view)
+        changeError.set(String(res.body?.message || copy.t('order_changes.unavailable')))
       return
     }
     const notice = res.body.data.adjustment.needsPayment
@@ -752,8 +771,11 @@ async function confirmChange() {
   catch (cause) {
     if (mine === changeRound) {
       changeError.set((cause as Error)?.message || copy.t('order_changes.unavailable'))
-      changeBusy.set(false)
     }
+  }
+  finally {
+    if (tracking === view)
+      changeSubmitting.set(false)
   }
 }
 
@@ -762,7 +784,7 @@ function changeConfirmLabel(): string {
   const kind = changeKind()
   const amount = changeMoney(Math.max(0, quote?.amountCents ?? 0))
   if (!quote) {
-    if (changeBusy())
+    if (changeBusy() || changeSubmitting())
       return copy.t('order_changes.pricing')
     if (changeError())
       return copy.t('order_changes.change_unavailable')
@@ -1041,7 +1063,7 @@ onMount(() => {
       <View :show="changeKinds().length || changeNotice()" :class="ui.card" class="gap-3 border border-line" testID="native-track-changes">
         <View class="flex-row flex-wrap gap-2">
           <Pressable :for="kind in changeKinds()" :key="kind" :class="changeKind() === kind ? ui.chipActive : ui.chip"
-            :accessibilityState="{ selected: changeKind() === kind }" :testID="'native-track-change-' + kind" @click="openChange(kind)"
+            :disabled="changeSubmitting()" :accessibilityState="{ selected: changeKind() === kind }" :testID="'native-track-change-' + kind" @click="openChange(kind)"
           >
             <Text :class="changeKind() === kind ? ui.chipActiveText : ui.chipText" :text="copy.t('order_changes.' + kind)" />
           </Pressable>
@@ -1058,13 +1080,13 @@ onMount(() => {
             <Text :text="(changeAccount()?.tipCents ?? 0) > 0 ? copy.t('order_changes.tip_already', { amount: changeMoney(changeAccount()?.tipCents ?? 0) }) : copy.t('order_changes.tip_none')" :class="ui.caption" />
             <View class="flex-row flex-wrap gap-2">
               <Pressable :for="preset in changeTipPresets()" :key="preset.percent" :class="changeTipPercent() === preset.percent ? ui.chipActive : ui.chip"
-                :testID="'native-track-change-tip-' + preset.percent" @click="chooseChangeTip(preset.percent, preset.cents)"
+                :disabled="changeSubmitting()" :testID="'native-track-change-tip-' + preset.percent" @click="chooseChangeTip(preset.percent, preset.cents)"
               >
                 <Text :class="changeTipPercent() === preset.percent ? ui.chipActiveText : ui.chipText" :text="preset.percent + '% · ' + changeMoney(preset.cents)" />
               </Pressable>
             </View>
             <TextInput :class="ui.input" keyboardType="decimal-pad" maxLength="8" :placeholder="copy.t('order_changes.tip_other')" :accessibilityLabel="copy.t('order_changes.tip_other')"
-              x-model="changeTipDraft" testID="native-track-change-tip-amount"
+              :editable="!changeSubmitting()" x-model="changeTipDraft" testID="native-track-change-tip-amount"
             />
             <Text :text="copy.t('order_changes.tip_hint', { min: changeMoney(MIN_TIP_CENTS), max: changeMoney(Math.max(MIN_TIP_CENTS, Math.min(MAX_TIP_CENTS, tipRoom()))) })" :class="ui.caption" />
           </View>
@@ -1072,7 +1094,7 @@ onMount(() => {
           <View :show="changeKind() === 'address'" class="gap-2">
             <Text :text="copy.t('order_changes.address_saved')" :class="ui.body" class="font-semibold" />
             <Pressable :for="address in changeAddresses()" :key="address.id" :class="changeAddressId() === address.id ? ui.chipActive : ui.chip"
-              :testID="'native-track-change-address-' + address.id" @click="chooseChangeAddress(address.id)"
+              :disabled="changeSubmitting()" :testID="'native-track-change-address-' + address.id" @click="chooseChangeAddress(address.id)"
             >
               <Text :class="changeAddressId() === address.id ? ui.chipActiveText : ui.chipText" :text="address.label + ' · ' + address.line" />
             </Pressable>
@@ -1085,13 +1107,13 @@ onMount(() => {
                 <Text :text="changeMoney(item.priceCents)" :class="ui.caption" />
               </View>
               <Pressable :show="(changeCart()[item.id] ?? 0) > 0" class="items-center justify-center h-9 w-9 border border-line rounded-full" :accessibilityLabel="copy.t('cart.remove_one')"
-                :testID="'native-track-change-less-' + item.id" @click="changeItem(item.id, -1)"
+                :disabled="changeSubmitting()" :testID="'native-track-change-less-' + item.id" @click="changeItem(item.id, -1)"
               >
                 <Icon symbol="minus" class="text-[15px] text-fg" />
               </Pressable>
               <Text :show="(changeCart()[item.id] ?? 0) > 0" :text="String(changeCart()[item.id] ?? 0)" class="w-7 font-semibold text-[15px] text-center text-fg" />
               <Pressable class="items-center justify-center h-9 w-9 bg-fg rounded-full" :accessibilityLabel="copy.t('cart.add_one')"
-                :testID="'native-track-change-more-' + item.id" @click="changeItem(item.id, 1)"
+                :disabled="changeSubmitting()" :testID="'native-track-change-more-' + item.id" @click="changeItem(item.id, 1)"
               >
                 <Icon symbol="plus" class="text-[15px] text-inverse-ink" />
               </Pressable>
@@ -1105,7 +1127,7 @@ onMount(() => {
             <Text :show="changePaymentNote()" :text="changePaymentNote()" :class="ui.caption" />
           </View>
           <Text :show="changeError()" :text="changeError()" :class="ui.danger" testID="native-track-change-error" />
-          <Button :class="ui.action" :disabled="!changeQuote() || changeBusy()" :title="changeConfirmLabel()" testID="native-track-change-confirm" @click="confirmChange()" />
+          <Button :class="ui.action" :disabled="!changeQuote() || changeBusy() || changeSubmitting()" :title="changeConfirmLabel()" testID="native-track-change-confirm" @click="confirmChange()" />
         </View>
       </View>
 
