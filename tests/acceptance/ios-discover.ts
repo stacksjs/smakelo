@@ -7,6 +7,7 @@ import { generateXcodeProject, resolveXcodegen } from '@stacksjs/actions/build/i
 import { prepareIosSimulatorDriver, serializeSimulatorSteps } from '@stacksjs/mobile/testing'
 import mobile from '../../config/mobile'
 import { NATIVE_REGIONS } from '../../resources/functions/native-api'
+import { acceptanceLocales } from './android-checkout'
 import { communityPlace } from './community-fixture'
 import { prepareBuyerSessionJourney } from './ios-buyer-session'
 import { prepareIosCommunity } from './ios-community'
@@ -23,6 +24,9 @@ const testResult = join(artifacts, 'discover.xcresult')
 const origin = new URL(Bun.env.APP_URL || 'http://127.0.0.1:47227').origin
 const requestedJourney = Bun.env.TIPAMI_IOS_TEST_JOURNEY ?? 'all'
 assert(['all', 'community', 'localization'].includes(requestedJourney), 'Choose all, community, or localization for iOS acceptance')
+const requestedLocale = Bun.env.TIPAMI_IOS_TEST_LOCALE
+const language = acceptanceLocales.find(locale => locale === requestedLocale)
+assert(!requestedLocale || (requestedJourney === 'localization' && language), 'Choose en, de, or nl for a localization-only run')
 const region = NATIVE_REGIONS.find(region => region.slug === 'los-angeles')!
 const query = new URLSearchParams({
   lat: String(region.latitude),
@@ -66,7 +70,7 @@ const fromOrders: SimulatorStep[] = [
 ]
 const tracking = await prepareTrackingJourney(database, origin)
 const buyer = await prepareBuyerSessionJourney(database, origin)
-const localization = await prepareIosLocalization(database, origin)
+const localization = await prepareIosLocalization(database, origin, language ? [language] : acceptanceLocales)
 const community = requestedJourney === 'community' ? await prepareIosCommunity(origin) : null
 let device: string | undefined
 const courier = prepareCourierJourney(database, () => device, mobile.ios.bundleId)

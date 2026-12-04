@@ -1,12 +1,13 @@
 import type { Database } from 'bun:sqlite'
 import type { SimulatorStep } from '@stacksjs/mobile/testing'
+import type { AcceptanceLocale } from './android-checkout'
 import { strict as assert } from 'node:assert'
 import { nativeLanguageOptions } from '../../resources/functions/native-language'
 import { nativeMoney } from '../../resources/functions/native-api'
 import { orderDayLabel, orderSlotLabel } from '../../resources/lib/order-time'
 import { acceptanceCopy, acceptanceLocales, buyerSchedule, dish, restaurant, slug } from './android-checkout'
 
-export async function prepareIosLocalization(database: Database, origin: string) {
+export async function prepareIosLocalization(database: Database, origin: string, languages: readonly AcceptanceLocale[] = acceptanceLocales) {
   const schedule = await buyerSchedule(origin)
   const dayControl = `native-schedule-day-${schedule.date}`
   const slotControl = `native-schedule-slot-${schedule.slot}`
@@ -15,9 +16,9 @@ export async function prepareIosLocalization(database: Database, origin: string)
   const tracked = new Set<number>()
   const inHistory = new Set<number>()
   const steps: SimulatorStep[] = []
-  let locale: typeof acceptanceLocales[number] = 'en'
+  let locale: AcceptanceLocale = 'en'
 
-  for (const language of acceptanceLocales) {
+  for (const language of languages) {
     const current = acceptanceCopy(locale)
     const copy = acceptanceCopy(language)
     if (language !== locale) {
@@ -25,6 +26,7 @@ export async function prepareIosLocalization(database: Database, origin: string)
       assert(option)
       steps.push(
         { command: 'tab', text: current.t('nav.account') },
+        { command: 'expectid', text: 'native-account-scroll' },
         { command: 'scrollto', text: `native-language-${language}` },
         { command: 'tapexact', text: option.label },
         { command: 'labelid', id: `native-language-${language}`, text: copy.t('native.account.language_selected', { language: option.label }) },
@@ -90,12 +92,15 @@ export async function prepareIosLocalization(database: Database, origin: string)
       { command: 'expectexact', text: restaurant, seconds: 30 },
     )
   }
-  steps.push(
-    { command: 'tab', text: acceptanceCopy(locale).t('nav.account') },
-    { command: 'scrollto', text: 'native-language-en' },
-    { command: 'tapexact', text: 'English' },
-    { command: 'labelid', id: 'native-language-en', text: acceptanceCopy('en').t('native.account.language_selected', { language: 'English' }) },
-  )
+  if (locale !== 'en') {
+    steps.push(
+      { command: 'tab', text: acceptanceCopy(locale).t('nav.account') },
+      { command: 'expectid', text: 'native-account-scroll' },
+      { command: 'scrollto', text: 'native-language-en' },
+      { command: 'tapexact', text: 'English' },
+      { command: 'labelid', id: 'native-language-en', text: acceptanceCopy('en').t('native.account.language_selected', { language: 'English' }) },
+    )
+  }
 
   return {
     steps,
@@ -134,8 +139,8 @@ export async function prepareIosLocalization(database: Database, origin: string)
       }
     },
     verify() {
-      assert.equal(placementRequests, acceptanceLocales.length, 'Backgrounding the checkout sends no extra placement request')
-      assert.deepEqual(orders.map(order => order.locale), [...acceptanceLocales], 'Place one installed pickup in each selected language')
+      assert.equal(placementRequests, languages.length, 'Place exactly one request per selected language, including after backgrounding')
+      assert.deepEqual(orders.map(order => order.locale), [...languages], 'Place one installed pickup in each selected language')
       for (const order of orders) {
         const stored = database.query<{ currency: string, total_amount: number, scheduled_for: string }, [number]>(
           'SELECT currency, total_amount, scheduled_for FROM orders WHERE id = ?',
