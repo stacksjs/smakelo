@@ -8,11 +8,11 @@
     "prod": "bun --hot run dist/dev.js"
   },
   "dependencies": {
-    "@stacksjs/logging": "^0.75.772",
-    "@stacksjs/queue": "^0.75.772",
-    "@stacksjs/router": "^0.75.772",
-    "@stacksjs/storage": "^0.75.772",
-    "@stacksjs/utils": "^0.75.772"
+    "@stacksjs/logging": "^0.75.775",
+    "@stacksjs/queue": "^0.75.775",
+    "@stacksjs/router": "^0.75.775",
+    "@stacksjs/storage": "^0.75.775",
+    "@stacksjs/utils": "^0.75.775"
   },
   "workspaces": [
     "../core/*"
