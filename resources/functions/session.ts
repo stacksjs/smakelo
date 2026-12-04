@@ -234,13 +234,16 @@ const socialInviteLifetime = 10 * 60_000
 /** Validate a relative post-login destination path, blocking protocol-relative open redirects. */
 export function safeNextPath(raw: string | null | undefined): string {
   const value = String(raw || '').trim()
-  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\'))
+  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\') || /[\t\r\n]/.test(value))
     return ''
   return value
 }
 
 export function socialSignInUrl(provider: string, nextPath?: string): string {
-  const redirectTo = safeNextPath(nextPath) || globalThis.location.pathname
+  const next = safeNextPath(nextPath)
+  const accountPath = globalThis.location.pathname
+  // Account exchanges the one-use OAuth handoff before opening the destination.
+  const redirectTo = next ? accountPath + '?' + new URLSearchParams({ next }) : accountPath
   return `/auth/${encodeURIComponent(provider)}?redirect_to=${encodeURIComponent(redirectTo)}`
 }
 

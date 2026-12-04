@@ -90,6 +90,14 @@ async function follow(view: View, hrefStartsWith: string, prefix: string): Promi
   await arrived(view)
 }
 
+async function followAsGuest(view: View, path: '/orders' | '/saved'): Promise<void> {
+  await view.click(`footer a[href="/account?next=${encodeURIComponent(path)}"]`)
+  await until(view, `location.pathname === '/account'`, 'the sign-in page to open')
+  await view.click(`main a[href="${path}"]`)
+  await until(view, `location.pathname === ${JSON.stringify(path)}`, 'the page to open without signing in')
+  await arrived(view)
+}
+
 /** An order that is on its way, to follow: the newest one out for delivery. */
 async function trackPath(): Promise<string> {
   const { db } = await import('@stacksjs/database')
@@ -150,8 +158,8 @@ const guest = story(
     }),
     scene('farm', 'A farm', 'A farm sells a share of the season as well as single items.', view => open(view, '/places/cardoon-farm')),
     scene('home-kitchens', 'Home kitchens', 'What cooking from home for neighbours involves, and what the law asks.', view => open(view, '/home-kitchens')),
-    scene('saved', 'Saved, empty', 'Saved places belong to this browser until an account carries them elsewhere.', view => open(view, '/saved')),
-    scene('orders', 'Orders, empty', 'A guest\'s orders are kept in this browser.', view => open(view, '/orders')),
+    scene('saved', 'Saved, empty', 'Saved places belong to this browser until an account carries them elsewhere.', view => followAsGuest(view, '/saved')),
+    scene('orders', 'Orders, empty', 'A guest\'s orders are kept in this browser.', view => followAsGuest(view, '/orders')),
     scene('shares', 'Shares, empty', 'Farm shares somebody has taken would be listed here.', view => open(view, '/shares')),
     scene('track', 'Following an order', 'The link an order is followed by. Whoever has it can watch the order, signed in or not.', async (view) => {
       await open(view, await trackPath())

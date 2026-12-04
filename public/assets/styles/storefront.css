@@ -333,6 +333,7 @@ body :where(a, button, select, input, summary, textarea):focus-visible {
 }
 
 .account-entry {
+  grid-area: entry;
   padding: clamp(1.25rem, 4vw, 2.25rem);
   border: 1px solid var(--line);
   border-radius: 1.75rem;
@@ -3094,17 +3095,20 @@ html::view-transition-group(stx-content) {
 .account-split {
   display: grid;
   gap: clamp(1.5rem, 4vw, 3rem);
+  grid-template-areas: "entry" "benefits";
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
 
 @media (min-width: 900px) {
   .account-split {
+    grid-template-areas: "benefits entry";
     grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
   }
 }
 
 .account-aside-card {
+  grid-area: benefits;
   padding: clamp(1.25rem, 3vw, 2rem);
   border-radius: 1.5rem;
   background: var(--market-surface);
