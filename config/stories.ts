@@ -145,13 +145,14 @@ const guest = story(
     scene('discover', 'Discover', 'Every listing in the market, with filters for what it is, when it is open and whether it takes orders.', view => open(view, '/discover')),
     scene('discover-map', 'Discover, on the map', 'The same results on a map that can be searched as it moves.', async (view) => {
       await view.click('button[aria-controls="discover-map-panel"]')
-      await until(view, `document.querySelector('#discover-map-panel canvas')`, 'the map to draw')
+      await until(view, `new URLSearchParams(location.search).get('map') === '1' && document.querySelector('#discover-map-panel:not([hidden]) canvas')`, 'the map to draw with its shareable URL')
       await arrived(view)
     }),
     scene('pickup-map', 'Pickup near you', 'Pickup shows the places in the market that offer collection and locates them on the map.', async (view) => {
       await open(view, '/discover?region=los-angeles&fulfilment=pickup&map=1')
       await view.expectText('[data-testid="pickup-spots-sheet"] h2', 'Pickup spots near you')
       await until(view, `document.querySelector('[data-testid="pickup-spots-sheet"] a[href^="/places/"]') && document.querySelector('#discover-map-panel:not([hidden]) canvas')`, 'the pickup places and map to load')
+      await until(view, `!document.querySelector('[data-testid="pickup-spots-sheet"] :is(.pickup-promo-banner, .cashback-ribbon)')`, 'pickup listings without unverified discounts')
     }),
     scene('place', 'A place that takes orders', 'The menu, hours, how to get it, and what people said.', view => open(view, '/places/nonna-pia')),
     scene('dish', 'Choosing a dish', 'A dish with choices opens them first: the portion, what to add, a note for the kitchen.', async (view) => {

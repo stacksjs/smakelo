@@ -67,7 +67,6 @@ const listingLimit = 400
  * down silently.
  */
 const CURRENCY_SYMBOL = currencySymbol(region)
-const pickupPromoBadge = `${CURRENCY_SYMBOL}5 ${t('pickup_map.off_minimum', { min: `${CURRENCY_SYMBOL}25+` })}`
 /*
  * One query, sliced two ways.
  *
@@ -273,17 +272,8 @@ const searchRemotely = everything.length >= listingLimit
           <DineOutDiscovery regionSlug="{{ region.slug }}" />
         </div>
 
-        {{-- Screenshot 5 Pickup Map Promo Ribbon + "Pickup spots near you" quick rail --}}
+        {{-- Nearby pickup listings for this market. --}}
         <div :if="fulfilment() === 'pickup'" x-cloak class="overflow-hidden mb-6 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)" data-testid="pickup-spots-sheet">
-          <div :if="!pickupPromoDismissed()" class="pickup-promo-banner">
-            <span class="inline-flex gap-2 items-center">
-              <i class="h-4 w-4 i-hugeicons-discount-tag-02" aria-hidden="true"></i>
-              <span>{{ t('pickup_map.promo_banner') }}</span>
-            </span>
-            <button type="button" class="inline-flex items-center justify-center h-7 w-7 rounded-full hover:opacity-70" aria-label="{{ t('common.close') }}" @click="pickupPromoDismissed.set(true)">
-              <i class="h-4 w-4 i-hugeicons-cancel-01" aria-hidden="true"></i>
-            </button>
-          </div>
           <div class="p-4">
             <div class="flex gap-2 items-center justify-between mb-3">
               <h2 class="font-bold text-[19px] tracking-[-0.02em]">{{ t('pickup_map.spots_near_you') }}</h2>
@@ -297,7 +287,6 @@ const searchRemotely = everything.length >= listingLimit
               <a :for="spot in visibleCards().slice(0, 6)" :key="'pickup-' + spot.slug" :href="placeBase + spot.slug" class="overflow-hidden flex-none w-56 border rounded-xl" style="background: var(--paper); border-color: var(--line)">
                 <div class="aspect-[16/9] relative cover" :data-blur="spot.photoBlur" :style="'--h: ' + spot.hue + '; --h2: ' + spot.hueEnd">
                   <img class="cover-photo" :src="spot.photo" :srcset="spot.photoSrcset" sizes="240px" alt="" loading="lazy" decoding="async" width="320" height="180">
-                  <span class="cashback-ribbon">{{ pickupPromoBadge }}</span>
                 </div>
                 <div class="p-2.5">
                   <p class="font-semibold text-[14px] truncate">{{ spot.name }}</p>
@@ -604,7 +593,6 @@ const searchRemotely = everything.length >= listingLimit
 
       const entry = new URLSearchParams(location.search)
       const mapView = state(entry.get('map') === '1')
-      const pickupPromoDismissed = state(false)
       const moreFilters = state(false)
       const partnersOnly = state(entry.get('partners') === '1')
       const followedOnly = state(entry.get('followed') === '1')
@@ -694,6 +682,7 @@ const searchRemotely = everything.length >= listingLimit
         setOrDelete('q', query().trim())
         setOrDelete('type', type())
         setOrDelete('fulfilment', fulfilment())
+        setOrDelete('map', mapView() ? '1' : '')
         setOrDelete('when', when() === 'open' ? 'open' : '')
         setOrDelete('partners', partnersOnly() ? '1' : '')
         setOrDelete('followed', followedOnly() ? '1' : '')
@@ -818,9 +807,6 @@ const searchRemotely = everything.length >= listingLimit
       function toggleMap() {
         const open = !mapView()
         mapView.set(open)
-
-        if (open && !map)
-          queueMicrotask(initMap)
 
         if (!open)
           followMap.set(false)
@@ -1196,6 +1182,11 @@ const searchRemotely = everything.length >= listingLimit
       const mapRef = useRef('discoveryMap')
       let map = null
       let disposeMap = null
+
+      effect(() => {
+        if (mapView())
+          void nextTick(initMap)
+      })
 
       onDestroy(() => {
         disposeMap?.()
