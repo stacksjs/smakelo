@@ -1305,6 +1305,7 @@ const pendingClaims = derived(() => claims().filter(claim => claim.status === 'p
 const decided = derived(() => claims().filter(claim => claim.status !== 'pending').slice(0, 8))
 const relativeTime = new Intl.RelativeTimeFormat(labels.numberLocale)
 let requestNumber = 0
+let queueRequest: AbortController | undefined
 let loadedListingFilters = ''
 
 function issueTime(value: string | null | undefined) {
@@ -1360,15 +1361,22 @@ function orderQueueUrl(section: 'orderSupport' | 'paymentReview', orderId?: numb
 async function load() {
   const section = active()
   const request = ++requestNumber
+  queueRequest?.abort()
+  const controller = new AbortController()
+  queueRequest = controller
   settlementChecks.set({})
   loading.set(true)
   loadingOlder.set(false)
   olderFailed.set(false)
   failure.set(null)
 
+  function read<T>(path: string) {
+    return dashboardApi<T>(path, { signal: controller.signal })
+  }
+
   async function receive<T>(response: Promise<T>, apply: (value: T) => void) {
     const value = await response
-    if (request === requestNumber)
+    if (request === requestNumber && !controller.signal.aborted)
       apply(value)
   }
 
@@ -1382,7 +1390,7 @@ async function load() {
     catch (error) {
       if (error instanceof DashboardApiError && (error.status === 401 || error.status === 403))
         throw error
-      if (request === requestNumber)
+      if (request === requestNumber && !controller.signal.aborted)
         paymentPanels.update(panels => ({ ...panels, [panel]: 'unavailable' }))
     }
   }
@@ -1390,10 +1398,10 @@ async function load() {
   try {
     switch (section) {
       case 'claims':
-        await receive(dashboardApi<Data<ClaimRow[]>>('/api/claims'), ({ data }) => claims.set(data))
+        await receive(read<Data<ClaimRow[]>>('/api/claims'), ({ data }) => claims.set(data))
         break
       case 'reviewFlags':
-        await receive(dashboardApi<Data<ReviewFlagRecord[]>>('/api/admin/review-flags'), ({ data }) => reviewFlags.set(data))
+        await receive(read<Data<ReviewFlagRecord[]>>('/api/admin/review-flags'), ({ data }) => reviewFlags.set(data))
         break
       case 'orderSupport': {
         const query = new URLSearchParams({ includeResolved: '1' })
@@ -1404,30 +1412,30 @@ async function load() {
         }
         if (order !== null)
           query.set('orderId', String(order))
-        await receive(dashboardApi<Data<SupportIssue[]>>(`/api/admin/issues?${query}`), ({ data }) => supportIssues.set(data))
+        await receive(read<Data<SupportIssue[]>>(`/api/admin/issues?${query}`), ({ data }) => supportIssues.set(data))
         break
       }
       case 'guards':
-        await receive(dashboardApi<Data<GuardReport>>(`/api/admin/guards?locale=${encodeURIComponent(labels.numberLocale)}`), ({ data }) => report.set(data))
+        await receive(read<Data<GuardReport>>(`/api/admin/guards?locale=${encodeURIComponent(labels.numberLocale)}`), ({ data }) => report.set(data))
         break
       case 'markets':
-        await receive(dashboardApi<Data<MarketStatus[]> & { canManage: boolean }>('/api/admin/markets'), ({ data, canManage }) => {
+        await receive(read<Data<MarketStatus[]> & { canManage: boolean }>('/api/admin/markets'), ({ data, canManage }) => {
           markets.set(data)
           canManageMarket.set(canManage === true)
         })
         break
       case 'coverage':
-        await receive(dashboardApi<Data<Coverage>>('/api/admin/courier-coverage'), ({ data }) => {
+        await receive(read<Data<Coverage>>('/api/admin/courier-coverage'), ({ data }) => {
           coverage.set(data)
           if (!data.markets.some(entry => entry.id === marketId()))
             marketId.set(data.markets[0]?.id ?? 0)
         })
         break
       case 'deliveryIssues':
-        await receive(dashboardApi<Data<DeliveryIssue[]>>('/api/admin/delivery-issues'), ({ data }) => deliveryIssues.set(data))
+        await receive(read<Data<DeliveryIssue[]>>('/api/admin/delivery-issues'), ({ data }) => deliveryIssues.set(data))
         break
       case 'farmBoxHolds':
-        await receive(dashboardApi<Data<Awaited<ReturnType<typeof marketplacePackingHolds>>>>('/api/admin/farm-box-holds'), ({ data }) => farmBoxHolds.set(data))
+        await receive(read<Data<Awaited<ReturnType<typeof marketplacePackingHolds>>>>('/api/admin/farm-box-holds'), ({ data }) => farmBoxHolds.set(data))
         break
       case 'paymentReview':
         paymentPanels.set(loadingPaymentPanels)
@@ -1435,11 +1443,11 @@ async function load() {
         destinationSettlementNotice.set('')
         await Promise.all([
           cancellationLookup()?.state === 'ready' ? loadCancellationPayment() : null,
-          receivePaymentPanel('cancellations', dashboardApi<Data<PaymentCheck[]>>('/api/admin/cancellation-payments'), data => paymentReview.set(data)),
-          receivePaymentPanel('dineIn', dashboardApi<Data<DineRefund[]>>('/api/admin/dine-refunds'), data => dineRefunds.set(data)),
-          receivePaymentPanel('wallet', dashboardApi<Data<WalletTransfer[]>>('/api/admin/wallet-transfers'), data => walletTransfers.set(data)),
-          receivePaymentPanel('destination', dashboardApi<Data<DestinationSettlement[]>>('/api/admin/destination-settlements'), data => destinationSettlements.set(data)),
-          receive(dashboardApi<Data<TransferBalance>>('/api/admin/connect-transfer-balance')
+          receivePaymentPanel('cancellations', read<Data<PaymentCheck[]>>('/api/admin/cancellation-payments'), data => paymentReview.set(data)),
+          receivePaymentPanel('dineIn', read<Data<DineRefund[]>>('/api/admin/dine-refunds'), data => dineRefunds.set(data)),
+          receivePaymentPanel('wallet', read<Data<WalletTransfer[]>>('/api/admin/wallet-transfers'), data => walletTransfers.set(data)),
+          receivePaymentPanel('destination', read<Data<DestinationSettlement[]>>('/api/admin/destination-settlements'), data => destinationSettlements.set(data)),
+          receive(read<Data<TransferBalance>>('/api/admin/connect-transfer-balance')
             .then(result => result.data).catch(() => ({ state: 'unavailable' } as const)), data => transferBalance.set(data)),
         ])
         break
@@ -1447,18 +1455,18 @@ async function load() {
         const selected = balanceSelection()
         courierPayout.set(null)
         if (selected) {
-          await receive(dashboardApi<Data<Statement>>(statementPagePath(selected.row, selected.currency)), ({ data }) => ledgerStatement.set(data))
+          await receive(read<Data<Statement>>(statementPagePath(selected.row, selected.currency)), ({ data }) => ledgerStatement.set(data))
           if (request === requestNumber && showListingConnect && selected.row.partyType === 'courier' && selected.row.partyId > 0) {
             courierPayout.set({ state: 'checking' })
             void receive(
-              dashboardApi<Data<CourierPayout | { state: 'disabled' }>>(`/api/courier/${selected.row.partyId}/connect`)
+              read<Data<CourierPayout | { state: 'disabled' }>>(`/api/courier/${selected.row.partyId}/connect`)
                 .then(({ data }) => data).catch(() => ({ state: 'unavailable' } as const)),
               status => courierPayout.set(status.state === 'disabled' ? null : status),
             )
           }
         }
         else {
-          await receive(dashboardApi<Data<Balance[]>>('/api/money/balances'), ({ data }) => balances.set(data))
+          await receive(read<Data<Balance[]>>('/api/money/balances'), ({ data }) => balances.set(data))
         }
         break
       }
@@ -1474,7 +1482,7 @@ async function load() {
         const after = listingCursors().at(-1)
         if (after)
           query.set('after', after)
-        await receive(dashboardApi<Data<CurationRow[]> & { nextCursor: string | null }>(`/api/admin/listings?${query}`), ({ data, nextCursor }) => {
+        await receive(read<Data<CurationRow[]> & { nextCursor: string | null }>(`/api/admin/listings?${query}`), ({ data, nextCursor }) => {
           listings.set(data)
           nextListingCursor.set(nextCursor ?? null)
         })
@@ -1483,7 +1491,7 @@ async function load() {
     }
   }
   catch (error) {
-    if (request === requestNumber) {
+    if (request === requestNumber && !controller.signal.aborted) {
       failure.set(error instanceof DashboardApiError
         ? { message: error.message, status: error.status }
         : { message: labels.failed, status: 0 })
@@ -1494,6 +1502,8 @@ async function load() {
       loading.set(false)
   }
 }
+
+onDestroy(() => queueRequest?.abort())
 
 function supportOrderNumber(value: string | undefined) {
   if (value === undefined || !/^[0-9]+$/.test(value))
