@@ -14,6 +14,7 @@ import { reconcileWalletSupportReversal, walletSupportAttempts } from '../Paymen
 import { originalOrderCashCents } from './adjustment-charges'
 import { matchesOriginalOrderIntent } from './refund'
 import type { RefundIntent } from './refund'
+import { supportRefundLedgerEntries } from './support-refund-ledger'
 
 type Outcome = {
   status: 'pending' | 'refund_review' | 'refund_failed' | 'refund_uncertain' | 'refund_superseded' | 'refunded'
@@ -376,31 +377,8 @@ async function writeIssueRefundLedger(issue: Issue, settlement?: Outcome['settle
   }
   if (closed)
     return
-  const tax = Number(issue.tax_refund_cents)
-  const merchantFunds = issue.fault_party === 'merchant'
-  const shares = [
-    { party: merchantFunds ? 'business' as const : 'platform' as const, partyId: merchantFunds ? Number(order.business_id) : 0, amount: Number(issue.approved_cents) - tax },
-    { party: 'tax' as const, partyId: 0, amount: tax },
-  ].filter(share => share.amount > 0)
-
-  await db.insertInto('ledger_entries').values(shares.map(share => ({
-    uuid: crypto.randomUUID(),
-    order_id: issue.order_id,
-    party_type: share.party,
-    party_id: share.partyId,
-    kind: 'refund' as const,
-    amount_cents: -share.amount,
-    currency: String(order.currency).toLowerCase(),
-    description: walletCents ? 'Order support refund' : 'Order support card refund',
-    external_reference: `support-refund:${issue.uuid}:${share.party}`,
-  }))).execute()
-  if (walletCents) {
-    await db.insertInto('ledger_entries').values({
-      uuid: crypto.randomUUID(), order_id: issue.order_id, party_type: 'platform', party_id: 0, kind: 'refund',
-      amount_cents: walletCents, currency: String(order.currency).toLowerCase(), description: 'Wallet credit restored',
-      external_reference: `support-refund:${issue.uuid}:wallet`,
-    }).execute()
-  }
+  const entries = supportRefundLedgerEntries(issue, { business_id: Number(order.business_id), currency: String(order.currency) }, walletCents)
+  await db.insertInto('ledger_entries').values(entries.map(entry => ({ ...entry, uuid: crypto.randomUUID() }))).execute()
 }
 
 export async function reconcileOrderIssueRefund(

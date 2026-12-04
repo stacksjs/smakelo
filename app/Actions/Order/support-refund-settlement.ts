@@ -7,6 +7,7 @@ import { verifyFailedDestinationRefundSettlement } from '../Payment/connect-supp
 import { isDestinationChargePlan, isWalletTransferPlan, orderConnectPayment, readStripeConnectFunds } from '../Payment/order-connect'
 import { readWalletSupportSettlement } from '../Payment/wallet-support-refund'
 import { stripeWalletTransfers } from '../Payment/wallet-transfer-provider'
+import { supportRefundLedgerMatches } from './support-refund-ledger'
 
 type ProviderReference = string | { id: string } | null
 type RefundBalance = Pick<Stripe.BalanceTransaction, 'amount' | 'currency' | 'exchange_rate' | 'fee' | 'id' | 'net' | 'source' | 'status' | 'type'>
@@ -33,6 +34,7 @@ export interface SupportRefundSettlement {
   state: 'awaiting_return' | 'available' | 'mismatch' | 'pending' | 'unavailable'
   cardCents: number
   walletCents: number
+  ledger: 'verified' | 'mismatch'
   currency: string
   balance?: { amountCents: number, feeCents: number, netCents: number, currency: string }
   connect?: (FailedDestinationRefundSettlement & { merchantDebit?: never }) | {
@@ -73,8 +75,8 @@ export async function readSupportRefundSettlement(
   loadWalletProvider: () => Promise<Omit<WalletReversalProvider, 'reverse'> | null> = stripeWalletTransfers,
 ): Promise<SupportRefundSettlement | null> {
   const [issue] = await db.unsafe(`
-    SELECT issue.uuid, issue.order_id, issue.stripe_refund_id, issue.approved_cents,
-      orders.uuid AS order_uuid, orders.currency,
+    SELECT issue.uuid, issue.order_id, issue.stripe_refund_id, issue.approved_cents, issue.tax_refund_cents, issue.fault_party,
+      orders.uuid AS order_uuid, orders.currency, orders.business_id,
       COALESCE((SELECT SUM(restoration.amount_cents) FROM order_wallet_restorations AS restoration
         WHERE restoration.order_issue_id = issue.id), 0) AS wallet_cents
     FROM order_issues AS issue
@@ -82,14 +84,15 @@ export async function readSupportRefundSettlement(
     WHERE issue.id = ? AND issue.status = 'refund_settlement_review' AND issue.resolution_type = 'refund'
   `, [id]).execute() as Array<{
     uuid: string, order_id: number, stripe_refund_id: string | null, approved_cents: number, order_uuid: string,
-    currency: string, wallet_cents: number,
+    tax_refund_cents: number, fault_party: string, business_id: number, currency: string, wallet_cents: number,
   }>
   if (!issue?.stripe_refund_id)
     return null
 
   const currency = issue.currency.toLowerCase()
   const cardCents = issue.approved_cents - issue.wallet_cents
-  const summary = { cardCents, walletCents: issue.wallet_cents, currency }
+  const ledger = await supportRefundLedgerMatches(issue, { business_id: issue.business_id, currency }, issue.wallet_cents)
+  const summary = { cardCents, walletCents: issue.wallet_cents, currency, ledger: ledger ? 'verified' as const : 'mismatch' as const }
   const refund = await readRefund(issue.stripe_refund_id).catch(() => null)
   if (!refund)
     return { ...summary, state: 'unavailable' }

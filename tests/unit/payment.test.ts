@@ -1125,11 +1125,18 @@ describe('Stripe destination checkout', () => {
         const checkSettlement = () => readSupportRefundSettlement(issueId!, async () => failed, undefined, async () => reversalProvider)
         expect(await checkSettlement()).toMatchObject({
           state: 'available', cardCents: cash, walletCents: approved - cash,
+          ledger: 'verified',
           connect: { state: 'verified', transferReversal: { cents: sourcePart, currency: sourceCurrency },
             merchantDebit: { cents: merchantPart, currency } },
         })
         assertDatabaseHas('delivery_cancellations', { id: cancellationId, payment_state: 'review' })
         assertDatabaseHas('order_wallet_restorations', { order_issue_id: issueId, amount_cents: approved - cash })
+        const walletEntry = `support-refund:${failed.metadata.tipamiOrderIssue}:wallet`
+        await db.updateTable('ledger_entries').set({ amount_cents: approved - cash + 1 })
+          .where('external_reference', '=', walletEntry).execute()
+        expect(await checkSettlement()).toMatchObject({ ledger: 'mismatch' })
+        await db.updateTable('ledger_entries').set({ amount_cents: approved - cash })
+          .where('external_reference', '=', walletEntry).execute()
         await db.updateTable('order_wallet_transfer_reversals').set({ stripe_refund_id: 're_other' })
           .where('order_issue_id', '=', issueId!).execute()
         expect(await checkSettlement()).toMatchObject({ connect: { state: 'mismatch' } })
@@ -1432,7 +1439,7 @@ describe('Stripe destination checkout', () => {
       payment_provider: 'stripe', method: 'creditCard', amount: intent.amount, currency: 'EUR', status: 'succeeded' }])
     const [issueId] = database.seed('order_issues', [{ uuid: issueUuid, order_id: orderId, customer_id: order.customer_id,
       category: 'missing_item', status: 'refunded', resolution_type: 'refund', approved_cents: 400, requested_cents: 400,
-      stripe_refund_id: refundId, resolved_at: new Date().toISOString() }])
+      fault_party: 'merchant', stripe_refund_id: refundId, resolved_at: new Date().toISOString() }])
     const [entryId] = database.seed('ledger_entries', [{ uuid: crypto.randomUUID(), order_id: orderId, party_type: 'business',
       party_id: order.business_id, amount_cents: -400, currency: 'eur', kind: 'refund', external_reference: `support-refund:${issueUuid}:business` }])
     const [cancellationId] = database.seed('delivery_cancellations', [{ uuid: crypto.randomUUID(), order_id: orderId, source: 'kitchen', payment_state: 'refunded' }])
@@ -1483,13 +1490,13 @@ describe('Stripe destination checkout', () => {
     expect(await readSupportRefundSettlement(issueId!, async id => {
       expect(id).toBe(refundId)
       return evidence
-    })).toEqual({ state: 'pending', cardCents: 400, walletCents: 0, currency: 'eur',
+    })).toEqual({ state: 'pending', cardCents: 400, walletCents: 0, currency: 'eur', ledger: 'verified',
       balance: { amountCents: 440, netCents: 440, feeCents: 0, currency: 'usd' }, connect: { state: 'pending' } })
     expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: { ...balance, status: 'available' } })))
       .toMatchObject({ state: 'available' })
     const returnedWithoutRate = { ...balance, amount: 420, net: 420, exchange_rate: null }
     expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: returnedWithoutRate })))
-      .toEqual({ state: 'pending', cardCents: 400, walletCents: 0, currency: 'eur',
+      .toEqual({ state: 'pending', cardCents: 400, walletCents: 0, currency: 'eur', ledger: 'verified',
         balance: { amountCents: 420, netCents: 420, feeCents: 0, currency: 'usd' }, connect: { state: 'pending' } })
     expect(await readSupportRefundSettlement(issueId!, async () => ({
       ...evidence, failure_balance_transaction: { ...returnedWithoutRate, status: 'available' },
@@ -1504,6 +1511,10 @@ describe('Stripe destination checkout', () => {
       .toMatchObject({ state: 'mismatch' })
     expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: null })))
       .toMatchObject({ state: 'awaiting_return' })
+
+    await db.updateTable('ledger_entries').set({ currency: 'usd' }).where('id', '=', entryId!).execute()
+    expect(await readSupportRefundSettlement(issueId!, async () => evidence)).toMatchObject({ state: 'pending', ledger: 'mismatch' })
+    await db.updateTable('ledger_entries').set({ currency: 'eur' }).where('id', '=', entryId!).execute()
 
     await db.updateTable('order_connect_payments').set({
       stripe_charge_id: chargeId, stripe_transfer_id: transferId, stripe_fee_id: feeId,

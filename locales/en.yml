@@ -2185,6 +2185,8 @@ order_support:
 support_queue:
   attention_heading: Needs attention
   processing_heading: Refunds in progress
+  refund_ledger_verified: The ledger entries match the support refund.
+  refund_ledger_mismatch: The original ledger entries could not be matched to the support refund.
   refund_on_hold: "This order has an earlier card refund under review."
   open_settlement_review: "Open refund review"
   order_number: Order number

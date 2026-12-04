@@ -55,6 +55,10 @@ export const operationLabels = {
     settlementReview: t('support_queue.settlement_review'),
     attentionHeading: t('support_queue.attention_heading'),
     processingHeading: t('support_queue.processing_heading'),
+    refundLedger: {
+      verified: t('support_queue.refund_ledger_verified'),
+      mismatch: t('support_queue.refund_ledger_mismatch'),
+    },
     settlementState: {
       awaiting_return: t('support_queue.settlement_awaiting'),
       available: t('support_queue.settlement_available'),
@@ -779,6 +783,7 @@ defineClientPayload({ operationLabels, showListingConnect })
                 <p :if="settlementChecks()[issue.id]?.checking">{{ t('support_queue.checking_balance') }}</p>
                 <p :if="!settlementChecks()[issue.id]?.checking && !settlementChecks()[issue.id]?.data">{{ t('support_queue.settlement_unavailable') }}</p>
                 <p :if="settlementChecks()[issue.id]?.data" class="font-medium">{{ labels.orderSupport.settlementState[settlementChecks()[issue.id]?.data?.state ?? 'unavailable'] }}</p>
+                <p :if="settlementChecks()[issue.id]?.data?.ledger">{{ labels.orderSupport.refundLedger[settlementChecks()[issue.id]?.data?.ledger ?? 'mismatch'] }}</p>
                 <dl :if="settlementChecks()[issue.id]?.data?.balance" class="grid gap-x-3 gap-y-1 grid-cols-2 max-w-sm tabular-nums">
                   <dt>{{ t('support_queue.returned_balance') }}</dt>
                   <dd>{{ amount(settlementChecks()[issue.id]?.data?.balance?.netCents, settlementChecks()[issue.id]?.data?.balance?.currency) }}</dd>
