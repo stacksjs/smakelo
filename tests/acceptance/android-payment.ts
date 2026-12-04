@@ -8,7 +8,7 @@ import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, confirmation, dish, restaurant, reviewBuyerCheckout, slug } from './android-checkout'
 import { packageName, startAndroidDevice } from './android-device'
-import { androidActivityFinishReason, chromeExitReasons, chromePackage, chromePageKind, chromeProcessKills, redactCheckoutAlert } from './android-payment-diagnostics'
+import { androidActivityFinishReason, chromeCheckoutSurface, chromeExitReasons, chromePackage, chromePageKind, chromeProcessKills, redactCheckoutAlert } from './android-payment-diagnostics'
 
 const [apk, artifactsDirectory, method = 'card'] = Bun.argv.slice(2)
 const sdk = process.env.ANDROID_HOME
@@ -66,12 +66,12 @@ const chrome = {
   preflight: undefined as { atExpectedOrigin: boolean, statuses: Array<number | null> } | undefined,
   preflightDocuments: [] as string[],
   preflightFailures: [] as Array<{ path: string, reason: string }>,
-  targets: [] as Array<{ at: number, pages: string[] | null }>,
+  targets: [] as Array<{ at: number, pages: string[] | null, debugger: 'available' | 'timeout' | 'unreachable' | 'invalid-response' | number }>,
   stripeNavigations: [] as Array<{ at: number, destination: 'stripe-payment-redirect' | 'stripe-page', redirectStatus?: number }>,
   changePages: [] as Array<Omit<ChangePaymentPage, 'attempt' | 'changeId'> & { stage: string }>,
   failureScreen: undefined as {
-    tipamiVisible: boolean, chromeVisible: boolean, androidErrorDialog: boolean, browserNetworkError?: string,
-  } | undefined,
+    tipamiVisible: boolean, chromeVisible: boolean, androidErrorDialog: boolean,
+  } & ReturnType<typeof chromeCheckoutSurface> | undefined,
 }
 
 async function recordChromeDiagnostics() {
@@ -184,20 +184,27 @@ try {
   assert(Number.isInteger(port) && port > 0, 'Android forwarded its Chrome debugger')
   const targets = async (): Promise<Target[]> => {
     let tabs: Target[] | null = null
+    let debuggerState: typeof chrome.targets[number]['debugger'] = 'invalid-response'
     try {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2_000) })
       if (response.ok) {
-        const result: unknown = await response.json()
-        if (Array.isArray(result))
+        const result: unknown = await response.json().catch(() => null)
+        if (Array.isArray(result)) {
           tabs = result
+          debuggerState = 'available'
+        }
+      }
+      else {
+        debuggerState = response.status
       }
     }
-    catch {
-      // Record debugger unavailability separately from an empty target list.
+    catch (error) {
+      debuggerState = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'unreachable'
     }
     const pages = tabs?.filter(tab => tab.type === 'page').map(tab => chromePageKind(tab.url, origin)).sort() ?? null
-    if (JSON.stringify(pages) !== JSON.stringify(chrome.targets.at(-1)?.pages))
-      chrome.targets.push({ at: Date.now(), pages })
+    const previous = chrome.targets.at(-1)
+    if (debuggerState !== previous?.debugger || JSON.stringify(pages) !== JSON.stringify(previous?.pages))
+      chrome.targets.push({ at: Date.now(), pages, debugger: debuggerState })
     return tabs ?? []
   }
   inspectChromeTargets = targets
@@ -769,7 +776,7 @@ catch (error) {
       tipamiVisible: nodes.some(node => node.package === packageName),
       chromeVisible: chromeNodes.length > 0,
       androidErrorDialog: nodes.some(node => node['resource-id'] === 'android:id/aerr_close'),
-      browserNetworkError: chromeNodes.map(node => /\b(?:net::)?ERR_[A-Z0-9_]+\b/.exec(node.text ?? '')?.[0]).find(Boolean),
+      ...chromeCheckoutSurface(chromeNodes),
     }
     const snapshot = nodes
       .filter(node => node.package === packageName && node.class !== 'android.widget.EditText')

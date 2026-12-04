@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { androidActivityFinishReason, chromeExitReasons, chromePageKind, chromeProcessKills, redactCheckoutAlert } from '../acceptance/android-payment-diagnostics'
+import { androidActivityFinishReason, chromeCheckoutSurface, chromeExitReasons, chromePageKind, chromeProcessKills, redactCheckoutAlert } from '../acceptance/android-payment-diagnostics'
 
 test('keeps the sandbox payment alert actionable and redacts fixture and provider values', () => {
   expect(redactCheckoutAlert('  Your bank did not approve the payment.\n Try again. ')).toBe('Your bank did not approve the payment. Try again.')
@@ -18,6 +18,27 @@ test('classifies browser targets without exporting URLs, payment grants, or redi
   expect(chromePageKind('https://hooks.stripe.com/redirect?client_secret=private', origin)).toBe('stripe-page')
   expect(chromePageKind('about:blank', origin)).toBe('browser-internal-page')
   expect(chromePageKind('', origin)).toBe('unaddressed')
+})
+
+test('reports visible Chrome checkout landmarks without retaining fields, hidden content, or arbitrary labels', () => {
+  const node = { package: 'com.android.chrome', bounds: '[10,20][100,200]', class: 'android.widget.TextView' }
+
+  expect(chromeCheckoutSurface([
+    { ...node, text: 'Pay for your Tipami order' },
+    { ...node, 'content-desc': '  Stripe  test mode  ' },
+    { ...node, 'resource-id': 'com.android.chrome:id/custom_tabs_toolbar', text: 'https://tipami.org/payment/native#private' },
+    { ...node, class: 'android.widget.EditText', text: 'Aw, Snap!' },
+    { ...node, bounds: '[0,0][0,0]', text: 'net::ERR_CONNECTION_RESET' },
+    { ...node, package: 'org.tipami.app', text: 'Return to Tipami' },
+    { ...node, text: 'Page unavailable: net::ERR_ADDRESS_UNREACHABLE https://tipami.org/payment/native#private' },
+  ])).toEqual({
+    checkoutHeading: true,
+    stripeTestMode: true,
+    returnAction: false,
+    tabCrashed: false,
+    customTabToolbar: true,
+    browserNetworkError: 'net::ERR_ADDRESS_UNREACHABLE',
+  })
 })
 
 test('extracts the Android activity finish reason without preserving unchecked details', () => {

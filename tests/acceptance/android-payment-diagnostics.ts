@@ -1,5 +1,25 @@
 export const chromePackage = 'com.android.chrome'
 
+/** Report only known, visible Chrome landmarks. The raw tree can contain payment details. */
+export function chromeCheckoutSurface(nodes: Array<Record<string, string>>) {
+  const visible = nodes.filter((node) => {
+    if (node.package !== chromePackage || node.class === 'android.widget.EditText')
+      return false
+    const bounds = node.bounds?.match(/-?\d+/g)?.map(Number)
+    return bounds?.length === 4 && bounds[2] > bounds[0] && bounds[3] > bounds[1]
+  })
+  const labels = visible.flatMap(node => [node.text, node['content-desc']]).filter(Boolean)
+    .map(label => label.replace(/\s+/g, ' ').trim())
+  return {
+    checkoutHeading: labels.includes('Pay for your Tipami order'),
+    stripeTestMode: labels.includes('Stripe test mode'),
+    returnAction: labels.includes('Return to Tipami'),
+    tabCrashed: labels.includes('Aw, Snap!'),
+    customTabToolbar: visible.some(node => node['resource-id'] === `${chromePackage}:id/custom_tabs_toolbar`),
+    browserNetworkError: labels.map(label => /\b(?:net::)?ERR_[A-Z0-9_]+\b/.exec(label)?.[0]).find(Boolean),
+  }
+}
+
 /** Keep buyer-visible sandbox error copy while removing addresses, IDs, and credentials. */
 export function redactCheckoutAlert(message: string): string {
   return message.trim()
