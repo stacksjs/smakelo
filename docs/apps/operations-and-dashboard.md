@@ -42,6 +42,8 @@ In **Payment review**, choose **View Stripe refund** for a cancelled order to se
 
 In **Order Support**, choose **Check Stripe balance** for a failed refund under settlement review. Marketplace verifies the original charge, refund, and Stripe balance transactions and shows whether the returned funds are pending or available. A disputed charge directs the operator to review the dispute in Stripe before reimbursing the buyer. Verified return amounts remain visible for reconciliation. The failed card amount is in the order currency. The net balance credit is in Stripe’s settlement currency, which can differ. Any wallet credit already restored stays visible on the report. The check uses the private `GET /api/admin/issues/{id}/settlement` endpoint and leaves the report in review for reimbursement.
 
+Order links carry the selected order between **Delivery Issues**, **Order Support**, and **Payment Review**. Payment Review stores a submitted cancellation lookup in the URL, so an operator can bookmark the result or return to it with the browser’s Back button. **Clear search** removes the order lookup and leaves the payment queues available.
+
 ## Dashboard Sidebar Configuration
 
 `config/dashboard.ts` wires Tipami's custom Marketplace navigation directly into the Stacks dashboard alongside built-in model browsers (`/models/order`, `/models/courier`, `/models/delivery-route`), commerce, marketing, analytics, and data views, while disabling unused Library and Content sections.

@@ -165,6 +165,7 @@ export const operationLabels = {
 const showListingConnect = merchantConnectEnabled()
 const marketplaceLanguage = currentLocale()
 const listingPageButton = `inline-flex gap-1.5 items-center justify-center px-3 min-h-11 font-medium text-[13px] rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 disabled:cursor-not-allowed ${buttonVariantClasses.secondary}`
+const orderQueueLink = 'inline-flex items-center px-2 min-h-11 font-medium text-gray-700 text-sm underline underline-offset-4 hover:text-gray-950 dark:text-gray-200 dark:hover:text-white rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2'
 const queueButton = 'inline-flex gap-1.5 items-center px-3.5 min-h-10 font-semibold text-gray-700 text-xs sm:text-sm dark:text-gray-200 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-2xs transition-all hover:border-gray-300 dark:hover:border-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 marketplace-tab'
 const queues = [
   { section: 'claims', label: t('claims.title'), icon: 'i-hugeicons-legal-document-01' },
@@ -415,10 +416,12 @@ defineClientPayload({ operationLabels, showListingConnect })
         <p :if="issue.canReopen" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.delivery_retry_exhausted') }}</p>
         <p :if="issue.paymentState === 'pending'" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.cancelled_payment_pending') }}</p>
         <p :if="issue.paymentState === 'review'" role="status" class="mt-3 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.cancelled_payment_review') }}</p>
-        <div :if="issue.canRetry || issue.canReopen || issue.canCancel || issue.paymentState === 'review'" class="flex flex-wrap gap-2 mt-3">
+        <div class="flex flex-wrap gap-2 items-center mt-3">
           <Button :if="issue.canRetry || issue.canReopen" variant="secondary" @click="askRetry(issue)">{{ retryLabel(issue) }}</Button>
           <Button :if="issue.canCancel" variant="secondary" @click="askCancellation(issue)">{{ t('marketplace.cancel_delivery') }}</Button>
           <Button :if="issue.paymentState === 'review'" variant="secondary" @click="askCancellation(issue, true)">{{ t('marketplace.retry_refund') }}</Button>
+          <a :if="issue.paymentState === 'pending' || issue.paymentState === 'review'" :href="orderQueueUrl('paymentReview', issue.orderId)" data-stx-no-router class="{{ orderQueueLink }}">{{ t('marketplace.view_order_payment') }}</a>
+          <a :href="orderQueueUrl('orderSupport', issue.orderId)" data-stx-no-router class="{{ orderQueueLink }}">{{ t('marketplace.view_order_support') }}</a>
         </div>
       </article>
     </div>
@@ -463,14 +466,18 @@ defineClientPayload({ operationLabels, showListingConnect })
           :value="cancellationOrderDraft()" @input="editCancellationOrder($event.target.value)" class="text-sm marketplace-field">
       </div>
       <Button type="submit" variant="secondary" class="min-h-11" :disabled="cancellationLookup()?.state === 'loading'">{{ t('marketplace.find_cancellation') }}</Button>
+      <Button :if="cancellationOrderDraft() || cancellationOrderParam() !== undefined" type="button" variant="ghost" class="min-h-11" @click="clearCancellationOrder">{{ t('support_queue.clear_search') }}</Button>
     </form>
     <div :if="cancellationLookup()" role="status" aria-live="polite" class="mt-3 text-gray-700 text-sm dark:text-gray-300" id="marketplace-cancellation-result">
       <p :if="cancellationLookup()?.state === 'loading'">{{ t('common.loading') }}</p>
       <p :if="cancellationLookup()?.state === 'invalid'">{{ t('support_queue.invalid_order') }}</p>
       <p :if="cancellationLookup()?.state === 'missing'">{{ t('marketplace.cancellation_not_found') }}</p>
       <p :if="cancellationLookup()?.state === 'unavailable'">{{ t('marketplace.cancellation_lookup_failed') }}</p>
-      <div :if="foundCancellation()" class="space-y-1">
-        <p class="font-medium text-gray-900 dark:text-white">{{ labels.orderReference.replace('{id}', String(foundCancellation()?.orderId)) }}<span :if="foundCancellation()?.businessName"> · {{ foundCancellation()?.businessName }}</span></p>
+      <p :if="foundCancellation()" class="sr-only">{{ labels.orderReference.replace('{id}', String(foundCancellation()?.orderId)) }}</p>
+    </div>
+    <article :if="foundCancellation()" class="flex flex-wrap gap-3 items-start justify-between mt-3 p-4 text-gray-700 text-sm dark:text-gray-300 border border-gray-200 dark:border-gray-800 rounded-xl" aria-labelledby="marketplace-cancellation-order-title">
+      <div class="space-y-1">
+        <h3 id="marketplace-cancellation-order-title" class="font-medium text-gray-900 dark:text-white">{{ labels.orderReference.replace('{id}', String(foundCancellation()?.orderId)) }}<span :if="foundCancellation()?.businessName"> · {{ foundCancellation()?.businessName }}</span></h3>
         <p :if="foundCancellation()?.paymentState === 'pending'">{{ t('marketplace.payment_check_pending') }}</p>
         <p :if="foundCancellation()?.paymentState === 'review'">{{ t('marketplace.payment_check_review') }}</p>
         <p :if="foundCancellation()?.paymentState === 'none'">{{ t('marketplace.cancellation_no_payment') }}</p>
@@ -478,7 +485,8 @@ defineClientPayload({ operationLabels, showListingConnect })
         <p :if="foundCancellation()?.refund?.cardRefunded">{{ t('marketplace.cancellation_card_refunded') }}</p>
         <p :if="foundCancellation()?.refund?.walletRestored">{{ t('marketplace.cancellation_wallet_restored') }}</p>
       </div>
-    </div>
+      <a :href="orderQueueUrl('orderSupport', foundCancellation()?.orderId)" data-stx-no-router class="{{ orderQueueLink }}">{{ t('marketplace.view_order_support') }}</a>
+    </article>
     <section :if="transferBalance() && transferBalance()?.state !== 'disabled'" class="mt-5" aria-labelledby="marketplace-transfer-balance">
       <h3 id="marketplace-transfer-balance" class="font-semibold text-gray-900 dark:text-white">{{ t('marketplace.transfer_balance_title') }}</h3>
       <p :if="transferBalance()?.state === 'unconfigured'" role="status" class="mt-2 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.transfer_balance_unconfigured') }}</p>
@@ -551,9 +559,10 @@ defineClientPayload({ operationLabels, showListingConnect })
           <p :if="check.paymentState === 'pending'" role="status" class="mt-1 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.payment_check_pending') }}</p>
           <p :if="check.paymentState === 'review'" role="status" class="mt-1 font-medium text-gray-900 text-sm dark:text-white">{{ t('marketplace.payment_check_review') }}</p>
         </div>
-        <div :if="check.paymentState === 'review'" class="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" :disabled="checkingCancellationRefund() || working()" @click="checkCancellationRefund(check.id)">{{ t('marketplace.view_stripe_refund') }}</Button>
-          <Button :if="canRecheckCancellation(check.id)" type="button" variant="secondary" :disabled="working()" @click="askPaymentCheck(check)">{{ t('marketplace.retry_refund') }}</Button>
+        <div class="flex flex-wrap gap-2 items-center">
+          <Button :if="check.paymentState === 'review'" type="button" variant="secondary" :disabled="checkingCancellationRefund() || working()" @click="checkCancellationRefund(check.id)">{{ t('marketplace.view_stripe_refund') }}</Button>
+          <Button :if="check.paymentState === 'review' && canRecheckCancellation(check.id)" type="button" variant="secondary" :disabled="working()" @click="askPaymentCheck(check)">{{ t('marketplace.retry_refund') }}</Button>
+          <a :if="foundCancellation()?.orderId !== check.orderId" :href="orderQueueUrl('orderSupport', check.orderId)" data-stx-no-router class="{{ orderQueueLink }}">{{ t('marketplace.view_order_support') }}</a>
         </div>
         <div :if="cancellationRefundCheck()?.id === check.id" role="status" class="basis-full pt-3 space-y-2 text-gray-700 text-sm dark:text-gray-200 border-gray-200 border-t dark:border-gray-700">
           <p :if="checkingCancellationRefund()">{{ t('marketplace.checking_stripe_refund') }}</p>
@@ -789,6 +798,7 @@ defineClientPayload({ operationLabels, showListingConnect })
               </li>
             </ul>
             <p :if="issue.description" class="mt-2 break-words text-gray-700 text-sm dark:text-gray-300">{{ issue.description }}</p>
+            <a :if="issue.orderClosed" :href="orderQueueUrl('paymentReview', issue.orderId)" data-stx-no-router class="{{ orderQueueLink }}">{{ t('marketplace.view_order_payment') }}</a>
             <div :if="issue.status === 'needs_review'" class="flex flex-wrap gap-2 mt-3">
               <Button :if="!issue.orderClosed && !issue.refundSettlementReviewId" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_refund')">{{ t('support_queue.approve_refund') }}</Button>
               <Button :if="!issue.orderClosed" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_credit')">{{ t('support_queue.approve_credit') }}</Button>
@@ -1199,7 +1209,9 @@ const markets = state<MarketStatus[]>([])
 const canManageMarket = state(false)
 const deliveryIssues = state<DeliveryIssue[]>([])
 const paymentReview = state<PaymentCheck[]>([])
-const cancellationOrderDraft = state('')
+const cancellationOrderParam = derived(() => active() === 'paymentReview' ? searchParams.get('orderId') : undefined)
+const cancellationOrderEdit = state<string | null>(null)
+const cancellationOrderDraft = derived(() => cancellationOrderEdit() ?? cancellationOrderParam() ?? '')
 const cancellationLookup = state<{ state: 'loading' | 'invalid' | 'missing' | 'unavailable' | 'ready', data?: CancellationLookup } | null>(null)
 const foundCancellation = derived(() => cancellationLookup()?.data ?? null)
 let cancellationLookupRequest = 0
@@ -1322,7 +1334,7 @@ function select(section: string) {
 
 function marketplaceLanguageUrl(locale: string) {
   const query = new URLSearchParams({ section: active(), locale })
-  const order = supportOrderFilter()
+  const order = supportOrderFilter() ?? supportOrderNumber(cancellationOrderParam())
   if (order !== null)
     query.set('orderId', String(order))
   const listing = listingSearch()
@@ -1330,6 +1342,13 @@ function marketplaceLanguageUrl(locale: string) {
     query.set('q', listing)
   if (listingKitchenMissing())
     query.set('kitchen', 'missing')
+  return `/marketplace?${query}`
+}
+
+function orderQueueUrl(section: 'orderSupport' | 'paymentReview', orderId?: number) {
+  const query = new URLSearchParams({ section, locale: labels.numberLocale })
+  if (orderId !== undefined)
+    query.set('orderId', String(orderId))
   return `/marketplace?${query}`
 }
 
@@ -1410,7 +1429,7 @@ async function load() {
         transferBalance.set(null)
         destinationSettlementNotice.set('')
         await Promise.all([
-          cancellationLookup()?.state === 'ready' ? findCancellationPayment() : null,
+          cancellationLookup()?.state === 'ready' ? loadCancellationPayment() : null,
           receivePaymentPanel('cancellations', dashboardApi<Data<PaymentCheck[]>>('/api/admin/cancellation-payments'), data => paymentReview.set(data)),
           receivePaymentPanel('dineIn', dashboardApi<Data<DineRefund[]>>('/api/admin/dine-refunds'), data => dineRefunds.set(data)),
           receivePaymentPanel('wallet', dashboardApi<Data<WalletTransfer[]>>('/api/admin/wallet-transfers'), data => walletTransfers.set(data)),
@@ -1479,27 +1498,56 @@ function supportOrderNumber(value: string | undefined) {
 }
 
 function editCancellationOrder(value: string) {
-  cancellationLookupRequest++
-  cancellationOrderDraft.set(value)
-  cancellationLookup.set(null)
+  cancellationOrderEdit.set(value)
+  if (cancellationLookup()?.state === 'invalid')
+    cancellationLookup.set(null)
 }
 
-async function findCancellationPayment() {
-  const request = ++cancellationLookupRequest
+function findCancellationPayment() {
   const order = supportOrderNumber(cancellationOrderDraft().trim())
+  if (order === null) {
+    cancellationLookupRequest++
+    cancellationLookup.set({ state: 'invalid' })
+    return
+  }
+  const value = String(order)
+  cancellationOrderEdit.set(null)
+  if (cancellationOrderParam() === value)
+    void loadCancellationPayment()
+  else
+    searchParams.set('orderId', value)
+}
+
+function clearCancellationOrder() {
+  cancellationOrderEdit.set(null)
+  cancellationLookupRequest++
+  cancellationLookup.set(null)
+  if (cancellationOrderParam() !== undefined)
+    searchParams.delete('orderId')
+}
+
+async function loadCancellationPayment() {
+  const request = ++cancellationLookupRequest
+  const param = cancellationOrderParam()
+  if (param === undefined) {
+    cancellationLookup.set(null)
+    return
+  }
+  const order = supportOrderNumber(param)
   if (order === null) {
     cancellationLookup.set({ state: 'invalid' })
     return
   }
 
   cancellationLookup.set({ state: 'loading' })
+  const remainsCurrent = () => request === cancellationLookupRequest && cancellationOrderParam() === param
   try {
     const { data } = await dashboardApi<Data<CancellationLookup>>(`/api/admin/cancellation-payments/by-order/${order}`)
-    if (request === cancellationLookupRequest)
+    if (remainsCurrent())
       cancellationLookup.set({ state: 'ready', data })
   }
   catch (error) {
-    if (request === cancellationLookupRequest)
+    if (remainsCurrent())
       cancellationLookup.set({ state: error instanceof DashboardApiError && error.status === 404 ? 'missing' : 'unavailable' })
   }
 }
@@ -2188,6 +2236,11 @@ watch([active, supportOrderParam, listingSearchParam, listingKitchenMissing], ()
   releasing.set(null)
   notice.set(false)
   void load()
+}, { immediate: true })
+
+watch([cancellationOrderParam], () => {
+  cancellationOrderEdit.set(null)
+  void loadCancellationPayment()
 }, { immediate: true })
 </script>
 @endsection
