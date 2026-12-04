@@ -1542,6 +1542,9 @@ checkout:
   promo_expired: "That code is not valid right now."
   promo_used_up: "That code has been used as often as it allows."
   promo_minimum: "That code needs an order of at least {amount}."
+  promotions: "Promotions"
+  promo_ends: "until {date}"
+  promo_cap: "up to {amount}"
   was: "Was"
   store_tip: "Give {amount} to the kitchen"
   store_tip_hint: "They get 100% of it."
@@ -1862,6 +1865,8 @@ promos:
   code_too_short: "A code needs at least three letters or digits."
   value_invalid: "Enter how much the code takes off: 1 to 100 percent, or an amount."
   code_taken: "That code is already in use. Choose another."
+  listed: "Shown at checkout"
+  unlisted: "Code only"
 
 rating:
   place_prompt: "Your order from here has arrived. Rate it, and say how the courier and each dish were."

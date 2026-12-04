@@ -1,3 +1,4 @@
+import type { CheckoutPromo } from '../../app/Actions/Merchant/promos'
 import type { OrderTimes } from '../../app/Actions/Order/order-times'
 import { arrivalWindow, firstEstimateMinutes } from '@stacksjs/commerce/arrival'
 import {
@@ -165,6 +166,8 @@ export function newFlow() {
     /** The add-ons offered on the way to checkout, fixed when the step opens. */
     addonIds: [] as number[],
     addonsSeen: false,
+    /** The codes the restaurant lists at checkout, fetched when the promo sheet first opens. */
+    promos: [] as CheckoutPromo[],
   }
 }
 
@@ -1510,6 +1513,41 @@ export function cartHandlers(page: CartSignals) {
       draftSlot: day?.slots.includes(draft.scheduledFor) ? draft.scheduledFor : day?.slots[0] ?? '',
       draftError: '',
     })
+    if (sheet === 'promo' && !promosLoaded)
+      void loadPromos()
+  }
+
+  let promosLoaded = false
+
+  async function loadPromos(): Promise<void> {
+    promosLoaded = true
+    const response = await fetch(`/api/businesses/${encodeURIComponent(slug)}/promos`).catch(() => null)
+    if (!response?.ok) {
+      promosLoaded = false
+      return
+    }
+    const { data }: { data: CheckoutPromo[] } = await response.json()
+    setFlow({ promos: Array.isArray(data) ? data : [] })
+  }
+
+  /** What a listed code takes off, as one line: "20% off · from $15.00 · until 2026-12-31". */
+  function promoOffer(promo: CheckoutPromo): string {
+    const off = promo.type === 'percentage'
+      ? say('promos.summary_percent', '{value}% off').replace('{value}', String(promo.value))
+      : say('promos.summary_amount', '{amount} off').replace('{amount}', price(promo.value))
+    return [
+      off,
+      promo.type === 'percentage' && promo.maxCents ? say('checkout.promo_cap', 'up to {amount}').replace('{amount}', price(promo.maxCents)) : '',
+      promo.minimumCents ? say('promos.summary_minimum', 'from {amount}').replace('{amount}', price(promo.minimumCents)) : '',
+      promo.endsOn ? say('checkout.promo_ends', 'until {date}').replace('{date}', promo.endsOn) : '',
+    ].filter(Boolean).join(' · ')
+  }
+
+  /** Apply a listed code straight from the sheet. */
+  function applyPromo(code: string): void {
+    page.checkout.set({ ...page.checkout(), promo: code, promoError: '' })
+    void refreshQuote()
+    closeSheet()
   }
 
   function closeSheet(): void {
@@ -2046,6 +2084,8 @@ export function cartHandlers(page: CartSignals) {
     paymentLabel,
     setPayment,
     removePromo,
+    applyPromo,
+    promoOffer,
     toggleStoreTip,
     walletCreditBalanceLabel,
     walletCreditActionLabel,

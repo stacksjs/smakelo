@@ -10,6 +10,7 @@ import { orderSchedule } from '../../app/Actions/Order/order-times'
 import { updateHours } from '../../app/Actions/Merchant/hours'
 import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
 import { updateFulfilment } from '../../app/Actions/Merchant/manage'
+import { checkoutPromos, updateManagedPromo } from '../../app/Actions/Merchant/promos'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 /**
@@ -987,6 +988,29 @@ describe('a promo code', () => {
       .all(result.orderId)
     expect(rows.find(row => row.kind === 'order_revenue')).toMatchObject({ party_type: 'business', amount_cents: 1800 })
     expect(rows.reduce((sum, row) => sum + row.amount_cents, 0)).toBe(result.pricing.totalCents)
+  })
+
+  test('is listed at checkout only when the restaurant says so and it works today', async () => {
+    const { businessId, couponId } = shopWithCode({ min_order_amount: 1500, end_date: '2099-12-31' })
+    const [otherId] = database.seed('businesses', [factory.business({ slug: 'other-shop', name: 'Other Shop', is_partner: 1 })])
+    const listed = { status: 'Active', is_active: 1, discount_type: 'percentage', discount_value: 10, show_at_checkout: 1 }
+    database.seed('coupons', [
+      { ...listed, uuid: crypto.randomUUID(), business_id: otherId, code: 'OTHER10' },
+      { ...listed, uuid: crypto.randomUUID(), business_id: businessId, code: 'OFF10', is_active: 0 },
+      { ...listed, uuid: crypto.randomUUID(), business_id: businessId, code: 'OLD10', end_date: '2020-01-01' },
+      { ...listed, uuid: crypto.randomUUID(), business_id: businessId, code: 'SOON10', start_date: '2099-01-01' },
+      { ...listed, uuid: crypto.randomUUID(), business_id: businessId, code: 'GONE10', usage_limit: 2, usage_count: 2 },
+    ])
+
+    // A code the restaurant hands out itself is not shown to everyone.
+    expect(await checkoutPromos('a-shop')).toEqual([])
+    const update = await updateManagedPromo('a-shop', couponId, { showAtCheckout: true })
+    expect(update).toMatchObject({ ok: true, data: { code: 'ASHOP10', showAtCheckout: true, active: true } })
+    expect(await checkoutPromos('a-shop')).toEqual([
+      { id: couponId, code: 'ASHOP10', type: 'percentage', value: 10, minimumCents: 1500, maxCents: null, endsOn: '2099-12-31' },
+    ])
+    expect(await checkoutPromos('no-such-shop')).toBeNull()
+    expect(await updateManagedPromo('a-shop', couponId, {})).toMatchObject({ ok: false, status: 422 })
   })
 
   test('from another restaurant, switched off, out of date or under its minimum is refused, and nothing is ordered', async () => {

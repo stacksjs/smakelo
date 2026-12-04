@@ -1618,6 +1618,19 @@ function menuAnchor(name: string): string {
           <input id="promo-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" :value="flow().draft" @input="setDraft('draft', $event.target.value)" class="mt-3 tracking-[0.08em] uppercase checkout-input">
           <button type="button" @click="saveSheet()" class="mt-4 w-full storefront-cta">{{ t('checkout.promo_apply') }}</button>
           <button :if="checkout().promo" type="button" @click="removePromo(); closeSheet()" class="mt-2 w-full storefront-secondary">{{ t('checkout.promo_remove') }}</button>
+          <div :if="flow().promos.length" class="mt-6" data-checkout-promos>
+            <p class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('checkout.promotions') }}</p>
+            <ul class="mt-2 space-y-2">
+              <li :for="promo in flow().promos" class="flex gap-3 items-center justify-between px-4 py-3 rounded-2xl" style="border: 1px solid var(--line)">
+                <span class="min-w-0">
+                  <span class="block font-semibold tracking-[0.06em]">{{ promo.code }}</span>
+                  <span class="block text-[13px]" style="color: var(--ink-soft)">{{ promoOffer(promo) }}</span>
+                </span>
+                <button :if="checkout().promo !== promo.code" type="button" @click="applyPromo(promo.code)" class="pill">{{ t('checkout.promo_apply') }}</button>
+                <span :if="checkout().promo === promo.code" class="text-[13px]" style="color: var(--accent)">{{ t('checkout.promo_applied') }}</span>
+              </li>
+            </ul>
+          </div>
         </div>
 
         <div :if="flow().sheet === 'tip'">

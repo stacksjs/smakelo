@@ -1233,6 +1233,8 @@ describe('native buyer changes', () => {
           return { data: { state: 'open', days: [] } }
         if (path === '/api/payment/8/native')
           return { data: { state: 'complete' } }
+        if (path.endsWith('/promos'))
+          return { data: [{ id: 3, code: 'SAVE10', type: 'percentage', value: 10, minimumCents: 1500, maxCents: null, endsOn: '2026-12-31' }] }
         const body = JSON.parse(String(request.body))
         if (path === '/api/orders') {
           placed.push(body)
@@ -1255,8 +1257,10 @@ describe('native buyer changes', () => {
       screen.press(screen.byTestID('native-checkout-dropoff-hand')!)
       screen.press(screen.byTestID('native-checkout-time-priority')!)
       screen.type(screen.byTestID('native-checkout-instructions')!, 'Gate 4')
-      screen.type(screen.byTestID('native-checkout-promo')!, 'save10')
-      await screen.settle()
+      // The restaurant lists this code at checkout, so it applies with a tap.
+      expect(screen.texts()).toEqual(expect.arrayContaining(['Promotions', 'SAVE10', '10% off · from $15.00 · until 2026-12-31']))
+      screen.press(screen.byTestID('native-checkout-promo-3')!)
+      await screen.waitFor(() => screen.texts().includes('Applied to this order'), 'the listed code is applied')
       screen.press(screen.byTestID('native-quote-order')!)
       await screen.waitFor(() => screen.texts().includes('That code has been used up.'), 'a refused code says why')
       expect(quotes[0]).toMatchObject({ fulfilment: 'delivery', deliveryAddressId: 4, dropoffOption: 'hand', deliverySpeed: 'priority', deliveryInstructions: 'Gate 4', promoCode: 'SAVE10', tipCents: 0, storeTipCents: 0 })

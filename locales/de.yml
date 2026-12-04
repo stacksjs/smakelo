@@ -1541,6 +1541,9 @@ checkout:
   promo_expired: "Dieser Code ist gerade nicht gültig."
   promo_used_up: "Dieser Code wurde bereits so oft eingelöst, wie er erlaubt."
   promo_minimum: "Dieser Code gilt ab einem Bestellwert von {amount}."
+  promotions: "Aktionen"
+  promo_ends: "bis {date}"
+  promo_cap: "höchstens {amount}"
   was: "Vorher"
   store_tip: "{amount} für die Küche"
   store_tip_hint: "Sie bekommt 100 % davon."
@@ -1860,6 +1863,8 @@ promos:
   code_too_short: "Ein Code braucht mindestens drei Buchstaben oder Ziffern."
   value_invalid: "Gib an, wie viel der Code abzieht: 1 bis 100 Prozent oder einen Betrag."
   code_taken: "Dieser Code wird schon verwendet. Wähle einen anderen."
+  listed: "An der Kasse sichtbar"
+  unlisted: "Nur mit Code"
 
 rating:
   place_prompt: "Deine Bestellung von hier ist angekommen. Bewerte sie und sag, wie die Lieferung und jedes Gericht waren."

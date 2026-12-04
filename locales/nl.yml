@@ -1541,6 +1541,9 @@ checkout:
   promo_expired: "Die code is nu niet geldig."
   promo_used_up: "Die code is al zo vaak gebruikt als is toegestaan."
   promo_minimum: "Die code geldt vanaf een bestelling van {amount}."
+  promotions: "Acties"
+  promo_ends: "tot {date}"
+  promo_cap: "maximaal {amount}"
   was: "Was"
   store_tip: "Geef {amount} aan de keuken"
   store_tip_hint: "Zij krijgt 100% ervan."
@@ -1860,6 +1863,8 @@ promos:
   code_too_short: "Een code heeft minstens drie letters of cijfers nodig."
   value_invalid: "Geef aan hoeveel de code afhaalt: 1 tot 100 procent, of een bedrag."
   code_taken: "Die code is al in gebruik. Kies een andere."
+  listed: "Zichtbaar bij afrekenen"
+  unlisted: "Alleen met code"
 
 rating:
   place_prompt: "Je bestelling van hier is aangekomen. Beoordeel haar en vertel hoe de bezorging en elk gerecht waren."

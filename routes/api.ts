@@ -26,7 +26,7 @@ import { addManagedTable, bulkAddManagedTables, changeManagedTable, managedTable
 import { closeEmptyMerchantTab, merchantTabs } from '../app/Actions/Dine/merchant-tabs'
 import { advanceOrder, boardFor } from '../app/Actions/Merchant/board'
 import { updateHours } from '../app/Actions/Merchant/hours'
-import { addManagedPromo, managedPromos, setManagedPromoActive } from '../app/Actions/Merchant/promos'
+import { addManagedPromo, checkoutPromos, managedPromos, updateManagedPromo } from '../app/Actions/Merchant/promos'
 import { createCsaPlan, updateCsaPlan } from '../app/Actions/Csa/manage-plans'
 import { manageView, updateFulfilment, updateItem, updateKitchenProfile } from '../app/Actions/Merchant/manage'
 import { archiveMenuItem, menuItemEditor, saveMenuItem } from '../app/Actions/Merchant/menu-item'
@@ -186,6 +186,14 @@ route.get('/businesses/{slug}/menu', async (request: any) => {
     return response.json({ message: `No business with slug "${slug}".` }, 404)
 
   return Response.json({ data: menu }, { headers })
+})
+
+/** The promo codes a restaurant lists at checkout, that work today. */
+route.get('/businesses/{slug}/promos', async (request: any) => {
+  const data = await checkoutPromos(String(request?.getParam?.('slug') ?? request?.params?.slug ?? ''))
+  return data
+    ? Response.json({ data }, { headers: { 'Cache-Control': 'no-store' } })
+    : response.json({ message: t('promos.missing_business') }, 404)
 })
 
 /** Live scheduling options, before the buyer provides a delivery address. */
@@ -1546,7 +1554,7 @@ route.get('/manage/{slug}/tables', async (request) => {
 
 /**
  * A restaurant's promo codes: `GET` lists them, `POST` writes a new one, and
- * `POST .../{id}` switches one on or off.
+ * `POST .../{id}` switches one on or off, or lists it at checkout.
  */
 route.get('/manage/{slug}/promos', async (request) => {
   const slug = String(request.getParam('slug') ?? '')
@@ -1576,7 +1584,7 @@ route.post('/manage/{slug}/promos/{id}', async (request) => {
   if (!await canActOnBusiness(viewer, slug, 'business.manage'))
     return refuse(viewer)
 
-  const result = await setManagedPromoActive(slug, Number(request.getParam('id')), (await request.all())?.active)
+  const result = await updateManagedPromo(slug, Number(request.getParam('id')), await request.all())
   return result.ok ? response.json({ data: result.data }) : response.json({ message: result.reason }, result.status)
 })
 

@@ -469,10 +469,16 @@ const canonicalPath = '/manage'
                   <span class="font-semibold tracking-[0.06em]">{{ promo.code }}</span>
                   <span class="block text-[13px]" style="color: var(--ink-soft)">{{ promoSummary(promo) }}</span>
                 </span>
-                <button type="button" :aria-pressed="promo.active" @click="togglePromo(promo)" class="pill">
-                  <span :if="promo.active">{{ t('promos.on') }}</span>
-                  <span :if="!promo.active">{{ t('promos.off') }}</span>
-                </button>
+                <span class="flex flex-wrap gap-2">
+                  <button type="button" :aria-pressed="promo.showAtCheckout" @click="listPromo(promo)" class="pill" data-promo-listed>
+                    <span :if="promo.showAtCheckout">{{ t('promos.listed') }}</span>
+                    <span :if="!promo.showAtCheckout">{{ t('promos.unlisted') }}</span>
+                  </button>
+                  <button type="button" :aria-pressed="promo.active" @click="togglePromo(promo)" class="pill">
+                    <span :if="promo.active">{{ t('promos.on') }}</span>
+                    <span :if="!promo.active">{{ t('promos.off') }}</span>
+                  </button>
+                </span>
               </li>
             </ul>
 
@@ -1467,12 +1473,20 @@ const canonicalPath = '/manage'
         promoDraft.set({ code: '', type: draft.type, value: '', minimum: '', limit: '', error: '', saving: false })
       }
 
-      async function togglePromo(promo) {
-        const response = await send(`/api/manage/${encodeURIComponent(slug())}/promos/${promo.id}`, { active: !promo.active }).catch(() => null)
+      async function changePromo(promo, changes) {
+        const response = await send(`/api/manage/${encodeURIComponent(slug())}/promos/${promo.id}`, changes).catch(() => null)
         if (!response?.ok)
           return
         const { data } = await response.json()
         promos.set(promos().map(entry => entry.id === data.id ? data : entry))
+      }
+
+      function togglePromo(promo) {
+        return changePromo(promo, { active: !promo.active })
+      }
+
+      function listPromo(promo) {
+        return changePromo(promo, { showAtCheckout: !promo.showAtCheckout })
       }
 
       async function setMode(key, on) {
