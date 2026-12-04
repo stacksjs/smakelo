@@ -4,8 +4,15 @@ import type { trackOrder } from '../../app/Actions/Order/api'
 import { useBroadcastStream } from '@stacksjs/stx/composables/use-broadcast-stream'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { announceNativeCopy, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
+import { nativeLocalizedPath } from '../functions/native-language'
 import { nativeUi as ui } from '../functions/native-ui'
-import { scheduledTimeLabel } from '../lib/order-time'
+import type { AdjustmentKind, AdjustmentQuote } from '../../app/Actions/Order/adjustments'
+import type { AddressRow } from '../../app/Actions/Customer/addresses'
+import type { MenuItem } from '../../app/Actions/Order/menu'
+import { MAX_ADDED_LINES, MAX_TIP_CENTS, MIN_TIP_CENTS } from '../../app/Actions/Order/adjustment-limits'
+import { parseMoneyTextToCents } from '@stacksjs/commerce/modifiers'
+import { defaultChoices, TIP_PERCENTS, unansweredGroup } from '../functions/cart'
+import { scheduledTimeLabel, timeWindowLabel } from '../lib/order-time'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
@@ -508,6 +515,287 @@ async function submitIssue() {
   }
 }
 
+// Changing a placed order: a tip, priority, another address or more food,
+// priced by the server and, once the order is paid, charged on its own.
+interface ChangeAccount { paid: boolean, tipCents: number, subtotalCents: number, market: string }
+const CHANGE_KINDS: AdjustmentKind[] = ['items', 'address', 'tip', 'priority']
+const changeKind = state<AdjustmentKind | null>(null)
+const changeAccount = state<ChangeAccount | null>(null)
+const changeQuote = state<AdjustmentQuote | null>(null)
+const changeBusy = state(false)
+const changeError = state('')
+const changeNotice = state('')
+const changeTipPercent = state(0)
+const changeTipCents = state(0)
+const changeTipDraft = state('')
+const changeAddresses = state<AddressRow[]>([])
+const changeAddressId = state(0)
+const changeItems = state<MenuItem[]>([])
+const changeCart = state<Record<number, number>>({})
+let changeRound = 0
+
+const changeKinds = derived(() => CHANGE_KINDS.filter(kind => Boolean((order() as any)?.changes?.[kind])))
+const changeLines = derived(() => Object.entries(changeCart()).filter(([, quantity]) => quantity > 0).slice(0, MAX_ADDED_LINES).map(([id, quantity]) => {
+  const item = changeItems().find(entry => entry.id === Number(id))
+  return { productId: Number(id), quantity, modifierIds: item ? Object.values(defaultChoices(item)).flat() : [], notes: '' }
+}))
+const tipRoom = derived(() => MAX_TIP_CENTS - (changeAccount()?.tipCents ?? 0))
+const changeTipPresets = derived(() => TIP_PERCENTS
+  .map(percent => ({ percent, cents: Math.round(((changeAccount()?.subtotalCents ?? 0) * percent) / 100) }))
+  .filter(({ cents }) => tipFits(cents)))
+
+function tipFits(cents: number): boolean {
+  return cents >= MIN_TIP_CENTS && cents <= MAX_TIP_CENTS && cents <= tipRoom()
+}
+
+function changeMoney(cents: number): string {
+  return nativeMoney(cents, order()?.currency === 'eur' ? '€' : '$', copy.locale)
+}
+
+function changesPath(view: TrackingView, suffix = ''): string {
+  return `/api/orders/track/${encodeURIComponent(view.code)}/adjustments${suffix}`
+}
+
+function closeChange() {
+  changeRound += 1
+  changeKind.set(null)
+  changeQuote.set(null)
+  changeBusy.set(false)
+  changeError.set('')
+  changeTipPercent.set(0)
+  changeTipCents.set(0)
+  seenTipDraft = ''
+  changeTipDraft.set('')
+  changeAddressId.set(0)
+  changeCart.set({})
+}
+
+/** The change the open panel describes, or null while it does not describe one yet. */
+function changeRequest(): Record<string, unknown> | null {
+  const kind = changeKind()
+  if (kind === 'tip')
+    return changeTipCents() > 0 ? { kind, tipCents: changeTipCents() } : null
+  if (kind === 'priority')
+    return { kind }
+  if (kind === 'items')
+    return changeLines().length ? { kind, lines: changeLines() } : null
+  if (kind === 'address')
+    return changeAddressId() ? { kind, deliveryAddressId: changeAddressId() } : null
+  return null
+}
+
+async function openChange(kind: AdjustmentKind) {
+  const view = tracking
+  const buyer = view?.buyer
+  if (!view || !buyer)
+    return
+  if (changeKind() === kind) {
+    closeChange()
+    return
+  }
+  closeChange()
+  changeNotice.set('')
+  changeKind.set(kind)
+  changeBusy.set(true)
+  const mine = changeRound
+  try {
+    const res = await buyer.send(changesPath(view))
+    if (mine !== changeRound || tracking !== view)
+      return
+    if (!res.ok || !res.body?.data)
+      throw new Error(res.body?.message || '')
+    changeAccount.set(res.body.data)
+    if (kind === 'items') {
+      const menu = await buyer.send('/api/businesses/' + encodeURIComponent(order()?.business?.slug ?? '') + '/menu')
+      const sections: Array<{ items: MenuItem[] }> = menu.body?.data?.sections ?? []
+      if (mine === changeRound)
+        changeItems.set(sections.flatMap(section => section.items).filter(item => item.availableAtMenuTime !== false && !unansweredGroup(item, defaultChoices(item))))
+    }
+    if (kind === 'address') {
+      const saved = await buyer.send('/api/addresses').catch(() => null)
+      if (mine === changeRound)
+        changeAddresses.set(((saved?.body?.data ?? []) as AddressRow[]).filter(address => address.verifiedMarket === res.body.data.market))
+    }
+  }
+  catch (cause) {
+    if (mine === changeRound)
+      changeError.set((cause as Error)?.message || copy.t('order_changes.unavailable'))
+  }
+  finally {
+    if (mine === changeRound)
+      changeBusy.set(false)
+  }
+  if (kind === 'priority' && mine === changeRound)
+    void quoteChange()
+}
+
+async function quoteChange() {
+  const view = tracking
+  const buyer = view?.buyer
+  const body = changeRequest()
+  const mine = ++changeRound
+  changeQuote.set(null)
+  changeError.set('')
+  if (!view || !buyer || !body)
+    return
+  changeBusy.set(true)
+  try {
+    const res = await buyer.send(changesPath(view, '/quote'), 'POST', body)
+    if (mine !== changeRound)
+      return
+    if (res.ok && res.body?.data)
+      changeQuote.set(res.body.data)
+    else
+      changeError.set(String(res.body?.message || copy.t('order_changes.unavailable')))
+  }
+  catch {
+    if (mine === changeRound)
+      changeError.set(copy.t('order_changes.unavailable'))
+  }
+  finally {
+    if (mine === changeRound)
+      changeBusy.set(false)
+  }
+}
+
+function chooseChangeTip(percent: number, cents: number) {
+  changeTipPercent.set(percent)
+  changeTipCents.set(cents)
+  seenTipDraft = ''
+  changeTipDraft.set('')
+  void quoteChange()
+}
+
+let seenTipDraft = ''
+effect(() => {
+  const text = changeTipDraft()
+  if (text !== seenTipDraft)
+    typeChangeTip(text)
+})
+
+function typeChangeTip(text: string) {
+  seenTipDraft = text
+  if (!text.trim() && changeTipPercent())
+    return
+  const cents = parseMoneyTextToCents(text)
+  changeTipPercent.set(0)
+  changeTipCents.set(cents !== null && tipFits(cents) ? cents : 0)
+  void quoteChange()
+}
+
+function chooseChangeAddress(id: number) {
+  changeAddressId.set(id)
+  void quoteChange()
+}
+
+function changeItem(id: number, step: number) {
+  const next = Math.max(0, Math.min(20, (changeCart()[id] ?? 0) + step))
+  changeCart.set({ ...changeCart(), [id]: next })
+  void quoteChange()
+}
+
+function finishChange(notice: string) {
+  closeChange()
+  changeNotice.set(notice)
+  refreshTracking()
+}
+
+/**
+ * A change on a paid order is its own charge, taken in the same secure
+ * payment page as an order, through a link signed for this change alone.
+ */
+async function payChange(view: TrackingView, buyer: TrackingBuyer, id: string): Promise<string> {
+  const path = changesPath(view, '/' + encodeURIComponent(id))
+  const link = await buyer.send(path + '/native', 'POST')
+  const data = link.body?.data
+  if (!link.ok || !data)
+    throw new Error(link.body?.message || copy.t('order_changes.unavailable'))
+  if (data.state === 'payment') {
+    if (!craft.browser || !/^\/payment\/native#[\w-]+\.[\w-]{43}$/.test(String(data.path)))
+      throw new Error(copy.t('order_changes.provider_unavailable'))
+    await craft.browser.open(api.origin + nativeLocalizedPath(data.path, copy.locale), { mode: 'auth', callbackScheme: 'tipami' }).catch(() => null)
+    if (tracking !== view)
+      return ''
+  }
+  // The page saying so is not evidence: the server reads the charge back first.
+  const confirmed = await buyer.send(path + '/confirm', 'POST')
+  return copy.t(confirmed.ok ? 'order_changes.updated' : 'order_changes.payment_unconfirmed')
+}
+
+async function confirmChange() {
+  const view = tracking
+  const buyer = view?.buyer
+  const quote = changeQuote()
+  const body = changeRequest()
+  if (!view || !buyer || !quote || !body || changeBusy())
+    return
+  const mine = changeRound
+  changeBusy.set(true)
+  changeError.set('')
+  try {
+    const res = await buyer.send(changesPath(view), 'POST', { ...body, expectedCents: quote.amountCents })
+    if (mine !== changeRound)
+      return
+    if (!res.ok || !res.body?.data) {
+      refreshTracking()
+      changeBusy.set(false)
+      await quoteChange()
+      changeError.set(String(res.body?.message || copy.t('order_changes.unavailable')))
+      return
+    }
+    const notice = res.body.data.adjustment.needsPayment
+      ? await payChange(view, buyer, res.body.data.adjustment.id)
+      : copy.t('order_changes.updated')
+    if (mine === changeRound)
+      finishChange(notice)
+  }
+  catch (cause) {
+    if (mine === changeRound) {
+      changeError.set((cause as Error)?.message || copy.t('order_changes.unavailable'))
+      changeBusy.set(false)
+    }
+  }
+}
+
+function changeConfirmLabel(): string {
+  const quote = changeQuote()
+  const kind = changeKind()
+  const amount = changeMoney(Math.max(0, quote?.amountCents ?? 0))
+  if (!quote) {
+    if (changeBusy())
+      return copy.t('order_changes.pricing')
+    if (changeError())
+      return copy.t('order_changes.change_unavailable')
+    if (kind === 'tip')
+      return copy.t('order_changes.tip_choose')
+    if (kind === 'items')
+      return copy.t('order_changes.items_choose')
+    return copy.t('order_changes.address_choose')
+  }
+  if (kind === 'tip')
+    return copy.t('order_changes.tip_confirm', { amount })
+  if (kind === 'priority')
+    return copy.t('order_changes.priority_confirm', { amount })
+  if (kind === 'items')
+    return copy.t('order_changes.items_confirm', { amount })
+  return quote.amountCents > 0 ? copy.t('order_changes.address_confirm_amount', { amount }) : copy.t('order_changes.address_confirm')
+}
+
+function changePaymentNote(): string {
+  const quote = changeQuote()
+  if (!quote || quote.amountCents === 0)
+    return ''
+  if (quote.amountCents < 0)
+    return copy.t('order_changes.note_less')
+  return copy.t(quote.needsPayment ? 'order_changes.note_separate' : 'order_changes.note_unpaid')
+}
+
+function changeArrival(): string {
+  const arrival = changeQuote()?.arrival
+  const zone = order()?.timeZone
+  return arrival && zone ? copy.t('tracking.arrives_window', { window: timeWindowLabel(arrival.earliest, arrival.latest, zone, copy.locale) }) : ''
+}
+
 function openPlace() {
   const slug = order()?.business?.slug
   if (slug)
@@ -647,6 +935,77 @@ onMount(() => {
         <View class="flex-row items-center justify-between mt-2 pt-2 border-line border-t">
           <Text class="font-semibold text-[16px] text-fg" :text="copy.t('order.total')" />
           <Text :text="nativeMoney(order()?.totalCents ?? 0, order()?.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[17px] text-fg" />
+        </View>
+      </View>
+
+      <View :show="changeKinds().length || changeNotice()" :class="ui.card" class="gap-3 border border-line" testID="native-track-changes">
+        <View class="flex-row flex-wrap gap-2">
+          <Pressable :for="kind in changeKinds()" :key="kind" :class="changeKind() === kind ? ui.chipActive : ui.chip"
+            :accessibilityState="{ selected: changeKind() === kind }" :testID="'native-track-change-' + kind" @click="openChange(kind)"
+          >
+            <Text :class="changeKind() === kind ? ui.chipActiveText : ui.chipText" :text="copy.t('order_changes.' + kind)" />
+          </Pressable>
+        </View>
+        <Text :show="changeNotice()" :text="changeNotice()" :class="ui.caption" testID="native-track-change-notice" />
+
+        <View :show="changeKind()" class="gap-3" testID="native-track-change-panel">
+          <Text :text="copy.t('order_changes.' + (changeKind() ?? 'tip') + '_title')" class="font-semibold text-[18px] text-fg" />
+          <Text :show="changeKind() === 'priority'" :text="copy.t('order_changes.priority_body')" :class="ui.caption" />
+          <Text :show="changeKind() === 'items'" :text="copy.t('order_changes.items_body')" :class="ui.caption" />
+          <Text :show="changeKind() === 'address'" :text="copy.t('order_changes.address_body')" :class="ui.caption" />
+
+          <View :show="changeKind() === 'tip'" class="gap-2">
+            <Text :text="(changeAccount()?.tipCents ?? 0) > 0 ? copy.t('order_changes.tip_already', { amount: changeMoney(changeAccount()?.tipCents ?? 0) }) : copy.t('order_changes.tip_none')" :class="ui.caption" />
+            <View class="flex-row flex-wrap gap-2">
+              <Pressable :for="preset in changeTipPresets()" :key="preset.percent" :class="changeTipPercent() === preset.percent ? ui.chipActive : ui.chip"
+                :testID="'native-track-change-tip-' + preset.percent" @click="chooseChangeTip(preset.percent, preset.cents)"
+              >
+                <Text :class="changeTipPercent() === preset.percent ? ui.chipActiveText : ui.chipText" :text="preset.percent + '% · ' + changeMoney(preset.cents)" />
+              </Pressable>
+            </View>
+            <TextInput :class="ui.input" keyboardType="decimal-pad" maxLength="8" :placeholder="copy.t('order_changes.tip_other')" :accessibilityLabel="copy.t('order_changes.tip_other')"
+              x-model="changeTipDraft" testID="native-track-change-tip-amount"
+            />
+            <Text :text="copy.t('order_changes.tip_hint', { min: changeMoney(MIN_TIP_CENTS), max: changeMoney(Math.max(MIN_TIP_CENTS, Math.min(MAX_TIP_CENTS, tipRoom()))) })" :class="ui.caption" />
+          </View>
+
+          <View :show="changeKind() === 'address'" class="gap-2">
+            <Text :text="copy.t('order_changes.address_saved')" :class="ui.body" class="font-semibold" />
+            <Pressable :for="address in changeAddresses()" :key="address.id" :class="changeAddressId() === address.id ? ui.chipActive : ui.chip"
+              :testID="'native-track-change-address-' + address.id" @click="chooseChangeAddress(address.id)"
+            >
+              <Text :class="changeAddressId() === address.id ? ui.chipActiveText : ui.chipText" :text="address.label + ' · ' + address.line" />
+            </Pressable>
+          </View>
+
+          <View :show="changeKind() === 'items'" class="gap-1">
+            <View :for="item in changeItems()" :key="item.id" :class="ui.row" class="border-b border-line">
+              <View class="flex-1 gap-0.5">
+                <Text :text="item.name" :class="ui.body" />
+                <Text :text="changeMoney(item.priceCents)" :class="ui.caption" />
+              </View>
+              <Pressable :show="(changeCart()[item.id] ?? 0) > 0" class="items-center justify-center h-9 w-9 border border-line rounded-full" :accessibilityLabel="copy.t('cart.remove_one')"
+                :testID="'native-track-change-less-' + item.id" @click="changeItem(item.id, -1)"
+              >
+                <Icon symbol="minus" class="text-[15px] text-fg" />
+              </Pressable>
+              <Text :show="(changeCart()[item.id] ?? 0) > 0" :text="String(changeCart()[item.id] ?? 0)" class="w-7 font-semibold text-[15px] text-center text-fg" />
+              <Pressable class="items-center justify-center h-9 w-9 bg-fg rounded-full" :accessibilityLabel="copy.t('cart.add_one')"
+                :testID="'native-track-change-more-' + item.id" @click="changeItem(item.id, 1)"
+              >
+                <Icon symbol="plus" class="text-[15px] text-inverse-ink" />
+              </Pressable>
+            </View>
+          </View>
+
+          <Text :show="changeArrival()" :text="changeArrival()" :class="ui.body" />
+          <View :show="changeQuote()" class="gap-1" testID="native-track-change-quote">
+            <Text :text="copy.t((changeQuote()?.amountCents ?? 0) < 0 ? 'order_changes.row_less' : 'order_changes.row_added') + ' · ' + changeMoney(Math.abs(changeQuote()?.amountCents ?? 0))" :class="ui.body" />
+            <Text :text="copy.t('order_changes.row_total') + ' · ' + changeMoney(changeQuote()?.pricing.totalCents ?? 0)" :class="ui.titleStrong" />
+            <Text :show="changePaymentNote()" :text="changePaymentNote()" :class="ui.caption" />
+          </View>
+          <Text :show="changeError()" :text="changeError()" :class="ui.danger" testID="native-track-change-error" />
+          <Button :class="ui.action" :disabled="!changeQuote() || changeBusy()" :title="changeConfirmLabel()" testID="native-track-change-confirm" @click="confirmChange()" />
         </View>
       </View>
 

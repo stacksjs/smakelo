@@ -5,7 +5,7 @@ import { route } from '@stacksjs/router'
 import type { OrderRefundProvider } from '../../app/Actions/Order/refund'
 import type { AdjustmentIntent, AdjustmentProvider } from '../../app/Actions/Payment/adjustment-charge'
 import type { CheckoutProvider } from '../../app/Actions/Payment/checkout'
-import { confirmAdjustment, listAdjustments, payAdjustment, quoteAdjustment, requestAdjustment, settleAdjustment, settleAdjustmentEvent } from '../../app/Actions/Order/adjustments'
+import { confirmAdjustment, listAdjustments, nativeAdjustmentGrant, payAdjustment, quoteAdjustment, requestAdjustment, settleAdjustment, settleAdjustmentEvent } from '../../app/Actions/Order/adjustments'
 import { trackOrder } from '../../app/Actions/Order/api'
 import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
 import { placeOrder } from '../../app/Actions/Order/place'
@@ -14,6 +14,7 @@ import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
 import { preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
 import { orderConnectPayment } from '../../app/Actions/Payment/order-connect'
 import { receiveOrderPaymentWebhook } from '../../app/Actions/Payment/order-webhook'
+import { readNativePayment, signNativePayment } from '../../app/Actions/Payment/native-handoff'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
 /**
@@ -513,6 +514,33 @@ describe('an order that has been paid is charged the difference before anything 
     expect(ledger(placed.orderId).filter(row => row.kind === 'tip').map(row => row.amount_cents)).toEqual([300, 500])
     expect(adjustments(placed.orderId)).toMatchObject([{ status: 'applied', amount_cents: 500, payment_reference: intentId }])
     expect(changes.calls.refund).toEqual([])
+  })
+
+  test('the app pays for a change through a link signed for that change alone, for its buyer only', async () => {
+    const fixture = shop()
+    const placed = await place(fixture)
+    payment(placed.orderId, 'succeeded')
+    const changes = provider()
+    const requested = await requestAdjustment(placed.trackingToken, buyer, { kind: 'tip', tipCents: 500 }, changes.load) as any
+    const id = requested.adjustment.id
+
+    expect(await nativeAdjustmentGrant(placed.trackingToken, stranger, id)).toBe(null)
+    expect(await nativeAdjustmentGrant(placed.trackingToken, buyer, 'not-a-change')).toBe(null)
+    const issued = await nativeAdjustmentGrant(placed.trackingToken, buyer, id)
+    expect(issued).toMatchObject({ state: 'payment', grant: { orderId: placed.orderId, trackingToken: placed.trackingToken, changeId: id } })
+
+    // The link survives being signed and read back, change and all.
+    const grant = readNativePayment(signNativePayment((issued as any).grant))!
+    expect(grant).toMatchObject({ orderId: placed.orderId, changeId: id, trackingToken: placed.trackingToken })
+    const setup = await payAdjustment(placed.trackingToken, grant, id, changes.load)
+    expect(setup).toMatchObject({ configured: true, amountCents: 500 })
+    // A link for some other order pays for nothing here.
+    expect(await payAdjustment(placed.trackingToken, { ...grant, orderId: grant.orderId + 1 }, id, changes.load)).toBe(null)
+
+    changes.pay([...changes.intents.keys()][0]!)
+    expect(await confirmAdjustment(placed.trackingToken, grant, id, changes.load)).toEqual({ ok: true })
+    expect((await whole(placed.orderId)).tip_amount).toBe(800)
+    expect(await nativeAdjustmentGrant(placed.trackingToken, buyer, id)).toEqual({ state: 'complete' })
   })
 
   test('the order\'s own payment is still the payment for what it paid for', async () => {

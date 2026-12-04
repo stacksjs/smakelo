@@ -1809,6 +1809,99 @@ describe('live native order tracking', () => {
     }
   }, 30_000)
 
+  test('a buyer adds food and a tip to a placed order from tracking, paying a paid order separately', async () => {
+    const quotes: any[] = []
+    const made: any[] = []
+    const opened: any[] = []
+    let confirmed = 0
+    let paid = false
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      sessionTokenKey: `tipami.session:${origin}`,
+      secureStorage: { [`tipami.session:${origin}`]: 'change-buyer-fixture', 'tipami.visitor': 'nativetrackingfixture' },
+      capabilities: ['browser'],
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+        if (module === 'Browser' && method === 'open') {
+          opened.push(args)
+          return { cancelled: false }
+        }
+      },
+      api(path, request) {
+        if (path.endsWith('/issues'))
+          return { data: [], canReport: false, reportableItems: [] }
+        if (path.endsWith('/menu')) {
+          return { data: { business: { slug: 'fixture-kitchen' }, sections: [{ name: 'Mains', items: [
+            { id: 5, name: 'Elote', priceCents: 450, availableAtMenuTime: true, groups: [] },
+            { id: 6, name: 'Taco plate', priceCents: 900, availableAtMenuTime: true, groups: [{ id: 1, name: 'Filling', min: 1, max: 1, options: [{ id: 2, name: 'Beef', priceDeltaCents: 0, isDefault: false }] }] },
+          ] }] } }
+        }
+        if (path.endsWith('/adjustments/quote')) {
+          const body = JSON.parse(String(request.body))
+          quotes.push(body)
+          const amountCents = body.kind === 'tip' ? body.tipCents : 450 * body.lines[0].quantity
+          return { data: { kind: body.kind, amountCents, needsPayment: paid, pricing: { totalCents: 1800 + amountCents }, currency: 'usd', arrival: null } }
+        }
+        if (path.endsWith('/adjustments/chg-2/native'))
+          return { data: { state: 'payment', path: '/payment/native#grantfixture.' + 'a'.repeat(43) } }
+        if (path.endsWith('/adjustments/chg-2/confirm')) {
+          confirmed += 1
+          return { data: { ok: true } }
+        }
+        if (path.endsWith('/adjustments')) {
+          if (request?.method === 'POST') {
+            const body = JSON.parse(String(request.body))
+            made.push(body)
+            return { data: { adjustment: { id: 'chg-' + made.length, kind: body.kind, amountCents: body.expectedCents, status: paid ? 'pending' : 'applied', needsPayment: paid }, quote: {} } }
+          }
+          return { data: { paid, tipCents: 0, subtotalCents: 2000, totalCents: 1800, currency: 'usd', market: 'los-angeles', changes: {}, adjustments: [] } }
+        }
+        return { data: {
+          status: 'PROCESSING', orderType: 'DELIVERY', currency: 'usd', business: { name: 'Fixture Kitchen', slug: 'fixture-kitchen' },
+          items: [{ name: 'Tacos', quantity: 2 }], totalCents: 1800, changes: { items: true, tip: true, priority: false, address: false },
+        } }
+      },
+    })
+    try {
+      await screen.waitFor(() => Boolean(screen.byTestID('native-track-change-items')), 'a change the server allows is offered')
+      expect(screen.byTestID('native-track-change-priority')).toBeFalsy()
+      await screen.settle()
+      screen.press(screen.byTestID('native-track-change-items')!)
+      await screen.waitFor(() => Boolean(screen.byTestID('native-track-change-more-5')), 'the menu lists what can be added')
+      // A dish that needs a choice first is not offered here.
+      expect(screen.byTestID('native-track-change-more-6')).toBeFalsy()
+      expect(screen.byTestID('native-track-change-confirm')?.props.disabled).toBe(true)
+      screen.press(screen.byTestID('native-track-change-more-5')!)
+      await screen.waitFor(() => screen.texts().includes('New total · $22.50'), 'the addition is priced')
+      expect(quotes.at(-1)).toEqual({ kind: 'items', lines: [{ productId: 5, quantity: 1, modifierIds: [], notes: '' }] })
+      expect(screen.texts()).toContain('You have not paid yet, so this is added to what you pay.')
+      screen.press(screen.byTestID('native-track-change-confirm')!)
+      await screen.waitFor(() => screen.texts().includes('Your order was updated.'), 'an unpaid order changes at once')
+      expect(made[0]).toMatchObject({ kind: 'items', expectedCents: 450 })
+      expect(opened).toEqual([])
+
+      paid = true
+      await screen.settle()
+      screen.press(screen.byTestID('native-track-change-tip')!)
+      await screen.waitFor(() => Boolean(screen.byTestID('native-track-change-tip-15')), 'tip presets are offered')
+      screen.press(screen.byTestID('native-track-change-tip-15')!)
+      await screen.waitFor(() => screen.texts().includes('Add $3.00'), 'the tip is priced')
+      expect(screen.texts()).toContain('Your order is already paid, so this is a separate payment.')
+      screen.press(screen.byTestID('native-track-change-confirm')!)
+      await screen.waitFor(() => confirmed === 1, 'the separate charge is confirmed with the server')
+      expect(opened).toHaveLength(1)
+      expect(String(opened[0][0])).toBe(`${origin}/payment/native#grantfixture.${'a'.repeat(43)}`)
+      expect(opened[0][1]).toMatchObject({ mode: 'auth', callbackScheme: 'tipami' })
+      await screen.waitFor(() => screen.texts().includes('Your order was updated.'), 'the paid tip is reported')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('discards delayed snapshots from a previous tracking code', async () => {
     const stale = Promise.withResolvers<{ data: object }>()
     const first = { business: { name: 'Previous fixture kitchen' }, status: 'PENDING', orderType: 'DELIVERY' }

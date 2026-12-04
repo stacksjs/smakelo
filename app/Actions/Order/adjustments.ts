@@ -1,6 +1,6 @@
 import type { DeliveryAddress } from '../Customer/address-registry'
 import type { AdjustmentIntent, AdjustmentProvider } from '../Payment/adjustment-charge'
-import type { PaymentSetup } from '../Payment/checkout'
+import type { NativePaymentGrant, PaymentSetup } from '../Payment/checkout'
 import type { ArrivalWindow } from './arrival-window'
 import type { OrderRequestLine } from './place'
 import type { Discount, PricedLine, Pricing, PricingInput } from './pricing'
@@ -81,6 +81,12 @@ export interface AllowedChanges {
   items: boolean
   address: boolean
 }
+
+/**
+ * Who may pay for or confirm a change: the buyer, or the signed link the app
+ * opened the payment page with, which names the order and its customer.
+ */
+export type ChangePayer = Buyer | NativePaymentGrant
 
 export const NO_CHANGES: AllowedChanges = { tip: false, priority: false, items: false, address: false }
 
@@ -226,7 +232,7 @@ async function subjectFor(order: Record<string, unknown>): Promise<Subject | nul
  * A stranger holding the code and a code nobody has are answered the same
  * way: the code shows where an order is, and says nothing about changing it.
  */
-async function buyerSubject(token: string, buyer: Buyer): Promise<Subject | null> {
+async function buyerSubject(token: string, buyer: ChangePayer): Promise<Subject | null> {
   if (!token)
     return null
 
@@ -235,7 +241,9 @@ async function buyerSubject(token: string, buyer: Buyer): Promise<Subject | null
   if (!order || order.customer_id == null)
     return null
 
-  const mine = (await customerIdsForBuyer(buyer.visitorToken, buyer.userId)).includes(Number(order.customer_id))
+  const mine = 'customerId' in buyer
+    ? Number(order.id) === buyer.orderId && Number(order.customer_id) === buyer.customerId && String(order.uuid) === buyer.uuid
+    : (await customerIdsForBuyer(buyer.visitorToken, buyer.userId)).includes(Number(order.customer_id))
   return mine ? await subjectFor(order) : null
 }
 
@@ -860,7 +868,7 @@ function chargeMatches(intent: AdjustmentIntent, row: AdjustmentRow, order: Reco
 /** `POST .../adjustments/{id}/pay`: the payment form for a pending change, or the news that it is paid. */
 export async function payAdjustment(
   token: string,
-  buyer: Buyer,
+  buyer: ChangePayer,
   uuid: string,
   loadProvider: () => Promise<AdjustmentProvider | { reason: string }> = stripeAdjustments,
   now = new Date(),
@@ -921,7 +929,7 @@ export async function payAdjustment(
 /** `POST .../adjustments/{id}/confirm`: the buyer's page says the charge went through. The provider is asked. */
 export async function confirmAdjustment(
   token: string,
-  buyer: Buyer,
+  buyer: ChangePayer,
   uuid: string,
   loadProvider: () => Promise<AdjustmentProvider | { reason: string }> = stripeAdjustments,
   now = new Date(),
@@ -1072,6 +1080,21 @@ export async function settleAdjustmentEvent(
 }
 
 /** `GET .../adjustments`: what was changed, what is waiting to be paid, and what can still be changed. */
+/**
+ * The signed link the app opens to pay for a change on a paid order, in the
+ * same payment page as the order itself. Nothing is charged here.
+ */
+export async function nativeAdjustmentGrant(token: string, buyer: Buyer, uuid: string): Promise<{ state: 'complete' } | { state: 'payment', grant: NativePaymentGrant } | null> {
+  const subject = await buyerSubject(token, buyer)
+  const row = subject && await adjustmentRow(uuid)
+  if (!subject || !row || row.order_id !== Number(subject.order.id))
+    return null
+  if (row.status === 'applied')
+    return { state: 'complete' }
+  const { order } = subject
+  return { state: 'payment', grant: { orderId: Number(order.id), customerId: Number(order.customer_id), uuid: String(order.uuid), trackingToken: token, changeId: uuid } }
+}
+
 export async function listAdjustments(token: string, buyer: Buyer, now = new Date()) {
   const subject = await buyerSubject(token, buyer)
   if (!subject)

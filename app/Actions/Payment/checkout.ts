@@ -49,6 +49,9 @@ export interface NativePaymentGrant {
   orderId: number
   customerId: number
   uuid: string
+  /** Set when the link pays for a change to the order rather than the order itself. */
+  trackingToken?: string
+  changeId?: string
 }
 type CheckoutBuyer = Buyer | NativePaymentGrant
 type CheckoutOrder = {

@@ -39,7 +39,11 @@ export function readNativePayment(token: unknown, now = Date.now()): NativePayme
     if (!Number.isSafeInteger(grant.orderId) || grant.orderId < 1 || !Number.isSafeInteger(grant.customerId) || grant.customerId < 1
       || typeof grant.uuid !== 'string' || !grant.uuid || !Number.isSafeInteger(grant.expiresAt) || grant.expiresAt <= now)
       return null
-    return { orderId: grant.orderId, customerId: grant.customerId, uuid: grant.uuid }
+    const change = typeof grant.changeId === 'string' && /^[\w-]{1,64}$/.test(grant.changeId)
+      && typeof grant.trackingToken === 'string' && /^[\w-]{1,128}$/.test(grant.trackingToken)
+      ? { trackingToken: grant.trackingToken, changeId: grant.changeId }
+      : {}
+    return { orderId: grant.orderId, customerId: grant.customerId, uuid: grant.uuid, ...change }
   }
   catch {
     return null

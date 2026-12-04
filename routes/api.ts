@@ -10,7 +10,7 @@ import { isOrderTimeAvailable, orderScheduleFor, orderTimesFor } from '../app/Ac
 import { normalizePlacementKey, placementAttempt } from '../app/Actions/Order/placement-attempt'
 import type { PlacedOrder } from '../app/Actions/Order/place'
 import { registerActivityToken } from '../app/Actions/Order/activity-push'
-import { confirmAdjustment, listAdjustments, payAdjustment, quoteAdjustment, requestAdjustment } from '../app/Actions/Order/adjustments'
+import { confirmAdjustment, listAdjustments, nativeAdjustmentGrant, payAdjustment, quoteAdjustment, requestAdjustment } from '../app/Actions/Order/adjustments'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute, updateTrackedDelivery } from '../app/Actions/Order/api'
 import { putGroupLines, readGroupOrder, removeGroupLine, renameGroupMember, setGroupStatus, startGroupOrder } from '../app/Actions/Order/group'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
@@ -534,6 +534,22 @@ route.post('/orders/track/{token}/adjustments/{id}/pay', async (request: any) =>
   return setup
     ? Response.json({ data: setup }, { headers: orderChangeHeaders })
     : Response.json({ message: t('order_changes.missing') }, { status: 404, headers: orderChangeHeaders })
+})
+
+/**
+ * `POST .../adjustments/{id}/native` - the app pays for a change in the same
+ * payment page as its orders, through a link signed for this change alone.
+ */
+route.post('/orders/track/{token}/adjustments/{id}/native', async (request: any) => {
+  const result = await nativeAdjustmentGrant(String(request.getParam('token') ?? ''), await orderChangeBuyer(request), String(request.getParam('id') ?? ''))
+  if (!result)
+    return Response.json({ message: t('order_changes.missing') }, { status: 404, headers: orderChangeHeaders })
+  if (result.state === 'complete')
+    return Response.json({ data: { state: 'complete' } }, { headers: orderChangeHeaders })
+  const token = signNativePayment(result.grant)
+  return token
+    ? Response.json({ data: { state: 'payment', path: `/payment/native#${token}` } }, { headers: orderChangeHeaders })
+    : Response.json({ message: t('order_changes.provider_unavailable') }, { status: 503, headers: orderChangeHeaders })
 })
 
 route.post('/orders/track/{token}/adjustments/{id}/confirm', async (request: any) => {
@@ -1336,7 +1352,9 @@ route.post('/payment/{orderId}/native', async (request) => {
 
 route.post('/payment/native/intent', async (request) => {
   const grant = readNativePayment((await request.all())?.token)
-  const setup = grant && await preparePayment(grant.orderId, grant)
+  const setup = grant && (grant.changeId && grant.trackingToken
+    ? await payAdjustment(grant.trackingToken, grant, grant.changeId)
+    : await preparePayment(grant.orderId, grant))
   return setup
     ? Response.json({ data: setup }, { headers: privatePaymentHeaders })
     : Response.json({ message: 'Open payment from the Tipami app again.' }, { status: 404, headers: privatePaymentHeaders })
@@ -1348,7 +1366,9 @@ route.post('/payment/native/confirm', async (request) => {
   if (!grant)
     return Response.json({ message: 'Open payment from the Tipami app again.' }, { status: 404, headers: privatePaymentHeaders })
 
-  const result = await confirmPayment(typeof body?.transactionId === 'string' ? body.transactionId : '', grant)
+  const result = grant.changeId && grant.trackingToken
+    ? await confirmAdjustment(grant.trackingToken, grant, grant.changeId)
+    : await confirmPayment(typeof body?.transactionId === 'string' ? body.transactionId : '', grant)
   return result.ok
     ? Response.json({ data: { ok: true } }, { headers: privatePaymentHeaders })
     : Response.json({ message: result.reason }, { status: result.status, headers: privatePaymentHeaders })
