@@ -68,6 +68,7 @@ const chrome = {
   preflightFailures: [] as Array<{ path: string, reason: string }>,
   targets: [] as Array<{ at: number, pages: string[] | null }>,
   stripeNavigations: [] as Array<{ at: number, destination: 'stripe-payment-redirect' | 'stripe-page', redirectStatus?: number }>,
+  changePages: [] as Array<Omit<ChangePaymentPage, 'changeId'> & { stage: string }>,
   failureScreen: undefined as {
     tipamiVisible: boolean, chromeVisible: boolean, androidErrorDialog: boolean, browserNetworkError?: string,
   } | undefined,
@@ -114,6 +115,17 @@ interface Target {
   targetId: string
   type: string
   url: string
+}
+
+interface ChangePaymentPage {
+  changeId: string | null
+  hasAttempt: boolean
+  hasFragment: boolean
+  visibility: string
+  testModeLabel: boolean
+  hasPaymentPanel: boolean
+  hasCardFrame: boolean
+  grant: 'missing' | 'invalid' | 'different_order' | 'missing_change' | 'matched'
 }
 
 async function read<T>(page: Cdp, expression: string): Promise<T> {
@@ -231,22 +243,50 @@ try {
           continue
         const url = new URL(target.url)
         const attempt = url.searchParams.get('attempt')
-        if (url.origin !== origin || url.pathname !== '/payment/native' || !attempt || !/^[a-f0-9]{32}$/.test(attempt) || attempt === previousAttempt)
+        if (url.origin !== origin || url.pathname !== '/payment/native' || (previousAttempt && attempt === previousAttempt))
           continue
         const tab = await attach(target.id).catch(() => undefined)
         if (!tab)
           continue
         // Read only the receipt and change identity. Leave the payment token in the browser.
-        const changeId = await read<string | null>(tab, `(() => {
-          if (document.visibilityState !== 'visible' || !document.body?.innerText.includes('Stripe test mode')) return null
-          const attempts = JSON.parse(sessionStorage.getItem('tipami.native-payment-attempts') || '{}')
-          const encoded = attempts[${JSON.stringify(attempt)}]?.token?.split('.')[0]
-          if (!encoded) return null
-          const grant = JSON.parse(atob(encoded.replaceAll('-', '+').replaceAll('_', '/')))
-          return grant.orderId === ${orderId} && /^[0-9a-f-]{36}$/.test(grant.changeId) ? grant.changeId : null
+        const page = await read<ChangePaymentPage>(tab, `(() => {
+          const url = new URL(location.href)
+          const attempt = url.searchParams.get('attempt')
+          const panel = document.querySelector('section[data-payment-order]')
+          const state = {
+            changeId: null,
+            hasAttempt: /^[a-f0-9]{32}$/.test(attempt || ''),
+            hasFragment: Boolean(url.hash),
+            visibility: document.visibilityState,
+            testModeLabel: Boolean(document.body?.innerText.includes('Stripe test mode')),
+            hasPaymentPanel: Boolean(panel),
+            hasCardFrame: Boolean(panel?.querySelector('[data-card-element] iframe')),
+            grant: 'missing',
+          }
+          try {
+            const attempts = JSON.parse(sessionStorage.getItem('tipami.native-payment-attempts') || '{}')
+            const encoded = attempts[attempt]?.token?.split('.')[0]
+            if (!encoded) return state
+            const grant = JSON.parse(atob(encoded.replaceAll('-', '+').replaceAll('_', '/')))
+            if (grant.orderId !== ${orderId}) state.grant = 'different_order'
+            else if (!/^[0-9a-f-]{36}$/.test(grant.changeId)) state.grant = 'missing_change'
+            else {
+              state.grant = 'matched'
+              state.changeId = grant.changeId
+            }
+          } catch {
+            state.grant = 'invalid'
+          }
+          return state
         })()`).catch(() => null)
-        if (changeId)
-          return { tab, attempt, changeId }
+        if (page) {
+          const { changeId, ...state } = page
+          const observation = { ...state, stage: chrome.stage }
+          if (JSON.stringify(observation) !== JSON.stringify(chrome.changePages.at(-1)))
+            chrome.changePages.push(observation)
+          if (attempt && page.hasAttempt && page.visibility === 'visible' && page.testModeLabel && changeId)
+            return { tab, attempt, changeId }
+        }
         tab.disconnect()
       }
     }, 35_000, { label: 'Chrome opened the sandbox payment page for this order change' })
