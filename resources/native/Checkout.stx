@@ -118,6 +118,11 @@ const pinRegion = derived(() => {
 })
 const days = derived(() => times()?.days ?? [])
 const slots = derived(() => days().find(day => day.date === scheduleDay())?.slots ?? [])
+const scheduleScrollTarget = derived(() => {
+  const saved = scheduledFor()
+  const slot = slots().includes(saved) ? saved : slots()[0]
+  return scheduling() && slot ? { id: `native-schedule-slot-${slot}`, animated: false } : null
+})
 const canSaveSchedule = derived(() => slots().includes(draftSlot()))
 const customTip = derived(() => tipPercent() < 0)
 /** Priority, standard and a scheduled time, as cards to pick from, the way the site offers them. */
@@ -1142,8 +1147,9 @@ onMount(() => {
         </Pressable>
       </View>
     </ScrollView>
-    <ScrollView class="flex-1" testID="native-schedule-slots">
+    <ScrollView class="flex-1" :scrollTarget="scheduleScrollTarget()" testID="native-schedule-slots">
       <Pressable :for="slot in slots()" :key="slot" :class="ui.row" class="border-b border-line"
+        :testID="`native-schedule-slot-${slot}`"
         :accessibilityState="{ selected: slot === draftSlot() }"
         @click="draftSlot.set(slot)"
       >

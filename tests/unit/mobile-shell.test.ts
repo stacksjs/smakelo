@@ -1572,7 +1572,9 @@ describe('native buyer changes', () => {
       expect(scroller.style.display).toBe('none')
       expect(layout?.children).toContain(sheet)
       expect(layout?.children).toContain(footer)
-      expect(sheet.children).toContain(screen.byTestID('native-schedule-slots')!)
+      const slotList = screen.byTestID('native-schedule-slots')!
+      expect(sheet.children).toContain(slotList)
+      expect(slotList.props.scrollTarget).toEqual({ id: `native-schedule-slot-${slots[0]}`, animated: false })
       const containsSave = (node: NativeNode): boolean => node.props.testID === 'native-schedule-save'
         || node.children.some(child => typeof child !== 'string' && containsSave(child))
       expect(containsSave(footer)).toBe(true)
@@ -1582,6 +1584,7 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => screen.byTestID('native-schedule-save')?.props.disabled === false, 'a slot can be confirmed')
       screen.press(visibleButton(screen, screen.texts().find(text => text.includes('Dec 6'))!)!)
       await screen.waitFor(() => screen.texts().some(text => text.startsWith('11:00 AM')), 'the next day shows its own slot')
+      expect(screen.byTestID('native-schedule-slots')?.props.scrollTarget).toEqual({ id: `native-schedule-slot-${nextDaySlot}`, animated: false })
       expect(screen.byTestID('native-schedule-save')?.props.disabled).toBe(true)
       screen.press(screen.byTestID('native-quote-order')!)
       expect(quotes).toEqual([])
@@ -1593,6 +1596,7 @@ describe('native buyer changes', () => {
       expect(screen.byTestID('native-checkout-time-schedule')?.props.accessibilityState).toEqual({ selected: true })
       screen.press(screen.byTestID('native-checkout-time-schedule')!)
       await screen.waitFor(() => shown('native-schedule-sheet'), 'the saved slot can be edited')
+      expect(screen.byTestID('native-schedule-slots')?.props.scrollTarget).toEqual({ id: `native-schedule-slot-${nextDaySlot}`, animated: false })
       screen.press(visibleButton(screen, screen.texts().find(text => text.includes('Dec 5'))!)!)
       await screen.waitFor(() => screen.texts().some(text => text.startsWith('10:30 AM')), 'the original day’s slots return')
       screen.press(visibleButton(screen, screen.texts().find(text => text.startsWith('10:30 AM'))!)!)
