@@ -102,8 +102,11 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
         if (!ready || await ready(candidate))
           return candidate
       }
-      const scrollBounds = nodes.filter(node => node.scrollable === 'true'
-        && (!scrollWithin || node['resource-id'] === scrollWithin)).map(visibleBounds).find(Boolean)
+      // Craft identifies the scroll viewport on the refresh wrapper. Android
+      // reports scrollability on the native scrolling child inside it.
+      const scrollBounds = nodes.filter(node => scrollWithin
+        ? node['resource-id'] === scrollWithin
+        : node.scrollable === 'true').map(visibleBounds).find(Boolean)
       if (scrollBounds && remaining > 0) {
         remaining--
         const [left, top, right, bottom] = scrollBounds

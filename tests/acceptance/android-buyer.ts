@@ -351,6 +351,8 @@ catch (error) {
     label: node.package === packageName && node.class !== 'android.widget.EditText' ? node.text || node['content-desc'] : undefined,
     bounds: node.bounds,
     enabled: node.enabled,
+    class: node.class,
+    scrollable: node.scrollable,
   })), null, 2))
   if (proxyError)
     throw new Error(`The isolated checkout transport ${proxyError}`, { cause: error })
