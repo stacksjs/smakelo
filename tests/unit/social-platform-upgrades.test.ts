@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+import { publicFarmPlans } from '../../app/Actions/Csa/membership'
 import { renderListOgCard, renderPersonOgCard, renderPlaceOgCard } from '../../app/Actions/Media/og-card'
+import { submitPartnerInquiry } from '../../app/Actions/Merchant/inquiries'
 import { voteOnReview } from '../../app/Actions/Review/write'
 import { recentActivity } from '../../app/Actions/Social/activity'
 import { createPlaceCheckin, placeCheckinsFor } from '../../app/Actions/Social/checkins'
 import { featuredTasters, followedProofForBusinesses, trendingDishes } from '../../app/Actions/Social/discovery'
-import { addBusinessToList, cloneCuratedList, createCuratedList, deleteCuratedList, followTaster, updateCuratedList } from '../../app/Actions/Social/lists'
+import { addBusinessToList, cloneCuratedList, createCuratedList, deleteCuratedList, followTaster, publicListsFeaturingBusiness, updateCuratedList } from '../../app/Actions/Social/lists'
 import { markSocialNotificationsRead, socialNotificationsFor } from '../../app/Actions/Social/notifications'
 import { ensureProfile, publicProfile, updateProfile } from '../../app/Actions/Social/profile'
 import { globalTypeahead } from '../../app/Actions/Social/typeahead'
@@ -156,6 +158,47 @@ describe('social platform upgrades', () => {
     expect(hits.dishes.map(d => d.name)).toContain('Chicken Paitan Ramen')
     const tasterHits = await globalTypeahead('Maya', { market: world.marketSlug })
     expect(tasterHits.tasters.map(t => t.name)).toContain('Maya Okafor')
+  })
+
+  test('place curated list discovery, profile Taste DNA, partner inquiries, and public farm boxes work', async () => {
+    const world = await seedWorld()
+    await createPlaceCheckin(world.mayaId, 'little-bird-ramen', { dishName: 'Chicken Paitan Ramen' })
+    const created = await createCuratedList(world.mayaId, {
+      title: 'Best Santa Monica Noodles',
+      city: 'Santa Monica',
+      isPublic: true,
+    })
+    expect(created.ok).toBe(true)
+    if (created.ok)
+      await addBusinessToList(world.mayaId, created.list.slug, 'little-bird-ramen', { recommendedDish: 'Chicken Paitan Ramen' })
+
+    const featuring = await publicListsFeaturingBusiness('little-bird-ramen', 5)
+    expect(featuring).toHaveLength(1)
+    expect(featuring[0]!.title).toBe('Best Santa Monica Noodles')
+
+    const mayaProfile = await ensureProfile(world.mayaId)
+    const view = await publicProfile(mayaProfile!.handle, world.noorId)
+    expect(view!.counts.checkins).toBe(1)
+    expect(view!.topCuisines[0]?.name).toBe('Ramen')
+    expect(view!.lists[0]?.coverPhoto).toBeTruthy()
+
+    const badInquiry = await submitPartnerInquiry({ businessName: 'X', contactName: 'A', contactEmail: 'not-an-email' })
+    expect(badInquiry.ok).toBe(false)
+    const okInquiry = await submitPartnerInquiry({
+      businessName: 'Sunburst Bakery',
+      businessType: 'bakery',
+      city: 'Venice',
+      contactName: 'Lena Park',
+      contactEmail: 'lena@sunburst.test',
+      monthlyOrders: 420,
+      notes: 'Excited to switch off 30% apps.',
+    })
+    expect(okInquiry.ok).toBe(true)
+    if (okInquiry.ok)
+      expect(okInquiry.inquiry.id).toBeGreaterThan(0)
+
+    const farmPlans = await publicFarmPlans({ limit: 6 })
+    expect(Array.isArray(farmPlans)).toBe(true)
   })
 
   test('dynamic OG cards render valid JPEG images for places, lists, and people', async () => {

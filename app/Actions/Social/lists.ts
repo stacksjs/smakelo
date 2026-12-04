@@ -478,3 +478,55 @@ export async function followedTasterRecommendations(userId: number, limit = 12):
   combined.sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))
   return combined.slice(0, limit)
 }
+
+export interface PlaceCuratedListSummary {
+  slug: string
+  title: string
+  city: string
+  itemCount: number
+  authorName: string
+  authorHandle: string | null
+  authorInitials: string
+  authorHue: number
+  note: string
+  recommendedDish: string
+}
+
+/** Public curated lists that feature a specific place, for cross-linking on /places/[slug]. */
+export async function publicListsFeaturingBusiness(businessSlug: string, limit = 6): Promise<PlaceCuratedListSummary[]> {
+  const safeLimit = Math.min(12, Math.max(1, Number(limit) || 6))
+  const rows = await db.unsafe(`
+    SELECT
+      cl.id, cl.slug, cl.title, cl.city, cl.user_id,
+      u.name AS author_name,
+      cli.note, cli.recommended_dish,
+      (SELECT COUNT(*) FROM curated_list_items all_i WHERE all_i.curated_list_id = cl.id) AS item_count
+    FROM curated_list_items cli
+    JOIN curated_lists cl ON cl.id = cli.curated_list_id
+    JOIN businesses b ON b.id = cli.business_id
+    JOIN users u ON u.id = cl.user_id
+    WHERE b.slug = ?
+      AND b.deleted_at IS NULL
+      AND cl.is_public = 1
+    ORDER BY item_count DESC, cl.id DESC
+    LIMIT ?
+  `, [String(businessSlug), safeLimit]).execute() as unknown as Array<Record<string, unknown>>
+
+  const handles = await publicHandles(rows.map(r => Number(r.user_id)))
+  return rows.map((row) => {
+    const authorName = String(row.author_name ?? 'Local Taster')
+    const mark = personMark(authorName)
+    return {
+      slug: String(row.slug),
+      title: String(row.title),
+      city: String(row.city ?? ''),
+      itemCount: Number(row.item_count ?? 0),
+      authorName,
+      authorHandle: handles.get(Number(row.user_id)) ?? null,
+      authorInitials: mark.initials,
+      authorHue: mark.hue,
+      note: String(row.note ?? ''),
+      recommendedDish: String(row.recommended_dish ?? ''),
+    }
+  })
+}

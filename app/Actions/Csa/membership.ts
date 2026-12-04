@@ -1,4 +1,5 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { visualFor } from '../Business/identity'
 import { validAddressPoint } from '../Customer/address-registry'
 import { deliveryAddressLine, distanceToDestination, resolveDeliveryAddress } from '../Customer/delivery-destination'
 import { t } from '../Locale/translate'
@@ -72,6 +73,82 @@ export async function plansFor(businessSlug: string): Promise<PlanRow[]> {
     ordersPaused: Number(market?.orders_paused) === 1,
     market: String(market?.slug ?? ''),
   }))
+}
+
+export interface PublicFarmPlan {
+  id: number
+  planName: string
+  description: string
+  priceCents: number
+  currency: string
+  cadence: string
+  feeds: string
+  dayOfWeek: number
+  offersPickup: boolean
+  offersDelivery: boolean
+  farmSlug: string
+  farmName: string
+  city: string
+  market: string
+  hue: number
+  hueEnd: number
+  photo: string
+  photoSrcset: string
+  photoBlur: string
+}
+
+/** Public catalog of active seasonal CSA farm boxes for the /shares discovery showcase. */
+export async function publicFarmPlans(options: { market?: string, limit?: number } = {}): Promise<PublicFarmPlan[]> {
+  const limit = Math.min(24, Math.max(1, Number(options.limit) || 12))
+  const params: unknown[] = []
+  let marketClause = ''
+  if (options.market) {
+    marketClause = ' AND m.slug = ?'
+    params.push(String(options.market))
+  }
+  params.push(limit)
+
+  const rawRows = await db.unsafe(`
+    SELECT
+      cp.id, cp.name AS plan_name, cp.description, cp.price_cents, cp.cadence,
+      cp.feeds, cp.day_of_week, cp.offers_delivery AS plan_delivery,
+      b.slug AS farm_slug, b.name AS farm_name, b.city, b.cuisine, b.type,
+      b.offers_pickup, b.offers_delivery AS farm_delivery,
+      m.slug AS market_slug, m.currency
+    FROM csa_plans cp
+    JOIN businesses b ON b.id = cp.business_id
+    LEFT JOIN markets m ON m.id = b.market_id
+    WHERE cp.is_active = 1
+      AND b.deleted_at IS NULL
+      ${marketClause}
+    ORDER BY cp.price_cents ASC, cp.id ASC
+    LIMIT ?
+  `, params).execute() as unknown as Array<Record<string, unknown>>
+
+  return rawRows.map((row) => {
+    const visual = visualFor({ name: row.farm_name, slug: row.farm_slug, type: 'farm', cuisine: row.cuisine })
+    return {
+      id: Number(row.id),
+      planName: String(row.plan_name ?? ''),
+      description: String(row.description ?? ''),
+      priceCents: Number(row.price_cents ?? 0),
+      currency: String(row.currency ?? 'usd'),
+      cadence: String(row.cadence ?? 'weekly'),
+      feeds: String(row.feeds ?? ''),
+      dayOfWeek: Number(row.day_of_week ?? 3),
+      offersPickup: Number(row.offers_pickup) === 1,
+      offersDelivery: Number(row.plan_delivery) === 1 && Number(row.farm_delivery) === 1,
+      farmSlug: String(row.farm_slug ?? ''),
+      farmName: String(row.farm_name ?? ''),
+      city: String(row.city ?? ''),
+      market: String(row.market_slug ?? ''),
+      hue: visual.hue,
+      hueEnd: visual.hueEnd,
+      photo: visual.photo,
+      photoSrcset: visual.photoSrcset,
+      photoBlur: visual.photoBlur,
+    }
+  })
 }
 
 export interface JoinInput {

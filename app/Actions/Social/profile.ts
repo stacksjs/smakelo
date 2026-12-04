@@ -66,10 +66,19 @@ export interface PublicProfile extends PersonMark {
   /** The viewer is looking at their own page. */
   isMe: boolean
   isFollowing: boolean
-  counts: { reviews: number, photos: number, followers: number, following: number, lists: number }
+  counts: { reviews: number, photos: number, followers: number, following: number, lists: number, checkins: number }
   /** How many of their reviews gave five stars, then four, down to one. */
   ratings: [number, number, number, number, number]
-  lists: Array<{ slug: string, title: string, city: string, itemCount: number }>
+  topCuisines: Array<{ name: string, count: number }>
+  lists: Array<{
+    slug: string
+    title: string
+    city: string
+    itemCount: number
+    coverPhoto: string
+    coverHue: number
+    coverHueEnd: number
+  }>
   /** Empty unless the owner chose to show them. */
   saved: ProfilePlace[]
   /** The most recent photographs from their reviews, with the place each was taken at. */
@@ -260,13 +269,18 @@ export async function publicProfile(handle: string, viewerUserId: number | null)
     JOIN businesses b ON b.id = br.business_id
     WHERE c.user_id = ? AND br.is_published = 1 AND br.deleted_at IS NULL AND b.deleted_at IS NULL`
 
-  const [ratingRows, photos, followers, following, listRows, followingThem] = await Promise.all([
+  const [ratingRows, photos, followers, following, listRows, followingThem, checkinCount, cuisineRows] = await Promise.all([
     rows(`SELECT br.rating AS rating, COUNT(*) AS n ${published} GROUP BY br.rating`, [profile.userId]),
     count(`SELECT COUNT(*) AS n FROM review_photos rp WHERE rp.business_review_id IN (SELECT br.id ${published})`, [profile.userId]),
     count('SELECT COUNT(*) AS n FROM taster_follows WHERE followed_user_id = ?', [profile.userId]),
     count('SELECT COUNT(*) AS n FROM taster_follows WHERE follower_user_id = ?', [profile.userId]),
     rows(`
-      SELECT cl.slug, cl.title, cl.city, (SELECT COUNT(*) FROM curated_list_items cli WHERE cli.curated_list_id = cl.id) AS item_count
+      SELECT
+        cl.slug, cl.title, cl.city,
+        (SELECT COUNT(*) FROM curated_list_items cli WHERE cli.curated_list_id = cl.id) AS item_count,
+        (SELECT b2.slug FROM curated_list_items cli2 JOIN businesses b2 ON b2.id = cli2.business_id WHERE cli2.curated_list_id = cl.id AND b2.deleted_at IS NULL ORDER BY cli2.position ASC, cli2.id ASC LIMIT 1) AS first_slug,
+        (SELECT b2.name FROM curated_list_items cli2 JOIN businesses b2 ON b2.id = cli2.business_id WHERE cli2.curated_list_id = cl.id AND b2.deleted_at IS NULL ORDER BY cli2.position ASC, cli2.id ASC LIMIT 1) AS first_name,
+        (SELECT b2.cuisine FROM curated_list_items cli2 JOIN businesses b2 ON b2.id = cli2.business_id WHERE cli2.curated_list_id = cl.id AND b2.deleted_at IS NULL ORDER BY cli2.position ASC, cli2.id ASC LIMIT 1) AS first_cuisine
       FROM curated_lists cl
       WHERE cl.user_id = ? AND cl.is_public = 1
       ORDER BY cl.id DESC
@@ -274,7 +288,27 @@ export async function publicProfile(handle: string, viewerUserId: number | null)
     viewerUserId && !isMe
       ? count('SELECT COUNT(*) AS n FROM taster_follows WHERE follower_user_id = ? AND followed_user_id = ?', [viewerUserId, profile.userId])
       : Promise.resolve(0),
+    count('SELECT COUNT(*) AS n FROM place_checkins WHERE user_id = ?', [profile.userId]),
+    rows(`
+      SELECT b.cuisine AS cuisine, COUNT(*) AS n
+      ${published}
+      AND b.cuisine IS NOT NULL AND TRIM(b.cuisine) != ''
+      GROUP BY b.cuisine
+      ORDER BY n DESC
+      LIMIT 8`, [profile.userId]),
   ])
+
+  const cuisineCounts = new Map<string, number>()
+  for (const row of cuisineRows) {
+    const primary = String(row.cuisine ?? '').split(',')[0]?.trim()
+    if (!primary)
+      continue
+    cuisineCounts.set(primary, (cuisineCounts.get(primary) ?? 0) + Number(row.n ?? 0))
+  }
+  const topCuisines = [...cuisineCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 4)
+    .map(([cuisineName, n]) => ({ name: cuisineName, count: n }))
 
   const ratings: [number, number, number, number, number] = [0, 0, 0, 0, 0]
   let reviews = 0
@@ -327,14 +361,25 @@ export async function publicProfile(handle: string, viewerUserId: number | null)
     allergenExclusions: isMe ? profile.allergenExclusions : [],
     isMe,
     isFollowing: followingThem > 0,
-    counts: { reviews, photos, followers, following, lists: listRows.length },
+    counts: { reviews, photos, followers, following, lists: listRows.length, checkins: checkinCount },
     ratings,
-    lists: listRows.map(row => ({
-      slug: String(row.slug),
-      title: String(row.title),
-      city: String(row.city ?? ''),
-      itemCount: Number(row.item_count ?? 0),
-    })),
+    topCuisines,
+    lists: listRows.map((row) => {
+      const visual = visualFor({
+        slug: row.first_slug || row.slug,
+        name: row.first_name || row.title,
+        cuisine: row.first_cuisine || '',
+      })
+      return {
+        slug: String(row.slug),
+        title: String(row.title),
+        city: String(row.city ?? ''),
+        itemCount: Number(row.item_count ?? 0),
+        coverPhoto: visual.photo,
+        coverHue: visual.hue,
+        coverHueEnd: visual.hueEnd,
+      }
+    }),
     saved,
     photos: photoRows.map(row => ({
       url: String(row.url),

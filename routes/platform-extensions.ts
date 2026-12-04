@@ -5,10 +5,12 @@ import { regionBySlug } from '../app/Actions/Business/regions'
 import { courierConnectStatus, startCourierConnectOnboarding } from '../app/Actions/Courier/connect'
 import { courierStripeTransferTotals } from '../app/Actions/Courier/transfer'
 import { isOfferDeviceId, registerCourierOfferDevice, revokeCourierOfferDevice } from '../app/Actions/Courier/offer-notifications'
+import { publicFarmPlans } from '../app/Actions/Csa/membership'
 import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistStatus, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
 import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
 import { renderListOgCard, renderPersonOgCard, renderPlaceOgCard } from '../app/Actions/Media/og-card'
 import { readMediaPhoto, uploadBusinessPhoto, uploadReviewPhoto } from '../app/Actions/Media/photos'
+import { submitPartnerInquiry } from '../app/Actions/Merchant/inquiries'
 import { kitchenStatusFor, kitchenTicketForOrder, merchantAnalytics, saveKitchenPrinter, setKitchenBusyMode } from '../app/Actions/Merchant/kitchen-ops'
 import { applyMenuImport, previewMenuImport } from '../app/Actions/Merchant/menu-import'
 import { courierOfferPushConfigured, registerPushDevice } from '../app/Actions/Notify/dispatch'
@@ -21,7 +23,7 @@ import { proposeSubstitution, respondToSubstitution } from '../app/Actions/Order
 import { readSupportRefundSettlement } from '../app/Actions/Order/support-refund-settlement'
 import { prepareNativePaymentSheet } from '../app/Actions/Payment/native-wallet'
 import { decideReviewFlag, flagReview, pendingReviewFlags } from '../app/Actions/Review/moderation'
-import { addBusinessToList, cloneCuratedList, createCuratedList, deleteCuratedList, followedTasterRecommendations, followTaster, publicCuratedList, removeBusinessFromList, unfollowTaster, updateCuratedList, userCuratedLists } from '../app/Actions/Social/lists'
+import { addBusinessToList, cloneCuratedList, createCuratedList, deleteCuratedList, followedTasterRecommendations, followTaster, publicCuratedList, publicListsFeaturingBusiness, removeBusinessFromList, unfollowTaster, updateCuratedList, userCuratedLists } from '../app/Actions/Social/lists'
 import { recentActivity } from '../app/Actions/Social/activity'
 import { createPlaceCheckin, placeCheckinsFor } from '../app/Actions/Social/checkins'
 import { answerQuestion, answersFor, askQuestion, placeIdBySlug, questionsFor, withdraw } from '../app/Actions/Social/community'
@@ -1085,5 +1087,30 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
     return response.json({ data: res })
+  })
+
+  // ── Public Farm Boxes, Place Curated Lists, and Partner Onboarding Inquiries ──
+  route.get('/businesses/{slug}/lists', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    return response.json({
+      data: await publicListsFeaturingBusiness(slug, Number(request?.query?.limit ?? 6)),
+    })
+  })
+
+  route.get('/csa/plans', async (request: any) => {
+    return response.json({
+      data: await publicFarmPlans({
+        market: request?.query?.market ? String(request.query.market) : undefined,
+        limit: Number(request?.query?.limit ?? 12),
+      }),
+    })
+  })
+
+  route.post('/partner/inquiries', async (request: any) => {
+    const body = await readJsonBody(request)
+    const res = await submitPartnerInquiry(body)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.inquiry }, 201)
   })
 }
