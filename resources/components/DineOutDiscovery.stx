@@ -3,19 +3,16 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
 export const regionSlug = String($props.regionSlug || 'los-angeles')
 const locale = currentLocale()
-const prefix = locale === 'en' ? '' : `/${locale}`
+export const pathPrefix = locale === 'en' ? '' : `/${locale}`
+export const filterLabels = {
+  today: t('checkout.today'),
+  tomorrow: t('checkout.tomorrow'),
+  anytime: t('dine_out.anytime'),
+  lunch: t('dine_out.lunch'),
+  dinner: t('dine_out.dinner'),
+}
 
-defineClientPayload({
-  dineOutRegionSlug: regionSlug,
-  dineOutPrefix: prefix,
-  dineOutLabels: {
-    today: t('checkout.today'),
-    tomorrow: t('checkout.tomorrow'),
-    anytime: t('dine_out.anytime'),
-    lunch: t('dine_out.lunch'),
-    dinner: t('dine_out.dinner'),
-  },
-})
+defineClientPayload({ regionSlug, pathPrefix, filterLabels })
 </script>
 
 <script client lang="ts">
@@ -24,11 +21,13 @@ import { buildReservationQuery } from '../lib/commerce-extensions'
 import { apiGet } from '../functions/session'
 
 const activeRegion = useReactiveProp('regionSlug', {{ regionSlug }})
+const dineOutPrefix = {{ pathPrefix }}
+const dineOutLabels = {{ filterLabels }}
 const partySize = state(2)
 const dayChoice = state<'today' | 'tomorrow'>('today')
 const timeChoice = state<'anytime' | 'lunch' | 'dinner'>('anytime')
-const dayChoiceLabel = derived(() => dineOutLabels?.[dayChoice()] || dayChoice())
-const timeChoiceLabel = derived(() => dineOutLabels?.[timeChoice()] || timeChoice())
+const dayChoiceLabel = derived(() => dineOutLabels[dayChoice()])
+const timeChoiceLabel = derived(() => dineOutLabels[timeChoice()])
 const placeReservationQuery = derived(() => buildReservationQuery({
   partySize: partySize(),
   dayOffset: dayChoice() === 'tomorrow' ? 1 : 0,

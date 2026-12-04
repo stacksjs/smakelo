@@ -692,6 +692,7 @@ const searchRemotely = everything.length >= listingLimit
         setOrDelete('q', query().trim())
         setOrDelete('type', type())
         setOrDelete('fulfilment', fulfilment())
+        setOrDelete('map', mapView() ? '1' : '')
         setOrDelete('when', when() === 'open' ? 'open' : '')
         setOrDelete('partners', partnersOnly() ? '1' : '')
         setOrDelete('followed', followedOnly() ? '1' : '')
@@ -816,9 +817,6 @@ const searchRemotely = everything.length >= listingLimit
       function toggleMap() {
         const open = !mapView()
         mapView.set(open)
-
-        if (open && !map)
-          queueMicrotask(initMap)
 
         if (!open)
           followMap.set(false)
@@ -1194,6 +1192,11 @@ const searchRemotely = everything.length >= listingLimit
       const mapRef = useRef('discoveryMap')
       let map = null
       let disposeMap = null
+
+      effect(() => {
+        if (mapView())
+          void nextTick(initMap)
+      })
 
       onDestroy(() => {
         disposeMap?.()

@@ -31,6 +31,7 @@ const baseUrl = process.env.STORY_BASE_URL ?? `http://localhost:${process.env.PO
 
 const DESKTOP = { width: 1280, height: 800 }
 const PHONE = { width: 390, height: 844 }
+const dishAddToCart = '[data-testid="dish-add-to-cart-cta"]'
 
 type View = BrowserStoryContext
 type Scene = StoryScene<View>
@@ -136,6 +137,11 @@ const guest = story(
   DESKTOP,
   [
     scene('home', 'Home', 'Search, the categories, places that take orders, and what is open right now.', view => open(view, '/')),
+    scene('dine-out-map', 'Dine out on the map', 'The home page opens the live map with the current market and dine-in filter selected.', async (view) => {
+      await view.click('[data-testid="dine-out-discovery"] a[href="/discover?region=los-angeles&fulfilment=dinein&map=1"]')
+      await until(view, `location.pathname === '/discover' && new URLSearchParams(location.search).get('fulfilment') === 'dinein' && document.querySelector('#discover-map-panel:not([hidden]) canvas')`, 'the dine-in map to open')
+      await arrived(view)
+    }),
     scene('discover', 'Discover', 'Every listing in the market, with filters for what it is, when it is open and whether it takes orders.', view => open(view, '/discover')),
     scene('discover-map', 'Discover, on the map', 'The same results on a map that can be searched as it moves.', async (view) => {
       await view.click('button[aria-controls="discover-map-panel"]')
@@ -144,16 +150,16 @@ const guest = story(
     }),
     scene('place', 'A place that takes orders', 'The menu, hours, how to get it, and what people said.', view => open(view, '/places/nonna-pia')),
     scene('dish', 'Choosing a dish', 'A dish with choices opens them first: the portion, what to add, a note for the kitchen.', async (view) => {
-      await view.click('#menu button.h-9[aria-label$="Cacio e Pepe"]')
-      await until(view, `document.querySelector('.place-drawer-content button.storefront-cta.flex-1')`, 'the dish to open')
+      await view.click('#menu button[aria-label$="Cacio e Pepe"]')
+      await until(view, `document.querySelector(${JSON.stringify(dishAddToCart)})?.offsetParent`, 'the dish to open')
       await arrived(view)
     }),
     scene('cart', 'The cart', 'What has been added, how it arrives, and what it will cost before anything is charged.', async (view) => {
-      await view.click('.place-drawer-content button.storefront-cta.flex-1')
-      await until(view, `!document.querySelector('.place-drawer-content button.storefront-cta.flex-1')`, 'the dish to close')
+      await view.click(dishAddToCart)
+      await until(view, `!document.querySelector(${JSON.stringify(dishAddToCart)})?.offsetParent`, 'the dish to close')
       await arrived(view)
       await view.click('#menu button.storefront-cta')
-      await until(view, `[...document.querySelectorAll('.place-drawer-content')].some(panel => panel.textContent.includes('Cacio e Pepe'))`, 'the cart to open')
+      await view.expectText('[data-checkout-step="cart"]', 'Cacio e Pepe')
       await arrived(view)
     }),
     scene('farm', 'A farm', 'A farm sells a share of the season as well as single items.', view => open(view, '/places/cardoon-farm')),
@@ -333,6 +339,7 @@ export default defineStoryConfig({
     'resources/partials/chrome.stx',
     'resources/partials/place-body.stx',
     'resources/components/BuyerLoyaltyStrip.stx',
+    'resources/components/DineOutDiscovery.stx',
     'resources/components/FarmSeasonPanel.stx',
     'resources/components/HomeKitchenControls.stx',
     'resources/components/KitchenBusyBar.stx',
@@ -340,6 +347,8 @@ export default defineStoryConfig({
     'resources/components/OperatorHeaderCard.stx',
     'resources/components/PlaceWaitlistWidget.stx',
     'resources/components/TrackOrderSupport.stx',
+    'resources/views/discover.stx',
+    'resources/views/index.stx',
   ],
   stories: [
     guest,
