@@ -49,6 +49,8 @@ const transport = Bun.serve({
 async function recover(screen: CatalogScreen, locale: AcceptanceLocale) {
   const retryId = `native-${screen}-retry`
   const retryLabel = acceptanceCopy(locale).t('common.retry')
+  // The native tabs keep their scroll position between visits.
+  await device.visible(`native-${screen}-search`, 'up')
   for (const status of [503, 200] as const) {
     await device.visible(retryId, 'down', true)
     await device.visible(retryLabel)
