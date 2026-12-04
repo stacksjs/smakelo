@@ -133,7 +133,7 @@ const canonicalPath = '/track'
               <a :if="order().business" :href="'/places/' + order().business.slug" class="pill"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
               <OrderChanges :code="code()" :order="order()" @changed="refreshTracking()" />
               <button :if="order().delivery && order().delivery.editable" type="button" @click="openDelivery()" class="pill"><i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</button>
-              <a href="mailto:chris@stacksjs.com?subject=Tipami%20order" class="pill"><i class="h-4 w-4 i-hugeicons-help-circle" aria-hidden="true"></i>{{ t('tracking.help') }}</a>
+              <a :href="order().handoff && order().handoff.mine ? '#order-help' : 'mailto:chris@stacksjs.com?subject=Tipami%20order'" class="pill"><i class="h-4 w-4 i-hugeicons-help-circle" aria-hidden="true"></i>{{ t('tracking.help') }}</a>
             </div>
           </section>
 

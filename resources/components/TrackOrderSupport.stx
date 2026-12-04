@@ -240,7 +240,7 @@ effect(() => {
 </script>
 
 <template>
-  <div class="mt-6 space-y-4">
+  <div id="order-help" class="mt-6 space-y-4">
     {{-- 4-digit dropoff PIN when order requires handover verification --}}
     <section :if="order()?.dropoffPinCode" class="p-5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
       <div class="flex gap-3 items-center justify-between">
