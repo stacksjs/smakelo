@@ -220,8 +220,12 @@ for (const [name, retryId] of [['Home', 'native-home-retry'], ['Discover', 'nati
       initialScreen: name,
       root: process.cwd(),
     })
-    const retryLabels = { 'en-US': 'Try again', 'de-DE': 'Erneut versuchen', 'nl-NL': 'Opnieuw proberen' }
-    for (const [locale, label] of Object.entries(retryLabels)) {
+    const localizedLabels = [
+      ['en-US', 'Try again', 'Pickup', "Locals' Choice"],
+      ['de-DE', 'Erneut versuchen', 'Abholung', 'Von Einheimischen empfohlen'],
+      ['nl-NL', 'Opnieuw proberen', 'Afhalen', 'Aanbevolen door locals'],
+    ] as const
+    for (const [locale, label, pickup, locals] of localizedLabels) {
       const catalogRequests: string[] = []
       const recovered = Promise.withResolvers<void>()
       const screen = mountNativeScreen(code, name, {
@@ -257,6 +261,11 @@ for (const [name, retryId] of [['Home', 'native-home-retry'], ['Discover', 'nati
         expect(screen.byTestID(retryId)).toBeUndefined()
         expect(new Set(catalogRequests).size).toBe(1)
         if (name === 'Discover') {
+          const labels = screen.texts()
+          expect(labels).toContain(pickup)
+          expect(labels).toContain(locals)
+          expect(labels.indexOf(pickup)).toBeLessThan(labels.indexOf(locals))
+          expect(screen.byTestID('native-discover-pickup')?.props.accessibilityState).toEqual({ selected: true })
           expect(catalogRequests[0]).toContain('lat=51.2562')
           expect(catalogRequests[0]).toContain('fulfilment=pickup')
           expect(catalogRequests[0]).toContain('partners_only=1')

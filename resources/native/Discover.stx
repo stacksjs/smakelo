@@ -342,7 +342,7 @@ onMount(() => {
       </View>
     </ScrollView>
 
-    <ScrollView horizontal class="mt-2.5 px-4" showsHorizontalScrollIndicator="false">
+    <ScrollView horizontal class="mt-2.5 px-4" showsHorizontalScrollIndicator="false" testID="native-discover-fulfilment-filters">
       <View class="flex-row gap-2">
         <Pressable
           :class="partnersOnly() ? ui.chipActive : ui.chip"
@@ -350,6 +350,18 @@ onMount(() => {
           @click="partnersOnly.set(!partnersOnly()); search()"
         >
           <Text :class="partnersOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('home.demo_kitchens')" />
+        </Pressable>
+        <Pressable :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: fulfilment() === 'delivery' }"
+          @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery'); search()">
+          <Text :class="fulfilment() === 'delivery' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.delivery')" />
+        </Pressable>
+        <Pressable :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: fulfilment() === 'pickup' }"
+          testID="native-discover-pickup" @click="fulfilment.set(fulfilment() === 'pickup' ? '' : 'pickup'); search()">
+          <Text :class="fulfilment() === 'pickup' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.pickup')" />
+        </Pressable>
+        <Pressable :class="fulfilment() === 'dinein' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: fulfilment() === 'dinein' }"
+          @click="fulfilment.set(fulfilment() === 'dinein' ? '' : 'dinein'); search()">
+          <Text :class="fulfilment() === 'dinein' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.dine_in')" />
         </Pressable>
         <Pressable
           :class="localsOnly() ? ui.chipActive : ui.chip"
@@ -367,15 +379,6 @@ onMount(() => {
           @click="followedOnly.set(!followedOnly())"
         >
           <Text :class="followedOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('social.filter_followed')" />
-        </Pressable>
-        <Pressable :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery'); search()">
-          <Text :class="fulfilment() === 'delivery' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.delivery')" />
-        </Pressable>
-        <Pressable :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip" @click="fulfilment.set(fulfilment() === 'pickup' ? '' : 'pickup'); search()">
-          <Text :class="fulfilment() === 'pickup' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.pickup')" />
-        </Pressable>
-        <Pressable :class="fulfilment() === 'dinein' ? ui.chipActive : ui.chip" @click="fulfilment.set(fulfilment() === 'dinein' ? '' : 'dinein'); search()">
-          <Text :class="fulfilment() === 'dinein' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.dine_in')" />
         </Pressable>
         <Pressable :class="openOnly() ? ui.chipActive : ui.chip" @click="openOnly.set(!openOnly()); search()">
           <Text :class="openOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('search.open_now')" />

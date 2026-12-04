@@ -80,9 +80,10 @@ try {
     await device.open('discover')
     await device.visible('native-discover-scroll')
     await device.press('Wuppertal')
-    await device.press(copy.t('order.pickup'))
+    const filters = 'native-discover-fulfilment-filters'
+    await device.pressInHorizontalRow(copy.t('home.demo_kitchens'), filters, 'start')
     probe.begin(locale, 'discover')
-    await device.press(copy.t('home.demo_kitchens'))
+    await device.pressInHorizontalRow(copy.t('order.pickup'), filters, 'end')
     await recover('discover', locale)
     await device.press(copy.t('native.browse.reset_filters'), 'up')
   }
