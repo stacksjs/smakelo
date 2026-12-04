@@ -99,7 +99,7 @@ function menuAnchor(name: string): string {
             @if (!vm.hasRating)
               <a href="#reviews" class="pill">{{ t('business.reviews') }}</a>
             @endif
-            <button type="button" @click="toggleSave()" class="pill" :aria-pressed="saved() ? 'true' : 'false'">
+            <button type="button" @click="toggleSave()" class="pill" data-testid="place-save" :aria-pressed="saved() ? 'true' : 'false'">
               <i class="h-4 w-4 i-hugeicons-favourite" aria-hidden="true"></i>
               {{ saved() ? say('business.saved', 'Saved') : say('business.save', 'Save') }}
             </button>

@@ -181,13 +181,15 @@ const customer = story(
     }),
     scene('save', 'Saving a place', 'One click on a place page.', async (view) => {
       await open(view, '/places/nonna-pia')
+      const saveButton = 'button[data-testid="place-save"]'
+      const pressed = `${saveButton}[aria-pressed="true"]`
       // Recording twice must not un-save it: only save when it is not saved.
-      const saved = await view.cdp.evaluate<boolean>(`Boolean(document.querySelector('button.pill[aria-pressed="true"]'))`)
+      const saved = await view.cdp.evaluate<boolean>(`Boolean(document.querySelector(${JSON.stringify(pressed)}))`)
 
       if (!saved)
-        await view.click('button.pill[aria-pressed="false"]')
+        await view.click(`${saveButton}[aria-pressed="false"]`)
 
-      await until(view, `document.querySelector('button.pill[aria-pressed="true"]')`, 'the place to be saved')
+      await until(view, `document.querySelector(${JSON.stringify(pressed)})`, 'the place to be saved')
       await arrived(view)
     }),
     scene('saved', 'Saved', 'The place saved a moment ago, on the account.', async (view) => {
