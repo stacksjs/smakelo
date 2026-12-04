@@ -50,8 +50,8 @@ let active = true
 let loadVersion = 0
 let savedVersion = 0
 let savedBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
+const pendingFavorites = new Map<string, Promise<unknown>>()
 let routeNeedsSearch = true
-let favoritesNeedLoad = true
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const region = derived(() => regionBySlug(regionSlug()))
@@ -145,22 +145,27 @@ function resetFilters() {
 
 async function toggleSave(place: BusinessResult) {
   const buyer = savedBuyer
-  if (!buyer)
-    return
   const slug = place.slug
+  if (!buyer || !favoritesReady() || pendingFavorites.has(slug))
+    return
   const was = isSaved(slug)
-  const version = savedVersion
   void craft.haptics?.selection?.()
   savedSlugs.set(was ? savedSlugs().filter(s => s !== slug) : [...savedSlugs(), slug])
-  const res = await buyer.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: !was }).catch(() => null)
-  if (active && version === savedVersion && !res?.ok)
+  const request = buyer.send(`/api/businesses/${encodeURIComponent(slug)}/save`, 'POST', { saved: !was }).catch(() => null)
+  pendingFavorites.set(slug, request)
+  const res = await request
+  if (pendingFavorites.get(slug) === request)
+    pendingFavorites.delete(slug)
+  if (active && savedBuyer === buyer && !res?.ok)
     savedSlugs.set(was ? [...savedSlugs(), slug] : savedSlugs().filter(s => s !== slug))
 }
 
 async function loadSaved() {
   const version = ++savedVersion
-  favoritesNeedLoad = false
+  favoritesReady.set(false)
   try {
+    if (pendingFavorites.size)
+      await Promise.all(pendingFavorites.values())
     const buyer = await api.bindSession()
     if (!active || version !== savedVersion)
       return
@@ -267,8 +272,11 @@ function loadMore() {
 
 function loadOnAppear() {
   void syncNativeCartAccessory(craft, api, copy.t('carts_screen.title'))
-  if (favoritesNeedLoad)
-    void loadSaved()
+  void loadSaved()
+  searchRoute()
+}
+
+function searchRoute() {
   if (routeNeedsSearch) {
     routeNeedsSearch = false
     search()
@@ -284,7 +292,7 @@ function applyRoute(params: Record<string, unknown>) {
   partnersOnly.set(params.partners === '1')
   routeNeedsSearch = true
   if (craft.navigation.isFocused())
-    loadOnAppear()
+    searchRoute()
 }
 
 onMount(() => {
@@ -293,13 +301,15 @@ onMount(() => {
   const unsubSession = onNativeSessionChange(craft, () => {
     savedVersion++
     savedBuyer = null
+    pendingFavorites.clear()
     savedSlugs.set([])
     favoritesReady.set(false)
-    favoritesNeedLoad = true
     if (craft.navigation.isFocused())
       void loadSaved()
   })
   applyRoute(craft.route.params)
+  if (craft.navigation.isFocused())
+    loadOnAppear()
   return () => {
     active = false
     clearTimeout(searchTimer)

@@ -987,6 +987,90 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
+  test('Discover refreshes a saved place after leaving and returning to the tab', async () => {
+    const place = { id: 1, name: 'Fixture Kitchen', slug: 'fixture-kitchen', type: 'restaurant' }
+    let saved = true
+    let catalogRequests = 0
+    const screen = mountNativeScreen(await screens(), 'Discover', {
+      appURL: origin,
+      apiBase: origin,
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'buyer-fixture', 'tipami.visitor': 'nativebuyerfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path) {
+        if (path === '/api/saved')
+          return { data: saved ? [place] : [] }
+        if (path.startsWith('/api/businesses?')) {
+          catalogRequests++
+          return { data: [place], total: 1, nextOffset: null }
+        }
+        return { data: [] }
+      },
+    })
+    try {
+      await screen.waitFor(() => Boolean(visibleButton(screen, 'Saved')), 'Discover shows the saved place')
+      screen.disappear()
+      saved = false
+      screen.appear()
+      await screen.waitFor(() => Boolean(visibleButton(screen, 'Save')), 'Discover shows the place was removed from Saved')
+      expect(visibleButton(screen, 'Saved')).toBeUndefined()
+      expect(catalogRequests).toBe(1)
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('Discover keeps a save in progress when the buyer returns to the tab', async () => {
+    const place = { id: 1, name: 'Fixture Kitchen', slug: 'fixture-kitchen', type: 'restaurant' }
+    const saving = Promise.withResolvers<void>()
+    let saved = false
+    let savedReads = 0
+    const screen = mountNativeScreen(await screens(), 'Discover', {
+      appURL: origin,
+      apiBase: origin,
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'buyer-fixture', 'tipami.visitor': 'nativebuyerfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      async api(path) {
+        if (path === '/api/saved') {
+          savedReads++
+          return { data: saved ? [place] : [] }
+        }
+        if (path === `/api/businesses/${place.slug}/save`) {
+          await saving.promise
+          saved = true
+          return { data: { saved } }
+        }
+        return { data: [place], total: 1, nextOffset: null }
+      },
+    })
+    try {
+      const saveButton = (label: string) => visibleButton(screen, label)
+      await screen.waitFor(() => saveButton('Save')?.props.disabled === false, 'the buyer can save the place')
+      screen.press(saveButton('Save')!)
+      await screen.waitFor(() => Boolean(saveButton('Saved')), 'the buyer sees the pending save')
+      screen.disappear()
+      screen.appear()
+      await screen.settle()
+      expect(saveButton('Saved')?.props.disabled).toBe(true)
+      expect(savedReads).toBe(1)
+      saving.resolve()
+      await screen.waitFor(() => saveButton('Saved')?.props.disabled === false, 'the confirmed save is usable after the refresh')
+      expect(savedReads).toBe(2)
+    }
+    finally {
+      screen.unmount()
+      saving.resolve()
+    }
+  }, 30_000)
+
   test('Discover keeps a rendered favorite action bound to the shopper who loaded it', async () => {
     const place = { id: 1, name: 'Fixture Kitchen', slug: 'fixture-kitchen', type: 'restaurant' }
     const favorites = Promise.withResolvers<{ data: typeof place[] }>()

@@ -26,6 +26,13 @@ const wuppertalRegion = 'native-discover-region-wuppertal'
 const noPhotoPlace = { name: 'Cafe Podzelny', slug: 'wuppertal-cafe-podzelny' }
 let checkingCardPhotos = false
 let noPhotoResponses = 0
+
+const narrowTrace: (Record<string, string | number>)[] = []
+let narrowCase = ''
+
+function traceNarrowStep(step: string) {
+  narrowTrace.push({ at: Date.now(), case: narrowCase, step })
+}
 const transport = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -51,6 +58,17 @@ const transport = Bun.serve({
       signal: AbortSignal.timeout(20_000),
     })
     attempt?.record(response.status)
+    if (narrowCase && request.method === 'GET' && url.pathname === '/api/businesses') {
+      const query = url.searchParams.get('q')
+      const fixture = query === photoPlace ? 'photo' : query === noPhotoPlace.name ? 'no-photo' : query ? 'partial' : 'empty'
+      narrowTrace.push({
+        at: Date.now(),
+        case: narrowCase,
+        fixture,
+        category: url.searchParams.get('type') ?? '',
+        status: response.status,
+      })
+    }
     if (checkingCardPhotos && request.method === 'GET' && url.pathname === '/api/businesses'
       && url.searchParams.get('q') === noPhotoPlace.name && response.ok) {
       // The seed catalog normally assigns every listing a fallback photo.
@@ -133,37 +151,45 @@ async function verifyNarrowCards() {
     for (const locale of acceptanceLocales) {
       const copy = acceptanceCopy(locale)
       const save = copy.t('business.save')
+      narrowCase = `${appearance}-${locale}`
+      traceNarrowStep('open')
       await selectLanguage(locale)
       await device.open('discover')
-      await device.visible(discoverSearch, 'up')
+      await device.visible(discoverSearch, 'up', false, undefined, undefined, discoverViewport)
       await device.press(wuppertalRegion, 'up', discoverViewport)
       await device.visible(wuppertalRegion, 'up', true, undefined, selected, discoverViewport)
-      await device.press(all, 'up')
-      await device.visible(all, 'up', true, undefined, selected)
+      await device.press(all, 'up', discoverViewport)
+      await device.visible(all, 'up', true, undefined, selected, discoverViewport)
 
+      traceNarrowStep('photo search')
       await device.enterText(discoverSearch, photoPlace)
-      await device.visible(photoPlace, 'down', false, 0.5, node => node.class !== 'android.widget.EditText')
-      await device.visible(save, 'down', true)
+      await device.visible(photoPlace, 'down', false, 0.5, node => node.class !== 'android.widget.EditText', discoverViewport)
+      await device.visible(save, 'down', true, undefined, undefined, discoverViewport)
       await device.screenshot(`discover-360dp-${appearance}-${locale}-photo`)
       if (locale === 'en') {
-        const title = await device.visible(photoPlace, 'up', true, 0.5, node => node.class !== 'android.widget.EditText')
+        const title = await device.visible(photoPlace, 'up', true, 0.5, node => node.class !== 'android.widget.EditText', discoverViewport)
         await device.tapNode(title)
         await device.visible('native-place-scroll')
         await device.visible(photoPlace, 'down')
         await device.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         await device.visible('native-discover-scroll')
       }
-      await device.press(reset, 'up')
-      await device.visible(all, 'up', true, undefined, selected)
-      await device.visible(discoverSearch, 'up', true, undefined, node => node.text !== photoPlace)
+      traceNarrowStep('reset after photo')
+      await device.press(reset, 'up', discoverViewport)
+      await device.visible(all, 'up', true, undefined, selected, discoverViewport)
+      await device.visible(discoverSearch, 'up', true, undefined, node => node.text !== photoPlace, discoverViewport)
       const previousNoPhotoResponses = noPhotoResponses
+      traceNarrowStep('no-photo search')
       await device.enterText(discoverSearch, noPhotoPlace.name)
-      await device.visible(noPhotoPlace.name, 'down', false, 0.5, node => node.class !== 'android.widget.EditText' && noPhotoResponses > previousNoPhotoResponses)
-      await device.visible(save, 'down', true)
+      traceNarrowStep('no-photo input accepted')
+      await device.visible(noPhotoPlace.name, 'down', false, 0.5, node => node.class !== 'android.widget.EditText' && noPhotoResponses > previousNoPhotoResponses, discoverViewport)
+      traceNarrowStep('no-photo result visible')
+      await device.visible(save, 'down', true, undefined, undefined, discoverViewport)
+      traceNarrowStep('no-photo save visible')
       await device.screenshot(`discover-360dp-${appearance}-${locale}-no-photo`)
       if (locale === 'de') {
         await device.press(save)
-        await device.press(reset, 'up')
+        await device.press(reset, 'up', discoverViewport)
         await device.press('craft-tab-/saved')
         await device.visible('native-saved-scroll')
         await device.visible(noPhotoPlace.name, 'down')
@@ -171,7 +197,7 @@ async function verifyNarrowCards() {
         await device.visible(copy.t('saved.empty'), 'up')
       }
       else {
-        await device.press(reset, 'up')
+        await device.press(reset, 'up', discoverViewport)
       }
       console.log(`${locale} Discover captured both listing cards at 360 dp in ${appearance} mode.`)
     }
@@ -220,7 +246,10 @@ catch (error) {
 }
 finally {
   try {
-    await Bun.write(resolve(artifacts, 'offline-catalog.json'), JSON.stringify(probe.evidence, null, 2))
+    await Promise.all([
+      Bun.write(resolve(artifacts, 'offline-catalog.json'), JSON.stringify(probe.evidence, null, 2)),
+      Bun.write(resolve(artifacts, 'narrow-card-trace.json'), JSON.stringify(narrowTrace, null, 2)),
+    ])
   }
   finally {
     transport.stop(true)
