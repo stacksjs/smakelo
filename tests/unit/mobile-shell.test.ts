@@ -1091,9 +1091,12 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => Boolean(enabled('Remove credit')), 'quote reflects full credit')
       expect(screen.byTestID('native-checkout-credit-summary')?.style.display).not.toBe('none')
       expect(screen.texts()).toContain('Amount due · $0.00')
+      expect(screen.texts()).toContain('Your Tipami credit covers this order.')
+      expect(screen.texts()).not.toContain('You pay on the next screen, by card or wallet.')
       screen.press(visibleButton(screen, 'Remove credit')!)
       await screen.waitFor(() => Boolean(enabled('Apply $6.00')), 'credit can be removed')
       expect(screen.byTestID('native-checkout-credit-summary')?.style.display).toBe('none')
+      expect(screen.texts()).toContain('You pay on the next screen, by card or wallet.')
       screen.press(visibleButton(screen, 'Apply $6.00')!)
       await screen.waitFor(() => Boolean(enabled('Remove credit')), 'reapplying the credit refreshes the quote')
 

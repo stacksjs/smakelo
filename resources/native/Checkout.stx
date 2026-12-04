@@ -59,6 +59,7 @@ const tipDraft = state('')
 const tipError = state('')
 const giftOpen = state(false)
 const summaryOpen = state(false)
+const walletCoversOrder = derived(() => Boolean(pricing()?.walletCreditAppliedCents) && pricing()?.cashDueCents === 0)
 const promoError = state('')
 const instructions = state('')
 const contactPhone = state('')
@@ -901,7 +902,7 @@ onMount(() => {
           <Icon symbol="creditcard" :class="ui.chevron" />
           <View class="flex-1 gap-0.5">
             <Text :text="copy.t('checkout.pay_row')" :class="ui.title" />
-            <Text :text="copy.t('checkout.pay_row_hint')" :class="ui.caption" />
+            <Text :text="copy.t(walletCoversOrder() ? 'checkout.pay_row_wallet_covered' : 'checkout.pay_row_hint')" :class="ui.caption" />
           </View>
         </View>
         <View :show="accepted()?.draft.fulfilment === 'delivery'" class="gap-2" testID="native-checkout-tip">

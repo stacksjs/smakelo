@@ -47,6 +47,7 @@ let previousOrderId = db.query<{ id: number }, []>('SELECT COALESCE(MAX(id), 0) 
 let availableCents = fixtureCreditCents
 
 const device = await startAndroidDevice(sdk, artifactsDirectory)
+let walletReview: { locale: typeof acceptanceLocales[number], stage: string, labels: RegExp[] } | undefined
 try {
   await device.adb('reverse', 'tcp:47227', 'tcp:47227')
   await device.adb('install', apk)
@@ -87,11 +88,28 @@ try {
     const schedule = await buyerSchedule(origin)
     await reviewBuyerCheckout(device, 'pickup', schedule, undefined, locale)
     await device.visible(copy.t('checkout.wallet_credit_balance', { amount: amount(availableCents) }), 'down')
-    await device.press('native-checkout-credit', 'down')
-    await device.visible(`${copy.t('checkout.wallet_cash_due')} · ${amount(0)}`, 'down')
-    await device.press(copy.t('checkout.wallet_credit_remove'), 'up')
-    await device.press('native-checkout-credit', 'down')
-    await device.visible(`${copy.t('checkout.wallet_cash_due')} · ${amount(0)}`, 'down')
+    const template = copy.t('checkout.wallet_credit_apply', { amount: '{amount}' })
+    const apply = new RegExp(`^${template.split('{amount}').map(RegExp.escape).join('.+')}$`)
+    const remove = copy.t('checkout.wallet_credit_remove')
+    const due = `${copy.t('checkout.wallet_cash_due')} · ${amount(0)}`
+    const id = 'native-checkout-credit'
+    walletReview = { locale, stage: 'initial-apply', labels: [apply, new RegExp(`^${RegExp.escape(remove)}$`), new RegExp(`^${RegExp.escape(copy.t('checkout.wallet_cash_due'))} · `)] }
+    const credit = (direction: 'up' | 'down', label: RegExp) => device.visible(id, direction, true, undefined, async () =>
+      (await device.uiNodes()).some(node => [node.text, node['content-desc']].some(text => text && label.test(text.replace(/\s+/g, ' ').trim()))))
+    await device.tapNode(await credit('down', apply))
+    walletReview.stage = 'first-applied-quote'
+    await device.visible(due, 'down')
+    walletReview.stage = 'remove'
+    await device.press(remove, 'up')
+    walletReview.stage = 'removed-quote'
+    const restored = await credit('down', apply)
+    assert(!(await device.uiNodes()).some(node => node['resource-id'] === 'native-checkout-credit-summary'), 'Removing credit clears its cash-due breakdown')
+    await device.tapNode(restored)
+    walletReview.stage = 'second-applied-quote'
+    await device.visible(due, 'down')
+    walletReview.stage = 'wallet-payment-copy'
+    await device.visible(copy.t('checkout.pay_row_wallet_covered'), 'up')
+    walletReview = undefined
     await device.screenshot(`pickup-review-${locale}`)
     await device.press('native-place-order', 'down')
     await device.visible(copy.t('status.pending'))
@@ -128,6 +146,20 @@ try {
     await device.visible(restaurant, 'down')
     console.log(JSON.stringify({ locale, ...order }))
   }
+}
+catch (error) {
+  if (walletReview) {
+    const { locale, stage, labels } = walletReview
+    const nodes = await device.uiNodes()
+    const controls = nodes.flatMap((node) => {
+      const id = node['resource-id'] ?? ''
+      const texts = [node.text, node['content-desc']].map(text => text?.replace(/\s+/g, ' ').trim() || '')
+      const summary = texts.find(text => labels.some(label => label.test(text)))
+      return summary || id.startsWith('native-checkout-') ? [{ id, summary, enabled: node.enabled === 'true', bounds: node.bounds }] : []
+    })
+    await Bun.write(resolve(artifactsDirectory, 'wallet-review.json'), JSON.stringify({ locale, stage, controls }, null, 2)).catch(() => {})
+  }
+  throw error
 }
 finally {
   await device.dispose()
