@@ -1553,6 +1553,9 @@ describe('native buyer changes', () => {
     const shown = (id: string) => screen.byTestID(id)?.style.display !== 'none'
     try {
       await screen.waitFor(() => Boolean(screen.byTestID('native-checkout-time-schedule')), 'the time cards load')
+      const pickup = screen.byTestID('native-checkout-fulfilment-pickup')
+      expect(pickup?.props.accessibilityLabel).toBe('Pickup')
+      expect(pickup?.props.accessibilityState).toEqual({ selected: true })
       expect(screen.byTestID('native-checkout-time-priority')).toBeFalsy()
       expect(screen.byTestID('native-checkout-time-standard')?.props.accessibilityState).toEqual({ selected: true })
       expect(screen.texts()).toContain('Earliest: 10:00 AM')
