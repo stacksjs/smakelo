@@ -82,6 +82,7 @@ const communityRoutes = new Map([
   [`GET /api/businesses/${communityPlace}/questions`, 'questions'],
   ['GET /api/csrf', 'guest-session'],
   ['POST /login', 'sign-in'],
+  ...(community?.observedRoutes ?? []),
 ])
 const communityTraffic: {
   route: string

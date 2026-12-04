@@ -75,5 +75,11 @@ export async function prepareIosCommunity(origin: string) {
     ...signOut,
     { command: 'tab', text: 'Home' },
   ]
-  return { steps, verify: fixture.verify }
+  const observedRoutes = [
+    [`GET /api/questions/${fixture.threadId}/answers`, 'read-thread'],
+    [`POST /api/answers/${fixture.withdrawnReplyId}/withdraw`, 'withdraw-reply'],
+    [`POST /api/questions/${fixture.olderId}/withdraw`, 'withdraw-question'],
+    [`POST /api/questions/${fixture.threadId}/answers`, 'publish-reply'],
+  ] as const
+  return { steps, observedRoutes, verify: fixture.verify }
 }
