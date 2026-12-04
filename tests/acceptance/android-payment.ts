@@ -8,7 +8,7 @@ import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, confirmation, dish, restaurant, reviewBuyerCheckout, slug } from './android-checkout'
 import { packageName, startAndroidDevice } from './android-device'
-import { androidActivityFinishReason, chromeExitReasons, chromePackage, chromePageKind, redactCheckoutAlert } from './android-payment-diagnostics'
+import { androidActivityFinishReason, chromeExitReasons, chromePackage, chromePageKind, chromeProcessKills, redactCheckoutAlert } from './android-payment-diagnostics'
 
 const [apk, artifactsDirectory, method = 'card'] = Bun.argv.slice(2)
 const sdk = process.env.ANDROID_HOME
@@ -83,9 +83,9 @@ async function recordPaymentHandoff() {
   if (browserOpenedAt === undefined)
     return
 
-  const events = await device.adb('logcat', '-d', '-b', 'events', '-v', 'epoch', '-s',
+  const events = await device.adb('logcat', '-d', '-b', 'events', '-b', 'system', '-b', 'main', '-v', 'epoch', '-s',
     'wm_new_intent', 'wm_create_activity', 'wm_on_create_called', 'wm_on_paused_called', 'wm_on_resume_called', 'wm_on_stop_called',
-    'wm_finish_activity', 'am_crash', 'am_proc_died')
+    'wm_finish_activity', 'am_crash', 'am_proc_died', 'am_kill', 'lmkd', 'lowmemorykiller')
   const activities = []
   for (const line of events.split('\n')) {
     const match = line.match(/^[ \t]*(\d+\.\d+)\s+.*?\b((?:wm|am)_\w+)\s*:\s*(.*)$/)
@@ -105,7 +105,8 @@ async function recordPaymentHandoff() {
   }
 
   // Keep the activity names and timing without exporting raw intents or URLs.
-  await Bun.write(resolve(artifacts, 'payment-handoff.json'), JSON.stringify({ browserOpenedAt, returnTappedAt, activities }, null, 2))
+  const chromeKills = chromeProcessKills(events, browserOpenedAt)
+  await Bun.write(resolve(artifacts, 'payment-handoff.json'), JSON.stringify({ browserOpenedAt, returnTappedAt, activities, chromeKills }, null, 2))
 }
 
 interface Target {

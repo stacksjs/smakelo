@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { androidActivityFinishReason, chromeExitReasons, chromePageKind, redactCheckoutAlert } from '../acceptance/android-payment-diagnostics'
+import { androidActivityFinishReason, chromeExitReasons, chromePageKind, chromeProcessKills, redactCheckoutAlert } from '../acceptance/android-payment-diagnostics'
 
 test('keeps the sandbox payment alert actionable and redacts fixture and provider values', () => {
   expect(redactCheckoutAlert('  Your bank did not approve the payment.\n Try again. ')).toBe('Your bank did not approve the payment. Try again.')
@@ -35,7 +35,7 @@ test('keeps only Chrome process IDs and Android exit codes from the device repor
   ApplicationExitInfo #1:
     pid=4813
     process=com.android.chrome:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
-    reason=2 (SIGNALED)
+    reason=2 (SIGNALED) status=9
     subreason=0 (UNKNOWN)
   ApplicationExitInfo #2:
     pid=4814
@@ -43,8 +43,22 @@ test('keeps only Chrome process IDs and Android exit codes from the device repor
     reason=1 (EXIT SELF)
 `)
   expect(result).toEqual([
-    { pid: 4812, process: 'com.android.chrome', reason: '5 (CRASH_NATIVE)', subreason: '0 (UNKNOWN)' },
+    { pid: 4812, process: 'com.android.chrome', reason: '5 (CRASH_NATIVE)', subreason: '0 (UNKNOWN)', status: 0 },
     { pid: 4813, process: 'com.android.chrome:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0',
-      reason: '2 (SIGNALED)', subreason: '0 (UNKNOWN)' },
+      reason: '2 (SIGNALED)', subreason: '0 (UNKNOWN)', status: 9 },
+  ])
+})
+
+test('correlates Android process-kill records without exposing their raw descriptions', () => {
+  const log = `
+1770000001.240  443  443 I lowmemorykiller: Kill 'com.android.chrome' (4812), uid 10112, oom_score_adj 0 to free 1000kB rss; reason: device detail
+1770000001.320  785  920 I am_kill : [0,4813,com.android.chrome:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0,950, private detail,300]
+1770000001.331  785  920 I am_kill : [0,4814,org.tipami.app,900,cached,250]
+1770000001.350  785  920 I am_kill : [0,4815,unrelated.com.android.chrome,900,cached,250]
+1769999999.900  443  443 I lowmemorykiller: Kill 'com.android.chrome' (4800), uid 10112, oom_score_adj 0 to free 1000kB rss
+`
+  expect(chromeProcessKills(log, 1770000000000)).toEqual([
+    { at: 1770000001240, pid: 4812, process: 'com.android.chrome', source: 'low-memory-killer', oomScoreAdj: 0 },
+    { at: 1770000001320, pid: 4813, process: 'com.android.chrome:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0', source: 'activity-manager', oomScoreAdj: 950 },
   ])
 })

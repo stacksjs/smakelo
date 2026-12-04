@@ -39,6 +39,30 @@ export function androidActivityFinishReason(detail: string): string | undefined 
   return /^\[-?\d+,-?\d+,-?\d+,[\w.$/]+,([a-z][a-z -]{0,63})\]$/i.exec(detail)?.[1]
 }
 
+export function chromeProcessKills(log: string, since: number) {
+  return log.split('\n').flatMap((line) => {
+    const record = /^\s*(\d+\.\d+)\s+.*?\b(am_kill|lmkd|lowmemorykiller)\s*:\s*(.*)$/.exec(line)
+    if (!record)
+      return []
+
+    const [, timestamp, tag, detail] = record
+    const at = Math.round(Number(timestamp) * 1000)
+    if (at < since)
+      return []
+
+    const source = tag === 'am_kill' ? 'activity-manager' : 'low-memory-killer'
+    // am_kill uses a fixed event schema. The native LMKD uses a text log.
+    const kill = tag === 'am_kill'
+      ? /^\[\d+,(?<pid>\d+),(?<process>[\w.:]+),(?<adj>-?\d+),/.exec(detail)
+      : /^Kill '(?<process>[\w.:]+)' \((?<pid>\d+)\), uid \d+, oom_score_adj (?<adj>-?\d+) /.exec(detail)
+    const groups = kill?.groups
+    if (!groups || !/^com\.android\.chrome(?::[\w.:]+)?$/.test(groups.process))
+      return []
+
+    return [{ at, pid: Number(groups.pid), process: groups.process, source, oomScoreAdj: Number(groups.adj) }]
+  })
+}
+
 export function chromeExitReasons(dump: string) {
   const records = dump.split(/^\s*ApplicationExitInfo #\d+:/m).slice(1)
   return records.flatMap((record) => {
@@ -46,11 +70,13 @@ export function chromeExitReasons(dump: string) {
     const processLine = /^\s*process=(com\.android\.chrome(?::[\w.:]+)?)(?=\s|$)([^\r\n]*)/m.exec(record)
     const process = processLine?.[1]
     const reason = /\breason=(\d+ \([A-Z0-9_ ]+\))/.exec(processLine?.[2] ?? '')?.[1]
-      ?? /^\s*reason=(\d+ \([A-Z0-9_ ]+\))\s*$/m.exec(record)?.[1]
+      ?? /^\s*reason=(\d+ \([A-Z0-9_ ]+\))(?=\s|$)/m.exec(record)?.[1]
     const subreason = /\bsubreason=(\d+ \([A-Z0-9_ ]+\))/.exec(processLine?.[2] ?? '')?.[1]
-      ?? /^\s*subreason=(\d+ \([A-Z0-9_ ]+\))\s*$/m.exec(record)?.[1]
+      ?? /^\s*subreason=(\d+ \([A-Z0-9_ ]+\))(?=\s|$)/m.exec(record)?.[1]
+    const status = /\bstatus=(-?\d+)(?=\s|$)/.exec(processLine?.[2] ?? '')?.[1]
+      ?? /^\s*(?:(?:reason|subreason)=\d+ \([A-Z0-9_ ]+\) +)*status=(-?\d+)(?=\s|$)/m.exec(record)?.[1]
     if (!pid || !process || !reason)
       return []
-    return [{ pid: Number(pid), process, reason, subreason }]
+    return [{ pid: Number(pid), process, reason, subreason, ...(status === undefined ? {} : { status: Number(status) }) }]
   }).slice(0, 12)
 }
