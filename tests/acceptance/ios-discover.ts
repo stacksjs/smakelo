@@ -13,6 +13,7 @@ import { prepareBuyerSessionJourney } from './ios-buyer-session'
 import { prepareIosCommunity } from './ios-community'
 import { prepareCourierJourney } from './ios-courier'
 import { prepareIosLocalization } from './ios-localization'
+import { prepareIosOfflineCatalog } from './ios-offline-catalog'
 import { prepareTrackingJourney } from './native-tracking'
 
 const [appPath, databasePath, artifactPath] = Bun.argv.slice(2)
@@ -23,11 +24,11 @@ const testResult = join(artifacts, 'discover.xcresult')
 
 const origin = new URL(Bun.env.APP_URL || 'http://127.0.0.1:47227').origin
 const requestedJourney = Bun.env.TIPAMI_IOS_TEST_JOURNEY ?? 'all'
-assert(['all', 'buyer', 'community', 'courier', 'localization'].includes(requestedJourney), 'Choose all, buyer, community, courier, or localization for iOS acceptance')
+assert(['all', 'buyer', 'community', 'courier', 'localization', 'offline'].includes(requestedJourney), 'Choose all, buyer, community, courier, localization, or offline for iOS acceptance')
 const includesJourney = (journey: string) => requestedJourney === 'all' || requestedJourney === journey
 const requestedLocale = Bun.env.TIPAMI_IOS_TEST_LOCALE
 const language = acceptanceLocales.find(locale => locale === requestedLocale)
-assert(!requestedLocale || (['localization', 'courier'].includes(requestedJourney) && language), 'Choose en, de, or nl for a localization-only or courier-only run')
+assert(!requestedLocale || (['localization', 'courier', 'offline'].includes(requestedJourney) && language), 'Choose en, de, or nl for a localization, courier, or offline run')
 const region = NATIVE_REGIONS.find(region => region.slug === 'los-angeles')!
 const query = new URLSearchParams({
   lat: String(region.latitude),
@@ -56,6 +57,7 @@ const tracking = includesJourney('buyer') ? await prepareTrackingJourney(databas
 const buyer = includesJourney('buyer') ? await prepareBuyerSessionJourney(database, origin) : undefined
 const localization = includesJourney('localization') ? await prepareIosLocalization(database, origin, language ? [language] : acceptanceLocales) : undefined
 const community = requestedJourney === 'community' ? await prepareIosCommunity(origin) : null
+const offline = requestedJourney === 'offline' ? prepareIosOfflineCatalog(language ? [language] : acceptanceLocales) : undefined
 let device: string | undefined
 const courier = includesJourney('courier') ? prepareCourierJourney(database, () => device, mobile.ios.bundleId, language) : undefined
 const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
@@ -130,6 +132,8 @@ if (localization)
   journeys.push({ name: 'verify-localization', steps: localization.steps, verify: localization.verify, file: 'localized-orders.json' })
 if (courier)
   journeys.push({ name: 'verify-courier', steps: courier.steps, verify: courier.verify, file: 'courier-journey.json' })
+if (offline)
+  journeys.push({ name: 'verify-offline', steps: offline.steps, verify: offline.verify, file: 'offline-catalog.json' })
 assert(journeys.length > 0, 'The selected iOS acceptance suite must run at least one journey')
 const script = serializeSimulatorSteps([
   { command: 'launch' },
@@ -144,6 +148,11 @@ const transport = Bun.serve({
     const incoming = new URL(request.url)
     if (courier?.refuse(incoming.pathname))
       return new Response(null, { status: 503 })
+    const catalogAttempt = offline?.matchingRequest(incoming, request)
+    if (catalogAttempt?.unavailable) {
+      catalogAttempt.record(503)
+      return new Response(null, { status: 503 })
+    }
     const upstream = new URL(origin)
     upstream.pathname = incoming.pathname
     upstream.search = incoming.search
@@ -174,6 +183,7 @@ const transport = Bun.serve({
       trace.upstreamStatus = response.status
       trace.upstreamMs = Math.round(performance.now() - startedAt)
     }
+    catalogAttempt?.record(response.status)
     courier?.observeConsoleRequest(incoming.pathname, request.method, headers, response.status)
     const params = incoming.searchParams
     if (response.ok && request.method === 'GET' && incoming.pathname === '/api/businesses'
@@ -243,7 +253,7 @@ const controller = Bun.serve({
           verified.add(name)
           return new Response('ok')
         }
-        if (await buyer?.exec(name) || await courier?.checkpoint(name))
+        if (await buyer?.exec(name) || await courier?.checkpoint(name) || await offline?.checkpoint(name))
           return new Response('ok')
       }
       catch (error) {
@@ -338,6 +348,8 @@ try {
 catch (error) {
   if (courier)
     await Bun.write(join(artifacts, 'courier-console-requests.json'), JSON.stringify(courier.consoleDiagnostics(), null, 2))
+  if (offline)
+    await Bun.write(join(artifacts, 'offline-catalog.json'), JSON.stringify(offline.evidence, null, 2))
   if (device)
     await captureFailedRun(device)
   throw error

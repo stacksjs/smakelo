@@ -183,6 +183,9 @@ jobs:
           - suite: checkout localization
             journey: localization
             artifacts: tipami-ios-localization-acceptance
+          - suite: offline catalog
+            journey: offline
+            artifacts: tipami-ios-offline-catalog-acceptance
           - suite: courier
             journey: courier
             artifacts: tipami-ios-courier-acceptance
@@ -261,6 +264,7 @@ jobs:
             ${{ runner.temp }}/tipami-ios-acceptance/tracking-stream.json
             ${{ runner.temp }}/tipami-ios-acceptance/buyer-session.json
             ${{ runner.temp }}/tipami-ios-acceptance/localized-orders.json
+            ${{ runner.temp }}/tipami-ios-acceptance/offline-catalog.json
             ${{ runner.temp }}/tipami-ios-acceptance/courier-journey.json
             ${{ runner.temp }}/tipami-ios-acceptance/courier-console-requests.json
             ${{ runner.temp }}/tipami-ios-acceptance/community.json
