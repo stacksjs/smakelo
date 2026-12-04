@@ -108,6 +108,45 @@ test('a lost wallet placement response can be recovered after rebuilding the nat
   expect(await reopened.read()).toEqual({ basket: [], placement: null, receipt })
 })
 
+test('opening tracking only retires the matching receipt when checkout has already placed another order', async () => {
+  const host = hostFixture()
+  host.crypto.randomUUID = async () => crypto.randomUUID()
+  let nextId = 10
+  const api = {
+    origin: 'https://tipami.example',
+    bindSession: bind(async () => {
+      const orderId = nextId++
+      const receipt = { orderId, trackingToken: `native-order-${orderId}`, fulfilment: 'delivery' } as NativeReceipt
+      return { status: 200, ok: true, body: { data: receipt } }
+    }),
+  }
+  const earlier = nativeCheckout(api, host, 'a-shop')
+  const first = await earlier.place(draft, 2600)
+  const latest = nativeCheckout(api, host, 'a-shop')
+  const second = await latest.place(draft, 2600)
+
+  await earlier.finish(first.orderId)
+  expect((await latest.read()).receipt).toEqual(second)
+
+  const markerWrite = Promise.withResolvers<void>()
+  const acknowledge = Promise.withResolvers<void>()
+  const set = host.secureStorage.set
+  host.secureStorage.set = async (key, value) => {
+    host.secureStorage.set = set
+    markerWrite.resolve()
+    await acknowledge.promise
+    set(key, value)
+  }
+  const handoff = latest.finish(second.orderId)
+  await markerWrite.promise
+  const third = await latest.place(draft, 2600).finally(() => acknowledge.resolve())
+  await handoff
+  expect((await latest.read()).receipt).toEqual(third)
+
+  await latest.finish(third.orderId)
+  expect((await latest.read()).receipt).toBeNull()
+})
+
 test('loads a fresh quote when the API rejects a changed total without losing the basket', async () => {
   const host = hostFixture()
   const reviewed = { totalCents: 2900 }

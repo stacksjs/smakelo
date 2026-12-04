@@ -835,11 +835,11 @@ async function track() {
     return
   const owner = checkout
   try {
-    if (!await owner.current() || !isCurrent(owner))
+    if (!await owner.current() || !isCurrent(owner) || receipt() !== order)
       return
     await craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))
     if (owner === checkout && await owner.current())
-      await owner.finish()
+      await owner.finish(order.orderId)
   }
   catch (cause) {
     if (isCurrent(owner))

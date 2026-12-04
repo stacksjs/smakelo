@@ -1123,6 +1123,7 @@ describe('native buyer changes', () => {
     const visitor = 'nativepaymentfixture'
     const timers = new Map<number, () => void>()
     const paymentPath = '/payment/native#grantfixture.' + 'a'.repeat(43)
+    const receiptKey = `tipami.checkout:${origin}:session:receipt-buyer:a-shop`
     let browserOpens = 0
     let checks = 0
     let paid = false
@@ -1134,7 +1135,7 @@ describe('native buyer changes', () => {
       secureStorage: {
         'tipami.visitor': visitor,
         [`tipami.session:${origin}`]: 'token:receipt-buyer',
-        [`tipami.checkout:${origin}:session:receipt-buyer:a-shop`]: JSON.stringify({
+        [receiptKey]: JSON.stringify({
           basket: [], placement: null,
           receipt: { orderId: 7, trackingToken: 'same-paid-order', fulfilment: 'pickup', currency: 'usd', pricing: { totalCents: 600 } },
         }),
@@ -1195,6 +1196,7 @@ describe('native buyer changes', () => {
       expect(screen.byTestID('native-pay-order')).toBeUndefined()
       screen.press(visibleButton(screen, 'Track order')!)
       await screen.waitFor(() => screen.opened.includes('/track?code=same-paid-order'), 'Track order opens the original receipt')
+      await screen.waitFor(() => screen.secureStorage[`${receiptKey}:tracked:7`] === '1', 'the opened receipt is retired in checkout storage')
     }
     finally {
       screen.unmount()

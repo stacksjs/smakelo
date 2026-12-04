@@ -155,12 +155,17 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
   const send: NativeApi['send'] = async (path, method, body) => (await session()).send(path, method, body)
   const current = async () => (await session()).current()
   const key = async () => `tipami.checkout:${api.origin}:${(await buyer()).scope}:${slug}`
+  const trackedReceiptKey = (checkoutKey: string, orderId: number) => `${checkoutKey}:tracked:${orderId}`
   const storage = host.secureStorage
   const read = async (): Promise<Storage> => {
-    const raw = await storage?.get(await key())
+    const checkoutKey = await key()
+    const raw = await storage?.get(checkoutKey)
     if (typeof raw !== 'string')
       return { basket: [], placement: null, receipt: null }
-    return JSON.parse(raw) as Storage
+    const saved = JSON.parse(raw) as Storage
+    if (saved.receipt && await storage?.get(trackedReceiptKey(checkoutKey, saved.receipt.orderId)) === '1')
+      return { ...saved, receipt: null }
+    return saved
   }
   const write = async (checkout: Storage): Promise<void> => {
     if (!storage?.set)
@@ -239,10 +244,11 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
     return receipt
   }
 
-  async function finish(): Promise<void> {
-    const stored = await read()
-    if (stored.receipt)
-      await write({ ...stored, receipt: null })
+  async function finish(orderId: number): Promise<void> {
+    if (!storage?.set)
+      throw new Error('This device could not save checkout. Try again before placing an order.')
+    // Another screen can save a newer checkout while tracking is opening.
+    await storage.set(trackedReceiptKey(await key(), orderId), '1')
   }
 
   return { origin: api.origin, send, current, read, saveBasket, saveGroup, quote, reserveRescueBag, place, finish }
