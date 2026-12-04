@@ -47,3 +47,5 @@ Order links carry the selected order between **Delivery Issues**, **Order Suppor
 ## Dashboard Sidebar Configuration
 
 `config/dashboard.ts` wires Tipami's custom Marketplace navigation directly into the Stacks dashboard alongside built-in model browsers (`/models/order`, `/models/courier`, `/models/delivery-route`), commerce, marketing, analytics, and data views, while disabling unused Library and Content sections.
+
+The Marketplace navigation gives operators direct access to **Delivery issues**, **Order support**, **Payment review**, and **Courier coverage**. Each link opens its queue in Marketplace Operations.

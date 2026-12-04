@@ -43,7 +43,10 @@ export default {
       items: [
         { label: 'Operations', labelKey: 'admin.title', href: '/marketplace', icon: 'activity', roles: marketplaceRoles },
         { label: 'Orders', labelKey: 'nav.orders', href: '/models/order', icon: 'orders', roles: frameworkAdminRoles },
+        { label: 'Delivery issues', labelKey: 'marketplace.delivery_issues', href: '/marketplace?section=deliveryIssues', icon: 'alert-02', roles: marketplaceRoles },
         { label: 'Order support', labelKey: 'support_queue.title', href: '/marketplace?section=orderSupport', icon: 'document', roles: marketplaceRoles },
+        { label: 'Payment review', labelKey: 'marketplace.payment_review_title', href: '/marketplace?section=paymentReview', icon: 'credit-card', roles: marketplaceRoles },
+        { label: 'Courier coverage', labelKey: 'marketplace.coverage_title', href: '/marketplace?section=coverage', icon: 'bicycle-01', roles: marketplaceRoles },
         { label: 'Business listings', labelKey: 'marketplace.navigation.listings', href: '/marketplace?section=listings', icon: 'cart', roles: marketplaceRoles },
         { label: 'Claims', labelKey: 'claims.title', href: '/marketplace?section=claims', icon: 'document', roles: marketplaceRoles },
         { label: 'Markets', labelKey: 'marketplace.markets', href: '/marketplace?section=markets', icon: 'globe', roles: marketplaceRoles },
