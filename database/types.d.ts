@@ -51,6 +51,26 @@ declare module '@stacksjs/database' {
       currency: string
       properties: string
     }
+    api_keys: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      uuid: string
+      owner_type: string
+      owner_id: string
+      name: string
+      kind: string
+      prefix: string
+      key_hash: string
+      hint: string
+      scopes: string
+      allowed_origins: string
+      allowed_ips: string
+      expires_at: string
+      last_used_at: string
+      revoked_at: string
+    }
     auction_items: {
       // columns
       id: number
@@ -1844,6 +1864,39 @@ declare module '@stacksjs/database' {
       bundle_parent_order_id: number | null
       kitchen_escalated_at: string | null
     }
+    outbound_webhook_deliveries: {
+      // columns
+      id: string
+      endpoint_id: string
+      event: string
+      message_id: string
+      payload: string
+      payload_hash: string
+      attempt: number
+      status: string
+      status_code: number
+      duration_ms: number
+      response_excerpt: string
+      scheduled_at: number | bigint
+      completed_at: number | bigint
+      created_at: number | bigint
+    }
+    outbound_webhook_endpoints: {
+      // columns
+      id: string
+      owner_type: string
+      owner_id: string
+      url: string
+      events: string
+      secret: string
+      previous_secret: string
+      previous_secret_expires_at: number | bigint
+      status: string
+      failure_count: number
+      disabled_at: number | bigint
+      disabled_reason: string
+      created_at: number | bigint
+    }
     page_revisions: {
       // columns
       id: number
@@ -1963,6 +2016,15 @@ declare module '@stacksjs/database' {
       is_published: number
       place_question_id: number
       user_id: number
+    }
+    place_checkins: {
+      // columns
+      id: number
+      user_id: number
+      business_id: number
+      dish_name: string
+      note: string
+      created_at: string
     }
     place_questions: {
       // columns
@@ -2128,6 +2190,8 @@ declare module '@stacksjs/database' {
       city: string
       is_public: number
       shows_saved: number
+      dietary_tags: string
+      allergen_exclusions: string
       user_id: number
     }
     push_devices: {
@@ -2427,6 +2491,11 @@ declare module '@stacksjs/database' {
       provider_user_id: string
       provider_email: string
       user_id: number
+    }
+    social_notifications_read: {
+      // columns
+      user_id: number
+      last_read_at: string
     }
     social_posts: {
       // columns
