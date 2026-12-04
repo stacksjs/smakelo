@@ -153,7 +153,7 @@ async function verifyNarrowCards() {
       if (locale === 'de') {
         await device.press(save)
         await device.press(reset, 'up')
-        await device.press(copy.t('nav.favorites'))
+        await device.press('craft-tab-/saved')
         await device.visible('native-saved-scroll')
         await device.visible(noPhotoPlace.name, 'down')
         await device.press(copy.t('saved.remove'), 'down')
