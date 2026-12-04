@@ -220,6 +220,15 @@ async function verify(name: string) {
 }
 
 const script = serializeSimulatorSteps(steps)
+const paymentLabels = [
+  'Stripe test mode',
+  'Setting up payment…',
+  'Card number',
+  'Expiration date',
+  'Security code',
+  'Pay in test mode',
+  'Payment could not be verified. Try again.',
+]
 const controller = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -246,7 +255,14 @@ const controller = Bun.serve({
       }
     }
     if (url.pathname === '/save' && url.searchParams.get('name') === 'failed-assertion-tree.txt') {
-      await Bun.write(join(artifacts, 'failed-assertion-tree.txt'), await request.text())
+      // Keep only known payment labels from the accessibility tree. The raw tree
+      // can include account values or the URL that authorized the payment sheet.
+      const snapshot = await request.text()
+      await Bun.write(join(artifacts, 'payment-accessibility.json'), JSON.stringify({
+        capturedAt: new Date().toISOString(),
+        webViewPresent: /^\s*WebView,/m.test(snapshot),
+        labels: Object.fromEntries(paymentLabels.map(label => [label, snapshot.includes(`label: '${label}'`)])),
+      }, null, 2))
       return new Response('ok')
     }
     return new Response(null, { status: 404 })

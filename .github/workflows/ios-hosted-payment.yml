@@ -52,5 +52,6 @@ jobs:
           name: tipami-hosted-ios-payment
           path: |
             ${{ runner.temp }}/tipami-hosted-ios-payment/payment-evidence.json
+            ${{ runner.temp }}/tipami-hosted-ios-payment/payment-accessibility.json
             ${{ runner.temp }}/tipami-hosted-ios-payment/failed-payment.png
           retention-days: 7
