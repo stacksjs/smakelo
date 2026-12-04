@@ -1,6 +1,6 @@
 import type { PlaceOrderInput } from './place'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
-import { allowedChangesFor, NO_CHANGES } from './adjustments'
+import { NO_CHANGES, trackingChangesFor } from './adjustments'
 import { arrivalWindow } from './arrival-window'
 import { cancellationRefundTenders } from './cancel'
 import { orderHandoff, publicHandoff } from './handoff'
@@ -172,13 +172,13 @@ export async function trackOrder(token: string, buyer?: { visitorToken: unknown,
   // is what the receipt's QR code holds, and a printed code must not hold this.
   // What the buyer may still change about the order is theirs alone as well:
   // nobody else is told, and nobody else may. See adjustments.ts.
-  const changes = own ? await allowedChangesFor(tracked.orderId) : NO_CHANGES
+  const changeDetails = own ? await trackingChangesFor(tracked.orderId) : { changes: NO_CHANGES, pendingChanges: [] }
   // `rateable` alone is no secret, and the lock screen asks by it: a delivered
   // order's Live Activity invites a rating whoever's phone it is on.
   const cancellationRefund = own && tracked.cancellationId
     ? await cancellationRefundTenders(tracked.orderId, tracked.cancellationId)
     : null
-  const seen = { ...snapshot, cancellationRefund, changes, rateable, ratePath: own && rateable ? ratePathFor(token) : null }
+  const seen = { ...snapshot, cancellationRefund, ...changeDetails, rateable, ratePath: own && rateable ? ratePathFor(token) : null }
   if (own)
     return seen
 

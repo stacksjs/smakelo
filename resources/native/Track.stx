@@ -90,8 +90,8 @@ function stopTracking() {
   resetSupport()
   savingDelivery.set(false)
   const snapshot = order()
-  if (snapshot?.delivery)
-    order.set({ ...snapshot, delivery: { ...snapshot.delivery, instructions: '', phone: '', editable: false } })
+  if (snapshot)
+    order.set({ ...snapshot, pendingChanges: [], delivery: snapshot.delivery ? { ...snapshot.delivery, instructions: '', phone: '', editable: false } : null })
   loading.set(false)
   pullRefreshing.set(false)
 }
@@ -538,6 +538,8 @@ const changeCart = state<Record<number, number>>({})
 let changeRound = 0
 
 const changeKinds = derived(() => CHANGE_KINDS.filter(kind => Boolean((order() as any)?.changes?.[kind])))
+const pendingChanges = derived(() => order()?.pendingChanges ?? [])
+const changeDescriptions = { tip: 'row_tip', priority: 'row_priority', items: 'row_items', address: 'address_title' } as const
 const changeLines = derived(() => Object.entries(changeCart()).filter(([, quantity]) => quantity > 0).slice(0, MAX_ADDED_LINES).map(([id, quantity]) => {
   const item = changeItems().find(entry => entry.id === Number(id))
   return { productId: Number(id), quantity, modifierIds: item ? Object.values(defaultChoices(item)).flat() : [], notes: '' }
@@ -553,6 +555,10 @@ function tipFits(cents: number): boolean {
 
 function changeMoney(cents: number): string {
   return nativeMoney(cents, order()?.currency === 'eur' ? '€' : '$', copy.locale)
+}
+
+function describePendingChange(kind: AdjustmentKind, cents: number): string {
+  return copy.t('order_changes.' + changeDescriptions[kind]) + ' · ' + changeMoney(cents)
 }
 
 function changesPath(view: TrackingView, suffix = ''): string {
@@ -729,16 +735,46 @@ async function payChange(view: TrackingView, buyer: TrackingBuyer, id: string): 
   const data = link.body?.data
   if (!link.ok || !data)
     throw new Error(link.body?.message || copy.t('order_changes.unavailable'))
+  if (data.state === 'complete')
+    return copy.t('order_changes.updated')
   if (data.state === 'payment') {
     if (!craft.browser || !/^\/payment\/native#[\w-]+\.[\w-]{43}$/.test(String(data.path)))
       throw new Error(copy.t('order_changes.provider_unavailable'))
     await craft.browser.open(api.origin + nativeLocalizedPath(data.path, copy.locale), { mode: 'auth', callbackScheme: 'tipami' }).catch(() => null)
-    if (tracking !== view)
+    if (!await currentBuyer(view, buyer))
       return ''
   }
   // The page saying so is not evidence: the server reads the charge back first.
   const confirmed = await buyer.send(path + '/confirm', 'POST')
   return copy.t(confirmed.ok ? 'order_changes.updated' : 'order_changes.payment_unconfirmed')
+}
+
+async function finishChangePayment(view: TrackingView, buyer: TrackingBuyer, id: string) {
+  closeChange()
+  changeNotice.set('')
+  changeSubmitting.set(true)
+  try {
+    const notice = await payChange(view, buyer, id)
+    if (tracking === view)
+      changeNotice.set(notice)
+  }
+  catch (cause) {
+    if (tracking === view)
+      changeNotice.set((cause as Error)?.message || copy.t('order_changes.unavailable'))
+  }
+  finally {
+    if (tracking === view) {
+      changeSubmitting.set(false)
+      refreshTracking()
+    }
+  }
+}
+
+async function resumeChange(id: string) {
+  const view = tracking
+  const buyer = view?.buyer
+  if (view && buyer && !changeSubmitting() && pendingChanges().some(change => change.id === id))
+    await finishChangePayment(view, buyer, id)
 }
 
 async function confirmChange() {
@@ -762,11 +798,11 @@ async function confirmChange() {
         changeError.set(String(res.body?.message || copy.t('order_changes.unavailable')))
       return
     }
-    const notice = res.body.data.adjustment.needsPayment
-      ? await payChange(view, buyer, res.body.data.adjustment.id)
-      : copy.t('order_changes.updated')
-    if (mine === changeRound)
-      finishChange(notice)
+    const adjustment = res.body.data.adjustment
+    if (adjustment.needsPayment)
+      await finishChangePayment(view, buyer, adjustment.id)
+    else
+      finishChange(copy.t('order_changes.updated'))
   }
   catch (cause) {
     if (mine === changeRound) {
@@ -1060,7 +1096,12 @@ onMount(() => {
         </View>
       </View>
 
-      <View :show="changeKinds().length || changeNotice()" :class="ui.card" class="gap-3 border border-line" testID="native-track-changes">
+      <View :show="changeKinds().length || pendingChanges().length || changeNotice()" :class="ui.card" class="gap-3 border border-line" testID="native-track-changes">
+        <View :for="change in pendingChanges()" :key="change.id" class="gap-2 pb-3 border-b border-line">
+          <Text :text="describePendingChange(change.kind, change.amountCents)" :class="ui.body" />
+          <Button :class="ui.action" :disabled="changeSubmitting()" :title="copy.t('orders.resume_payment')"
+            :testID="'native-track-resume-change-' + change.id" @click="resumeChange(change.id)" />
+        </View>
         <View class="flex-row flex-wrap gap-2">
           <Pressable :for="kind in changeKinds()" :key="kind" :class="changeKind() === kind ? ui.chipActive : ui.chip"
             :disabled="changeSubmitting()" :accessibilityState="{ selected: changeKind() === kind }" :testID="'native-track-change-' + kind" @click="openChange(kind)"

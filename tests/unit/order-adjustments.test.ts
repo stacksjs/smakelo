@@ -511,6 +511,7 @@ describe('an order that has been paid is charged the difference before anything 
 
     const after = await whole(placed.orderId)
     expect(after).toMatchObject({ tip_amount: 800, total_amount: before.total_amount + 500 })
+    expect((await trackOrder(placed.trackingToken, buyer))!.pendingChanges).toEqual([])
     expect(ledger(placed.orderId).filter(row => row.kind === 'tip').map(row => row.amount_cents)).toEqual([300, 500])
     expect(adjustments(placed.orderId)).toMatchObject([{ status: 'applied', amount_cents: 500, payment_reference: intentId }])
     expect(changes.calls.refund).toEqual([])
@@ -770,11 +771,33 @@ describe('who may change an order, and until when', () => {
     expect((await trackOrder(placed.trackingToken))!.changes).toEqual({ tip: false, priority: false, items: false, address: false })
     expect((await trackOrder(placed.trackingToken, stranger))!.changes).toEqual({ tip: false, priority: false, items: false, address: false })
     expect((await trackOrder(placed.trackingToken, buyer))!.changes).toEqual({ tip: true, priority: true, items: true, address: true })
+    expect((await trackOrder(placed.trackingToken, buyer))!.pendingChanges).toEqual([{ id: requested.adjustment.id, kind: 'tip', amountCents: 500 }])
+    expect((await trackOrder(placed.trackingToken, stranger))!.pendingChanges).toEqual([])
     expect(await listAdjustments(placed.trackingToken, buyer)).toMatchObject({
       paid: true, tipCents: 300, subtotalCents: 2000, market: fixture.marketSlug,
       adjustments: [{ id: requested.adjustment.id, status: 'pending', needsPayment: true }],
     })
     expect(changes.calls.charge).toBe(0)
+  })
+
+  test('an unpaid adjustment cannot start or resume payment once its change expires', async () => {
+    const fixture = shop()
+    const placed = await place(fixture)
+    payment(placed.orderId, 'succeeded')
+    const changes = provider()
+    const body = { kind: 'items', lines: [{ productId: fixture.sideId, quantity: 1 }] }
+    const first = await requestAdjustment(placed.trackingToken, buyer, body, changes.load)
+    const second = await requestAdjustment(placed.trackingToken, buyer, body, changes.load)
+    if (!first.ok || !second.ok)
+      throw new Error('The kitchen should accept both requests before starting the order')
+    await payAdjustment(placed.trackingToken, buyer, first.adjustment.id, changes.load)
+    database.connection().query("UPDATE orders SET status = 'PROCESSING' WHERE id = ?").run(placed.orderId)
+
+    expect((await trackOrder(placed.trackingToken, buyer))!.pendingChanges).toEqual([])
+    for (const { adjustment } of [first, second]) {
+      expect(await payAdjustment(placed.trackingToken, buyer, adjustment.id, changes.load)).toMatchObject({ configured: false })
+    }
+    expect(changes.calls.charge).toBe(1)
   })
 
   test('a tip within sensible bounds, until two hours after it was handed over', async () => {
@@ -942,6 +965,16 @@ describe('over HTTP', () => {
     const track = `/orders/track/${placed.trackingToken}`
     expect((await call('GET', track, buyer.visitorToken)).body.data.changes).toEqual({ tip: true, priority: true, items: true, address: true })
     expect((await call('GET', track, stranger.visitorToken)).body.data.changes).toEqual({ tip: false, priority: false, items: false, address: false })
+
+    payment(placed.orderId, 'succeeded')
+    const pending = await call('POST', base, buyer.visitorToken, tip)
+    expect(pending.status).toBe(201)
+    const changeId = pending.body.data.adjustment.id
+    expect(await call('GET', track, buyer.visitorToken)).toMatchObject({ status: 200, cache: 'private, no-store', body: { data: {
+      pendingChanges: [{ id: changeId, kind: 'tip', amountCents: 200 }],
+    } } })
+    expect(await call('GET', track, stranger.visitorToken)).toMatchObject({ status: 200, body: { data: { pendingChanges: [] } } })
+    expect((await call('POST', `${base}/${changeId}/native`, stranger.visitorToken)).status).toBe(404)
   })
 })
 

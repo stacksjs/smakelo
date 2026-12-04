@@ -1941,6 +1941,70 @@ describe('live native order tracking', () => {
     }
   }, 30_000)
 
+  test('resumes the saved adjustment from native tracking without creating a second change', async () => {
+    const requests: string[] = []
+    let paid = false
+    let browserOpens = 0
+    const changeId = 'a6380092-7599-4069-a4f0-4311aeec2a52'
+    const sessionKey = `tipami.session:${origin}`
+    const secureStorage: Record<string, string> = { [sessionKey]: 'resume-change-buyer-fixture', 'tipami.visitor': 'nativetrackingfixture' }
+    const mount = async () => mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      sessionTokenKey: sessionKey,
+      secureStorage,
+      capabilities: ['browser'],
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return secureStorage[String(args[0])] ?? null
+        if (module === 'Browser' && method === 'open') {
+          browserOpens += 1
+          paid = browserOpens === 2
+          return { cancelled: !paid }
+        }
+      },
+      api(path, request) {
+        if (request?.method === 'POST')
+          requests.push(path)
+        if (path.endsWith('/native'))
+          return { data: { state: 'payment', path: '/payment/native#grantfixture.' + 'a'.repeat(43) } }
+        if (path.endsWith('/confirm'))
+          return paid ? { data: { ok: true } } : status(422, { message: 'The saved adjustment has not been paid.' })
+        return { data: {
+          status: 'PROCESSING', orderType: 'DELIVERY', currency: 'usd', business: { name: 'Fixture Kitchen' },
+          pendingChanges: paid ? [] : [{ id: changeId, kind: 'tip', amountCents: 300 }],
+        } }
+      },
+    })
+    const testID = `native-track-resume-change-${changeId}`
+    const first = await mount()
+    try {
+      await first.waitFor(() => Boolean(first.byTestID(testID)), 'the saved change can be resumed')
+      expect(first.texts()).toContain('Tip for your courier · $3.00')
+      expect(first.texts()).toContain('Resume payment')
+      await first.settle()
+      first.press(first.byTestID(testID)!)
+      await first.waitFor(() => first.texts().some(text => text.startsWith('That payment is not confirmed yet.')), 'a closed browser leaves the charge unconfirmed')
+    }
+    finally {
+      first.unmount()
+    }
+
+    const relaunched = await mount()
+    try {
+      await relaunched.waitFor(() => Boolean(relaunched.byTestID(testID)), 'the same change can be paid after relaunch')
+      await relaunched.settle()
+      relaunched.press(relaunched.byTestID(testID)!)
+      await relaunched.waitFor(() => relaunched.texts().includes('Your order was updated.') && !relaunched.byTestID(testID), 'confirmed payment removes the saved change')
+      const path = `/api/orders/track/${firstCode}/adjustments/${changeId}`
+      expect(requests).toEqual([`${path}/native`, `${path}/confirm`, `${path}/native`, `${path}/confirm`])
+    }
+    finally {
+      relaunched.unmount()
+    }
+  }, 30_000)
+
   test('a buyer adds a photo for the courier from tracking and can take it back', async () => {
     const uploads: any[] = []
     const removed: string[] = []

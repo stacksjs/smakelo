@@ -125,6 +125,8 @@ export interface PublicAdjustment {
   needsPayment: boolean
 }
 
+type PendingChange = Pick<PublicAdjustment, 'id' | 'kind' | 'amountCents'>
+
 type PaymentState
   = | { state: 'none' }
     | { state: 'intent', intentId: string, paymentId: number }
@@ -296,10 +298,19 @@ function allowed(subject: Subject, now: Date, paidFor = false): AllowedChanges {
   }
 }
 
-/** For the tracking page: what its buyer may still change. */
-export async function allowedChangesFor(orderId: number, now = new Date()): Promise<AllowedChanges> {
+/** What the buyer can change or still pay for from their tracking page. */
+export async function trackingChangesFor(orderId: number, now = new Date()): Promise<{ changes: AllowedChanges, pendingChanges: PendingChange[] }> {
   const subject = await subjectById(orderId)
-  return subject ? allowed(subject, now) : NO_CHANGES
+  const changes = subject ? allowed(subject, now) : NO_CHANGES
+  if (subject?.payment.state !== 'paid' || !Object.values(changes).some(Boolean))
+    return { changes, pendingChanges: [] }
+
+  const pending = await db.selectFrom('order_adjustments').where('order_id', '=', orderId)
+    .where('status', '=', 'pending').orderBy('id').select(['uuid', 'kind', 'amount_cents']).execute()
+  const pendingChanges = (pending as Pick<AdjustmentRow, 'uuid' | 'kind' | 'amount_cents'>[])
+    .filter(row => changes[row.kind])
+    .map(row => ({ id: row.uuid, kind: row.kind, amountCents: row.amount_cents }))
+  return { changes, pendingChanges }
 }
 
 /* ------------------------------------------------------------ the price -- */
@@ -889,6 +900,10 @@ export async function payAdjustment(
   if (row.status === 'void' || row.amount_cents < MIN_STRIPE_CHARGE_CENTS)
     return unavailable(t('order_changes.no_longer_possible'), row, currency)
 
+  const payable = subject.payment.state === 'paid' && allowed(subject, now)[row.kind]
+  if (!row.payment_reference && !payable)
+    return unavailable(t('order_changes.no_longer_possible'), row, currency)
+
   const provider = await loadProvider()
   if ('reason' in provider)
     return unavailable(provider.reason, row, currency)
@@ -919,6 +934,9 @@ export async function payAdjustment(
       ? { configured: false, publishableKey: '', paid: true, amountCents: row.amount_cents, currency }
       : unavailable(settled.reason, row, currency)
   }
+
+  if (!payable)
+    return unavailable(t('order_changes.no_longer_possible'), row, currency)
 
   if (!intent.client_secret || !UNPAID.includes(intent.status))
     return unavailable(intent.status === 'processing' ? t('order_changes.processing') : t('order_changes.no_longer_possible'), row, currency)
