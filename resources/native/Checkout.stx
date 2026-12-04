@@ -2,6 +2,7 @@
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { AddressRow } from '../../app/Actions/Customer/addresses'
 import type { TableSession } from '../../app/Actions/Dine/tables'
+import type { GroupView } from '../../app/Actions/Order/group'
 import type { Menu } from '../../app/Actions/Order/menu'
 import type { CheckoutPromo } from '../../app/Actions/Merchant/promos'
 import type { OrderTimes } from '../../app/Actions/Order/order-times'
@@ -77,6 +78,9 @@ const giftMessage = state('')
 const giftRecipient = state('')
 const promoCode = state('')
 const promos = state<CheckoutPromo[]>([])
+// The group order this checkout is for, when the buyer started one at this
+// place: its lines are everybody's, and the order names the group instead.
+const group = state<GroupView | null>(null)
 const priorityFeeCents = Number(DEFAULT_PRIORITY_FEE_CENTS)
 const tipPercents = [...TIP_PERCENTS]
 
@@ -171,6 +175,7 @@ async function load() {
     if (!isCurrent(owner))
       return
     basket.set(stored.basket)
+    group.set(null)
     receipt.set(stored.receipt)
     paymentPending.set(Boolean(stored.placement))
     if (stored.receipt) {
@@ -183,12 +188,18 @@ async function load() {
       return
 
     const path = '/api/businesses/' + encodeURIComponent(slug)
-    const [menu, schedule, savedAddresses, listed] = await Promise.all([
+    const groupCode = routedTableCode ? '' : stored.group?.code ?? ''
+    const [menu, schedule, savedAddresses, listed, groupRead] = await Promise.all([
       owner.send(path + '/menu'), owner.send(path + '/order-times'), owner.send('/api/addresses').catch(() => null),
       owner.send(path + '/promos').catch(() => null),
+      groupCode ? owner.send('/api/groups/' + encodeURIComponent(groupCode) + '?business=' + encodeURIComponent(slug)).catch(() => null) : null,
     ])
     if (!isCurrent(owner))
       return
+    const shared: GroupView | null = groupRead?.ok ? groupRead.body?.data ?? null : null
+    // Only the person who started a group checks it out, and only while it is open or locked.
+    if (shared?.isHost && (shared.status === 'open' || shared.status === 'locked'))
+      useGroup(shared)
     if (!menu.ok || !menu.body?.data?.business)
       throw new Error('checkout.unavailable')
     const business: Menu['business'] = menu.body.data.business
@@ -212,6 +223,30 @@ async function load() {
     if (isCurrent(owner))
       busy.set(false)
   }
+}
+
+/** Everybody's lines, each under the name of whoever asked for it. */
+function useGroup(shared: GroupView) {
+  group.set(shared)
+  basket.set(shared.members.flatMap(member => member.lines.map(line => ({
+    productId: line.productId,
+    quantity: line.quantity,
+    modifierIds: line.modifierIds,
+    notes: line.notes,
+    key: 'group-' + line.id,
+    name: line.name,
+    labels: [member.name, ...line.labels],
+    unitCents: line.unitCents,
+  }))))
+}
+
+function groupSummary(): string {
+  const shared = group()
+  if (!shared)
+    return ''
+  const people = copy.t(shared.memberCount === 1 ? 'group_order.people_one' : 'group_order.people_other', { count: shared.memberCount })
+  const items = copy.t(itemCount() === 1 ? 'group_order.items_one' : 'group_order.items_other', { count: itemCount() })
+  return copy.t('native.group.checkout_summary', { people, items })
 }
 
 function chooseFulfilment(value: NativeOrderDraft['fulfilment']) {
@@ -507,13 +542,17 @@ async function review() {
   error.set('')
   const owner = checkout
   try {
+    const shared = group()
     const draft: NativeOrderDraft = {
       businessSlug: slug,
       fulfilment: fulfilment(),
-      lines: basket().map(({ productId, quantity, modifierIds, notes }) => ({ productId, quantity, modifierIds, notes })),
+      // A group's order is the group's own rows on the server, so it names the group and sends no lines.
+      lines: shared ? [] : basket().map(({ productId, quantity, modifierIds, notes }) => ({ productId, quantity, modifierIds, notes })),
       notes: notes().trim(),
       scheduledFor: fulfilment() === 'dine_in' ? null : scheduledFor() || null,
     }
+    if (shared)
+      draft.groupCode = shared.code
     let handoff = ''
     if (draft.fulfilment === 'delivery') {
       const address = savedAddress()
@@ -630,6 +669,7 @@ async function place() {
       return
     receipt.set(order)
     basket.set([])
+    group.set(null)
     paymentPending.set(false)
     const status = await nativePaymentFor(owner, order.orderId)
     if (isCurrent(owner))
@@ -777,6 +817,7 @@ onMount(() => {
     giftRecipient.set('')
     promoCode.set('')
     promos.set([])
+    group.set(null)
     edit()
     void load()
   })
@@ -824,6 +865,10 @@ onMount(() => {
     </View>
 
     <View :show="shop() && basket().length && !paymentPending() && !receipt()" :class="ui.card" class="gap-4">
+      <View :show="group()" class="gap-1 p-3 bg-surface-sunken rounded-panel" testID="native-checkout-group">
+        <Text :text="copy.t('group_order.start') + ' · ' + groupSummary()" class="font-semibold text-[15px] text-fg" />
+        <Text :text="copy.t('native.group.checkout_hint')" :class="ui.caption" />
+      </View>
       <View :show="!reviewing() && !busy()" class="gap-3">
         <Text :class="ui.titleStrong" :text="copy.t('discover.fulfilment_label')" />
         <View class="flex-row gap-2">
@@ -833,7 +878,7 @@ onMount(() => {
           <Pressable :show="shop()?.offersDelivery" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" @click="chooseFulfilment('delivery')">
             <Text :class="fulfilment() === 'delivery' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.delivery')" />
           </Pressable>
-          <Pressable :show="shop()?.offersDineIn" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip" @click="chooseFulfilment('dine_in')">
+          <Pressable :show="shop()?.offersDineIn && !group()" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip" @click="chooseFulfilment('dine_in')">
             <Text :class="fulfilment() === 'dine_in' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.dine_in')" />
           </Pressable>
         </View>
@@ -999,7 +1044,7 @@ onMount(() => {
         <Pressable :class="ui.row" class="border-line border-y" :accessibilityState="{ expanded: summaryOpen() }" testID="native-checkout-summary" @click="summaryOpen.set(!summaryOpen())">
           <View class="flex-1 gap-0.5">
             <Text :text="copy.t('checkout.order_summary')" :class="ui.title" />
-            <Text :text="copy.t(itemCount() === 1 ? 'checkout.items_one' : 'checkout.items_other', { count: itemCount() }) + ' · ' + shop()?.name" :class="ui.caption" />
+            <Text :text="(group() ? groupSummary() : copy.t(itemCount() === 1 ? 'checkout.items_one' : 'checkout.items_other', { count: itemCount() })) + ' · ' + shop()?.name" :class="ui.caption" />
           </View>
           <Icon :symbol="summaryOpen() ? 'chevron.up' : 'chevron.down'" :class="ui.chevron" />
         </Pressable>

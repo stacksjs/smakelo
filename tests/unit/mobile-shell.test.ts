@@ -3455,3 +3455,276 @@ describe('unified Craft desktop and native social screens', () => {
     }
   }, 75_000)
 })
+
+describe('native group orders', () => {
+  const origin = 'https://tipami.example.invalid'
+  const slug = 'fixture-kitchen'
+  const code = 'groupfixture0000000000ab'
+  const sessionKey = `tipami.session:${origin}`
+  let bundle: ReturnType<typeof compileNativeBundle> | undefined
+
+  async function screens() {
+    bundle ??= compileNativeBundle({
+      screens: {
+        Place: join(process.cwd(), 'resources/native/Place.stx'),
+        Checkout: join(process.cwd(), 'resources/native/Checkout.stx'),
+      },
+      initialScreen: 'Place',
+      root: process.cwd(),
+      minify: true,
+    })
+    return (await bundle).code
+  }
+
+  const pizza = { id: 1, name: 'Pizza Margherita', description: '', priceCents: 900, groups: [], allergens: [] }
+  const menu = { data: { business: { name: 'Fixture Kitchen', currency: 'eur', offersPickup: true, offersDelivery: true }, sections: [{ name: 'Pizza', items: [pizza] }] } }
+  const detail = { data: { business: { name: 'Fixture Kitchen', is_partner: true } } }
+
+  function line(id: number, quantity: number) {
+    return { id, productId: 1, name: pizza.name, quantity, modifierIds: [], labels: [], notes: '', unitCents: 900, lineCents: 900 * quantity }
+  }
+
+  /** The group as the server describes it to one viewer. */
+  function view(options: { viewer: 'Ada' | 'Ben', status?: string, ada: number, ben: number, myName?: string }) {
+    const members = [
+      { name: 'Ada', host: true, mine: options.viewer === 'Ada', lines: options.ada ? [line(5, options.ada)] : [] },
+      ...(options.ben ? [{ name: 'Ben', host: false, mine: options.viewer === 'Ben', lines: [line(7, options.ben)] }] : []),
+    ].map(member => ({ ...member, subtotalCents: member.lines.reduce((sum, entry) => sum + entry.lineCents, 0) }))
+    return {
+      code,
+      status: options.status ?? 'open',
+      hostName: 'Ada',
+      isHost: options.viewer === 'Ada',
+      myName: options.myName ?? (options.viewer === 'Ada' ? 'Ada' : ''),
+      business: { slug, name: 'Fixture Kitchen', currency: 'eur' },
+      expiresAt: '2026-12-05T12:00:00.000Z',
+      members,
+      memberCount: members.length,
+      lineCount: members.reduce((sum, member) => sum + member.lines.length, 0),
+      subtotalCents: members.reduce((sum, member) => sum + member.subtotalCents, 0),
+      trackingToken: null,
+    }
+  }
+
+  function visibleButton(screen: ReturnType<typeof mountNativeScreen>, label: string) {
+    return screen.ofType('Pressable').find(node => node.style.display !== 'none' && node.children.some(
+      child => typeof child !== 'string' && child.type === 'Text' && child.children.includes(label),
+    ))
+  }
+
+  /** Whether this node, or anything it sits in, is hidden. */
+  function hiddenWithin(screen: ReturnType<typeof mountNativeScreen>, node: NativeNode): boolean {
+    for (let current: NativeNode | undefined = node; current; current = screen.all().find(parent => parent.children.includes(current!))) {
+      if (current.style.display === 'none')
+        return true
+    }
+    return false
+  }
+
+  const shown = (screen: ReturnType<typeof mountNativeScreen>, id: string) => {
+    const node = screen.byTestID(id)
+    return Boolean(node && node.style.display !== 'none')
+  }
+
+  test('the host starts a group beside Delivery and Pickup, shares it, sees the others and checks out with its code', async () => {
+    const shares: any[] = []
+    const sentLines: unknown[] = []
+    const statuses: unknown[] = []
+    let started: unknown
+    let ada = 0
+    let status = 'open'
+    const screen = mountNativeScreen(await screens(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug },
+      capabilities: ['share'],
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'group-host-fixture', 'tipami.visitor': 'grouphostfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+        if (module === 'Share' && method === 'share') {
+          shares.push(args[0])
+          return true
+        }
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return menu
+        if (path === `/api/businesses/${slug}`)
+          return detail
+        if (path === '/api/groups') {
+          started = JSON.parse(String(request.body))
+          return { data: view({ viewer: 'Ada', ada, ben: 0 }) }
+        }
+        if (path === `/api/groups/${code}/lines`) {
+          const body = JSON.parse(String(request.body))
+          sentLines.push(body)
+          ada = body.lines.reduce((sum: number, entry: { quantity: number }) => sum + entry.quantity, 0)
+          return { data: view({ viewer: 'Ada', ada, ben: 2, status }) }
+        }
+        if (path === `/api/groups/${code}/status`) {
+          const body = JSON.parse(String(request.body))
+          statuses.push(body)
+          status = body.status
+          return { data: view({ viewer: 'Ada', ada, ben: 2, status }) }
+        }
+        if (path.startsWith(`/api/groups/${code}?`))
+          return { data: view({ viewer: 'Ada', ada, ben: 2, status }) }
+        return { data: [] }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes(pizza.name) && shown(screen, 'native-place-group'), 'the group button sits beside the handoff toggle')
+      const handoff = screen.byTestID('native-place-handoff')!
+      const inHandoff = (id: string): boolean => {
+        const walk = (node: NativeNode): boolean => node.props.testID === id || node.children.some(child => typeof child !== 'string' && walk(child))
+        return walk(handoff)
+      }
+      expect(inHandoff('native-place-group')).toBe(true)
+      expect(inHandoff('native-place-handoff-delivery')).toBe(true)
+
+      await screen.settle()
+      screen.press(screen.byTestID('native-place-group')!)
+      await screen.waitFor(() => shown(screen, 'native-group-sheet'), 'the group sheet asks for the host’s name')
+      expect(screen.texts()).toContain('Start a group order')
+      await screen.settle()
+      screen.press(screen.byTestID('native-group-submit')!)
+      await screen.waitFor(() => screen.texts().includes('Add your name so the others know whose order this is.'), 'a name is required')
+      screen.type(screen.byTestID('native-group-name')!, 'Ada')
+      await screen.settle()
+      screen.press(screen.byTestID('native-group-submit')!)
+      await screen.waitFor(() => shares.length === 1, 'the link goes to the native share sheet')
+      expect(started).toEqual({ businessSlug: slug, name: 'Ada' })
+      expect(shares[0]).toEqual({
+        title: 'Group order from Fixture Kitchen',
+        text: 'Add what you want to our order from Fixture Kitchen.',
+        url: `${origin}/places/${slug}?group=${code}`,
+      })
+      expect(shown(screen, 'native-group-sheet')).toBe(false)
+      expect(screen.byTestID('native-group-banner-text')?.children.join('')).toBe('Your group order. Share the link and everybody adds their own.')
+
+      // The host's basket is their part of the group, and they see everybody else's.
+      await screen.settle()
+      screen.press(visibleButton(screen, 'Add')!)
+      await screen.waitFor(() => Boolean(visibleButton(screen, 'Add to basket')), 'the dish confirmation is visible')
+      screen.press(visibleButton(screen, 'Add to basket')!)
+      await screen.waitFor(() => sentLines.length === 1 && screen.texts().includes('2 × Pizza Margherita'), 'the line syncs and the others show up')
+      expect(sentLines[0]).toEqual({ name: 'Ada', lines: [{ productId: 1, quantity: 1, modifierIds: [], notes: '' }] })
+      expect(screen.texts()).toContain('Ben')
+      await screen.waitFor(() => screen.byTestID('native-review-checkout')?.props.accessibilityLabel === 'View basket · 3', 'the basket counts everybody’s items')
+      expect(screen.byTestID('native-group-subtotal')?.children.join('')).toContain('27')
+
+      await screen.settle()
+      screen.press(screen.byTestID('native-group-lock')!)
+      await screen.waitFor(() => screen.texts().includes('Take additions again'), 'the host stops additions')
+      expect(statuses).toEqual([{ status: 'locked' }])
+
+      await screen.settle()
+      screen.press(screen.byTestID('native-review-checkout')!)
+      await screen.waitFor(() => screen.opened.includes(`/checkout/${slug}?fulfilment=pickup`), 'the host goes on to checkout')
+    }
+    finally {
+      screen.unmount()
+    }
+
+    // Checkout reads the group this buyer started here and orders it by its code.
+    const stored = { ...screen.secureStorage }
+    const host = { secureStorage: { get: (key: string) => stored[key] ?? null } }
+    expect((await nativeCheckout(createNativeApi(host, origin), host, slug).read()).group).toEqual({ code, name: 'Ada' })
+    const quotes: any[] = []
+    const checkout = mountNativeScreen(await screens(), 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug, fulfilment: 'pickup' },
+      sessionTokenKey: sessionKey,
+      secureStorage: stored,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return checkout.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return menu
+        if (path.startsWith(`/api/groups/${code}?`))
+          return { data: view({ viewer: 'Ada', ada: 1, ben: 2, status: 'locked' }) }
+        if (path === '/api/orders/quote') {
+          quotes.push(JSON.parse(String(request.body)))
+          return { data: { subtotalCents: 2700, totalCents: 2700, discountCents: 0 } }
+        }
+        return { data: [] }
+      },
+    })
+    try {
+      await checkout.waitFor(() => shown(checkout, 'native-checkout-group'), 'checkout says it is for the group')
+      expect(checkout.texts()).toContain('Group order · 2 people, 3 items')
+      await checkout.settle()
+      checkout.press(checkout.byTestID('native-quote-order')!)
+      await checkout.waitFor(() => quotes.length === 1, 'the group is quoted')
+      expect(quotes[0]).toMatchObject({ businessSlug: slug, fulfilment: 'pickup', groupCode: code, lines: [] })
+    }
+    finally {
+      checkout.unmount()
+    }
+  }, 45_000)
+
+  test('a tipami:// group link joins the group as a guest, whose basket becomes their part of it', async () => {
+    const sentLines: any[] = []
+    let ben = 0
+    const screen = mountNativeScreen(await screens(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      // What the shell routes tipami://places/fixture-kitchen?group=… to.
+      routeURL: `tipami://places/${slug}?group=${code}`,
+      params: { slug, group: code },
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'group-guest-fixture', 'tipami.visitor': 'groupguestfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return menu
+        if (path === `/api/businesses/${slug}`)
+          return detail
+        if (path === `/api/groups/${code}/lines`) {
+          const body = JSON.parse(String(request.body))
+          sentLines.push(body)
+          ben = body.lines.reduce((sum: number, entry: { quantity: number }) => sum + entry.quantity, 0)
+          return { data: view({ viewer: 'Ben', ada: 1, ben, myName: 'Ben' }) }
+        }
+        if (path.startsWith(`/api/groups/${code}?`))
+          return { data: view({ viewer: 'Ben', ada: 1, ben, myName: ben ? 'Ben' : '' }) }
+        return { data: [] }
+      },
+    })
+    try {
+      await screen.waitFor(() => shown(screen, 'native-group-sheet'), 'the link asks the guest for a name')
+      expect(screen.texts()).toContain('Join the group order')
+      expect(screen.texts()).toContain('You\'re adding to Ada\'s group order.')
+      screen.type(screen.byTestID('native-group-name')!, 'Ben')
+      await screen.settle()
+      screen.press(screen.byTestID('native-group-submit')!)
+      await screen.waitFor(() => !shown(screen, 'native-group-sheet') && shown(screen, 'native-group-banner'), 'the guest is in the group')
+      expect(screen.byTestID('native-group-banner-text')?.children.join('')).toBe('You\'re adding to Ada\'s group order.')
+      // Guests do not start their own group or check out.
+      expect(shown(screen, 'native-place-group')).toBe(false)
+
+      await screen.settle()
+      screen.press(visibleButton(screen, 'Add')!)
+      await screen.waitFor(() => Boolean(visibleButton(screen, 'Add to basket')), 'the dish confirmation is visible')
+      screen.press(visibleButton(screen, 'Add to basket')!)
+      await screen.waitFor(() => sentLines.length === 1, 'the guest’s line goes to the group')
+      expect(sentLines[0]).toEqual({ name: 'Ben', lines: [{ productId: 1, quantity: 1, modifierIds: [], notes: '' }] })
+      await screen.waitFor(() => shown(screen, 'native-group-guest-bar'), 'the bar says who checks out')
+      // Guests have nothing to check out: the checkout button is hidden.
+      expect(hiddenWithin(screen, screen.byTestID('native-review-checkout')!)).toBe(true)
+      expect(screen.texts()).toContain('Whoever started the group checks out for everyone.')
+      expect(screen.texts()).toContain('Ada · Host')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 45_000)
+})

@@ -77,6 +77,10 @@ native:
     add: "In winkelmandje"
     continue_order: "Verder met je bestelling"
     view: "Winkelmandje bekijken · {count}"
+  group:
+    nothing_yours: "Nog niets van jou. Voeg gerechten toe uit het menu."
+    checkout_summary: "{people}, {items}"
+    checkout_hint: "Je betaalt voor de artikelen van iedereen. Elk artikel wordt met een naam ingepakt."
   checkout:
     load_failed: "Afrekenen kon niet worden geladen. Probeer het opnieuw."
     address_failed: "Dit adres kon niet worden bevestigd."

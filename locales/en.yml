@@ -78,6 +78,10 @@ native:
     add: "Add to basket"
     continue_order: "Continue order"
     view: "View basket · {count}"
+  group:
+    nothing_yours: "Nothing of yours yet. Add dishes from the menu."
+    checkout_summary: "{people}, {items}"
+    checkout_hint: "You pay for everybody's items. Each one is bagged with its name."
   checkout:
     load_failed: "Could not load checkout. Try again."
     address_failed: "Could not confirm that address."

@@ -11,7 +11,13 @@ export interface NativeBasketLine extends Required<OrderRequestLine> {
 
 export type NativeOrderDraft = Pick<PlaceOrderInput, 'businessSlug' | 'fulfilment' | 'lines' | 'notes'
   | 'deliveryAddressId' | 'deliveryAddressToken' | 'scheduledFor' | 'tableCode' | 'tabId' | 'walletCreditCents'
-  | 'tipCents' | 'storeTipCents' | 'promoCode' | 'giftMessage' | 'giftRecipient' | 'dropoffOption' | 'deliveryInstructions' | 'contactPhone' | 'deliverySpeed' | 'pins'>
+  | 'tipCents' | 'storeTipCents' | 'promoCode' | 'giftMessage' | 'giftRecipient' | 'dropoffOption' | 'deliveryInstructions' | 'contactPhone' | 'deliverySpeed' | 'pins' | 'groupCode'>
+
+/** The group order this buyer is part of at one place, and the name their lines carry there. */
+export interface NativeGroupMembership {
+  code: string
+  name: string
+}
 
 export interface NativeCheckoutExtras {
   tipCents: number
@@ -95,6 +101,8 @@ interface Storage {
   basket: NativeBasketLine[]
   placement: NativePlacement | null
   receipt: NativeReceipt | null
+  /** Kept beside the basket, so it belongs to the same buyer and place, and is dropped with it once an order is placed. */
+  group?: NativeGroupMembership | null
 }
 
 function data<T>(result: NativeResponse, fallback: string): T {
@@ -166,6 +174,12 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
     await write({ ...stored, basket })
   }
 
+  /** Remember the group this buyer joined here, or forget it with null. */
+  async function saveGroup(group: NativeGroupMembership | null): Promise<void> {
+    const stored = await read()
+    await write({ ...stored, group })
+  }
+
   async function quote(draft: NativeOrderDraft): Promise<CheckoutQuotePricing> {
     return data(await send('/api/orders/quote', 'POST', draft), 'Could not review this order.')
   }
@@ -206,5 +220,5 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
       await write({ ...stored, receipt: null })
   }
 
-  return { origin: api.origin, send, current, read, saveBasket, quote, place, finish }
+  return { origin: api.origin, send, current, read, saveBasket, saveGroup, quote, place, finish }
 }

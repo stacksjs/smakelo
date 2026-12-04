@@ -77,6 +77,10 @@ native:
     add: "In den Warenkorb"
     continue_order: "Bestellung fortsetzen"
     view: "Warenkorb ansehen · {count}"
+  group:
+    nothing_yours: "Noch nichts von dir. Füge Gerichte aus der Speisekarte hinzu."
+    checkout_summary: "{people}, {items}"
+    checkout_hint: "Du bezahlst für die Artikel aller. Jeder Artikel wird mit Namen verpackt."
   checkout:
     load_failed: "Die Kasse konnte nicht geladen werden. Versuche es erneut."
     address_failed: "Diese Adresse konnte nicht bestätigt werden."
