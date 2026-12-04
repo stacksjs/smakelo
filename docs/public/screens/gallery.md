@@ -14,6 +14,12 @@ Sign-in screen for guests and role-scoped account hub for signed-in buyers.
 
 ![Account hub](account/guest-desktop.png)
 
+## Carts (guest, desktop)
+
+The Carts screen, served at /carts.
+
+![Carts](carts/guest-desktop.png)
+
 ## Community (guest, desktop)
 
 Local tasters to follow, curated neighborhood food lists, and the live Everyone / Following activity stream.
@@ -104,6 +110,12 @@ The Rate screen, served at /rate.
 
 **skipped:** Post-delivery tokenized dish and courier rating page requiring a completed order review token.
 
+## Search (guest, desktop)
+
+The Search screen, served at /search.
+
+![Search](search/guest-desktop.png)
+
 ## T (guest, desktop)
 
 The T screen, served at /t.
@@ -145,6 +157,12 @@ Editorial storefront homepage with Yelp/DoorDash-style sticky search, quick cate
 Sign-in screen for guests and role-scoped account hub for signed-in buyers.
 
 ![Account hub](account/guest-mobile.png)
+
+## Carts (guest, mobile)
+
+The Carts screen, served at /carts.
+
+![Carts](carts/guest-mobile.png)
 
 ## Community (guest, mobile)
 
@@ -229,6 +247,12 @@ Partner restaurant page with menu, modifiers, popular highlights, live dine-in w
 The Rate screen, served at /rate.
 
 **skipped:** Post-delivery tokenized dish and courier rating page requiring a completed order review token.
+
+## Search (guest, mobile)
+
+The Search screen, served at /search.
+
+![Search](search/guest-mobile.png)
 
 ## T (guest, mobile)
 

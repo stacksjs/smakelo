@@ -7,19 +7,19 @@ description: "Every Tipami view captured automatically across guest, buyer, merc
 
 # Every Screen
 
-30 of 38 screens, captured automatically from the application's views with @stacksjs/docs 0.75.777. A new view appears here after the next capture.
+32 of 40 screens, captured automatically from the application's views with @stacksjs/docs 0.75.777. A new view appears here after the next capture.
 
 ## Walkthrough video (desktop)
 
 <video controls playsinline preload="none" src="/screens/film-desktop.mp4" poster="/screens/index/guest-desktop.png" style="width:100%;max-width:1100px;height:auto"></video>
 
-31 screens in 62 seconds. [Download the video](/screens/film-desktop.mp4).
+33 screens in 66 seconds. [Download the video](/screens/film-desktop.mp4).
 
 ## Walkthrough video (mobile)
 
 <video controls playsinline preload="none" src="/screens/film-mobile.mp4" poster="/screens/index/guest-mobile.png" style="width:100%;max-width:390px;height:auto"></video>
 
-23 screens in 46 seconds. [Download the video](/screens/film-mobile.mp4).
+25 screens in 50 seconds. [Download the video](/screens/film-mobile.mp4).
 
 ## Account
 
@@ -60,6 +60,24 @@ Address: `/admin`
 <figure>
   <img src="/screens/admin/ops-desktop.png" alt="Marketplace operations and guards, desktop" width="1280" height="800" loading="lazy" style="display:block;width:100%;max-width:1280px;height:auto">
   <figcaption>desktop, 1280 by 800, signed in as ops</figcaption>
+</figure>
+
+## Carts
+
+### Carts
+
+The Carts screen, served at /carts.
+
+Address: `/carts`
+
+<figure>
+  <img src="/screens/carts/guest-desktop.png" alt="Carts, desktop" width="1280" height="800" loading="lazy" style="display:block;width:100%;max-width:1280px;height:auto">
+  <figcaption>desktop, 1280 by 800, signed in as guest</figcaption>
+</figure>
+
+<figure>
+  <img src="/screens/carts/guest-mobile.png" alt="Carts, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
+  <figcaption>mobile, 390 by 844, signed in as guest</figcaption>
 </figure>
 
 ## Claims
@@ -456,6 +474,24 @@ Address: `/saved`
 <figure>
   <img src="/screens/saved/customer-mobile.png" alt="Saved places, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
   <figcaption>mobile, 390 by 844, signed in as customer</figcaption>
+</figure>
+
+## Search
+
+### Search
+
+The Search screen, served at /search.
+
+Address: `/search`
+
+<figure>
+  <img src="/screens/search/guest-desktop.png" alt="Search, desktop" width="1280" height="800" loading="lazy" style="display:block;width:100%;max-width:1280px;height:auto">
+  <figcaption>desktop, 1280 by 800, signed in as guest</figcaption>
+</figure>
+
+<figure>
+  <img src="/screens/search/guest-mobile.png" alt="Search, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
+  <figcaption>mobile, 390 by 844, signed in as guest</figcaption>
 </figure>
 
 ## Shares
