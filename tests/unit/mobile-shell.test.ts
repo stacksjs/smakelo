@@ -1513,6 +1513,58 @@ describe('live native order tracking', () => {
     }
   }, 30_000)
 
+  test('a buyer reports a missing item from tracking and sees the outcome', async () => {
+    const reports: any[] = []
+    let filed: any[] = []
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      sessionTokenKey: `tipami.session:${origin}`,
+      secureStorage: { [`tipami.session:${origin}`]: 'issue-buyer-fixture', 'tipami.visitor': 'nativetrackingfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path.endsWith('/issues')) {
+          if (request?.method === 'POST') {
+            reports.push(JSON.parse(String(request.body)))
+            const issue = { id: 7, category: 'missing_item', status: 'credit_issued', approvedCents: 450, refundConfirmed: false }
+            filed = [issue]
+            return { data: issue }
+          }
+          return { data: filed, canReport: true, reportableItems: [{ id: 31, name: 'Tacos', quantity: 2 }, { id: 32, name: 'Agua fresca', quantity: 1 }], reorderOrderId: null }
+        }
+        return { data: {
+          status: 'DELIVERED', orderType: 'DELIVERY', currency: 'usd', business: { name: 'Fixture Kitchen' },
+          items: [{ name: 'Tacos', quantity: 2 }, { name: 'Agua fresca', quantity: 1 }], totalCents: 1800,
+        } }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.byTestID('native-track-report') !== undefined && screen.texts().includes('Report an issue'), 'a delivered order offers a report')
+      screen.press(screen.byTestID('native-track-report')!)
+      await screen.settle()
+      const submit = () => screen.byTestID('native-track-issue-submit')!
+      expect(submit().props.disabled).toBe(true)
+      screen.press(screen.byTestID('native-track-issue-more-31')!)
+      screen.press(screen.byTestID('native-track-issue-more-31')!)
+      screen.press(screen.byTestID('native-track-issue-more-31')!)
+      await screen.waitFor(() => screen.texts().includes('2'), 'the count stops at what was ordered')
+      screen.type(screen.byTestID('native-track-issue-details')!, 'Only one taco came')
+      await screen.waitFor(() => submit().props.disabled === false, 'an affected item enables the report')
+      screen.press(submit())
+      await screen.waitFor(() => reports.length === 1, 'the report is filed')
+      expect(reports[0]).toEqual({ category: 'missing_item', description: 'Only one taco came', preferCredit: true, affectedItems: [{ orderItemId: 31, quantity: 2 }] })
+      await screen.waitFor(() => screen.texts().includes('Missing item · Wallet credit issued · $4.50'), 'the outcome is listed')
+      expect(screen.texts()).toContain('We added credit to your Tipami wallet.')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('discards delayed snapshots from a previous tracking code', async () => {
     const stale = Promise.withResolvers<{ data: object }>()
     const first = { business: { name: 'Previous fixture kitchen' }, status: 'PENDING', orderType: 'DELIVERY' }

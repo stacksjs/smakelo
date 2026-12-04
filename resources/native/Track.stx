@@ -20,6 +20,7 @@ interface TrackingView {
   queued: 'automatic' | 'manual' | null
   missing: boolean
   deliveryRevision: number
+  supportStatus?: string
   timer?: ReturnType<typeof setTimeout>
   stream?: ReturnType<typeof useBroadcastStream>
 }
@@ -77,6 +78,7 @@ function stopTracking() {
   if (view)
     closeUpdates(view)
   closeDelivery()
+  resetSupport()
   savingDelivery.set(false)
   const snapshot = order()
   if (snapshot?.delivery)
@@ -160,6 +162,10 @@ async function refresh(view: TrackingView, showLoading = false) {
     openRequestedDelivery()
     if (previous && previous !== res.body.data.status)
       announceNativeCopy(craft, stageLabel(res.body.data.status))
+    if (REPORTABLE.includes(res.body.data.status) && view.supportStatus !== res.body.data.status) {
+      view.supportStatus = res.body.data.status
+      void loadSupport(view)
+    }
     if (!closed())
       openUpdates(view)
   }
@@ -375,6 +381,133 @@ async function sendLine(text: string) {
   }
 }
 
+type IssueCategory = 'missing_item' | 'wrong_item' | 'damaged_in_transit' | 'cold_or_late' | 'never_delivered'
+interface IssueLine { id: number, category: IssueCategory, status: string, approvedCents: number, refundConfirmed: boolean }
+interface ReportableLine { id: number, name: string, quantity: number }
+const REPORTABLE = ['DELIVERED', 'OUT_FOR_DELIVERY', 'SHIPPED']
+const ISSUE_CATEGORIES: IssueCategory[] = ['missing_item', 'wrong_item', 'damaged_in_transit', 'cold_or_late', 'never_delivered']
+const issues = state<IssueLine[]>([])
+const canReport = state(false)
+const reportable = state<ReportableLine[]>([])
+const reportOpen = state(false)
+const issueCategory = state<IssueCategory>('missing_item')
+const affected = state<Record<number, number>>({})
+const issueDetails = state('')
+const preferCredit = state(true)
+const reporting = state(false)
+const supportNotice = state('')
+const needsItems = derived(() => ['missing_item', 'wrong_item', 'damaged_in_transit'].includes(issueCategory()))
+const affectedItems = derived(() => reportable().flatMap((line) => {
+  const quantity = affected()[line.id] ?? 0
+  return quantity > 0 && quantity <= line.quantity ? [{ orderItemId: line.id, quantity }] : []
+}))
+const canSubmitIssue = derived(() => canReport() && !reporting() && (!needsItems() || affectedItems().length > 0))
+
+function issuesPath(view: TrackingView): string {
+  return `/api/orders/${encodeURIComponent(view.code)}/issues`
+}
+
+function resetSupport() {
+  issues.set([])
+  canReport.set(false)
+  reportable.set([])
+  reportOpen.set(false)
+  affected.set({})
+  issueDetails.set('')
+  supportNotice.set('')
+  reporting.set(false)
+}
+
+async function loadSupport(view: TrackingView) {
+  const buyer = view.buyer
+  if (!buyer)
+    return
+  try {
+    const res = await buyer.send(issuesPath(view))
+    if (tracking !== view || !res.ok || !res.body)
+      return
+    issues.set(Array.isArray(res.body.data) ? res.body.data : [])
+    canReport.set(res.body.canReport === true)
+    reportable.set(Array.isArray(res.body.reportableItems) ? res.body.reportableItems : [])
+  }
+  catch {}
+}
+
+function issueStatusKey(issue: IssueLine): string {
+  if (issue.status === 'credit_issued')
+    return 'order_support.credit_issued'
+  if (issue.status === 'rejected')
+    return 'order_support.rejected'
+  if (issue.refundConfirmed)
+    return 'order_support.refund_issued'
+  if (issue.status === 'refund_pending' || issue.status === 'refund_processing')
+    return 'order_support.refund_pending'
+  if (issue.status === 'refund_review' || issue.status === 'refund_uncertain')
+    return 'order_support.refund_review'
+  if (issue.status === 'refund_failed')
+    return 'order_support.refund_failed'
+  if (issue.status === 'refund_superseded')
+    return 'order_support.refund_cancellation'
+  if (issue.status === 'refund_settlement_review')
+    return 'order_support.refund_card_review'
+  return 'order_support.report_received'
+}
+
+function issueLabel(issue: IssueLine): string {
+  const amount = issue.approvedCents > 0 && (issue.refundConfirmed || issue.status === 'credit_issued')
+    ? ' · ' + nativeMoney(issue.approvedCents, order()?.currency === 'eur' ? '€' : '$', copy.locale)
+    : ''
+  return copy.t('order_support.' + issue.category) + ' · ' + copy.t(issueStatusKey(issue)) + amount
+}
+
+function changeAffected(line: ReportableLine, step: number) {
+  const next = Math.min(line.quantity, Math.max(0, (affected()[line.id] ?? 0) + step))
+  affected.set({ ...affected(), [line.id]: next })
+}
+
+function toggleReport() {
+  reportOpen.set(!reportOpen())
+  supportNotice.set('')
+}
+
+async function submitIssue() {
+  const view = tracking
+  const buyer = view?.buyer
+  if (!view || !buyer || !canSubmitIssue())
+    return
+  reporting.set(true)
+  supportNotice.set('')
+  try {
+    const res = await buyer.send(issuesPath(view), 'POST', {
+      category: issueCategory(),
+      description: issueDetails().trim().slice(0, 1000),
+      preferCredit: preferCredit(),
+      affectedItems: needsItems() ? affectedItems() : undefined,
+    })
+    if (tracking !== view)
+      return
+    if (!res.ok || !res.body?.data) {
+      supportNotice.set(String(res.body?.message || copy.t('order_support.submit_error')))
+      return
+    }
+    const issue = res.body.data as IssueLine
+    issues.set([issue, ...issues().filter(line => line.id !== issue.id)])
+    issueDetails.set('')
+    affected.set({})
+    reportOpen.set(false)
+    supportNotice.set(copy.t(issue.status === 'credit_issued' ? 'order_support.credited' : 'order_support.received'))
+    void loadSupport(view)
+  }
+  catch {
+    if (tracking === view)
+      supportNotice.set(copy.t('order_support.submit_error'))
+  }
+  finally {
+    if (tracking === view)
+      reporting.set(false)
+  }
+}
+
 function openPlace() {
   const slug = order()?.business?.slug
   if (slug)
@@ -514,6 +647,47 @@ onMount(() => {
         <View class="flex-row items-center justify-between mt-2 pt-2 border-line border-t">
           <Text class="font-semibold text-[16px] text-fg" :text="copy.t('order.total')" />
           <Text :text="nativeMoney(order()?.totalCents ?? 0, order()?.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[17px] text-fg" />
+        </View>
+      </View>
+
+      <View :show="canReport() || issues().length" :class="ui.card" class="gap-2 border border-line" testID="native-track-support">
+        <Text class="font-semibold text-[16px] text-fg" :text="copy.t('order_support.title')" />
+        <View :for="issue in issues()" :key="issue.id" class="px-3 py-2 bg-surface-sunken rounded-[12px]">
+          <Text :text="issueLabel(issue)" :class="ui.body" :testID="'native-track-issue-' + issue.id" />
+        </View>
+        <Text :show="supportNotice()" :text="supportNotice()" :class="ui.caption" testID="native-track-support-notice" />
+        <Pressable :show="canReport() && !reportOpen()" :class="ui.secondary" testID="native-track-report" @click="toggleReport()">
+          <Text :class="ui.secondaryText" :text="copy.t('order_support.report')" />
+        </Pressable>
+        <View :show="canReport() && reportOpen()" class="gap-2">
+          <Text :text="copy.t('order_support.reason')" :class="ui.caption" />
+          <View class="flex-row flex-wrap gap-2">
+            <Pressable :for="category in ISSUE_CATEGORIES" :key="category" :class="issueCategory() === category ? ui.chipActive : ui.chip" :accessibilityState="{ selected: issueCategory() === category }" :disabled="reporting()" :testID="'native-track-issue-category-' + category" @click="issueCategory.set(category)">
+              <Text :class="issueCategory() === category ? ui.chipActiveText : ui.chipText" :text="copy.t('order_support.' + category)" />
+            </Pressable>
+          </View>
+          <View :show="needsItems()" class="gap-2">
+            <Text :text="copy.t('order_support.affected_items')" :class="ui.caption" />
+            <View :for="line in reportable()" :key="line.id" class="flex-row gap-2 items-center justify-between">
+              <Text :text="line.name + ' ×' + line.quantity" :class="ui.body" class="flex-1" />
+              <Pressable :class="ui.pill" :accessibilityLabel="copy.t('cart.remove_one') + ' ' + line.name" :disabled="reporting()" :testID="'native-track-issue-less-' + line.id" @click="changeAffected(line, -1)">
+                <Text :class="ui.pillText" text="-" />
+              </Pressable>
+              <Text :text="String(affected()[line.id] ?? 0)" class="w-6 font-semibold text-[15px] text-center text-fg" :testID="'native-track-issue-count-' + line.id" />
+              <Pressable :class="ui.pill" :accessibilityLabel="copy.t('cart.add_one') + ' ' + line.name" :disabled="reporting()" :testID="'native-track-issue-more-' + line.id" @click="changeAffected(line, 1)">
+                <Text :class="ui.pillText" text="+" />
+              </Pressable>
+            </View>
+          </View>
+          <Text :text="copy.t('order_support.details')" :class="ui.caption" />
+          <TextInput :class="ui.input" :accessibilityLabel="copy.t('order_support.details')" :maxLength="1000" multiline :editable="!reporting()" x-model="issueDetails" testID="native-track-issue-details" />
+          <Pressable :class="preferCredit() ? ui.chipActive : ui.chip" :accessibilityState="{ checked: preferCredit() }" :disabled="reporting()" testID="native-track-issue-credit" @click="preferCredit.set(!preferCredit())">
+            <Text :class="preferCredit() ? ui.chipActiveText : ui.chipText" :text="copy.t('order_support.prefer_credit')" />
+          </Pressable>
+          <Button :class="ui.action" :title="copy.t('order_support.submit')" :disabled="!canSubmitIssue()" testID="native-track-issue-submit" @click="submitIssue()" />
+          <Pressable :class="ui.secondary" :disabled="reporting()" @click="toggleReport()">
+            <Text :class="ui.secondaryText" :text="copy.t('order_support.cancel')" />
+          </Pressable>
         </View>
       </View>
 
