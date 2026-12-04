@@ -65,6 +65,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
+      - uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
       - run: bun install --frozen-lockfile
       - name: Verify shared STX components and desktop bundle tests
         run: bun test tests/unit/shared-stx-components.test.ts tests/unit/mobile-shell.test.ts
