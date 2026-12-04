@@ -3,9 +3,10 @@ import type { CatalogScreen } from './offline-catalog'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
 import process from 'node:process'
+import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { nativeLanguageOptions } from '../../resources/functions/native-language'
 import { acceptanceCopy, acceptanceLocales } from './android-checkout'
-import { startAndroidDevice } from './android-device'
+import { packageName, startAndroidDevice } from './android-device'
 import { createOfflineCatalogProbe } from './offline-catalog'
 
 const [apk, database, artifacts] = Bun.argv.slice(2)
@@ -17,6 +18,9 @@ assert(process.env.APP_ENV === 'development' && process.env.APP_URL === origin
 
 const device = await startAndroidDevice(sdk, artifacts)
 const probe = createOfflineCatalogProbe()
+const photoPlace = 'Die Zwei'
+const noPhotoPlace = { name: 'Cafe Podzelny', slug: 'wuppertal-cafe-podzelny' }
+let checkingCardPhotos = false
 const transport = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -42,6 +46,16 @@ const transport = Bun.serve({
       signal: AbortSignal.timeout(20_000),
     })
     attempt?.record(response.status)
+    if (checkingCardPhotos && request.method === 'GET' && url.pathname === '/api/businesses'
+      && url.searchParams.get('q') === noPhotoPlace.name && response.ok) {
+      // The seed catalog normally assigns every listing a fallback photo.
+      const page = await response.json() as { data: { slug: string, photo: string, photoSrcset: string }[] }
+      const place = page.data.find(place => place.slug === noPhotoPlace.slug)
+      assert(place, 'The catalog returned the listing for the no-photo check')
+      place.photo = ''
+      place.photoSrcset = ''
+      return Response.json(page)
+    }
     return response
   },
 })
@@ -64,16 +78,83 @@ async function recover(screen: CatalogScreen, locale: AcceptanceLocale) {
   console.log(`${locale} ${screen} recovered the same catalog query after two failures.`)
 }
 
+async function selectLanguage(locale: AcceptanceLocale) {
+  const language = nativeLanguageOptions.find(option => option.code === locale)!
+  await device.open('account')
+  await device.visible('native-account-scroll')
+  await device.press(`native-language-${locale}`, 'down')
+  await device.visible(acceptanceCopy(locale).t('native.account.language_selected', { language: language.label }))
+}
+
+async function verifyNarrowCards() {
+  checkingCardPhotos = true
+  const english = acceptanceCopy('en')
+  await selectLanguage('en')
+  await device.visible(english.t('native.account.sign_in_title'), 'up')
+  await device.visible('native-account-email', 'down', true)
+  await device.enterText('native-account-email', 'customer@tipami.test')
+  await device.visible('native-account-password', 'down', true)
+  await device.enterText('native-account-password', DEMO_PASSWORD, false)
+  await device.press(english.t('account.sign_in'), 'down')
+  await device.visible(english.t('nav.sign_out'), 'up')
+  await device.adb('shell', 'wm', 'size', '360dpx800dp')
+  assert.match(await device.adb('shell', 'am', 'get-config'), /\bw360dp\b/)
+
+  const search = 'native-discover-search'
+  for (const appearance of ['light', 'dark'] as const) {
+    const nightMode = appearance === 'dark' ? 'yes' : 'no'
+    await device.adb('shell', 'am', 'force-stop', packageName)
+    await device.adb('shell', 'cmd', 'uimode', 'night', nightMode)
+    assert.equal(await device.adb('shell', 'cmd', 'uimode', 'night'), `Night mode: ${nightMode}`)
+    for (const locale of acceptanceLocales) {
+      const copy = acceptanceCopy(locale)
+      const save = copy.t('business.save')
+      const reset = copy.t('native.browse.reset_filters')
+      await selectLanguage(locale)
+      await device.open('discover')
+      await device.visible(search, 'up')
+      await device.press('Wuppertal', 'up')
+
+      await device.enterText(search, photoPlace)
+      await device.visible(photoPlace, 'down')
+      await device.visible(save, 'down', true)
+      await device.screenshot(`discover-360dp-${appearance}-${locale}-photo`)
+      if (locale === 'en') {
+        await device.press(photoPlace, 'up')
+        await device.visible('native-place-scroll')
+        await device.visible(photoPlace, 'down')
+        await device.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        await device.visible('native-discover-scroll')
+      }
+      await device.press(reset, 'up')
+      await device.visible(search, 'up')
+      await device.enterText(search, noPhotoPlace.name)
+      await device.visible(noPhotoPlace.name, 'down')
+      await device.visible(save, 'down', true)
+      await device.screenshot(`discover-360dp-${appearance}-${locale}-no-photo`)
+      if (locale === 'de') {
+        await device.press(save)
+        await device.press(reset, 'up')
+        await device.press(copy.t('nav.favorites'))
+        await device.visible('native-saved-scroll')
+        await device.visible(noPhotoPlace.name, 'down')
+        await device.press(copy.t('saved.remove'), 'down')
+        await device.visible(copy.t('saved.empty'), 'up')
+      }
+      else {
+        await device.press(reset, 'up')
+      }
+      console.log(`${locale} Discover captured both listing cards at 360 dp in ${appearance} mode.`)
+    }
+  }
+}
+
 try {
   await device.adb('reverse', 'tcp:47227', `tcp:${transport.port}`)
   await device.adb('install', apk)
   for (const locale of acceptanceLocales) {
     const copy = acceptanceCopy(locale)
-    const language = nativeLanguageOptions.find(option => option.code === locale)!
-    await device.open('account')
-    await device.visible('native-account-scroll')
-    await device.press(`native-language-${locale}`, 'down')
-    await device.visible(copy.t('native.account.language_selected', { language: language.label }))
+    await selectLanguage(locale)
 
     probe.begin(locale, 'home')
     await device.press(copy.t('nav.home'))
@@ -98,6 +179,7 @@ try {
     }
   }
   probe.verify(acceptanceLocales)
+  await verifyNarrowCards()
 }
 catch (error) {
   await device.screenshot('offline-catalog-failure').catch(() => {})
