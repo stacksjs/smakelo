@@ -13,6 +13,7 @@ import type { MenuItem } from '../../app/Actions/Order/menu'
 import { MAX_ADDED_LINES, MAX_TIP_CENTS, MIN_TIP_CENTS } from '../../app/Actions/Order/adjustment-limits'
 import { parseMoneyTextToCents } from '@stacksjs/commerce/modifiers'
 import { defaultChoices, TIP_PERCENTS, unansweredGroup } from '../functions/cart'
+import { nativeCheckout } from '../lib/native-checkout'
 import { supportCardRefundUnderReview, supportRefreshDelay } from '../lib/order-support'
 import { scheduledTimeLabel, timeWindowLabel } from '../lib/order-time'
 
@@ -38,6 +39,7 @@ interface TrackingView {
 
 let code = String(craft.route.params?.code || '')
 let wantsDeliveryEdit = craft.route.params?.edit === 'delivery'
+let checkoutReceipt = craft.route.params?.checkout === '1'
 let tracking: TrackingView | null = null
 const order = state<OrderSnapshot | null>(null)
 const loading = state(Boolean(code))
@@ -177,7 +179,15 @@ async function refresh(view: TrackingView, showLoading = false) {
     view.buyer = buyer
     view.missing = false
     error.set('')
-    order.set(res.body.data)
+    const snapshot: OrderSnapshot = res.body.data
+    order.set(snapshot)
+    if (checkoutReceipt && snapshot.business?.slug) {
+      checkoutReceipt = false
+      const session = buyer
+      const owner = { origin: api.origin, bindSession: () => Promise.resolve(session) }
+      // Tracking stays available when the optional local receipt write fails.
+      void nativeCheckout(owner, craft, snapshot.business.slug).acknowledgeTrackedReceipt(view.code).catch(() => {})
+    }
     openRequestedDelivery()
     if (previous && previous !== res.body.data.status)
       announceNativeCopy(craft, stageLabel(res.body.data.status))
@@ -971,8 +981,11 @@ onMount(() => {
   const stopParams = craft.route.onParams((params) => {
     const next = String(params.code || '')
     wantsDeliveryEdit = params.edit === 'delivery'
+    checkoutReceipt = params.checkout === '1'
     if (next === code) {
-      if (delivery()?.editable)
+      if (checkoutReceipt && tracking)
+        void refresh(tracking)
+      else if (delivery()?.editable)
         openRequestedDelivery()
       else if (wantsDeliveryEdit && tracking)
         void refresh(tracking)
@@ -1002,6 +1015,8 @@ onMount(() => {
       <LoadingScreen variant="table" />
     </View>
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
+    <Button :if="error() === 'native.tracking.load_failed'" :class="ui.secondary" class="mx-4"
+      :title="copy.t('common.retry')" @click="refreshTracking()" testID="native-track-retry" />
 
     <View :show="order" class="gap-4 mt-4">
       <View :class="ui.card" class="gap-2 border border-accent">

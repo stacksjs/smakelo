@@ -872,9 +872,7 @@ async function track() {
   try {
     if (!await owner.current() || !isCurrent(owner) || receipt() !== order)
       return
-    await craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken))
-    if (owner === checkout && await owner.current())
-      await owner.finish(order.orderId)
+    craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken) + '&checkout=1')
   }
   catch (cause) {
     if (isCurrent(owner))
@@ -974,7 +972,7 @@ onMount(() => {
         <Text :text="copy.t('native.checkout.check_payment')" :class="payment() ? ui.secondaryText : ui.actionText" />
       </Pressable>
       <View :if="payment() === 'complete' || payment() === 'closed'">
-        <Button :class="ui.action" :title="copy.t('tracking.track_order')" @click="track()" />
+        <Button :class="ui.action" :title="copy.t('tracking.track_order')" @click="track()" testID="native-checkout-track-order" />
       </View>
       <Pressable :show="receipt()?.fulfilment === 'dine_in' && (table() || tableCode())" :class="ui.secondary" @click="openTableBill()">
         <Text :class="ui.secondaryText" :text="copy.t('native.table.bill')" />

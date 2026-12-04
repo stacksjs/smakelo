@@ -244,12 +244,14 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
     return receipt
   }
 
-  async function finish(orderId: number): Promise<void> {
-    if (!storage?.set)
-      throw new Error('This device could not save checkout. Try again before placing an order.')
-    // Another screen can save a newer checkout while tracking is opening.
-    await storage.set(trackedReceiptKey(await key(), orderId), '1')
+  async function acknowledgeTrackedReceipt(trackingToken: string): Promise<void> {
+    const { receipt } = await read()
+    if (receipt?.trackingToken !== trackingToken || !storage?.set)
+      return
+    // A newer receipt can arrive before this write settles. Mark only the
+    // order whose tracking screen was loaded.
+    await storage.set(trackedReceiptKey(await key(), receipt.orderId), '1')
   }
 
-  return { origin: api.origin, send, current, read, saveBasket, saveGroup, quote, reserveRescueBag, place, finish }
+  return { origin: api.origin, send, current, read, saveBasket, saveGroup, quote, reserveRescueBag, place, acknowledgeTrackedReceipt }
 }

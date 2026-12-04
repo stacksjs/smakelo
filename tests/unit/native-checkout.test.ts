@@ -125,7 +125,7 @@ test('opening tracking only retires the matching receipt when checkout has alrea
   const latest = nativeCheckout(api, host, 'a-shop')
   const second = await latest.place(draft, 2600)
 
-  await earlier.finish(first.orderId)
+  await earlier.acknowledgeTrackedReceipt(first.trackingToken)
   expect((await latest.read()).receipt).toEqual(second)
 
   const markerWrite = Promise.withResolvers<void>()
@@ -137,13 +137,13 @@ test('opening tracking only retires the matching receipt when checkout has alrea
     await acknowledge.promise
     set(key, value)
   }
-  const handoff = latest.finish(second.orderId)
+  const handoff = latest.acknowledgeTrackedReceipt(second.trackingToken)
   await markerWrite.promise
   const third = await latest.place(draft, 2600).finally(() => acknowledge.resolve())
   await handoff
   expect((await latest.read()).receipt).toEqual(third)
 
-  await latest.finish(third.orderId)
+  await latest.acknowledgeTrackedReceipt(third.trackingToken)
   expect((await latest.read()).receipt).toBeNull()
 })
 

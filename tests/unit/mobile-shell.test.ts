@@ -377,6 +377,7 @@ describe('native buyer changes', () => {
         Place: join(process.cwd(), 'resources/native/Place.stx'),
         Discover: join(process.cwd(), 'resources/native/Discover.stx'),
         Rate: join(process.cwd(), 'resources/native/Rate.stx'),
+        Track: join(process.cwd(), 'resources/native/Track.stx'),
       },
       initialScreen: 'Orders',
       root: process.cwd(),
@@ -1278,8 +1279,36 @@ describe('native buyer changes', () => {
       expect(screen.texts()).not.toContain('Payment due')
       expect(screen.byTestID('native-pay-order')).toBeUndefined()
       screen.press(visibleButton(screen, 'Track order')!)
-      await screen.waitFor(() => screen.opened.includes('/track?code=same-paid-order'), 'Track order opens the original receipt')
-      await screen.waitFor(() => screen.secureStorage[`${receiptKey}:tracked:7`] === '1', 'the opened receipt is retired in checkout storage')
+      await screen.waitFor(() => screen.opened.includes('/track?code=same-paid-order&checkout=1'), 'Track order opens the original receipt')
+      await screen.settle()
+      const marker = `${receiptKey}:tracked:7`
+      expect(screen.secureStorage[marker]).toBeUndefined()
+
+      let trackingAvailable = false
+      const tracking = mountNativeScreen(await screens(), 'Track', {
+        appURL: origin,
+        apiBase: origin,
+        params: { code: 'same-paid-order', checkout: '1' },
+        capabilities: ['secureStorage'],
+        secureStorage: screen.secureStorage,
+        native(module, method, args) {
+          if (module === 'SecureStorage' && method === 'get')
+            return tracking.secureStorage[String(args[0])] ?? null
+        },
+        api: () => trackingAvailable
+          ? { data: { status: 'PENDING', orderType: 'PICKUP', business: { slug: 'a-shop' } } }
+          : status(502, {}),
+      })
+      try {
+        await tracking.waitFor(() => Boolean(tracking.byTestID('native-track-retry')), 'the failed tracking request leaves a retry action')
+        expect(tracking.secureStorage[marker]).toBeUndefined()
+        trackingAvailable = true
+        tracking.press(tracking.byTestID('native-track-retry')!)
+        await tracking.waitFor(() => tracking.secureStorage[marker] === '1', 'loading the matching order retires its checkout receipt')
+      }
+      finally {
+        tracking.unmount()
+      }
     }
     finally {
       screen.unmount()
