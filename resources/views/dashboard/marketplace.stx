@@ -62,6 +62,7 @@ export const operationLabels = {
     settlementState: {
       awaiting_return: t('support_queue.settlement_awaiting'),
       available: t('support_queue.settlement_available'),
+      disputed: t('marketplace.stripe_refund_disputed'),
       mismatch: t('support_queue.settlement_mismatch'),
       pending: t('support_queue.settlement_pending'),
       unavailable: t('support_queue.settlement_unavailable'),

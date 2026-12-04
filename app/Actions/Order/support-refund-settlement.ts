@@ -11,11 +11,12 @@ import { supportRefundLedgerMatches } from './support-refund-ledger'
 
 type ProviderReference = string | { id: string } | null
 type RefundBalance = Pick<Stripe.BalanceTransaction, 'amount' | 'currency' | 'exchange_rate' | 'fee' | 'id' | 'net' | 'source' | 'status' | 'type'>
-type RefundCharge = Pick<Stripe.Charge, 'id' | 'amount_captured' | 'currency' | 'livemode' | 'metadata' | 'paid' | 'payment_intent'>
+type RefundCharge = Pick<Stripe.Charge, 'id' | 'amount_captured' | 'currency' | 'disputed' | 'livemode' | 'metadata' | 'paid' | 'payment_intent'>
 type RefundEvidence = Pick<Stripe.Refund, 'amount' | 'currency' | 'id' | 'metadata' | 'payment_intent' | 'status'> & {
   charge: string | RefundCharge | null
   balance_transaction: string | RefundBalance | null
   failure_balance_transaction?: string | RefundBalance | null
+  failure_reason?: Stripe.Refund['failure_reason']
   transfer_reversal?: Stripe.Refund['transfer_reversal']
 }
 
@@ -31,7 +32,7 @@ const stripeConnectProvider: SupportConnectProvider = {
 }
 
 export interface SupportRefundSettlement {
-  state: 'awaiting_return' | 'available' | 'mismatch' | 'pending' | 'unavailable'
+  state: 'awaiting_return' | 'available' | 'disputed' | 'mismatch' | 'pending' | 'unavailable'
   cardCents: number
   walletCents: number
   ledger: 'verified' | 'mismatch'
@@ -114,9 +115,10 @@ export async function readSupportRefundSettlement(
   if (!payment || charge.amount_captured !== payment.amount || payment.currency.toLowerCase() !== currency)
     return { ...summary, state: 'mismatch' }
 
+  const disputed = charge.disputed || refund.failure_reason === 'charge_for_pending_refund_disputed'
   const returned = refund.failure_balance_transaction
   if (!returned)
-    return { ...summary, state: 'awaiting_return' }
+    return { ...summary, state: disputed ? 'disputed' : 'awaiting_return' }
 
   const original = refund.balance_transaction
   if (typeof returned === 'string' || !original || typeof original === 'string' || original.id === returned.id
@@ -138,6 +140,7 @@ export async function readSupportRefundSettlement(
         .catch(() => ({ state: 'unavailable' as const }))
     }
   }
-  return { ...summary, state: returned.status === 'available' ? 'available' : 'pending', ...(connect && { connect }),
+  const balanceState = returned.status === 'available' ? 'available' : 'pending'
+  return { ...summary, state: disputed ? 'disputed' : balanceState, ...(connect && { connect }),
     balance: { amountCents: returned.amount, feeCents: returned.fee, netCents: returned.net, currency: returned.currency } }
 }

@@ -1116,7 +1116,7 @@ describe('Stripe destination checkout', () => {
         const returned = { id: 'txn_returned', type: 'refund_failure' as const, amount: cash, fee: 0, net: cash,
           currency, exchange_rate: null, status: 'available' as const, source: refund.id }
         const failed = { ...refund, status: 'failed' as const,
-          charge: { id: chargeId, amount_captured: cash, currency, paid: true, livemode: false,
+          charge: { id: chargeId, amount_captured: cash, currency, paid: true, disputed: false, livemode: false,
             payment_intent: intent.id, metadata: intent.metadata },
           balance_transaction: { ...returned, id: 'txn_original', type: 'refund' as const, amount: -cash, net: -cash },
           failure_balance_transaction: returned,
@@ -1483,7 +1483,7 @@ describe('Stripe destination checkout', () => {
       currency: 'usd', exchange_rate: 1.1, status: 'pending' as const, source: refundId }
     const evidence = { id: refundId, status: 'failed', amount: 400, currency: 'eur', payment_intent: intent.id,
       metadata: { tipamiOrderIssue: issueUuid },
-      charge: { id: chargeId, amount_captured: intent.amount, currency: 'eur', paid: true, livemode: false, payment_intent: intent.id, metadata: intent.metadata },
+      charge: { id: chargeId, amount_captured: intent.amount, currency: 'eur', paid: true, disputed: false, livemode: false, payment_intent: intent.id, metadata: intent.metadata },
       balance_transaction: { ...balance, id: 'txn_original', type: 'refund' as const, amount: -420, net: -420, exchange_rate: 1.05 },
       failure_balance_transaction: balance,
     }
@@ -1511,6 +1511,13 @@ describe('Stripe destination checkout', () => {
       .toMatchObject({ state: 'mismatch' })
     expect(await readSupportRefundSettlement(issueId!, async () => ({ ...evidence, failure_balance_transaction: null })))
       .toMatchObject({ state: 'awaiting_return' })
+    expect(await readSupportRefundSettlement(issueId!, async () => ({
+      ...evidence, failure_balance_transaction: null, failure_reason: 'charge_for_pending_refund_disputed',
+    }))).toMatchObject({ state: 'disputed' })
+    expect(await readSupportRefundSettlement(issueId!, async () => ({
+      ...evidence, charge: { ...evidence.charge, disputed: true }, failure_balance_transaction: { ...balance, status: 'available' },
+    }))).toMatchObject({ state: 'disputed', ledger: 'verified', balance: { netCents: 440, currency: 'usd' } })
+    assertDatabaseHas('order_issues', { id: issueId, status: 'refund_settlement_review' })
 
     await db.updateTable('ledger_entries').set({ currency: 'usd' }).where('id', '=', entryId!).execute()
     expect(await readSupportRefundSettlement(issueId!, async () => evidence)).toMatchObject({ state: 'pending', ledger: 'mismatch' })
