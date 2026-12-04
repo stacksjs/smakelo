@@ -399,6 +399,10 @@ onMount(() => {
         </View>
       </View>
 
+      <View :show="order()?.ratePath" class="mx-4">
+        <Button :class="ui.action" :title="copy.t('rating.rate_order')" testID="native-track-rate" @click="craft.navigation.open(order()?.ratePath || '')" />
+      </View>
+
       <Pressable
         :show="order()?.business?.slug"
         class="mx-4"

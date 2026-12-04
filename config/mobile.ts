@@ -23,6 +23,7 @@ const nativeScreens = {
   '/orders': 'Orders',
   '/shares': 'Shares',
   '/track': 'Track',
+  '/rate': 'Rate',
   '/account': 'Account',
   '/courier': 'Courier',
   '/operator/:slug': 'Operator',

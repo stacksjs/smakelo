@@ -1,0 +1,259 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import { courierTagsFor, storeTagsFor } from '../../app/Actions/Review/rating-tags'
+import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { nativeUi as ui } from '../functions/native-ui'
+
+/*
+ * Rating an order: the courier, the restaurant and each dish, sent once.
+ *
+ * Reached as `/rate?code=<token>`, the same link the site uses, so the order's
+ * own `ratePath` opens it from Orders, Track and the place page. Which words
+ * go with a thumb or a number of stars comes from the file the server checks
+ * against, so the phone can never offer a tag the server would refuse.
+ */
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'rating.title', false)
+const code = String(craft.route.params?.code || '')
+
+const phase = state<'loading' | 'missing' | 'refused' | 'ready' | 'done'>(code ? 'loading' : 'missing')
+const notice = state('')
+const rating = state<any>(null)
+const thumbs = state<'' | 'up' | 'down'>('')
+const courierTags = state<string[]>([])
+const stars = state(0)
+const storeTags = state<string[]>([])
+const body = state('')
+const items = state<Record<number, number>>({})
+const saving = state(false)
+const formError = state('')
+let active = true
+
+const courierChoices = derived(() => [...courierTagsFor(thumbs())])
+const storeChoices = derived(() => [...storeTagsFor(stars())])
+const givenTags = derived(() => {
+  const rated = rating()?.rated
+  return rated ? [...(rated.courier?.tags ?? []), ...(rated.storeTags ?? [])] : []
+})
+
+const endpoint = `/api/orders/track/${encodeURIComponent(code)}/rating`
+
+function tagLabel(key: string): string {
+  const label = 'rating.tag_' + key
+  return copy.te(label) ? copy.t(label) : key.replace(/_/g, ' ')
+}
+
+function toggled(list: string[], key: string): string[] {
+  return list.includes(key) ? list.filter(tag => tag !== key) : [...list, key]
+}
+
+/** A thumb pressed again comes back off, and the words under it go with it. */
+function setThumbs(value: 'up' | 'down') {
+  thumbs.set(thumbs() === value ? '' : value)
+  courierTags.set([])
+}
+
+/** Praise and complaints are different lists, so words for five stars do not follow the rating down to two. */
+function setStars(value: number) {
+  const allowed = storeTagsFor(value)
+  stars.set(value)
+  storeTags.set(storeTags().filter(tag => allowed.includes(tag)))
+  formError.set('')
+}
+
+function setItem(id: number, value: 1 | -1) {
+  const next = { ...items() }
+  if (next[id] === value)
+    delete next[id]
+  else
+    next[id] = value
+  items.set(next)
+}
+
+function price(cents: number): string {
+  return nativeMoney(cents, rating()?.currency === 'eur' ? '€' : '$', copy.locale)
+}
+
+function givenStars(): string {
+  const count = Math.max(0, Math.min(5, Number(rating()?.rated?.stars ?? 0)))
+  return '★'.repeat(count) + '☆'.repeat(5 - count)
+}
+
+async function load() {
+  if (!code)
+    return
+  phase.set('loading')
+  try {
+    const response = await api.send(endpoint)
+    if (!active)
+      return
+    if (!response.ok || !response.body?.data) {
+      notice.set(String(response.body?.message || copy.t('rating.not_found')))
+      phase.set('refused')
+      return
+    }
+    rating.set(response.body.data)
+    phase.set(response.body.data.rated ? 'done' : 'ready')
+  }
+  catch {
+    if (active) {
+      notice.set(copy.t('rating.failed'))
+      phase.set('refused')
+    }
+  }
+}
+
+async function submit() {
+  if (saving())
+    return
+  if (stars() < 1) {
+    formError.set(copy.t('rating.stars_required'))
+    return
+  }
+  saving.set(true)
+  formError.set('')
+  try {
+    const response = await api.send(endpoint, 'POST', {
+      stars: stars(),
+      storeTags: storeTags(),
+      body: body().trim().slice(0, 4000),
+      courier: thumbs() ? { thumbs: thumbs(), tags: courierTags() } : null,
+      items: Object.entries(items()).map(([id, value]) => ({ id: Number(id), rating: value })),
+    })
+    if (!active)
+      return
+    if (!response.ok || !response.body?.data) {
+      formError.set(String(response.body?.message || copy.t('rating.failed')))
+      return
+    }
+    void craft.haptics?.notification?.('success')
+    rating.set(response.body.data)
+    phase.set('done')
+  }
+  catch {
+    if (active)
+      formError.set(copy.t('rating.failed'))
+  }
+  finally {
+    if (active)
+      saving.set(false)
+  }
+}
+
+onMount(() => {
+  void load()
+  const stop = onNativeSessionChange(craft, () => { void load() })
+  return () => {
+    active = false
+    stop()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <ScrollView class="flex-1 pb-10" keyboardDismissMode="on-drag" testID="native-rate-scroll">
+    <View :if="phase() === 'loading'">
+      <LoadingScreen variant="cards" />
+    </View>
+    <Text :show="phase() === 'missing'" :text="copy.t('native.tracking.missing_code')" :class="ui.danger" class="m-4" />
+    <View :show="phase() === 'refused'" class="gap-3 m-4">
+      <Text :text="notice()" :class="ui.danger" testID="native-rate-notice" />
+      <Pressable :class="ui.secondary" @click="load()">
+        <Text :class="ui.secondaryText" :text="copy.t('common.retry')" />
+      </Pressable>
+    </View>
+
+    <View :show="phase() === 'ready'" class="gap-4 pt-4" testID="native-rate-form">
+      <View class="gap-1 px-4">
+        <Text :text="rating()?.business?.name || ''" class="font-semibold text-[24px] text-fg" />
+      </View>
+
+      <View :show="rating()?.courier" :class="ui.card" class="gap-3 border border-line" testID="native-rate-courier">
+        <Text :text="copy.t('rating.courier_title')" :class="ui.titleStrong" />
+        <Text :text="copy.t('rating.courier_question', { name: rating()?.courier?.name || '' })" :class="ui.caption" />
+        <View class="flex-row gap-2">
+          <Pressable :class="thumbs() === 'down' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: thumbs() === 'down' }" testID="native-rate-thumb-down" @click="setThumbs('down')">
+            <Text :class="thumbs() === 'down' ? ui.chipActiveText : ui.chipText" :text="'👎 ' + copy.t('rating.thumb_down')" />
+          </Pressable>
+          <Pressable :class="thumbs() === 'up' ? ui.chipActive : ui.chip" :accessibilityState="{ selected: thumbs() === 'up' }" testID="native-rate-thumb-up" @click="setThumbs('up')">
+            <Text :class="thumbs() === 'up' ? ui.chipActiveText : ui.chipText" :text="'👍 ' + copy.t('rating.thumb_up')" />
+          </Pressable>
+        </View>
+        <View :show="courierChoices().length" class="flex-row flex-wrap gap-2">
+          <Pressable :for="tag in courierChoices()" :key="tag" :class="courierTags().includes(tag) ? ui.chipActive : ui.chip" :accessibilityState="{ selected: courierTags().includes(tag) }" :testID="'native-rate-courier-tag-' + tag" @click="courierTags.set(toggled(courierTags(), tag))">
+            <Text :class="courierTags().includes(tag) ? ui.chipActiveText : ui.chipText" :text="tagLabel(tag)" />
+          </Pressable>
+        </View>
+      </View>
+
+      <View :show="rating()?.orderType === 'DELIVERY'" :class="ui.card" class="gap-1 border border-line">
+        <Text :text="Number(rating()?.tipCents) > 0 ? copy.t('rating.tip_given', { amount: price(Number(rating()?.tipCents)) }) : copy.t('rating.tip_none')" :class="ui.body" />
+      </View>
+
+      <View :class="ui.card" class="gap-3 border border-line" testID="native-rate-store">
+        <Text :text="copy.t('rating.store_title')" :class="ui.titleStrong" />
+        <Text :text="copy.t('rating.store_question', { name: rating()?.business?.name || '' })" :class="ui.caption" />
+        <View class="flex-row gap-1" :accessibilityLabel="copy.t('rating.store_title')">
+          <Pressable
+            :for="value in [1, 2, 3, 4, 5]"
+            :key="value"
+            class="items-center justify-center h-11 w-11"
+            :accessibilityLabel="value === 1 ? copy.t('rating.star_one') : copy.t('rating.star_other', { count: value })"
+            :accessibilityState="{ selected: value === stars() }"
+            :testID="'native-rate-star-' + value"
+            @click="setStars(value)"
+          >
+            <Text text="★" :class="value <= stars() ? 'text-[28px] text-accent' : 'text-[28px] text-line'" />
+          </Pressable>
+        </View>
+        <View :show="storeChoices().length" class="flex-row flex-wrap gap-2">
+          <Pressable :for="tag in storeChoices()" :key="tag" :class="storeTags().includes(tag) ? ui.chipActive : ui.chip" :accessibilityState="{ selected: storeTags().includes(tag) }" :testID="'native-rate-store-tag-' + tag" @click="storeTags.set(toggled(storeTags(), tag))">
+            <Text :class="storeTags().includes(tag) ? ui.chipActiveText : ui.chipText" :text="tagLabel(tag)" />
+          </Pressable>
+        </View>
+        <TextInput :class="ui.textarea" multiline="true" maxLength="4000" :accessibilityLabel="copy.t('rating.review_label')" :placeholder="copy.t('rating.review_placeholder')" x-model="body" testID="native-rate-body" />
+      </View>
+
+      <View :show="rating()?.items?.length" :class="ui.card" class="gap-1 border border-line" testID="native-rate-items">
+        <Text :text="copy.t('rating.items_title')" :class="ui.titleStrong" class="mb-1" />
+        <View :for="item in rating()?.items || []" :key="item.id" class="flex-row gap-2 items-center py-1.5">
+          <Text :text="item.name" :class="ui.body" class="flex-1" />
+          <Pressable :class="items()[item.id] === -1 ? ui.chipActive : ui.chip" :accessibilityLabel="copy.t('rating.item_down', { name: item.name })" :accessibilityState="{ selected: items()[item.id] === -1 }" :testID="'native-rate-item-down-' + item.id" @click="setItem(item.id, -1)">
+            <Text :class="items()[item.id] === -1 ? ui.chipActiveText : ui.chipText" text="👎" />
+          </Pressable>
+          <Pressable :class="items()[item.id] === 1 ? ui.chipActive : ui.chip" :accessibilityLabel="copy.t('rating.item_up', { name: item.name })" :accessibilityState="{ selected: items()[item.id] === 1 }" :testID="'native-rate-item-up-' + item.id" @click="setItem(item.id, 1)">
+            <Text :class="items()[item.id] === 1 ? ui.chipActiveText : ui.chipText" text="👍" />
+          </Pressable>
+        </View>
+      </View>
+
+      <View class="gap-2 px-4">
+        <Text :show="formError()" :text="formError()" :class="ui.danger" testID="native-rate-error" />
+        <Button :class="ui.action" :disabled="saving() || stars() < 1" :title="copy.t(saving() ? 'rating.submitting' : 'rating.submit')" testID="native-rate-submit" @click="submit()" />
+      </View>
+    </View>
+
+    <View :show="phase() === 'done'" class="gap-4 pt-4" testID="native-rate-done">
+      <View class="gap-1 px-4">
+        <Text :text="copy.t('rating.thanks_title')" class="font-semibold text-[24px] text-fg" />
+        <Text :text="copy.t('rating.thanks_body', { name: rating()?.business?.name || '' })" :class="ui.subtitle" />
+      </View>
+      <View :show="rating()?.rated" :class="ui.card" class="gap-2 border border-line">
+        <Text :text="copy.t('rating.your_rating') + ' · ' + (rating()?.business?.name || '')" :class="ui.caption" />
+        <Text :text="givenStars()" class="text-[22px] text-accent" />
+        <View :show="givenTags().length" class="flex-row flex-wrap gap-1.5">
+          <Text :for="tag in givenTags()" :key="tag" :text="tagLabel(tag)" :class="ui.badge" />
+        </View>
+        <Text :show="rating()?.rated?.body" :text="rating()?.rated?.body || ''" :class="ui.body" />
+      </View>
+      <View class="gap-2 px-4">
+        <Button :class="ui.action" :title="copy.t('rating.see_place')" @click="craft.navigation.open('/places/' + encodeURIComponent(rating()?.business?.slug || ''))" />
+        <Pressable :class="ui.secondary" @click="craft.navigation.open('/orders')">
+          <Text :class="ui.secondaryText" :text="copy.t('rating.your_orders')" />
+        </Pressable>
+      </View>
+    </View>
+  </ScrollView>
+</View>

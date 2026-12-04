@@ -367,6 +367,7 @@ describe('native buyer changes', () => {
         Account: join(process.cwd(), 'resources/native/Account.stx'),
         Place: join(process.cwd(), 'resources/native/Place.stx'),
         Discover: join(process.cwd(), 'resources/native/Discover.stx'),
+        Rate: join(process.cwd(), 'resources/native/Rate.stx'),
       },
       initialScreen: 'Orders',
       root: process.cwd(),
@@ -1133,6 +1134,62 @@ describe('native buyer changes', () => {
       screen.press(screen.byTestID('native-checkout-store-tip')!)
       await screen.waitFor(() => screen.texts().includes('Kitchen tip · $2.00'), 'the kitchen tip is quoted')
       expect(quotes.at(-1)).toMatchObject({ tipCents: 300, storeTipCents: 200, promoCode: 'SAVE10' })
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('a delivered order is rated on its own screen: courier, stars with their words, dishes and a review', async () => {
+    const posts: any[] = []
+    const rating = {
+      business: { name: 'Fixture Kitchen', slug: 'fixture-kitchen', hue: 20 },
+      courier: { name: 'Ana' }, orderType: 'DELIVERY', tipCents: 300, currency: 'usd',
+      items: [{ id: 11, name: 'Fixture noodles', photo: null }], rated: null as any,
+    }
+    const screen = mountNativeScreen(await screens(), 'Rate', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: 'fixture-token' },
+      sessionTokenKey: sessionKey,
+      secureStorage: { [sessionKey]: 'rate-fixture-token', 'tipami.visitor': 'nativeratefixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        expect(path).toBe('/api/orders/track/fixture-token/rating')
+        if (request?.method !== 'POST')
+          return { data: rating }
+        const body = JSON.parse(String(request.body))
+        posts.push(body)
+        return { data: { ...rating, rated: { stars: body.stars, storeTags: body.storeTags, courier: body.courier, body: body.body } } }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Fixture noodles'), 'the order to rate loads')
+      expect(screen.byTestID('native-rate-submit')?.props.disabled).toBe(true)
+      screen.press(screen.byTestID('native-rate-thumb-up')!)
+      await screen.settle()
+      screen.press(screen.byTestID('native-rate-courier-tag-friendly')!)
+      screen.press(screen.byTestID('native-rate-star-5')!)
+      await screen.settle()
+      screen.press(screen.byTestID('native-rate-store-tag-fresh')!)
+      screen.press(screen.byTestID('native-rate-star-2')!)
+      await screen.settle()
+      // Praise does not follow the rating down.
+      expect(screen.byTestID('native-rate-store-tag-cold')?.style.display).not.toBe('none')
+      screen.press(screen.byTestID('native-rate-store-tag-cold')!)
+      screen.press(screen.byTestID('native-rate-item-down-11')!)
+      screen.type(screen.byTestID('native-rate-body')!, ' Arrived lukewarm. ')
+      await screen.settle()
+      screen.press(screen.byTestID('native-rate-submit')!)
+      await screen.waitFor(() => posts.length === 1 && screen.byTestID('native-rate-done')?.style.display !== 'none', 'the rating is sent')
+      expect(posts[0]).toEqual({
+        stars: 2, storeTags: ['cold'], body: 'Arrived lukewarm.',
+        courier: { thumbs: 'up', tags: ['friendly'] }, items: [{ id: 11, rating: -1 }],
+      })
+      expect(screen.texts()).toEqual(expect.arrayContaining(['★★☆☆☆', 'Friendly service']))
     }
     finally {
       screen.unmount()

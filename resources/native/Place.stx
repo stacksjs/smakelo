@@ -737,11 +737,11 @@ async function postReview() {
   }
 }
 
-/** Rating an order is a page of its own on the site, reached by the order's own link. */
+/** Rating an order is a screen of its own, reached by the order's own link. */
 async function openRateOrder() {
   const path = ratePath()
   if (path)
-    await craft.linking?.openURL(new URL(path, api.origin).toString())
+    await craft.navigation.open(path)
 }
 
 async function load() {

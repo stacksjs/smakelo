@@ -17,6 +17,7 @@ interface BuyerOrder {
   currency: string
   canPay: boolean
   trackingToken: string
+  ratePath?: string | null
   placedAt?: unknown
   scheduledFor?: string | null
   timeZone?: string
@@ -223,6 +224,14 @@ onMount(() => {
             @click="track(order.trackingToken)"
           >
             <Text :class="ui.pillText" :text="copy.t('native.orders.receipt')" />
+          </Pressable>
+          <Pressable
+            :show="order.ratePath"
+            :class="ui.pill"
+            :testID="'native-orders-rate-' + order.id"
+            @click="craft.navigation.open(order.ratePath)"
+          >
+            <Text :class="ui.pillText" :text="copy.t('rating.rate_order')" />
           </Pressable>
         </View>
       </View>
