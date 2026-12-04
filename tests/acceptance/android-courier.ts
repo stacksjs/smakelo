@@ -4,12 +4,19 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { waitFor } from '@stacksjs/testing/browser'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
+import { nativeLanguageOptions } from '../../resources/functions/native-language'
 import { readAndroidAnrEvents, readAndroidAnrStacks } from './android-anr'
+import { acceptanceCopy, acceptanceLocales } from './android-checkout'
 import { packageName, startAndroidDevice } from './android-device'
 
 const [apk, databasePath, artifactsDirectory] = Bun.argv.slice(2)
 const sdk = process.env.ANDROID_HOME
 assert(apk && databasePath && artifactsDirectory && sdk, 'Supply the QA APK, seeded database, artifact directory, and Android SDK')
+const requestedLocale = process.env.TIPAMI_ANDROID_TEST_LOCALE || 'en'
+const locale = acceptanceLocales.find(language => language === requestedLocale)
+const language = nativeLanguageOptions.find(option => option.code === locale)
+assert(locale && language, 'Choose en, de, or nl for Android courier acceptance')
+const copy = acceptanceCopy(locale)
 
 const origin = 'http://localhost:47227'
 const activity = `${packageName}/.MainActivity`
@@ -34,7 +41,7 @@ assert(assignment, 'The seeded courier must have a delivery to pick up')
 
 // The courier recorder uses Google Play services for foreground and background fixes.
 const courierImage = process.arch === 'arm64' ? 'system-images;android-35;google_apis_playstore;arm64-v8a' : undefined
-const { adb, uiNodes, tapNode, visible, press, enterText, open, dispose } = await startAndroidDevice(sdk, artifactsDirectory, courierImage)
+const { adb, uiNodes, tapNode, visible, press, enterText, open, screenshot, dispose } = await startAndroidDevice(sdk, artifactsDirectory, courierImage)
 
 async function answerLocationPermission(button: string) {
   const choice = await waitFor(async () => (await uiNodes()).find(node =>
@@ -56,6 +63,7 @@ const courierTraffic: Array<{
   accepted?: number
   rejected?: number
   trackedStatus?: string
+  language?: string
   csrfCookie?: boolean
   loginInput?: LoginInputMatch
 }> = []
@@ -101,6 +109,7 @@ const upstream = Bun.serve({
         accepted: pings ? data?.accepted : undefined,
         rejected: pings ? data?.rejected : undefined,
         trackedStatus: tracking ? data?.status : undefined,
+        language: headers.get('accept-language') ?? undefined,
         csrfCookie,
         loginInput: login ? loginInput : undefined,
       })
@@ -156,46 +165,38 @@ try {
   await adb('reverse', 'tcp:47227', `tcp:${upstream.port}`)
   await adb('install', apk)
   await open('account')
+  if (locale !== 'en') {
+    await press(`native-language-${locale}`, 'down')
+    await visible(copy.t('native.account.language_selected', { language: language.label }))
+  }
+  await visible('native-account-email', 'up')
   await enterText('native-account-email', assignment.email)
   await enterText('native-account-password', DEMO_PASSWORD, false)
-  await press('Sign in')
+  await press(copy.t('account.sign_in'))
   await waitFor(() => loginStatus, 30_000, { label: 'Native sign-in response from the storefront' })
   assert(loginInput?.emailMatchesFixture, 'Native Account submitted an email different from the courier fixture')
   assert(loginInput?.passwordMatchesFixture, 'Native Account submitted a password different from the courier fixture')
   assert(issuedBearer, `The isolated storefront returned HTTP ${loginStatus} without a session`)
-  await visible('Sign out')
+  await visible(copy.t('nav.sign_out'))
   await checkSecureSession()
-  await press('Deutsch', 'down')
-  await visible('Konto')
   await adb('shell', 'am', 'force-stop', packageName)
   await open('account')
-  await visible('Abmelden')
+  await visible(copy.t('nav.sign_out'))
   await checkSecureSession()
-  console.log('Native Account restored its encrypted session after a full process relaunch.')
-
-  await open('courier')
-  await visible('Ich bin unterwegs')
-  await open('account')
-  await press('Nederlands', 'down')
-  await visible('Ontdekken')
-  await open('courier')
-  await visible('Ik ben onderweg')
-  await open('account')
-  await press('English', 'down')
-  await visible('Discover')
-  console.log('Native Account and Courier switched between German, Dutch, and English. The German preference survived a relaunch.')
+  console.log(`Native Account restored its encrypted session in ${locale} after a full process relaunch.`)
 
   await open('courier')
   await visible('Rosa Delgado')
-  await press('On my way')
-  await visible('Picked it up')
-  await press('Share position', 'down')
+  await press(copy.t('courier.on_my_way'))
+  await visible(copy.t('courier.picked_it_up'))
+  await screenshot(`courier-pickup-${locale}`)
+  await press(copy.t('courier.share_position'), 'down')
   await answerLocationPermission('deny')
-  await visible('Allow location access to share your position.')
+  await visible(copy.t('native.courier.location_denied'))
   assert.equal(routePingCount.get(route)!.count, 0)
-  await press('Share position', 'down')
+  await press(copy.t('courier.share_position'), 'down')
   await answerLocationPermission('allow_foreground_only')
-  await visible('Stop sharing')
+  await visible(copy.t('courier.stop_sharing'))
   await gps(34.0257, -118.4917)
   const foreground = await waitFor(() => recordedFix(34.0257, -118.4917), 30_000, { label: 'Native foreground GPS fix' })
   await waitFor(() => countFix(foreground) === 1, 30_000, { label: 'Original foreground fix stored on the delivery route' })
@@ -219,8 +220,8 @@ try {
   console.log('The native recording replayed the original background coordinates and timestamp.')
 
   await open('courier')
-  await press('Stop sharing', 'down')
-  await visible('Share position')
+  await press(copy.t('courier.stop_sharing'), 'down')
+  await visible(copy.t('courier.share_position'))
   await waitFor(async () => {
     const files = await adb('shell', 'run-as', packageName, 'ls', 'files')
     return !files.split('\n').includes('craft-location-recording.jsonl')
@@ -229,20 +230,21 @@ try {
   await gps(34.0315, -118.4838)
   await Bun.sleep(6000)
   assert.equal(routePingCount.get(route)!.count, stoppedAt, 'No GPS reports should arrive after Stop sharing')
-  await press('Picked it up', 'up')
-  await press('On my way')
-  await press('Handed it over')
+  await press(copy.t('courier.picked_it_up'), 'up')
+  await press(copy.t('courier.on_my_way'))
+  await press(copy.t('courier.handed_it_over'))
   await waitFor(async () => {
     const response = await fetch(`${origin}/api/orders/track/${assignment.tracking_token}`)
     return response.ok && (await response.json()).data.status === 'DELIVERED'
   }, 20_000, { label: 'Delivered status in the buyer tracking API' })
 
   await open(`track?code=${encodeURIComponent(assignment.tracking_token)}`)
-  await waitFor(() => courierTraffic.some(request => request.trackedStatus === 'DELIVERED'), 35_000, {
-    label: 'Native tracking loaded the delivered order',
+  await waitFor(() => courierTraffic.some(request => request.trackedStatus === 'DELIVERED' && request.language === locale), 35_000, {
+    label: `Native tracking loaded the delivered order in ${locale}`,
   })
-  await visible('Delivered')
-  console.log('The native Courier handoff appeared in the buyer’s native tracking screen.')
+  await visible(copy.t('status.delivered'))
+  await screenshot(`courier-delivered-${locale}`)
+  console.log(`The native Courier handoff appeared in the buyer’s native tracking screen in ${locale}.`)
 }
 catch (error) {
   const [log, nodes, events] = await Promise.all([

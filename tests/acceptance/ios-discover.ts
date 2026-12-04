@@ -27,7 +27,7 @@ assert(['all', 'buyer', 'community', 'courier', 'localization'].includes(request
 const includesJourney = (journey: string) => requestedJourney === 'all' || requestedJourney === journey
 const requestedLocale = Bun.env.TIPAMI_IOS_TEST_LOCALE
 const language = acceptanceLocales.find(locale => locale === requestedLocale)
-assert(!requestedLocale || (requestedJourney === 'localization' && language), 'Choose en, de, or nl for a localization-only run')
+assert(!requestedLocale || (['localization', 'courier'].includes(requestedJourney) && language), 'Choose en, de, or nl for a localization-only or courier-only run')
 const region = NATIVE_REGIONS.find(region => region.slug === 'los-angeles')!
 const query = new URLSearchParams({
   lat: String(region.latitude),
@@ -57,7 +57,7 @@ const buyer = includesJourney('buyer') ? await prepareBuyerSessionJourney(databa
 const localization = includesJourney('localization') ? await prepareIosLocalization(database, origin, language ? [language] : acceptanceLocales) : undefined
 const community = requestedJourney === 'community' ? await prepareIosCommunity(origin) : null
 let device: string | undefined
-const courier = includesJourney('courier') ? prepareCourierJourney(database, () => device, mobile.ios.bundleId) : undefined
+const courier = includesJourney('courier') ? prepareCourierJourney(database, () => device, mobile.ios.bundleId, language) : undefined
 const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
 const restaurantTrafficRoutes = new Map<string, string>()
 const tracedRestaurant = community ? communityPlace : localization ? localizationPlace : undefined

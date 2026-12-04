@@ -1,17 +1,27 @@
 import type { Database } from 'bun:sqlite'
 import type { SimulatorStep } from '@stacksjs/mobile/testing'
+import type { AcceptanceLocale } from './android-checkout'
 import { strict as assert } from 'node:assert'
 import { join } from 'node:path'
 import { waitFor } from '@stacksjs/testing/browser'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import type { CourierFix } from '../../resources/functions/courier-recording'
+import { nativeLanguageOptions } from '../../resources/functions/native-language'
+import { acceptanceCopy } from './android-checkout'
 
 const foreground = [34.0257, -118.4917] as const
 const background = [34.0265, -118.4898] as const
 const stopped = [34.0315, -118.4838] as const
-const sharing = 'Share position'
 
-export function prepareCourierJourney(database: Database, simulator: () => string | undefined, bundleId: string) {
+export function prepareCourierJourney(database: Database, simulator: () => string | undefined, bundleId: string, locale: AcceptanceLocale = 'en') {
+  const copy = acceptanceCopy(locale)
+  const language = nativeLanguageOptions.find(option => option.code === locale)
+  assert(language)
+  const sharing = copy.t('courier.share_position')
+  const stopSharing = copy.t('courier.stop_sharing')
+  const onMyWay = copy.t('courier.on_my_way')
+  const pickedUp = copy.t('courier.picked_it_up')
+  const handedOver = copy.t('courier.handed_it_over')
   const assignment = database.query<{ courierId: number, routeId: number, code: string, email: string }, []>(`
     SELECT c.id AS courierId, r.id AS routeId, o.tracking_token AS code, u.email
     FROM couriers c JOIN users u ON u.id = c.user_id
@@ -81,46 +91,53 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
     { command: 'expectid', text: 'native-courier-scroll', seconds: 45 },
     { command: 'expectexact', text: 'Rosa Delgado', seconds: 35 },
   ]
+  const selectLanguage: SimulatorStep[] = locale === 'en' ? [] : [
+    { command: 'scrollto', text: `native-language-${locale}` },
+    { command: 'tapexact', text: language.label },
+    { command: 'labelid', id: `native-language-${locale}`, text: copy.t('native.account.language_selected', { language: language.label }) },
+  ]
   const steps: SimulatorStep[] = [
     { command: 'tab', text: 'Account' },
+    ...selectLanguage,
     { command: 'scrollto', text: 'native-account-email' },
     { command: 'typeid', id: 'native-account-email', text: email },
     { command: 'typeid', id: 'native-account-password', text: DEMO_PASSWORD },
     { command: 'return' },
-    { command: 'scrollto', text: 'Sign in' },
-    { command: 'tapexact', text: 'Sign in' },
-    { command: 'expectexact', text: 'Sign out', seconds: 45 },
+    { command: 'scrollto', text: copy.t('account.sign_in') },
+    { command: 'tapexact', text: copy.t('account.sign_in') },
+    { command: 'expectexact', text: copy.t('nav.sign_out'), seconds: 45 },
     { command: 'terminate' },
     { command: 'exec', name: 'courier-relaunch' },
     { command: 'launch' },
     { command: 'expectid', text: 'native-home-scroll', seconds: 55 },
     ...openCourier,
-    { command: 'tapexact', text: 'On my way' },
-    { command: 'expectexact', text: 'Picked it up', seconds: 35 },
+    { command: 'tapexact', text: onMyWay },
+    { command: 'expectexact', text: pickedUp, seconds: 35 },
+    { command: 'shot', name: `courier-pickup-${locale}` },
     { command: 'scrollto', text: sharing },
     { command: 'tapexact', text: sharing },
     { command: 'systemtap', text: 'Allow While Using App' },
-    { command: 'expectexact', text: 'Stop sharing', seconds: 35 },
+    { command: 'expectexact', text: stopSharing, seconds: 35 },
     { command: 'exec', name: 'courier-foreground-fix' },
     { command: 'home' },
     { command: 'exec', name: 'courier-background-fix' },
     { command: 'activate' },
     { command: 'exec', name: 'courier-reconnect' },
-    { command: 'scrollto', text: 'Stop sharing' },
-    { command: 'tapexact', text: 'Stop sharing' },
+    { command: 'scrollto', text: stopSharing },
+    { command: 'tapexact', text: stopSharing },
     { command: 'expectexact', text: sharing, seconds: 35 },
     { command: 'exec', name: 'courier-stop-confirmed' },
-    { command: 'scrollto', text: 'Picked it up' },
-    { command: 'tapexact', text: 'Picked it up' },
-    { command: 'expectexact', text: 'On my way', seconds: 35 },
-    { command: 'tapexact', text: 'On my way' },
-    { command: 'expectexact', text: 'Handed it over', seconds: 35 },
-    { command: 'tapexact', text: 'Handed it over' },
+    { command: 'scrollto', text: pickedUp },
+    { command: 'tapexact', text: pickedUp },
+    { command: 'expectexact', text: onMyWay, seconds: 35 },
+    { command: 'tapexact', text: onMyWay },
+    { command: 'expectexact', text: handedOver, seconds: 35 },
+    { command: 'tapexact', text: handedOver },
     { command: 'exec', name: 'courier-handoff' },
     { command: 'openurl', url: `tipami://track?code=${code}` },
     { command: 'expectid', text: 'native-track-scroll', seconds: 45 },
-    { command: 'expectexact', text: 'Delivered', seconds: 35 },
-    { command: 'shot', name: 'courier-delivered' },
+    { command: 'expectexact', text: copy.t('status.delivered'), seconds: 35 },
+    { command: 'shot', name: `courier-delivered-${locale}` },
   ]
 
   return {
@@ -151,7 +168,7 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
         acceptedLogin = (await response.clone().json()).access_token
       if (path === consolePath && relaunch && acceptedLogin)
         sessionRestored ||= headers.get('authorization') === `Bearer ${acceptedLogin}`
-      if (!delivered && path === trackingPath && method === 'GET') {
+      if (!delivered && path === trackingPath && method === 'GET' && headers.get('accept-language') === locale) {
         const result = await response.clone().json()
         if (result.data.status === 'DELIVERED')
           delivered = true
@@ -206,10 +223,10 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
       assert(sessionRestored, 'Restore the courier session after relaunch')
       assert(foregroundFix && backgroundFix, 'Record both foreground and background positions')
       assert(confirmedStop, 'Stop position uploads after disabling sharing')
-      assert(delivered, 'Read the assigned order’s delivered status through the buyer tracking endpoint')
+      assert(delivered, `Read the assigned order’s delivered status in ${locale} through the buyer tracking endpoint`)
       assert.equal(stored(foregroundFix), 1)
       assert.equal(stored(backgroundFix), 1)
-      return { sessionRestored, foregroundFixes: 1, replayedBackgroundFixes: 1, failedUploads, confirmedStop, delivered }
+      return { locale, sessionRestored, foregroundFixes: 1, replayedBackgroundFixes: 1, failedUploads, confirmedStop, delivered }
     },
   }
 }

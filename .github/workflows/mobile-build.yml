@@ -186,6 +186,14 @@ jobs:
           - suite: courier
             journey: courier
             artifacts: tipami-ios-courier-acceptance
+          - suite: courier (German)
+            journey: courier
+            locale: de
+            artifacts: tipami-ios-courier-de-acceptance
+          - suite: courier (Dutch)
+            journey: courier
+            locale: nl
+            artifacts: tipami-ios-courier-nl-acceptance
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -210,6 +218,7 @@ jobs:
           DB_CONNECTION: sqlite
           DB_DATABASE_PATH: ${{ runner.temp }}/tipami-ios-test.sqlite
           TIPAMI_IOS_TEST_JOURNEY: ${{ matrix.journey }}
+          TIPAMI_IOS_TEST_LOCALE: ${{ matrix.locale }}
         run: |
           set -euo pipefail
           logs="$RUNNER_TEMP/tipami-ios-acceptance"
@@ -316,7 +325,7 @@ jobs:
 
   android-acceptance:
     if: github.event_name != 'workflow_dispatch' || !inputs.hosted_android_payment
-    name: Verify the Android ${{ matrix.journey }} journey
+    name: Verify the Android ${{ matrix.journey }} journey${{ matrix.locale && format(' ({0})', matrix.locale) || '' }}
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -344,6 +353,16 @@ jobs:
             artifacts: tipami-android-acceptance
             readiness_path: /api/courier/1/console
             readiness_status: '401'
+          - journey: courier
+            locale: de
+            artifacts: tipami-android-courier-de-acceptance
+            readiness_path: /api/courier/1/console
+            readiness_status: '401'
+          - journey: courier
+            locale: nl
+            artifacts: tipami-android-courier-nl-acceptance
+            readiness_path: /api/courier/1/console
+            readiness_status: '401'
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -369,6 +388,7 @@ jobs:
           PORT_API: '47228'
           DB_CONNECTION: sqlite
           DB_DATABASE_PATH: ${{ runner.temp }}/tipami-android-test.sqlite
+          TIPAMI_ANDROID_TEST_LOCALE: ${{ matrix.locale }}
           JOURNEY: ${{ matrix.journey }}
           ARTIFACTS: ${{ matrix.artifacts }}
           READINESS_PATH: ${{ matrix.readiness_path }}
