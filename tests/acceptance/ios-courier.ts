@@ -92,12 +92,17 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
     { command: 'expectexact', text: 'Rosa Delgado', seconds: 35 },
   ]
   const selectLanguage: SimulatorStep[] = locale === 'en' ? [] : [
+    { command: 'swipe', direction: 'up' },
+    { command: 'swipe', direction: 'up' },
     { command: 'scrollto', text: `native-language-${locale}` },
     { command: 'tapexact', text: language.label },
     { command: 'labelid', id: `native-language-${locale}`, text: copy.t('native.account.language_selected', { language: language.label }) },
+    { command: 'swipe', direction: 'down' },
+    { command: 'swipe', direction: 'down' },
   ]
   const steps: SimulatorStep[] = [
     { command: 'tab', text: 'Account' },
+    { command: 'expectid', text: 'native-account-scroll' },
     ...selectLanguage,
     { command: 'scrollto', text: 'native-account-email' },
     { command: 'typeid', id: 'native-account-email', text: email },
