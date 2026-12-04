@@ -927,7 +927,8 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
-  test('Discover crops listing photos and keeps photo-free cards readable', async () => {
+  test('Discover keeps photo-free cards readable and resets category without changing the region', async () => {
+    const directoryRequests: URLSearchParams[] = []
     const places = [
       { id: 1, name: 'Photo Kitchen', slug: 'photo-kitchen', type: 'restaurant', photo: '/images/fixture.jpg' },
       { id: 2, name: 'Corner Kitchen', slug: 'corner-kitchen', type: 'restaurant' },
@@ -940,7 +941,11 @@ describe('native buyer changes', () => {
           return 'nativebuyerfixture'
       },
       api(path) {
-        return path.startsWith('/api/businesses?') ? { data: places, total: 2, nextOffset: null } : { data: [] }
+        const url = new URL(path, origin)
+        if (url.pathname !== '/api/businesses')
+          return { data: [] }
+        directoryRequests.push(url.searchParams)
+        return { data: places, total: 2, nextOffset: null }
       },
     })
     try {
@@ -950,6 +955,27 @@ describe('native buyer changes', () => {
       expect(photos[0].props.source?.uri).toBe(origin + '/images/fixture.jpg')
       expect(photos[0].props.objectFit).toBe('cover')
       expect(screen.texts()).toContain('Photo Kitchen')
+
+      const all = () => screen.byTestID('native-discover-category-all')!
+      const restaurant = () => screen.byTestID('native-discover-category-restaurant')!
+      const wuppertal = () => screen.byTestID('native-discover-region-wuppertal')!
+      screen.press(wuppertal())
+      screen.press(restaurant())
+      await screen.waitFor(() => directoryRequests.at(-1)?.get('type') === 'restaurant', 'Discover requests restaurant listings')
+      expect(wuppertal().props.accessibilityState).toMatchObject({ selected: true })
+      expect(restaurant().props.accessibilityState).toMatchObject({ selected: true })
+      expect(all().props.accessibilityState).toMatchObject({ selected: false })
+
+      await screen.waitFor(() => {
+        const reset = screen.byTestID('native-discover-reset-filters')
+        return Boolean(reset && reset.style.display !== 'none')
+      }, 'Discover shows the reset control')
+      screen.press(screen.byTestID('native-discover-reset-filters')!)
+      await screen.waitFor(() => directoryRequests.at(-1)?.get('type') === null, 'Discover requests all listing types again')
+      expect(directoryRequests.at(-1)?.get('lat')).toBe('51.2562')
+      expect(all().props.accessibilityState).toMatchObject({ selected: true })
+      expect(restaurant().props.accessibilityState).toMatchObject({ selected: false })
+      expect(wuppertal().props.accessibilityState).toMatchObject({ selected: true })
     }
     finally {
       screen.unmount()

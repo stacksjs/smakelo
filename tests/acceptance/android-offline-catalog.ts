@@ -22,6 +22,7 @@ const probe = createOfflineCatalogProbe()
 const photoPlace = 'Die Zwei'
 const noPhotoPlace = { name: 'Cafe Podzelny', slug: 'wuppertal-cafe-podzelny' }
 let checkingCardPhotos = false
+let noPhotoResponses = 0
 const transport = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -50,11 +51,13 @@ const transport = Bun.serve({
     if (checkingCardPhotos && request.method === 'GET' && url.pathname === '/api/businesses'
       && url.searchParams.get('q') === noPhotoPlace.name && response.ok) {
       // The seed catalog normally assigns every listing a fallback photo.
-      const page = await response.json() as { data: { slug: string, photo: string, photoSrcset: string }[] }
+      const page = await response.clone().json() as { data: { slug: string, photo: string, photoSrcset: string }[] }
       const place = page.data.find(place => place.slug === noPhotoPlace.slug)
-      assert(place, 'The catalog returned the listing for the no-photo check')
+      if (!place)
+        return response
       place.photo = ''
       place.photoSrcset = ''
+      noPhotoResponses++
       return Response.json(page)
     }
     return response
@@ -117,6 +120,10 @@ async function verifyNarrowCards() {
   assert.match(await device.adb('shell', 'am', 'get-config'), /\bw360dp\b/)
 
   const search = 'native-discover-search'
+  const reset = 'native-discover-reset-filters'
+  const all = 'native-discover-category-all'
+  const wuppertal = 'native-discover-region-wuppertal'
+  const selected = (node: Record<string, string>) => node.selected === 'true'
   for (const appearance of ['light', 'dark'] as const) {
     const nightMode = appearance === 'dark' ? 'yes' : 'no'
     await device.adb('shell', 'am', 'force-stop', packageName)
@@ -125,12 +132,13 @@ async function verifyNarrowCards() {
     for (const locale of acceptanceLocales) {
       const copy = acceptanceCopy(locale)
       const save = copy.t('business.save')
-      const reset = copy.t('native.browse.reset_filters')
       await selectLanguage(locale)
       await device.open('discover')
       await device.visible(search, 'up')
-      await device.press('Wuppertal', 'up')
-      await device.press(copy.t('search.all_types'), 'up')
+      await device.press(wuppertal, 'up')
+      await device.visible(wuppertal, 'up', true, undefined, selected)
+      await device.press(all, 'up')
+      await device.visible(all, 'up', true, undefined, selected)
 
       await device.enterText(search, photoPlace)
       await device.visible(photoPlace, 'down', false, 0.5, node => node.class !== 'android.widget.EditText')
@@ -145,9 +153,11 @@ async function verifyNarrowCards() {
         await device.visible('native-discover-scroll')
       }
       await device.press(reset, 'up')
-      await device.visible(search, 'up')
+      await device.visible(all, 'up', true, undefined, selected)
+      await device.visible(search, 'up', true, undefined, node => node.text !== photoPlace)
+      const previousNoPhotoResponses = noPhotoResponses
       await device.enterText(search, noPhotoPlace.name)
-      await device.visible(noPhotoPlace.name, 'down', false, 0.5, node => node.class !== 'android.widget.EditText')
+      await device.visible(noPhotoPlace.name, 'down', false, 0.5, node => node.class !== 'android.widget.EditText' && noPhotoResponses > previousNoPhotoResponses)
       await device.visible(save, 'down', true)
       await device.screenshot(`discover-360dp-${appearance}-${locale}-no-photo`)
       if (locale === 'de') {

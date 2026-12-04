@@ -315,7 +315,9 @@ onMount(() => {
         <Pressable
           :for="entry in NATIVE_REGIONS"
           :key="entry.slug"
+          :testID="'native-discover-region-' + entry.slug"
           :class="regionSlug() === entry.slug ? ui.chipActive : ui.chip"
+          :accessibilityState="{ selected: regionSlug() === entry.slug }"
           @click="regionSlug.set(entry.slug); search()"
         >
           <Text :class="regionSlug() === entry.slug ? ui.chipActiveText : ui.chipText" :text="entry.name" />
@@ -338,7 +340,9 @@ onMount(() => {
         <Pressable
           :for="cat in NATIVE_CATEGORIES"
           :key="cat || 'all'"
+          :testID="'native-discover-category-' + (cat || 'all')"
           :class="category() === cat ? ui.chipActive : ui.chip"
+          :accessibilityState="{ selected: category() === cat }"
           @click="category.set(cat); search()"
         >
           <Text :class="category() === cat ? ui.chipActiveText : ui.chipText" :text="copy.t(cat ? 'types.' + cat : 'search.all_types')" />
@@ -404,6 +408,7 @@ onMount(() => {
     <View :show="total() !== null" class="flex-row items-center justify-between mb-2 mt-4 mx-4">
       <Text :text="copy.tc('native.browse.results', total() ?? 0)" class="font-semibold text-[18px] text-fg tracking-[-0.02em]" />
       <Button
+        testID="native-discover-reset-filters"
         variant="ghost"
         :show="filtersActive() && (total() ?? 0) > 0"
         class="font-semibold text-[14px] text-link"
