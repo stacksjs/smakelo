@@ -50,6 +50,7 @@ on:
       - tests/acceptance/android-*.ts
       - tests/acceptance/ios-*.ts
       - tests/acceptance/native-tracking.ts
+      - tests/acceptance/offline-catalog.ts
   pull_request:
     branches: [main]
     paths:
@@ -99,6 +100,7 @@ on:
       - tests/acceptance/android-*.ts
       - tests/acceptance/ios-*.ts
       - tests/acceptance/native-tracking.ts
+      - tests/acceptance/offline-catalog.ts
   workflow_dispatch:
     inputs:
       hosted_android_payment:
@@ -344,6 +346,10 @@ jobs:
           - journey: tracking
             artifacts: tipami-android-tracking-acceptance
             readiness_path: /api/businesses/marisol-cocina
+            readiness_status: '200'
+          - journey: offline-catalog
+            artifacts: tipami-android-offline-catalog-acceptance
+            readiness_path: /api/businesses?partners_only=1
             readiness_status: '200'
           - journey: wallet
             artifacts: tipami-android-wallet-acceptance
