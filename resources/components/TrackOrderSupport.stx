@@ -1,10 +1,15 @@
 <script server>
-import { t } from '../../app/Actions/Locale/translate'
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const supportLocale = currentLocale()
+defineClientPayload({ supportLocale })
 </script>
 
 <script client lang="ts">
 import type { OrderIssueCategory, OrderIssueRecord } from '../../app/Actions/Order/issues'
-import { apiGet, money, send } from '../functions/session'
+import { ledgerAmount } from '../functions/ledger'
+import { apiGet, send } from '../functions/session'
+import { supportCardRefundUnderReview, supportRefreshDelay } from '../lib/order-support'
 
 const code = useReactiveProp('code', '')
 const order = useReactiveProp<{ status: string, currency?: string, dropoffPinCode?: string, handoff?: { mine?: boolean } } | null>('order', null)
@@ -58,13 +63,10 @@ function refundStatus(status: string) {
   return 'received'
 }
 
-const supportRefreshDelay = derived(() => {
-  if (issues().some(issue => refundStatus(issue.status) === 'pending'))
-    return 15_000
-  if (issues().some(issue => issue.status === 'refund_settlement_review'
-    || (issue.refundConfirmed && issue.approvedCents > issue.walletRestoredCents)))
-    return 60_000
-})
+function supportMoney(cents: number): string {
+  return ledgerAmount(cents, order()?.currency === 'eur' ? 'EUR' : 'USD', supportLocale)
+}
+
 const canSubmitIssue = derived(() => canReport() && !submittingIssue() && (!needsItems() || affectedItems().length > 0))
 
 function changeQuantity(orderItemId: number, quantity: number) {
@@ -224,7 +226,7 @@ effect(() => {
   if (!trackingCode || !status || !mine() || visibility() !== 'visible')
     return
   const request = new AbortController()
-  const delay = supportRefreshDelay()
+  const delay = supportRefreshDelay(issues())
   let refresh: ReturnType<typeof setTimeout> | undefined
   async function refreshSupport() {
     await loadSupport(trackingCode, request.signal)
@@ -323,17 +325,20 @@ effect(() => {
             <strong :if="iss.status === 'credit_issued'" class="block">{{ t('order_support.credit_issued') }}</strong>
             <strong :if="iss.status === 'rejected'" class="block">{{ t('order_support.rejected') }}</strong>
             <strong :if="iss.refundConfirmed" class="block">{{ t('order_support.refund_issued') }}</strong>
+            <strong :if="refundStatus(iss.status) === 'settlement'" class="block">{{ t('order_support.refund_card_review') }}</strong>
+            <span :if="supportCardRefundUnderReview(iss) > 0" class="block text-xs" style="color: var(--ink-soft)">
+              {{ t('order_support.refund_card_amount') }} <span class="tabular-nums">{{ supportMoney(supportCardRefundUnderReview(iss)) }}</span>
+            </span>
             <span :if="(iss.refundConfirmed || iss.status === 'refund_settlement_review') && iss.walletRestoredCents > 0" class="block text-xs" style="color: var(--ink-soft)">
-              {{ t('order_support.wallet_restored') }} <span class="tabular-nums">{{ money(iss.walletRestoredCents, order()?.currency || 'usd') }}</span>
+              {{ t('order_support.wallet_restored') }} <span class="tabular-nums">{{ supportMoney(iss.walletRestoredCents) }}</span>
             </span>
             <strong :if="refundStatus(iss.status) === 'pending'" class="block">{{ t('order_support.refund_pending') }}</strong>
             <strong :if="refundStatus(iss.status) === 'review'" class="block">{{ t('order_support.refund_review') }}</strong>
             <strong :if="refundStatus(iss.status) === 'failed'" class="block">{{ t('order_support.refund_failed') }}</strong>
             <strong :if="refundStatus(iss.status) === 'cancellation'" class="block">{{ t('order_support.refund_cancellation') }}</strong>
-            <strong :if="refundStatus(iss.status) === 'settlement'" class="block">{{ t('order_support.refund_card_review') }}</strong>
             <strong :if="!iss.refundConfirmed && iss.status !== 'credit_issued' && iss.status !== 'rejected' && refundStatus(iss.status) === 'received'" class="block">{{ t('order_support.report_received') }}</strong>
           </div>
-          <span :if="iss.approvedCents > 0 && (iss.refundConfirmed || iss.status === 'credit_issued')" class="font-medium tabular-nums" style="color: var(--accent)">{{ money(iss.approvedCents, order()?.currency || 'usd') }}</span>
+          <span :if="iss.approvedCents > 0 && (iss.refundConfirmed || iss.status === 'credit_issued')" class="font-medium tabular-nums" style="color: var(--accent)">{{ supportMoney(iss.approvedCents) }}</span>
         </div>
       </div>
 

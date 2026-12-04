@@ -2044,6 +2044,56 @@ describe('live native order tracking', () => {
     }
   }, 30_000)
 
+  test('a cancelled receipt refreshes a late card refund failure and keeps the restored wallet amount', async () => {
+    const supportTimerId = -2
+    let checkSupport: (() => void) | undefined
+    let status = 'refunded'
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      globals: {
+        setTimeout(callback: () => void, delay: number) {
+          if (delay !== 60_000)
+            return setTimeout(callback, delay)
+          checkSupport = callback
+          return supportTimerId
+        },
+        clearTimeout(timer: ReturnType<typeof setTimeout> | typeof supportTimerId) {
+          if (timer === supportTimerId)
+            checkSupport = undefined
+          else
+            clearTimeout(timer)
+        },
+      },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
+          return 'nativetrackingfixture'
+      },
+      api(path) {
+        if (path.endsWith('/issues')) {
+          return { data: [{ id: 7, category: 'missing_item', status, approvedCents: 450, walletRestoredCents: 125, refundConfirmed: status === 'refunded' }], canReport: false }
+        }
+        return { data: { status: 'CANCELLED', orderType: 'DELIVERY', currency: 'eur', handoff: { mine: true } } }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Missing item · Refund issued · €4.50') && Boolean(checkSupport), 'the cancelled receipt shows its confirmed refund and schedules a support check')
+      status = 'refund_settlement_review'
+      checkSupport!()
+      await screen.waitFor(() => screen.texts().includes('Missing item · Your card refund failed and is under review'), 'the receipt changes to settlement review while open')
+      expect(screen.texts()).toContain('Card refund amount · €3.25')
+      expect(screen.texts()).toContain('Returned to your wallet · €1.25')
+      expect(screen.texts()).not.toContain('Missing item · Refund issued · €4.50')
+
+      screen.background()
+      await screen.waitFor(() => !checkSupport, 'the background receipt stops polling support')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('a buyer adds food and a tip to a placed order from tracking, paying a paid order separately', async () => {
     const quotes: any[] = []
     const made: any[] = []
