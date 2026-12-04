@@ -996,19 +996,19 @@ onMount(() => {
         <Text :class="ui.titleStrong" :text="copy.t('discover.fulfilment_label')" />
         <View class="flex-row gap-2">
           <Pressable :show="shop()?.offersPickup" :class="fulfilment() === 'pickup' ? ui.chipActive : ui.chip"
-            :accessibilityLabel="copy.t('order.pickup')" :accessibilityState="{ selected: fulfilment() === 'pickup' }"
+            accessibilityRole="button" :accessibilityLabel="copy.t('order.pickup')" :accessibilityState="{ selected: fulfilment() === 'pickup' }"
             testID="native-checkout-fulfilment-pickup" @click="chooseFulfilment('pickup')"
           >
             <Text :class="fulfilment() === 'pickup' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.pickup')" />
           </Pressable>
           <Pressable :show="shop()?.offersDelivery" :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip"
-            :accessibilityLabel="copy.t('order.delivery')" :accessibilityState="{ selected: fulfilment() === 'delivery' }"
+            accessibilityRole="button" :accessibilityLabel="copy.t('order.delivery')" :accessibilityState="{ selected: fulfilment() === 'delivery' }"
             testID="native-checkout-fulfilment-delivery" @click="chooseFulfilment('delivery')"
           >
             <Text :class="fulfilment() === 'delivery' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.delivery')" />
           </Pressable>
           <Pressable :show="shop()?.offersDineIn && !group()" :class="fulfilment() === 'dine_in' ? ui.chipActive : ui.chip"
-            :accessibilityLabel="copy.t('order.dine_in')" :accessibilityState="{ selected: fulfilment() === 'dine_in' }"
+            accessibilityRole="button" :accessibilityLabel="copy.t('order.dine_in')" :accessibilityState="{ selected: fulfilment() === 'dine_in' }"
             testID="native-checkout-fulfilment-dine-in" @click="chooseFulfilment('dine_in')"
           >
             <Text :class="fulfilment() === 'dine_in' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.dine_in')" />
