@@ -96,9 +96,11 @@ export async function startAndroidDevice(sdk: string, artifactsDirectory: string
     const matches = matching(label)
     return waitFor(async () => {
       const nodes = await uiNodes()
-      const target = nodes.find(node => matches(node) && (!enabled || node.enabled === 'true') && visibleBounds(node))
-      if (target && (!ready || await ready(target)))
-        return target
+      const candidates = nodes.filter(node => matches(node) && (!enabled || node.enabled === 'true') && visibleBounds(node))
+      for (const candidate of candidates) {
+        if (!ready || await ready(candidate))
+          return candidate
+      }
       const scrollBounds = nodes.filter(node => node.scrollable === 'true').map(visibleBounds).find(Boolean)
       if (scrollBounds && remaining > 0) {
         remaining--
