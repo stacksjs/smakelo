@@ -230,6 +230,10 @@ const searchRemotely = everything.length >= listingLimit
         </div>
 
         <div class="discover-moods" role="group" aria-label="Quick presets">
+          <button type="button" class="discover-mood-chip" :aria-pressed="localsOnly() ? 'true' : 'false'" @click="localsOnly.set(!localsOnly())">
+            <i class="h-3.5 w-3.5 i-hugeicons-award-01" aria-hidden="true"></i>
+            <span>{{ t('tipami_features.discover_mood_locals') }}</span>
+          </button>
           <button type="button" class="discover-mood-chip" :aria-pressed="maxPrice() <= 2 ? 'true' : 'false'" @click="maxPrice.set(maxPrice() <= 2 ? 4 : 2)">
             <i class="h-3.5 w-3.5 i-hugeicons-coins-01" aria-hidden="true"></i>
             <span>{{ t('story.discover_mood_budget') }}</span>
@@ -466,6 +470,16 @@ const searchRemotely = everything.length >= listingLimit
                       <span :if="card.offersPickup">{{ t('order.pickup') }}</span>
                       <span :if="card.offersDineIn">{{ t('order.dine_in') }}</span>
                     </div>
+                    <div :if="card.localsRecommended || matchesTaste(card)" class="flex flex-wrap gap-1.5 mt-2">
+                      <span :if="card.localsRecommended" class="locals-seal">
+                        <i class="h-3.5 w-3.5 i-hugeicons-award-01" aria-hidden="true"></i>
+                        <span>{{ t('tipami_features.locals_seal') }}</span>
+                      </span>
+                      <span :if="matchesTaste(card)" class="taste-match-pill">
+                        <i class="h-3.5 w-3.5 i-hugeicons-favourite" aria-hidden="true"></i>
+                        <span>{{ t('tipami_features.prefs_match_badge') }}</span>
+                      </span>
+                    </div>
                     <div :if="proofFor(card.slug)" class="mt-2">
                       <SocialProofPill :label="proofFor(card.slug)" />
                     </div>
@@ -536,7 +550,9 @@ const searchRemotely = everything.length >= listingLimit
       const moreFilters = state(false)
       const partnersOnly = state(entry.get('partners') === '1')
       const followedOnly = state(entry.get('followed') === '1')
+      const localsOnly = state(entry.get('locals') === '1')
       const followedProof = state({})
+      const favoriteCuisines = state([])
       const cuisines = state([])
       const maxPrice = state(Number(entry.get('maxPrice')) >= 1 && Number(entry.get('maxPrice')) <= 4 ? Number(entry.get('maxPrice')) : 4)
       const minRating = state(Number(entry.get('minRating')) > 0 ? Number(entry.get('minRating')) : 0)
@@ -566,18 +582,34 @@ const searchRemotely = everything.length >= listingLimit
           .replace('{count}', String(Math.max(1, total - 1)))
       }
 
+      function matchesTaste(card) {
+        const favs = favoriteCuisines()
+        if (!favs.length)
+          return false
+        const hay = String(card.haystack || card.cuisine || '').toLowerCase()
+        return favs.some((tag) => hay.includes(String(tag).replace(/_/g, ' ')))
+      }
+
       async function loadFollowedProof() {
         if (!authToken()) {
           followedProof.set({})
           followedOnly.set(false)
+          favoriteCuisines.set([])
           return
         }
         try {
-          const response = await apiGet('/api/social/proof', 'no-store')
-          if (!response.ok)
-            return
-          const body = await response.json()
-          followedProof.set(body?.data && typeof body.data === 'object' ? body.data : {})
+          const [proofRes, profileRes] = await Promise.all([
+            apiGet('/api/social/proof', 'no-store'),
+            apiGet('/api/profile', 'no-store'),
+          ])
+          if (proofRes.ok) {
+            const body = await proofRes.json()
+            followedProof.set(body?.data && typeof body.data === 'object' ? body.data : {})
+          }
+          if (profileRes.ok) {
+            const pBody = await profileRes.json()
+            favoriteCuisines.set(Array.isArray(pBody?.data?.favoriteCuisines) ? pBody.data.favoriteCuisines : [])
+          }
         }
         catch {}
       }
@@ -600,6 +632,7 @@ const searchRemotely = everything.length >= listingLimit
         setOrDelete('when', when() === 'open' ? 'open' : '')
         setOrDelete('partners', partnersOnly() ? '1' : '')
         setOrDelete('followed', followedOnly() ? '1' : '')
+        setOrDelete('locals', localsOnly() ? '1' : '')
         setOrDelete('sort', sort() !== 'distance' ? sort() : '')
         setOrDelete('maxPrice', maxPrice() < 4 ? maxPrice() : '')
         setOrDelete('minRating', minRating() > 0 ? minRating() : '')
@@ -647,6 +680,9 @@ const searchRemotely = everything.length >= listingLimit
         if (followedOnly())
           list.push({ kind: 'followed', value: '1', label: say('social.filter_followed', 'Followed tasters') })
 
+        if (localsOnly())
+          list.push({ kind: 'locals', value: '1', label: say('tipami_features.discover_mood_locals', "Locals' Choice") })
+
         if (maxPrice() < 4)
           list.push({ kind: 'price', value: String(maxPrice()), label: currency + ' - ' + currency.repeat(maxPrice()) })
 
@@ -668,6 +704,8 @@ const searchRemotely = everything.length >= listingLimit
           partnersOnly.set(false)
         else if (chip.kind === 'followed')
           followedOnly.set(false)
+        else if (chip.kind === 'locals')
+          localsOnly.set(false)
         else if (chip.kind === 'price')
           maxPrice.set(4)
         else if (chip.kind === 'rating')
@@ -692,6 +730,7 @@ const searchRemotely = everything.length >= listingLimit
         when.set('any')
         partnersOnly.set(false)
         followedOnly.set(false)
+        localsOnly.set(false)
         fulfilment.set('')
         followMap.set(false)
         resetAdvanced()
@@ -893,6 +932,9 @@ const searchRemotely = everything.length >= listingLimit
             return false
 
           if (followedOnly() && !followedProof()[card.slug])
+            return false
+
+          if (localsOnly() && !card.localsRecommended)
             return false
 
           if (!options.ignoreTime && when() !== 'any' && card.openState !== 'open')

@@ -4,6 +4,7 @@ import { t } from '../../app/Actions/Locale/translate'
 const strTitle = t('story.onboarding_title')
 const strBody = t('story.onboarding_body')
 const strStepTastes = t('story.onboarding_step_tastes')
+const strStepCuisines = t('tipami_features.prefs_cuisines_title')
 const strStepFollow = t('story.onboarding_step_follow')
 const strDone = t('story.onboarding_done')
 const strSkip = t('story.onboarding_skip')
@@ -30,7 +31,17 @@ const DIETARY_QUICK = [
   { value: 'spicy', label: 'Loves spice' },
 ]
 
+const CUISINE_QUICK = [
+  { value: 'italian', label: 'Italian & Pasta' },
+  { value: 'ramen', label: 'Ramen' },
+  { value: 'tacos', label: 'Tacos' },
+  { value: 'bakery', label: 'Bakery' },
+  { value: 'coffee', label: 'Coffee' },
+  { value: 'regional', label: 'Regional' },
+]
+
 const selectedTags = state<string[]>([])
+const selectedCuisines = state<string[]>([])
 const tasters = state<FeaturedTaster[]>([])
 const busy = state(false)
 const busyHandle = state('')
@@ -62,6 +73,21 @@ async function toggleTag(value: string) {
   busy.set(true)
   try {
     await send('/api/profile', { dietaryTags: next })
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function toggleCuisine(value: string) {
+  if (busy())
+    return
+  const current = selectedCuisines()
+  const next = current.includes(value) ? current.filter(v => v !== value) : [...current, value]
+  selectedCuisines.set(next)
+  busy.set(true)
+  try {
+    await send('/api/profile', { favoriteCuisines: next })
   }
   finally {
     busy.set(false)
@@ -118,6 +144,23 @@ void loadSuggestions()
           @click="toggleTag(tag.value)"
         >
           <span>{{ tag.label }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mt-5">
+      <p class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">{{ strStepCuisines }}</p>
+      <div class="flex flex-wrap gap-2 mt-2.5">
+        <button
+          :for="cuisine in CUISINE_QUICK"
+          :key="cuisine.value"
+          type="button"
+          class="dietary-chip"
+          :aria-pressed="selectedCuisines().includes(cuisine.value) ? 'true' : 'false'"
+          :disabled="busy()"
+          @click="toggleCuisine(cuisine.value)"
+        >
+          <span>{{ cuisine.label }}</span>
         </button>
       </div>
     </div>

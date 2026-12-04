@@ -47,6 +47,7 @@ export function discoveryListing(business: BusinessResult, currency: string, loc
     price: currency.repeat(Math.max(1, Math.min(4, Number(business.priceTier) || 2))),
     rating: business.ratingAverage,
     ratingCount: business.ratingCount,
+    localsRecommended: Boolean(business.localsRecommended),
     distance: business.distanceMeters === null ? '' : formatDistance(business.distanceMeters, locale),
     distanceMeters: business.distanceMeters,
     openLabel: openingHours(business, translate),

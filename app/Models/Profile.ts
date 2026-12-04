@@ -83,5 +83,13 @@ export default defineModel({
       default: '[]',
       validation: { rule: schema.string().max(400) },
     },
+    /** JSON-encoded array of favorite cuisines/flavors for tailored recommendations. */
+    favoriteCuisines: {
+      order: 8,
+      required: true,
+      fillable: true,
+      default: '[]',
+      validation: { rule: schema.string().max(400) },
+    },
   },
 } as const)

@@ -10,9 +10,12 @@ import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistSta
 import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
 import { renderListOgCard, renderPersonOgCard, renderPlaceOgCard } from '../app/Actions/Media/og-card'
 import { readMediaPhoto, uploadBusinessPhoto, uploadReviewPhoto } from '../app/Actions/Media/photos'
+import { activeSurplusBags, createSurplusBag, reserveSurplusBag } from '../app/Actions/Business/surplus'
 import { submitPartnerInquiry } from '../app/Actions/Merchant/inquiries'
 import { kitchenStatusFor, kitchenTicketForOrder, merchantAnalytics, saveKitchenPrinter, setKitchenBusyMode } from '../app/Actions/Merchant/kitchen-ops'
 import { applyMenuImport, previewMenuImport } from '../app/Actions/Merchant/menu-import'
+import { inviteReferredRestaurant, merchantReferralSummary } from '../app/Actions/Merchant/referrals'
+import { saveBusinessStory } from '../app/Actions/Merchant/story'
 import { courierOfferPushConfigured, registerPushDevice } from '../app/Actions/Notify/dispatch'
 import { enableGroupSplitPay, groupSplitSummary, markGroupSharePaid } from '../app/Actions/Order/group-split'
 import { recheckOrderIssueRefund } from '../app/Actions/Order/issue-refund'
@@ -807,6 +810,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
       showsSaved: body.showsSaved,
       dietaryTags: body.dietaryTags,
       allergenExclusions: body.allergenExclusions,
+      favoriteCuisines: body.favoriteCuisines,
     })
     if (!saved.ok)
       return response.json({ message: saved.reason }, 422)
@@ -1012,6 +1016,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const res = await configureLoyaltyProgram(slug, {
       targetStamps: Number(body.targetStamps ?? 0),
       rewardCents: Number(body.rewardCents ?? 0),
+      rewardPercent: body.rewardPercent !== undefined ? Number(body.rewardPercent) : 0,
       minOrderCents: Number(body.minOrderCents ?? 0),
     })
     if (!res.ok)
@@ -1112,5 +1117,85 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
     return response.json({ data: res.inquiry }, 201)
+  })
+
+  // ── Surplus Rescue Bags (Too Good To Go / Retter-Tüten) ──
+  route.get('/surplus', async (request: any) => {
+    return response.json({
+      data: await activeSurplusBags({
+        market: request?.query?.market ? String(request.query.market) : undefined,
+        limit: Number(request?.query?.limit ?? 12),
+      }),
+    })
+  })
+
+  route.get('/businesses/{slug}/surplus', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    return response.json({
+      data: await activeSurplusBags({
+        businessSlug: slug,
+        limit: Number(request?.query?.limit ?? 10),
+        includeSoldOut: request?.query?.all === '1',
+      }),
+    })
+  })
+
+  route.post('/surplus/{id}/reserve', async (request: any) => {
+    const bagId = Number(request?.getParam?.('id') ?? 0)
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const res = await reserveSurplusBag(bagId, buyer, Number(body.quantity ?? 1))
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res }, 201)
+  })
+
+  route.post('/merchant/{slug}/surplus', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await createSurplusBag(slug, body)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.bag }, 201)
+  })
+
+  // ── Restaurant Story & Team Profile ──
+  route.post('/merchant/{slug}/story', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await saveBusinessStory(slug, body)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.story })
+  })
+
+  // ── Restaurant-to-Restaurant Referral Program ──
+  route.get('/merchant/{slug}/referrals', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const summary = await merchantReferralSummary(slug)
+    if (!summary)
+      return response.json({ message: 'Business not found.' }, 404)
+    return response.json({ data: summary })
+  })
+
+  route.post('/merchant/{slug}/referrals/invite', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await inviteReferredRestaurant(slug, body)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.referral }, 201)
   })
 }

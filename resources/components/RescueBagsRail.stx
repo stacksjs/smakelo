@@ -1,0 +1,132 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+export const market = String($props.market || '')
+export const hideHeading = $props.hideHeading === true || $props.hideHeading === 'true'
+export const limit = Number($props.limit || 6)
+
+const titleText = t('tipami_features.rescue_title')
+const ledeText = t('tipami_features.rescue_lede')
+const reserveLabel = t('tipami_features.rescue_reserve')
+const soldOutLabel = t('tipami_features.rescue_sold_out')
+const emptyText = t('tipami_features.rescue_empty')
+
+defineClientPayload({ market, limit, reserveLabel, soldOutLabel })
+</script>
+
+<script client lang="ts">
+import type { SurplusBagView } from '../../app/Actions/Business/surplus'
+import { placePath } from '../functions/activity'
+import { apiGet, money, send } from '../functions/session'
+import { showToast } from '../functions/toast'
+
+const bagMarket = useReactiveProp('market', {{ market }})
+const bagLimit = useReactiveProp('limit', {{ limit }})
+const reserveBtnText = {{ reserveLabel }}
+const soldOutBtnText = {{ soldOutLabel }}
+
+const bags = state<SurplusBagView[]>([])
+const loaded = state(false)
+const busyId = state<number | null>(null)
+const codes = state<Record<number, string>>({})
+
+async function loadBags() {
+  try {
+    const qs = new URLSearchParams()
+    const m = bagMarket()
+    if (m)
+      qs.set('market', String(m))
+    qs.set('limit', String(Number(bagLimit()) || 6))
+    const res = await apiGet(`/api/surplus?${qs.toString()}`)
+    if (res.ok) {
+      const body = await res.json().catch(() => ({}))
+      bags.set(Array.isArray(body?.data) ? body.data : [])
+    }
+  }
+  catch {
+    bags.set([])
+  }
+  finally {
+    loaded.set(true)
+  }
+}
+
+async function reserveBag(bag: SurplusBagView) {
+  if (!bag || busyId() === bag.id || bag.quantityRemaining < 1)
+    return
+  busyId.set(bag.id)
+  try {
+    const res = await send(`/api/surplus/${bag.id}/reserve`, { quantity: 1 })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      showToast(String(body?.message || 'Could not reserve bag.'), 'warning')
+      return
+    }
+    const code = String(body?.data?.reservation?.pickupCode || '')
+    const nextRem = Number(body?.data?.quantityRemaining ?? Math.max(0, bag.quantityRemaining - 1))
+    bags.set(bags().map(item => item.id === bag.id ? { ...item, quantityRemaining: nextRem } : item))
+    if (code) {
+      codes.set({ ...codes(), [bag.id]: code })
+      showToast(`Reserved! Pickup code: ${code}`, 'success')
+    }
+  }
+  catch {
+    showToast('Could not reserve bag.', 'warning')
+  }
+  finally {
+    busyId.set(null)
+  }
+}
+
+void loadBags()
+</script>
+
+<template>
+  <div class="rescue-rail">
+    @if (!hideHeading)
+      <div class="rescue-rail-head">
+        <h2 class="storefront-heading">{{ titleText }}</h2>
+        <p class="mt-1.5 text-[14px]" style="color: var(--ink-soft)">{{ ledeText }}</p>
+      </div>
+    @endif
+
+    <p :if="loaded() && bags().length === 0" x-cloak class="py-6 text-[14px]" style="color: var(--ink-soft)">{{ emptyText }}</p>
+
+    <div :if="bags().length > 0" x-cloak class="rescue-grid">
+      <article :for="bag in bags()" :key="bag.id" class="rescue-grid-card">
+        <div class="rescue-grid-media" :style="'background: linear-gradient(135deg, hsl(' + bag.hue + ', 55%, 45%), hsl(' + bag.hueEnd + ', 60%, 35%))'">
+          <img :if="bag.photo" :src="bag.photo" :alt="bag.businessName" loading="lazy" decoding="async" />
+          <span class="rescue-grid-badge">-{{ bag.savingsPercent }}%</span>
+          <span class="rescue-grid-stock">{{ bag.quantityRemaining > 0 ? `${bag.quantityRemaining} left` : soldOutBtnText }}</span>
+        </div>
+
+        <div class="rescue-grid-body">
+          <a class="rescue-grid-biz" :href="placePath(bag.businessSlug)">{{ bag.businessName }} · {{ bag.city }}</a>
+          <h3 class="rescue-grid-title">{{ bag.title }}</h3>
+          <p :if="bag.description" class="rescue-grid-desc">{{ bag.description }}</p>
+          <div class="rescue-grid-meta">
+            <span>
+              <i class="h-3.5 w-3.5 i-hugeicons-clock-01" aria-hidden="true"></i>
+              <span>{{ bag.pickupStart }} - {{ bag.pickupEnd }}</span>
+            </span>
+          </div>
+          <div class="rescue-grid-foot">
+            <div class="rescue-bag-prices">
+              <span class="rescue-price-old">{{ money(bag.originalPriceCents, bag.currency) }}</span>
+              <strong class="rescue-price-now">{{ money(bag.rescuePriceCents, bag.currency) }}</strong>
+            </div>
+            <button
+              type="button"
+              class="storefront-cta-small"
+              :disabled="busyId() === bag.id || bag.quantityRemaining < 1"
+              @click="reserveBag(bag)"
+            >
+              {{ bag.quantityRemaining < 1 ? soldOutBtnText : reserveBtnText }}
+            </button>
+          </div>
+          <div :if="codes()[bag.id]" class="rescue-code-badge mt-2">Code: {{ codes()[bag.id] }}</div>
+        </div>
+      </article>
+    </div>
+  </div>
+</template>

@@ -285,7 +285,7 @@ function typeIcon(type: string) {
           <div class="flex flex-wrap gap-2 items-center">
             <p class="storefront-eyebrow">
               <span class="status-dot" aria-hidden="true"></span>
-              <span>{{ localCount }}</span>
+              <span>{{ t('home.claim') }} · {{ localCount }}</span>
             </p>
             <nav class="flex flex-wrap gap-1 items-center" aria-label="{{ t('region.label') }}">
               @foreach (homeRegionLinks as entry)
@@ -450,6 +450,9 @@ function typeIcon(type: string) {
             <button type="button" role="tab" :aria-selected="tonightTab() === 'trending' ? 'true' : 'false'" @click="tonightTab.set('trending')">
               {{ t('story.tonight_tab_trending') }}
             </button>
+            <button type="button" role="tab" :aria-selected="tonightTab() === 'rescue' ? 'true' : 'false'" @click="tonightTab.set('rescue')">
+              {{ t('tipami_features.rescue_tab') }}
+            </button>
             @if (openCards.length > 0)
               <button type="button" role="tab" :aria-selected="tonightTab() === 'open' ? 'true' : 'false'" @click="tonightTab.set('open')">
                 {{ t('story.tonight_tab_open') }}
@@ -483,6 +486,11 @@ function typeIcon(type: string) {
                         <span class="flex-none rating-chip"><i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>{{ place.ratingAverage }} <span>({{ place.ratingCount }})</span></span>
                       @endif
                     </div>
+                    @if (place.localsRecommended)
+                      <div class="mt-1.5">
+                        <LocalsSealBadge />
+                      </div>
+                    @endif
                     <p>{{ place.cuisine || place.type }} · {{ place.price }} · {{ place.city }}</p>
                     <div class="listing-meta meta-row">
                       @if (place.openState === 'open')
@@ -519,6 +527,10 @@ function typeIcon(type: string) {
 
         <div :if="tonightTab() === 'trending'" x-cloak>
           <TrendingDishesRail market="{{ region.market }}" limit="6" hideHeading="true" />
+        </div>
+
+        <div :if="tonightTab() === 'rescue'" x-cloak>
+          <RescueBagsRail market="{{ region.market }}" limit="6" hideHeading="true" />
         </div>
 
         @if (openCards.length > 0)

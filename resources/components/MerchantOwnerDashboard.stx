@@ -1,0 +1,501 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+export const slug = String($props.slug || '')
+export const currency = String($props.currency || 'usd')
+
+const labels = {
+  title: t('tipami_features.dash_title'),
+  tabAnalytics: t('tipami_features.dash_tab_analytics'),
+  tabStory: t('tipami_features.dash_tab_story'),
+  tabRescue: t('tipami_features.dash_tab_rescue'),
+  tabLoyalty: t('tipami_features.dash_tab_loyalty'),
+  tabReferrals: t('tipami_features.dash_tab_referrals'),
+  revenue: t('tipami_features.dash_revenue'),
+  orders: t('tipami_features.dash_orders'),
+  avgOrder: t('tipami_features.dash_avg_order'),
+  repeat: t('tipami_features.dash_repeat'),
+  savedComm: t('tipami_features.dash_saved_comm'),
+  topDishes: t('tipami_features.dash_top_dishes'),
+  peakHours: t('tipami_features.dash_peak_hours'),
+  peakEmpty: t('tipami_features.dash_peak_empty'),
+  storyTitle: t('tipami_features.story_editor_title'),
+  storySave: t('tipami_features.story_save_btn'),
+  storySaved: t('tipami_features.story_saved'),
+  rescueCreateTitle: t('tipami_features.rescue_create_title'),
+  rescueCreateBtn: t('tipami_features.rescue_create_btn'),
+  stampsTitle: t('tipami_features.stamps_title'),
+  stampsPreset50: t('tipami_features.stamps_preset_50'),
+  refTitle: t('tipami_features.b2b_ref_title'),
+  refCodeLabel: t('tipami_features.b2b_ref_code_label'),
+  refCopy: t('tipami_features.b2b_ref_copy'),
+  refInvitePlaceholder: t('tipami_features.b2b_ref_invite_placeholder'),
+  refInviteBtn: t('tipami_features.b2b_ref_invite_btn'),
+  refPending: t('tipami_features.b2b_ref_status_pending'),
+  refQualified: t('tipami_features.b2b_ref_status_qualified'),
+  refEarned: t('tipami_features.b2b_ref_earned'),
+}
+
+defineClientPayload({ slug, currency, labels })
+</script>
+
+<script client lang="ts">
+import type { SurplusBagView } from '../../app/Actions/Business/surplus'
+import type { MerchantAnalyticsReport } from '../../app/Actions/Merchant/kitchen-ops'
+import type { MerchantReferralSummary } from '../../app/Actions/Merchant/referrals'
+import { apiGet, money, send } from '../functions/session'
+import { showToast } from '../functions/toast'
+
+const activeSlug = useReactiveProp('slug', {{ slug }})
+const activeCurrency = useReactiveProp('currency', {{ currency }})
+const ui = {{ labels }}
+
+const tab = state<'analytics' | 'story' | 'rescue' | 'loyalty' | 'referrals'>('analytics')
+const loading = state(false)
+const analytics = state<MerchantAnalyticsReport | null>(null)
+const bags = state<SurplusBagView[]>([])
+const referrals = state<MerchantReferralSummary | null>(null)
+
+// Story editor state
+const ownerName = state('')
+const storyHeadline = state('')
+const storyBody = state('')
+const teamPhotoUrl = state('')
+const ownerFavoriteDish = state('')
+const storySaving = state(false)
+
+// Rescue bag form state
+const bagTitle = state('')
+const bagDesc = state('')
+const bagOrigPrice = state('18.00')
+const bagRescuePrice = state('5.90')
+const bagQty = state('5')
+const bagPickupStart = state('19:30')
+const bagPickupEnd = state('21:00')
+const bagSaving = state(false)
+
+// Stamp card form state
+const targetStamps = state('5')
+const rewardPercent = state('50')
+const rewardAmount = state('0')
+const loyaltySaving = state(false)
+
+// Referral invite state
+const referredName = state('')
+const inviteSaving = state(false)
+
+const maxPeakCount = derived(() => {
+  const report = analytics()
+  if (!report || !report.peakHours.length)
+    return 1
+  return Math.max(1, ...report.peakHours.map(h => h.orders))
+})
+
+function barHeight(count: number): string {
+  const pct = Math.max(8, Math.round((count / maxPeakCount()) * 100))
+  return `height: ${pct}%`
+}
+
+function formatHour(hour: number): string {
+  return `${String(hour).padStart(2, '0')}:00`
+}
+
+async function loadAll(slugValue: string) {
+  if (!slugValue)
+    return
+  loading.set(true)
+  try {
+    const enc = encodeURIComponent(slugValue)
+    const [aRes, bRes, sRes, rRes] = await Promise.all([
+      apiGet(`/api/merchant/${enc}/analytics?days=30`, 'no-store'),
+      apiGet(`/api/businesses/${enc}`, 'no-store'),
+      apiGet(`/api/businesses/${enc}/surplus?all=1`, 'no-store'),
+      apiGet(`/api/merchant/${enc}/referrals`, 'no-store'),
+    ])
+    if (aRes.ok) {
+      const body = await aRes.json().catch(() => ({}))
+      analytics.set(body?.data ?? null)
+    }
+    if (bRes.ok) {
+      const body = await bRes.json().catch(() => ({}))
+      const data = body?.data ?? body
+      const st = data?.story
+      ownerName.set(String(st?.ownerName ?? ''))
+      storyHeadline.set(String(st?.headline ?? ''))
+      storyBody.set(String(st?.body ?? ''))
+      teamPhotoUrl.set(String(st?.teamPhotoUrl ?? ''))
+      ownerFavoriteDish.set(String(st?.favoriteDish ?? ''))
+      const lp = data?.loyaltyProgram
+      if (lp) {
+        targetStamps.set(String(lp.targetStamps ?? 5))
+        rewardPercent.set(String(lp.rewardPercent ?? 0))
+        rewardAmount.set(lp.rewardCents ? (Number(lp.rewardCents) / 100).toFixed(2) : '0')
+      }
+    }
+    if (sRes.ok) {
+      const body = await sRes.json().catch(() => ({}))
+      bags.set(Array.isArray(body?.data) ? body.data : [])
+    }
+    if (rRes.ok) {
+      const body = await rRes.json().catch(() => ({}))
+      referrals.set(body?.data ?? null)
+    }
+  }
+  catch {}
+  finally {
+    loading.set(false)
+  }
+}
+
+effect(() => {
+  const s = String(activeSlug() || '')
+  if (s)
+    void loadAll(s)
+})
+
+async function saveStory() {
+  const s = String(activeSlug() || '')
+  if (!s || storySaving())
+    return
+  storySaving.set(true)
+  try {
+    const res = await send(`/api/merchant/${encodeURIComponent(s)}/story`, {
+      ownerName: ownerName().trim(),
+      headline: storyHeadline().trim(),
+      body: storyBody().trim(),
+      teamPhotoUrl: teamPhotoUrl().trim(),
+      favoriteDish: ownerFavoriteDish().trim(),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      showToast(String(body?.message || 'Could not save story.'), 'warning')
+      return
+    }
+    showToast(ui.storySaved, 'success')
+  }
+  finally {
+    storySaving.set(false)
+  }
+}
+
+async function createBag() {
+  const s = String(activeSlug() || '')
+  if (!s || bagSaving())
+    return
+  bagSaving.set(true)
+  try {
+    const res = await send(`/api/merchant/${encodeURIComponent(s)}/surplus`, {
+      title: bagTitle().trim(),
+      description: bagDesc().trim(),
+      originalPriceCents: Math.round(Number(bagOrigPrice().replace(',', '.')) * 100),
+      rescuePriceCents: Math.round(Number(bagRescuePrice().replace(',', '.')) * 100),
+      quantityTotal: Number(bagQty() || 3),
+      pickupStart: bagPickupStart().trim(),
+      pickupEnd: bagPickupEnd().trim(),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      showToast(String(body?.message || 'Could not publish rescue bag.'), 'warning')
+      return
+    }
+    if (body?.data)
+      bags.set([body.data, ...bags()])
+    bagTitle.set('')
+    bagDesc.set('')
+    showToast('Rescue bag published!', 'success')
+  }
+  finally {
+    bagSaving.set(false)
+  }
+}
+
+function applyFiveStampPreset() {
+  targetStamps.set('5')
+  rewardPercent.set('50')
+  rewardAmount.set('0')
+  void saveLoyalty()
+}
+
+async function saveLoyalty() {
+  const s = String(activeSlug() || '')
+  if (!s || loyaltySaving())
+    return
+  loyaltySaving.set(true)
+  try {
+    const res = await send(`/api/merchant/${encodeURIComponent(s)}/loyalty`, {
+      targetStamps: Number(targetStamps() || 0),
+      rewardPercent: Number(rewardPercent() || 0),
+      rewardCents: Math.round(Number(rewardAmount().replace(',', '.')) * 100),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      showToast(String(body?.message || 'Could not save stamp card.'), 'warning')
+      return
+    }
+    showToast('Stamp card updated!', 'success')
+  }
+  finally {
+    loyaltySaving.set(false)
+  }
+}
+
+async function copyReferralCode() {
+  const code = referrals()?.shareCode
+  if (!code)
+    return
+  try {
+    await navigator.clipboard?.writeText(code)
+    showToast(`Copied ${code}`, 'success')
+  }
+  catch {
+    showToast(code, 'default')
+  }
+}
+
+async function sendReferralInvite() {
+  const s = String(activeSlug() || '')
+  const name = referredName().trim()
+  if (!s || !name || inviteSaving())
+    return
+  inviteSaving.set(true)
+  try {
+    const res = await send(`/api/merchant/${encodeURIComponent(s)}/referrals/invite`, {
+      referredBusinessName: name,
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      showToast(String(body?.message || 'Could not save invite.'), 'warning')
+      return
+    }
+    referredName.set('')
+    const current = referrals()
+    if (current && body?.data)
+      referrals.set({ ...current, referrals: [body.data, ...current.referrals] })
+    showToast('Referral recorded!', 'success')
+  }
+  finally {
+    inviteSaving.set(false)
+  }
+}
+</script>
+
+<template>
+  <section id="owner-dashboard" class="mt-8 console-section-card scroll-mt-24" aria-labelledby="owner-dash-heading">
+    <div class="flex flex-wrap gap-3 items-center justify-between">
+      <h2 id="owner-dash-heading" class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">
+        {{ ui.title }}
+      </h2>
+      <div class="tonight-tabs" role="tablist" aria-label="{{ ui.title }}">
+        <button type="button" role="tab" :aria-selected="tab() === 'analytics' ? 'true' : 'false'" @click="tab.set('analytics')">{{ ui.tabAnalytics }}</button>
+        <button type="button" role="tab" :aria-selected="tab() === 'story' ? 'true' : 'false'" @click="tab.set('story')">{{ ui.tabStory }}</button>
+        <button type="button" role="tab" :aria-selected="tab() === 'rescue' ? 'true' : 'false'" @click="tab.set('rescue')">{{ ui.tabRescue }}</button>
+        <button type="button" role="tab" :aria-selected="tab() === 'loyalty' ? 'true' : 'false'" @click="tab.set('loyalty')">{{ ui.tabLoyalty }}</button>
+        <button type="button" role="tab" :aria-selected="tab() === 'referrals' ? 'true' : 'false'" @click="tab.set('referrals')">{{ ui.tabReferrals }}</button>
+      </div>
+    </div>
+
+    {{-- Tab 1: Revenue, Top Dishes & Peak Hours --}}
+    <div :if="tab() === 'analytics'" class="mt-6 space-y-6">
+      <div :if="analytics()" class="grid gap-3 grid-cols-2 sm:grid-cols-5">
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">{{ ui.revenue }}</span>
+          <strong class="owner-kpi-val">{{ money(analytics()?.grossRevenueCents || 0, analytics()?.currency || activeCurrency()) }}</strong>
+        </div>
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">{{ ui.orders }}</span>
+          <strong class="owner-kpi-val">{{ analytics()?.orderCount || 0 }}</strong>
+        </div>
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">{{ ui.avgOrder }}</span>
+          <strong class="owner-kpi-val">{{ money(analytics()?.averageOrderCents || 0, analytics()?.currency || activeCurrency()) }}</strong>
+        </div>
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">{{ ui.repeat }}</span>
+          <strong class="owner-kpi-val">{{ analytics()?.repeatBuyerRatePercent || 0 }}%</strong>
+        </div>
+        <div class="owner-kpi-card owner-kpi-accent">
+          <span class="owner-kpi-label">{{ ui.savedComm }}</span>
+          <strong class="owner-kpi-val">{{ money(analytics()?.estimatedCommissionSavedCents || 0, analytics()?.currency || activeCurrency()) }}</strong>
+        </div>
+      </div>
+
+      <div :if="analytics()" class="grid gap-6 lg:grid-cols-2">
+        <div class="owner-panel">
+          <h3 class="font-semibold text-[15px]">{{ ui.topDishes }}</h3>
+          <p :if="!analytics()?.topDishes?.length" class="mt-3 text-[13.5px]" style="color: var(--ink-soft)">{{ ui.peakEmpty }}</p>
+          <ul :if="analytics()?.topDishes?.length" class="mt-3 space-y-2.5">
+            <li :for="dish in analytics()?.topDishes || []" :key="dish.productId" class="flex gap-3 items-center justify-between p-3 rounded-xl" style="background: var(--paper)">
+              <div class="min-w-0">
+                <p class="font-semibold text-[14px] truncate">{{ dish.name }}</p>
+                <p class="text-[12px]" style="color: var(--ink-soft)">
+                  {{ dish.unitsSold }} sold
+                  <span :if="dish.approvalPercent !== null"> · {{ dish.approvalPercent }}% liked</span>
+                </p>
+              </div>
+              <strong class="tabular-nums text-[14px]">{{ money(dish.revenueCents, analytics()?.currency || activeCurrency()) }}</strong>
+            </li>
+          </ul>
+        </div>
+
+        <div class="owner-panel">
+          <h3 class="font-semibold text-[15px]">{{ ui.peakHours }}</h3>
+          <p :if="!analytics()?.peakHours?.length" class="mt-3 text-[13.5px]" style="color: var(--ink-soft)">{{ ui.peakEmpty }}</p>
+          <div :if="analytics()?.peakHours?.length" class="peak-hours-chart mt-4" role="img" aria-label="{{ ui.peakHours }}">
+            <div :for="slot in analytics()?.peakHours || []" :key="slot.hour" class="peak-bar-col">
+              <span class="peak-bar-count">{{ slot.orders }}</span>
+              <div class="peak-bar-track">
+                <span class="peak-bar-fill" :style="barHeight(slot.orders)"></span>
+              </div>
+              <span class="peak-bar-hour">{{ formatHour(slot.hour) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {{-- Tab 2: Restaurant Story & Team --}}
+    <form :if="tab() === 'story'" @submit.prevent="saveStory()" class="mt-6 grid gap-4 sm:grid-cols-2">
+      <div class="sm:col-span-2">
+        <h3 class="font-semibold text-[16px]">{{ ui.storyTitle }}</h3>
+      </div>
+      <label class="block">
+        <span class="block mb-1 font-medium text-[13px]">Owner / Team name</span>
+        <input type="text" maxlength="100" :value="ownerName()" @input="ownerName.set($event.target.value)" class="account-input" placeholder="e.g. Elena & Marco Rossi">
+      </label>
+      <label class="block">
+        <span class="block mb-1 font-medium text-[13px]">Owner's favorite dish</span>
+        <input type="text" maxlength="120" :value="ownerFavoriteDish()" @input="ownerFavoriteDish.set($event.target.value)" class="account-input" placeholder="e.g. Tajarin al Tartufo">
+      </label>
+      <label class="block sm:col-span-2">
+        <span class="block mb-1 font-medium text-[13px]">Headline</span>
+        <input type="text" maxlength="160" :value="storyHeadline()" @input="storyHeadline.set($event.target.value)" class="account-input" placeholder="What makes your kitchen special?">
+      </label>
+      <label class="block sm:col-span-2">
+        <span class="block mb-1 font-medium text-[13px]">Your story</span>
+        <textarea rows="4" maxlength="1200" :value="storyBody()" @input="storyBody.set($event.target.value)" class="account-input" placeholder="Share your history, ingredients, and craft."></textarea>
+      </label>
+      <label class="block sm:col-span-2">
+        <span class="block mb-1 font-medium text-[13px]">Team photo URL (optional)</span>
+        <input type="url" maxlength="500" :value="teamPhotoUrl()" @input="teamPhotoUrl.set($event.target.value)" class="account-input" placeholder="https://...">
+      </label>
+      <div class="sm:col-span-2">
+        <button type="submit" :disabled="storySaving()" class="storefront-cta-small">{{ ui.storySave }}</button>
+      </div>
+    </form>
+
+    {{-- Tab 3: Rescue Bags (Too Good To Go) --}}
+    <div :if="tab() === 'rescue'" class="mt-6 space-y-6">
+      <form @submit.prevent="createBag()" class="grid gap-4 sm:grid-cols-3 p-4 rounded-2xl" style="background: var(--paper)">
+        <div class="sm:col-span-3">
+          <h3 class="font-semibold text-[15px]">{{ ui.rescueCreateTitle }}</h3>
+        </div>
+        <label class="block sm:col-span-2">
+          <span class="block mb-1 font-medium text-[13px]">Bag title</span>
+          <input type="text" required minlength="3" maxlength="120" :value="bagTitle()" @input="bagTitle.set($event.target.value)" class="account-input" placeholder="Evening Pastry & Bread Rescue Bag">
+        </label>
+        <label class="block">
+          <span class="block mb-1 font-medium text-[13px]">Quantity</span>
+          <input type="number" min="1" max="50" required :value="bagQty()" @input="bagQty.set($event.target.value)" class="account-input">
+        </label>
+        <label class="block">
+          <span class="block mb-1 font-medium text-[13px]">Original value</span>
+          <input type="text" required :value="bagOrigPrice()" @input="bagOrigPrice.set($event.target.value)" class="account-input">
+        </label>
+        <label class="block">
+          <span class="block mb-1 font-medium text-[13px]">Rescue price</span>
+          <input type="text" required :value="bagRescuePrice()" @input="bagRescuePrice.set($event.target.value)" class="account-input">
+        </label>
+        <div class="grid gap-2 grid-cols-2">
+          <label class="block">
+            <span class="block mb-1 font-medium text-[13px]">Pickup from</span>
+            <input type="text" :value="bagPickupStart()" @input="bagPickupStart.set($event.target.value)" class="account-input">
+          </label>
+          <label class="block">
+            <span class="block mb-1 font-medium text-[13px]">Until</span>
+            <input type="text" :value="bagPickupEnd()" @input="bagPickupEnd.set($event.target.value)" class="account-input">
+          </label>
+        </div>
+        <label class="block sm:col-span-3">
+          <span class="block mb-1 font-medium text-[13px]">What might be inside?</span>
+          <input type="text" maxlength="320" :value="bagDesc()" @input="bagDesc.set($event.target.value)" class="account-input" placeholder="Freshly baked loaves, buns, or surprise portions from today.">
+        </label>
+        <div class="sm:col-span-3">
+          <button type="submit" :disabled="bagSaving()" class="storefront-cta-small">{{ ui.rescueCreateBtn }}</button>
+        </div>
+      </form>
+
+      <div :if="bags().length > 0" class="space-y-2">
+        <div :for="bag in bags()" :key="bag.id" class="flex flex-wrap gap-3 items-center justify-between p-4 rounded-2xl" style="background: var(--paper)">
+          <div>
+            <strong>{{ bag.title }}</strong>
+            <p class="text-[12.5px]" style="color: var(--ink-soft)">{{ bag.pickupStart }} - {{ bag.pickupEnd }} · {{ bag.quantityRemaining }} / {{ bag.quantityTotal }} left</p>
+          </div>
+          <div class="flex gap-2 items-center">
+            <span class="rescue-price-old">{{ money(bag.originalPriceCents, bag.currency) }}</span>
+            <strong class="rescue-price-now">{{ money(bag.rescuePriceCents, bag.currency) }}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {{-- Tab 4: 5-Stamp Loyalty Card --}}
+    <form :if="tab() === 'loyalty'" @submit.prevent="saveLoyalty()" class="mt-6 space-y-4">
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <h3 class="font-semibold text-[16px]">{{ ui.stampsTitle }}</h3>
+        <button type="button" class="pill" :disabled="loyaltySaving()" @click="applyFiveStampPreset()">
+          <i class="h-4 w-4 i-hugeicons-star-award-01" aria-hidden="true"></i>
+          {{ ui.stampsPreset50 }}
+        </button>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-3">
+        <label class="block">
+          <span class="block mb-1 font-medium text-[13px]">Orders to fill card</span>
+          <input type="number" min="0" max="30" :value="targetStamps()" @input="targetStamps.set($event.target.value)" class="account-input">
+        </label>
+        <label class="block">
+          <span class="block mb-1 font-medium text-[13px]">Percent off reward (%)</span>
+          <input type="number" min="0" max="100" :value="rewardPercent()" @input="rewardPercent.set($event.target.value)" class="account-input">
+        </label>
+        <label class="block">
+          <span class="block mb-1 font-medium text-[13px]">Or fixed credit amount</span>
+          <input type="text" :value="rewardAmount()" @input="rewardAmount.set($event.target.value)" class="account-input">
+        </label>
+      </div>
+      <button type="submit" :disabled="loyaltySaving()" class="storefront-cta-small">Save stamp card</button>
+    </form>
+
+    {{-- Tab 5: Restaurant-to-Restaurant Referral Program --}}
+    <div :if="tab() === 'referrals'" class="mt-6 space-y-5">
+      <div :if="referrals()" class="flex flex-wrap gap-4 items-center justify-between p-5 rounded-2xl" style="background: var(--accent-soft)">
+        <div>
+          <span class="text-[12px] font-semibold uppercase tracking-[0.12em]" style="color: var(--action)">{{ ui.refCodeLabel }}</span>
+          <p class="mt-1 font-mono font-bold text-[22px]">{{ referrals()?.shareCode || '' }}</p>
+          <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">
+            {{ ui.refEarned }}: <strong>{{ money(referrals()?.totalEarnedCents || 0, referrals()?.currency || activeCurrency()) }}</strong> ({{ referrals()?.qualifiedCount || 0 }} qualified)
+          </p>
+        </div>
+        <button type="button" class="storefront-cta-small" @click="copyReferralCode()">{{ ui.refCopy }}</button>
+      </div>
+
+      <form @submit.prevent="sendReferralInvite()" class="flex flex-wrap gap-3 items-end">
+        <label class="flex-1 min-w-[220px]">
+          <span class="block mb-1 font-medium text-[13px]">{{ ui.refTitle }}</span>
+          <input type="text" required minlength="2" maxlength="140" :value="referredName()" @input="referredName.set($event.target.value)" class="account-input" placeholder="{{ ui.refInvitePlaceholder }}">
+        </label>
+        <button type="submit" :disabled="inviteSaving()" class="storefront-cta-small">{{ ui.refInviteBtn }}</button>
+      </form>
+
+      <div :if="referrals()?.referrals?.length" class="space-y-2">
+        <div :for="item in referrals()?.referrals || []" :key="item.id" class="flex flex-wrap gap-3 items-center justify-between p-3.5 rounded-xl" style="background: var(--paper)">
+          <div>
+            <strong>{{ item.referredBusinessName }}</strong>
+            <p class="font-mono text-[12px]" style="color: var(--ink-soft)">{{ item.code }}</p>
+          </div>
+          <span class="pill" :style="item.status === 'qualified' || item.status === 'paid' ? 'background: var(--mint-soft); color: var(--mint-ink)' : ''">
+            {{ item.status === 'qualified' || item.status === 'paid' ? ui.refQualified : ui.refPending }}
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>

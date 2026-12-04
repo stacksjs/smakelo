@@ -31,6 +31,7 @@ const fulfilment = state('')
 const openOnly = state(false)
 const partnersOnly = state(false)
 const followedOnly = state(false)
+const localsOnly = state(false)
 const followedProof = state<Record<string, { count?: number, tasters?: Array<{ name: string }> }>>({})
 const sortBy = state<'distance' | 'rating' | 'name'>('distance')
 const places = state<BusinessResult[]>([])
@@ -54,8 +55,14 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 const region = derived(() => regionBySlug(regionSlug()))
 const currencyFor = (place: { currency?: string }) => nativeCurrencySymbol(place.currency ?? region().currency)
 const hasFollowedProof = derived(() => Object.keys(followedProof()).length > 0)
-const shownPlaces = derived(() => followedOnly() ? places().filter(place => Boolean(followedProof()[place.slug])) : places())
-const filtersActive = derived(() => Boolean(query().trim() || category() || fulfilment() || openOnly() || partnersOnly() || followedOnly()))
+const shownPlaces = derived(() => places().filter((place) => {
+  if (followedOnly() && !followedProof()[place.slug])
+    return false
+  if (localsOnly() && !place.localsRecommended)
+    return false
+  return true
+}))
+const filtersActive = derived(() => Boolean(query().trim() || category() || fulfilment() || openOnly() || partnersOnly() || followedOnly() || localsOnly()))
 
 function proofFor(slug: string): string {
   const entry = followedProof()[slug]
@@ -127,6 +134,7 @@ function resetFilters() {
   openOnly.set(false)
   partnersOnly.set(false)
   followedOnly.set(false)
+  localsOnly.set(false)
   search()
 }
 
@@ -344,6 +352,14 @@ onMount(() => {
           <Text :class="partnersOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('home.demo_kitchens')" />
         </Pressable>
         <Pressable
+          :class="localsOnly() ? ui.chipActive : ui.chip"
+          :accessibilityState="{ selected: localsOnly() }"
+          testID="native-discover-locals"
+          @click="localsOnly.set(!localsOnly())"
+        >
+          <Text :class="localsOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('tipami_features.discover_mood_locals')" />
+        </Pressable>
+        <Pressable
           :show="hasFollowedProof()"
           :class="followedOnly() ? ui.chipActive : ui.chip"
           :accessibilityState="{ selected: followedOnly() }"
@@ -423,6 +439,9 @@ onMount(() => {
               <Text :show="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :text="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :class="ui.caption" />
             </View>
             <Text :show="deliveryLine(place)" :text="deliveryLine(place)" class="mt-0.5 font-medium text-[13px] text-fg" />
+            <View :show="place.localsRecommended" class="mt-1">
+              <LocalsSealBadge :label="copy.t('tipami_features.locals_seal')" />
+            </View>
             <View :show="proofFor(place.slug)" class="mt-1">
               <SocialProofPill :label="proofFor(place.slug)" />
             </View>

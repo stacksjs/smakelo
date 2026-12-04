@@ -113,11 +113,24 @@ export interface PlaceViewModel {
   claimBody: string
   reviewsClosed: string
   hasRating: boolean
+  localFiveStarCount: number
+  localsRecommended: boolean
+  story: {
+    ownerName: string
+    headline: string
+    body: string
+    teamPhotoUrl: string
+    favoriteDish: string
+  } | null
   isPartner: boolean
   ordersPaused: boolean
   acceptsWaitlist: boolean
   effectivePrepMinutes: number
   loyaltyLabel: string
+  loyaltyTargetStamps: number
+  loyaltyRewardCents: number
+  loyaltyRewardPercent: number
+  currency: string
   photos: Array<{ url: string, caption: string, alt: string }>
   topDishes: Array<{
     productId: number
@@ -221,14 +234,31 @@ function baseViewModel(found: any, locale: string): Omit<PlaceViewModel, 'popula
     claimBody: say('place.claim_body', locale, { name }),
     reviewsClosed: say('place.reviews_closed', locale, { name }),
     hasRating: Number(business.rating_count ?? 0) > 0,
+    localFiveStarCount: Number(found?.localFiveStarCount ?? 0),
+    localsRecommended: found?.localsRecommended === true,
+    story: found?.story
+      ? {
+          ownerName: String(found.story.ownerName ?? ''),
+          headline: String(found.story.headline ?? ''),
+          body: String(found.story.body ?? ''),
+          teamPhotoUrl: String(found.story.teamPhotoUrl ?? ''),
+          favoriteDish: String(found.story.favoriteDish ?? ''),
+        }
+      : null,
     isPartner: Number(business.is_partner) === 1,
     ordersPaused: Number(business.is_partner) === 1 && found?.ordersPaused === true,
     acceptsWaitlist: found?.acceptsWaitlist === true || Number(business.accepts_waitlist ?? 0) === 1,
     effectivePrepMinutes: Number(found?.effectivePrepMinutes ?? business.prep_time_minutes ?? 20),
+    loyaltyTargetStamps: Number(found?.loyaltyProgram?.targetStamps ?? 0),
+    loyaltyRewardCents: Number(found?.loyaltyProgram?.rewardCents ?? 0),
+    loyaltyRewardPercent: Number(found?.loyaltyProgram?.rewardPercent ?? 0),
+    currency,
     loyaltyLabel: found?.loyaltyProgram
       ? say('storefront_refresh.loyalty', locale, {
           count: Number(found.loyaltyProgram.targetStamps),
-          reward: new Intl.NumberFormat(locale, { style: 'currency', currency }).format(found.loyaltyProgram.rewardCents / 100),
+          reward: Number(found.loyaltyProgram.rewardPercent ?? 0) > 0
+            ? `${Number(found.loyaltyProgram.rewardPercent)}%`
+            : new Intl.NumberFormat(locale, { style: 'currency', currency }).format(found.loyaltyProgram.rewardCents / 100),
         })
       : '',
     photos: uploadedPhotos,

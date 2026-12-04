@@ -173,7 +173,21 @@ const clientStrings = JSON.stringify({
         @endforeach
       </div>
 
-      <section id="partner-apply" class="mb-24 mt-14 p-6 sm:p-10 rounded-[1.75rem] scroll-mt-24" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)" aria-labelledby="partner-apply-heading">
+      <section class="mt-12 p-6 sm:p-8 rounded-[1.5rem]" style="background: var(--accent-soft); border: 1px solid var(--line)" aria-labelledby="partner-referral-heading">
+        <div class="flex flex-wrap gap-4 items-center justify-between">
+          <div class="max-w-2xl">
+            <p class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--action)">
+              <i class="h-3.5 w-3.5 i-hugeicons-gift" aria-hidden="true"></i>
+              {{ t('tipami_features.b2b_ref_title') }}
+            </p>
+            <h2 id="partner-referral-heading" class="mt-2 font-semibold text-[22px] tracking-[-0.025em]">{{ t('tipami_features.b2b_ref_title') }}</h2>
+            <p class="mt-1.5 leading-relaxed text-[14.5px]" style="color: var(--ink-soft)">{{ t('tipami_features.b2b_ref_body', { bonus: '50 € / $50' }) }}</p>
+          </div>
+          <a href="#partner-apply" class="storefront-cta-small">{{ t('story.partner_inquiry_submit') }}</a>
+        </div>
+      </section>
+
+      <section id="partner-apply" class="mb-24 mt-10 p-6 sm:p-10 rounded-[1.75rem] scroll-mt-24" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)" aria-labelledby="partner-apply-heading">
         <div class="max-w-2xl">
           <h2 id="partner-apply-heading" class="storefront-heading">{{ t('story.partner_inquiry_title') }}</h2>
           <p class="mt-2.5 leading-relaxed text-[15px]" style="color: var(--ink-soft)">{{ t('story.partner_inquiry_body') }}</p>
@@ -218,6 +232,10 @@ const clientStrings = JSON.stringify({
             <input type="number" min="0" max="100000" :value="monthlyOrders()" @input="monthlyOrders.set($event.target.value)" class="account-input">
           </label>
           <label class="block sm:col-span-2">
+            <span class="block mb-1.5 font-medium text-[13px]">{{ t('tipami_features.partner_ref_input') }}</span>
+            <input type="text" maxlength="48" placeholder="TIPAMI-..." :value="referralCode()" @input="referralCode.set($event.target.value)" class="account-input">
+          </label>
+          <label class="block sm:col-span-2">
             <span class="block mb-1.5 font-medium text-[13px]">{{ t('story.partner_inquiry_notes') }}</span>
             <textarea rows="3" maxlength="1200" :value="notes()" @input="notes.set($event.target.value)" class="account-input"></textarea>
           </label>
@@ -246,6 +264,7 @@ const clientStrings = JSON.stringify({
       const contactName = state('')
       const contactEmail = state('')
       const monthlyOrders = state('')
+      const referralCode = state('')
       const notes = state('')
       const inquiryBusy = state(false)
       const inquirySent = state(false)
@@ -264,6 +283,7 @@ const clientStrings = JSON.stringify({
             contactName: contactName().trim(),
             contactEmail: contactEmail().trim(),
             monthlyOrders: Number(monthlyOrders() || 0),
+            referralCode: referralCode().trim().toUpperCase(),
             notes: notes().trim(),
           })
           const body = await res.json().catch(() => ({}))

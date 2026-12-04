@@ -4,6 +4,8 @@ import { isKitchenPaused } from '@stacksjs/commerce/kitchen-status'
 import { bayesianRating } from '@stacksjs/commerce/ranking'
 import { db } from '@stacksjs/database'
 import { listBusinessPhotos } from '../Media/photos'
+import type { BusinessStory } from '../Merchant/story'
+import { storyFromRow } from '../Merchant/story'
 import { menuProducts } from '../Order/menu'
 import { menuAvailability } from '../Order/menu-availability'
 import { loadHours, marketTimezone } from './business-hours'
@@ -50,6 +52,8 @@ export interface BusinessSearchQuery {
   maxEtaMinutes?: number
   /** Only show places with an active coupon/promo. */
   hasPromo?: boolean
+  /** Only show places that earned the "Recommended by locals" trust seal. */
+  localsOnly?: boolean
   sort?: 'distance' | 'rating' | 'name' | 'recommended'
   limit?: number
   offset?: number
@@ -76,6 +80,8 @@ interface BusinessSearchMatch {
   currency: string
   ratingAverage: number
   ratingCount: number
+  localFiveStarCount: number
+  localsRecommended: boolean
   isPartner: boolean
   ordersPaused: boolean
   offersDelivery: boolean
@@ -126,6 +132,14 @@ function parseJsonStringArray(raw: unknown): string[] {
 
 function isKitchenPausedNow(pausedUntil: unknown, nowMs: number): boolean {
   return isKitchenPaused(pausedUntil ? String(pausedUntil) : null, new Date(nowMs))
+}
+
+/**
+ * "Recommended by locals" seal ("Von Einheimischen empfohlen").
+ * Earned through repeated 5-star local reviews or consistently high ratings.
+ */
+export function isLocalsRecommended(fiveStarCount: number, ratingAverage: number, ratingCount: number): boolean {
+  return fiveStarCount >= 3 || (ratingAverage >= 4.6 && ratingCount >= 5)
 }
 
 function recommendedScore(item: BusinessSearchMatch): number {
@@ -203,10 +217,11 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
 
   const candidateIds = inRadius.map(({ row }) => Number(row.id))
 
-  // Load dishes (only when text, dietary, or allergen filtering needs them) and active promos.
+  // Load dishes (only when text, dietary, or allergen filtering needs them), active promos, and 5-star local review counts.
   const matchingDishesByBiz = new Map<number, MatchingDishSnippet[]>()
   const dietaryQualifiedBizIds = new Set<number>()
   const promoBizIds = new Set<number>()
+  const fiveStarCountByBiz = new Map<number, number>()
 
   if (candidateIds.length > 0 && needsProductScan) {
     const productRows = await db.selectFrom('products')
@@ -242,15 +257,30 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
 
   if (candidateIds.length > 0) {
     const nowIso = new Date().toISOString()
-    const couponRows = await db.unsafe(`
-      SELECT DISTINCT business_id
-      FROM coupons
-      WHERE business_id IN (${candidateIds.map(() => '?').join(',')})
-        AND is_active = 1
-        AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
-    `, [...candidateIds, nowIso]).execute() as Array<{ business_id: number }>
+    const [rawCoupons, rawFiveStars] = await Promise.all([
+      db.unsafe(`
+        SELECT DISTINCT business_id
+        FROM coupons
+        WHERE business_id IN (${candidateIds.map(() => '?').join(',')})
+          AND is_active = 1
+          AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
+      `, [...candidateIds, nowIso]).execute(),
+      db.unsafe(`
+        SELECT business_id, COUNT(*) AS n
+        FROM business_reviews
+        WHERE business_id IN (${candidateIds.map(() => '?').join(',')})
+          AND is_published = 1
+          AND deleted_at IS NULL
+          AND rating >= 5
+        GROUP BY business_id
+      `, candidateIds).execute(),
+    ])
+    const couponRows = rawCoupons as unknown as Array<{ business_id: number }>
+    const fiveStarRows = rawFiveStars as unknown as Array<{ business_id: number, n: number }>
     for (const c of couponRows)
       promoBizIds.add(Number(c.business_id))
+    for (const fs of fiveStarRows)
+      fiveStarCountByBiz.set(Number(fs.business_id), Number(fs.n ?? 0))
   }
 
   const candidates = inRadius.filter(({ row }) => {
@@ -260,6 +290,12 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
 
     if (query.hasPromo && !promoBizIds.has(bizId))
       return false
+
+    if (query.localsOnly) {
+      const fiveStars = fiveStarCountByBiz.get(bizId) ?? 0
+      if (!isLocalsRecommended(fiveStars, Number(row.rating_average ?? 0), Number(row.rating_count ?? 0)))
+        return false
+    }
 
     if (words.length > 0) {
       const haystack = [row.name, row.cuisine, row.description, row.city]
@@ -327,6 +363,12 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
       currency: market?.currency || FALLBACK_CURRENCY,
       ratingAverage: Number(row.rating_average ?? 0),
       ratingCount: Number(row.rating_count ?? 0),
+      localFiveStarCount: fiveStarCountByBiz.get(bizId) ?? 0,
+      localsRecommended: isLocalsRecommended(
+        fiveStarCountByBiz.get(bizId) ?? 0,
+        Number(row.rating_average ?? 0),
+        Number(row.rating_count ?? 0),
+      ),
       isPartner,
       ordersPaused,
       offersDelivery: Number(row.offers_delivery) === 1,
@@ -455,7 +497,10 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
   effectivePrepMinutes: number
   acceptsWaitlist: boolean
   inStorePriceGuarantee: boolean
-  loyaltyProgram: { targetStamps: number, rewardCents: number, minOrderCents: number } | null
+  localFiveStarCount: number
+  localsRecommended: boolean
+  story: BusinessStory | null
+  loyaltyProgram: { targetStamps: number, rewardCents: number, rewardPercent: number, minOrderCents: number } | null
   photos: Awaited<ReturnType<typeof listBusinessPhotos>>
   topDishes: DishSentimentBadge[]
   hours: OpeningInterval[]
@@ -609,9 +654,16 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
   const effectivePrepMinutes = Math.max(5, Number(business.prep_time_minutes ?? 20)) + Math.max(0, Number(business.busy_prep_bump_minutes ?? 0))
   const targetStamps = Number(business.loyalty_target_stamps ?? 0)
   const rewardCents = Number(business.loyalty_reward_cents ?? 0)
-  const loyaltyProgram = targetStamps > 0 && rewardCents > 0
-    ? { targetStamps, rewardCents, minOrderCents: Number(business.loyalty_min_order_cents ?? 0) }
+  const rewardPercent = Number(business.loyalty_reward_percent ?? 0)
+  const loyaltyProgram = targetStamps > 0 && (rewardCents > 0 || rewardPercent > 0)
+    ? { targetStamps, rewardCents, rewardPercent, minOrderCents: Number(business.loyalty_min_order_cents ?? 0) }
     : null
+  const localFiveStarCount = reviews.filter(r => Number(r.rating ?? 0) >= 5).length
+  const localsRecommended = isLocalsRecommended(
+    localFiveStarCount,
+    Number(business.rating_average ?? 0),
+    Number(business.rating_count ?? 0),
+  )
 
   return {
     business,
@@ -620,6 +672,9 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
     effectivePrepMinutes,
     acceptsWaitlist: Number(business.accepts_waitlist ?? 0) === 1,
     inStorePriceGuarantee: Number(business.is_partner) === 1,
+    localFiveStarCount,
+    localsRecommended,
+    story: storyFromRow(business),
     loyaltyProgram,
     photos,
     topDishes,

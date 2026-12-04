@@ -250,8 +250,14 @@ const canonicalPath = '/manage'
               <a :href="'/review-code?business=' + encodeURIComponent(view()?.business?.slug || '')" class="storefront-cta-small storefront-secondary">{{ t('review_code.title') }}</a>
               <a :if="view()?.business?.offersDineIn || view()?.counts?.tables" href="#dine-tabs" class="storefront-cta-small storefront-secondary">{{ t('merchant_tabs.title') }}</a>
               <a :href="'/earnings?party=business:' + (view()?.business?.id || '')" class="storefront-cta-small storefront-secondary">{{ t('earnings.title') }}</a>
+              <a href="#owner-dashboard" class="storefront-cta-small storefront-secondary">
+                <i class="h-4 w-4 i-hugeicons-analytics-up" aria-hidden="true"></i>
+                {{ t('tipami_features.dash_title') }}
+              </a>
             </div>
           </div>
+
+          <MerchantOwnerDashboard :slug="slug()" :currency="view()?.business?.currency || 'usd'" />
 
           <div :if="view()?.business?.type === 'home_kitchen'">
             <HomeKitchenControls

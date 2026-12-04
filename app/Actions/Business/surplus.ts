@@ -1,0 +1,301 @@
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { visualFor } from './identity'
+import { customerForBuyer } from '../Visitor/identity'
+
+/**
+ * Surplus Rescue Bags ("Too Good To Go" / Retter-Tüten).
+ *
+ * Kitchens and bakeries list end-of-day or soon-to-expire surprise bags at a
+ * steep discount. Diners reserve one in a tap, receive a short pickup code,
+ * and prevent good food from going to waste.
+ */
+
+export interface SurplusBagView {
+  id: number
+  uuid: string
+  businessId: number
+  businessSlug: string
+  businessName: string
+  city: string
+  cuisine: string
+  currency: string
+  title: string
+  description: string
+  originalPriceCents: number
+  rescuePriceCents: number
+  savingsPercent: number
+  quantityTotal: number
+  quantityRemaining: number
+  pickupStart: string
+  pickupEnd: string
+  dietaryTags: string[]
+  photo: string
+  hue: number
+  hueEnd: number
+}
+
+export interface CreateSurplusBagInput {
+  title?: unknown
+  description?: unknown
+  originalPriceCents?: unknown
+  rescuePriceCents?: unknown
+  quantityTotal?: unknown
+  pickupStart?: unknown
+  pickupEnd?: unknown
+  dietaryTags?: unknown
+}
+
+export interface SurplusReservationView {
+  id: number
+  uuid: string
+  bagId: number
+  businessSlug: string
+  businessName: string
+  title: string
+  quantity: number
+  totalCents: number
+  currency: string
+  pickupCode: string
+  pickupStart: string
+  pickupEnd: string
+}
+
+function parseTags(raw: unknown): string[] {
+  if (Array.isArray(raw))
+    return raw.map(v => String(v).trim().toLowerCase()).filter(Boolean).slice(0, 8)
+  if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed))
+        return parsed.map(v => String(v).trim().toLowerCase()).filter(Boolean).slice(0, 8)
+    }
+    catch {}
+  }
+  return []
+}
+
+function toBagView(row: Record<string, unknown>): SurplusBagView {
+  const original = Math.max(100, Number(row.original_price_cents ?? 0))
+  const rescue = Math.max(100, Number(row.rescue_price_cents ?? 0))
+  const savingsPercent = original > rescue
+    ? Math.max(1, Math.min(95, Math.round(((original - rescue) / original) * 100)))
+    : 0
+  const visual = visualFor({
+    name: row.business_name,
+    slug: row.business_slug,
+    type: row.business_type,
+    cuisine: row.cuisine,
+  })
+  return {
+    id: Number(row.id),
+    uuid: String(row.uuid ?? ''),
+    businessId: Number(row.business_id),
+    businessSlug: String(row.business_slug ?? ''),
+    businessName: String(row.business_name ?? ''),
+    city: String(row.city ?? ''),
+    cuisine: String(row.cuisine ?? ''),
+    currency: String(row.currency ?? 'usd').toLowerCase(),
+    title: String(row.title ?? ''),
+    description: String(row.description ?? ''),
+    originalPriceCents: original,
+    rescuePriceCents: rescue,
+    savingsPercent,
+    quantityTotal: Number(row.quantity_total ?? 1),
+    quantityRemaining: Number(row.quantity_remaining ?? 0),
+    pickupStart: String(row.pickup_start ?? '19:30'),
+    pickupEnd: String(row.pickup_end ?? '21:00'),
+    dietaryTags: parseTags(row.dietary_tags),
+    photo: visual.photo,
+    hue: visual.hue,
+    hueEnd: visual.hueEnd,
+  }
+}
+
+export async function activeSurplusBags(options: {
+  market?: string
+  businessSlug?: string
+  limit?: number
+  includeSoldOut?: boolean
+} = {}): Promise<SurplusBagView[]> {
+  const limit = Math.max(1, Math.min(48, Math.trunc(options.limit ?? 12)))
+  const params: unknown[] = []
+  const where: string[] = ['sb.is_active = 1', 'b.deleted_at IS NULL']
+
+  if (!options.includeSoldOut)
+    where.push('sb.quantity_remaining > 0')
+
+  if (options.businessSlug) {
+    where.push('b.slug = ?')
+    params.push(options.businessSlug)
+  }
+
+  if (options.market) {
+    where.push('m.slug = ?')
+    params.push(options.market)
+  }
+
+  params.push(limit)
+
+  const rows = await db.unsafe(`
+    SELECT
+      sb.*,
+      b.slug AS business_slug,
+      b.name AS business_name,
+      b.city,
+      b.cuisine,
+      b.type AS business_type,
+      COALESCE(m.currency, 'usd') AS currency
+    FROM surplus_bags sb
+    JOIN businesses b ON b.id = sb.business_id
+    LEFT JOIN markets m ON m.id = b.market_id
+    WHERE ${where.join(' AND ')}
+    ORDER BY sb.quantity_remaining DESC, sb.id DESC
+    LIMIT ?
+  `, params).execute() as unknown as Array<Record<string, unknown>>
+
+  return rows.map(toBagView)
+}
+
+export async function createSurplusBag(
+  businessSlug: string,
+  input: CreateSurplusBagInput,
+): Promise<{ ok: true, bag: SurplusBagView } | { ok: false, status: 404 | 422, reason: string }> {
+  const title = String(input.title ?? '').trim().slice(0, 120)
+  const description = String(input.description ?? '').trim().slice(0, 320)
+  const originalPriceCents = Math.round(Number(input.originalPriceCents ?? 0))
+  const rescuePriceCents = Math.round(Number(input.rescuePriceCents ?? 0))
+  const quantityTotal = Math.max(1, Math.min(50, Math.round(Number(input.quantityTotal ?? 3) || 3)))
+  const pickupStart = String(input.pickupStart ?? '19:30').trim().slice(0, 20) || '19:30'
+  const pickupEnd = String(input.pickupEnd ?? '21:00').trim().slice(0, 20) || '21:00'
+  const dietaryTags = parseTags(input.dietaryTags)
+
+  if (title.length < 3)
+    return { ok: false, status: 422, reason: 'Give the rescue bag a short title (at least 3 characters).' }
+  if (!Number.isFinite(originalPriceCents) || originalPriceCents < 300)
+    return { ok: false, status: 422, reason: 'Original value must be at least 3.00.' }
+  if (!Number.isFinite(rescuePriceCents) || rescuePriceCents < 100 || rescuePriceCents >= originalPriceCents)
+    return { ok: false, status: 422, reason: 'Rescue price must be at least 1.00 and lower than the original value.' }
+
+  const biz = await db.unsafe(`
+    SELECT b.id, b.slug, b.name, b.city, b.cuisine, b.type, COALESCE(m.currency, 'usd') AS currency
+    FROM businesses b
+    LEFT JOIN markets m ON m.id = b.market_id
+    WHERE b.slug = ? AND b.deleted_at IS NULL
+    LIMIT 1
+  `, [businessSlug]).execute() as unknown as Array<Record<string, unknown>>
+
+  const business = biz[0]
+  if (!business)
+    return { ok: false, status: 404, reason: 'Business not found.' }
+
+  const uuid = crypto.randomUUID()
+  await db.unsafe(`
+    INSERT INTO surplus_bags
+      (uuid, business_id, title, description, original_price_cents, rescue_price_cents, quantity_total, quantity_remaining, pickup_start, pickup_end, dietary_tags, is_active)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+  `, [
+    uuid,
+    Number(business.id),
+    title,
+    description,
+    originalPriceCents,
+    rescuePriceCents,
+    quantityTotal,
+    quantityTotal,
+    pickupStart,
+    pickupEnd,
+    JSON.stringify(dietaryTags),
+  ]).execute()
+
+  const inserted = await db.unsafe(`
+    SELECT
+      sb.*,
+      b.slug AS business_slug,
+      b.name AS business_name,
+      b.city,
+      b.cuisine,
+      b.type AS business_type,
+      COALESCE(m.currency, 'usd') AS currency
+    FROM surplus_bags sb
+    JOIN businesses b ON b.id = sb.business_id
+    LEFT JOIN markets m ON m.id = b.market_id
+    WHERE sb.uuid = ?
+    LIMIT 1
+  `, [uuid]).execute() as unknown as Array<Record<string, unknown>>
+
+  return { ok: true, bag: toBagView(inserted[0]!) }
+}
+
+export async function reserveSurplusBag(
+  bagId: number,
+  buyer: { visitorToken: unknown, userId: number | null },
+  quantityInput = 1,
+): Promise<{ ok: true, reservation: SurplusReservationView, quantityRemaining: number } | { ok: false, status: 403 | 404 | 409 | 422, reason: string }> {
+  if (!Number.isSafeInteger(bagId) || bagId < 1)
+    return { ok: false, status: 422, reason: 'Invalid rescue bag ID.' }
+
+  const quantity = Math.max(1, Math.min(5, Math.round(Number(quantityInput) || 1)))
+  const customerId = await customerForBuyer(buyer.visitorToken, buyer.userId, 'Local Rescuer')
+  if (!customerId)
+    return { ok: false, status: 403, reason: 'Sign in or enable cookies to reserve a rescue bag.' }
+
+  return await db.transaction(async () => {
+    const rows = await db.unsafe(`
+      SELECT
+        sb.*,
+        b.slug AS business_slug,
+        b.name AS business_name,
+        COALESCE(m.currency, 'usd') AS currency
+      FROM surplus_bags sb
+      JOIN businesses b ON b.id = sb.business_id
+      LEFT JOIN markets m ON m.id = b.market_id
+      WHERE sb.id = ? AND sb.is_active = 1 AND b.deleted_at IS NULL
+      LIMIT 1
+    `, [bagId]).execute() as unknown as Array<Record<string, unknown>>
+
+    const bag = rows[0]
+    if (!bag)
+      return { ok: false as const, status: 404 as const, reason: 'Rescue bag not found.' }
+
+    const remaining = Number(bag.quantity_remaining ?? 0)
+    if (remaining < quantity)
+      return { ok: false as const, status: 409 as const, reason: remaining === 0 ? 'This rescue bag is sold out for today.' : `Only ${remaining} left.` }
+
+    const nextRemaining = remaining - quantity
+    await db.unsafe(
+      'UPDATE surplus_bags SET quantity_remaining = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [nextRemaining, bagId],
+    ).execute()
+
+    const uuid = crypto.randomUUID()
+    const pickupCode = `RES-${uuid.replaceAll('-', '').slice(0, 6).toUpperCase()}`
+    const totalCents = Number(bag.rescue_price_cents) * quantity
+
+    await db.unsafe(`
+      INSERT INTO surplus_reservations
+        (uuid, surplus_bag_id, customer_id, quantity, total_cents, pickup_code, status)
+      VALUES (?, ?, ?, ?, ?, ?, 'reserved')
+    `, [uuid, bagId, customerId, quantity, totalCents, pickupCode]).execute()
+
+    const inserted = await db.unsafe('SELECT last_insert_rowid() AS id').execute() as unknown as Array<Record<string, unknown>>
+
+    return {
+      ok: true as const,
+      quantityRemaining: nextRemaining,
+      reservation: {
+        id: Number(inserted[0]?.id ?? 0),
+        uuid,
+        bagId,
+        businessSlug: String(bag.business_slug ?? ''),
+        businessName: String(bag.business_name ?? ''),
+        title: String(bag.title ?? ''),
+        quantity,
+        totalCents,
+        currency: String(bag.currency ?? 'usd').toLowerCase(),
+        pickupCode,
+        pickupStart: String(bag.pickup_start ?? '19:30'),
+        pickupEnd: String(bag.pickup_end ?? '21:00'),
+      },
+    }
+  }, sqliteWriteOptions())
+}

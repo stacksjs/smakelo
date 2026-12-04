@@ -1,0 +1,127 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+export const slug = String($props.slug || '')
+export const targetStamps = Math.max(1, Number($props.targetStamps || 5))
+export const rewardCents = Number($props.rewardCents || 0)
+export const rewardPercent = Number($props.rewardPercent || 0)
+export const currency = String($props.currency || 'usd').toLowerCase()
+export const locale = String($props.locale || 'en')
+
+const titleText = t('tipami_features.stamps_title')
+const rewardText = rewardPercent > 0
+  ? t('tipami_features.stamps_reward_pct', { target: targetStamps, percent: rewardPercent })
+  : t('tipami_features.stamps_reward_cents', {
+      target: targetStamps,
+      reward: new Intl.NumberFormat(locale, { style: 'currency', currency }).format(rewardCents / 100),
+    })
+const redeemLabel = t('tipami_features.stamps_redeem')
+const redeemedMsg = t('tipami_features.stamps_redeemed')
+const signInHint = t('tipami_features.stamps_sign_in')
+const slots = Array.from({ length: Math.min(10, targetStamps) }, (_, idx) => idx + 1)
+
+defineClientPayload({ slug, targetStamps, currency, redeemedMsg })
+</script>
+
+<script client lang="ts">
+import { apiGet, send } from '../functions/session'
+import { showToast } from '../functions/toast'
+
+const stampSlug = {{ slug }}
+const target = Number({{ targetStamps }} || 5)
+const stampCurrency = {{ currency }}
+const redeemedText = {{ redeemedMsg }}
+
+const stamps = state(0)
+const readyToRedeem = state(false)
+const redeeming = state(false)
+const statusMsg = state('')
+
+async function loadCard() {
+  try {
+    const res = await apiGet(`/api/loyalty?currency=${encodeURIComponent(stampCurrency)}`)
+    if (!res.ok)
+      return
+    const body = await res.json().catch(() => ({}))
+    const cards = Array.isArray(body?.data?.cards) ? body.data.cards : []
+    const mine = cards.find((c: { businessSlug?: string }) => c.businessSlug === stampSlug)
+    if (mine) {
+      stamps.set(Number(mine.stamps || 0))
+      readyToRedeem.set(Boolean(mine.readyToRedeem))
+    }
+  }
+  catch {}
+}
+
+async function redeem() {
+  if (redeeming() || !readyToRedeem())
+    return
+  redeeming.set(true)
+  statusMsg.set('')
+  try {
+    const res = await send(`/api/loyalty/${encodeURIComponent(stampSlug)}/redeem`, {})
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      statusMsg.set(String(body?.message || 'Could not redeem yet.'))
+      return
+    }
+    const nextStamps = Number(body?.data?.remainingStamps ?? 0)
+    stamps.set(nextStamps)
+    readyToRedeem.set(nextStamps >= target)
+    statusMsg.set(redeemedText)
+    showToast(redeemedText, 'success')
+  }
+  catch {
+    statusMsg.set('Could not redeem yet.')
+  }
+  finally {
+    redeeming.set(false)
+  }
+}
+
+void loadCard()
+</script>
+
+<template>
+  <section class="stamp-card" aria-label="{{ titleText }}">
+    <div class="stamp-card-head">
+      <div>
+        <span class="stamp-card-kicker">
+          <i class="h-3.5 w-3.5 i-hugeicons-star-award-01" aria-hidden="true"></i>
+          {{ titleText }}
+        </span>
+        <p class="stamp-card-reward">{{ rewardText }}</p>
+      </div>
+      <span class="stamp-card-counter">{{ stamps() }} / {{ target }}</span>
+    </div>
+
+    <div class="stamp-card-dots" role="list" aria-label="{{ titleText }}">
+      @foreach (slots as n)
+        <span
+          class="stamp-dot"
+          role="listitem"
+          :class="stamps() >= {{ n }} ? 'is-filled' : ''"
+          aria-label="Stamp {{ n }}"
+        >
+          <i :if="stamps() >= {{ n }}" class="h-4 w-4 i-hugeicons-checkmark-badge-02" aria-hidden="true"></i>
+          <span :if="stamps() < {{ n }}">{{ n }}</span>
+        </span>
+      @endforeach
+    </div>
+
+    <div class="stamp-card-foot">
+      <p :if="!readyToRedeem() && !statusMsg()" class="stamp-card-hint">{{ signInHint }}</p>
+      <p :if="statusMsg()" x-cloak class="stamp-card-ok">{{ statusMsg() }}</p>
+      <button
+        :if="readyToRedeem()"
+        x-cloak
+        type="button"
+        class="storefront-cta-small"
+        :disabled="redeeming()"
+        @click="redeem()"
+      >
+        {{ redeemLabel }}
+      </button>
+    </div>
+  </section>
+</template>

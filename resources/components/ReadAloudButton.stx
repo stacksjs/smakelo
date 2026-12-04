@@ -1,0 +1,64 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+export const selector = String($props.selector || 'main')
+export const locale = String($props.locale || 'en')
+export const compact = $props.compact === true || $props.compact === 'true'
+
+const labelRead = t('tipami_features.read_aloud')
+const labelStop = t('tipami_features.stop_reading')
+const labelAria = t('tipami_features.read_aloud_aria')
+const labelUnsupported = t('tipami_features.read_aloud_unsupported')
+
+defineClientPayload({ selector, locale, labelRead, labelStop, labelUnsupported })
+</script>
+
+<script client lang="ts">
+import { isSpeechSupported, startReadAloud, stopReadAloud } from '../functions/read-aloud'
+import { showToast } from '../functions/toast'
+
+const speaking = state(false)
+const readLabel = {{ labelRead }}
+const stopLabel = {{ labelStop }}
+const unsupportedMsg = {{ labelUnsupported }}
+const targetSelector = {{ selector }}
+const pageLocale = {{ locale }}
+
+function toggleReadAloud() {
+  if (speaking()) {
+    stopReadAloud()
+    speaking.set(false)
+    return
+  }
+  if (!isSpeechSupported()) {
+    showToast(unsupportedMsg, 'warning')
+    return
+  }
+  const started = startReadAloud({
+    selector: targetSelector,
+    locale: pageLocale,
+    onStateChange: (active) => speaking.set(active),
+  })
+  if (!started)
+    showToast(unsupportedMsg, 'warning')
+}
+</script>
+
+<template>
+  <button
+    type="button"
+    class="read-aloud-btn @if (compact)read-aloud-btn-compact@endif"
+    :class="speaking() ? 'is-speaking' : ''"
+    :aria-pressed="speaking() ? 'true' : 'false'"
+    aria-label="{{ labelAria }}"
+    title="{{ labelAria }}"
+    @click="toggleReadAloud()"
+  >
+    <i class="h-4 w-4 shrink-0" :class="speaking() ? 'i-hugeicons-stop-circle' : 'i-hugeicons-volume-high'" aria-hidden="true"></i>
+    @if (!compact)
+      <span>{{ speaking() ? stopLabel : readLabel }}</span>
+    @else
+      <span class="sr-only">{{ speaking() ? stopLabel : readLabel }}</span>
+    @endif
+  </button>
+</template>

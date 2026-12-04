@@ -27,6 +27,7 @@ export interface LoyaltyCardView {
   stamps: number
   targetStamps: number
   rewardCents: number
+  rewardPercent: number
   minOrderCents: number
   readyToRedeem: boolean
   lifetimeRedemptions: number
@@ -44,14 +45,15 @@ export interface MembershipPassView {
 
 export async function configureLoyaltyProgram(
   businessSlug: string,
-  input: { targetStamps: number, rewardCents: number, minOrderCents?: number },
-): Promise<{ ok: true, targetStamps: number, rewardCents: number, minOrderCents: number } | { ok: false, status: 404 | 422, reason: string }> {
+  input: { targetStamps: number, rewardCents: number, rewardPercent?: number, minOrderCents?: number },
+): Promise<{ ok: true, targetStamps: number, rewardCents: number, rewardPercent: number, minOrderCents: number } | { ok: false, status: 404 | 422, reason: string }> {
   const targetStamps = Math.max(0, Math.min(30, Math.round(Number(input.targetStamps) || 0)))
   const rewardCents = Math.max(0, Math.min(10000, Math.round(Number(input.rewardCents) || 0)))
+  const rewardPercent = Math.max(0, Math.min(100, Math.round(Number(input.rewardPercent ?? 0) || 0)))
   const minOrderCents = Math.max(0, Math.min(20000, Math.round(Number(input.minOrderCents ?? 0) || 0)))
 
-  if (targetStamps > 0 && rewardCents < 100)
-    return { ok: false, status: 422, reason: 'Loyalty reward must be at least 1.00 when enabled.' }
+  if (targetStamps > 0 && rewardCents < 100 && rewardPercent < 5)
+    return { ok: false, status: 422, reason: 'Set either a fixed reward (at least 1.00) or a percentage discount (at least 5%).' }
 
   const biz = await db.selectFrom('businesses').where('slug', '=', businessSlug).select(['id']).executeTakeFirst() as { id: number } | undefined
   if (!biz)
@@ -60,11 +62,12 @@ export async function configureLoyaltyProgram(
   await db.updateTable('businesses').set({
     loyalty_target_stamps: targetStamps,
     loyalty_reward_cents: rewardCents,
+    loyalty_reward_percent: rewardPercent,
     loyalty_min_order_cents: minOrderCents,
     updated_at: new Date().toISOString(),
   } as never).where('id', '=', Number(biz.id)).execute()
 
-  return { ok: true, targetStamps, rewardCents, minOrderCents }
+  return { ok: true, targetStamps, rewardCents, rewardPercent, minOrderCents }
 }
 
 export async function recordLoyaltyStamp(
@@ -74,14 +77,15 @@ export async function recordLoyaltyStamp(
 ): Promise<{ awarded: boolean, stamps: number, targetStamps: number, readyToRedeem: boolean }> {
   const biz = await db.selectFrom('businesses')
     .where('id', '=', businessId)
-    .select(['loyalty_target_stamps', 'loyalty_reward_cents', 'loyalty_min_order_cents'])
-    .executeTakeFirst() as { loyalty_target_stamps?: number, loyalty_reward_cents?: number, loyalty_min_order_cents?: number } | undefined
+    .select(['loyalty_target_stamps', 'loyalty_reward_cents', 'loyalty_reward_percent', 'loyalty_min_order_cents'] as never)
+    .executeTakeFirst() as { loyalty_target_stamps?: number, loyalty_reward_cents?: number, loyalty_reward_percent?: number, loyalty_min_order_cents?: number } | undefined
 
   const target = Number(biz?.loyalty_target_stamps ?? 0)
   const reward = Number(biz?.loyalty_reward_cents ?? 0)
+  const rewardPercent = Number(biz?.loyalty_reward_percent ?? 0)
   const minOrder = Number(biz?.loyalty_min_order_cents ?? 0)
 
-  if (target <= 0 || reward <= 0 || orderSubtotalCents < minOrder)
+  if (target <= 0 || (reward <= 0 && rewardPercent <= 0) || orderSubtotalCents < minOrder)
     return { awarded: false, stamps: 0, targetStamps: target, readyToRedeem: false }
 
   return await db.transaction(async () => {
@@ -121,7 +125,7 @@ export async function recordLoyaltyStamp(
 export async function redeemLoyaltyCard(
   businessSlug: string,
   buyer: { visitorToken: unknown, userId: number | null },
-): Promise<{ ok: true, creditCents: number, remainingStamps: number } | { ok: false, status: 403 | 404 | 409, reason: string }> {
+): Promise<{ ok: true, creditCents: number, rewardPercent: number, remainingStamps: number } | { ok: false, status: 403 | 404 | 409, reason: string }> {
   const customerIds = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
   if (customerIds.length === 0)
     return { ok: false, status: 403, reason: 'Sign in to redeem your punch card.' }
@@ -129,15 +133,20 @@ export async function redeemLoyaltyCard(
   const biz = await db.selectFrom('businesses')
     .leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
     .where('businesses.slug', '=', businessSlug)
-    .select(['businesses.id', 'businesses.name', 'businesses.loyalty_target_stamps', 'businesses.loyalty_reward_cents', 'markets.currency'])
+    .select(['businesses.id', 'businesses.name', 'businesses.loyalty_target_stamps', 'businesses.loyalty_reward_cents', 'businesses.loyalty_reward_percent', 'markets.currency'] as never)
     .executeTakeFirst() as Record<string, unknown> | undefined
   if (!biz)
     return { ok: false, status: 404, reason: 'Business not found.' }
 
   const target = Number(biz.loyalty_target_stamps ?? 0)
-  const reward = Number(biz.loyalty_reward_cents ?? 0)
-  if (target <= 0 || reward <= 0)
+  const rewardCents = Number(biz.loyalty_reward_cents ?? 0)
+  const rewardPercent = Number(biz.loyalty_reward_percent ?? 0)
+  if (target <= 0 || (rewardCents <= 0 && rewardPercent <= 0))
     return { ok: false, status: 409, reason: 'This business does not have an active punch card.' }
+
+  // When a percentage reward (e.g. 50% off after 5 orders) is active without an explicit cent cap,
+  // issue an instant store credit voucher based on a typical 25.00 basket (e.g. 12.50 for 50% off).
+  const creditAmount = rewardCents > 0 ? rewardCents : Math.max(500, Math.round((2500 * rewardPercent) / 100))
 
   return await db.transaction(async () => {
     const card = await db.selectFrom('loyalty_cards')
@@ -160,12 +169,14 @@ export async function redeemLoyaltyCard(
       uuid: crypto.randomUUID(),
       customer_id: Number(card.customer_id),
       business_id: Number(biz.id),
-      amount_cents: reward,
+      amount_cents: creditAmount,
       currency: String(biz.currency ?? 'usd'),
-      reason: `${biz.name} punch card reward`,
+      reason: rewardPercent > 0
+        ? `${biz.name} stamp card reward (${rewardPercent}% off)`
+        : `${biz.name} punch card reward`,
     } as never).executeTakeFirst()
 
-    return { ok: true as const, creditCents: reward, remainingStamps: remaining }
+    return { ok: true as const, creditCents: creditAmount, rewardPercent, remainingStamps: remaining }
   }, sqliteWriteOptions())
 }
 
@@ -468,7 +479,7 @@ export async function buyerLoyaltyOverview(
     const rows = await db.unsafe(`
       SELECT
         lc.business_id, lc.stamps, lc.lifetime_redemptions,
-        b.slug, b.name, b.loyalty_target_stamps, b.loyalty_reward_cents, b.loyalty_min_order_cents
+        b.slug, b.name, b.loyalty_target_stamps, b.loyalty_reward_cents, b.loyalty_reward_percent, b.loyalty_min_order_cents
       FROM loyalty_cards lc
       JOIN businesses b ON b.id = lc.business_id
       WHERE lc.customer_id IN (${customerIds.map(() => '?').join(',')})
@@ -487,6 +498,7 @@ export async function buyerLoyaltyOverview(
         stamps,
         targetStamps: target,
         rewardCents: Number(r.loyalty_reward_cents ?? 0),
+        rewardPercent: Number(r.loyalty_reward_percent ?? 0),
         minOrderCents: Number(r.loyalty_min_order_cents ?? 0),
         readyToRedeem: target > 0 && stamps >= target,
         lifetimeRedemptions: Number(r.lifetime_redemptions ?? 0),

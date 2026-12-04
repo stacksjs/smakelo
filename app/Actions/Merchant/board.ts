@@ -10,7 +10,9 @@ import { findCancellation, recordOrderCancellation } from '../Order/cancel'
 import { recordCsaBoxHandoff } from '../Csa/boxes'
 import { farmDate } from '../Csa/calendar'
 import { t } from '../Locale/translate'
+import { recordLoyaltyStamp } from '../Loyalty/rewards'
 import { stampDelivered } from '../Order/handoff'
+import { qualifyMerchantReferral } from './referrals'
 import { unconfirmedOrderPayment } from '../Payment/order-payment-state'
 import { isMerchantDelivery, KITCHEN_ACTIVE_STATUSES } from '../Order/merchant-delivery'
 import type { PhotoRef } from '../Order/photos'
@@ -343,9 +345,10 @@ export async function advanceOrder(
   userId: number | null = null,
   now?: Date,
 ): Promise<{ ok: boolean, status?: string, reason?: string, code?: 'tab_closed' }> {
-  return await db.transaction(async () => {
+  const result = await db.transaction(async (): Promise<{ ok: boolean, status?: string, reason?: string, code?: 'tab_closed', businessId?: number, customerId?: number, subtotalCents?: number }> => {
     const [order] = await db.unsafe(`
       SELECT orders.status, orders.order_type, orders.tab_id, orders.scheduled_for,
+        orders.business_id, orders.customer_id, orders.subtotal_cents,
         COALESCE(orders.merchant_delivery, businesses.self_delivery) AS merchant_delivery,
         tabs.status AS tab_status, tabs.paid_cents AS tab_paid, businesses.prep_time_minutes,
         csa_boxes.id AS csa_box_id, ${AWAITING_PAYMENT} AS awaiting_payment
@@ -355,7 +358,7 @@ export async function advanceOrder(
       LEFT JOIN csa_boxes ON csa_boxes.order_id = orders.id
       LEFT JOIN order_connect_payments AS destination ON destination.order_id = orders.id
       WHERE orders.id = ?
-    `, [orderId]).execute() as Array<{ status: string, order_type: string, merchant_delivery: number, tab_id: number | null, tab_status: string | null, tab_paid: number | null, scheduled_for: unknown, prep_time_minutes: number | null, csa_box_id: number | null, awaiting_payment: number | null }>
+    `, [orderId]).execute() as Array<{ status: string, order_type: string, business_id: number, customer_id: number | null, subtotal_cents: number | null, merchant_delivery: number, tab_id: number | null, tab_status: string | null, tab_paid: number | null, scheduled_for: unknown, prep_time_minutes: number | null, csa_box_id: number | null, awaiting_payment: number | null }>
 
     if (!order)
       return { ok: false, reason: 'No such order.' }
@@ -412,6 +415,23 @@ export async function advanceOrder(
       await stampDelivered(orderId, now)
     }
 
-    return { ok: true, status: to }
+    return {
+      ok: true,
+      status: to,
+      businessId: Number(order.business_id),
+      customerId: order.customer_id == null ? undefined : Number(order.customer_id),
+      subtotalCents: Number(order.subtotal_cents ?? 0),
+    }
   }, sqliteWriteOptions())
+
+  if (result.ok && result.status === 'DELIVERED' && result.businessId) {
+    if (result.customerId) {
+      await recordLoyaltyStamp(result.businessId, result.customerId, result.subtotalCents ?? 0).catch(() => {})
+    }
+    await qualifyMerchantReferral(result.businessId, orderId).catch(() => {})
+  }
+
+  return result.ok
+    ? { ok: true, status: result.status }
+    : { ok: false, reason: result.reason, code: result.code }
 }

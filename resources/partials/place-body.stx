@@ -48,6 +48,9 @@ function menuAnchor(name: string): string {
                 {{ t('search.takes_orders') }}
               </span>
             @endif
+            @if (vm.localsRecommended)
+              <LocalsSealBadge />
+            @endif
           </div>
 
           <h1 class="mt-3">
@@ -113,6 +116,7 @@ function menuAnchor(name: string): string {
             </button>
             <AddToListButton slug="{{ vm.slug }}" city="{{ vm.city }}" />
             <PlaceCheckinButton slug="{{ vm.slug }}" />
+            <ReadAloudButton selector="main" locale="{{ placeLocale }}" />
             @include('place-share')
           </div>
         </div>
@@ -124,14 +128,62 @@ function menuAnchor(name: string): string {
 
       @include('place-group-banner')
 
-      @if (vm.loyaltyLabel || vm.photos.length > 1 || vm.topDishes.length > 0)
+      <PlaceSurplusWidget slug="{{ vm.slug }}" />
+
+      @if (vm.loyaltyTargetStamps > 0)
+        <PlaceLoyaltyCard
+          slug="{{ vm.slug }}"
+          targetStamps="{{ vm.loyaltyTargetStamps }}"
+          rewardCents="{{ vm.loyaltyRewardCents }}"
+          rewardPercent="{{ vm.loyaltyRewardPercent }}"
+          currency="{{ vm.currency }}"
+          locale="{{ placeLocale }}"
+        />
+      @endif
+
+      @if (vm.story)
+        <section class="restaurant-story-card" aria-labelledby="restaurant-story-heading">
+          <div class="restaurant-story-media">
+            @if (vm.story.teamPhotoUrl)
+              <img src="{{ vm.story.teamPhotoUrl }}" alt="{{ vm.story.ownerName || vm.name }}" loading="lazy" decoding="async" />
+            @else
+              <img src="{{ vm.photo }}" alt="{{ vm.story.ownerName || vm.name }}" loading="lazy" decoding="async" />
+            @endif
+          </div>
+          <div class="restaurant-story-body">
+            <span class="restaurant-story-kicker">
+              <i class="h-3.5 w-3.5 i-hugeicons-book-open-01" aria-hidden="true"></i>
+              {{ t('tipami_features.story_kicker') }}
+            </span>
+            @if (vm.story.headline)
+              <h2 id="restaurant-story-heading" class="restaurant-story-title">{{ vm.story.headline }}</h2>
+            @endif
+            @if (vm.story.ownerName)
+              <p class="restaurant-story-owner">{{ t('tipami_features.story_owner_by', { owner: vm.story.ownerName }) }}</p>
+            @endif
+            @if (vm.story.body)
+              <p class="restaurant-story-copy">{{ vm.story.body }}</p>
+            @endif
+            @if (vm.story.favoriteDish)
+              <div class="restaurant-story-fav">
+                <div>
+                  <span class="restaurant-story-fav-label">{{ t('tipami_features.story_fav_dish') }}</span>
+                  <strong>{{ vm.story.favoriteDish }}</strong>
+                </div>
+                @if (vm.menu.length > 0)
+                  <a href="#menu" class="pill" data-fav-dish="{{ vm.story.favoriteDish }}" @click="menuFilter.set($event.currentTarget.dataset.favDish || '')">
+                    <i class="h-3.5 w-3.5 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+                    {{ t('tipami_features.story_jump_dish') }}
+                  </a>
+                @endif
+              </div>
+            @endif
+          </div>
+        </section>
+      @endif
+
+      @if (vm.photos.length > 1 || vm.topDishes.length > 0)
         <section class="mb-8 space-y-5">
-          @if (vm.loyaltyLabel)
-            <p class="inline-flex gap-1.5 items-center px-3.5 py-1.5 font-semibold text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--action)">
-              <i class="h-4 w-4 i-hugeicons-star" aria-hidden="true"></i>
-              {{ vm.loyaltyLabel }}
-            </p>
-          @endif
 
           @if (vm.photos.length > 1)
             <div class="flex overflow-x-auto gap-3 pb-1">
@@ -203,6 +255,21 @@ function menuAnchor(name: string): string {
                     class="flex items-center justify-center place-cart-count px-2 h-7 min-w-7 tabular-nums text-[13px] rounded-full"
                     :text="cartCount()"
                   ></span>
+                </button>
+              </div>
+
+              <div :if="menuReady() && canStartGroup()" x-cloak class="group-order-callout">
+                <div class="flex gap-3 items-start">
+                  <span class="group-order-callout-icon">
+                    <i class="h-5 w-5 i-hugeicons-user-group" aria-hidden="true"></i>
+                  </span>
+                  <div class="min-w-0">
+                    <p class="font-semibold text-[14.5px]">{{ t('tipami_features.group_banner_title') }}</p>
+                    <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">{{ t('tipami_features.group_banner_body') }}</p>
+                  </div>
+                </div>
+                <button type="button" @click="openGroupStart()" class="storefront-cta-small shrink-0">
+                  {{ t('tipami_features.group_banner_cta') }}
                 </button>
               </div>
 

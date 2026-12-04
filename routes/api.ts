@@ -132,6 +132,7 @@ route.get('/businesses', async (request: any) => {
     minRating: number(request?.query?.min_rating),
     maxEtaMinutes: number(request?.query?.max_eta),
     hasPromo: flag(request?.query?.has_promo) || undefined,
+    localsOnly: flag(request?.query?.locals_only) || undefined,
     sort: request?.query?.sort as 'distance' | 'rating' | 'name' | 'recommended' | undefined,
     limit: number(request?.query?.limit),
     offset: number(request?.query?.offset),

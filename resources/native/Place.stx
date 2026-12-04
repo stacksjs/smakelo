@@ -97,6 +97,12 @@ const listNotice = state('')
 const waitlistStatus = state<{ enabled?: boolean, waitingCount?: number, estimatedWaitMinutes?: number } | null>(null)
 const waitlistJoined = state(false)
 const waitlistBusy = state(false)
+const localsRecommended = state(false)
+const placeStory = state<{ ownerName: string, headline: string, body: string, teamPhotoUrl: string, favoriteDish: string } | null>(null)
+const loyaltyProgram = state<{ targetStamps: number, rewardCents: number, rewardPercent: number } | null>(null)
+const surplusBags = state<Array<{ id: number, title: string, description: string, originalPriceCents: number, rescuePriceCents: number, savingsPercent: number, quantityRemaining: number, pickupStart: string, pickupEnd: string, currency: string }>>([])
+const surplusCodes = state<Record<number, string>>({})
+const surplusBusyId = state<number | null>(null)
 const menuQuery = state('')
 const cart = state<NativeBasketLine[]>([])
 const pendingOrder = state(false)
@@ -844,6 +850,28 @@ async function openRateOrder() {
     await craft.navigation.open(path)
 }
 
+async function reserveSurplus(bagId: number) {
+  if (surplusBusyId() === bagId)
+    return
+  surplusBusyId.set(bagId)
+  try {
+    const res = await checkout.send(`/api/surplus/${bagId}/reserve`, 'POST', { quantity: 1 })
+    if (active && res?.ok) {
+      const code = String(res.body?.data?.reservation?.pickupCode ?? '')
+      const nextRem = Number(res.body?.data?.quantityRemaining ?? 0)
+      surplusBags.set(surplusBags().map(b => b.id === bagId ? { ...b, quantityRemaining: nextRem } : b))
+      if (code)
+        surplusCodes.set({ ...surplusCodes(), [bagId]: code })
+      void craft.haptics?.notification?.('success')
+    }
+  }
+  catch {}
+  finally {
+    if (active)
+      surplusBusyId.set(null)
+  }
+}
+
 async function load() {
   const version = ++loadVersion
   const buyer = checkout
@@ -904,6 +932,13 @@ async function load() {
         ? detail.menu.flatMap((section: { items?: Array<{ dietaryTags?: unknown }> }) => (section.items ?? []).flatMap(item => Array.isArray(item.dietaryTags) ? item.dietaryTags.map(String) : []))
         : [],
     })
+    localsRecommended.set(detail.localsRecommended === true)
+    placeStory.set(detail.story ?? null)
+    loyaltyProgram.set(detail.loyaltyProgram ?? null)
+    void api.send(`/api/businesses/${encodeURIComponent(slug)}/surplus`).then((res) => {
+      if (active && version === loadVersion && res?.ok && Array.isArray(res.body?.data))
+        surplusBags.set(res.body.data)
+    }).catch(() => {})
     place.set(p)
     craft.navigation.setOptions({ title: p.name, largeTitle: false })
     menu.set(catalogue)
@@ -1038,8 +1073,48 @@ onMount(() => {
         <Text :show="place()?.address || place()?.city" :text="place()?.address && place()?.city && String(place()?.address).trim().toLowerCase() !== String(place()?.city).trim().toLowerCase() ? place()?.address + ', ' + place()?.city : (place()?.address || place()?.city || '')" :class="ui.caption" />
         <Text :show="place()?.description" :text="place()?.description" :class="ui.body" class="mt-1" />
 
-        <View :show="proofLabel()" class="mt-1">
-          <SocialProofPill :label="proofLabel()" testID="native-place-proof" />
+        <View :show="localsRecommended() || proofLabel()" class="flex-row flex-wrap gap-2 mt-1">
+          <View :show="localsRecommended()">
+            <LocalsSealBadge :label="copy.t('tipami_features.locals_seal')" testID="native-place-locals" />
+          </View>
+          <View :show="proofLabel()">
+            <SocialProofPill :label="proofLabel()" testID="native-place-proof" />
+          </View>
+        </View>
+
+        <View :show="loyaltyProgram()" class="gap-1.5 mt-3 p-3.5 bg-panel rounded-2xl border border-line" testID="native-place-loyalty">
+          <Text :text="copy.t('tipami_features.stamps_title')" class="font-semibold text-[13px] text-accent" />
+          <Text
+            :text="loyaltyProgram()?.rewardPercent ? copy.t('tipami_features.stamps_reward_pct', { target: loyaltyProgram()?.targetStamps || 5, percent: loyaltyProgram()?.rewardPercent || 0 }) : copy.t('tipami_features.stamps_reward_cents', { target: loyaltyProgram()?.targetStamps || 5, reward: nativeMoney(loyaltyProgram()?.rewardCents || 0, currency()) })"
+            class="font-medium text-[14px] text-fg"
+          />
+        </View>
+
+        <View :show="surplusBags().length > 0" class="gap-2 mt-3" testID="native-place-surplus">
+          <Text :text="copy.t('tipami_features.rescue_title')" class="font-semibold text-[15px] text-fg" />
+          <View :for="bag in surplusBags()" :key="bag.id" class="gap-1.5 p-3.5 bg-panel rounded-2xl border border-line">
+            <View class="flex-row gap-2 items-center justify-between">
+              <Text :text="bag.title" class="flex-1 font-semibold text-[14px] text-fg" />
+              <Text :text="'-' + bag.savingsPercent + '%'" class="font-semibold text-[12px] text-success" />
+            </View>
+            <Text :show="bag.description" :text="bag.description" :class="ui.caption" />
+            <Text :text="bag.pickupStart + ' - ' + bag.pickupEnd + ' · ' + bag.quantityRemaining + ' left'" :class="ui.caption" />
+            <View class="flex-row gap-2 items-center justify-between mt-1">
+              <Text :text="nativeMoney(bag.rescuePriceCents, nativeCurrencySymbol(bag.currency))" class="font-bold text-[15px] text-fg" />
+              <Pressable :class="ui.chipActive" :disabled="surplusBusyId() === bag.id || bag.quantityRemaining < 1" @click="reserveSurplus(bag.id)">
+                <Text :class="ui.chipActiveText" :text="bag.quantityRemaining < 1 ? copy.t('tipami_features.rescue_sold_out') : copy.t('tipami_features.rescue_reserve')" />
+              </Pressable>
+            </View>
+            <Text :show="surplusCodes()[bag.id]" :text="'Code: ' + (surplusCodes()[bag.id] || '')" class="font-semibold text-[13px] text-success" />
+          </View>
+        </View>
+
+        <View :show="placeStory()" class="gap-1.5 mt-3 p-4 bg-panel rounded-2xl border border-line" testID="native-place-story">
+          <Text :text="copy.t('tipami_features.story_kicker')" class="font-semibold text-[12px] text-accent" />
+          <Text :show="placeStory()?.headline" :text="placeStory()?.headline || ''" class="font-semibold text-[17px] text-fg" />
+          <Text :show="placeStory()?.ownerName" :text="copy.t('tipami_features.story_owner_by', { owner: placeStory()?.ownerName || '' })" :class="ui.caption" />
+          <Text :show="placeStory()?.body" :text="placeStory()?.body || ''" :class="ui.body" />
+          <Text :show="placeStory()?.favoriteDish" :text="copy.t('tipami_features.story_fav_dish') + ': ' + (placeStory()?.favoriteDish || '')" class="mt-1 font-semibold text-[13px] text-fg" />
         </View>
 
         <View class="flex-row flex-wrap gap-2 mt-2">

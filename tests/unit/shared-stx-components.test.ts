@@ -14,6 +14,7 @@ const sharedComponents = [
   'ActiveOrderBanner',
   'BuyerReferrals',
   'SocialProofPill',
+  'LocalsSealBadge',
 ] as const
 
 async function renderWebSnippet(snippet: string): Promise<string> {
@@ -73,9 +74,12 @@ describe('shared web and native STX components', () => {
     expect(nativeOrders).toContain('<LoadingScreen')
 
     const webDiscover = readFileSync(join(ROOT, 'resources/views/discover.stx'), 'utf8')
+    const webPlace = readFileSync(join(ROOT, 'resources/partials/place-body.stx'), 'utf8')
     const nativePlace = readFileSync(join(ROOT, 'resources/native/Place.stx'), 'utf8')
     expect(webDiscover).toContain('<SocialProofPill')
     expect(nativePlace).toContain('<SocialProofPill')
+    expect(webPlace).toContain('<LocalsSealBadge')
+    expect(nativePlace).toContain('<LocalsSealBadge')
   })
 
   test('renders web HTML and Craft native IR cleanly from the same STX components', async () => {
@@ -87,6 +91,7 @@ describe('shared web and native STX components', () => {
       <BuyerReferrals />
       <ActiveOrderBanner eyebrow="Nonna Pia" title="On the way" subtitle="10 min" ctaLabel="Track" href="/track?code=abc" />
       <SocialProofPill label="Loved by Maya" testID="web-social-proof" />
+      <LocalsSealBadge label="Recommended by locals" testID="web-locals-seal" />
     `)
 
     expect(webHtml).toContain('tipami-loading-shell')
@@ -101,6 +106,8 @@ describe('shared web and native STX components', () => {
     expect(webHtml).toContain('id="referral-content"')
     expect(webHtml).toContain('social-proof-pill')
     expect(webHtml).toContain('Loved by Maya')
+    expect(webHtml).toContain('locals-seal')
+    expect(webHtml).toContain('Recommended by locals')
 
     const nativeCompiled = await compileScreenSource(`
       <script client lang="ts">
@@ -114,6 +121,7 @@ describe('shared web and native STX components', () => {
         <BuyerReferrals />
         <ActiveOrderBanner eyebrow="Active order" title="Nonna Pia" subtitle="On the way" testID="shared-order" @open="onTap()" />
         <SocialProofPill label="Loved by Maya" testID="shared-proof" />
+        <LocalsSealBadge label="Recommended by locals" testID="shared-locals" />
       </View>
     `, join(ROOT, 'resources/native/_SharedCheck.stx'), { root: ROOT, componentsDir: COMPONENTS_DIR })
 
@@ -128,6 +136,8 @@ describe('shared web and native STX components', () => {
     expect(serialized).toContain('shared-google')
     expect(serialized).toContain('shared-order')
     expect(serialized).toContain('shared-proof')
+    expect(serialized).toContain('shared-locals')
+    expect(serialized).toContain('checkmark.seal.fill')
     expect(serialized).toContain('apple.logo')
     expect(serialized).toContain('bicycle')
   })

@@ -197,6 +197,24 @@ const canonicalPath = '/account'
                 </button>
               </div>
             </div>
+
+            <div class="mt-5 pt-4 border-t" style="border-color: var(--line)">
+              <p class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">{{ t('tipami_features.prefs_cuisines_title') }}</p>
+              <p class="mt-1 mb-2.5 text-[13px]" style="color: var(--ink-soft)">{{ t('tipami_features.prefs_cuisines_hint') }}</p>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  :for="cuisine in CUISINE_OPTIONS"
+                  :key="cuisine.value"
+                  type="button"
+                  class="dietary-chip"
+                  :aria-pressed="favoriteCuisines().includes(cuisine.value) ? 'true' : 'false'"
+                  :disabled="dietaryBusy()"
+                  @click="toggleFavoriteCuisine(cuisine.value)"
+                >
+                  <span>{{ cuisine.label }}</span>
+                </button>
+              </div>
+            </div>
           </section>
 
           <section aria-labelledby="delivery-addresses" class="mt-12">
@@ -589,6 +607,7 @@ const canonicalPath = '/account'
       const publicHandle = state('')
       const dietaryTags = state<string[]>([])
       const allergenExclusions = state<string[]>([])
+      const favoriteCuisines = state<string[]>([])
       const dietaryBusy = state(false)
       const dietarySaved = state(false)
 
@@ -613,6 +632,20 @@ const canonicalPath = '/account'
         { value: 'sesame', label: 'Sesame' },
       ]
 
+      const CUISINE_OPTIONS = [
+        { value: 'italian', label: 'Italian & Pasta' },
+        { value: 'ramen', label: 'Ramen & Japanese' },
+        { value: 'tacos', label: 'Tacos & Mexican' },
+        { value: 'bakery', label: 'Bakery & Sourdough' },
+        { value: 'coffee', label: 'Coffee & Cafe' },
+        { value: 'mediterranean', label: 'Mediterranean' },
+        { value: 'farm_fresh', label: 'Farm Fresh' },
+        { value: 'regional', label: 'Regional & Local' },
+        { value: 'burgers', label: 'Burgers & Grill' },
+        { value: 'asian', label: 'Asian' },
+        { value: 'desserts', label: 'Pastry & Desserts' },
+      ]
+
       async function loadPublicHandle(token: string) {
         const profile = await apiGet('/api/profile', 'no-store')
           .then(answer => answer.ok ? answer.json() : null)
@@ -621,10 +654,11 @@ const canonicalPath = '/account'
           publicHandle.set(String(profile?.data?.handle ?? ''))
           dietaryTags.set(Array.isArray(profile?.data?.dietaryTags) ? profile.data.dietaryTags : [])
           allergenExclusions.set(Array.isArray(profile?.data?.allergenExclusions) ? profile.data.allergenExclusions : [])
+          favoriteCuisines.set(Array.isArray(profile?.data?.favoriteCuisines) ? profile.data.favoriteCuisines : [])
         }
       }
 
-      async function persistDietary(nextTags: string[], nextAllergens: string[]) {
+      async function persistDietary(nextTags: string[], nextAllergens: string[], nextCuisines: string[]) {
         if (dietaryBusy())
           return
         dietaryBusy.set(true)
@@ -633,11 +667,13 @@ const canonicalPath = '/account'
           const res = await send('/api/profile', {
             dietaryTags: nextTags,
             allergenExclusions: nextAllergens,
+            favoriteCuisines: nextCuisines,
           })
           if (res.ok) {
             const body = await res.json()
             dietaryTags.set(Array.isArray(body?.data?.dietaryTags) ? body.data.dietaryTags : nextTags)
             allergenExclusions.set(Array.isArray(body?.data?.allergenExclusions) ? body.data.allergenExclusions : nextAllergens)
+            favoriteCuisines.set(Array.isArray(body?.data?.favoriteCuisines) ? body.data.favoriteCuisines : nextCuisines)
             dietarySaved.set(true)
             setTimeout(() => dietarySaved.set(false), 1800)
           }
@@ -650,13 +686,19 @@ const canonicalPath = '/account'
       function toggleDietary(value: string) {
         const current = dietaryTags()
         const next = current.includes(value) ? current.filter(v => v !== value) : [...current, value]
-        void persistDietary(next, allergenExclusions())
+        void persistDietary(next, allergenExclusions(), favoriteCuisines())
       }
 
       function toggleAllergen(value: string) {
         const current = allergenExclusions()
         const next = current.includes(value) ? current.filter(v => v !== value) : [...current, value]
-        void persistDietary(dietaryTags(), next)
+        void persistDietary(dietaryTags(), next, favoriteCuisines())
+      }
+
+      function toggleFavoriteCuisine(value: string) {
+        const current = favoriteCuisines()
+        const next = current.includes(value) ? current.filter(v => v !== value) : [...current, value]
+        void persistDietary(dietaryTags(), allergenExclusions(), next)
       }
 
       const tiles = derived(() => [

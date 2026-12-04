@@ -181,6 +181,8 @@ const chromeStrings = JSON.stringify({
         <span class="font-semibold tabular-nums text-[12px]">{{ cartBadge().count }}</span>
       </a>
 
+      <ReadAloudButton compact="true" locale="{{ navLocale }}" />
+
       <div :if="accountName()" x-cloak class="relative">
         <button
           type="button"
