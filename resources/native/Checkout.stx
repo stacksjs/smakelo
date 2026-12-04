@@ -10,6 +10,7 @@ import type { NativeBasketLine, NativeCheckoutExtras, NativeOrderDraft, NativeRe
 import { arrivalWindow, firstEstimateMinutes } from '@stacksjs/commerce/arrival'
 import { DEFAULT_PRIORITY_FEE_CENTS } from '@stacksjs/commerce/marketplace-pricing'
 import { parseMoneyTextToCents } from '@stacksjs/commerce/modifiers'
+import type { PinKind } from '../functions/cart'
 import { STORE_TIP_CENTS, TIP_PERCENTS } from '../functions/cart'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { useNativeCopy } from '../functions/native-copy'
@@ -40,7 +41,16 @@ const confirmingAddress = state(false)
 const addressLine = state('')
 const addressCity = state('')
 const postalCode = state('')
-const verification = state<{ input: string, token: string, label: string } | null>(null)
+const verification = state<{ input: string, token: string, label: string, point: PinPoint | null } | null>(null)
+interface PinPoint { latitude: number, longitude: number }
+const NO_PINS: Record<PinKind, PinPoint | null> = { dropoff: null, entrance: null, parking: null }
+const PIN_KINDS: PinKind[] = ['dropoff', 'entrance', 'parking']
+const PIN_COLORS: Record<PinKind, string> = { dropoff: '#24724b', entrance: '#2878c8', parking: '#b4642a' }
+/** The pins the buyer saved for the courier, on the address they were placed on. */
+const pins = state<Record<PinKind, PinPoint | null>>({ ...NO_PINS })
+const editingPins = state(false)
+const pinKind = state<PinKind>('dropoff')
+const draftPins = state<Record<PinKind, PinPoint | null>>({ ...NO_PINS })
 const tableCode = state(routedTableCode)
 const table = state<{ code: string, session: TableSession } | null>(null)
 const notes = state('')
@@ -79,6 +89,25 @@ const canConfirmAddress = derived(() => addressLine().trim().length >= 3 && addr
 const confirmedAddress = derived(() => {
   const match = verification()
   return match?.input === addressInput() ? match : null
+})
+/** Where the chosen address is, or null until one with a position is chosen. */
+const addressPoint = derived<PinPoint | null>(() => {
+  const saved = savedAddress()
+  if (saved)
+    return pinPointOf(saved)
+  return confirmedAddress()?.point ?? null
+})
+const placedPinCount = derived(() => PIN_KINDS.filter(kind => pins()[kind]).length)
+/** The three pins on the editor's map, each on the address until the buyer moves it. */
+const pinMarkers = derived(() => PIN_KINDS.flatMap((kind) => {
+  const point = draftPins()[kind] ?? addressPoint()
+  return point
+    ? [{ id: kind, geometry: [point.latitude, point.longitude], title: copy.t('checkout.pin_' + kind), pinColor: kind === pinKind() ? PIN_COLORS[kind] : '#8a8a8a' }]
+    : []
+}))
+const pinRegion = derived(() => {
+  const point = addressPoint()
+  return point ? { center: point, span: { latitudeDelta: 0.003, longitudeDelta: 0.003 } } : undefined
 })
 const days = derived(() => times()?.days ?? [])
 const slots = derived(() => days().find(day => day.date === scheduleDay())?.slots ?? [])
@@ -231,6 +260,56 @@ function enterAnotherAddress() {
   savedAddress.set(null)
   verification.set(null)
   confirmingAddress.set(true)
+  clearPins()
+}
+
+function chooseAddress(address: AddressRow) {
+  if (savedAddress()?.id !== address.id)
+    clearPins()
+  savedAddress.set(address)
+}
+
+/* -------------------------------------------------------------- the pins -- */
+
+function pinPointOf(value: { latitude?: unknown, longitude?: unknown } | null | undefined): PinPoint | null {
+  const latitude = Number(value?.latitude)
+  const longitude = Number(value?.longitude)
+  return value && value.latitude !== null && value.longitude !== null && Number.isFinite(latitude) && Number.isFinite(longitude)
+    ? { latitude, longitude }
+    : null
+}
+
+/** Pins belong to the address they were placed on. */
+function clearPins() {
+  pins.set({ ...NO_PINS })
+  draftPins.set({ ...NO_PINS })
+  editingPins.set(false)
+}
+
+function openPins() {
+  if (!addressPoint() || busy())
+    return
+  pinKind.set('dropoff')
+  draftPins.set({ ...NO_PINS, ...pins() })
+  editingPins.set(true)
+}
+
+/** A tap on the editor's map moves the pin being edited there. */
+function placePin(event: { latitude?: unknown, longitude?: unknown, nativeEvent?: { latitude?: unknown, longitude?: unknown } } | null | undefined) {
+  const point = pinPointOf(event?.nativeEvent ?? event)
+  if (point)
+    draftPins.set({ ...draftPins(), [pinKind()]: point })
+}
+
+function savePins() {
+  pins.set({ ...draftPins() })
+  editingPins.set(false)
+}
+
+/** Only what was placed, as the web sends it. The server keeps a pin if it is near the verified address. */
+function placedPins(): Partial<Record<PinKind, PinPoint>> | null {
+  const placed = Object.fromEntries(Object.entries(pins()).filter(([, point]) => point))
+  return Object.keys(placed).length > 0 ? placed as Partial<Record<PinKind, PinPoint>> : null
 }
 
 async function refreshTimes(owner: typeof checkout) {
@@ -279,8 +358,9 @@ async function verifyAddress() {
     const data = result.body?.data
     if (!result.ok || !data?.confirmationToken)
       throw Object.assign(new Error('Address confirmation failed'), { code: result.body?.code })
-    verification.set({ input, token: data.confirmationToken, label: data.line + ', ' + [data.city, data.postalCode].filter(Boolean).join(' ') })
+    verification.set({ input, token: data.confirmationToken, label: data.line + ', ' + [data.city, data.postalCode].filter(Boolean).join(' '), point: pinPointOf(data) })
     savedAddress.set(null)
+    clearPins()
     confirmingAddress.set(false)
   }
   catch (cause) {
@@ -421,7 +501,7 @@ async function toggleWalletCredit() {
 }
 
 async function review() {
-  if (busy() || scheduling())
+  if (busy() || scheduling() || editingPins())
     return
   busy.set(true)
   error.set('')
@@ -448,6 +528,9 @@ async function review() {
       }
       else
         throw new Error('checkout.address_unconfirmed')
+      const placed = placedPins()
+      if (placed)
+        draft.pins = placed
     }
     if (draft.fulfilment === 'dine_in') {
       const code = nativeTableCode(tableCode(), api.origin)
@@ -676,6 +759,7 @@ onMount(() => {
     verification.set(null)
     addresses.set([])
     confirmingAddress.set(false)
+    clearPins()
     addressLine.set('')
     addressCity.set('')
     postalCode.set('')
@@ -758,7 +842,7 @@ onMount(() => {
           <Text :class="ui.titleStrong" :text="copy.t('order.address')" />
           <Pressable :for="address in addresses()" :key="address.id"
             :class="savedAddress()?.id === address.id ? ui.chipActive : ui.chip"
-            @click="savedAddress.set(address)"
+            @click="chooseAddress(address)"
           >
             <Text :class="savedAddress()?.id === address.id ? ui.chipActiveText : ui.chipText" :text="address.label + ' · ' + address.line" />
           </Pressable>
@@ -772,6 +856,37 @@ onMount(() => {
             <TextInput :show="requiresPostalCode()" :class="ui.input" :accessibilityLabel="copy.t('checkout.address_postal_code')" :placeholder="copy.t('checkout.address_postal_code')" keyboardType="number-pad" :maxLength="5" x-model="postalCode" testID="native-address-postal-code" />
             <Pressable :class="ui.secondary" :disabled="busy() || !canConfirmAddress()" @click="verifyAddress()">
               <Text :class="ui.secondaryText" :text="copy.t('checkout.address_check')" />
+            </Pressable>
+          </View>
+          <Pressable :show="addressPoint() && !editingPins()" :class="ui.row" class="bg-panel border border-line rounded-panel" testID="native-checkout-pins" @click="openPins()">
+            <Icon symbol="mappin.and.ellipse" :class="ui.chevron" />
+            <View class="flex-1 gap-0.5">
+              <Text :class="ui.title" :text="copy.t('checkout.pins_title')" />
+              <Text :class="ui.caption" :text="placedPinCount() ? PIN_KINDS.filter(kind => pins()[kind]).map(kind => copy.t('checkout.pin_' + kind)).join(' · ') : copy.t('checkout.pin_dropoff_help')" />
+            </View>
+            <Icon symbol="chevron.right" :class="ui.chevron" />
+          </Pressable>
+          <View :show="editingPins()" class="gap-3 p-3 bg-panel border border-line rounded-panel" testID="native-pins-sheet">
+            <Text :text="copy.t('checkout.pins_title')" class="font-semibold text-[20px] text-fg" />
+            <View class="flex-row gap-2">
+              <Pressable :for="kind in PIN_KINDS" :key="kind" :class="pinKind() === kind ? ui.chipActive : ui.chip"
+                :accessibilityState="{ selected: pinKind() === kind }"
+                :testID="'native-pin-kind-' + kind"
+                @click="pinKind.set(kind)"
+              >
+                <Text :class="pinKind() === kind ? ui.chipActiveText : ui.chipText" :text="copy.t('checkout.pin_' + kind)" />
+              </Pressable>
+            </View>
+            <Text :class="ui.caption" :text="copy.t('checkout.pin_' + pinKind() + '_help') + ' ' + copy.t('native.checkout.pin_tap')" />
+            <Map class="h-[280px] w-full rounded-panel" :region="pinRegion()" :markers="pinMarkers()"
+              :rotateEnabled="false" :pitchEnabled="false" showsCompass="false"
+              :accessibilityLabel="copy.t('checkout.map_label')"
+              testID="native-pins-map"
+              @press="placePin($event)"
+            />
+            <Button :class="ui.action" :title="copy.t('checkout.done')" testID="native-pins-save" @click="savePins()" />
+            <Pressable :class="ui.secondary" testID="native-pins-cancel" @click="editingPins.set(false)">
+              <Text :class="ui.secondaryText" :text="copy.t('checkout.cancel')" />
             </Pressable>
           </View>
         </View>
@@ -874,7 +989,7 @@ onMount(() => {
             <Text class="text-[15px] text-accent" :text="promoCode() === promo.code ? copy.t('checkout.promo_applied') : copy.t('checkout.promo_apply')" />
           </Pressable>
         </View>
-        <Button :class="ui.action" :disabled="busy() || scheduling()" :title="copy.t('native.checkout.review_total')" @click="review()" testID="native-quote-order" />
+        <Button :class="ui.action" :disabled="busy() || scheduling() || editingPins()" :title="copy.t('native.checkout.review_total')" @click="review()" testID="native-quote-order" />
       </View>
 
       <View :show="reviewing()" class="gap-3">

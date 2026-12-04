@@ -1340,6 +1340,179 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
+  test('native delivery checkout places dropoff, entrance and parking pins on a map and sends them as the web does', async () => {
+    const stored: Record<string, string> = { 'tipami.visitor': 'nativepinsfixture' }
+    const secureStorage = {
+      get: (key: string) => stored[key] ?? null,
+      set: (key: string, value: string) => { stored[key] = value },
+    }
+    const api = createNativeApi({ secureStorage }, origin)
+    await api.saveToken('pins-fixture-token')
+    await nativeCheckout(api, { secureStorage }, 'a-shop').saveBasket([{
+      productId: 1, quantity: 1, modifierIds: [], notes: '', key: 'dish', name: 'Fixture dish', labels: [], unitCents: 1000,
+    }])
+    const home = { id: 4, label: 'Home', line: '1 Fixture St', city: 'Los Angeles', postalCode: '90012', verifiedMarket: 'los-angeles', latitude: 34.05, longitude: -118.24 }
+    const work = { ...home, id: 5, label: 'Work', line: '9 Office Ave', latitude: 34.06, longitude: -118.25 }
+    const quotes: any[] = []
+    const placed: Record<string, unknown>[] = []
+    const screen = mountNativeScreen(await screens(), 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'a-shop' },
+      secureStorage: stored,
+      capabilities: ['crypto'],
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+        if (module === 'Crypto' && method === 'randomUUID')
+          return '11111111-2222-4333-8444-555555555558'
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return { data: { business: { name: 'Fixture Kitchen', currency: 'usd', market: 'los-angeles', offersDelivery: true } } }
+        if (path === '/api/addresses')
+          return { data: [home, work] }
+        if (path.endsWith('/order-times'))
+          return { data: { state: 'open', days: [] } }
+        if (path.endsWith('/promos'))
+          return { data: [] }
+        if (path === '/api/payment/9/native')
+          return { data: { state: 'complete' } }
+        const body = JSON.parse(String(request.body))
+        if (path === '/api/orders') {
+          placed.push(body)
+          return { data: { orderId: 9, trackingToken: 'tip-fixture-pins', fulfilment: 'delivery', currency: 'usd', pricing: { totalCents: 1300 } } }
+        }
+        expect(path).toBe('/api/orders/quote')
+        quotes.push(body)
+        return { data: { subtotalCents: 1000, deliveryFeeCents: 300, totalCents: 1300 } }
+      },
+    })
+    const shown = (id: string) => screen.byTestID(id)?.style.display !== 'none'
+    const map = () => screen.byTestID('native-pins-map')!
+    try {
+      await screen.waitFor(() => screen.texts().includes('Fixture Kitchen') && Boolean(visibleButton(screen, 'Review total')), 'native basket loads')
+      // The editor opens from the delivery address once an address with a position is chosen.
+      expect(shown('native-checkout-pins')).toBe(false)
+      screen.press(visibleButton(screen, 'Home · 1 Fixture St')!)
+      await screen.waitFor(() => shown('native-checkout-pins'), 'a chosen address offers the pin editor')
+      screen.press(screen.byTestID('native-checkout-pins')!)
+      await screen.waitFor(() => shown('native-pins-sheet'), 'the pin editor opens')
+      expect(map().type).toBe('Map')
+      expect(map().props.region).toEqual({ center: { latitude: 34.05, longitude: -118.24 }, span: { latitudeDelta: 0.003, longitudeDelta: 0.003 } })
+      // All three pins start on the address, the one being edited in colour.
+      expect(map().props.markers.map((marker: any) => [marker.id, marker.geometry])).toEqual([
+        ['dropoff', [34.05, -118.24]], ['entrance', [34.05, -118.24]], ['parking', [34.05, -118.24]],
+      ])
+      expect(map().props.markers[0].pinColor).not.toBe(map().props.markers[1].pinColor)
+      expect(screen.byTestID('native-quote-order')?.props.disabled).toBe(true)
+
+      // A tap on the map moves the pin being edited.
+      screen.press(map(), 'onPress', { latitude: 34.0501, longitude: -118.2401 })
+      screen.press(screen.byTestID('native-pin-kind-entrance')!)
+      await screen.settle()
+      screen.press(map(), 'onPress', { latitude: 34.0502, longitude: -118.2402 })
+      await screen.waitFor(() => map().props.markers[1].geometry[0] === 34.0502, 'the entrance pin moves')
+      expect(map().props.markers[0].geometry).toEqual([34.0501, -118.2401])
+
+      // Cancelling keeps what was saved before: nothing yet.
+      screen.press(screen.byTestID('native-pins-cancel')!)
+      await screen.waitFor(() => !shown('native-pins-sheet'), 'cancel closes the editor')
+      screen.press(screen.byTestID('native-checkout-pins')!)
+      await screen.settle()
+      expect(map().props.markers[0].geometry).toEqual([34.05, -118.24])
+
+      screen.press(map(), 'onPress', { latitude: 34.0501, longitude: -118.2401 })
+      screen.press(screen.byTestID('native-pin-kind-parking')!)
+      await screen.settle()
+      screen.press(map(), 'onPress', { latitude: 34.0499, longitude: -118.2398 })
+      await screen.settle()
+      screen.press(screen.byTestID('native-pins-save')!)
+      await screen.waitFor(() => !shown('native-pins-sheet') && screen.texts().includes('Dropoff · Parking'), 'saved pins are summarised')
+
+      screen.press(screen.byTestID('native-quote-order')!)
+      await screen.waitFor(() => quotes.length === 1 && Boolean(visibleButton(screen, 'Place order')), 'the total is reviewed')
+      // Only what was placed, exactly as the web checkout sends it.
+      expect(quotes[0].pins).toEqual({
+        dropoff: { latitude: 34.0501, longitude: -118.2401 },
+        parking: { latitude: 34.0499, longitude: -118.2398 },
+      })
+      screen.press(screen.byTestID('native-place-order')!)
+      await screen.waitFor(() => shown('native-place-review'), 'the last look opens')
+      screen.press(screen.byTestID('native-place-confirm')!)
+      await screen.waitFor(() => placed.length === 1, 'placing sends one request')
+      expect(placed[0]).toMatchObject({ deliveryAddressId: 4, pins: quotes[0].pins })
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('native checkout drops pins placed on one address when another is chosen', async () => {
+    const stored: Record<string, string> = { 'tipami.visitor': 'nativepinsswitch' }
+    const secureStorage = {
+      get: (key: string) => stored[key] ?? null,
+      set: (key: string, value: string) => { stored[key] = value },
+    }
+    const api = createNativeApi({ secureStorage }, origin)
+    await api.saveToken('pins-switch-token')
+    await nativeCheckout(api, { secureStorage }, 'a-shop').saveBasket([{
+      productId: 1, quantity: 1, modifierIds: [], notes: '', key: 'dish', name: 'Fixture dish', labels: [], unitCents: 1000,
+    }])
+    const home = { id: 4, label: 'Home', line: '1 Fixture St', city: 'Los Angeles', postalCode: '90012', verifiedMarket: 'los-angeles', latitude: 34.05, longitude: -118.24 }
+    const work = { ...home, id: 5, label: 'Work', line: '9 Office Ave', latitude: 34.06, longitude: -118.25 }
+    const quotes: any[] = []
+    const screen = mountNativeScreen(await screens(), 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'a-shop' },
+      secureStorage: stored,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return { data: { business: { name: 'Fixture Kitchen', currency: 'usd', market: 'los-angeles', offersDelivery: true } } }
+        if (path === '/api/addresses')
+          return { data: [home, work] }
+        if (path.endsWith('/order-times'))
+          return { data: { state: 'open', days: [] } }
+        if (path.endsWith('/promos'))
+          return { data: [] }
+        quotes.push(JSON.parse(String(request.body)))
+        return { data: { subtotalCents: 1000, deliveryFeeCents: 300, totalCents: 1300 } }
+      },
+    })
+    const map = () => screen.byTestID('native-pins-map')!
+    try {
+      await screen.waitFor(() => Boolean(visibleButton(screen, 'Home · 1 Fixture St')), 'native basket loads')
+      screen.press(visibleButton(screen, 'Home · 1 Fixture St')!)
+      await screen.settle()
+      screen.press(screen.byTestID('native-checkout-pins')!)
+      await screen.settle()
+      screen.press(map(), 'onPress', { latitude: 34.0501, longitude: -118.2401 })
+      await screen.settle()
+      screen.press(screen.byTestID('native-pins-save')!)
+      await screen.waitFor(() => screen.texts().includes('Dropoff'), 'the dropoff pin is saved')
+      screen.press(visibleButton(screen, 'Work · 9 Office Ave')!)
+      await screen.settle()
+      screen.press(screen.byTestID('native-checkout-pins')!)
+      await screen.settle()
+      expect(map().props.region.center).toEqual({ latitude: 34.06, longitude: -118.25 })
+      expect(map().props.markers[0].geometry).toEqual([34.06, -118.25])
+      screen.press(screen.byTestID('native-pins-cancel')!)
+      await screen.settle()
+      screen.press(screen.byTestID('native-quote-order')!)
+      await screen.waitFor(() => quotes.length === 1, 'the total is reviewed')
+      expect(quotes[0]).toMatchObject({ deliveryAddressId: 5 })
+      expect(quotes[0].pins).toBeUndefined()
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('native checkout offers time cards and books a slot from the schedule sheet', async () => {
     const stored: Record<string, string> = { 'tipami.visitor': 'nativetimesfixture' }
     const secureStorage = {
