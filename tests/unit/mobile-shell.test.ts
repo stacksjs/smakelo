@@ -1268,6 +1268,8 @@ describe('native buyer changes', () => {
       refusePromo = false
       screen.press(screen.byTestID('native-quote-order')!)
       await screen.waitFor(() => screen.texts().includes('Promo · -$2.00'), 'the code comes off the review')
+      expect(screen.texts()).toContain('You\'re saving $2.00 on this order')
+      expect(screen.byTestID('native-checkout-saving')?.style.display).not.toBe('none')
       // What it would have cost is struck through beside the total.
       expect(screen.byTestID('native-checkout-was')?.children).toContain('$25.00')
       expect(screen.byTestID('native-checkout-was')?.style.display).not.toBe('none')

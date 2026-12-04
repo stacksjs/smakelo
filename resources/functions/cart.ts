@@ -1543,6 +1543,12 @@ export function cartHandlers(page: CartSignals) {
     ].filter(Boolean).join(' · ')
   }
 
+  /** "You're saving $2.00 on this order", when a code takes something off. */
+  function savingLabel(): string {
+    const cents = page.quote()?.discountCents ?? 0
+    return cents > 0 ? say('checkout.saving', 'You\'re saving {amount} on this order').replace('{amount}', price(cents)) : ''
+  }
+
   /** Apply a listed code straight from the sheet. */
   function applyPromo(code: string): void {
     page.checkout.set({ ...page.checkout(), promo: code, promoError: '' })
@@ -2086,6 +2092,7 @@ export function cartHandlers(page: CartSignals) {
     removePromo,
     applyPromo,
     promoOffer,
+    savingLabel,
     toggleStoreTip,
     walletCreditBalanceLabel,
     walletCreditActionLabel,

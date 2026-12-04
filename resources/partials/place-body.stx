@@ -1305,6 +1305,11 @@ function menuAnchor(name: string): string {
             >{{ walletCreditActionLabel() }}</button>
           </div>
 
+          <p :if="quote() && quote().discountCents" class="flex gap-2 items-center mt-5 px-4 py-3 font-medium text-[14px] rounded-2xl" style="background: color-mix(in oklab, var(--accent) 12%, transparent); color: var(--accent)" data-checkout-saving>
+            <span class="shrink-0 size-5 i-hugeicons-discount-tag-01" aria-hidden="true"></span>
+            {{ savingLabel() }}
+          </p>
+
           {{-- Every number here came from the server. --}}
           <dl :if="quote()" class="mt-5 pt-5 space-y-2 text-[14px] border-t" style="border-color: var(--line)">
             <div class="flex justify-between">

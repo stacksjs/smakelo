@@ -934,6 +934,10 @@ onMount(() => {
           </View>
           <Text :text="extras().storeTip ? '✓' : ''" class="font-semibold text-[18px] text-accent" />
         </Pressable>
+        <View :show="pricing()?.discountCents" class="flex-row gap-2 items-center px-4 py-3 bg-accent-soft rounded-panel" testID="native-checkout-saving">
+          <Icon symbol="tag.fill" :class="ui.iconGlyphAccent" />
+          <Text class="flex-1 font-semibold text-[15px] text-accent-soft-ink" :text="copy.t('checkout.saving', { amount: format(pricing()?.discountCents ?? 0) })" />
+        </View>
         <Text :text="copy.t('native.tracking.items') + ' · ' + format(pricing()?.subtotalCents ?? 0)" :class="ui.body" />
         <Text :show="pricing()?.discountCents" :text="copy.t('checkout.promo_line') + ' · ' + format(-(pricing()?.discountCents ?? 0))" class="text-[15px] text-accent" testID="native-checkout-discount" />
         <Text :show="pricing()?.deliveryFeeCents" :text="copy.t('order.delivery_fee') + ' · ' + format(pricing()?.deliveryFeeCents ?? 0)" :class="ui.body" />
