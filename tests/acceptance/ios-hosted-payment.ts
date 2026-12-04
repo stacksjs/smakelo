@@ -10,7 +10,7 @@ import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import mobile from '../../config/mobile'
 import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, city, confirmation, dish, restaurant, slug, street } from './android-checkout'
-import { reportPaymentAccessibility } from './ios-payment-accessibility'
+import { reportPaymentAccessibility, reportPaymentConsent } from './ios-payment-accessibility'
 
 const [appPath, artifactPath] = Bun.argv.slice(2)
 const simulator = Bun.env.TIPAMI_IOS_TEST_DEVICE
@@ -78,7 +78,10 @@ const press = (id: string): SimulatorStep[] => [
   { command: 'scrollto', text: id },
   { command: 'tapid', text: id },
 ]
-const openSheet: SimulatorStep[] = [
+const consentStages = ['initial', 'first-tip', 'resumed-tip'] as const
+const openSheet = (stage: typeof consentStages[number]): SimulatorStep[] => [
+  { command: 'tree', name: stage + '-consent-app' },
+  { command: 'systemtree', name: stage + '-consent-springboard' },
   { command: 'systemexpect', text: 'tipami.org', seconds: 20 },
   { command: 'systemtap', text: 'Continue' },
   { command: 'expect', text: 'Stripe test mode', seconds: 40 },
@@ -138,7 +141,7 @@ const steps: SimulatorStep[] = [
   { command: 'expectexact', text: amount, seconds: 20 },
   { command: 'exec', name: 'verify-unpaid-order' },
   ...press('native-pay-order'),
-  ...openSheet,
+  ...openSheet('initial'),
   { command: 'tree', name: 'initial-payment-tree' },
   ...fillCard,
   { command: 'scrollto', text: 'Track order' },
@@ -148,14 +151,14 @@ const steps: SimulatorStep[] = [
   ...press('native-track-change-tip'),
   ...enter('native-track-change-tip-amount', '2.00'),
   ...press('native-track-change-confirm'),
-  ...openSheet,
+  ...openSheet('first-tip'),
   { command: 'expect', text: 'Card number', seconds: 35 },
   { command: 'tapid', text: 'Close' },
   { command: 'expectexact', text: `Tip for your courier · ${tipAmount}`, seconds: 30 },
   { command: 'exec', name: 'verify-unpaid-tip' },
   { command: 'scrollto', text: 'Resume payment' },
   { command: 'tapexact', text: 'Resume payment' },
-  ...openSheet,
+  ...openSheet('resumed-tip'),
   { command: 'tree', name: 'resumed-tip-tree' },
   { command: 'exec', name: 'verify-resumed-tip' },
   ...fillCard,
@@ -223,8 +226,14 @@ async function verify(name: string) {
 }
 
 const script = serializeSimulatorSteps(steps)
-const paymentSnapshots = new Map<string, ReturnType<typeof reportPaymentAccessibility>>()
-const snapshotNames = new Set(['initial-payment-tree.txt', 'resumed-tip-tree.txt', 'failed-assertion-tree.txt'])
+type PaymentSnapshot = ReturnType<typeof reportPaymentAccessibility> & { consent: ReturnType<typeof reportPaymentConsent> }
+const paymentSnapshots = new Map<string, PaymentSnapshot>()
+const snapshotNames = new Set([
+  'initial-payment-tree.txt',
+  'resumed-tip-tree.txt',
+  'failed-assertion-tree.txt',
+  ...consentStages.flatMap(stage => [stage + '-consent-app.txt', stage + '-consent-springboard.txt']),
+])
 const controller = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -253,7 +262,8 @@ const controller = Bun.serve({
     const snapshot = url.searchParams.get('name')
     if (url.pathname === '/save' && snapshot && snapshotNames.has(snapshot)) {
       // The raw tree can include account values or a signed payment URL.
-      paymentSnapshots.set(snapshot, reportPaymentAccessibility(await request.text()))
+      const raw = await request.text()
+      paymentSnapshots.set(snapshot, { ...reportPaymentAccessibility(raw), consent: reportPaymentConsent(raw) })
       await Bun.write(join(artifacts, 'payment-accessibility.json'), JSON.stringify({
         runtime: Bun.env.TIPAMI_IOS_TEST_RUNTIME,
         snapshots: Object.fromEntries(paymentSnapshots),

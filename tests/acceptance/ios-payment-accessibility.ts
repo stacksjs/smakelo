@@ -17,6 +17,25 @@ const fieldNames = {
 
 const editableRoles = ['TextField', 'SecureTextField', 'TextView']
 
+/** Identify Apple's payment consent controls without returning their labels. */
+export function reportPaymentConsent(snapshot: string) {
+  let promptPresent = false
+  let continueButtonPresent = false
+
+  for (const line of snapshot.split('\n')) {
+    const node = /^\s*(Alert|StaticText|Button),/.exec(line)
+    if (!node)
+      continue
+
+    if (node[1] === 'Button' && /, label: 'Continue'(?=,|$)/.test(line))
+      continueButtonPresent = true
+    if (node[1] !== 'Button' && /, label: '[^'\n]*Wants to Use\s+[“"]tipami\.org[”"] to Sign In'(?=,|$)/.test(line))
+      promptPresent = true
+  }
+
+  return { promptPresent, continueButtonPresent }
+}
+
 /** Report the WebKit subtree and known field names without returning any AX text or values. */
 export function reportPaymentAccessibility(snapshot: string) {
   const labels: Record<string, boolean> = Object.fromEntries(paymentLabels.map(label => [label, false]))

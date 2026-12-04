@@ -1,5 +1,19 @@
 import { expect, test } from 'bun:test'
-import { reportPaymentAccessibility } from '../acceptance/ios-payment-accessibility'
+import { reportPaymentAccessibility, reportPaymentConsent } from '../acceptance/ios-payment-accessibility'
+
+test('iOS payment diagnostics report only the consent prompt and button in the inspected hierarchy', () => {
+  const report = reportPaymentConsent(`
+    Alert, 0x1
+      StaticText, 0x2, label: '“Tipami” Wants to Use “tipami.org” to Sign In'
+      Button, 0x3, label: 'Continue', value: 'private-session-value'
+  `)
+  expect(report).toEqual({ promptPresent: true, continueButtonPresent: true })
+  expect(JSON.stringify(report)).not.toContain('private-session-value')
+  expect(reportPaymentConsent(`
+    Alert, 0x1, label: '“Tipami” Wants to Use “another.example” to Sign In'
+      StaticText, 0x2, label: 'Continue'
+  `)).toEqual({ promptPresent: false, continueButtonPresent: false })
+})
 
 test('iOS payment diagnostics distinguish exposed Stripe inputs from the surrounding checkout', () => {
   const report = reportPaymentAccessibility(`
