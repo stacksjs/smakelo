@@ -22,6 +22,7 @@ const api = createNativeApi(craft)
 const { copy } = useNativeCopy(craft, 'checkout.title', false)
 const slug = String(craft.route.params?.slug ?? '')
 const routedTableCode = String(craft.route.params?.table ?? '')
+const routedFulfilment = String(craft.route.params?.fulfilment ?? '')
 let checkout = nativeCheckout(api, craft, slug)
 let active = true
 const fulfilment = state<NativeOrderDraft['fulfilment']>('pickup')
@@ -56,6 +57,7 @@ const tipEditing = state(false)
 const tipDraft = state('')
 const tipError = state('')
 const giftOpen = state(false)
+const summaryOpen = state(false)
 const promoError = state('')
 const instructions = state('')
 const contactPhone = state('')
@@ -101,6 +103,7 @@ const timeCards = derived(() => {
   return cards
 })
 const dateLabel = derived(() => scheduleLabel(scheduledFor(), scheduledTimeLabel) || copy.t('checkout.as_soon_as_possible'))
+const itemCount = derived(() => basket().reduce((sum, line) => sum + line.quantity, 0))
 const reviewing = derived(() => Boolean(pricing() && accepted()))
 const reviewLocked = derived(() => busy() || reviewLeft() > 0)
 const checkoutErrorAliases: Record<string, string> = { order_total_changed: 'total_changed', order_attempt_conflict: 'attempt_conflict' }
@@ -158,7 +161,9 @@ async function load() {
     shop.set(business)
     fulfilment.set(tableCode() && business.offersDineIn
       ? 'dine_in'
-      : business.offersPickup ? 'pickup' : business.offersDelivery ? 'delivery' : 'dine_in')
+      : routedFulfilment === 'delivery' && business.offersDelivery
+        ? 'delivery'
+        : business.offersPickup ? 'pickup' : business.offersDelivery ? 'delivery' : 'dine_in')
     if (schedule.ok)
       times.set(schedule.body?.data ?? null)
     if (savedAddresses?.ok)
@@ -837,7 +842,30 @@ onMount(() => {
         <Text :class="ui.titleStrong" :text="copy.t('native.checkout.review_title')" />
         <Text :text="accepted()?.handoff || copy.t('order.pickup')" :class="ui.body" />
         <Text :show="accepted()?.draft.fulfilment !== 'dine_in'" :text="dateLabel()" :class="ui.caption" />
-        <Text :for="line in basket()" :key="line.key" :text="line.quantity + ' × ' + line.name + (line.labels.length ? ' · ' + line.labels.join(', ') : '')" :class="ui.body" />
+        <Pressable :class="ui.row" class="border-line border-y" :accessibilityState="{ expanded: summaryOpen() }" testID="native-checkout-summary" @click="summaryOpen.set(!summaryOpen())">
+          <View class="flex-1 gap-0.5">
+            <Text :text="copy.t('checkout.order_summary')" :class="ui.title" />
+            <Text :text="copy.t(itemCount() === 1 ? 'checkout.items_one' : 'checkout.items_other', { count: itemCount() }) + ' · ' + shop()?.name" :class="ui.caption" />
+          </View>
+          <Icon :symbol="summaryOpen() ? 'chevron.up' : 'chevron.down'" :class="ui.chevron" />
+        </Pressable>
+        <View :show="summaryOpen()" class="gap-1.5" testID="native-checkout-summary-lines">
+          <View :for="line in basket()" :key="line.key" class="flex-row gap-2">
+            <Text :text="line.quantity + '×'" class="w-7 font-semibold text-[15px] text-fg" />
+            <View class="flex-1">
+              <Text :text="line.name" :class="ui.body" />
+              <Text :show="line.labels.length" :text="line.labels.join(', ')" :class="ui.caption" />
+            </View>
+            <Text :text="format(line.unitCents * line.quantity)" :class="ui.body" />
+          </View>
+        </View>
+        <View :class="ui.row" class="border-b border-line" testID="native-checkout-pay-row">
+          <Icon symbol="creditcard" :class="ui.chevron" />
+          <View class="flex-1 gap-0.5">
+            <Text :text="copy.t('checkout.pay_row')" :class="ui.title" />
+            <Text :text="copy.t('checkout.pay_row_hint')" :class="ui.caption" />
+          </View>
+        </View>
         <View :show="accepted()?.draft.fulfilment === 'delivery'" class="gap-2" testID="native-checkout-tip">
           <Text :class="ui.titleStrong" :text="copy.t('checkout.tip_title')" />
           <Text :class="ui.caption" :text="copy.t('checkout.tip_body')" />
@@ -883,8 +911,10 @@ onMount(() => {
         <Text :show="pricing()?.taxCents" :text="copy.t(pricing()?.taxMode === 'inclusive' ? 'native.checkout.included_tax' : 'order.tax') + ' · ' + format(pricing()?.taxCents ?? 0)" :class="ui.body" />
         <Text :show="pricing()?.tipCents" :text="copy.t('order.tip') + ' · ' + format(pricing()?.tipCents ?? 0)" :class="ui.body" />
         <Text :show="pricing()?.storeTipCents" :text="copy.t('checkout.store_tip_line') + ' · ' + format(pricing()?.storeTipCents ?? 0)" :class="ui.body" />
-        <Text :show="pricing()?.discountCents" :text="copy.t('checkout.was') + ' ' + format(pricing()?.undiscountedTotalCents ?? 0)" :class="ui.caption" />
-        <Text :text="copy.t('order.total') + ' · ' + format(pricing()?.totalCents ?? 0)" :class="ui.titleStrong" />
+        <View class="flex-row gap-2 items-baseline" testID="native-checkout-total">
+          <Text :text="copy.t('order.total') + ' · ' + format(pricing()?.totalCents ?? 0)" :class="ui.titleStrong" />
+          <Text :show="pricing()?.discountCents" :accessibilityLabel="copy.t('checkout.was') + ' ' + format(pricing()?.undiscountedTotalCents ?? 0)" :text="format(pricing()?.undiscountedTotalCents ?? 0)" class="line-through text-[15px] text-fg-muted" testID="native-checkout-was" />
+        </View>
         <View :show="(pricing()?.walletCreditAvailableCents ?? 0) > 0" class="gap-2">
           <Text :text="copy.t('checkout.wallet_credit_label')" :class="ui.body" class="font-semibold" />
           <Text :text="copy.t('checkout.wallet_credit_balance', { amount: format(pricing()?.walletCreditAvailableCents ?? 0) })" :class="ui.caption" />

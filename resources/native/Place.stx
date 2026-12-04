@@ -32,6 +32,11 @@ let checkout = nativeCheckout(api, craft, slug)
 const checkoutReady = state(false)
 const place = state<any>(null)
 const menu = state<Menu | null>(null)
+// Delivery or pickup, chosen on the store page the way the reference flow
+// does and carried into checkout, which still lets the buyer change it.
+const handoffChoice = state<'delivery' | 'pickup' | ''>('')
+const offersBothHandoffs = derived(() => Boolean(menu()?.business.offersDelivery && menu()?.business.offersPickup) && !craft.route.params?.table)
+const handoffMode = derived(() => handoffChoice() || (menu()?.business.offersPickup ? 'pickup' : 'delivery'))
 const sharePlans = state<any[]>([])
 const joiningPlan = state<any>(null)
 const shareName = state('')
@@ -316,7 +321,9 @@ async function openCheckout() {
   if (!checkoutReady() || (!cartCount() && !pendingOrder()))
     return
   const table = craft.route.params?.table
-  const suffix = typeof table === 'string' && table ? '?table=' + encodeURIComponent(table) : ''
+  const suffix = typeof table === 'string' && table
+    ? '?table=' + encodeURIComponent(table)
+    : offersBothHandoffs() ? '?fulfilment=' + handoffMode() : ''
   try {
     if (await buyer.current() && active && buyer === checkout)
       await craft.navigation.open('/checkout/' + encodeURIComponent(slug) + suffix)
@@ -1025,6 +1032,22 @@ onMount(() => {
           <Pressable :class="ui.chip" @click="sharePlace()">
             <Text :class="ui.chipText" :text="copy.t('native.basket.share')" />
           </Pressable>
+        </View>
+
+        <View :show="offersBothHandoffs()" class="gap-1 mt-3" testID="native-place-handoff">
+          <View class="flex-row p-1 bg-surface-sunken rounded-full">
+            <Pressable class="flex-1 items-center py-2 rounded-full" :class="handoffMode() === 'delivery' ? 'bg-panel' : ''"
+              :accessibilityState="{ selected: handoffMode() === 'delivery' }" testID="native-place-handoff-delivery" @click="handoffChoice.set('delivery')"
+            >
+              <Text :text="copy.t('order.delivery')" class="font-semibold text-[15px] text-fg" />
+            </Pressable>
+            <Pressable class="flex-1 items-center py-2 rounded-full" :class="handoffMode() === 'pickup' ? 'bg-panel' : ''"
+              :accessibilityState="{ selected: handoffMode() === 'pickup' }" testID="native-place-handoff-pickup" @click="handoffChoice.set('pickup')"
+            >
+              <Text :text="copy.t('order.pickup')" class="font-semibold text-[15px] text-fg" />
+            </Pressable>
+          </View>
+          <Text :show="handoffMode() === 'pickup' && place()?.address" :text="copy.t('tracking.pickup_address') + ' · ' + (place()?.address ?? '')" :class="ui.caption" />
         </View>
 
         <Text :show="listNotice()" :text="listNotice()" class="mt-1 font-semibold text-[13px] text-accent" />

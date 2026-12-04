@@ -635,7 +635,7 @@ describe('native buyer changes', () => {
           const items = ['Bergische Kartoffelsuppe', 'Reibekuchen'].map((name, index) => ({
             id: index + 1, name, description: '', priceCents: 850, groups: [], allergens: [],
           }))
-          return { data: { business: { currency: 'eur', offersPickup: true }, sections: [{ name: 'Menü', items }] } }
+          return { data: { business: { currency: 'eur', offersPickup: true, offersDelivery: true }, sections: [{ name: 'Menü', items }] } }
         }
         if (path === `/api/businesses/${slug}`)
           return { data: { business: { name: 'Fixture Kitchen', is_partner: true, price_tier: 3, rating_average: 4.7, rating_count: 12 } } }
@@ -694,8 +694,13 @@ describe('native buyer changes', () => {
       screen.press(screen.byTestID('native-addon-add-2')!)
       await screen.waitFor(() => Boolean(visibleButton(screen, 'Weiter')), 'taking an add-on turns No thanks into Continue')
       await screen.settle()
+      // Delivery or pickup is chosen on the store page and carried into checkout.
+      expect(screen.byTestID('native-place-handoff')?.style.display).not.toBe('none')
+      expect(screen.byTestID('native-place-handoff-pickup')?.props.accessibilityState).toEqual({ selected: true })
+      screen.press(screen.byTestID('native-place-handoff-delivery')!)
+      await screen.settle()
       screen.press(screen.byTestID('native-addons-continue')!)
-      await screen.waitFor(() => screen.opened.includes(`/checkout/${slug}`), 'continuing opens checkout')
+      await screen.waitFor(() => screen.opened.includes(`/checkout/${slug}?fulfilment=delivery`), 'continuing opens checkout for delivery')
       const persisted: Record<string, string> = { ...screen.secureStorage, 'tipami.visitor': 'nativebuyerfixture' }
       const host = { secureStorage: { get: (key: string) => persisted[key] ?? null } }
       const checkout = nativeCheckout(createNativeApi(host, origin), host, slug)
@@ -1259,6 +1264,16 @@ describe('native buyer changes', () => {
       refusePromo = false
       screen.press(screen.byTestID('native-quote-order')!)
       await screen.waitFor(() => screen.texts().includes('Promo · -$2.00'), 'the code comes off the review')
+      // What it would have cost is struck through beside the total.
+      expect(screen.byTestID('native-checkout-was')?.children).toContain('$25.00')
+      expect(screen.byTestID('native-checkout-was')?.style.display).not.toBe('none')
+      expect(screen.byTestID('native-checkout-pay-row')).toBeTruthy()
+      // The order summary starts folded and opens to the lines.
+      expect(screen.byTestID('native-checkout-summary-lines')?.style.display).toBe('none')
+      expect(screen.texts()).toContain('2 items · Fixture Kitchen')
+      screen.press(screen.byTestID('native-checkout-summary')!)
+      await screen.waitFor(() => screen.byTestID('native-checkout-summary-lines')?.style.display !== 'none', 'the summary unfolds')
+      expect(screen.texts()).toEqual(expect.arrayContaining(['2×', 'Fixture dish', '$20.00']))
       expect(screen.texts()).toEqual(expect.arrayContaining(['Priority · $2.99', '15% · $3.00']))
       expect(screen.byTestID('native-checkout-tip')?.style.display).not.toBe('none')
 
