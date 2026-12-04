@@ -124,19 +124,9 @@ env:
 jobs:
   ios:
     if: github.event_name != 'workflow_dispatch' || !inputs.hosted_android_payment
-    name: Verify the iOS ${{ matrix.suite }} journeys
+    name: Build the iOS simulator app
     runs-on: macos-15
     timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - suite: buyer and courier
-            journey: all
-            artifacts: tipami-ios-discover-acceptance
-          - suite: Community
-            journey: community
-            artifacts: tipami-ios-community-acceptance
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -155,6 +145,62 @@ jobs:
           -scheme Tipami -destination 'generic/platform=iOS Simulator'
           -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-ios"
           CODE_SIGNING_ALLOWED=NO
+      - name: Build and archive the acceptance app
+        env:
+          APP_URL: http://127.0.0.1:47229
+          APP_ENV: development
+        run: |
+          set -euo pipefail
+          ./buddy build:ios
+          xcodebuild build -project storage/framework/mobile/ios/Tipami.xcodeproj \
+            -scheme Tipami -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-ios" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+          tar -czf "$RUNNER_TEMP/tipami-ios-acceptance-app.tar.gz" \
+            -C "$RUNNER_TEMP/tipami-ios/Build/Products/Debug-iphonesimulator" Tipami.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tipami-ios-acceptance-app
+          path: ${{ runner.temp }}/tipami-ios-acceptance-app.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  ios-acceptance:
+    name: Verify the iOS ${{ matrix.suite }} journey
+    needs: ios
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: buyer
+            journey: buyer
+            artifacts: tipami-ios-discover-acceptance
+          - suite: Community
+            journey: community
+            artifacts: tipami-ios-community-acceptance
+          - suite: checkout localization
+            journey: localization
+            artifacts: tipami-ios-localization-acceptance
+          - suite: courier
+            journey: courier
+            artifacts: tipami-ios-courier-acceptance
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+      - run: bun install --frozen-lockfile
+      - run: ./buddy setup:ios
+      - uses: actions/download-artifact@v8
+        with:
+          name: tipami-ios-acceptance-app
+          path: ${{ runner.temp }}
       - name: Run the installed iOS journeys
         env:
           APP_URL: http://127.0.0.1:47227
@@ -187,13 +233,9 @@ jobs:
             fi
             sleep 2
           done
-          APP_URL=http://127.0.0.1:47229 ./buddy build:ios > "$logs/build.log" 2>&1
-          xcodebuild build -project storage/framework/mobile/ios/Tipami.xcodeproj \
-            -scheme Tipami -destination 'generic/platform=iOS Simulator' \
-            -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-ios" \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$logs/xcode-build.log" 2>&1
+          tar -xzf "$RUNNER_TEMP/tipami-ios-acceptance-app.tar.gz" -C "$RUNNER_TEMP"
           bun tests/acceptance/ios-discover.ts \
-            "$RUNNER_TEMP/tipami-ios/Build/Products/Debug-iphonesimulator/Tipami.app" \
+            "$RUNNER_TEMP/Tipami.app" \
             "$DB_DATABASE_PATH" "$logs"
       - name: Upload iOS acceptance evidence
         if: always()
