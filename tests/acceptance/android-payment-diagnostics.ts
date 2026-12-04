@@ -15,7 +15,16 @@ export function chromePageKind(value: string, origin: string) {
     return 'browser-error-page'
   if (url.protocol === 'about:' || url.protocol === 'chrome:')
     return 'browser-internal-page'
+  if (url.protocol === 'https:' && url.hostname === 'pm-redirects.stripe.com')
+    return 'stripe-payment-redirect'
+  if (url.protocol === 'https:' && url.hostname.endsWith('.stripe.com'))
+    return 'stripe-page'
   return 'other-page'
+}
+
+export function androidActivityFinishReason(detail: string): string | undefined {
+  // wm_finish_activity contains user, activity token, task, component, and reason.
+  return /^\[-?\d+,-?\d+,-?\d+,[\w.$/]+,([a-z][a-z -]{0,63})\]$/i.exec(detail)?.[1]
 }
 
 export function chromeExitReasons(dump: string) {

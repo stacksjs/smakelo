@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { chromeExitReasons, chromePageKind } from '../acceptance/android-payment-diagnostics'
+import { androidActivityFinishReason, chromeExitReasons, chromePageKind } from '../acceptance/android-payment-diagnostics'
 
 test('classifies browser targets without exporting URLs, payment grants, or redirect data', () => {
   const origin = 'https://tipami.org'
@@ -8,8 +8,16 @@ test('classifies browser targets without exporting URLs, payment grants, or redi
   expect(chromePageKind(`${origin}/api/payment/notice`, origin)).toBe('sandbox-preflight')
   expect(chromePageKind('chrome-error://chromewebdata/', origin)).toBe('browser-error-page')
   expect(chromePageKind('https://other.example/payment/native?attempt=private', origin)).toBe('other-page')
+  expect(chromePageKind('https://pm-redirects.stripe.com/redirect/private', origin)).toBe('stripe-payment-redirect')
+  expect(chromePageKind('https://hooks.stripe.com/redirect?client_secret=private', origin)).toBe('stripe-page')
   expect(chromePageKind('about:blank', origin)).toBe('browser-internal-page')
   expect(chromePageKind('', origin)).toBe('unaddressed')
+})
+
+test('extracts the Android activity finish reason without preserving unchecked details', () => {
+  const activity = '[0,48264,19,com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity,'
+  expect(androidActivityFinishReason(activity + 'app-request]')).toBe('app-request')
+  expect(androidActivityFinishReason(activity + 'https://tipami.org/payment/native?attempt=private]')).toBeUndefined()
 })
 
 test('keeps only Chrome process IDs and Android exit codes from the device report', () => {

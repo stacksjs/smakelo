@@ -8,7 +8,7 @@ import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, confirmation, dish, restaurant, reviewBuyerCheckout, slug } from './android-checkout'
 import { packageName, startAndroidDevice } from './android-device'
-import { chromeExitReasons, chromePackage, chromePageKind } from './android-payment-diagnostics'
+import { androidActivityFinishReason, chromeExitReasons, chromePackage, chromePageKind } from './android-payment-diagnostics'
 
 const [apk, artifactsDirectory, method = 'card'] = Bun.argv.slice(2)
 const sdk = process.env.ANDROID_HOME
@@ -67,6 +67,7 @@ const chrome = {
   preflightDocuments: [] as string[],
   preflightFailures: [] as Array<{ path: string, reason: string }>,
   targets: [] as Array<{ at: number, pages: string[] | null }>,
+  stripeNavigations: [] as Array<{ at: number, destination: 'stripe-payment-redirect' | 'stripe-page', redirectStatus?: number }>,
   failureScreen: undefined as {
     tipamiVisible: boolean, chromeVisible: boolean, androidErrorDialog: boolean, browserNetworkError?: string,
   } | undefined,
@@ -83,7 +84,7 @@ async function recordPaymentHandoff() {
     return
 
   const events = await device.adb('logcat', '-d', '-b', 'events', '-v', 'epoch', '-s',
-    'wm_new_intent', 'wm_on_create_called', 'wm_on_paused_called', 'wm_on_resume_called', 'wm_on_stop_called',
+    'wm_new_intent', 'wm_create_activity', 'wm_on_create_called', 'wm_on_paused_called', 'wm_on_resume_called', 'wm_on_stop_called',
     'wm_finish_activity', 'am_crash', 'am_proc_died')
   const activities = []
   for (const line of events.split('\n')) {
@@ -98,7 +99,8 @@ async function recordPaymentHandoff() {
     if (app && at >= browserOpenedAt) {
       // Android's process death event begins with user ID, then process ID.
       const pid = event === 'am_proc_died' ? /^\[\d+,(\d+),/.exec(detail)?.[1] : undefined
-      activities.push({ at, event, app, ...(pid ? { pid: Number(pid) } : {}), paymentReturn: detail.includes('tipami://payment-return') })
+      const finishReason = event === 'wm_finish_activity' ? androidActivityFinishReason(detail) : undefined
+      activities.push({ at, event, app, ...(pid ? { pid: Number(pid) } : {}), finishReason, paymentReturn: detail.includes('tipami://payment-return') })
     }
   }
 
@@ -288,9 +290,14 @@ try {
     && /^\/v1\/payment_intents\/[^/]+\/confirm$/.test(url.pathname)
 
   async function observePayments(target: Cdp) {
-    target.on('Network.requestWillBeSent', ({ request }) => {
+    target.on('Network.requestWillBeSent', ({ request, type, redirectResponse }) => {
       if (request.method === 'POST' && URL.canParse(request.url) && isStripeConfirmation(new URL(request.url)))
         stripeConfirmRequests++
+      if (type === 'Document') {
+        const destination = chromePageKind(request.url, origin)
+        if (destination === 'stripe-payment-redirect' || destination === 'stripe-page')
+          chrome.stripeNavigations.push({ at: Date.now(), destination, redirectStatus: redirectResponse?.status })
+      }
     })
     target.on('Network.responseReceived', ({ response }) => {
       if (!URL.canParse(response.url))
