@@ -696,6 +696,13 @@ describe('native buyer changes', () => {
       await screen.settle()
       screen.press(screen.byTestID('native-addons-continue')!)
       await screen.waitFor(() => screen.opened.includes(`/checkout/${slug}`), 'continuing opens checkout')
+      const persisted: Record<string, string> = { ...screen.secureStorage, 'tipami.visitor': 'nativebuyerfixture' }
+      const host = { secureStorage: { get: (key: string) => persisted[key] ?? null } }
+      const checkout = nativeCheckout(createNativeApi(host, origin), host, slug)
+      expect((await checkout.read()).basket.map(({ productId, quantity, unitCents }) => ({ productId, quantity, unitCents }))).toEqual([
+        { productId: 1, quantity: 1, unitCents: 850 },
+        { productId: 2, quantity: 1, unitCents: 850 },
+      ])
     }
     finally {
       screen.unmount()
@@ -795,8 +802,10 @@ describe('native buyer changes', () => {
           secondLoads++
           return currentFavorites.promise
         }
-        if (path.endsWith('/menu'))
-          return { data: { business: { currency: 'usd', offersPickup: true }, sections: [] } }
+        if (path.endsWith('/menu')) {
+          const chips = { id: 2, name: 'Chips', priceCents: 300, groups: [], allergens: [] }
+          return { data: { business: { currency: 'usd', offersPickup: true }, sections: [{ name: 'Sides', items: [chips] }] } }
+        }
         if (path.endsWith('/reviews'))
           return { data: { reviews: [] } }
         return { data: { business: { name: 'Fixture Kitchen', is_partner: true } } }
@@ -806,6 +815,8 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => screen.texts().includes('1 × first-fixture') && screen.texts().includes('Saved'), 'first buyer sees their saved state and basket')
       screen.press(screen.byTestID('native-place-scroll')!, 'onRefresh')
       await screen.waitFor(() => firstLoads === 2, 'first buyer refresh is pending')
+      screen.press(screen.byTestID('native-review-checkout')!)
+      await screen.waitFor(() => screen.byTestID('native-place-addons')?.style.display !== 'none', 'the first buyer sees optional add-ons')
       screen.setSessionToken('second-fixture')
       screen.keepSnapshot(SESSION_SNAPSHOT, { signedIn: true })
       await screen.waitFor(() => secondLoads === 1, 'second buyer refresh is pending')
@@ -813,7 +824,8 @@ describe('native buyer changes', () => {
       expect(screen.texts()).not.toContain('1 × first-fixture')
       expect(visibleButton(screen, 'Save')?.props.disabled).toBe(true)
       currentFavorites.resolve({ data: [] })
-      await screen.waitFor(() => screen.texts().includes('1 × second-fixture'), 'second buyer sees their basket')
+      await screen.waitFor(() => screen.texts().includes('1 × second-fixture')
+        && screen.byTestID('native-place-addons')?.style.display === 'none', 'the second buyer returns to their own basket')
       previousFavorites.resolve({ data: [{ slug }] })
       await screen.settle()
       expect(screen.texts()).toContain('1 × second-fixture')

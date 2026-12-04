@@ -47,6 +47,8 @@ export async function prepareIosLocalization(database: Database, origin: string)
       { command: 'expectexact', text: viewBasket, seconds: 10 },
       { command: 'labelid', id: 'native-review-checkout', text: viewBasket },
       { command: 'tapexact', text: viewBasket },
+      { command: 'expectid', text: 'native-place-addons', seconds: 15 },
+      { command: 'tapexact', text: copy.t('checkout.no_thanks') },
       { command: 'expectid', text: 'native-checkout-scroll', seconds: 35 },
       { command: 'tapexact', text: copy.t('order.pickup') },
       { command: 'scrollto', text: copy.t('checkout.schedule') },

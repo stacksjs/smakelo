@@ -199,6 +199,12 @@ function chooseOption(group: MenuGroup, optionId: number) {
     choices.set({ ...choices(), [group.id]: selected })
 }
 
+function resetAddons() {
+  addonsSeen = false
+  addonsOpen.set(false)
+  addonIds.set([])
+}
+
 async function changeBasket(lines: NativeBasketLine[]) {
   if (!checkoutReady() || savingBasket() || pendingOrder())
     return
@@ -211,10 +217,8 @@ async function changeBasket(lines: NativeBasketLine[]) {
     if (await buyer.current() && active && buyer === checkout) {
       cart.set(lines)
       dish.set(null)
-      if (!lines.length) {
-        addonsSeen = false
-        addonsOpen.set(false)
-      }
+      if (!lines.length)
+        resetAddons()
     }
   }
   catch {
@@ -231,7 +235,11 @@ function addDish() {
   const item = dish()
   if (!item || unansweredGroup(item, choices()))
     return
-  const line = basketLine(item, 1, choices(), dishNote().trim())
+  addItem(item, choices(), dishNote().trim())
+}
+
+function addItem(item: MenuItem, picked: Record<number, number[]>, notes: string) {
+  const line = basketLine(item, 1, picked, notes)
   const key = JSON.stringify([line.productId, line.modifierIds, line.notes])
   const existing = cart().find(entry => entry.key === key)
   if (existing && existing.quantity >= 50) {
@@ -275,12 +283,7 @@ function addAddon(item: MenuItem) {
     openDish(item)
     return
   }
-  const line = basketLine(item, 1, picked, '')
-  const key = JSON.stringify([line.productId, line.modifierIds, line.notes])
-  const existing = cart().find(entry => entry.key === key)
-  void changeBasket(existing
-    ? cart().map(entry => entry.key === key ? { ...entry, quantity: Math.min(50, entry.quantity + 1) } : entry)
-    : [...cart(), { ...line, key, unitCents: basketLineCents(item, line) }])
+  addItem(item, picked, '')
 }
 
 function reviewBasket() {
@@ -895,6 +898,8 @@ async function load() {
     if (readBasket && basket === basketVersion) {
       cart.set(stored.basket)
       pendingOrder.set(Boolean(stored.placement || stored.receipt))
+      if (!stored.basket.length || pendingOrder())
+        resetAddons()
     }
     if (favorite === favoriteVersion) {
       const savedList = Array.isArray(savedRes?.body?.data) ? savedRes.body.data : []
@@ -932,6 +937,7 @@ function clearShopper() {
   saved.set(false)
   cart.set([])
   pendingOrder.set(false)
+  resetAddons()
   dish.set(null)
   dishNote.set('')
   choices.set({})
@@ -1380,6 +1386,7 @@ onMount(() => {
         <Icon symbol="chevron.left" class="text-[20px] text-fg" />
       </Pressable>
       <Text :text="copy.t('checkout.complete_title')" class="font-semibold text-[28px] text-fg" />
+      <Text :show="orderError()" :text="orderError() && copy.t(orderError())" :class="ui.danger" accessibilityLiveRegion="polite" />
     </View>
     <View :for="item in addonItems()" :key="item.id" class="flex-row gap-3 items-center px-4 py-3 border-b border-line">
       <View class="flex-1 gap-1">
