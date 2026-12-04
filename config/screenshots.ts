@@ -357,6 +357,12 @@ export default defineScreenshotConfig({
       },
       '/dashboard/marketplace': 'Hosted separately on the Stacks Admin Dashboard (https://smakelo-ops.stacksjs.com/marketplace), not the storefront origin.',
       '/errors/404': 'HTTP 404 fallback view rendered for unmatched routes.',
+      '/errors/500': {
+        title: 'Server error',
+        description: 'HTTP 500 page with links back to Home and Discover.',
+        expectedStatus: 500,
+        waitFor: 'main .console-hero h1',
+      },
       '/payment/native': 'Native iOS/Android Stripe browser handoff screen; opened only with a live native checkout handoff token.',
       '/t': 'Legacy query-parameter redirect that forwards to /t/[code], captured above.',
       '/order': 'Single-order tokenized receipt view reached from an order confirmation link or /orders.',
