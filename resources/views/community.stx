@@ -17,6 +17,8 @@ const headingRest = t('social.community_heading_rest', { region: region.name })
 const pageTitle = `${t('social.community_title')} - Tipami`
 const pageDescription = t('social.community_lede')
 const canonicalPath = '/community'
+const ogImage = '/social/community.jpg'
+const ogImageAlt = pageTitle
 </script>
 
 <!DOCTYPE html>
@@ -58,7 +60,7 @@ const canonicalPath = '/community'
         </div>
 
         <section class="community-showcase" aria-label="{{ t('social.community_title') }}">
-          <SocialShowcase region="{{ region.slug }}" tasterLimit="8" listLimit="6" />
+          <SocialShowcase region="{{ region.slug }}" tasterLimit="8" listLimit="6" searchable="true" />
         </section>
 
         <section class="mt-16" aria-labelledby="community-feed-heading">

@@ -95,19 +95,57 @@ const footerTagline = t('footer.tagline', { regions: regionNames })
     <div class="flex flex-wrap gap-6 items-center justify-between mt-12 pt-8 border-t" style="border-color: var(--line)">
       <p class="max-w-2xl leading-relaxed text-[12px]" style="color: var(--ink-soft)">{{ t('footer.sources') }}</p>
 
-      <nav id="lang-switch" aria-label="{{ t('footer.language') }}" class="flex gap-1 items-center text-[12px]">
-        <a href="/en/" data-lang="en" hreflang="en" class="px-3 py-2 rounded-full duration-500 transition-all lang-option">EN</a>
-        <a href="/de/" data-lang="de" hreflang="de" class="px-3 py-2 rounded-full duration-500 transition-all lang-option">DE</a>
-        <a href="/nl/" data-lang="nl" hreflang="nl" class="px-3 py-2 rounded-full duration-500 transition-all lang-option">NL</a>
-      </nav>
+      <div class="flex flex-wrap gap-3 items-center">
+        <div role="group" aria-label="{{ t('theme.label') }}" class="flex gap-1 items-center p-1 text-[12px] border rounded-full" style="border-color: var(--line); background: var(--paper)">
+          <button
+            type="button"
+            class="inline-flex gap-1.5 items-center px-2.5 py-1.5 rounded-full duration-300 transition-all lang-option"
+            :aria-current="themeMode() === 'system' ? 'true' : 'false'"
+            @click="setTheme('system')"
+          >
+            <i class="h-3.5 w-3.5 i-hugeicons-computer" aria-hidden="true"></i>
+            <span>{{ t('theme.system') }}</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex gap-1.5 items-center px-2.5 py-1.5 rounded-full duration-300 transition-all lang-option"
+            :aria-current="themeMode() === 'light' ? 'true' : 'false'"
+            @click="setTheme('light')"
+          >
+            <i class="h-3.5 w-3.5 i-hugeicons-sun-01" aria-hidden="true"></i>
+            <span>{{ t('theme.light') }}</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex gap-1.5 items-center px-2.5 py-1.5 rounded-full duration-300 transition-all lang-option"
+            :aria-current="themeMode() === 'dark' ? 'true' : 'false'"
+            @click="setTheme('dark')"
+          >
+            <i class="h-3.5 w-3.5 i-hugeicons-moon-02" aria-hidden="true"></i>
+            <span>{{ t('theme.dark') }}</span>
+          </button>
+        </div>
+
+        <nav id="lang-switch" aria-label="{{ t('footer.language') }}" class="flex gap-1 items-center text-[12px]">
+          <a href="/en/" data-lang="en" hreflang="en" class="px-3 py-2 rounded-full duration-500 transition-all lang-option">EN</a>
+          <a href="/de/" data-lang="de" hreflang="de" class="px-3 py-2 rounded-full duration-500 transition-all lang-option">DE</a>
+          <a href="/nl/" data-lang="nl" hreflang="nl" class="px-3 py-2 rounded-full duration-500 transition-all lang-option">NL</a>
+        </nav>
+      </div>
     </div>
   </div>
 </footer>
 
 <script client>
 import { communityPath } from '../functions/activity'
+import { applyThemePreference, readThemePreference } from '../functions/theme'
 
 const footerQuery = useSearchParams()
+const themeMode = state(readThemePreference())
+
+function setTheme(mode) {
+  themeMode.set(applyThemePreference(mode))
+}
 </script>
 
 <style>

@@ -10,6 +10,8 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
 const pageTitle = t('meta.partner_title')
 const pageDescription = t('meta.partner_description')
 const canonicalPath = '/partner'
+const ogImage = '/social/partner.jpg'
+const ogImageAlt = pageTitle
 
 const surfaces = [
   {
@@ -97,7 +99,7 @@ const surfaces = [
     @include('chrome')
 
     <main class="mx-auto px-4 sm:px-8 max-w-5xl" data-stx-content>
-      <section class="partner-intro mt-8 p-6 sm:p-10 rounded-[1.75rem]" style="background: var(--market-surface); border: 1px solid var(--line)">
+      <section class="mt-8 p-6 sm:p-10 rounded-[1.75rem] partner-intro" style="background: var(--market-surface); border: 1px solid var(--line)">
         <div class="flex flex-wrap gap-6 items-end justify-between">
           <div class="max-w-2xl">
             <div class="inline-flex gap-2 items-center mb-4 px-3 py-1 font-semibold text-[12px] rounded-full" style="background: var(--paper-raised); color: var(--action); border: 1px solid var(--line)">
@@ -120,6 +122,8 @@ const surfaces = [
         </div>
       </section>
 
+      <PartnerSavingsCalculator />
+
       <section class="mt-8 pb-20">
         <ul class="partner-tools">
           @foreach (surfaces as surface)
@@ -129,14 +133,14 @@ const surfaces = [
                 <div class="min-w-0">
                   <h2>{{ surface.name }}</h2>
                   <p>{{ surface.detail }}</p>
-                  <span class="partner-preview">{{ surface.action || t('partner.see_it') }} <i class="w-4 h-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
+                  <span class="partner-preview">{{ surface.action || t('partner.see_it') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
                 </div>
               </a>
             </li>
           @endforeach
         </ul>
 
-        <p class="mt-10 text-[14px] leading-relaxed" style="color: var(--ink-soft)">
+        <p class="mt-10 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
           {{ t('partner.claim_note') }}
         </p>
       </section>

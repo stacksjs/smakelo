@@ -1,0 +1,80 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+export const market = String($props.market || '')
+export const limit = Number($props.limit || 6)
+
+const strTitleLead = t('trending.title_lead')
+const strTitleRest = t('trending.title_rest')
+const strLede = t('trending.lede')
+const clientStrings = JSON.stringify({
+  'trending.mentions': t('trending.mentions', { count: '{count}' }),
+})
+
+defineClientPayload({ limit, market })
+</script>
+
+<script client lang="ts">
+import type { TrendingDish } from '../../app/Actions/Social/discovery'
+import { placePath } from '../functions/activity'
+import { say } from '../functions/i18n'
+import { apiGet, money } from '../functions/session'
+
+const dishMarket = useReactiveProp('market', {{ market }})
+const dishLimit = useReactiveProp('limit', {{ limit }})
+const dishes = state<TrendingDish[]>([])
+const loading = state(true)
+
+function mentionsLabel(count: number): string {
+  return say('trending.mentions', '{count} orders & picks').replace('{count}', String(count))
+}
+
+async function load() {
+  loading.set(true)
+  try {
+    const m = dishMarket()
+    const url = `/api/social/trending-dishes?limit=${Number(dishLimit()) || 6}${m ? `&market=${encodeURIComponent(m)}` : ''}`
+    const res = await apiGet(url)
+    if (res.ok) {
+      const body = await res.json()
+      dishes.set(Array.isArray(body?.data) ? body.data : [])
+    }
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+void load()
+</script>
+
+<template>
+  <section :if="!loading() && dishes().length > 0" x-cloak class="home-section" aria-labelledby="trending-dishes-heading">
+    <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+    <div class="home-section-heading">
+      <div>
+        <h2 id="trending-dishes-heading" class="storefront-heading">{{ strTitleLead }} <span>{{ strTitleRest }}</span></h2>
+        <p class="mt-1.5 text-[14px]" style="color: var(--ink-soft)">{{ strLede }}</p>
+      </div>
+    </div>
+
+    <div class="trending-dishes-grid">
+      <a :for="dish in dishes()" :key="dish.businessSlug + '-' + dish.dishName" :href="placePath(dish.businessSlug) + '#menu'" class="group trending-dish-card">
+        <div class="cover trending-dish-cover" :data-blur="dish.photoBlur" :style="'--h: ' + dish.hue + '; --h2: ' + dish.hueEnd">
+          <img class="cover-photo" :src="dish.photo" :srcset="dish.photoSrcset" sizes="240px" alt="" loading="lazy" decoding="async" width="320" height="220">
+          <span class="cover-scrim"></span>
+          <span class="tabular-nums trending-dish-price">{{ money(dish.priceCents, dish.currency) }}</span>
+        </div>
+        <div class="trending-dish-copy">
+          <h3>{{ dish.dishName }}</h3>
+          <p class="trending-dish-place">{{ dish.businessName }} · {{ dish.city }}</p>
+          <p class="trending-dish-meta">
+            <span :if="dish.ratingAverage > 0" class="rating-chip"><i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>{{ dish.ratingAverage }}</span>
+            <span>{{ mentionsLabel(dish.mentions) }}</span>
+          </p>
+        </div>
+      </a>
+    </div>
+  </section>
+</template>

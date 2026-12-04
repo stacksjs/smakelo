@@ -461,6 +461,7 @@ export function cartHandlers(page: CartSignals) {
         savedAt: Date.now(), lines, placementKey, attemptPending: Boolean(page.checkout().attemptPending),
         ...(page.checkout().scheduledFor ? { scheduledFor: page.checkout().scheduledFor } : {}),
       }))
+      globalThis.dispatchEvent?.(new Event('tipami:cart-changed'))
     }
     catch {
       // The current page still has its draft and placement attempt in memory.
@@ -470,6 +471,7 @@ export function cartHandlers(page: CartSignals) {
   function forget(): void {
     try {
       localStorage.removeItem(cartKey())
+      globalThis.dispatchEvent?.(new Event('tipami:cart-changed'))
     }
     catch {}
   }

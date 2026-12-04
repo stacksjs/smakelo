@@ -1,10 +1,8 @@
 <script server>
 /*
- * A list somebody made public: places, in their order, with why each is on it.
- *
- * Rendered on the server from the list itself: it changes when its author edits
- * it, not by the minute, so it can be a plain page that a link preview can read.
- * A private list, or one that does not exist, is a 404 either way.
+ * A list somebody made public: places, in their order, with why each is on it,
+ * plotted on a numbered ts-maps food crawl map with interactive owner editing,
+ * visitor cloning, and curator following.
  */
 import { currentLocale, t } from '../../../app/Actions/Locale/translate'
 import { visualFor } from '../../../app/Actions/Business/identity'
@@ -18,7 +16,8 @@ if (!list)
 
 const prefix = currentLocale() === 'en' ? '' : `/${currentLocale()}`
 const authorProfile = list ? await ensureProfile(list.authorUserId) : null
-const authorPath = authorProfile?.isPublic ? `${prefix}/people/${encodeURIComponent(authorProfile.handle)}` : ''
+const authorHandle = authorProfile?.isPublic ? authorProfile.handle : ''
+const authorPath = authorHandle ? `${prefix}/people/${encodeURIComponent(authorHandle)}` : ''
 const listTitle = list?.title ?? t('list.not_found_title')
 const listByline = list ? t('list.by', { name: list.authorName }) : ''
 const listMeta = list ? [list.city, t('activity.list_places', { count: list.items.length })].filter(Boolean).join(' · ') : ''
@@ -26,11 +25,14 @@ const items = (list?.items ?? []).map((item, index) => {
   const visual = visualFor({ name: item.name, slug: item.slug, cuisine: item.cuisine })
   return {
     number: index + 1,
+    slug: item.slug,
     name: item.name,
     path: `${prefix}/places/${encodeURIComponent(item.slug)}`,
     meta: [item.cuisine, item.city].filter(Boolean).join(' · '),
     note: item.note,
     dish: item.recommendedDish ? t('list.order', { dish: item.recommendedDish }) : '',
+    latitude: item.latitude,
+    longitude: item.longitude,
     hue: visual.hue,
     hueEnd: visual.hueEnd,
     photo: visual.photo,
@@ -39,10 +41,59 @@ const items = (list?.items ?? []).map((item, index) => {
   }
 })
 
+const mapStops = items
+  .filter(item => Number.isFinite(item.latitude) && Number.isFinite(item.longitude))
+  .map(item => ({
+    number: item.number,
+    slug: item.slug,
+    name: item.name,
+    path: item.path,
+    meta: item.meta,
+    dish: item.dish,
+    latitude: item.latitude,
+    longitude: item.longitude,
+  }))
+const mapStopsJson = JSON.stringify(mapStops)
+const hasMapStops = mapStops.length > 0
+
+const clientStrings = JSON.stringify({
+  'social.list_link_copied': t('social.list_link_copied'),
+  'social.list_cloned': t('social.list_cloned'),
+  'social.list_save': t('social.list_save'),
+  'profile.follow': t('profile.follow'),
+  'profile.following': t('profile.following'),
+  'common.error': t('common.error'),
+})
+
 const pageTitle = list ? `${list.title} - Tipami` : `${t('list.not_found_title')} - Tipami`
 const pageDescription = list?.description || t('list.meta_description')
 const canonicalPath = `/lists/${listSlug}`
+const ogImage = list ? `/api/og/list/${encodeURIComponent(listSlug)}.jpg` : '/social/community.jpg'
+const ogImageAlt = list ? `${list.title} by ${list.authorName}` : t('meta.social_alt')
+const structuredDataJson = list
+  ? JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: list.title,
+      description: pageDescription,
+      numberOfItems: items.length,
+      itemListElement: items.map(item => ({
+        '@type': 'ListItem',
+        position: item.number,
+        name: item.name,
+      })),
+    })
+  : ''
 const discoverPath = `${prefix}/discover`
+const initialPayload = JSON.stringify({
+  slug: listSlug,
+  title: list?.title ?? '',
+  description: list?.description ?? '',
+  city: list?.city ?? '',
+  isPublic: list?.isPublic ?? true,
+  authorHandle,
+  savedPath: `${prefix}/saved`,
+})
 </script>
 
 <!DOCTYPE html>
@@ -54,44 +105,178 @@ const discoverPath = `${prefix}/discover`
   <body>
     @include('chrome')
 
-    <main class="mx-auto px-4 sm:px-8 max-w-3xl" data-stx-content>
+    <main class="mx-auto px-4 sm:px-8 max-w-4xl" data-stx-content>
+      <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+      <div id="list-page-meta" hidden data-payload="{{ initialPayload }}"></div>
+
       <div class="pb-24 pt-12 sm:pb-40">
         @if (list)
           <p class="storefront-eyebrow">
             <i class="h-3.5 w-3.5 i-hugeicons-bookmark-02" aria-hidden="true"></i>
             {{ listMeta }}
           </p>
-          <h1 class="mt-3 storefront-heading">{{ listTitle }}</h1>
-          @if (list.description)
-            <p class="mt-3 max-w-xl leading-relaxed text-[16px]" style="color: var(--ink-soft)">{{ list.description }}</p>
+          <h1 class="mt-3 storefront-heading" :text="title() || '{{ listTitle }}'">{{ listTitle }}</h1>
+          <p :if="description()" class="mt-3 max-w-xl leading-relaxed text-[16px]" style="color: var(--ink-soft)" :text="description()">{{ list.description }}</p>
+
+          <div class="flex flex-wrap gap-3 items-center justify-between mt-5">
+            <p class="text-[14px]" style="color: var(--ink-soft)">
+              @if (authorPath)
+                <a href="{{ authorPath }}" class="font-semibold underline-offset-4 hover:underline" style="color: var(--ink)">{{ listByline }}</a>
+              @else
+                {{ listByline }}
+              @endif
+            </p>
+
+            <div class="flex flex-wrap gap-2 items-center">
+              <button type="button" class="pill" @click="copyLink()">
+                <i class="h-4 w-4 i-hugeicons-share-01" aria-hidden="true"></i>
+                <span>{{ copied() ? say('social.list_link_copied', 'List link copied') : '{{ t("social.copy_list_link") }}' }}</span>
+              </button>
+
+              @if (authorHandle)
+                <button
+                  :if="signedIn() && !isMine()"
+                  x-cloak
+                  type="button"
+                  class="pill"
+                  :aria-pressed="followingAuthor() ? 'true' : 'false'"
+                  :disabled="busy()"
+                  @click="toggleFollowAuthor()"
+                >
+                  <i :if="!followingAuthor()" class="h-4 w-4 i-hugeicons-user-add-01" aria-hidden="true"></i>
+                  <i :if="followingAuthor()" class="h-4 w-4 i-hugeicons-user-check-01" aria-hidden="true"></i>
+                  <span>{{ followingAuthor() ? say('profile.following', 'Following') : say('profile.follow', 'Follow') }}</span>
+                </button>
+              @endif
+
+              <button
+                :if="signedIn() && !isMine()"
+                x-cloak
+                type="button"
+                class="pill"
+                :disabled="busy()"
+                @click="cloneList()"
+              >
+                <i class="h-4 w-4 i-hugeicons-copy-01" aria-hidden="true"></i>
+                <span>{{ t('social.list_clone') }}</span>
+              </button>
+
+              <button
+                :if="isMine()"
+                x-cloak
+                type="button"
+                class="pill"
+                :aria-expanded="editing() ? 'true' : 'false'"
+                @click="editing.set(!editing())"
+              >
+                <i class="h-4 w-4 i-hugeicons-edit-02" aria-hidden="true"></i>
+                <span>{{ t('social.list_edit') }}</span>
+              </button>
+            </div>
+          </div>
+
+          <p :if="notice()" x-cloak role="status" class="mt-3 font-medium text-[13.5px]" style="color: var(--mint-ink)">{{ notice() }}</p>
+          <p :if="problem()" x-cloak role="alert" class="mt-3 text-[13.5px]" style="color: var(--accent)">{{ problem() }}</p>
+
+          <form
+            :if="isMine() && editing()"
+            x-cloak
+            @submit.prevent="saveEdits()"
+            class="mt-6 p-5 space-y-4 rounded-[1.25rem]"
+            style="background: var(--paper-raised); border: 1px solid var(--line)"
+          >
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="block">
+                <span class="block mb-1 font-medium text-[12.5px]">{{ t('social.create_list_title') }}</span>
+                <input
+                  type="text"
+                  required
+                  minlength="3"
+                  maxlength="80"
+                  :value="editTitle()"
+                  @input="editTitle.set($event.target.value)"
+                  class="px-3.5 py-2.5 w-full text-[14px] rounded-xl"
+                  style="background: var(--paper); border: 1px solid var(--line)"
+                >
+              </label>
+              <label class="block">
+                <span class="block mb-1 font-medium text-[12.5px]">{{ t('social.create_list_city') }}</span>
+                <input
+                  type="text"
+                  maxlength="60"
+                  :value="editCity()"
+                  @input="editCity.set($event.target.value)"
+                  class="px-3.5 py-2.5 w-full text-[14px] rounded-xl"
+                  style="background: var(--paper); border: 1px solid var(--line)"
+                >
+              </label>
+            </div>
+            <label class="block">
+              <span class="block mb-1 font-medium text-[12.5px]">{{ t('social.create_list_desc') }}</span>
+              <textarea
+                rows="2"
+                maxlength="280"
+                :value="editDescription()"
+                @input="editDescription.set($event.target.value)"
+                class="px-3.5 py-2.5 w-full text-[14px] rounded-xl"
+                style="background: var(--paper); border: 1px solid var(--line)"
+              ></textarea>
+            </label>
+            <label class="inline-flex gap-2 items-center text-[13.5px] cursor-pointer">
+              <input type="checkbox" :checked="editPublic()" @change="editPublic.set($event.target.checked)">
+              <span>{{ t('social.create_list_public') }}</span>
+            </label>
+            <div class="flex flex-wrap gap-3 items-center justify-between pt-2">
+              <button type="submit" :disabled="busy()" class="storefront-cta storefront-cta-small">
+                {{ t('social.list_save') }}
+              </button>
+              <button type="button" :disabled="busy()" class="font-medium text-[13px] underline underline-offset-4" style="color: var(--accent)" @click="deleteList()">
+                {{ t('social.list_delete') }}
+              </button>
+            </div>
+          </form>
+
+          @if (hasMapStops)
+            <section class="mt-8" aria-label="{{ t('social.list_map_title') }}">
+              <div class="flex items-center justify-between mb-2.5">
+                <h2 class="font-semibold text-[13px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">{{ t('social.list_map_title') }}</h2>
+              </div>
+              <div id="list-crawl-map" class="list-crawl-map" data-stops="{{ mapStopsJson }}"></div>
+            </section>
           @endif
-          <p class="mt-4 text-[14px]" style="color: var(--ink-soft)">
-            @if (authorPath)
-              <a href="{{ authorPath }}" class="font-semibold underline-offset-4 hover:underline" style="color: var(--ink)">{{ listByline }}</a>
-            @else
-              {{ listByline }}
-            @endif
-          </p>
 
           <ol class="curated-items">
             @foreach (items as item)
-              <li>
-                <a href="{{ item.path }}" class="curated-item">
-                  <span class="curated-number" aria-hidden="true">{{ item.number }}</span>
-                  <div class="cover" data-blur="{{ item.photoBlur }}" style="--h: {{ item.hue }}; --h2: {{ item.hueEnd }}">
-                    <img class="cover-photo" src="{{ item.photo }}" srcset="{{ item.photoSrcset }}" sizes="96px" alt="" loading="lazy" decoding="async" width="160" height="160">
-                  </div>
-                  <div class="min-w-0">
-                    <h2>{{ item.name }}</h2>
-                    <p>{{ item.meta }}</p>
-                    @if (item.note)
-                      <p class="mt-1.5" style="color: var(--ink)">{{ item.note }}</p>
-                    @endif
-                    @if (item.dish)
-                      <p class="curated-dish">{{ item.dish }}</p>
-                    @endif
-                  </div>
-                </a>
+              <li :if="!removedSlugs().includes('{{ item.slug }}')">
+                <div class="flex gap-2 items-start">
+                  <a href="{{ item.path }}" class="flex-1 curated-item">
+                    <span class="curated-number" aria-hidden="true">{{ item.number }}</span>
+                    <div class="cover" data-blur="{{ item.photoBlur }}" style="--h: {{ item.hue }}; --h2: {{ item.hueEnd }}">
+                      <img class="cover-photo" src="{{ item.photo }}" srcset="{{ item.photoSrcset }}" sizes="96px" alt="" loading="lazy" decoding="async" width="160" height="160">
+                    </div>
+                    <div class="min-w-0">
+                      <h2>{{ item.name }}</h2>
+                      <p>{{ item.meta }}</p>
+                      @if (item.note)
+                        <p class="mt-1.5" style="color: var(--ink)">{{ item.note }}</p>
+                      @endif
+                      @if (item.dish)
+                        <p class="curated-dish">{{ item.dish }}</p>
+                      @endif
+                    </div>
+                  </a>
+                  <button
+                    :if="isMine()"
+                    x-cloak
+                    type="button"
+                    class="shrink-0 mt-3 px-2.5 py-1.5 text-[12px] border rounded-full"
+                    style="border-color: var(--line); color: var(--ink-soft)"
+                    :disabled="busy()"
+                    @click="removeStop('{{ item.slug }}')"
+                  >
+                    {{ t('social.remove_from_list') }}
+                  </button>
+                </div>
               </li>
             @endforeach
           </ol>
@@ -105,6 +290,174 @@ const discoverPath = `${prefix}/discover`
         @endif
       </div>
     </main>
+
+    <script client lang="ts">
+      import { listPath } from '../../functions/activity'
+      import { say } from '../../functions/i18n'
+      import { ACCOUNT_CHANGED, apiGet, authToken, discard, patch, send } from '../../functions/session'
+      import { copyCurrentPageUrl, mountListCrawlMapById, readDomJsonPayload } from '../../lib/list-crawl-map'
+
+      const initial = readDomJsonPayload<Record<string, unknown>>('list-page-meta', {})
+      const slug = String(initial.slug || '')
+      const authorHandle = String(initial.authorHandle || '')
+      const savedPath = String(initial.savedPath || '/saved')
+
+      const title = state(String(initial.title || ''))
+      const description = state(String(initial.description || ''))
+      const signedIn = state(Boolean(authToken()))
+      const isMine = state(false)
+      const followingAuthor = state(false)
+      const editing = state(false)
+      const editTitle = state(String(initial.title || ''))
+      const editDescription = state(String(initial.description || ''))
+      const editCity = state(String(initial.city || ''))
+      const editPublic = state(initial.isPublic !== false)
+      const removedSlugs = state<string[]>([])
+      const copied = state(false)
+      const busy = state(false)
+      const notice = state('')
+      const problem = state('')
+
+      const disposeMap = mountListCrawlMapById('list-crawl-map')
+      onDestroy(disposeMap)
+
+      async function hydrateViewer() {
+        signedIn.set(Boolean(authToken()))
+        if (!slug || !signedIn()) {
+          isMine.set(false)
+          followingAuthor.set(false)
+          return
+        }
+        try {
+          const [listRes, authorRes] = await Promise.all([
+            apiGet(`/api/lists/${encodeURIComponent(slug)}`, 'no-store'),
+            authorHandle ? apiGet(`/api/people/${encodeURIComponent(authorHandle)}`, 'no-store') : Promise.resolve(null),
+          ])
+          if (listRes.ok) {
+            const body = await listRes.json()
+            isMine.set(Boolean(body?.data?.isMine))
+          }
+          if (authorRes && authorRes.ok) {
+            const body = await authorRes.json()
+            followingAuthor.set(Boolean(body?.data?.profile?.isFollowing))
+          }
+        }
+        catch {}
+      }
+
+      async function copyLink() {
+        if (await copyCurrentPageUrl()) {
+          copied.set(true)
+          setTimeout(() => copied.set(false), 2000)
+        }
+      }
+
+      async function toggleFollowAuthor() {
+        if (!authorHandle || !signedIn() || busy())
+          return
+        busy.set(true)
+        problem.set('')
+        const url = `/api/people/${encodeURIComponent(authorHandle)}/follow`
+        try {
+          const res = await (followingAuthor() ? discard(url) : send(url, {}))
+          if (res.ok)
+            followingAuthor.set(!followingAuthor())
+        }
+        finally {
+          busy.set(false)
+        }
+      }
+
+      async function cloneList() {
+        if (!slug || !signedIn() || busy())
+          return
+        busy.set(true)
+        problem.set('')
+        notice.set('')
+        try {
+          const res = await send(`/api/lists/${encodeURIComponent(slug)}/clone`, {})
+          if (!res.ok) {
+            problem.set(say('common.error', 'Something went wrong.'))
+            return
+          }
+          const body = await res.json()
+          const clonedSlug = String(body?.data?.slug || '')
+          notice.set(say('social.list_cloned', 'Saved to your lists'))
+          if (clonedSlug)
+            globalThis.location.assign(listPath(clonedSlug))
+        }
+        finally {
+          busy.set(false)
+        }
+      }
+
+      async function saveEdits() {
+        if (!slug || !isMine() || busy())
+          return
+        busy.set(true)
+        problem.set('')
+        notice.set('')
+        try {
+          const res = await patch(`/api/lists/${encodeURIComponent(slug)}`, {
+            title: editTitle().trim(),
+            description: editDescription().trim(),
+            city: editCity().trim(),
+            isPublic: editPublic(),
+          })
+          if (!res.ok) {
+            problem.set(say('common.error', 'Something went wrong.'))
+            return
+          }
+          const body = await res.json()
+          title.set(String(body?.data?.title || editTitle().trim()))
+          description.set(String(body?.data?.description || ''))
+          editing.set(false)
+          notice.set(say('social.list_save', 'Save list'))
+        }
+        finally {
+          busy.set(false)
+        }
+      }
+
+      async function removeStop(businessSlug: string) {
+        if (!slug || !isMine() || busy())
+          return
+        busy.set(true)
+        problem.set('')
+        try {
+          const res = await discard(`/api/lists/${encodeURIComponent(slug)}/items/${encodeURIComponent(businessSlug)}`)
+          if (res.ok)
+            removedSlugs.update(list => [...list, businessSlug])
+          else
+            problem.set(say('common.error', 'Something went wrong.'))
+        }
+        finally {
+          busy.set(false)
+        }
+      }
+
+      async function deleteList() {
+        if (!slug || !isMine() || busy())
+          return
+        if (typeof globalThis.confirm === 'function' && !globalThis.confirm(say('social.list_delete', 'Delete list') + '?'))
+          return
+        busy.set(true)
+        try {
+          const res = await discard(`/api/lists/${encodeURIComponent(slug)}`)
+          if (res.ok)
+            globalThis.location.assign(savedPath)
+          else
+            problem.set(say('common.error', 'Something went wrong.'))
+        }
+        finally {
+          busy.set(false)
+        }
+      }
+
+      useEventListener(ACCOUNT_CHANGED, () => { void hydrateViewer() })
+      void hydrateViewer()
+    </script>
+
     @include('footer')
   </body>
 </html>

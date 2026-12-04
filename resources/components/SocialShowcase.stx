@@ -10,6 +10,7 @@ export const region = String($props.region || '')
 export const tasterLimit = Number($props.tasterLimit || 6)
 export const listLimit = Number($props.listLimit || 4)
 export const showCommunityLink = $props.showCommunityLink === true || $props.showCommunityLink === 'true'
+export const searchable = $props.searchable === true || $props.searchable === 'true'
 
 const strTastersLead = t('social.tasters_lead')
 const strTastersRest = t('social.tasters_rest')
@@ -19,6 +20,7 @@ const strListsRest = t('social.lists_rest')
 const strListsLede = t('social.lists_lede')
 const strExploreCommunity = t('social.explore_community')
 const strSignInFollow = t('profile.sign_in_to_follow')
+const strSearchPlaceholder = t('social.search_tasters_placeholder')
 
 const clientStrings = JSON.stringify({
   'profile.follow': t('profile.follow'),
@@ -26,11 +28,12 @@ const clientStrings = JSON.stringify({
   'social.reviews_stat': t('social.reviews_stat', { count: '{count}' }),
   'social.lists_stat': t('social.lists_stat', { count: '{count}' }),
   'social.followers_stat': t('social.followers_stat', { count: '{count}' }),
+  'social.overlap_places': t('social.overlap_places', { count: '{count}' }),
   'activity.list_places': t('activity.list_places', { count: '{count}' }),
   'list.by': t('list.by', { name: '{name}' }),
 })
 
-defineClientPayload({ listLimit, region, tasterLimit })
+defineClientPayload({ listLimit, region, searchable, tasterLimit })
 </script>
 
 <script client lang="ts">
@@ -48,6 +51,8 @@ const lists = state<FeaturedCuratedList[]>([])
 const loading = state(true)
 const signedIn = state(Boolean(authToken()))
 const busyHandle = state('')
+const searchQuery = state('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 function accountHref(): string {
   return `${localePrefix()}/account`
@@ -61,14 +66,37 @@ function listByline(name: string): string {
   return say('list.by', 'A list by {name}').replace('{name}', name)
 }
 
+async function loadPeople() {
+  const selected = showcaseRegion()
+  const regionQuery = selected ? `&region=${encodeURIComponent(selected)}` : ''
+  const q = searchQuery().trim()
+  const qParam = q ? `&q=${encodeURIComponent(q)}` : ''
+  try {
+    const peopleRes = await apiGet(`/api/social/people?limit=${Number(showcaseTasterLimit()) || 6}${regionQuery}${qParam}`, 'no-store')
+    if (peopleRes.ok) {
+      const body = await peopleRes.json()
+      tasters.set(Array.isArray(body?.data) ? body.data : [])
+    }
+  }
+  catch {}
+}
+
+function onSearchPeople(value: string) {
+  searchQuery.set(value)
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { void loadPeople() }, 200)
+}
+
 async function load() {
   loading.set(true)
   signedIn.set(Boolean(authToken()))
   const selected = showcaseRegion()
   const regionQuery = selected ? `&region=${encodeURIComponent(selected)}` : ''
+  const q = searchQuery().trim()
+  const qParam = q ? `&q=${encodeURIComponent(q)}` : ''
   try {
     const [peopleRes, listsRes] = await Promise.all([
-      apiGet(`/api/social/people?limit=${Number(showcaseTasterLimit()) || 6}${regionQuery}`, 'no-store'),
+      apiGet(`/api/social/people?limit=${Number(showcaseTasterLimit()) || 6}${regionQuery}${qParam}`, 'no-store'),
       apiGet(`/api/social/lists?limit=${Number(showcaseListLimit()) || 4}${regionQuery}`, 'no-store'),
     ])
     if (peopleRes.ok) {
@@ -87,6 +115,8 @@ async function load() {
     loading.set(false)
   }
 }
+
+onDestroy(() => clearTimeout(searchTimer))
 
 async function toggleFollow(taster: FeaturedTaster) {
   if (!signedIn() || busyHandle() === taster.handle || taster.isMe)
@@ -127,18 +157,32 @@ void load()
   <div class="social-showcase">
     <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
-    <div :if="!loading() && tasters().length > 0" x-cloak class="social-block">
+    <div :if="!loading() && (tasters().length > 0 || searchQuery().trim().length > 0)" x-cloak class="social-block">
       <div class="home-section-heading">
         <div>
           <h2 class="storefront-heading">{{ strTastersLead }} <span>{{ strTastersRest }}</span></h2>
           <p class="mt-1.5 text-[14px]" style="color: var(--ink-soft)">{{ strTastersLede }}</p>
         </div>
-        @if (showCommunityLink)
-          <a :href="communityPath(showcaseRegion())" class="storefront-link">
-            <span>{{ strExploreCommunity }}</span>
-            <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
-          </a>
-        @endif
+        <div class="flex flex-wrap gap-3 items-center">
+          @if (searchable)
+            <label class="flex gap-2 items-center px-3.5 py-2 border rounded-full" style="background: var(--paper-raised); border-color: var(--line)">
+              <i class="h-4 w-4 i-hugeicons-search-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+              <input
+                type="search"
+                placeholder="{{ strSearchPlaceholder }}"
+                :value="searchQuery()"
+                @input="onSearchPeople($event.target.value)"
+                class="w-52 sm:w-64 text-[13.5px] bg-transparent outline-none"
+              >
+            </label>
+          @endif
+          @if (showCommunityLink)
+            <a :href="communityPath(showcaseRegion())" class="storefront-link">
+              <span>{{ strExploreCommunity }}</span>
+              <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+            </a>
+          @endif
+        </div>
       </div>
 
       <div class="taster-grid">
@@ -174,6 +218,13 @@ void load()
           </div>
 
           <p :if="taster.bio" class="taster-bio">{{ taster.bio }}</p>
+
+          <p :if="taster.overlapCount > 0" class="mt-1">
+            <span class="social-proof-pill">
+              <i class="h-3.5 w-3.5 i-hugeicons-favourite" aria-hidden="true"></i>
+              <span>{{ statLabel('social.overlap_places', '{count} places in common', taster.overlapCount) }}</span>
+            </span>
+          </p>
 
           <p class="taster-stats">
             <span>{{ statLabel('social.reviews_stat', '{count} reviews', taster.counts.reviews) }}</span>

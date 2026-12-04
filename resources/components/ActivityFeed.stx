@@ -15,6 +15,7 @@ export const pageSize = Number($props.pageSize || 6)
 const strBefore = t('activity.reviewed_before')
 const strAfter = t('activity.reviewed_after')
 const strList = t('activity.list_before')
+const strCheckin = t('social.ate_here')
 const strVerified = t('review.verified')
 const strReadMore = t('activity.read_more')
 const strSeePlace = t('activity.see_place')
@@ -278,6 +279,11 @@ void load()
             {{ strList }}
             <a :href="listPath(item.list.slug)">{{ item.list.title }}</a>
           </p>
+          <p :if="item.kind === 'checkin'" class="activity-line">
+            <a :if="item.person.handle" :href="personPath(item.person.handle)">{{ item.person.name }}</a><strong :if="!item.person.handle">{{ item.person.name }}</strong>
+            {{ strCheckin }}
+            <a :href="placePath(item.place.slug)">{{ item.place.name }}</a>
+          </p>
 
           <p class="activity-meta">
             <time :datetime="item.at">{{ when(item) }}</time>
@@ -325,6 +331,25 @@ void load()
               <i class="h-4 w-4 i-hugeicons-bookmark-02" aria-hidden="true"></i>
               <span>{{ strOpenList }}</span>
             </a>
+          </div>
+
+          <div :if="item.kind === 'checkin'" class="activity-quote">
+            <a :href="placePath(item.place.slug)" class="flex-none activity-thumb cover" :data-blur="item.place.photoBlur" :style="'--h: ' + item.place.hue + '; --h2: ' + item.place.hueEnd" tabindex="-1" aria-hidden="true">
+              <img class="cover-photo" :src="item.place.photo" :srcset="item.place.photoSrcset" sizes="96px" alt="" loading="lazy" decoding="async" width="160" height="160">
+            </a>
+            <blockquote>
+              <p :if="item.dishName" class="inline-flex gap-1.5 items-center mb-1.5 px-2.5 py-0.5 font-semibold text-[12px] rounded-full" style="background: var(--accent-soft); color: var(--action)">
+                <i class="h-3.5 w-3.5 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+                <span>{{ item.dishName }}</span>
+              </p>
+              <p :if="item.excerpt">{{ item.excerpt }}</p>
+              <p :if="!item.excerpt" class="activity-quote-place"><strong>{{ item.place.name }}</strong><span>{{ item.place.cuisine || item.place.city }}</span></p>
+              <div class="activity-footer-actions">
+                <a :href="placePath(item.place.slug)" class="storefront-link">
+                  <span>{{ strSeePlace }}</span>
+                </a>
+              </div>
+            </blockquote>
           </div>
 
           <ul :if="item.photos.length > 0" class="activity-photos">

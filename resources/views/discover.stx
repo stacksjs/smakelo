@@ -43,6 +43,8 @@ for (const entry of REGIONS) {
 const pageTitle = t('meta.discover_title')
 const pageDescription = t('meta.discover_description').replace('{region}', region.name)
 const canonicalPath = '/discover'
+const ogImage = '/social/discover.jpg'
+const ogImageAlt = pageTitle
 
 const CENTRE = { latitude: region.latitude, longitude: region.longitude, radiusMeters: region.radiusMeters }
 const listingLimit = 400
@@ -210,6 +212,10 @@ const searchRemotely = everything.length >= listingLimit
             <button type="button" class="discover-order-filter pill" :aria-pressed="partnersOnly() ? 'true' : 'false'" @click="partnersOnly.set(!partnersOnly())">
               <i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>
               {{ t('home.demo_kitchens') }}
+            </button>
+            <button :if="hasFollowedProof()" x-cloak type="button" class="pill" :aria-pressed="followedOnly() ? 'true' : 'false'" @click="followedOnly.set(!followedOnly())">
+              <i class="h-4 w-4 i-hugeicons-user-group" aria-hidden="true"></i>
+              {{ t('social.filter_followed') }}
             </button>
             <button type="button" class="pill" aria-controls="discover-filters" :aria-expanded="moreFilters() ? 'true' : 'false'" @click="moreFilters.set(!moreFilters())">
               <i class="h-4 w-4 i-hugeicons-filter" aria-hidden="true"></i>
@@ -429,6 +435,9 @@ const searchRemotely = everything.length >= listingLimit
                       <span :if="card.offersPickup">{{ t('order.pickup') }}</span>
                       <span :if="card.offersDineIn">{{ t('order.dine_in') }}</span>
                     </div>
+                    <div :if="proofFor(card.slug)" class="mt-2">
+                      <SocialProofPill :label="proofFor(card.slug)" />
+                    </div>
                   </div>
                 </a>
                 <button
@@ -452,7 +461,7 @@ const searchRemotely = everything.length >= listingLimit
     @include('footer')
 
     <script client>
-      import { apiGet, send } from '../functions/session'
+      import { ACCOUNT_CHANGED, apiGet, authToken, send } from '../functions/session'
       import { say } from '../functions/i18n'
       import { discoveryListing } from '../lib/discovery-listing'
       import { setupDiscoveryMap } from '../lib/discovery-map'
@@ -494,6 +503,8 @@ const searchRemotely = everything.length >= listingLimit
       const mapView = state(false)
       const moreFilters = state(false)
       const partnersOnly = state(entry.get('partners') === '1')
+      const followedOnly = state(entry.get('followed') === '1')
+      const followedProof = state({})
       const cuisines = state([])
       const maxPrice = state(4)
       const minRating = state(0)
@@ -501,6 +512,43 @@ const searchRemotely = everything.length >= listingLimit
       const bounds = state(null)
       const pageSize = 18
       const limit = state(pageSize)
+
+      const hasFollowedProof = derived(() => Object.keys(followedProof()).length > 0)
+
+      function proofFor(slug) {
+        const entry = followedProof()[slug]
+        if (!entry || !Array.isArray(entry.people) || !entry.people.length)
+          return ''
+        const total = Number(entry.total || entry.people.length)
+        if (total === 1)
+          return say('social.loved_by_one', 'Loved by {first}').replace('{first}', entry.people[0].name)
+        if (total === 2 && entry.people[1])
+          return say('social.loved_by_two', 'Loved by {first} and {second}')
+            .replace('{first}', entry.people[0].name)
+            .replace('{second}', entry.people[1].name)
+        return say('social.loved_by_many', 'Loved by {first} and {count} others you follow')
+          .replace('{first}', entry.people[0].name)
+          .replace('{count}', String(Math.max(1, total - 1)))
+      }
+
+      async function loadFollowedProof() {
+        if (!authToken()) {
+          followedProof.set({})
+          followedOnly.set(false)
+          return
+        }
+        try {
+          const response = await apiGet('/api/social/proof', 'no-store')
+          if (!response.ok)
+            return
+          const body = await response.json()
+          followedProof.set(body?.data && typeof body.data === 'object' ? body.data : {})
+        }
+        catch {}
+      }
+
+      useEventListener(ACCOUNT_CHANGED, () => { void loadFollowedProof() })
+      void loadFollowedProof()
 
       if (entry.get('q'))
         query.set(entry.get('q'))
@@ -537,6 +585,9 @@ const searchRemotely = everything.length >= listingLimit
         if (partnersOnly())
           list.push({ kind: 'partners', value: '1', label: say('search.takes_orders', 'Takes orders') })
 
+        if (followedOnly())
+          list.push({ kind: 'followed', value: '1', label: say('social.filter_followed', 'Followed tasters') })
+
         if (maxPrice() < 4)
           list.push({ kind: 'price', value: String(maxPrice()), label: currency + ' - ' + currency.repeat(maxPrice()) })
 
@@ -556,6 +607,8 @@ const searchRemotely = everything.length >= listingLimit
           when.set('any')
         else if (chip.kind === 'partners')
           partnersOnly.set(false)
+        else if (chip.kind === 'followed')
+          followedOnly.set(false)
         else if (chip.kind === 'price')
           maxPrice.set(4)
         else if (chip.kind === 'rating')
@@ -579,6 +632,7 @@ const searchRemotely = everything.length >= listingLimit
         type.set('')
         when.set('any')
         partnersOnly.set(false)
+        followedOnly.set(false)
         fulfilment.set('')
         followMap.set(false)
         resetAdvanced()
@@ -771,6 +825,9 @@ const searchRemotely = everything.length >= listingLimit
             return false
 
           if (partnersOnly() && !card.acceptsOrders)
+            return false
+
+          if (followedOnly() && !followedProof()[card.slug])
             return false
 
           if (!options.ignoreTime && when() !== 'any' && card.openState !== 'open')

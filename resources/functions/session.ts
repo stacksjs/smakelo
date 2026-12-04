@@ -205,6 +205,18 @@ export async function upload(url: string, form: FormData): Promise<Response> {
   return fetch(url, { method: 'POST', headers: await writeHeaders(), credentials: 'same-origin', body: form })
 }
 
+/** PATCH JSON, with the same tokens. */
+export async function patch(url: string, body?: unknown): Promise<Response> {
+  const headers = await writeHeaders()
+  headers['Content-Type'] = 'application/json'
+  return fetch(url, {
+    method: 'PATCH',
+    headers,
+    credentials: 'same-origin',
+    body: JSON.stringify(body ?? {}),
+  })
+}
+
 /** DELETE, with the same tokens. */
 export async function discard(url: string): Promise<Response> {
   return fetch(url, { method: 'DELETE', headers: await writeHeaders(), credentials: 'same-origin' })

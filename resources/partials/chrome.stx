@@ -16,9 +16,25 @@ const navPrefix = navLocale === 'en' ? '' : '/' + navLocale
 const navDiscoverAction = navPrefix + '/discover'
 const navFarmsHref = navDiscoverAction + '?region=' + navRegion.slug + '&type=farm'
 const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !== '/discover'
+const chromeMarket = navRegion.market
+const chromeStrings = JSON.stringify({
+  'header_tools.typeahead_places': t('header_tools.typeahead_places'),
+  'header_tools.typeahead_dishes': t('header_tools.typeahead_dishes'),
+  'header_tools.typeahead_lists': t('header_tools.typeahead_lists'),
+  'header_tools.typeahead_tasters': t('header_tools.typeahead_tasters'),
+  'social.notifications_title': t('social.notifications_title'),
+  'social.notifications_empty': t('social.notifications_empty'),
+  'social.notifications_mark_read': t('social.notifications_mark_read'),
+  'social.notif_follow': t('social.notif_follow'),
+  'social.notif_answer': t('social.notif_answer'),
+  'social.notif_helpful': t('social.notif_helpful'),
+  'social.notif_owner_reply': t('social.notif_owner_reply'),
+  'activity.just_now': t('activity.just_now'),
+})
 </script>
 
 <div class="storefront-chrome">
+<div hidden data-i18n-strings="{{ chromeStrings }}"></div>
 <div :if="navigating()" class="tipami-route-progress" aria-hidden="true"><span class="tipami-route-progress-bar"></span></div>
 <header class="storefront-header">
   <a href="#main-content" class="storefront-skip">{{ t('nav.skip') }}</a>
@@ -31,35 +47,84 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
     </div>
 
     @if (showHeaderSearch)
-      <form action="{{ navDiscoverAction }}" method="get" role="search" class="hidden lg:flex items-center storefront-header-search">
-        <label class="flex flex-1 gap-2 items-center pl-3.5 pr-2 min-w-0">
-          <i class="flex-none h-4 w-4 i-hugeicons-search-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
-          <span class="sr-only">{{ t('search.label') }}</span>
-          <input
-            type="search"
-            name="q"
-            placeholder="{{ t('home.search_hint') }}"
-            class="min-w-0 w-full text-[13.5px] bg-transparent outline-none"
-          >
-        </label>
-        <span class="h-5 w-px" style="background: var(--line)" aria-hidden="true"></span>
-        <label class="flex gap-1.5 items-center px-2.5">
-          <i class="flex-none h-3.5 w-3.5 i-hugeicons-location-01" style="color: var(--action)" aria-hidden="true"></i>
-          <span class="sr-only">{{ t('region.label') }}</span>
-          <select name="region" class="font-medium text-[13px] bg-transparent outline-none cursor-pointer" style="color: var(--ink)">
-            @foreach (navRegions as market)
-              @if (market.slug === navRegion.slug)
-                <option value="{{ market.slug }}" selected>{{ market.name }}</option>
-              @else
-                <option value="{{ market.slug }}">{{ market.name }}</option>
-              @endif
-            @endforeach
-          </select>
-        </label>
-        <button type="submit" aria-label="{{ t('search.submit') }}" class="inline-flex flex-none items-center justify-center mr-1 h-8 w-8 rounded-full storefront-header-search-btn">
-          <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
-        </button>
-      </form>
+      <div class="hidden lg:block relative flex-1 max-w-[27rem]">
+        <form action="{{ navDiscoverAction }}" method="get" role="search" class="flex items-center w-full storefront-header-search">
+          <label class="flex flex-1 gap-2 items-center pl-3.5 pr-2 min-w-0">
+            <i class="flex-none h-4 w-4 i-hugeicons-search-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+            <span class="sr-only">{{ t('search.label') }}</span>
+            <input
+              ref="headerSearchInput"
+              type="search"
+              name="q"
+              autocomplete="off"
+              placeholder="{{ t('home.search_hint') }}"
+              :value="searchQuery()"
+              @input="onSearchInput($event.target.value)"
+              @focus="searchOpen.set(true)"
+              @keydown.escape="searchOpen.set(false)"
+              class="min-w-0 w-full text-[13.5px] bg-transparent outline-none"
+            >
+          </label>
+          <span class="h-5 w-px" style="background: var(--line)" aria-hidden="true"></span>
+          <label class="flex gap-1.5 items-center px-2.5">
+            <i class="flex-none h-3.5 w-3.5 i-hugeicons-location-01" style="color: var(--action)" aria-hidden="true"></i>
+            <span class="sr-only">{{ t('region.label') }}</span>
+            <select name="region" class="font-medium text-[13px] bg-transparent outline-none cursor-pointer" style="color: var(--ink)">
+              @foreach (navRegions as market)
+                @if (market.slug === navRegion.slug)
+                  <option value="{{ market.slug }}" selected>{{ market.name }}</option>
+                @else
+                  <option value="{{ market.slug }}">{{ market.name }}</option>
+                @endif
+              @endforeach
+            </select>
+          </label>
+          <button type="submit" aria-label="{{ t('search.submit') }}" class="inline-flex flex-none items-center justify-center mr-1 h-8 w-8 rounded-full storefront-header-search-btn">
+            <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
+          </button>
+        </form>
+
+        <div
+          :if="searchOpen() && hasTypeahead()"
+          x-cloak
+          class="header-typeahead"
+          role="region"
+          aria-label="{{ t('search.label') }}"
+        >
+          <div :if="typeahead().places.length > 0" class="header-typeahead-group">
+            <p class="header-typeahead-label">{{ t('header_tools.typeahead_places') }}</p>
+            <a :for="place in typeahead().places" :key="place.slug" :href="placePath(place.slug)" class="header-typeahead-row" @click="searchOpen.set(false)">
+              <i class="flex-none h-4 w-4" :class="'i-hugeicons-' + place.icon" aria-hidden="true"></i>
+              <span class="flex-1 font-medium truncate">{{ place.name }}</span>
+              <span class="text-[12px]" style="color: var(--ink-soft)">{{ place.cuisine || place.city }}</span>
+            </a>
+          </div>
+          <div :if="typeahead().dishes.length > 0" class="header-typeahead-group">
+            <p class="header-typeahead-label">{{ t('header_tools.typeahead_dishes') }}</p>
+            <a :for="dish in typeahead().dishes" :key="dish.businessSlug + dish.name" :href="placePath(dish.businessSlug) + '#menu'" class="header-typeahead-row" @click="searchOpen.set(false)">
+              <i class="flex-none h-4 w-4 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+              <span class="flex-1 font-medium truncate">{{ dish.name }}</span>
+              <span class="text-[12px]" style="color: var(--ink-soft)">{{ dish.businessName }}</span>
+            </a>
+          </div>
+          <div :if="typeahead().lists.length > 0" class="header-typeahead-group">
+            <p class="header-typeahead-label">{{ t('header_tools.typeahead_lists') }}</p>
+            <a :for="item in typeahead().lists" :key="item.slug" :href="listPath(item.slug)" class="header-typeahead-row" @click="searchOpen.set(false)">
+              <i class="flex-none h-4 w-4 i-hugeicons-bookmark-02" aria-hidden="true"></i>
+              <span class="flex-1 font-medium truncate">{{ item.title }}</span>
+              <span class="text-[12px]" style="color: var(--ink-soft)">{{ item.city }}</span>
+            </a>
+          </div>
+          <div :if="typeahead().tasters.length > 0" class="header-typeahead-group">
+            <p class="header-typeahead-label">{{ t('header_tools.typeahead_tasters') }}</p>
+            <a :for="person in typeahead().tasters" :key="person.handle" :href="personPath(person.handle)" class="header-typeahead-row" @click="searchOpen.set(false)">
+              <span class="person-mark person-mark-small" :style="'--h: ' + person.hue" aria-hidden="true">{{ person.initials }}</span>
+              <span class="flex-1 font-medium truncate">{{ person.name }}</span>
+              <span class="text-[12px]" style="color: var(--ink-soft)">{{ person.city }}</span>
+            </a>
+          </div>
+        </div>
+      </div>
     @endif
 
     <div class="storefront-nav-links">
@@ -91,10 +156,59 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
       </a>
     </div>
 
-    <a href="{{ navPrefix }}/account" id="account-link" class="storefront-account storefront-secondary" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}" :aria-current="currentPage('/account')">
-      <i class="h-5 w-5 i-hugeicons-user-circle" aria-hidden="true"></i>
-      <span :text="accountName() || say('nav.sign_in', 'Sign in')">{{ t('nav.sign_in') }}</span>
-    </a>
+    <div class="flex gap-2 items-center shrink-0">
+      <a
+        :if="cartBadge()"
+        x-cloak
+        :href="placePath(cartBadge().slug) + '#menu'"
+        class="header-icon-pill"
+        aria-label="{{ t('header_tools.cart_label') }}"
+      >
+        <i class="h-4 w-4 i-hugeicons-shopping-basket-01" aria-hidden="true"></i>
+        <span class="font-semibold tabular-nums text-[12px]">{{ cartBadge().count }}</span>
+      </a>
+
+      <div :if="accountName()" x-cloak class="relative">
+        <button
+          type="button"
+          class="header-icon-pill"
+          aria-label="{{ t('social.notifications_title') }}"
+          :aria-expanded="notifOpen() ? 'true' : 'false'"
+          @click="toggleNotifications()"
+        >
+          <i class="h-4 w-4 i-hugeicons-notification-03" aria-hidden="true"></i>
+          <span :if="unreadNotifs() > 0" class="header-notif-dot" aria-hidden="true"></span>
+        </button>
+
+        <div :if="notifOpen()" class="header-notif-popover" role="region" aria-label="{{ t('social.notifications_title') }}">
+          <div class="flex gap-2 items-center justify-between pb-2.5 border-b" style="border-color: var(--line)">
+            <strong class="text-[13.5px]">{{ t('social.notifications_title') }}</strong>
+            <button :if="unreadNotifs() > 0" type="button" class="font-semibold text-[12px]" style="color: var(--info)" @click="markNotifsRead()">
+              {{ t('social.notifications_mark_read') }}
+            </button>
+          </div>
+          <p :if="notifications().length === 0" class="py-4 text-[13px]" style="color: var(--ink-soft)">
+            {{ t('social.notifications_empty') }}
+          </p>
+          <ul :if="notifications().length > 0" class="mt-1 divide-y" style="border-color: var(--line)">
+            <li :for="note in notifications()" :key="note.id" class="py-2.5 text-[13px]" :style="note.unread ? 'font-weight: 500' : ''">
+              <a :href="notifHref(note)" class="flex gap-2.5 items-start hover:opacity-80" @click="notifOpen.set(false)">
+                <span class="flex-none person-mark person-mark-small" :style="'--h: ' + note.actor.hue" aria-hidden="true">{{ note.actor.initials }}</span>
+                <span class="flex-1 min-w-0 leading-snug">
+                  <strong>{{ note.actor.name }}</strong> {{ notifText(note) }}
+                  <span class="block mt-0.5 text-[11.5px]" style="color: var(--ink-soft)">{{ notifWhen(note.at) }}</span>
+                </span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <a href="{{ navPrefix }}/account" id="account-link" class="storefront-account storefront-secondary" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}" :aria-current="currentPage('/account')">
+        <i class="h-5 w-5 i-hugeicons-user-circle" aria-hidden="true"></i>
+        <span :text="accountName() || say('nav.sign_in', 'Sign in')">{{ t('nav.sign_in') }}</span>
+      </a>
+    </div>
   </nav>
   <span id="main-content" tabindex="-1"></span>
 </header>
@@ -125,21 +239,145 @@ const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !
 
 <script client>
 import { deepLinks, followDeepLinks, hasNativeMobileHost } from '@stacksjs/mobile'
-import { communityPath } from '../functions/activity'
+import { agoLabel, communityPath, listPath, personPath, placePath } from '../functions/activity'
+import {
+  bindEscapeOrOutsideClose,
+  bindSearchShortcut,
+  CART_CHANGED,
+  focusHeaderSearch,
+  readActiveCartBadge,
+} from '../functions/cart-badge'
 import { say } from '../functions/i18n'
-import { ACCOUNT_CHANGED, me } from '../functions/session'
+import { ACCOUNT_CHANGED, apiGet, me, send } from '../functions/session'
 
 const accountName = state('')
 const navigating = state(false)
 const route = useRoute()
 const navQuery = useSearchParams()
 const pathname = state(route.path)
+
+const searchQuery = state('')
+const searchOpen = state(false)
+const typeahead = state({ places: [], dishes: [], lists: [], tasters: [] })
+const cartBadge = state(readActiveCartBadge())
+const notifications = state([])
+const unreadNotifs = state(0)
+const notifOpen = state(false)
+
 let navTimer
+let typeaheadTimer
+
+function hasTypeahead() {
+  const data = typeahead()
+  return data.places.length > 0
+    || data.dishes.length > 0
+    || data.lists.length > 0
+    || data.tasters.length > 0
+}
+
+function onSearchInput(value) {
+  const query = String(value || '')
+  searchQuery.set(query)
+  clearTimeout(typeaheadTimer)
+  const trimmed = query.trim()
+  if (trimmed.length < 2) {
+    typeahead.set({ places: [], dishes: [], lists: [], tasters: [] })
+    return
+  }
+  searchOpen.set(true)
+  typeaheadTimer = setTimeout(async () => {
+    const region = navQuery.get('region') || ''
+    const params = new URLSearchParams({ q: trimmed })
+    if (region)
+      params.set('region', region)
+    try {
+      const response = await apiGet(`/api/search/typeahead?${params.toString()}`, 'no-store')
+      if (!response.ok)
+        return
+      const payload = await response.json()
+      const data = payload?.data || {}
+      typeahead.set({
+        places: Array.isArray(data.places) ? data.places : [],
+        dishes: Array.isArray(data.dishes) ? data.dishes : [],
+        lists: Array.isArray(data.lists) ? data.lists : [],
+        tasters: Array.isArray(data.tasters) ? data.tasters : [],
+      })
+    }
+    catch {}
+  }, 180)
+}
+
+function syncCartBadge() {
+  cartBadge.set(readActiveCartBadge())
+}
+
+async function loadNotifications() {
+  if (!accountName()) {
+    notifications.set([])
+    unreadNotifs.set(0)
+    return
+  }
+  try {
+    const response = await apiGet('/api/social/notifications?limit=15', 'no-store')
+    if (!response.ok)
+      return
+    const payload = await response.json()
+    const data = payload?.data || {}
+    notifications.set(Array.isArray(data.items) ? data.items : [])
+    unreadNotifs.set(Number(data.unreadCount || 0))
+  }
+  catch {}
+}
+
+async function toggleNotifications() {
+  const next = !notifOpen()
+  notifOpen.set(next)
+  searchOpen.set(false)
+  if (next)
+    await loadNotifications()
+}
+
+async function markNotifsRead() {
+  try {
+    const response = await send('/api/social/notifications/read', {})
+    if (response.ok) {
+      unreadNotifs.set(0)
+      notifications.set(notifications().map(item => ({ ...item, unread: false })))
+    }
+  }
+  catch {}
+}
+
+function notifHref(note) {
+  if (note.kind === 'follow')
+    return personPath(note.actor.handle)
+  if (note.business?.slug)
+    return placePath(note.business.slug)
+  return personPath(note.actor.handle)
+}
+
+function notifText(note) {
+  const place = note.business?.name || ''
+  if (note.kind === 'follow')
+    return say('social.notif_follow', 'started following you')
+  if (note.kind === 'answer')
+    return `${say('social.notif_answer', 'answered your question at')} ${place}`.trim()
+  if (note.kind === 'helpful')
+    return `${say('social.notif_helpful', 'found your review helpful at')} ${place}`.trim()
+  return place ? `${say('social.notif_owner_reply', 'replied to your review')} (${place})` : say('social.notif_owner_reply', 'replied to your review')
+}
+
+function notifWhen(at) {
+  return agoLabel(at, say('activity.just_now', 'just now'))
+}
 
 function syncPathname() {
   clearTimeout(navTimer)
   navigating.set(false)
+  searchOpen.set(false)
+  notifOpen.set(false)
   pathname.set(route.path)
+  syncCartBadge()
 }
 
 function startNavigating() {
@@ -156,7 +394,24 @@ function currentPage(path) {
 useEventListener('stx:navigate:start', startNavigating)
 useEventListener('stx:navigate', syncPathname)
 useEventListener('popstate', syncPathname)
-onDestroy(() => clearTimeout(navTimer))
+useEventListener(CART_CHANGED, syncCartBadge)
+useEventListener('storage', syncCartBadge)
+
+onDestroy(bindSearchShortcut(() => {
+  if (focusHeaderSearch())
+    searchOpen.set(true)
+}))
+onDestroy(bindEscapeOrOutsideClose(
+  ['.storefront-header-search', '.header-typeahead', '.header-notif-popover', '.header-icon-pill'],
+  () => {
+    searchOpen.set(false)
+    notifOpen.set(false)
+  },
+))
+onDestroy(() => {
+  clearTimeout(navTimer)
+  clearTimeout(typeaheadTimer)
+})
 
 async function loadAccountName() {
   const account = await me()
@@ -164,10 +419,17 @@ async function loadAccountName() {
 
   // Set either way: an answer of nobody is how signing out reaches the header.
   accountName.set(name ? name.trim().split(/\s+/)[0] : '')
+  if (account?.user)
+    await loadNotifications()
+  else {
+    notifications.set([])
+    unreadNotifs.set(0)
+  }
 }
 
 useEventListener(ACCOUNT_CHANGED, loadAccountName)
 loadAccountName()
+syncCartBadge()
 
 function openDeepLink(path) {
   const here = globalThis.location.pathname + globalThis.location.search

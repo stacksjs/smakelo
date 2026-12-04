@@ -150,6 +150,48 @@ const canonicalPath = '/account'
             <i class="flex-none h-4 w-4 i-hugeicons-arrow-right-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
           </a>
 
+          <section aria-labelledby="dietary-profile-heading" class="mt-10 p-5 rounded-[1.25rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+            <div class="flex flex-wrap gap-2 items-center justify-between">
+              <h2 id="dietary-profile-heading" class="font-semibold text-[17px]">{{ t('social.dietary_title') }}</h2>
+              <span :if="dietarySaved()" x-cloak role="status" class="font-semibold text-[12.5px]" style="color: var(--mint-ink)">{{ t('common.saved') }}</span>
+            </div>
+            <p class="mt-1 text-[13.5px]" style="color: var(--ink-soft)">{{ t('social.dietary_hint') }}</p>
+
+            <div class="mt-4">
+              <p class="mb-2 font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">{{ t('social.dietary_tags_label') }}</p>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  :for="tag in DIETARY_OPTIONS"
+                  :key="tag.value"
+                  type="button"
+                  class="dietary-chip"
+                  :aria-pressed="dietaryTags().includes(tag.value) ? 'true' : 'false'"
+                  :disabled="dietaryBusy()"
+                  @click="toggleDietary(tag.value)"
+                >
+                  <span>{{ tag.label }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-4">
+              <p class="mb-2 font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">{{ t('social.allergens_label') }}</p>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  :for="item in ALLERGEN_OPTIONS"
+                  :key="item.value"
+                  type="button"
+                  class="dietary-chip"
+                  :aria-pressed="allergenExclusions().includes(item.value) ? 'true' : 'false'"
+                  :disabled="dietaryBusy()"
+                  @click="toggleAllergen(item.value)"
+                >
+                  <span>{{ item.label }}</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
           <section aria-labelledby="delivery-addresses" class="mt-12">
             <h2 id="delivery-addresses" class="font-semibold text-[18px]">{{ t('account.addresses') }}</h2>
 
@@ -508,13 +550,76 @@ const canonicalPath = '/account'
        * The reviews tile leads there, and so does the line under the tiles.
        */
       const publicHandle = state('')
+      const dietaryTags = state<string[]>([])
+      const allergenExclusions = state<string[]>([])
+      const dietaryBusy = state(false)
+      const dietarySaved = state(false)
+
+      const DIETARY_OPTIONS = [
+        { value: 'vegetarian', label: 'Vegetarian' },
+        { value: 'vegan', label: 'Vegan' },
+        { value: 'gluten_free', label: 'Gluten-free' },
+        { value: 'halal', label: 'Halal' },
+        { value: 'kosher', label: 'Kosher' },
+        { value: 'dairy_free', label: 'Dairy-free' },
+        { value: 'nut_free', label: 'Nut-free' },
+        { value: 'spicy', label: 'Loves spice' },
+      ]
+
+      const ALLERGEN_OPTIONS = [
+        { value: 'nuts', label: 'Nuts' },
+        { value: 'dairy', label: 'Dairy' },
+        { value: 'gluten', label: 'Gluten' },
+        { value: 'shellfish', label: 'Shellfish' },
+        { value: 'soy', label: 'Soy' },
+        { value: 'eggs', label: 'Eggs' },
+        { value: 'sesame', label: 'Sesame' },
+      ]
 
       async function loadPublicHandle(token: string) {
         const profile = await apiGet('/api/profile', 'no-store')
           .then(answer => answer.ok ? answer.json() : null)
           .catch(() => null)
-        if (authToken() === token)
+        if (authToken() === token) {
           publicHandle.set(String(profile?.data?.handle ?? ''))
+          dietaryTags.set(Array.isArray(profile?.data?.dietaryTags) ? profile.data.dietaryTags : [])
+          allergenExclusions.set(Array.isArray(profile?.data?.allergenExclusions) ? profile.data.allergenExclusions : [])
+        }
+      }
+
+      async function persistDietary(nextTags: string[], nextAllergens: string[]) {
+        if (dietaryBusy())
+          return
+        dietaryBusy.set(true)
+        dietarySaved.set(false)
+        try {
+          const res = await send('/api/profile', {
+            dietaryTags: nextTags,
+            allergenExclusions: nextAllergens,
+          })
+          if (res.ok) {
+            const body = await res.json()
+            dietaryTags.set(Array.isArray(body?.data?.dietaryTags) ? body.data.dietaryTags : nextTags)
+            allergenExclusions.set(Array.isArray(body?.data?.allergenExclusions) ? body.data.allergenExclusions : nextAllergens)
+            dietarySaved.set(true)
+            setTimeout(() => dietarySaved.set(false), 1800)
+          }
+        }
+        finally {
+          dietaryBusy.set(false)
+        }
+      }
+
+      function toggleDietary(value: string) {
+        const current = dietaryTags()
+        const next = current.includes(value) ? current.filter(v => v !== value) : [...current, value]
+        void persistDietary(next, allergenExclusions())
+      }
+
+      function toggleAllergen(value: string) {
+        const current = allergenExclusions()
+        const next = current.includes(value) ? current.filter(v => v !== value) : [...current, value]
+        void persistDietary(dietaryTags(), next)
       }
 
       const tiles = derived(() => [

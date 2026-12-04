@@ -1,0 +1,189 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+/*
+ * 1-tap "Ate here" check-in button + followed-taster social proof strip
+ * for the place page header.
+ */
+export const slug = String($props.slug || '')
+
+const strCheckIn = t('social.checkin_button')
+const strDishPlaceholder = t('social.checkin_dish_placeholder')
+const strNotePlaceholder = t('social.checkin_note_placeholder')
+const strSubmit = t('social.checkin_submit')
+const strSignIn = t('social.sign_in_for_lists')
+
+const clientStrings = JSON.stringify({
+  'social.checkin_done': t('social.checkin_done'),
+  'common.error': t('common.error'),
+  'social.loved_by_one': t('social.loved_by_one', { first: '{first}' }),
+  'social.loved_by_two': t('social.loved_by_two', { first: '{first}', second: '{second}' }),
+  'social.loved_by_many': t('social.loved_by_many', { first: '{first}', count: '{count}' }),
+})
+
+defineClientPayload({ slug })
+</script>
+
+<script client lang="ts">
+import { localePrefix } from '../functions/activity'
+import { say } from '../functions/i18n'
+import { ACCOUNT_CHANGED, apiGet, authToken, send } from '../functions/session'
+
+interface ProofPerson {
+  name: string
+  handle: string
+}
+
+const placeSlug = useReactiveProp('slug', {{ slug }})
+
+const open = state(false)
+const signedIn = state(Boolean(authToken()))
+const busy = state(false)
+const checkedIn = state(false)
+const dishName = state('')
+const note = state('')
+const problem = state('')
+const checkinCount = state(0)
+const proofLabel = state('')
+
+function accountHref(): string {
+  return `${localePrefix()}/account`
+}
+
+function formatProof(people: ProofPerson[], total: number): string {
+  if (!people.length)
+    return ''
+  if (total === 1)
+    return say('social.loved_by_one', 'Loved by {first}').replace('{first}', people[0].name)
+  if (total === 2 && people[1])
+    return say('social.loved_by_two', 'Loved by {first} and {second}')
+      .replace('{first}', people[0].name)
+      .replace('{second}', people[1].name)
+  return say('social.loved_by_many', 'Loved by {first} and {count} others you follow')
+    .replace('{first}', people[0].name)
+    .replace('{count}', String(Math.max(1, total - 1)))
+}
+
+async function loadMeta() {
+  signedIn.set(Boolean(authToken()))
+  const slugVal = placeSlug()
+  if (!slugVal)
+    return
+  try {
+    const requests = [apiGet(`/api/businesses/${encodeURIComponent(slugVal)}/checkins?limit=12`, 'no-store')]
+    if (signedIn())
+      requests.push(apiGet(`/api/social/proof?slugs=${encodeURIComponent(slugVal)}`, 'no-store'))
+    const [checkinsRes, proofRes] = await Promise.all(requests)
+    if (checkinsRes?.ok) {
+      const body = await checkinsRes.json()
+      const list = Array.isArray(body?.data) ? body.data : []
+      checkinCount.set(list.length)
+    }
+    if (proofRes?.ok) {
+      const body = await proofRes.json()
+      const entry = body?.data?.[slugVal]
+      if (entry && Array.isArray(entry.people) && entry.people.length > 0)
+        proofLabel.set(formatProof(entry.people, Number(entry.total || entry.people.length)))
+      else
+        proofLabel.set('')
+    }
+    else {
+      proofLabel.set('')
+    }
+  }
+  catch {}
+}
+
+function toggleOpen() {
+  open.set(!open())
+  problem.set('')
+}
+
+async function submitCheckin(event: Event) {
+  event.preventDefault()
+  if (busy() || !signedIn())
+    return
+  busy.set(true)
+  problem.set('')
+  try {
+    const res = await send(`/api/businesses/${encodeURIComponent(placeSlug())}/checkins`, {
+      dishName: dishName().trim() || undefined,
+      note: note().trim() || undefined,
+    })
+    if (!res.ok) {
+      problem.set(say('common.error', 'Something went wrong.'))
+      return
+    }
+    checkedIn.set(true)
+    checkinCount.update(c => c + 1)
+    dishName.set('')
+    note.set('')
+    open.set(false)
+  }
+  catch {
+    problem.set(say('common.error', 'Something went wrong.'))
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+useEventListener(ACCOUNT_CHANGED, () => { void loadMeta() })
+void loadMeta()
+</script>
+
+<template>
+  <div class="inline-flex flex-col items-start">
+    <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+    <div class="flex flex-wrap gap-2 items-center">
+      <button
+        type="button"
+        class="pill"
+        :aria-expanded="open() ? 'true' : 'false'"
+        :aria-pressed="checkedIn() ? 'true' : 'false'"
+        @click="toggleOpen()"
+      >
+        <i class="h-4 w-4 i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+        <span>{{ checkedIn() ? say('social.checkin_done', 'Checked in') : '{{ strCheckIn }}' }}</span>
+        <span :if="checkinCount() > 0" class="tabular-nums text-[12px]" style="color: var(--ink-soft)">({{ checkinCount() }})</span>
+      </button>
+
+      <div :if="proofLabel()" x-cloak>
+        <SocialProofPill :label="proofLabel()" testID="place-social-proof" />
+      </div>
+    </div>
+
+    <div :if="open()" x-cloak class="max-w-md w-full checkin-popover">
+      <div :if="!signedIn()" class="flex flex-wrap gap-3 items-center justify-between">
+        <p class="text-[13.5px]" style="color: var(--ink-soft)">{{ strSignIn }}</p>
+        <a :href="accountHref()" class="storefront-cta storefront-cta-small">{{ t('nav.sign_in') }}</a>
+      </div>
+
+      <form :if="signedIn()" @submit="submitCheckin($event)" class="space-y-3">
+        <input
+          type="text"
+          maxlength="100"
+          placeholder="{{ strDishPlaceholder }}"
+          :value="dishName()"
+          @input="dishName.set($event.target.value)"
+          class="px-3.5 py-2 w-full text-[14px] rounded-xl"
+          style="background: var(--paper); border: 1px solid var(--line)"
+        >
+        <input
+          type="text"
+          maxlength="240"
+          placeholder="{{ strNotePlaceholder }}"
+          :value="note()"
+          @input="note.set($event.target.value)"
+          class="px-3.5 py-2 w-full text-[14px] rounded-xl"
+          style="background: var(--paper); border: 1px solid var(--line)"
+        >
+        <p :if="problem()" role="alert" class="text-[13px]" style="color: var(--accent)">{{ problem() }}</p>
+        <button type="submit" :disabled="busy()" class="storefront-cta storefront-cta-small">
+          {{ strSubmit }}
+        </button>
+      </form>
+    </div>
+  </div>
+</template>

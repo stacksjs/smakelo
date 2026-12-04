@@ -60,6 +60,19 @@ const orderStrings = JSON.stringify(orderProgressStrings())
 const pageTitle = t('meta.home_title')
 const pageDescription = t('meta.home_description', { region: region.name })
 const canonicalPath = '/'
+const ogImage = '/social/og.jpg'
+const structuredDataJson = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'Tipami',
+  url: 'https://tipami.org/',
+  description: pageDescription,
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: 'https://tipami.org/discover?q={search_term_string}',
+    'query-input': 'required name=search_term_string',
+  },
+})
 
 /*
  * One query, sliced two ways.
@@ -492,6 +505,8 @@ function typeIcon(type: string) {
           </div>
         </section>
       @endif
+
+      <TrendingDishesRail market="{{ activityMarket }}" limit="6" />
 
       @if (openCards.length > 0)
         <section class="home-section" aria-labelledby="home-open">

@@ -104,6 +104,7 @@ function menuAnchor(name: string): string {
               {{ saved() ? say('business.saved', 'Saved') : say('business.save', 'Save') }}
             </button>
             <AddToListButton slug="{{ vm.slug }}" city="{{ vm.city }}" />
+            <PlaceCheckinButton slug="{{ vm.slug }}" />
             @include('place-share')
           </div>
         </div>
@@ -727,7 +728,7 @@ function menuAnchor(name: string): string {
             </div>
           </div>
           @if (vm.popularItems.length > 0)
-            <section class="mt-5 place-panel" aria-labelledby="popular-heading">
+            <section class="place-panel mt-5" aria-labelledby="popular-heading">
               <h2 id="popular-heading" class="place-panel-title">{{ t('place_info.popular_title') }}</h2>
               <ul class="price-list">
                 @foreach (vm.popularItems as popular)
@@ -738,7 +739,7 @@ function menuAnchor(name: string): string {
             </section>
           @endif
 
-          <section class="mt-5 place-panel" aria-labelledby="facts-heading">
+          <section class="place-panel mt-5" aria-labelledby="facts-heading">
             <h2 id="facts-heading" class="place-panel-title">{{ t('place_info.facts_title') }}</h2>
             <dl class="price-list">
               @foreach (vm.facts as fact)

@@ -1,0 +1,26 @@
+<script server>
+export const label = $props.label || ''
+export const testID = $props.testID || ''
+
+defineClientPayload({ label })
+</script>
+
+<script client>
+const proofLabel = useReactiveProp('label', {{ label }})
+</script>
+
+@if ($native)
+  <div
+    data-native="View"
+    class="flex-row gap-2 items-center self-start px-3 py-1.5 bg-accent-soft rounded-full"
+    @if(testID)testID="{{ testID }}"@endif
+  >
+    <span data-native="Icon" symbol="person.2.fill" class="h-3.5 w-3.5 text-accent"></span>
+    <span data-native="Text" class="font-semibold text-[12px] text-accent" :text="proofLabel()"></span>
+  </div>
+@else
+  <span class="social-proof-pill" @if(testID)data-testid="{{ testID }}"@endif>
+    <i class="h-3.5 w-3.5 i-hugeicons-user-group" aria-hidden="true"></i>
+    <span :text="proofLabel()">{{ label }}</span>
+  </span>
+@endif
