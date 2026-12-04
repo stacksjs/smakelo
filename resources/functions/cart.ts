@@ -17,6 +17,7 @@ import {
 } from '@stacksjs/commerce/modifiers'
 import {
   applyModifierPreset,
+  modifierGroupProgress,
   selectCrossSellGroups,
 } from '../lib/commerce-extensions'
 import { clockLabel, dayChip, orderDayLabel, orderSlotLabel, timeWindowLabel } from '../lib/order-time'
@@ -743,7 +744,7 @@ export function cartHandlers(page: CartSignals) {
     const next = toggledChoices(group, config.choices[group.id] ?? [], optionId)
 
     if (next)
-      setConfig('choices', { ...config.choices, [group.id]: next })
+      page.config.set({ ...config, choices: { ...config.choices, [group.id]: next }, error: '' })
   }
 
   /** Apply one of the "Most popular" preset combinations to the open dish drawer. */
@@ -751,7 +752,21 @@ export function cartHandlers(page: CartSignals) {
     const config = page.config()
     if (!config)
       return
-    setConfig('choices', applyModifierPreset(config.item, preset))
+    page.config.set({ ...config, choices: applyModifierPreset(config.item, preset), error: '' })
+  }
+
+  /** Live completion & count progress for one modifier group in the open dish drawer. */
+  function groupProgress(group: any) {
+    const config = page.config()
+    return modifierGroupProgress(group, config?.choices?.[group.id])
+  }
+
+  /** First unanswered required modifier group on the currently open dish, if any. */
+  function firstMissingGroup(): any | null {
+    const config = page.config()
+    if (!config)
+      return null
+    return unansweredGroup(config.item, config.choices)
   }
 
   /** Check whether the current dish drawer selections match a popular preset. */
@@ -791,6 +806,11 @@ export function cartHandlers(page: CartSignals) {
     addLine(item, 1, defaults, '')
   }
 
+  /** Decrement or remove one unit of a cross-sell side/dessert directly from inside the dish drawer. */
+  function quickRemoveCrossSell(itemId: number): void {
+    removeOne(itemId)
+  }
+
   function setConfigQuantity(quantity: number): void {
     setConfig('quantity', Math.max(1, Math.min(50, quantity)))
   }
@@ -820,6 +840,8 @@ export function cartHandlers(page: CartSignals) {
     const unanswered = unansweredGroup(config.item, config.choices)
     if (unanswered) {
       setConfig('error', say('cart.group_needs_choice', 'Pick an option for "{group}".').replace('{group}', unanswered.name))
+      const el = globalThis.document?.getElementById?.(`dish-group-${unanswered.id}`)
+      el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
       return
     }
 
@@ -2218,7 +2240,10 @@ export function cartHandlers(page: CartSignals) {
     doorPhotosLabel,
     applyPreset,
     isPresetActive,
+    groupProgress,
+    firstMissingGroup,
     configCrossSell,
     quickAddCrossSell,
+    quickRemoveCrossSell,
   }
 }

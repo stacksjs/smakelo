@@ -1,6 +1,7 @@
 import type { CheckoutQuotePricing, OrderRequestLine, PlaceOrderInput, PlacedOrder } from '../../app/Actions/Order/place'
 import type { NativeApi, NativeApiHost, NativeResponse } from '../functions/native-api'
 import { nativeLanguageOptions, nativeLocalizedPath } from '../functions/native-language'
+import { summarizeCartLines } from './commerce-extensions'
 import { readRescueConfirmation, rescueAttemptRejected } from './rescue-reservation'
 
 export interface NativeBasketLine extends Required<OrderRequestLine> {
@@ -178,12 +179,13 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
       const owner = await buyer()
       const indexKey = `tipami.carts.index:${api.origin}:${owner.scope}`
       const raw = await storage?.get?.(indexKey)
-      const list: Array<{ slug: string, savedAt: number, itemCount: number, subtotalCents: number }> = typeof raw === 'string' ? JSON.parse(raw) : []
+      const list: Array<{ slug: string, savedAt: number, itemCount: number, subtotalCents: number, lineSummary?: string }> = typeof raw === 'string' ? JSON.parse(raw) : []
       const itemCount = basket.reduce((sum, l) => sum + Math.max(0, Number(l.quantity || 0)), 0)
       const subtotalCents = basket.reduce((sum, l) => sum + Math.max(0, Number(l.unitCents || 0)) * Math.max(0, Number(l.quantity || 0)), 0)
+      const lineSummary = summarizeCartLines(basket)
       const filtered = Array.isArray(list) ? list.filter(item => item.slug !== slug) : []
       if (itemCount > 0)
-        filtered.unshift({ slug, savedAt: Date.now(), itemCount, subtotalCents })
+        filtered.unshift({ slug, savedAt: Date.now(), itemCount, subtotalCents, lineSummary })
       await storage?.set?.(indexKey, JSON.stringify(filtered.slice(0, 20)))
     }
     catch {}

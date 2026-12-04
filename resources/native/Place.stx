@@ -10,7 +10,7 @@ import { placeFacts, popularDishIds, ratingBars, REVIEW_FLAG_REASONS, REVIEW_SOR
 import { matchDishDietary } from '../functions/place-ux'
 import { nativeCheckout } from '../lib/native-checkout'
 import { basketLine, basketLineCents, configuredCents, defaultChoices, toggledChoices, unansweredGroup } from '../functions/cart'
-import { applyModifierPreset, selectCrossSellGroups } from '../lib/commerce-extensions'
+import { applyModifierPreset, modifierGroupProgress, parseReservationQuery, selectCrossSellGroups } from '../lib/commerce-extensions'
 import type { BusinessDiningProfile } from '../../app/Actions/Dine/reservations'
 import type { ReservationSlot } from '../lib/commerce-extensions'
 import {
@@ -122,10 +122,15 @@ const dish = state<MenuItem | null>(null)
 const choices = state<Record<number, number[]>>({})
 const dishQty = state(1)
 const dishNote = state('')
+const dishNoteOpen = state(false)
 const diningProfile = state<BusinessDiningProfile | null>(null)
 const placeTab = state<'menu' | 'about' | 'support' | 'more'>('menu')
-const resPartySize = state(2)
-const resDayOffset = state(0)
+const initialResParams = parseReservationQuery({
+  party: craft.route.params?.party as string | number | undefined,
+  day: craft.route.params?.day as string | number | undefined,
+})
+const resPartySize = state(initialResParams.partySize)
+const resDayOffset = state(initialResParams.dayOffset)
 const resSlots = state<ReservationSlot[]>([])
 const resBookingOpen = state(false)
 const resSelectedSlot = state('')
@@ -314,6 +319,7 @@ function openDish(item: MenuItem) {
   choices.set(defaultChoices(item))
   dishQty.set(1)
   dishNote.set('')
+  dishNoteOpen.set(false)
   orderError.set('')
   dish.set(item)
   void craft.haptics?.selection?.()
@@ -336,7 +342,20 @@ function quickAddNativeCrossSell(item: MenuItem) {
     return
   }
   void craft.haptics?.selection?.()
-  addItem(item, defaults, '', 1)
+  addItem(item, defaults, '', 1, true)
+}
+
+function quickRemoveNativeCrossSell(item: MenuItem) {
+  if (!checkoutReady() || savingBasket())
+    return
+  const existing = [...cart()].reverse().find(line => line.productId === item.id)
+  if (!existing)
+    return
+  void craft.haptics?.selection?.()
+  const lines = cart().flatMap(line => line.key === existing.key
+    ? (line.quantity > 1 ? [{ ...line, quantity: line.quantity - 1 }] : [])
+    : [line])
+  void changeBasket(lines, true)
 }
 
 async function loadReservationSlots() {
@@ -402,7 +421,7 @@ function resetAddons() {
   addonIds.set([])
 }
 
-async function changeBasket(lines: NativeBasketLine[]) {
+async function changeBasket(lines: NativeBasketLine[], keepDishOpen = false) {
   if (!checkoutReady() || savingBasket() || pendingOrder())
     return
   if (groupClosedForMe()) {
@@ -417,7 +436,8 @@ async function changeBasket(lines: NativeBasketLine[]) {
     await buyer.saveBasket(lines)
     if (await buyer.current() && active && buyer === checkout) {
       cart.set(lines)
-      dish.set(null)
+      if (!keepDishOpen)
+        dish.set(null)
       if (!lines.length)
         resetAddons()
       if (groupJoined())
@@ -441,7 +461,7 @@ function addDish() {
   addItem(item, choices(), dishNote().trim(), dishQty())
 }
 
-function addItem(item: MenuItem, picked: Record<number, number[]>, notes: string, quantity = 1) {
+function addItem(item: MenuItem, picked: Record<number, number[]>, notes: string, quantity = 1, keepDishOpen = false) {
   const qty = Math.max(1, Math.min(50, quantity))
   const line = basketLine(item, qty, picked, notes)
   const key = JSON.stringify([line.productId, line.modifierIds, line.notes])
@@ -453,7 +473,7 @@ function addItem(item: MenuItem, picked: Record<number, number[]>, notes: string
   const lines = existing
     ? cart().map(entry => entry.key === key ? { ...entry, quantity: entry.quantity + qty } : entry)
     : [...cart(), { ...line, key, unitCents: Math.round(basketLineCents(item, { ...line, quantity: 1 })) }]
-  void changeBasket(lines)
+  void changeBasket(lines, keepDishOpen)
 }
 
 function addOne(key: string) {
@@ -1545,6 +1565,8 @@ async function load() {
           dietaryTags: Array.isArray(res.body.data.dietaryTags) ? res.body.data.dietaryTags : [],
           allergenExclusions: Array.isArray(res.body.data.allergenExclusions) ? res.body.data.allergenExclusions : [],
         })
+        if (!resGuestName() && typeof res.body.data.name === 'string' && res.body.data.name.trim())
+          resGuestName.set(res.body.data.name.trim())
       }
     }).catch(() => {})
     if (detail.acceptsWaitlist === true) {
@@ -1603,6 +1625,8 @@ function retryLoad() {
   if (savingBasket())
     return
   clearShopper()
+  if (typeof craft.route.params?.dish === 'string' && craft.route.params.dish.trim())
+    menuQuery.set(craft.route.params.dish.trim())
   void load()
 }
 
@@ -1624,7 +1648,9 @@ onMount(() => {
     clearShopper()
     loading.set(true)
     if (craft.navigation.isFocused())
-      void load()
+      if (typeof craft.route.params?.dish === 'string' && craft.route.params.dish.trim())
+    menuQuery.set(craft.route.params.dish.trim())
+  void load()
   })
   // A group link for this place while it is already open joins that group.
   const unsubscribeParams = craft.route.onParams((params: Record<string, unknown>) => {
@@ -1632,6 +1658,8 @@ onMount(() => {
     if (code && code !== group()?.code && String(params?.slug ?? slug) === slug && checkoutReady())
       void checkout.read().then(stored => openGroup(code, stored.group ?? null)).catch(() => {})
   })
+  if (typeof craft.route.params?.dish === 'string' && craft.route.params.dish.trim())
+    menuQuery.set(craft.route.params.dish.trim())
   void load()
   return () => {
     active = false
@@ -2417,9 +2445,10 @@ onMount(() => {
         <View class="flex-row items-center justify-between">
           <View class="flex-1">
             <Text :text="modifierGroup.name" :class="ui.titleStrong" />
-            <Text :text="modifierGroup.max > 1 ? copy.t('dish_drawer.choose_up_to') + ' ' + modifierGroup.max : copy.t(modifierGroup.min ? 'native.basket.required' : 'native.basket.optional')" :class="ui.caption" />
+            <Text :text="modifierGroup.max > 1 ? copy.t('dish_drawer.choose_up_to') + ' ' + modifierGroup.max + (modifierGroupProgress(modifierGroup, choices()[modifierGroup.id]).selectedCount > 0 ? ' · ' + modifierGroupProgress(modifierGroup, choices()[modifierGroup.id]).selectedCount + '/' + modifierGroup.max : '') : copy.t(modifierGroup.min ? 'native.basket.required' : 'native.basket.optional')" :class="ui.caption" />
           </View>
-          <Text :show="modifierGroup.min > 0" :text="copy.t('checkout.group_required')" :class="ui.badge" />
+          <Text :show="modifierGroup.min > 0 && modifierGroupProgress(modifierGroup, choices()[modifierGroup.id]).satisfied" :text="'✓ ' + copy.t('common.done')" class="px-2.5 py-0.5 font-semibold text-[12px] text-success bg-surface-raised rounded-full" />
+          <Text :show="modifierGroup.min > 0 && !modifierGroupProgress(modifierGroup, choices()[modifierGroup.id]).satisfied" :text="copy.t('checkout.group_required')" :class="ui.badge" />
         </View>
 
         <View :show="modifierGroup.layout === 'visual-grid'" class="flex-row flex-wrap gap-2">
@@ -2454,7 +2483,10 @@ onMount(() => {
         <Text :text="dish()?.allergyPolicy?.notice || copy.t('dish_drawer.allergy_default_notice')" :class="ui.caption" />
       </View>
 
-      <TextInput :class="ui.input" :placeholder="copy.t('native.basket.item_note')" x-model="dishNote" />
+      <Pressable :show="!dishNoteOpen() && !dishNote()" :class="ui.chip" class="self-start" @click="dishNoteOpen.set(true)">
+        <Text :class="ui.chipText" :text="'+ ' + copy.t('cart.note_label')" />
+      </Pressable>
+      <TextInput :show="dishNoteOpen() || Boolean(dishNote())" :class="ui.input" :placeholder="copy.t('native.basket.item_note')" x-model="dishNote" />
 
       <View class="flex-row gap-3 items-center self-start px-2 py-1 bg-surface-sunken rounded-full">
         <Pressable class="items-center justify-center h-9 w-9 rounded-full" @click="dishQty.set(Math.max(1, dishQty() - 1))">
@@ -2475,8 +2507,17 @@ onMount(() => {
             <Text :text="side.name" :class="ui.titleStrong" numberOfLines="1" />
             <Text :text="nativeMoney(side.priceCents, currency(), copy.locale)" :class="ui.caption" />
           </View>
-          <Pressable :class="ui.pill" @click="quickAddNativeCrossSell(side)">
-            <Text :class="ui.pillText" :text="qtyOf(side.id) > 0 ? String(qtyOf(side.id)) : '+'" />
+          <View :show="qtyOf(side.id) > 0" class="flex-row gap-1.5 items-center px-2 py-1 bg-surface-sunken rounded-full">
+            <Pressable class="items-center justify-center h-7 w-7" @click="quickRemoveNativeCrossSell(side)">
+              <Text text="-" class="font-bold text-[15px] text-fg" />
+            </Pressable>
+            <Text :text="String(qtyOf(side.id))" class="min-w-4 font-bold text-[13px] text-center text-fg" />
+            <Pressable class="items-center justify-center h-7 w-7" @click="quickAddNativeCrossSell(side)">
+              <Text text="+" class="font-bold text-[15px] text-fg" />
+            </Pressable>
+          </View>
+          <Pressable :show="qtyOf(side.id) === 0" :class="ui.pill" @click="quickAddNativeCrossSell(side)">
+            <Text :class="ui.pillText" text="+" />
           </Pressable>
         </View>
       </View>
@@ -2489,8 +2530,17 @@ onMount(() => {
             <Text :text="dessert.name" :class="ui.titleStrong" numberOfLines="1" />
             <Text :text="nativeMoney(dessert.priceCents, currency(), copy.locale)" :class="ui.caption" />
           </View>
-          <Pressable :class="ui.pill" @click="quickAddNativeCrossSell(dessert)">
-            <Text :class="ui.pillText" :text="qtyOf(dessert.id) > 0 ? String(qtyOf(dessert.id)) : '+'" />
+          <View :show="qtyOf(dessert.id) > 0" class="flex-row gap-1.5 items-center px-2 py-1 bg-surface-sunken rounded-full">
+            <Pressable class="items-center justify-center h-7 w-7" @click="quickRemoveNativeCrossSell(dessert)">
+              <Text text="-" class="font-bold text-[15px] text-fg" />
+            </Pressable>
+            <Text :text="String(qtyOf(dessert.id))" class="min-w-4 font-bold text-[13px] text-center text-fg" />
+            <Pressable class="items-center justify-center h-7 w-7" @click="quickAddNativeCrossSell(dessert)">
+              <Text text="+" class="font-bold text-[15px] text-fg" />
+            </Pressable>
+          </View>
+          <Pressable :show="qtyOf(dessert.id) === 0" :class="ui.pill" @click="quickAddNativeCrossSell(dessert)">
+            <Text :class="ui.pillText" text="+" />
           </Pressable>
         </View>
       </View>

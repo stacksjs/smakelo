@@ -18,6 +18,7 @@ import {
 } from '../functions/native-api'
 import { nativeBusinessType, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
+import { syncNativeCartAccessory } from '../functions/native-cart-accessory'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
@@ -266,6 +267,7 @@ function loadMore() {
 }
 
 function loadOnAppear() {
+  void syncNativeCartAccessory(craft, api, copy.t('carts_screen.title'))
   if (favoritesNeedLoad)
     void loadSaved()
   if (routeNeedsSearch) {

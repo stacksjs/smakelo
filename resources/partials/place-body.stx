@@ -1101,19 +1101,24 @@ function menuAnchor(name: string): string {
         </div>
 
         {{-- Screenshots 8, 9, 10: Modifier Groups (radio-list, 3-column visual-grid, checkbox-list) --}}
-        <div :for="group in config().item.groups" x-cloak class="mt-5 pt-5 border-t" style="border-color: var(--line)">
+        <div :for="group in config().item.groups" :key="group.id" :id="'dish-group-' + group.id" x-cloak class="mt-5 pt-5 border-t" style="border-color: var(--line)">
           <div class="flex gap-2 items-center justify-between">
             <div>
               <p class="font-bold text-[17px] tracking-[-0.02em]">{{ group.name }}</p>
               <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">
-                <span :if="group.max > 1">{{ t('dish_drawer.choose_up_to') }} {{ group.max }}</span>
+                <span :if="group.max > 1">{{ t('dish_drawer.choose_up_to') }} {{ group.max }}<span :if="groupProgress(group).selectedCount > 0"> · {{ groupProgress(group).selectedCount }}/{{ group.max }}</span></span>
                 <span :if="group.max <= 1">{{ groupRule(group) }}</span>
               </p>
             </div>
             <span
-              :if="group.min > 0"
+              :if="group.min > 0 && groupProgress(group).satisfied"
+              class="inline-flex gap-1 items-center px-2.5 py-1 font-semibold text-[12px] rounded-full"
+              style="background: #dcfce7; color: #166534"
+            >✓ {{ t('common.done') }}</span>
+            <span
+              :if="group.min > 0 && !groupProgress(group).satisfied"
               class="px-2.5 py-1 font-semibold text-[12px] rounded-full"
-              style="background: var(--paper-sunken); color: var(--ink)"
+              :style="config().error ? 'background: var(--accent-soft); color: var(--accent)' : 'background: var(--paper-sunken); color: var(--ink)'"
             >{{ t('checkout.group_required') }}</span>
           </div>
           <p :if="group.description" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ group.description }}</p>
@@ -1126,6 +1131,7 @@ function menuAnchor(name: string): string {
               type="button"
               class="modifier-visual-card"
               :aria-pressed="chosenIn(group.id, option.id) ? 'true' : 'false'"
+              :style="groupProgress(group).atMax && !chosenIn(group.id, option.id) ? 'opacity: 0.48' : ''"
               @click="toggleChoice(group, option.id)"
             >
               <span class="modifier-visual-thumb">
@@ -1173,9 +1179,9 @@ function menuAnchor(name: string): string {
           </div>
         </div>
 
-        {{-- Screenshot 10: Allergy requests policy + Kitchen note --}}
+        {{-- Screenshot 10: Allergy requests policy + collapsible Kitchen note --}}
         <div class="mt-5 pt-5 border-t" style="border-color: var(--line)">
-          <div class="flex gap-3 items-start mb-4 pb-4 border-b" style="border-color: var(--line)">
+          <div class="flex gap-3 items-start pb-4">
             <i class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-leaf-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
             <div>
               <p class="font-semibold text-[14.5px]" :style="config().item.allergyPolicy?.acceptsInAppRequests ? '' : 'color: var(--ink-soft)'">{{ t('dish_drawer.allergy_requests') }}</p>
@@ -1183,17 +1189,29 @@ function menuAnchor(name: string): string {
             </div>
           </div>
 
-          <label class="font-medium text-[13px]" for="item-note">{{ t('cart.note_label') }}</label>
-          <textarea
-            id="item-note"
-            rows="2"
-            maxlength="300"
-            placeholder="{{ t('cart.note_placeholder') }}"
-            :value="config().note"
-            @input="setConfig('note', $event.target.value)"
-            class="mt-2 px-4 py-3 w-full text-[14px] rounded-[1rem] resize-none"
-            style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
-          ></textarea>
+          <button
+            :if="!dishNoteOpen() && !config().note"
+            type="button"
+            class="!px-3.5 !min-h-9 font-medium text-[13px] pill"
+            @click="dishNoteOpen.set(true)"
+          >
+            <i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>
+            <span>{{ t('cart.note_label') }}</span>
+          </button>
+
+          <div :if="dishNoteOpen() || config().note" x-cloak class="pt-3 border-t" style="border-color: var(--line)">
+            <label class="font-medium text-[13px]" for="item-note">{{ t('cart.note_label') }}</label>
+            <textarea
+              id="item-note"
+              rows="2"
+              maxlength="300"
+              placeholder="{{ t('cart.note_placeholder') }}"
+              :value="config().note"
+              @input="setConfig('note', $event.target.value)"
+              class="mt-2 px-4 py-3 w-full text-[14px] rounded-[1rem] resize-none"
+              style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
+            ></textarea>
+          </div>
         </div>
 
         {{-- Quantity Stepper Pill (Screenshot 10) --}}
@@ -1234,9 +1252,17 @@ function menuAnchor(name: string): string {
                 <p class="mt-0.5 tabular-nums text-[14px]" style="color: var(--ink-soft)">{{ price(side.priceCents) }}</p>
                 <span :if="side.popular" class="mt-1 popular-green-badge">{{ t('checkout.popular') }}</span>
               </div>
-              <button type="button" class="cross-sell-plus-btn" :aria-label="'Add ' + side.name" @click="quickAddCrossSell(side.id)">
-                <span :if="qtyOf(side.id) > 0" class="font-bold text-[13px]">{{ qtyOf(side.id) }}</span>
-                <i :if="qtyOf(side.id) === 0" class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
+              <div :if="qtyOf(side.id) > 0" class="inline-flex gap-1 items-center p-1 rounded-full" style="background: var(--paper-sunken); border: 1px solid var(--line)">
+                <button type="button" class="inline-flex items-center justify-center h-7 w-7 rounded-full" :aria-label="'Remove ' + side.name" @click="quickRemoveCrossSell(side.id)">
+                  <i class="h-3.5 w-3.5 i-hugeicons-minus-sign" aria-hidden="true"></i>
+                </button>
+                <span class="min-w-5 font-bold tabular-nums text-[13px] text-center">{{ qtyOf(side.id) }}</span>
+                <button type="button" class="inline-flex items-center justify-center h-7 w-7 rounded-full" :aria-label="'Add ' + side.name" @click="quickAddCrossSell(side.id)">
+                  <i class="h-3.5 w-3.5 i-hugeicons-plus-sign" aria-hidden="true"></i>
+                </button>
+              </div>
+              <button :if="qtyOf(side.id) === 0" type="button" class="cross-sell-plus-btn" :aria-label="'Add ' + side.name" @click="quickAddCrossSell(side.id)">
+                <i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
               </button>
             </div>
           </div>
@@ -1255,9 +1281,17 @@ function menuAnchor(name: string): string {
                 <p class="mt-0.5 tabular-nums text-[14px]" style="color: var(--ink-soft)">{{ price(dessert.priceCents) }}</p>
                 <span :if="dessert.popular" class="mt-1 popular-green-badge">{{ t('checkout.popular') }}</span>
               </div>
-              <button type="button" class="cross-sell-plus-btn" :aria-label="'Add ' + dessert.name" @click="quickAddCrossSell(dessert.id)">
-                <span :if="qtyOf(dessert.id) > 0" class="font-bold text-[13px]">{{ qtyOf(dessert.id) }}</span>
-                <i :if="qtyOf(dessert.id) === 0" class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
+              <div :if="qtyOf(dessert.id) > 0" class="inline-flex gap-1 items-center p-1 rounded-full" style="background: var(--paper-sunken); border: 1px solid var(--line)">
+                <button type="button" class="inline-flex items-center justify-center h-7 w-7 rounded-full" :aria-label="'Remove ' + dessert.name" @click="quickRemoveCrossSell(dessert.id)">
+                  <i class="h-3.5 w-3.5 i-hugeicons-minus-sign" aria-hidden="true"></i>
+                </button>
+                <span class="min-w-5 font-bold tabular-nums text-[13px] text-center">{{ qtyOf(dessert.id) }}</span>
+                <button type="button" class="inline-flex items-center justify-center h-7 w-7 rounded-full" :aria-label="'Add ' + dessert.name" @click="quickAddCrossSell(dessert.id)">
+                  <i class="h-3.5 w-3.5 i-hugeicons-plus-sign" aria-hidden="true"></i>
+                </button>
+              </div>
+              <button :if="qtyOf(dessert.id) === 0" type="button" class="cross-sell-plus-btn" :aria-label="'Add ' + dessert.name" @click="quickAddCrossSell(dessert.id)">
+                <i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
               </button>
             </div>
           </div>
@@ -1289,7 +1323,7 @@ function menuAnchor(name: string): string {
 
         <p :if="config().error" class="mt-4 px-4 py-3 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ config().error }}</p>
 
-        {{-- Sticky Bottom CTA Button matching Screenshots 8-11: "Add 1 to cart · $25.29" --}}
+        {{-- Sticky Bottom CTA Button matching Screenshots 8-11: guides user directly to missing required group or adds immediately --}}
         <div class="bottom-0 sticky mt-6 pb-1 pt-4 border-t" style="background: var(--paper-raised); border-color: var(--line)">
           <button
             type="button"
@@ -1298,8 +1332,9 @@ function menuAnchor(name: string): string {
             class="gap-2 !min-h-12 multi-cart-primary"
             data-testid="dish-add-to-cart-cta"
           >
-            <span :if="!groupJoined()">{{ t('dish_drawer.add_qty_prefix') }} {{ config().quantity }} {{ t('dish_drawer.to_cart_suffix') }} · {{ configPrice() }}</span>
-            <span :if="groupJoined()">{{ t('group_order.add_to_group') }} · {{ configPrice() }}</span>
+            <span :if="firstMissingGroup()">{{ t('dish_drawer.choose_required_prefix') }} {{ firstMissingGroup().name }} · {{ configPrice() }}</span>
+            <span :if="!firstMissingGroup() && !groupJoined()">{{ t('dish_drawer.add_qty_prefix') }} {{ config().quantity }} {{ t('dish_drawer.to_cart_suffix') }} · {{ configPrice() }}</span>
+            <span :if="!firstMissingGroup() && groupJoined()">{{ t('group_order.add_to_group') }} · {{ configPrice() }}</span>
           </button>
         </div>
       </div>

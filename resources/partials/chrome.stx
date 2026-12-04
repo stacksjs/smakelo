@@ -329,48 +329,36 @@ const chromeStrings = JSON.stringify({
 
 <ToastStack />
 
-@if (typeof canonicalPath !== 'undefined' && canonicalPath !== '/carts' && canonicalPath !== '/search')
-  <div class="floating-mobile-dock" role="navigation" aria-label="{{ t('nav.primary') }}">
-    <a href="{{ navPrefix }}/account" class="floating-dock-circle" aria-label="{{ t('nav.account') }}">
-      <i class="h-5 w-5 i-hugeicons-user-circle" aria-hidden="true"></i>
-    </a>
-    <a href="{{ navPrefix }}/search?region={{ navRegion.slug }}" class="floating-dock-search">
-      <i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i>
+@if (typeof canonicalPath !== 'undefined' && canonicalPath !== '/search')
+  <nav class="floating-mobile-dock" aria-label="{{ t('nav.primary') }}" data-testid="floating-mobile-dock">
+    @if (canonicalPath === '/' || canonicalPath === '/discover')
+      <a href="{{ navPrefix }}/account" class="floating-dock-circle" aria-label="{{ t('nav.account') }}" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}">
+        <i class="h-[22px] w-[22px] i-hugeicons-user-circle" aria-hidden="true"></i>
+      </a>
+    @else
+      <a href="{{ navPrefix }}/" class="floating-dock-circle" aria-label="{{ t('nav.home') }}" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}">
+        <i class="h-[22px] w-[22px] i-hugeicons-home-01" aria-hidden="true"></i>
+      </a>
+    @endif
+
+    <a href="{{ navPrefix }}/search?region={{ navRegion.slug }}" class="floating-dock-search" aria-current="{{ canonicalPath === '/search' ? 'page' : 'false' }}">
+      <i class="h-[20px] w-[20px] i-hugeicons-search-01" style="color: var(--ink)" aria-hidden="true"></i>
       <span>{{ t('search.label') }}</span>
     </a>
-    <a href="{{ navPrefix }}/carts" class="floating-dock-circle" aria-label="{{ t('carts_screen.title') }}">
-      <i class="h-5 w-5 i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
-      <span :if="cartBadge()" x-cloak class="floating-dock-badge">{{ cartBadge().count }}</span>
-    </a>
-  </div>
-@endif
 
-<nav class="storefront-mobile-tabs" aria-label="{{ t('nav.primary') }}">
-  <a href="{{ navPrefix }}/" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
-    <i class="h-5 w-5 i-hugeicons-home-01" aria-hidden="true"></i>
-    <span>{{ t('nav.home') }}</span>
-  </a>
-  <a href="{{ navPrefix }}/discover" aria-current="{{ canonicalPath === '/discover' ? 'page' : 'false' }}" :aria-current="currentPage('/discover')">
-    <i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i>
-    <span>{{ t('nav.discover') }}</span>
-  </a>
-  <a href="{{ navPrefix }}/community?region={{ navRegion.slug }}" :href="communityPath(navQuery.get('region'))" aria-current="{{ canonicalPath === '/community' ? 'page' : 'false' }}" :aria-current="currentPage('/community')">
-    <i class="h-5 w-5 i-hugeicons-user-group" aria-hidden="true"></i>
-    <span>{{ t('nav.community') }}</span>
-  </a>
-  <a :if="accountName()" x-cloak href="{{ navPrefix }}/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
-    <i class="h-5 w-5 i-hugeicons-favourite" aria-hidden="true"></i>
-    <span>{{ t('nav.favorites') }}</span>
-  </a>
-  <a :if="accountName()" x-cloak href="{{ navPrefix }}/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
-    <i class="h-5 w-5 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
-    <span>{{ t('nav.orders') }}</span>
-  </a>
-  <a href="{{ navPrefix }}/account" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}" :aria-current="currentPage('/account')">
-    <i class="h-5 w-5 i-hugeicons-user-circle" aria-hidden="true"></i>
-    <span>{{ t('nav.account') }}</span>
-  </a>
-</nav>
+    @if (canonicalPath === '/' || canonicalPath === '/discover')
+      <a href="{{ navPrefix }}/carts" class="floating-dock-circle" aria-label="{{ t('carts_screen.title') }}">
+        <i class="h-[22px] w-[22px] i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
+        <span :if="cartBadge()" x-cloak class="floating-dock-badge">{{ cartBadge().count }}</span>
+      </a>
+    @elseif (canonicalPath !== '/carts')
+      <a :if="cartBadge()" x-cloak href="{{ navPrefix }}/carts" class="floating-dock-circle" aria-label="{{ t('carts_screen.title') }}">
+        <i class="h-[22px] w-[22px] i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
+        <span class="floating-dock-badge">{{ cartBadge().count }}</span>
+      </a>
+    @endif
+  </nav>
+@endif
 </div>
 
 <script client>

@@ -2976,6 +2976,8 @@ carts_screen:
   item_one: Artikel
   item_many: Artikel
   in_cart: Artikel im Warenkorb
+  removed_notice: "Warenkorb von {name} entfernt"
+  undo: Rückgängig
 
 search_hub:
   title: Suche
@@ -3021,17 +3023,22 @@ dine_out:
   parking: Parken
   help: Hilfe
   see_all_dine_out: Alle Restaurants vor Ort ansehen
+  cancel_reservation: Stornieren
+  upcoming_reservations: Anstehende Reservierungen
 
 pickup_map:
   promo_banner: 5 % Rabatt auf qualifizierte Abholbestellungen
   spots_near_you: Abholorte in deiner Nähe
   hide_map: Karte ausblenden
+  off_minimum: "Rabatt ab {min}"
 
 orders_screen:
   all_orders: Alle Bestellungen
   reorder: Erneut bestellen
   how_was_order: Wie war deine Bestellung?
   rated_thanks: Danke für deine Bewertung
+  reorder_empty_title: Noch nichts zum Nachbestellen
+  reorder_empty_body: Sobald eine Bestellung abgeschlossen ist, kannst du sie hier mit einem Tipp erneut bestellen.
 
 dish_drawer:
   photo_reward_prefix: Erhalte
@@ -3046,6 +3053,7 @@ dish_drawer:
   add_desserts: Desserts hinzufügen
   add_qty_prefix: Hinzufügen
   to_cart_suffix: in den Warenkorb
+  choose_required_prefix: Wähle
 
 place_sections:
   nav: Bereiche

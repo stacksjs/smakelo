@@ -25,9 +25,12 @@ declare global {
   const toggleFullscreenById: typeof autoImports.toggleFullscreenById
   const readRecentSearches: typeof autoImports.readRecentSearches
   const saveRecentSearch: typeof autoImports.saveRecentSearch
+  const removeRecentSearch: typeof autoImports.removeRecentSearch
   const clearRecentSearches: typeof autoImports.clearRecentSearches
   const navigateClient: typeof autoImports.navigateClient
   const readAllActiveCarts: typeof autoImports.readAllActiveCarts
+  const readStoredCartRaw: typeof autoImports.readStoredCartRaw
+  const restoreStoredCartRaw: typeof autoImports.restoreStoredCartRaw
   const removeStoredCart: typeof autoImports.removeStoredCart
   const writeReorderCart: typeof autoImports.writeReorderCart
   const readActiveCartBadge: typeof autoImports.readActiveCartBadge
@@ -102,6 +105,8 @@ declare global {
   const NATIVE_REGIONS: typeof autoImports.NATIVE_REGIONS
   const NATIVE_CATEGORIES: typeof autoImports.NATIVE_CATEGORIES
   const NATIVE_ACTIVE_ORDER_STATES: typeof autoImports.NATIVE_ACTIVE_ORDER_STATES
+  const syncNativeCartAccessory: typeof autoImports.syncNativeCartAccessory
+  const clearNativeCartAccessory: typeof autoImports.clearNativeCartAccessory
   const nativeOrderStatus: typeof autoImports.nativeOrderStatus
   const nativeBusinessType: typeof autoImports.nativeBusinessType
   const announceNativeCopy: typeof autoImports.announceNativeCopy

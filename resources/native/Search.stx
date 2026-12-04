@@ -36,6 +36,13 @@ async function saveRecent(term: string) {
   await craft.secureStorage?.set('tipami.native.recent_searches', JSON.stringify(next)).catch(() => {})
 }
 
+async function removeRecent(term: string) {
+  const target = term.trim().toLowerCase()
+  const next = recent().filter(t => t.toLowerCase() !== target)
+  recent.set(next)
+  await craft.secureStorage?.set('tipami.native.recent_searches', JSON.stringify(next)).catch(() => {})
+}
+
 function openSearchQuery(term: string) {
   void saveRecent(term)
   void craft.navigation.open(`/discover?region=${encodeURIComponent(regionSlug())}&q=${encodeURIComponent(term)}`)
@@ -150,6 +157,21 @@ onMount(() => {
             <Icon symbol="chevron.right" :class="ui.chevron" />
           </Pressable>
         </View>
+        <View :show="live().dishes.length > 0" :class="ui.group" class="mx-0" testID="native-search-hub-live-dishes">
+          <Pressable
+            :for="dish in live().dishes"
+            :key="dish.businessSlug + ':' + dish.name"
+            :class="ui.row"
+            class="border-b border-line"
+            @click="craft.navigation.open('/places/' + encodeURIComponent(dish.businessSlug) + '?dish=' + encodeURIComponent(dish.name))"
+          >
+            <View class="flex-1">
+              <Text :text="dish.name" :class="ui.titleStrong" />
+              <Text :text="dish.businessName" :class="ui.caption" />
+            </View>
+            <Icon symbol="chevron.right" :class="ui.chevron" />
+          </Pressable>
+        </View>
         <Button :class="ui.action" :title="copy.t('search.submit') + ' ' + query()" @click="openSearchQuery(query())" />
       </View>
 
@@ -157,10 +179,15 @@ onMount(() => {
       <View :show="query().trim().length < 2">
         <ScrollView :show="recent().length > 0" horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
           <View class="flex-row gap-2">
-            <Pressable :for="term in recent()" :key="term" :class="ui.chip" class="flex-row gap-1.5 items-center" @click="openSearchQuery(term)">
-              <Icon symbol="clock" class="h-3.5 w-3.5 text-fg-soft" />
-              <Text :class="ui.chipText" :text="term" />
-            </Pressable>
+            <View :for="term in recent()" :key="term" :class="ui.chip" class="flex-row gap-1.5 items-center">
+              <Pressable class="flex-row gap-1.5 items-center" @click="openSearchQuery(term)">
+                <Icon symbol="clock" class="h-3.5 w-3.5 text-fg-soft" />
+                <Text :class="ui.chipText" :text="term" />
+              </Pressable>
+              <Pressable class="items-center justify-center h-5 w-5" :accessibilityLabel="'Remove ' + term" @click="removeRecent(term)">
+                <Icon symbol="xmark" class="h-3 w-3 text-fg-soft" />
+              </Pressable>
+            </View>
           </View>
         </ScrollView>
 
@@ -191,7 +218,7 @@ onMount(() => {
             :for="dish in hub().dishesYoullLove"
             :key="dish.name"
             class="gap-1.5 items-center w-[74px]"
-            @click="dish.businessSlug ? craft.navigation.open('/places/' + encodeURIComponent(dish.businessSlug)) : openSearchQuery(dish.query)"
+            @click="dish.businessSlug ? craft.navigation.open('/places/' + encodeURIComponent(dish.businessSlug) + '?dish=' + encodeURIComponent(dish.name)) : openSearchQuery(dish.query)"
           >
             <Image :show="photo(dish.photo)" :source="{ uri: photo(dish.photo) }" class="h-[68px] w-[68px] bg-surface-sunken rounded-[16px]" resizeMode="cover" />
             <Text :text="dish.name" class="font-medium text-[12px] text-center text-fg" numberOfLines="2" />

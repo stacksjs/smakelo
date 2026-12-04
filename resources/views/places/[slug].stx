@@ -187,12 +187,15 @@ defineClientPayload({ galleryPhotos })
       import { scheduledTimeLabel } from '../../lib/order-time'
       const mapElement = useRef('placeMapElement')
       const saved = state(false)
+      const placeUrlParams = new URLSearchParams(globalThis.location?.search ?? '')
+      const initialPlaceMode = placeUrlParams.get('mode')
       const placeMode = state<'delivery' | 'pickup' | 'dineout'>(
-        new URLSearchParams(globalThis.location?.search ?? '').get('mode') === 'dineout' ? 'dineout' : 'delivery',
+        initialPlaceMode === 'dineout' ? 'dineout' : initialPlaceMode === 'pickup' ? 'pickup' : 'delivery',
       )
       const placeTab = state<'menu' | 'about' | 'support' | 'more'>('menu')
       const photoRewardInfoOpen = state(false)
-      const menuFilter = state('')
+      const dishNoteOpen = state(false)
+      const menuFilter = state(placeUrlParams.get('dish') || '')
       const menuDietFilter = state('')
       const activeSection = state('')
       const lightboxIndex = state<number | null>(null)
@@ -400,14 +403,21 @@ defineClientPayload({ galleryPhotos })
         addressPoint, pinPoint, draftPinPoint, openPins, choosePinKind, savePins, pinHelp, paymentChoices, paymentLabel, setPayment, dropoffLabel, baseDeliveryCents,
         useBasketStore, basketFrom, keepBasket, forgetBasket, refreshQuote,
         addDoorPhotos, removeDoorPhoto, doorPhotosLabel,
-        applyPreset, isPresetActive, configCrossSell, quickAddCrossSell,
+        applyPreset, isPresetActive, groupProgress, firstMissingGroup, configCrossSell, quickAddCrossSell, quickRemoveCrossSell,
         load: loadCart,
       } = cartHandlers({ slug: placePoint.slug, menu, cart, cartOpen, config, checkout, addresses, quote, placed, cartError, flow, doorPhotos })
+
+      effect(() => {
+        if (!itemOpen())
+          dishNoteOpen.set(false)
+      })
 
       function selectPlaceMode(mode: 'delivery' | 'pickup' | 'dineout') {
         placeMode.set(mode)
         if (mode === 'delivery' || mode === 'pickup')
           setFulfilment(mode)
+        else if (mode === 'dineout' && globalThis.location)
+          globalThis.location.hash = 'reservations'
       }
 
       const {

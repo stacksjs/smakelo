@@ -11,6 +11,7 @@ import {
 import { nativeListPath } from '../functions/native-activity'
 import { nativeBusinessType, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
+import { syncNativeCartAccessory } from '../functions/native-cart-accessory'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
@@ -160,7 +161,8 @@ async function createList() {
 }
 
 onMount(() => {
-  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  const syncCartTab = () => { void syncNativeCartAccessory(craft, api, copy.t('carts_screen.title')) }
+  const unsubAppear = craft.navigation.onAppear(() => { syncCartTab(); void load() })
   const unsubSession = onNativeSessionChange(craft, () => {
     loadVersion++
     sessionVersion++
@@ -171,11 +173,15 @@ onMount(() => {
     showCreateList.set(false)
     removing.set([])
     loading.set(true)
-    if (craft.navigation.isFocused())
+    if (craft.navigation.isFocused()) {
+      syncCartTab()
       void load()
+    }
   })
-  if (craft.navigation.isFocused())
+  if (craft.navigation.isFocused()) {
+    syncCartTab()
     void load()
+  }
   return () => {
     active = false
     unsubAppear()

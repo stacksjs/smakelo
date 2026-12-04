@@ -17,16 +17,21 @@ defineClientPayload({
   resCurrency: currency,
   resCashbackPercent: cashbackPercent,
   resCashbackCapCents: cashbackCapCents,
+  resTodayLabel: t('checkout.today'),
+  resTomorrowLabel: t('checkout.tomorrow'),
 })
 </script>
 
 <script client lang="ts">
 import type { ReservationSlot } from '../lib/commerce-extensions'
-import { apiGet, send } from '../functions/session'
+import { parseReservationQuery } from '../lib/commerce-extensions'
+import { apiGet, authToken, me, send } from '../functions/session'
 import { showToast } from '../functions/toast'
 
-const partySize = state(2)
-const dateOffset = state(0)
+const initialResQuery = new URLSearchParams(globalThis.location?.search ?? '')
+const parsedRes = parseReservationQuery({ party: initialResQuery.get('party'), day: initialResQuery.get('day') })
+const partySize = state(parsedRes.partySize)
+const dateOffset = state(parsedRes.dayOffset)
 const slots = state<ReservationSlot[]>([])
 const loadingSlots = state(false)
 const bookingOpen = state(false)
@@ -35,8 +40,9 @@ const guestName = state('')
 const guestPhone = state('')
 const notes = state('')
 const submitting = state(false)
+const cancelling = state(false)
 const bookingError = state('')
-const confirmed = state<{ confirmationCode: string, reservedDate: string, timeLabel: string, partySize: number } | null>(null)
+const confirmed = state<{ id: number, confirmationCode: string, reservedDate: string, timeLabel: string, partySize: number } | null>(null)
 const infoOpen = state(false)
 
 function isoDateForOffset(offset: number): string {
@@ -44,13 +50,27 @@ function isoDateForOffset(offset: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-const dateLabel = derived(() => {
-  if (dateOffset() === 0)
-    return 'Today'
-  if (dateOffset() === 1)
-    return 'Tomorrow'
-  return isoDateForOffset(dateOffset())
-})
+function labelForOffset(offset: number): string {
+  if (offset === 0)
+    return resTodayLabel || 'Today'
+  if (offset === 1)
+    return resTomorrowLabel || 'Tomorrow'
+  const d = new Date(Date.now() + offset * 86400 * 1000)
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+const dateLabel = derived(() => labelForOffset(dateOffset()))
+
+async function prefillGuestProfile(): Promise<void> {
+  if (!authToken() || guestName().trim().length >= 2)
+    return
+  try {
+    const profile = await me()
+    if (profile?.name && !guestName().trim())
+      guestName.set(String(profile.name))
+  }
+  catch {}
+}
 
 async function loadSlots(): Promise<void> {
   if (!resSlug)
@@ -118,6 +138,7 @@ async function confirmReservation(): Promise<void> {
       return
     }
     confirmed.set({
+      id: Number(body.data.id || 0),
       confirmationCode: String(body.data.confirmationCode),
       reservedDate: String(body.data.reservedDate),
       timeLabel: String(body.data.timeLabel),
@@ -131,6 +152,25 @@ async function confirmReservation(): Promise<void> {
   }
 }
 
+async function cancelConfirmed(): Promise<void> {
+  const current = confirmed()
+  if (!current?.id || cancelling())
+    return
+  cancelling.set(true)
+  try {
+    const res = await send(`/api/reservations/${current.id}`, {}, 'DELETE')
+    if (res.ok) {
+      confirmed.set(null)
+      showToast('Reservation cancelled', 'info')
+      void loadSlots()
+    }
+  }
+  finally {
+    cancelling.set(false)
+  }
+}
+
+void prefillGuestProfile()
 void loadSlots()
 </script>
 
@@ -188,11 +228,22 @@ void loadSlots()
         </div>
       </div>
 
-      <div :if="confirmed()" x-cloak class="mt-4 p-4 rounded-2xl" style="background: var(--accent-soft); border: 1px solid var(--line)" data-testid="reservation-confirmed">
-        <p class="font-semibold text-[15px]">{{ t('dine_out.confirmed_title') }} · <span class="font-mono">{{ confirmed().confirmationCode }}</span></p>
-        <p class="mt-1 text-[13.5px]" style="color: var(--ink-soft)">
-          {{ confirmed().partySize }} {{ t('dine_out.guests') }} · {{ confirmed().reservedDate }} · {{ confirmed().timeLabel }}
-        </p>
+      <div :if="confirmed()" x-cloak class="flex flex-wrap gap-3 items-center justify-between mt-4 p-4 rounded-2xl" style="background: var(--accent-soft); border: 1px solid var(--line)" data-testid="reservation-confirmed">
+        <div>
+          <p class="font-semibold text-[15px]">{{ t('dine_out.confirmed_title') }} · <span class="font-mono">{{ confirmed().confirmationCode }}</span></p>
+          <p class="mt-1 text-[13.5px]" style="color: var(--ink-soft)">
+            {{ confirmed().partySize }} {{ t('dine_out.guests') }} · {{ confirmed().reservedDate }} · {{ confirmed().timeLabel }}
+          </p>
+        </div>
+        <button
+          :if="confirmed().id > 0"
+          type="button"
+          class="!px-3.5 !min-h-9 font-semibold text-[12.5px] pill"
+          :disabled="cancelling()"
+          @click="cancelConfirmed()"
+        >
+          {{ cancelling() ? t('common.loading') : t('dine_out.cancel_reservation') }}
+        </button>
       </div>
 
       <div :if="!loadingSlots() && slots().length > 0" x-cloak class="flex overflow-x-auto gap-2 mt-3.5 pb-1">
@@ -213,6 +264,17 @@ void loadSlots()
         <div class="flex items-center justify-between">
           <h3 class="font-semibold text-[16px]">{{ t('dine_out.confirm_heading') }}</h3>
           <button type="button" class="font-medium text-[13px]" style="color: var(--ink-soft)" @click="bookingOpen.set(false)">{{ t('common.cancel') }}</button>
+        </div>
+
+        <div class="flex overflow-x-auto gap-1.5 pb-1">
+          <button
+            :for="offset in [0, 1, 2, 3]"
+            :key="offset"
+            type="button"
+            class="flex-none px-3 py-1.5 font-semibold text-[12.5px] rounded-full"
+            :style="dateOffset() === offset ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+            @click="changeDay(offset)"
+          >{{ labelForOffset(offset) }}</button>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">

@@ -298,14 +298,6 @@ function typeIcon(type: string) {
           <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
           <span>{{ t('nav.farms') }}</span>
         </a>
-        <a href="{{ homePathPrefix }}/search?region={{ region.slug }}" class="mode-tab-btn">
-          <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
-          <span>{{ t('search.label') }}</span>
-        </a>
-        <a href="{{ homePathPrefix }}/carts" class="mode-tab-btn">
-          <i class="h-4 w-4 i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
-          <span>{{ t('carts_screen.title') }}</span>
-        </a>
       </nav>
 
       <section class="home-hero">

@@ -32,6 +32,11 @@ defineClientPayload({ pageLocale, cartsPrefix })
 
       <h1 class="mt-5 font-bold text-[34px] tracking-[-0.03em]">{{ t('carts_screen.title') }}</h1>
 
+      <div :if="removedCart()" x-cloak class="flex gap-3 items-center justify-between mt-4 px-4 py-3 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)" data-testid="cart-undo-bar">
+        <p class="font-medium text-[14px] truncate">{{ t('carts_screen.removed_notice', { name: removedCart().businessName }) }}</p>
+        <button type="button" class="!px-3.5 !min-h-8 font-semibold text-[13px] pill" @click="undoRemoveCart()">{{ t('carts_screen.undo') }}</button>
+      </div>
+
       <div :if="loading()" x-no-cloak class="mt-6 space-y-4">
         <div class="h-48 rounded-[1.35rem] skeleton"></div>
         <div class="h-48 rounded-[1.35rem] skeleton"></div>
@@ -61,10 +66,13 @@ defineClientPayload({ pageLocale, cartsPrefix })
               <p class="mt-0.5 tabular-nums text-[14.5px]" style="color: var(--ink-soft)">
                 {{ t('carts_screen.subtotal_prefix') }} {{ money(cart.subtotalCents, cart.currency) }} · {{ cart.itemCount }} {{ cart.itemCount === 1 ? t('carts_screen.item_one') : t('carts_screen.item_many') }}
               </p>
+              <p :if="cart.lineSummary" class="mt-0.5 text-[13.5px] truncate" style="color: var(--ink-soft)">
+                {{ cart.lineSummary }}
+              </p>
               <p :if="deliveryLabel()" class="mt-0.5 text-[14px]" style="color: var(--ink-soft)">
                 {{ t('carts_screen.deliver_to') }} {{ deliveryLabel() }}
               </p>
-              <p :if="cart.statusNote" class="mt-0.5 font-medium text-[13.5px]" style="color: var(--ink-soft)">
+              <p :if="cart.statusNote" class="mt-0.5 font-medium text-[13.5px]" style="color: var(--accent)">
                 {{ cart.statusNote }}
               </p>
             </div>
@@ -109,18 +117,8 @@ defineClientPayload({ pageLocale, cartsPrefix })
       </div>
     </main>
 
-    <div class="floating-mobile-dock" role="navigation" aria-label="{{ t('nav.primary') }}">
-      <a href="{{ cartsPrefix }}/" class="floating-dock-circle" aria-label="{{ t('nav.home') }}">
-        <i class="h-5 w-5 i-hugeicons-home-01" aria-hidden="true"></i>
-      </a>
-      <a href="{{ cartsPrefix }}/search" class="floating-dock-search">
-        <i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i>
-        <span>{{ t('search.label') }}</span>
-      </a>
-    </div>
-
     <script client>
-      import { CART_CHANGED, readAllActiveCarts, removeStoredCart } from '../functions/cart-badge'
+      import { bindEscapeOrOutsideClose, CART_CHANGED, readAllActiveCarts, readStoredCartRaw, removeStoredCart, restoreStoredCartRaw } from '../functions/cart-badge'
       import { apiGet, authToken, money } from '../functions/session'
 
       interface HydratedCart {
@@ -134,6 +132,7 @@ defineClientPayload({ pageLocale, cartsPrefix })
         currency: string
         itemCount: number
         subtotalCents: number
+        lineSummary: string
         statusNote: string
       }
 
@@ -141,6 +140,7 @@ defineClientPayload({ pageLocale, cartsPrefix })
       const loading = state(true)
       const deliveryLabel = state('')
       const menuSlug = state('')
+      const removedCart = state<{ slug: string, businessName: string, rawJson: string } | null>(null)
 
       function viewCartHref(slug: string): string {
         return `${cartsPrefix}/places/${encodeURIComponent(slug)}?openCart=1#menu`
@@ -155,10 +155,25 @@ defineClientPayload({ pageLocale, cartsPrefix })
       }
 
       function clearCart(slug: string): void {
+        const target = carts().find(c => c.slug === slug)
+        const rawJson = readStoredCartRaw(slug)
+        if (target && rawJson)
+          removedCart.set({ slug, businessName: target.businessName, rawJson })
         removeStoredCart(slug)
         menuSlug.set('')
         carts.set(carts().filter(c => c.slug !== slug))
       }
+
+      function undoRemoveCart(): void {
+        const prev = removedCart()
+        if (!prev)
+          return
+        restoreStoredCartRaw(prev.slug, prev.rawJson)
+        removedCart.set(null)
+        void load()
+      }
+
+      onDestroy(bindEscapeOrOutsideClose(() => Boolean(menuSlug()), () => menuSlug.set('')))
 
       async function loadDeliveryAddress(): Promise<void> {
         if (!authToken())
@@ -201,6 +216,7 @@ defineClientPayload({ pageLocale, cartsPrefix })
               currency: info?.currency || c.currency || 'usd',
               itemCount: c.itemCount,
               subtotalCents: c.subtotalCents,
+              lineSummary: c.lineSummary || '',
               statusNote: info?.statusNote || '',
             }
           }))

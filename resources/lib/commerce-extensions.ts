@@ -196,6 +196,7 @@ export function resolveDiningMetadata(input: DiningMetadataInput): DiningMetadat
 
 export interface MerchantCartLine {
   productId: number
+  name?: string
   quantity: number
   unitCents: number
   modifierDeltaCents?: number
@@ -218,6 +219,21 @@ export interface MerchantCartSummary {
   savedAt: number
   itemCount: number
   subtotalCents: number
+  lineSummary: string
+}
+
+export function summarizeCartLines(lines: readonly MerchantCartLine[], maxItems = 2): string {
+  const clean = lines.filter(line => Number(line?.quantity ?? 0) > 0 && String(line?.name ?? '').trim().length > 0)
+  if (clean.length === 0)
+    return ''
+  const limit = Math.max(1, Math.round(maxItems))
+  const shown = clean.slice(0, limit).map((line) => {
+    const qty = Math.max(1, Math.round(Number(line.quantity)))
+    const name = String(line.name ?? '').trim()
+    return qty > 1 ? `${qty} × ${name}` : name
+  })
+  const overflow = clean.length - shown.length
+  return overflow > 0 ? `${shown.join(', ')} + ${overflow} more` : shown.join(', ')
 }
 
 export const DEFAULT_CART_MAX_AGE_MS = 24 * 60 * 60 * 1000
@@ -261,6 +277,7 @@ export function summarizeMerchantCarts(
       savedAt,
       itemCount,
       subtotalCents,
+      lineSummary: summarizeCartLines(lines),
     })
   }
 
@@ -459,4 +476,68 @@ export function selectCrossSellGroups<TItem extends CatalogItem & { popular?: bo
   explore.sort(byPop)
 
   return { sides, desserts, moreToExplore: explore }
+}
+
+export interface ModifierGroupProgress {
+  selectedCount: number
+  min: number
+  max: number
+  required: boolean
+  satisfied: boolean
+  remainingToMin: number
+  atMax: boolean
+}
+
+export function modifierGroupProgress(
+  group: Pick<ModifierGroup, 'min' | 'max'>,
+  chosenIds: readonly number[] | undefined,
+): ModifierGroupProgress {
+  const selectedCount = Array.isArray(chosenIds) ? chosenIds.length : 0
+  const min = Math.max(0, Math.round(Number(group.min) || 0))
+  const max = Math.max(1, Math.round(Number(group.max) || 1))
+  const required = min > 0
+  const satisfied = selectedCount >= min
+  return {
+    selectedCount,
+    min,
+    max,
+    required,
+    satisfied,
+    remainingToMin: Math.max(0, min - selectedCount),
+    atMax: max > 1 && selectedCount >= max,
+  }
+}
+
+export interface ReservationLinkState {
+  partySize: number
+  dayOffset: number
+}
+
+export function buildReservationQuery(state: Partial<ReservationLinkState>): string {
+  const party = Math.max(1, Math.min(20, Math.round(Number(state.partySize) || 2)))
+  const day = Math.max(0, Math.min(14, Math.round(Number(state.dayOffset) || 0)))
+  return `mode=dineout&party=${party}&day=${day}`
+}
+
+export function parseReservationQuery(input: { party?: string | number | null, day?: string | number | null }): ReservationLinkState {
+  const rawParty = Number(input.party)
+  const rawDay = Number(input.day)
+  return {
+    partySize: Number.isFinite(rawParty) && rawParty >= 1 && rawParty <= 20 ? Math.round(rawParty) : 2,
+    dayOffset: Number.isFinite(rawDay) && rawDay >= 0 && rawDay <= 14 ? Math.round(rawDay) : 0,
+  }
+}
+
+export function filterUpcomingReservations<T extends { status?: string, reservedDate?: string }>(
+  reservations: readonly T[],
+  todayIso?: string,
+): T[] {
+  const cutoff = (todayIso ?? new Date().toISOString().slice(0, 10)).slice(0, 10)
+  return reservations.filter((r) => {
+    const status = String(r.status ?? '').toLowerCase()
+    if (status === 'cancelled' || status === 'canceled' || status === 'completed' || status === 'no_show')
+      return false
+    const date = String(r.reservedDate ?? '').slice(0, 10)
+    return !date || date >= cutoff
+  })
 }

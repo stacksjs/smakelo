@@ -42,6 +42,16 @@ export function saveRecentSearch(query: string): string[] {
   return next
 }
 
+export function removeRecentSearch(query: string): string[] {
+  const target = String(query ?? '').trim().toLowerCase()
+  const next = readRecentSearches().filter(item => item.toLowerCase() !== target)
+  try {
+    globalThis.localStorage?.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next))
+  }
+  catch {}
+  return next
+}
+
 export function clearRecentSearches(): string[] {
   try {
     globalThis.localStorage?.removeItem(RECENT_SEARCHES_KEY)
@@ -85,7 +95,7 @@ export function readAllActiveCarts(): MerchantCartSummary[] {
         businessName?: string
         photo?: string
         currency?: string
-        lines?: Array<{ productId?: number, quantity?: number, unitCents?: number }>
+        lines?: Array<{ productId?: number, name?: string, quantity?: number, unitCents?: number }>
       } | null
       const lines = Array.isArray(parsed?.lines) ? parsed.lines : []
       snapshots.push({
@@ -96,6 +106,7 @@ export function readAllActiveCarts(): MerchantCartSummary[] {
         savedAt: Number(parsed?.savedAt ?? Date.now()),
         lines: lines.map(item => ({
           productId: Number(item?.productId ?? 0),
+          name: typeof item?.name === 'string' ? item.name : '',
           quantity: Number(item?.quantity ?? 0),
           unitCents: Number(item?.unitCents ?? 0),
         })),
@@ -107,6 +118,27 @@ export function readAllActiveCarts(): MerchantCartSummary[] {
   catch {
     return []
   }
+}
+
+/** Read the raw stored cart JSON for one merchant (used to support 1-tap Undo after removal). */
+export function readStoredCartRaw(slug: string): string | null {
+  try {
+    return globalThis.localStorage?.getItem(`tipami.cart.${slug}`) ?? null
+  }
+  catch {
+    return null
+  }
+}
+
+/** Restore a previously removed merchant cart snapshot and notify listeners. */
+export function restoreStoredCartRaw(slug: string, rawJson: string): void {
+  try {
+    if (!slug || !rawJson)
+      return
+    globalThis.localStorage?.setItem(`tipami.cart.${slug}`, rawJson)
+    globalThis.dispatchEvent?.(new CustomEvent(CART_CHANGED))
+  }
+  catch {}
 }
 
 /** Remove one merchant's stored cart and notify listeners. */

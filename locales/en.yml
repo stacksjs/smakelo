@@ -2978,6 +2978,8 @@ carts_screen:
   item_one: item
   item_many: items
   in_cart: Items in cart
+  removed_notice: "Removed {name} cart"
+  undo: Undo
 
 search_hub:
   title: Search
@@ -3023,17 +3025,22 @@ dine_out:
   parking: Parking
   help: Help
   see_all_dine_out: See all dine out restaurants
+  cancel_reservation: Cancel
+  upcoming_reservations: Upcoming reservations
 
 pickup_map:
   promo_banner: 5% off eligible pickup orders
   spots_near_you: Pickup spots near you
   hide_map: Hide map
+  off_minimum: "off {min}"
 
 orders_screen:
   all_orders: All orders
   reorder: Reorder
   how_was_order: How was your order?
   rated_thanks: Thanks for rating your order
+  reorder_empty_title: Nothing ready to reorder yet
+  reorder_empty_body: Once a past order is completed, you can add it back to your cart in one tap here.
 
 dish_drawer:
   photo_reward_prefix: Earn
@@ -3048,6 +3055,7 @@ dish_drawer:
   add_desserts: Add desserts
   add_qty_prefix: Add
   to_cart_suffix: to cart
+  choose_required_prefix: Choose
 
 place_sections:
   nav: Place sections

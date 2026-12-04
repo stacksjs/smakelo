@@ -23,6 +23,7 @@ import { nativeActivityItems, nativeActivityLine, nativeListPath, nativePersonPa
 import { nativeBusinessType, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { updateDesktopDockBadge } from '../functions/native-desktop'
 import { nativeUi as ui } from '../functions/native-ui'
+import { syncNativeCartAccessory } from '../functions/native-cart-accessory'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
@@ -217,16 +218,21 @@ async function load() {
 
 onMount(() => {
   craft.navigation.setOptions({ title: 'Tipami', largeTitle: true })
-  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  const syncCartTab = () => { void syncNativeCartAccessory(craft, api, copy.t('carts_screen.title')) }
+  const unsubAppear = craft.navigation.onAppear(() => { syncCartTab(); void load() })
   const unsubSession = onNativeSessionChange(craft, () => {
     loadVersion++
     showOrder(null)
     loading.set(true)
-    if (craft.navigation.isFocused())
+    if (craft.navigation.isFocused()) {
+      syncCartTab()
       void load()
+    }
   })
-  if (craft.navigation.isFocused())
+  if (craft.navigation.isFocused()) {
+    syncCartTab()
     void load()
+  }
   return () => {
     active = false
     unsubAppear()

@@ -1,6 +1,8 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { SurplusReservationView } from '../../app/Actions/Business/surplus'
+import type { TableReservationView } from '../../app/Actions/Dine/reservations'
+import { filterUpcomingReservations } from '../lib/commerce-extensions'
 import { NATIVE_ACTIVE_ORDER_STATES, createNativeApi, nativeImageUrl, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { updateDesktopDockBadge } from '../functions/native-desktop'
@@ -30,6 +32,7 @@ interface BuyerOrder {
   scheduledFor?: string | null
   timeZone?: string
 }
+import { syncNativeCartAccessory } from '../functions/native-cart-accessory'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
@@ -38,12 +41,15 @@ const { copy } = useNativeCopy(craft, 'nav.orders')
 
 const orders = state<BuyerOrder[]>([])
 const reservations = state<SurplusReservationView[]>([])
+const tableBookings = state<TableReservationView[]>([])
 const primaryTab = state<'all' | 'reorder'>('all')
 const filterTab = state<'all' | 'active' | 'past' | 'rescue'>('all')
 const searchQuery = state('')
 const pickupQrMap = state<Record<string, string>>({})
 const reorderingId = state<number | null>(null)
 const ratingId = state<number | null>(null)
+const cancellingBookingId = state<number | null>(null)
+const upcomingTables = derived(() => filterUpcomingReservations(tableBookings()))
 const loading = state(true)
 const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const error = state('')
@@ -175,6 +181,22 @@ async function pay(orderId: number) {
   }
 }
 
+async function cancelTableBooking(id: number) {
+  const buyer = historyBuyer
+  if (!buyer || cancellingBookingId() !== null)
+    return
+  cancellingBookingId.set(id)
+  try {
+    const res = await buyer.send(`/api/reservations/${id}`, 'DELETE')
+    if (active && res.ok)
+      tableBookings.set(tableBookings().filter(b => b.id !== id))
+  }
+  finally {
+    if (active)
+      cancellingBookingId.set(null)
+  }
+}
+
 async function track(code: string) {
   const buyer = historyBuyer
   if (!buyer)
@@ -216,6 +238,10 @@ async function load() {
     const loadedReservations: SurplusReservationView[] = Array.isArray(res.body?.surplusReservations) ? res.body.surplusReservations : []
     orders.set(loadedOrders)
     reservations.set(loadedReservations)
+    void buyer.send('/api/reservations/mine').then((tblRes) => {
+      if (active && version === loadVersion && tblRes?.ok && Array.isArray(tblRes.body?.data))
+        tableBookings.set(tblRes.body.data)
+    }).catch(() => {})
     updateDesktopDockBadge(craft, loadedOrders.filter(o => NATIVE_ACTIVE_ORDER_STATES.has(o.status)).length)
     if (craft.desktop?.qrCode && loadedReservations.length > 0) {
       for (const item of loadedReservations) {
@@ -239,17 +265,21 @@ async function load() {
 }
 
 onMount(() => {
-  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  const syncCartTab = () => { void syncNativeCartAccessory(craft, api, copy.t('carts_screen.title')) }
+  const unsubAppear = craft.navigation.onAppear(() => { syncCartTab(); void load() })
   const unsubSession = onNativeSessionChange(craft, () => {
     sessionVersion++
     historyBuyer = null
     orders.set([])
     reservations.set([])
     paying.set(null)
+    syncCartTab()
     void load()
   })
-  if (craft.navigation.isFocused())
+  if (craft.navigation.isFocused()) {
+    syncCartTab()
     void load()
+  }
   return () => {
     active = false
     unsubAppear()
@@ -312,6 +342,20 @@ onMount(() => {
         testID="native-orders-search"
         @input="searchQuery.set($event)"
       />
+    </View>
+
+    <Text :show="primaryTab() === 'all' && upcomingTables().length" :class="ui.sectionHeader" :text="copy.t('dine_out.upcoming_reservations')" />
+    <View :show="primaryTab() === 'all' && upcomingTables().length" class="gap-3" testID="native-orders-table-reservations">
+      <View :for="booking in upcomingTables()" :key="'ntbl-' + booking.id" :class="ui.card" class="gap-2 border border-line">
+        <View class="flex-row gap-2 items-center justify-between">
+          <Text :text="booking.businessName" class="flex-1 font-semibold text-[17px] text-fg" />
+          <Pressable :disabled="cancellingBookingId() === booking.id" :class="ui.pill" @click="cancelTableBooking(booking.id)">
+            <Text :class="ui.pillText" :text="cancellingBookingId() === booking.id ? copy.t('common.loading') : copy.t('dine_out.cancel_reservation')" />
+          </Pressable>
+        </View>
+        <Text :text="booking.partySize + ' ' + copy.t('dine_out.guests') + ' · ' + booking.reservedDate + ' · ' + booking.timeLabel" :class="ui.caption" />
+        <Text :text="booking.confirmationCode + (booking.cashbackPercent > 0 ? ' · ' + booking.cashbackPercent + '% ' + copy.t('dine_out.back_in_cash') : '')" class="font-semibold text-[13px] text-accent" />
+      </View>
     </View>
 
     <Text :show="filteredReservations().length" :class="ui.sectionHeader" :text="copy.t('tipami_features.rescue_history_title')" />
@@ -398,13 +442,6 @@ onMount(() => {
         </View>
 
         <View class="flex-row gap-2 mt-1">
-          <Pressable
-            :show="order.businessSlug"
-            :class="ui.pillAccent"
-            @click="craft.navigation.open('/places/' + encodeURIComponent(order.businessSlug))"
-          >
-            <Text :class="ui.pillAccentText" :text="copy.t('native.orders.order_again')" />
-          </Pressable>
           <Pressable
             :show="order.trackingToken"
             :class="ui.pill"

@@ -5,17 +5,34 @@ export const regionSlug = String($props.regionSlug || 'los-angeles')
 const locale = currentLocale()
 const prefix = locale === 'en' ? '' : `/${locale}`
 
-defineClientPayload({ dineOutRegionSlug: regionSlug, dineOutPrefix: prefix })
+defineClientPayload({
+  dineOutRegionSlug: regionSlug,
+  dineOutPrefix: prefix,
+  dineOutLabels: {
+    today: t('checkout.today'),
+    tomorrow: t('checkout.tomorrow'),
+    anytime: t('dine_out.anytime'),
+    lunch: t('dine_out.lunch'),
+    dinner: t('dine_out.dinner'),
+  },
+})
 </script>
 
 <script client lang="ts">
 import type { MostBookedPlaceView } from '../../app/Actions/Dine/reservations'
+import { buildReservationQuery } from '../lib/commerce-extensions'
 import { apiGet } from '../functions/session'
 
 const activeRegion = useReactiveProp('regionSlug', {{ regionSlug }})
 const partySize = state(2)
-const dayChoice = state('Today')
-const timeChoice = state('Anytime')
+const dayChoice = state<'today' | 'tomorrow'>('today')
+const timeChoice = state<'anytime' | 'lunch' | 'dinner'>('anytime')
+const dayChoiceLabel = derived(() => dineOutLabels?.[dayChoice()] || dayChoice())
+const timeChoiceLabel = derived(() => dineOutLabels?.[timeChoice()] || timeChoice())
+const placeReservationQuery = derived(() => buildReservationQuery({
+  partySize: partySize(),
+  dayOffset: dayChoice() === 'tomorrow' ? 1 : 0,
+}))
 const sortBy = state<'booked' | 'rating' | 'distance'>('booked')
 const cuisineFilter = state('')
 const places = state<MostBookedPlaceView[]>([])
@@ -90,7 +107,7 @@ void load()
           @click="partyOpen.set(!partyOpen())"
         >
           <i class="h-4 w-4 i-hugeicons-user-group" aria-hidden="true"></i>
-          <span>{{ partySize() }} · {{ dayChoice() }} · {{ timeChoice() }}</span>
+          <span>{{ partySize() }} · {{ dayChoiceLabel() }} · {{ timeChoiceLabel() }}</span>
           <i class="h-3.5 w-3.5 i-hugeicons-arrow-down-01" aria-hidden="true"></i>
         </button>
 
@@ -109,13 +126,13 @@ void load()
             </div>
           </div>
           <div class="flex gap-1.5">
-            <button type="button" class="flex-1 py-1.5 font-semibold text-[12.5px] rounded-full" :style="dayChoice() === 'Today' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="dayChoice.set('Today')">{{ t('checkout.today') }}</button>
-            <button type="button" class="flex-1 py-1.5 font-semibold text-[12.5px] rounded-full" :style="dayChoice() === 'Tomorrow' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="dayChoice.set('Tomorrow')">{{ t('checkout.tomorrow') }}</button>
+            <button type="button" class="flex-1 py-1.5 font-semibold text-[12.5px] rounded-full" :style="dayChoice() === 'today' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="dayChoice.set('today')">{{ t('checkout.today') }}</button>
+            <button type="button" class="flex-1 py-1.5 font-semibold text-[12.5px] rounded-full" :style="dayChoice() === 'tomorrow' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="dayChoice.set('tomorrow')">{{ t('checkout.tomorrow') }}</button>
           </div>
           <div class="flex flex-wrap gap-1.5">
-            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'Anytime' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('Anytime')">{{ t('dine_out.anytime') }}</button>
-            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'Lunch' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('Lunch')">{{ t('dine_out.lunch') }}</button>
-            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'Dinner' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('Dinner')">{{ t('dine_out.dinner') }}</button>
+            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'anytime' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('anytime')">{{ t('dine_out.anytime') }}</button>
+            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'lunch' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('lunch')">{{ t('dine_out.lunch') }}</button>
+            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'dinner' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('dinner')">{{ t('dine_out.dinner') }}</button>
           </div>
           <button type="button" class="justify-center !min-h-9 w-full !text-[13px] storefront-cta" @click="partyOpen.set(false)">{{ t('common.done') }}</button>
         </div>
@@ -185,7 +202,7 @@ void load()
         <a
           :for="place in places()"
           :key="place.slug"
-          :href="dineOutPrefix + '/places/' + encodeURIComponent(place.slug) + '?mode=dineout'"
+          :href="dineOutPrefix + '/places/' + encodeURIComponent(place.slug) + '?' + placeReservationQuery()"
           class="most-booked-card"
         >
           <div class="cover most-booked-media" :data-blur="place.photoBlur" :style="'--h: ' + place.hue + '; --h2: ' + place.hueEnd">

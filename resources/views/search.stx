@@ -41,6 +41,7 @@ defineClientPayload({
         <input
           type="search"
           name="q"
+          autofocus
           autocomplete="off"
           placeholder="{{ t('search_hub.placeholder') }}"
           :value="query()"
@@ -84,7 +85,7 @@ defineClientPayload({
         <div :if="!searching() && live().dishes.length > 0">
           <h2 class="mb-2 font-semibold text-[15px]" style="color: var(--ink-soft)">{{ t('header_tools.typeahead_dishes') }}</h2>
           <div class="overflow-hidden rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
-            <a :for="d in live().dishes" :key="d.businessSlug + d.name" :href="placeHref(d.businessSlug) + '#menu'" class="flex gap-3 items-center px-4 py-3 border-b last:border-b-0" style="border-color: var(--line)">
+            <a :for="d in live().dishes" :key="d.businessSlug + d.name" :href="placeDishHref(d.businessSlug, d.name)" class="flex gap-3 items-center px-4 py-3 border-b last:border-b-0" style="border-color: var(--line)">
               <i class="flex-none h-5 w-5 i-hugeicons-restaurant-01" aria-hidden="true"></i>
               <div class="flex-1 min-w-0">
                 <p class="font-semibold text-[15px] truncate">{{ d.name }}</p>
@@ -110,10 +111,20 @@ defineClientPayload({
             <button type="button" class="font-medium text-[12.5px] hover:underline" style="color: var(--ink-soft)" @click="clearRecent()">{{ t('header_tools.clear_recent') }}</button>
           </div>
           <div class="search-recent-rows">
-            <a :for="term in recent()" :key="term" :href="discoverQueryHref(term)" class="search-recent-pill">
-              <i class="h-4 w-4 i-hugeicons-clock-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
-              <span>{{ term }}</span>
-            </a>
+            <span :for="term in recent()" :key="term" class="search-recent-pill">
+              <a :href="discoverQueryHref(term)" class="inline-flex gap-1.5 items-center">
+                <i class="h-4 w-4 i-hugeicons-clock-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+                <span>{{ term }}</span>
+              </a>
+              <button
+                type="button"
+                class="inline-flex items-center justify-center ml-0.5 h-5 w-5 rounded-full opacity-55 hover:opacity-100"
+                :aria-label="'Remove ' + term"
+                @click="removeRecent(term)"
+              >
+                <i class="h-3 w-3 i-hugeicons-cancel-01" aria-hidden="true"></i>
+              </button>
+            </span>
           </div>
         </section>
 
@@ -138,7 +149,7 @@ defineClientPayload({
         <section :if="hub().dishesYoullLove.length > 0" x-cloak aria-labelledby="search-dishes-love-heading">
           <h2 id="search-dishes-love-heading" class="mb-3 font-medium text-[15px]" style="color: var(--ink-soft)">{{ t('search_hub.dishes_youll_love') }}</h2>
           <div class="dishes-love-grid" data-testid="search-hub-dishes">
-            <a :for="dish in hub().dishesYoullLove" :key="dish.name" :href="dish.businessSlug ? placeHref(dish.businessSlug) + '#menu' : discoverQueryHref(dish.query)" class="dish-love-tile">
+            <a :for="dish in hub().dishesYoullLove" :key="dish.name" :href="dish.businessSlug ? placeDishHref(dish.businessSlug, dish.name) : discoverQueryHref(dish.query)" class="dish-love-tile">
               <div class="dish-love-thumb">
                 <img :src="dish.photo" :alt="dish.name" loading="lazy" decoding="async" width="120" height="120">
               </div>
@@ -165,7 +176,7 @@ defineClientPayload({
 
     <script client>
       import type { SearchHubPayload } from '../../app/Actions/Social/discovery'
-      import { clearRecentSearches, readAllActiveCarts, readRecentSearches, saveRecentSearch } from '../functions/cart-badge'
+      import { clearRecentSearches, readAllActiveCarts, readRecentSearches, removeRecentSearch, saveRecentSearch } from '../functions/cart-badge'
       import { apiGet } from '../functions/session'
 
       const query = state('')
@@ -178,6 +189,10 @@ defineClientPayload({
 
       function placeHref(slug: string): string {
         return `${searchPrefix}/places/${encodeURIComponent(slug)}`
+      }
+
+      function placeDishHref(slug: string, dishName: string): string {
+        return `${searchPrefix}/places/${encodeURIComponent(slug)}?dish=${encodeURIComponent(dishName)}#menu`
       }
 
       function discoverQueryHref(term: string): string {
@@ -195,6 +210,10 @@ defineClientPayload({
 
       function hasCart(slug: string): boolean {
         return activeCartSlugs().includes(slug)
+      }
+
+      function removeRecent(term: string): void {
+        recent.set(removeRecentSearch(term))
       }
 
       function clearRecent(): void {

@@ -169,27 +169,6 @@ const searchRemotely = everything.length >= listingLimit
             </button>
           </label>
 
-          {{-- Fulfilment and time are pickers rather than toggles: each has
-            three answers, and three states do not fit in a switch. --}}
-          <label class="flex gap-2 items-center min-w-0 discover-select">
-            <span class="inline-flex flex-none items-center">
-              <i class="h-4 w-4 i-hugeicons-bicycle-01" style="color: var(--accent)" aria-hidden="true"></i>
-            </span>
-            <span class="sr-only">{{ t('discover.fulfilment_label') }}</span>
-            <select
-              :value="fulfilment()"
-              @change="fulfilment.set($event.target.value)"
-              class="font-medium text-[14px] outline-none cursor-pointer"
-              style="background: transparent"
-            >
-              <option value="">{{ t('discover.fulfilment_any') }}</option>
-              <option value="delivery">{{ t('order.delivery') }}</option>
-              <option value="pickup">{{ t('order.pickup') }}</option>
-              <option value="dinein">{{ t('order.dine_in') }}</option>
-            </select>
-            <i class="h-3.5 w-3.5 select-caret i-hugeicons-arrow-down-01" aria-hidden="true"></i>
-          </label>
-
           <label class="flex gap-2 items-center min-w-0 discover-select">
             <span class="inline-flex flex-none items-center">
               <i class="h-4 w-4 i-hugeicons-clock-01" style="color: var(--info-fill)" aria-hidden="true"></i>
@@ -279,10 +258,6 @@ const searchRemotely = everything.length >= listingLimit
             <i class="h-3.5 w-3.5 i-hugeicons-star" aria-hidden="true"></i>
             <span>{{ t('story.discover_mood_top') }}</span>
           </button>
-          <button type="button" class="discover-mood-chip" :aria-pressed="fulfilment() === 'delivery' ? 'true' : 'false'" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery')">
-            <i class="h-3.5 w-3.5 i-hugeicons-bicycle-01" aria-hidden="true"></i>
-            <span>{{ t('story.discover_mood_delivery') }}</span>
-          </button>
           <button type="button" class="discover-mood-chip" :aria-pressed="type() === 'home_kitchen' ? 'true' : 'false'" @click="type.set(type() === 'home_kitchen' ? '' : 'home_kitchen')">
             <i class="h-3.5 w-3.5 i-hugeicons-pot-01" aria-hidden="true"></i>
             <span>{{ t('story.discover_mood_kitchens') }}</span>
@@ -320,7 +295,7 @@ const searchRemotely = everything.length >= listingLimit
               <a :for="spot in visibleCards().slice(0, 6)" :key="'pickup-' + spot.slug" :href="placeBase + spot.slug" class="overflow-hidden flex-none w-56 border rounded-xl" style="background: var(--paper); border-color: var(--line)">
                 <div class="aspect-[16/9] relative cover" :data-blur="spot.photoBlur" :style="'--h: ' + spot.hue + '; --h2: ' + spot.hueEnd">
                   <img class="cover-photo" :src="spot.photo" :srcset="spot.photoSrcset" sizes="240px" alt="" loading="lazy" decoding="async" width="320" height="180">
-                  <span class="cashback-ribbon">$5 off $25+</span>
+                  <span class="cashback-ribbon">{{ CURRENCY_SYMBOL }}5 {{ t('pickup_map.off_minimum', { min: CURRENCY_SYMBOL + '25+' }) }}</span>
                 </div>
                 <div class="p-2.5">
                   <p class="font-semibold text-[14px] truncate">{{ spot.name }}</p>

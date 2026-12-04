@@ -2976,6 +2976,8 @@ carts_screen:
   item_one: item
   item_many: items
   in_cart: Items in winkelwagen
+  removed_notice: "Winkelwagen van {name} verwijderd"
+  undo: Ongedaan maken
 
 search_hub:
   title: Zoeken
@@ -3021,17 +3023,22 @@ dine_out:
   parking: Parkeren
   help: Hulp
   see_all_dine_out: Alle restaurants bekijken
+  cancel_reservation: Annuleren
+  upcoming_reservations: Aankomende reserveringen
 
 pickup_map:
   promo_banner: 5% korting op geschikte afhaalbestellingen
   spots_near_you: Afhaalplekken in de buurt
   hide_map: Kaart verbergen
+  off_minimum: "korting vanaf {min}"
 
 orders_screen:
   all_orders: Alle bestellingen
   reorder: Opnieuw bestellen
   how_was_order: Hoe was je bestelling?
   rated_thanks: Bedankt voor je beoordeling
+  reorder_empty_title: Nog niets om opnieuw te bestellen
+  reorder_empty_body: Zodra een eerdere bestelling is afgerond, zet je die hier met één tik weer in je winkelwagen.
 
 dish_drawer:
   photo_reward_prefix: Verdien
@@ -3046,6 +3053,7 @@ dish_drawer:
   add_desserts: Desserts toevoegen
   add_qty_prefix: Voeg
   to_cart_suffix: toe aan winkelwagen
+  choose_required_prefix: Kies
 
 place_sections:
   nav: Secties

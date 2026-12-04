@@ -165,14 +165,33 @@ describe('All 11 screenshot features across commerce primitives, web UI, and nat
     expect(placeBody).toContain('dish-photo-reward')
     expect(placeBody).toContain('dish-popular-presets')
     expect(placeBody).toContain('modifier-visual-grid')
+    expect(placeBody).toContain('groupProgress(group)')
+    expect(placeBody).toContain('firstMissingGroup()')
+    expect(placeBody).toContain('quickRemoveCrossSell(')
     expect(placeBody).toContain('dish-add-sides')
     expect(placeBody).toContain('dish-add-desserts')
     expect(placeBody).toContain('dish-more-explore')
 
     const orders = readFileSync(join(ROOT, 'resources/views/orders.stx'), 'utf8')
     expect(orders).toContain('orders-underline-tabs')
+    expect(orders).toContain('orders-table-reservations')
     expect(orders).toContain('submitQuickRating')
     expect(orders).toContain('quickReorder')
+
+    const chrome = readFileSync(join(ROOT, 'resources/partials/chrome.stx'), 'utf8')
+    expect(chrome).toContain('floating-mobile-dock')
+    expect(chrome).not.toContain('storefront-mobile-tabs')
+
+    const carts = readFileSync(join(ROOT, 'resources/views/carts.stx'), 'utf8')
+    expect(carts).toContain('cart-undo-bar')
+    expect(carts).toContain('cart.lineSummary')
+
+    const nativePlace = readFileSync(join(ROOT, 'resources/native/Place.stx'), 'utf8')
+    expect(nativePlace).toContain('keepDishOpen = false')
+    expect(nativePlace).toContain('quickRemoveNativeCrossSell')
+
+    const nativeCartAccessory = readFileSync(join(ROOT, 'resources/functions/native-cart-accessory.ts'), 'utf8')
+    expect(nativeCartAccessory).toContain("layout: 'beside'")
 
     for (const lang of ['en', 'de', 'nl']) {
       const yml = readFileSync(join(ROOT, 'locales', `${lang}.yml`), 'utf8')
