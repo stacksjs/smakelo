@@ -117,7 +117,13 @@ const upstream = Bun.serve({
 async function checkSecureSession() {
   assert(issuedBearer, 'The native Account screen did not receive a session')
   const encrypted = await adb('exec-out', 'run-as', packageName, 'cat', 'shared_prefs/craft_secure_prefs.xml')
-  assert(encrypted.includes('__androidx_security_crypto_encrypted_prefs_key_keyset__'), 'Missing native encrypted store')
+  // Craft hashes the preference name and stores an AES-GCM envelope in the matching entry.
+  const digest = new Bun.CryptoHasher('sha256').update(`craft_secure_prefs:tipami.session:${origin}`).digest('base64')
+  const key = digest.replaceAll('+', '-').replaceAll('/', '_')
+  const value = encrypted.match(new RegExp(`<string name="k1:${key}">v2:([A-Za-z0-9+/=]+)</string>`))?.[1]
+  assert(value, 'Missing the encrypted courier session record')
+  const envelope = Uint8Array.fromBase64(value)
+  assert(envelope.length === 12 + new TextEncoder().encode(issuedBearer).length + 16, 'Invalid encrypted courier session envelope')
   assert(!encrypted.includes(issuedBearer), 'Bearer was found in plaintext in the native encrypted store')
   const preferences = await adb('exec-out', 'run-as', packageName, 'cat', 'shared_prefs/craft-native-storage.xml').catch(() => '')
   assert(!preferences.includes(issuedBearer), 'Bearer was found in plaintext in native app preferences')
