@@ -9,7 +9,7 @@
     "blocked": [],
     "externalParents": []
   },
-  "configHash": "050e544ee2f46af80f180a06498be5c866a2cc869a83d351946c6f4d18043958",
+  "configHash": "3eb82c7722b9601761d417a4f4bc506f27d0fb24c607379fbfe093cef201d0ff",
   "inventory": [
     {
       "id": "index",
@@ -108,6 +108,14 @@
         "resources/views/errors/404.stx"
       ],
       "skip": "HTTP 404 fallback view rendered for unmatched routes."
+    },
+    {
+      "id": "errors-500",
+      "title": "Server error",
+      "path": "/errors/500",
+      "sources": [
+        "resources/views/errors/500.stx"
+      ]
     },
     {
       "id": "home-kitchens",
@@ -337,7 +345,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "index/guest-desktop.png",
-      "sha256": "f04a672c6d76a90817b09f9206802d86ce7af5cd0ac019cf87bf559f7b42b3df"
+      "sha256": "97a51149d50dbbc312d30b909944e71615196f648efd99c1e58620f9b9bae860"
     },
     {
       "id": "account",
@@ -353,7 +361,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "account/guest-desktop.png",
-      "sha256": "904fa05eef2a8785d0411ed1f34497d8e0ea96432ae7eeaebf8461f645a729d0"
+      "sha256": "1d36509c66eb68ad91d3cdfc6bb30a37128d07c0e2dce4845202e2b719a49f2e"
     },
     {
       "id": "community",
@@ -369,7 +377,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "community/guest-desktop.png",
-      "sha256": "38a10468edc2b20c3342bdc64be5d982368d0c4ed2669e6d2736c25bf4d56096"
+      "sha256": "7a05bb3ba77bbe39aa98ee2c38321eb058482d2af214455703e5a96679a094ec"
     },
     {
       "id": "dashboard-marketplace",
@@ -399,7 +407,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "data-sources/guest-desktop.png",
-      "sha256": "716834a913d89396655626e250b563275abe87d79ce84fd83fc37c3ad524eb77"
+      "sha256": "6fc1a932e711917eaa59bfe9ded152b00510e7857fa97fbbcbad8edc6099633b"
     },
     {
       "id": "discover",
@@ -415,7 +423,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "discover/guest-desktop.png",
-      "sha256": "a3663bf3413df9a35d49887e379a0bd322d1267b0cf3ac3acb80e7f74993de75"
+      "sha256": "2bf667a7e8933cef486c3743322b52e39298dd993ecdd083798fd4b0dc8111ba"
     },
     {
       "id": "errors-404",
@@ -432,6 +440,22 @@
       "error": "HTTP 404 fallback view rendered for unmatched routes."
     },
     {
+      "id": "errors-500",
+      "profile": "guest",
+      "viewport": {
+        "name": "desktop",
+        "width": 1280,
+        "height": 800
+      },
+      "title": "Server error",
+      "description": "HTTP 500 page with links back to Home and Discover.",
+      "path": "/errors/500",
+      "status": "captured",
+      "httpStatus": 500,
+      "file": "errors-500/guest-desktop.png",
+      "sha256": "200906ea75c197fceba04094ad34b54b5dd52c2d7e71333b40a7850950119731"
+    },
+    {
       "id": "home-kitchens",
       "profile": "guest",
       "viewport": {
@@ -445,7 +469,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "home-kitchens/guest-desktop.png",
-      "sha256": "8da3779de511692253369fa252f918b04324e87f444570452dcd923dcb86e683"
+      "sha256": "16ff35ccde73a27e0ef68f492c4e32736fc4584d285a6daf452c948b4c872f0d"
     },
     {
       "id": "lists-slug",
@@ -489,7 +513,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "partner/guest-desktop.png",
-      "sha256": "bfedc1d7f448dc97edb9237711b1cdccd2251f8a8037e9d905967ccbc1f9b5fa"
+      "sha256": "7438053af48ea8e6181939d280d15b33d28833b877f51db5799804dfe36f6dac"
     },
     {
       "id": "payment-native",
@@ -533,7 +557,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "places-slug/guest-desktop.png",
-      "sha256": "7fe90753ccc20796321195bf38d73eab42eff924fbaf84f9d9ce2617b22eea6e"
+      "sha256": "3f83989d76cbd720ac1e14761dc0fe493a556d59a1e8a9af1728d5517fdd938a"
     },
     {
       "id": "privacy",
@@ -549,7 +573,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "privacy/guest-desktop.png",
-      "sha256": "c4a2286d8a4f3196cd8c2edbc883a065b9b0ec268caf0cd620e0f1492b83b573"
+      "sha256": "c4931adac58189f2692501412a6a75894123d14c6aa4013791f2ea591e8a720c"
     },
     {
       "id": "rate",
@@ -589,11 +613,11 @@
       },
       "title": "Dine-in table tab",
       "description": "QR-opened shared restaurant table tab for round-by-round ordering and split-check payment.",
-      "path": "/t/0920f2d82217420b8027066eee123bfb",
+      "path": "/t/cdcee97a93f54412b56a894f24bdac00",
       "status": "captured",
       "httpStatus": 200,
       "file": "t-code/guest-desktop.png",
-      "sha256": "bcfd07e92061deb25c171cbc9f10a9538e4757dc1ccea465aa0f2cfde28b4864"
+      "sha256": "ccc1247f6fd00cd0f9e39fc4b6f744b200bb8b146dd442a9fd16c3755d81f1fe"
     },
     {
       "id": "terms",
@@ -609,7 +633,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "terms/guest-desktop.png",
-      "sha256": "888c279d6eebcbffaec3e6b7927b208d09c2af81be4e2dfd65a42c8b88d54de2"
+      "sha256": "eed664b72dbdc5898a30c34672deb764d16f9c39efd966b6336956c5eb046a80"
     },
     {
       "id": "track",
@@ -625,7 +649,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "track/guest-desktop.png",
-      "sha256": "45d6d8f02dc8becd94ea8dbc5065455f3aa0781a1e2a7cd758f6c376529c5c34"
+      "sha256": "82b27a4d9cb68ee2e772b6085a84c277d04f69768f843171e341b681367cc9c2"
     },
     {
       "id": "farm-storefront",
@@ -641,7 +665,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "farm-storefront/guest-desktop.png",
-      "sha256": "1a65dd100b587c032caa416511296d4ca2202efb7c2672662cdebfa3399e9d34"
+      "sha256": "9601bf80b78dc8261b58928786c9b827368e515bf6eff16d2c36526124a04b49"
     },
     {
       "id": "index",
@@ -657,7 +681,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "index/guest-mobile.png",
-      "sha256": "10be66248d2135f10f70dc26dc501840e9ee4ed02e61a80c6d5d056aad387316"
+      "sha256": "efe9161cdf47b7798c20bc8a9c93de81b36a7b946f0441d775dbd67b2d33c524"
     },
     {
       "id": "account",
@@ -673,7 +697,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "account/guest-mobile.png",
-      "sha256": "4275af1237b92c6df4237a834c8b7da3a219dbde8332ecb1ea4c66d672e5c046"
+      "sha256": "aeae0bfcce5b0118a2eee7852aa6dfe44f51ab1fe7bf8ce779fbd6c9d5b32c73"
     },
     {
       "id": "community",
@@ -689,7 +713,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "community/guest-mobile.png",
-      "sha256": "e08cfa74ac89e60ede9e84e18b25815b556127ec0f5d986bb741aed3af6f8793"
+      "sha256": "3c55e906d58fadc0977aa5177f1b12cce8c457ac1230495f3798b222b9cfd2bc"
     },
     {
       "id": "dashboard-marketplace",
@@ -719,7 +743,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "data-sources/guest-mobile.png",
-      "sha256": "d8cae0e3bc4466bb3de0ba13e8293d7e427de22acee1c21c9a7aaabf3bb2d720"
+      "sha256": "a4bf0f9003a8b58a24f51655c1c66f02b258665fbf50515e507bb8123dfb87dd"
     },
     {
       "id": "discover",
@@ -735,7 +759,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "discover/guest-mobile.png",
-      "sha256": "acac50565671e79a22d69d747940db71fb1abf711311ec1e5f2ac2d5715062ad"
+      "sha256": "17fc5985c8ba078cc312fa19919413bf972bd21c22fb6104f4f7429bc3b96277"
     },
     {
       "id": "errors-404",
@@ -752,6 +776,22 @@
       "error": "HTTP 404 fallback view rendered for unmatched routes."
     },
     {
+      "id": "errors-500",
+      "profile": "guest",
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844
+      },
+      "title": "Server error",
+      "description": "HTTP 500 page with links back to Home and Discover.",
+      "path": "/errors/500",
+      "status": "captured",
+      "httpStatus": 500,
+      "file": "errors-500/guest-mobile.png",
+      "sha256": "b04df2b8119c16d35e2a34df2acab7621eaff46962885a68765f6aad575c1319"
+    },
+    {
       "id": "home-kitchens",
       "profile": "guest",
       "viewport": {
@@ -765,7 +805,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "home-kitchens/guest-mobile.png",
-      "sha256": "a86c1d2c41ec7a833559abff952f7bfd8de988315382a8874b4cacc0e16d3293"
+      "sha256": "69bdda66ba7e51bfa1289e355c62da002cff6efb7c85ab26476cb7f685c5d2e3"
     },
     {
       "id": "lists-slug",
@@ -809,7 +849,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "partner/guest-mobile.png",
-      "sha256": "881ec0b59cc49f1489b307cd58e8b705dcf1777d71ad65c374ad35be53ecd693"
+      "sha256": "5c1ff9a7ef9c98c727ee6c7a03314f5653109da468b53b11cb19063d0ac04ba5"
     },
     {
       "id": "payment-native",
@@ -853,7 +893,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "places-slug/guest-mobile.png",
-      "sha256": "0c4afadd3275b62cf87856e36aa1b4241cd39def3f47b66ab9bd5154f84bc406"
+      "sha256": "149cf98be6abf57d3c97f0232eb70e168167db9fe22172eeb58bd6fc9fce7235"
     },
     {
       "id": "rate",
@@ -893,11 +933,11 @@
       },
       "title": "Dine-in table tab",
       "description": "QR-opened shared restaurant table tab for round-by-round ordering and split-check payment.",
-      "path": "/t/0920f2d82217420b8027066eee123bfb",
+      "path": "/t/cdcee97a93f54412b56a894f24bdac00",
       "status": "captured",
       "httpStatus": 200,
       "file": "t-code/guest-mobile.png",
-      "sha256": "c1b0e3dab8618c298ef9ae84fdcc813c5279329ebddcfd0cdb27f605cdaa0df4"
+      "sha256": "84ebbe3661e72c69b470b6071bdc50bfe973ea744d63bafd8d9838e352d851ed"
     },
     {
       "id": "track",
@@ -913,7 +953,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "track/guest-mobile.png",
-      "sha256": "206dad0852c2653d3dd683830a753cd2bd6a4a0e3c75394c132d3a6dfb16a877"
+      "sha256": "2848c4b3a2970292aced088c3193605f969f99117129279ddfd43e800ad1ede6"
     },
     {
       "id": "farm-storefront",
@@ -929,7 +969,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "farm-storefront/guest-mobile.png",
-      "sha256": "95a638569ed28c332fab4f9058b3da71e5fcf9d84ce9b493ecab081e80cd03e4"
+      "sha256": "fa2f25c53f21b17920f9ad8b1710bcf09067289fc17f630f3454837a45515fd7"
     },
     {
       "id": "account",
@@ -945,7 +985,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "account/customer-desktop.png",
-      "sha256": "e3a723696c98d4ab0da84dc4c98f268cba1b0d4c3478d5a27de9947ca26ab6e9"
+      "sha256": "409b501d87ed0134a7217814feb97bf1233366eae168548b15963cfded001331"
     },
     {
       "id": "orders",
@@ -961,7 +1001,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "orders/customer-desktop.png",
-      "sha256": "55fb8a02779a67631c2f06b57ae582c3ff267c045b02c02900575a402f447e7b"
+      "sha256": "b304282a25c0946d91c2d94ee876234d9babde7188eba4a883e21d5d541fe4b5"
     },
     {
       "id": "saved",
@@ -977,7 +1017,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "saved/customer-desktop.png",
-      "sha256": "26e04b49015e02cd09044b1b95d129efd7e8e6516a8f025bded9802f4d8b64ed"
+      "sha256": "c1f649e034caa065060594636f784af764d1661d8d82999b5c670a3c1f760997"
     },
     {
       "id": "shares",
@@ -993,7 +1033,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "shares/customer-desktop.png",
-      "sha256": "d5fcdc27ae85a468f8fb6177c6c7744c0107b2f7bb363569ab6cad9f9e7a528a"
+      "sha256": "b6e96c1c53e19045c568948fcdff0e9e08332cba09ef975202baf77bfdb63d28"
     },
     {
       "id": "account",
@@ -1009,7 +1049,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "account/customer-mobile.png",
-      "sha256": "0f55ca93da60cbb1eb3452ca86db4bd68683e6307692b4269d932fe346007adb"
+      "sha256": "261cbe7bb05b123c287b589870b11ac08dcb2c780a50b8c229b6c0d4e10a7e90"
     },
     {
       "id": "orders",
@@ -1025,7 +1065,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "orders/customer-mobile.png",
-      "sha256": "d1162b7e421785137b4fffbd6c1898140a5aadd26e0c7a0e0c9dc1433fc6d8e6"
+      "sha256": "afd377c1cf025e468f87e81631471bb4baa24e5e8b822389d7f206def3b449d9"
     },
     {
       "id": "saved",
@@ -1041,7 +1081,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "saved/customer-mobile.png",
-      "sha256": "c25bda0616017c73d0032ee7d8cf8a6a5b1574555fed9050c534fa237de86353"
+      "sha256": "fa318a00e2f894dcac4014a7f16a6159c7b000f49defe47942e4ebb2383537ca"
     },
     {
       "id": "shares",
@@ -1057,7 +1097,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "shares/customer-mobile.png",
-      "sha256": "5e72575d4ed33d57314c71baa15253acc336f12ac6ce79e39cdb3635f49ac583"
+      "sha256": "772767dc6299ad166a555ce49156dcee19d4c3f2866ecdb96133bc17451991f5"
     },
     {
       "id": "codes-slug",
@@ -1073,7 +1113,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "codes-slug/merchant-desktop.png",
-      "sha256": "b9a967fc8eef1e15c8eb7cbb72f527b475ce060d7077c509f2994489964517f2"
+      "sha256": "01c31c4ff5408ec0d931c0838dc94e46906bb5207fd63f64b8b9f41b46ab13b5"
     },
     {
       "id": "earnings",
@@ -1089,7 +1129,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "earnings/merchant-desktop.png",
-      "sha256": "823249102b337a656c57555a94347472bb69ada6aca7f6797751abc763afc36b"
+      "sha256": "96baead2e2a4be1a65641dd09b969c4968324bfb05899c85b517a2cd20cc5a84"
     },
     {
       "id": "kitchen",
@@ -1105,7 +1145,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "kitchen/merchant-desktop.png",
-      "sha256": "8ca705c87d14fd1a92a1de8df7485ad15c7922635ec77015cb030d84f11ba92c"
+      "sha256": "11a7ef0d4f72c83b41567b8afe3879d50e867f0c8fe6ad2aa1841103f504afaf"
     },
     {
       "id": "manage",
@@ -1121,7 +1161,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "manage/merchant-desktop.png",
-      "sha256": "8cd8685dd74944150b212af807a6b25177ccd2846da8222c7212bee94da79fa0"
+      "sha256": "42d66e1418eb833dc9b0f3e2f7193832b7c4001f592f10d4eb9a34020bf3c4a5"
     },
     {
       "id": "menu-availability",
@@ -1137,7 +1177,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "menu-availability/merchant-desktop.png",
-      "sha256": "9b8a7d5e20d28542b505f9884f3dd10e630dfa5f7802c2c535d1b484a699b1d6"
+      "sha256": "e0e2e8ca73a2115da9eb8e2cc8c2695789094342f09f02ff04a6ea73f9356b37"
     },
     {
       "id": "menu-item",
@@ -1153,7 +1193,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "menu-item/merchant-desktop.png",
-      "sha256": "98d727c25a2a1c14eebabc4f85f8d4085aaab79a23b3ccc96488ab1f27f02a79"
+      "sha256": "b6dcc1b6ac9bddb272363a964a72c52f09bf178872c2c4a2e979293acdeb184f"
     },
     {
       "id": "menu-options",
@@ -1169,7 +1209,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "menu-options/merchant-desktop.png",
-      "sha256": "0b3dfe2e8771573b6fe1c71f046670343698a98166c5894929b344169ff007ca"
+      "sha256": "08a35c6cd7ee2f9e3060ee7851d90cc5e0448df378074613b5283bcb09aa6455"
     },
     {
       "id": "review-code",
@@ -1185,7 +1225,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "review-code/merchant-desktop.png",
-      "sha256": "a70a09724eeeb03f82c86039597792b862f58b10145d7ac26a54182afce4a208"
+      "sha256": "a41cc8c42d809038f32a1067a3faa67cad7e3ddf3af9f3bb6edea3d8600ffc6b"
     },
     {
       "id": "codes-slug",
@@ -1201,7 +1241,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "codes-slug/merchant-mobile.png",
-      "sha256": "793683e1bb1adddc7486b4749696dbc38c581ad696512a052aa6be7fe8381741"
+      "sha256": "d84a1e7b8b5459a77dd90c4efdc29805a1b87e5761d5ac0194c68e9ae741669e"
     },
     {
       "id": "earnings",
@@ -1217,7 +1257,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "earnings/merchant-mobile.png",
-      "sha256": "2eae52036cb3d739f67ccebdccdf17602635877a8558e6c5420e7f9643ef5c6e"
+      "sha256": "611e7935a59dbcc7279996d03387acc0abd1f4c21ff5ca475afe4537fbcff807"
     },
     {
       "id": "kitchen",
@@ -1233,7 +1273,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "kitchen/merchant-mobile.png",
-      "sha256": "d957ad2985225f1fcc0200029a69841b550082b6ed59a17dbf091ff5182f527f"
+      "sha256": "9f26924a3ae9d0b2d5f24ee8d21a12e31f94fbcb8cc09dccffa5a70820e5c9d4"
     },
     {
       "id": "manage",
@@ -1249,7 +1289,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "manage/merchant-mobile.png",
-      "sha256": "a349534904fa8b367be50ee449850aa71a7c3e058589821c9d6c6b5302105dd1"
+      "sha256": "058bdd445a010b0de8d691eb58412d0b85e3c5548e7dc2cacb7a669b9c6dbfba"
     },
     {
       "id": "home-kitchen-studio",
@@ -1265,7 +1305,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "home-kitchen-studio/home_kitchen-desktop.png",
-      "sha256": "564dc3e45a4139d4d0b7036f95029d4bd8af19b4011489e5cd76abb6420bfb5f"
+      "sha256": "627ab52315a09e98462fa1e9830202181750f2f0377a458fc6ad78889b6f5f89"
     },
     {
       "id": "home-kitchen-studio",
@@ -1281,7 +1321,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "home-kitchen-studio/home_kitchen-mobile.png",
-      "sha256": "70f9c14bd0ce22ffe874297918359cd64d7786ab1247ac1a1d0715a1b380104c"
+      "sha256": "48c9fa18e6d69a2f4f869c6e15df3f688e91c0812e9ac6a7bfa0e11d6409e886"
     },
     {
       "id": "farm-studio",
@@ -1297,7 +1337,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "farm-studio/farm-desktop.png",
-      "sha256": "a934dbf7788b4ad3344d7f3687c01f4c38a5581a97eb12b600fcb7478c1cc097"
+      "sha256": "d82cfa687368497b1e48d68d7e4e4706e2c2422f558e328b0528804eb900976c"
     },
     {
       "id": "farm-studio",
@@ -1313,7 +1353,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "farm-studio/farm-mobile.png",
-      "sha256": "fd7f9c2e8d3551ed0c037fafef5357ca9399678845d29f4ab02aca57187f1e3e"
+      "sha256": "2f94472af706c8e85b02e506cd488b13a7514dfd124bbb19d19a59db03ad83eb"
     },
     {
       "id": "courier",
@@ -1329,7 +1369,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "courier/courier-desktop.png",
-      "sha256": "a17be9b9d1f11214d947f35165b11c71452853353f351fe022f3b74801169902"
+      "sha256": "b2344fa0d8f01ad6c46e592c26a847ab3dc97a5ea351202a1f661728865da58d"
     },
     {
       "id": "courier",
@@ -1345,7 +1385,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "courier/courier-mobile.png",
-      "sha256": "0d8148c652a752f65f5bcd819bbffb1ddcd64ae9f0cf2807b1a4642ddef03540"
+      "sha256": "33f29ee04ba756a2bb1a69b59f97a5307852356fd669d3bc09c1bfb19fb21ecc"
     },
     {
       "id": "admin",
@@ -1361,7 +1401,7 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "admin/ops-desktop.png",
-      "sha256": "c231bdab6e8b8b5a4ba9dc3fe44ff2d00ce4e9c84c353a9c2a5ab88c7b373304"
+      "sha256": "d5f6c1dabdfd20f82c4aa2dcf48a905eae9dc1e2c3e448d5e39bdd7a33295592"
     },
     {
       "id": "claims",
@@ -1377,27 +1417,27 @@
       "status": "captured",
       "httpStatus": 200,
       "file": "claims/ops-desktop.png",
-      "sha256": "27dd1816e663cd99347caeb9f851c4ec320fb2528a01a3955b097ff484df4ebf"
+      "sha256": "50e148f044a8ace1b540556381cfc8b4caf4957abcd2f4fed8d0a97169239cd2"
     }
   ],
   "films": [
     {
       "viewport": "desktop",
       "file": "film-desktop.mp4",
-      "sha256": "4b08991837a29d9e21fab4e1a1f37934878be5a5324940344c7c4f559d84ad8a",
-      "screens": 30,
-      "seconds": 60
+      "sha256": "7eeb826fc5a50168aa3bd343b863809f62589f94f5a198560448adb19922ad9a",
+      "screens": 31,
+      "seconds": 62
     },
     {
       "viewport": "mobile",
       "file": "film-mobile.mp4",
-      "sha256": "787cec81400eb1f7fd0b299a616cfda2b575b21369736644835e5859844a119f",
-      "screens": 22,
-      "seconds": 44
+      "sha256": "9b17eec81bda9e52b22d0f71c732fd1a328cb89723bf20ef34a16bf5ab43db98",
+      "screens": 23,
+      "seconds": 46
     }
   ],
   "docsPage": {
     "path": "docs/screens.md",
-    "sha256": "7e648d7a894eb9c135532b544993522371ee24b36a7850bc87b3c6a86b0366cf"
+    "sha256": "1436cc29ae35f386e9993404db8ef6e9f7236c269d566a7896e3d50bd9f3d9c0"
   }
 }

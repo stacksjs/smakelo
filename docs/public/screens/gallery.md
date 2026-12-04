@@ -44,6 +44,12 @@ The Errors / 404 screen, served at /errors/404.
 
 **skipped:** HTTP 404 fallback view rendered for unmatched routes.
 
+## Server error (guest, desktop)
+
+HTTP 500 page with links back to Home and Discover.
+
+![Server error](errors-500/guest-desktop.png)
+
 ## Home kitchens (guest, desktop)
 
 Privacy-first neighborhood home kitchens program and local permit guidance.
@@ -169,6 +175,12 @@ Full local marketplace directory with dish search, dietary tags, open-now market
 The Errors / 404 screen, served at /errors/404.
 
 **skipped:** HTTP 404 fallback view rendered for unmatched routes.
+
+## Server error (guest, mobile)
+
+HTTP 500 page with links back to Home and Discover.
+
+![Server error](errors-500/guest-mobile.png)
 
 ## Home kitchens (guest, mobile)
 

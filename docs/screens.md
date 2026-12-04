@@ -7,19 +7,19 @@ description: "Every Tipami view captured automatically across guest, buyer, merc
 
 # Every Screen
 
-29 of 37 screens, captured automatically from the application's views with @stacksjs/docs 0.75.777. A new view appears here after the next capture.
+30 of 38 screens, captured automatically from the application's views with @stacksjs/docs 0.75.777. A new view appears here after the next capture.
 
 ## Walkthrough video (desktop)
 
 <video controls playsinline preload="none" src="/screens/film-desktop.mp4" poster="/screens/index/guest-desktop.png" style="width:100%;max-width:1100px;height:auto"></video>
 
-30 screens in 60 seconds. [Download the video](/screens/film-desktop.mp4).
+31 screens in 62 seconds. [Download the video](/screens/film-desktop.mp4).
 
 ## Walkthrough video (mobile)
 
 <video controls playsinline preload="none" src="/screens/film-mobile.mp4" poster="/screens/index/guest-mobile.png" style="width:100%;max-width:390px;height:auto"></video>
 
-22 screens in 44 seconds. [Download the video](/screens/film-mobile.mp4).
+23 screens in 46 seconds. [Download the video](/screens/film-mobile.mp4).
 
 ## Account
 
@@ -181,6 +181,24 @@ Address: `/earnings`
 <figure>
   <img src="/screens/earnings/merchant-mobile.png" alt="Earnings and payouts ledger, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
   <figcaption>mobile, 390 by 844, signed in as merchant</figcaption>
+</figure>
+
+## Errors
+
+### Server error
+
+HTTP 500 page with links back to Home and Discover.
+
+Address: `/errors/500`
+
+<figure>
+  <img src="/screens/errors-500/guest-desktop.png" alt="Server error, desktop" width="1280" height="800" loading="lazy" style="display:block;width:100%;max-width:1280px;height:auto">
+  <figcaption>desktop, 1280 by 800, signed in as guest</figcaption>
+</figure>
+
+<figure>
+  <img src="/screens/errors-500/guest-mobile.png" alt="Server error, mobile" width="390" height="844" loading="lazy" style="display:block;width:100%;max-width:390px;height:auto">
+  <figcaption>mobile, 390 by 844, signed in as guest</figcaption>
 </figure>
 
 ## Home
