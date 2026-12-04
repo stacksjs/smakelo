@@ -137,21 +137,21 @@ function menuAnchor(name: string): string {
             </div>
           </div>
 
-          <div class="flex flex-wrap gap-2 items-center mt-5">
+          <div class="flex flex-nowrap overflow-x-auto gap-2 items-center mt-4 pb-1 no-scrollbar">
             @if (vm.menu.length > 0)
-              <a href="#menu" class="storefront-cta">{{ t('business.menu') }} <i class="h-4 w-4 i-hugeicons-arrow-down-01" aria-hidden="true"></i></a>
+              <a href="#menu" class="shrink-0 storefront-cta">{{ t('business.menu') }} <i class="h-4 w-4 i-hugeicons-arrow-down-01" aria-hidden="true"></i></a>
             @endif
             @if (!vm.hasRating)
-              <a href="#reviews" class="pill">{{ t('business.reviews') }}</a>
+              <a href="#reviews" class="shrink-0 pill">{{ t('business.reviews') }}</a>
             @endif
-            <button type="button" @click="toggleSave()" class="pill" data-testid="place-save" :aria-pressed="saved() ? 'true' : 'false'">
+            <button type="button" @click="toggleSave()" class="shrink-0 pill" data-testid="place-save" :aria-pressed="saved() ? 'true' : 'false'">
               <i class="h-4 w-4 i-hugeicons-favourite" aria-hidden="true"></i>
               {{ saved() ? say('business.saved', 'Saved') : say('business.save', 'Save') }}
             </button>
-            <AddToListButton slug="{{ vm.slug }}" city="{{ vm.city }}" />
-            <PlaceCheckinButton slug="{{ vm.slug }}" />
-            <ReadAloudButton selector="main" locale="{{ placeLocale }}" />
-            @include('place-share')
+            <span class="shrink-0"><AddToListButton slug="{{ vm.slug }}" city="{{ vm.city }}" /></span>
+            <span class="shrink-0"><PlaceCheckinButton slug="{{ vm.slug }}" /></span>
+            <span class="shrink-0"><ReadAloudButton selector="main" locale="{{ placeLocale }}" /></span>
+            <span class="shrink-0">@include('place-share')</span>
           </div>
         </div>
         <div class="flex relative items-center justify-center cover" data-blur="{{ vm.photoBlur }}" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">

@@ -1996,8 +1996,8 @@ body :where(a, button, select, input, summary, textarea):focus-visible {
   .home-listings > a { scroll-snap-align: start; }
   .home-open-list,
   .discover-results,
-  .place-intro { grid-template-columns: minmax(0, 1fr); }
-  .place-intro .cover { min-height: 12rem; }
+  .place-intro { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .place-intro .cover { order: -1; min-height: 14.5rem; border-radius: 1.35rem; }
   .discover-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .discover-query { grid-column: 1 / -1; }
   .discover-select { min-height: 2.75rem; padding-inline: .6rem; }
@@ -4978,6 +4978,19 @@ html::view-transition-group(stx-content) {
   margin-top: .75rem;
   margin-bottom: 1.25rem;
 }
+@media (max-width: 767px) {
+  .discover-moods {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: .2rem;
+    margin-bottom: .9rem;
+  }
+  .discover-moods::-webkit-scrollbar { display: none; }
+  .discover-moods > * { flex: none; }
+}
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 .discover-mood-chip {
   display: inline-flex;
@@ -5975,7 +5988,7 @@ select.checkout-input,
 /* Mode tabs bar (Delivery / Pickup / Dine out / Farms) */
 .mode-tabs-bar {
   display: flex;
-  gap: 1.5rem;
+  gap: 1.25rem;
   align-items: center;
   overflow-x: auto;
   scrollbar-width: none;
@@ -5986,16 +5999,20 @@ select.checkout-input,
 
 .mode-tab-btn {
   display: inline-flex;
-  gap: .5rem;
+  gap: .4rem;
   align-items: center;
-  padding: .75rem .25rem .7rem;
+  padding: .65rem .15rem .6rem;
   border-bottom: 2.5px solid transparent;
   color: var(--ink-soft);
-  font-size: .9375rem;
+  font-size: .9rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition: color 200ms var(--ease-out), border-color 200ms var(--ease-out);
+}
+@media (max-width: 480px) {
+  .mode-tabs-bar { gap: .95rem; }
+  .mode-tab-btn { font-size: .85rem; gap: .32rem; }
 }
 .mode-tab-btn:hover { color: var(--ink); }
 .mode-tab-btn[aria-selected='true'],

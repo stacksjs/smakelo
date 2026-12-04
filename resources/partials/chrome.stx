@@ -342,8 +342,8 @@ const chromeStrings = JSON.stringify({
     @endif
 
     <a href="{{ navPrefix }}/search?region={{ navRegion.slug }}" class="floating-dock-search" aria-current="{{ canonicalPath === '/search' ? 'page' : 'false' }}">
-      <i class="h-[20px] w-[20px] i-hugeicons-search-01" style="color: var(--ink)" aria-hidden="true"></i>
-      <span>{{ t('search.label') }}</span>
+      <i class="flex-none h-[20px] w-[20px] i-hugeicons-search-01" style="color: var(--ink)" aria-hidden="true"></i>
+      <span class="truncate whitespace-nowrap">{{ t('search_hub.title') }}</span>
     </a>
 
     @if (canonicalPath === '/' || canonicalPath === '/discover')
