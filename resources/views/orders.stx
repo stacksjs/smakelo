@@ -58,7 +58,7 @@ defineClientPayload({ historyLabels, historyLocale })
           </button>
         </div>
 
-        <div :if="!loading() && !failed() && orders().length === 0">
+        <div :if="!loading() && !failed() && orders().length === 0 && reservations().length === 0">
           <EmptyStateCard
             icon="i-hugeicons-delivery-truck-01"
             symbol="bag"
@@ -67,6 +67,21 @@ defineClientPayload({ historyLabels, historyLocale })
             actionHref="{{ ordersPrefix }}/discover"
           />
         </div>
+
+        <section :if="reservations().length" aria-labelledby="rescue-reservations" class="mt-10">
+          <h2 id="rescue-reservations" class="font-semibold text-lg">{{ t('tipami_features.rescue_history_title') }}</h2>
+          <div class="mt-3 space-y-3">
+            <article :for="reservation in reservations()" :key="reservation.id" x-cloak class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+              <div class="flex flex-wrap gap-x-4 gap-y-1 items-start justify-between">
+                <h3 class="min-w-0 font-semibold">{{ reservation.quantity > 1 ? reservation.quantity + ' × ' : '' }}{{ reservation.title }}</h3>
+                <span class="tabular-nums text-[15px]">{{ money(reservation.totalCents, reservation.currency) }}</span>
+              </div>
+              <a :href="placePath(reservation.businessSlug)" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ reservation.businessName }}</a>
+              <p class="text-sm" style="color: var(--ink-soft)">{{ t('order.pickup') }} {{ reservation.pickupStart }} - {{ reservation.pickupEnd }}</p>
+              <p class="mt-3 font-semibold text-sm">{{ t('tipami_features.rescue_history_code') }} {{ reservation.pickupCode }}</p>
+            </article>
+          </div>
+        </section>
 
         <div class="mt-10 space-y-3">
           <article :for="order in orders()" x-cloak :data-buyer-order="order.id" class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)">
@@ -129,6 +144,7 @@ defineClientPayload({ historyLabels, historyLocale })
 
     <script client>
       import type { ordersForBuyer } from '../../app/Actions/Order/api'
+      import type { SurplusReservationView } from '../../app/Actions/Business/surplus'
       import { placePath } from '../functions/activity'
       import { takePaymentReturn } from '../lib/order-payment'
       import { LIVE_STATUSES, orderHistorySchedule, orderHistoryStatus } from '../lib/order-progress'
@@ -140,6 +156,7 @@ defineClientPayload({ historyLabels, historyLocale })
         signedIn.set(Boolean(authToken()))
         closePayment()
         orders.set([])
+        reservations.set([])
         void load()
       })
 
@@ -153,6 +170,7 @@ defineClientPayload({ historyLabels, historyLocale })
       }
 
       const orders = state<HistoryOrder[]>([])
+      const reservations = state<SurplusReservationView[]>([])
       const loading = state(true)
       const failed = state(false)
       const selectedOrder = state<HistoryOrder | null>(null)
@@ -199,7 +217,7 @@ defineClientPayload({ historyLabels, historyLocale })
             return
           }
 
-          const { data }: { data: BuyerOrder[] } = await response.json()
+          const { data, surplusReservations }: { data: BuyerOrder[], surplusReservations?: SurplusReservationView[] } = await response.json()
           if (version !== loadVersion)
             return
           const history = data.map(order => ({
@@ -212,6 +230,7 @@ defineClientPayload({ historyLabels, historyLocale })
             typeLabel: historyLabel('order.' + String(order.orderType ?? '').toLowerCase(), ''),
           }))
           orders.set(history)
+          reservations.set(Array.isArray(surplusReservations) ? surplusReservations : [])
           const returning = history.find(order => order.id === returningOrderId && order.canPay)
           returningOrderId = null
           if (returning)

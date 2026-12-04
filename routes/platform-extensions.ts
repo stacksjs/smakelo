@@ -1147,7 +1147,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const res = await reserveSurplusBag(bagId, buyer, Number(body.quantity ?? 1))
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
-    return response.json({ data: res }, 201)
+    return Response.json({ data: res }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
   })
 
   route.post('/merchant/{slug}/surplus', async (request: any) => {

@@ -966,7 +966,9 @@ describe('native buyer changes', () => {
   test('order history clears at a buyer change and ignores a delayed refresh', async () => {
     const oldOrder = { id: 1, businessName: 'First fixture kitchen', status: 'PENDING', orderType: 'PICKUP', totalCents: 1999, currency: 'usd', trackingToken: 'first-tracking-fixture' }
     const newOrder = { ...oldOrder, id: 2, businessName: 'Second fixture kitchen', trackingToken: 'second-tracking-fixture' }
-    const previousRefresh = Promise.withResolvers<{ data: typeof oldOrder[] }>()
+    const reservation = { id: 8, title: 'Evening Bread Bag', businessName: 'First fixture kitchen', totalCents: 400,
+      currency: 'usd', quantity: 1, pickupCode: 'RES-ABC123', pickupStart: '17:30', pickupEnd: '19:00' }
+    const previousRefresh = Promise.withResolvers<{ data: typeof oldOrder[], surplusReservations?: typeof reservation[] }>()
     const currentHistory = Promise.withResolvers<{ data: typeof newOrder[] }>()
     let oldRequests = 0
     let newRequests = 0
@@ -982,7 +984,7 @@ describe('native buyer changes', () => {
       api(path, request) {
         expect(path).toBe('/api/orders/mine')
         if (request.headers?.Authorization === 'Bearer first-fixture')
-          return ++oldRequests === 1 ? { data: [oldOrder] } : previousRefresh.promise
+          return ++oldRequests === 1 ? { data: [oldOrder], surplusReservations: [reservation] } : previousRefresh.promise
         expect(request.headers?.Authorization).toBe('Bearer second-fixture')
         newRequests++
         return currentHistory.promise
@@ -990,6 +992,7 @@ describe('native buyer changes', () => {
     })
     try {
       await screen.waitFor(() => screen.texts().includes(oldOrder.businessName), 'first buyer sees their order')
+      expect(screen.texts()).toContain('Pickup code RES-ABC123')
       screen.press(screen.byTestID('native-orders-scroll')!, 'onRefresh')
       await screen.waitFor(() => oldRequests === 2, 'first buyer refresh is pending')
 
@@ -997,13 +1000,15 @@ describe('native buyer changes', () => {
       screen.keepSnapshot(SESSION_SNAPSHOT, { signedIn: true })
       await screen.waitFor(() => newRequests === 1, 'second buyer history starts loading')
       expect(screen.texts()).not.toContain(oldOrder.businessName)
+      expect(screen.texts()).not.toContain('Pickup code RES-ABC123')
 
       currentHistory.resolve({ data: [newOrder] })
       await screen.waitFor(() => screen.texts().includes(newOrder.businessName), 'second buyer sees their order')
-      previousRefresh.resolve({ data: [oldOrder] })
+      previousRefresh.resolve({ data: [oldOrder], surplusReservations: [reservation] })
       await screen.settle()
       expect(screen.texts()).toContain(newOrder.businessName)
       expect(screen.texts()).not.toContain(oldOrder.businessName)
+      expect(screen.texts()).not.toContain('Pickup code RES-ABC123')
 
       const track = screen.ofType('Pressable').find(node => node.style.display !== 'none' && node.children.some(
         child => typeof child !== 'string' && child.type === 'Text' && child.children.includes('Track order'),

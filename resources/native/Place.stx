@@ -851,12 +851,13 @@ async function openRateOrder() {
 }
 
 async function reserveSurplus(bagId: number) {
-  if (surplusBusyId() === bagId)
+  if (surplusBusyId() !== null)
     return
+  const buyer = checkout
   surplusBusyId.set(bagId)
   try {
-    const res = await checkout.send(`/api/surplus/${bagId}/reserve`, 'POST', { quantity: 1 })
-    if (active && res?.ok) {
+    const res = await buyer.send(`/api/surplus/${bagId}/reserve`, 'POST', { quantity: 1 })
+    if (await buyer.current() && active && buyer === checkout && res.ok) {
       const code = String(res.body?.data?.reservation?.pickupCode ?? '')
       const nextRem = Number(res.body?.data?.quantityRemaining ?? 0)
       surplusBags.set(surplusBags().map(b => b.id === bagId ? { ...b, quantityRemaining: nextRem } : b))
@@ -867,7 +868,7 @@ async function reserveSurplus(bagId: number) {
   }
   catch {}
   finally {
-    if (active)
+    if (active && buyer === checkout)
       surplusBusyId.set(null)
   }
 }
@@ -998,6 +999,8 @@ async function load() {
 
 function clearShopper() {
   checkout = nativeCheckout(api, craft, slug)
+  surplusCodes.set({})
+  surplusBusyId.set(null)
   checkoutReady.set(false)
   saved.set(false)
   cart.set([])
@@ -1101,11 +1104,14 @@ onMount(() => {
             <Text :text="bag.pickupStart + ' - ' + bag.pickupEnd + ' · ' + bag.quantityRemaining + ' left'" :class="ui.caption" />
             <View class="flex-row gap-2 items-center justify-between mt-1">
               <Text :text="nativeMoney(bag.rescuePriceCents, nativeCurrencySymbol(bag.currency))" class="font-bold text-[15px] text-fg" />
-              <Pressable :class="ui.chipActive" :disabled="surplusBusyId() === bag.id || bag.quantityRemaining < 1" @click="reserveSurplus(bag.id)">
+              <Pressable :class="ui.chipActive" :disabled="surplusBusyId() !== null || bag.quantityRemaining < 1" @click="reserveSurplus(bag.id)">
                 <Text :class="ui.chipActiveText" :text="bag.quantityRemaining < 1 ? copy.t('tipami_features.rescue_sold_out') : copy.t('tipami_features.rescue_reserve')" />
               </Pressable>
             </View>
-            <Text :show="surplusCodes()[bag.id]" :text="'Code: ' + (surplusCodes()[bag.id] || '')" class="font-semibold text-[13px] text-success" />
+            <Text :show="surplusCodes()[bag.id]" :text="copy.t('tipami_features.rescue_history_code') + ' ' + (surplusCodes()[bag.id] || '')" class="font-semibold text-[13px] text-success" />
+            <Pressable :show="surplusCodes()[bag.id]" :class="ui.secondary" @click="craft.navigation.open('/orders')">
+              <Text :class="ui.secondaryText" :text="copy.t('tipami_features.rescue_history_link')" />
+            </Pressable>
           </View>
         </View>
 

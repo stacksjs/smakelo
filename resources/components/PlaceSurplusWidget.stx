@@ -1,27 +1,37 @@
 <script server>
-import { t } from '../../app/Actions/Locale/translate'
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
 export const slug = String($props.slug || '')
 const titleText = t('tipami_features.rescue_title')
 const ledeText = t('tipami_features.rescue_lede')
 const reserveLabel = t('tipami_features.rescue_reserve')
 const soldOutLabel = t('tipami_features.rescue_sold_out')
+const reservationSaved = t('common.saved')
+const locale = currentLocale()
+const ordersPath = locale === 'en' ? '/orders' : `/${locale}/orders`
 
-defineClientPayload({ slug, reserveLabel, soldOutLabel })
+defineClientPayload({ slug, reserveLabel, soldOutLabel, reservationSaved })
 </script>
 
 <script client lang="ts">
 import type { SurplusBagView } from '../../app/Actions/Business/surplus'
-import { apiGet, money, send } from '../functions/session'
+import { ACCOUNT_CHANGED, apiGet, money, send } from '../functions/session'
 import { showToast } from '../functions/toast'
 
 const placeSlug = {{ slug }}
 const reserveBtnText = {{ reserveLabel }}
 const soldOutBtnText = {{ soldOutLabel }}
+const savedLabel = {{ reservationSaved }}
 
 const bags = state<SurplusBagView[]>([])
 const busyId = state<number | null>(null)
 const codes = state<Record<number, string>>({})
+let buyerVersion = 0
+useEventListener(ACCOUNT_CHANGED, () => {
+  buyerVersion++
+  codes.set({})
+  busyId.set(null)
+})
 
 async function loadBags() {
   try {
@@ -37,12 +47,15 @@ async function loadBags() {
 }
 
 async function reserveBag(bag: SurplusBagView) {
-  if (!bag || busyId() === bag.id || bag.quantityRemaining < 1)
+  if (!bag || busyId() !== null || bag.quantityRemaining < 1)
     return
+  const version = buyerVersion
   busyId.set(bag.id)
   try {
     const res = await send(`/api/surplus/${bag.id}/reserve`, { quantity: 1 })
     const body = await res.json().catch(() => ({}))
+    if (version !== buyerVersion)
+      return
     if (!res.ok) {
       showToast(String(body?.message || 'Could not reserve bag.'), 'warning')
       return
@@ -52,14 +65,16 @@ async function reserveBag(bag: SurplusBagView) {
     bags.set(bags().map(item => item.id === bag.id ? { ...item, quantityRemaining: nextRem } : item))
     if (code) {
       codes.set({ ...codes(), [bag.id]: code })
-      showToast(`Reserved! Pickup code: ${code}`, 'success')
+      showToast(savedLabel, 'success')
     }
   }
   catch {
-    showToast('Could not reserve bag.', 'warning')
+    if (version === buyerVersion)
+      showToast('Could not reserve bag.', 'warning')
   }
   finally {
-    busyId.set(null)
+    if (version === buyerVersion)
+      busyId.set(null)
   }
 }
 
@@ -101,11 +116,12 @@ void loadBags()
             <span class="rescue-price-old">{{ money(bag.originalPriceCents, bag.currency) }}</span>
             <strong class="rescue-price-now">{{ money(bag.rescuePriceCents, bag.currency) }}</strong>
           </div>
-          <div :if="codes()[bag.id]" class="rescue-code-badge">Code: {{ codes()[bag.id] }}</div>
+          <div :if="codes()[bag.id]" class="rescue-code-badge">{{ t('tipami_features.rescue_history_code') }} {{ codes()[bag.id] }}</div>
+          <a :if="codes()[bag.id]" href="{{ ordersPath }}" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('tipami_features.rescue_history_link') }}</a>
           <button
             type="button"
             class="storefront-cta-small"
-            :disabled="busyId() === bag.id || bag.quantityRemaining < 1"
+            :disabled="busyId() !== null || bag.quantityRemaining < 1"
             @click="reserveBag(bag)"
           >
             {{ bag.quantityRemaining < 1 ? soldOutBtnText : reserveBtnText }}

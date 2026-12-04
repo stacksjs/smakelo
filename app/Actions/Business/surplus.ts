@@ -1,6 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { visualFor } from './identity'
-import { customerForBuyer } from '../Visitor/identity'
+import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
 
 /**
  * Surplus Rescue Bags ("Too Good To Go" / Retter-Tüten).
@@ -58,6 +58,43 @@ export interface SurplusReservationView {
   pickupCode: string
   pickupStart: string
   pickupEnd: string
+}
+
+function toReservationView(row: Record<string, unknown>): SurplusReservationView {
+  return {
+    id: Number(row.id),
+    uuid: String(row.uuid),
+    bagId: Number(row.surplus_bag_id),
+    businessSlug: String(row.business_slug ?? ''),
+    businessName: String(row.business_name ?? ''),
+    title: String(row.title ?? ''),
+    quantity: Number(row.quantity),
+    totalCents: Number(row.total_cents),
+    currency: String(row.currency ?? 'usd').toLowerCase(),
+    pickupCode: String(row.pickup_code),
+    pickupStart: String(row.pickup_start ?? '19:30'),
+    pickupEnd: String(row.pickup_end ?? '21:00'),
+  }
+}
+
+export async function surplusReservationsForBuyer(visitorToken: unknown, userId: number | null): Promise<SurplusReservationView[]> {
+  const customerIds = await customerIdsForBuyer(visitorToken, userId)
+  if (!customerIds.length)
+    return []
+
+  const placeholders = customerIds.map(() => '?').join(', ')
+  const rows = await db.unsafe(`
+    SELECT sr.id, sr.uuid, sr.surplus_bag_id, sr.quantity, sr.total_cents, sr.pickup_code,
+      sb.title, sb.pickup_start, sb.pickup_end, b.slug AS business_slug, b.name AS business_name,
+      COALESCE(m.currency, 'usd') AS currency
+    FROM surplus_reservations sr
+    JOIN surplus_bags sb ON sb.id = sr.surplus_bag_id
+    JOIN businesses b ON b.id = sb.business_id
+    LEFT JOIN markets m ON m.id = b.market_id
+    WHERE sr.customer_id IN (${placeholders}) AND sr.status = 'reserved'
+    ORDER BY sr.id DESC
+  `, customerIds).execute() as Array<Record<string, unknown>>
+  return rows.map(toReservationView)
 }
 
 function parseTags(raw: unknown): string[] {
@@ -271,31 +308,19 @@ export async function reserveSurplusBag(
     const pickupCode = `RES-${uuid.replaceAll('-', '').slice(0, 6).toUpperCase()}`
     const totalCents = Number(bag.rescue_price_cents) * quantity
 
-    await db.unsafe(`
+    const [inserted] = await db.unsafe(`
       INSERT INTO surplus_reservations
         (uuid, surplus_bag_id, customer_id, quantity, total_cents, pickup_code, status)
       VALUES (?, ?, ?, ?, ?, ?, 'reserved')
-    `, [uuid, bagId, customerId, quantity, totalCents, pickupCode]).execute()
-
-    const inserted = await db.unsafe('SELECT last_insert_rowid() AS id').execute() as unknown as Array<Record<string, unknown>>
+      RETURNING id, uuid, surplus_bag_id, quantity, total_cents, pickup_code
+    `, [uuid, bagId, customerId, quantity, totalCents, pickupCode]).execute() as Array<Record<string, unknown>>
+    if (!inserted)
+      throw new Error('Rescue bag reservation could not be saved.')
 
     return {
       ok: true as const,
       quantityRemaining: nextRemaining,
-      reservation: {
-        id: Number(inserted[0]?.id ?? 0),
-        uuid,
-        bagId,
-        businessSlug: String(bag.business_slug ?? ''),
-        businessName: String(bag.business_name ?? ''),
-        title: String(bag.title ?? ''),
-        quantity,
-        totalCents,
-        currency: String(bag.currency ?? 'usd').toLowerCase(),
-        pickupCode,
-        pickupStart: String(bag.pickup_start ?? '19:30'),
-        pickupEnd: String(bag.pickup_end ?? '21:00'),
-      },
+      reservation: toReservationView({ ...bag, ...inserted }),
     }
   }, sqliteWriteOptions())
 }

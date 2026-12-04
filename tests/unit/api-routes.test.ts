@@ -3558,6 +3558,28 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/orders/mine', otherDevice)).body.data).toEqual([])
   })
 
+  test('buyer history recovers an owned rescue pickup even when the bag sells out', async () => {
+    const { businessId } = shopWithADish()
+    const [bagId] = database.seed('surplus_bags', [{ uuid: crypto.randomUUID(), business_id: businessId, title: 'Evening Bread Bag',
+      original_price_cents: 1200, rescue_price_cents: 400, quantity_total: 1, quantity_remaining: 1, pickup_start: '17:30', pickup_end: '19:00' }])
+    const guest = { 'x-visitor': 'rescueorderguest1234567' }
+    const stranger = { 'x-visitor': 'rescueorderstranger1234567' }
+    const reserved = await post(`/surplus/${bagId}/reserve`, { quantity: 1 }, guest)
+    expect(reserved.status).toBe(201)
+    const receipt = reserved.body.data.reservation
+    const history = await get('/orders/mine', guest)
+    expect(history.body).toMatchObject({ data: [], surplusReservations: [{
+      pickupCode: receipt.pickupCode, title: 'Evening Bread Bag', quantity: 1, totalCents: 400, pickupStart: '17:30', pickupEnd: '19:00',
+    }] })
+    expect((await get('/orders/mine', stranger)).body.surplusReservations).toEqual([])
+    expect((await get('/surplus')).body.data).toEqual([])
+
+    const buyer = { authorization: `Bearer ${await signIn()}` }
+    expect((await post('/account/link', {}, { ...guest, ...buyer })).body.data.linked).toBe(true)
+    expect((await get('/orders/mine', buyer)).body.surplusReservations).toEqual([receipt])
+    expect((await get('/orders/mine', guest)).body.surplusReservations).toEqual([])
+  })
+
   test('history offers independent payments only on the buyer’s eligible orders', async () => {
     const { businessId, productId } = shopWithADish()
     const visitor = { 'x-visitor': 'repeatorderbuyer123456' }

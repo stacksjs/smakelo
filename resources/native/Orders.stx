@@ -1,5 +1,6 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
+import type { SurplusReservationView } from '../../app/Actions/Business/surplus'
 import { NATIVE_ACTIVE_ORDER_STATES, createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
@@ -29,6 +30,7 @@ const api = createNativeApi(craft)
 const { copy } = useNativeCopy(craft, 'nav.orders')
 
 const orders = state<BuyerOrder[]>([])
+const reservations = state<SurplusReservationView[]>([])
 const loading = state(true)
 const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const error = state('')
@@ -119,12 +121,14 @@ async function load() {
     if (!current) {
       historyBuyer = null
       orders.set([])
+      reservations.set([])
       return
     }
     if (!res.ok)
       throw new Error('Order history is unavailable')
     historyBuyer = buyer
     orders.set(Array.isArray(res.body?.data) ? res.body.data : [])
+    reservations.set(Array.isArray(res.body?.surplusReservations) ? res.body.surplusReservations : [])
   }
   catch {
     if (active && version === loadVersion)
@@ -142,6 +146,7 @@ onMount(() => {
     sessionVersion++
     historyBuyer = null
     orders.set([])
+    reservations.set([])
     paying.set(null)
     void load()
   })
@@ -158,11 +163,11 @@ onMount(() => {
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-orders-scroll">
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
-    <View :if="loading() && !orders().length">
+    <View :if="loading() && !orders().length && !reservations().length">
       <LoadingScreen variant="list" />
     </View>
 
-    <View :show="!loading() && !orders().length">
+    <View :show="!loading() && !error() && !orders().length && !reservations().length">
       <EmptyStateCard
         symbol="bag"
         icon="i-hugeicons-delivery-truck-01"
@@ -174,6 +179,19 @@ onMount(() => {
     </View>
 
     <BuyerReferrals />
+
+    <Text :show="reservations().length" :class="ui.sectionHeader" :text="copy.t('tipami_features.rescue_history_title')" />
+    <View :show="reservations().length" class="gap-3" testID="native-orders-rescue">
+      <View :for="reservation in reservations()" :key="reservation.id" :class="ui.card" class="gap-2 border border-line">
+        <View class="flex-row gap-2 items-start justify-between">
+          <Text :text="(reservation.quantity > 1 ? reservation.quantity + ' × ' : '') + reservation.title" class="flex-1 font-semibold text-[17px] text-fg" />
+          <Text :text="nativeMoney(reservation.totalCents, reservation.currency === 'eur' ? '€' : '$', copy.locale)" :class="ui.body" />
+        </View>
+        <Text :text="reservation.businessName" :class="ui.body" />
+        <Text :text="copy.t('tipami_features.rescue_pickup', { start: reservation.pickupStart, end: reservation.pickupEnd })" :class="ui.caption" />
+        <Text :text="copy.t('tipami_features.rescue_history_code') + ' ' + reservation.pickupCode" class="font-semibold text-[15px] text-fg" />
+      </View>
+    </View>
 
     <Text :show="liveOrders().length" :class="ui.sectionHeader" :text="copy.t('native.orders.in_progress')" />
     <View class="gap-3">

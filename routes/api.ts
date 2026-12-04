@@ -12,6 +12,7 @@ import type { PlacedOrder } from '../app/Actions/Order/place'
 import { registerActivityToken } from '../app/Actions/Order/activity-push'
 import { confirmAdjustment, listAdjustments, nativeAdjustmentGrant, payAdjustment, quoteAdjustment, requestAdjustment } from '../app/Actions/Order/adjustments'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder, trackRoadRoute, updateTrackedDelivery } from '../app/Actions/Order/api'
+import { surplusReservationsForBuyer } from '../app/Actions/Business/surplus'
 import { putGroupLines, readGroupOrder, removeGroupLine, renameGroupMember, setGroupStatus, startGroupOrder } from '../app/Actions/Order/group'
 import { publishTrackingChange, publishTrackingChangeForStop, trackOrderChanges } from '../app/Actions/Order/tracking-stream'
 import { stampDelivered } from '../app/Actions/Order/handoff'
@@ -1325,9 +1326,13 @@ route.post('/claims/{id}/{decision}', async (request: any) => {
 
 /** `GET /api/orders/mine` - the buyer’s history. */
 route.get('/orders/mine', async (request: any) => {
-  const data = await ordersForBuyer(visitorOf(request), await signedInUserId(request))
-
-  return Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
+  const visitor = visitorOf(request)
+  const userId = await signedInUserId(request)
+  const [data, surplusReservations] = await Promise.all([
+    ordersForBuyer(visitor, userId),
+    surplusReservationsForBuyer(visitor, userId),
+  ])
+  return Response.json({ data, surplusReservations }, { headers: privateOrderHeaders })
 })
 
 /**
