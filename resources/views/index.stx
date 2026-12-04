@@ -165,14 +165,30 @@ for (const business of partners.slice(0, 6)) {
 }
 
 const farmCards = []
+const homeKitchenCards = []
 
 for (const business of everything) {
-  if (farmCards.length >= 3)
-    break
-
-  if (business.type === 'farm')
+  if (business.type === 'farm' && farmCards.length < 3)
     farmCards.push(business)
+  if (business.type === 'home_kitchen' && homeKitchenCards.length < 6) {
+    const info = discoveryListing(business, currency, searchLocale, translateHome)
+    homeKitchenCards.push({
+      ...business,
+      price: info.price,
+      distance: info.distance,
+      openLabel: info.openLabel,
+      eta: info.eta,
+      deliveryFee: info.deliveryFee,
+    })
+  }
 }
+
+const homeRegionLinks = regions.map(entry => ({
+  slug: entry.slug,
+  name: entry.name,
+  href: `${homePathPrefix || ''}/?region=${entry.slug}`,
+  current: entry.slug === region.slug ? 'true' : 'false',
+}))
 
 /*
  * The listing the hero shows beside the headline: the nearest kitchen that
@@ -266,10 +282,17 @@ function typeIcon(type: string) {
 
       <section class="home-hero">
         <div class="home-hero-copy">
-          <p class="storefront-eyebrow">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span>{{ localCount }}</span>
-          </p>
+          <div class="flex flex-wrap gap-2 items-center">
+            <p class="storefront-eyebrow">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span>{{ localCount }}</span>
+            </p>
+            <nav class="flex flex-wrap gap-1 items-center" aria-label="{{ t('region.label') }}">
+              @foreach (homeRegionLinks as entry)
+                <a href="{{ entry.href }}" class="hero-region-pill" aria-current="{{ entry.current }}">{{ entry.name }}</a>
+              @endforeach
+            </nav>
+          </div>
 
           <h1>{{ t('home.title') }}</h1>
           <p class="home-hero-lede">{{ heroLede }}</p>
@@ -339,6 +362,12 @@ function typeIcon(type: string) {
             <a href="{{ discoverHref }}&amp;q=bakery" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-croissant" aria-hidden="true"></i>{{ t('storefront_refresh.bakery') }}</a>
             <a href="{{ discoverHref }}&amp;dietary=vegan" class="home-craving-pill"><i class="h-3.5 w-3.5 i-hugeicons-vegetarian-food" aria-hidden="true"></i>{{ t('storefront_refresh.vegan') }}</a>
           </div>
+
+          <ul class="home-trust-strip" aria-label="Tipami commitments">
+            <li><i class="h-4 w-4 i-hugeicons-checkmark-circle-02" aria-hidden="true"></i><span>{{ t('story.trust_zero_commission') }}</span></li>
+            <li><i class="h-4 w-4 i-hugeicons-bicycle-01" aria-hidden="true"></i><span>{{ t('story.trust_direct_couriers') }}</span></li>
+            <li><i class="h-4 w-4 i-hugeicons-star" aria-hidden="true"></i><span>{{ t('story.trust_local_reviews') }}</span></li>
+          </ul>
         </div>
 
         <div class="home-hero-stage">
@@ -405,170 +434,183 @@ function typeIcon(type: string) {
         </section>
       @endif
 
-      {{-- The farms come straight after the categories. They are the part of
-        this site nobody expects and the part that is least like every other
-        food directory, and at the foot of the page nobody found them. They are
-        real growers an hour outside the city, so the row says so rather than
-        pretending they are round the corner. --}}
-      @if (farmCards.length > 0)
-      <section class="home-section" aria-labelledby="home-farms">
-        <div class="overflow-hidden p-6 sm:p-10 lg:p-14 home-farms">
-          <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-center">
-            <div>
-              <h2 id="home-farms" class="text-[clamp(1.6rem,2.7vw,2.125rem)] rail-head"><i class="i-hugeicons-leaf-01" aria-hidden="true"></i>{{ t('home.farms_lead') }} <span>{{ t('home.farms_rest') }}</span></h2>
-              <p class="mt-3 max-w-[46ch] leading-relaxed text-[15px]" style="color: var(--ink-soft)">
-                {{ t('home.farms_body') }}
-              </p>
-              <ul class="home-farm-facts">
-                <li><i class="h-4 w-4 i-hugeicons-package" aria-hidden="true"></i>{{ t('home.farms_fact_box') }}</li>
-                <li><i class="h-4 w-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>{{ t('home.farms_fact_handover') }}</li>
-                <li><i class="h-4 w-4 i-hugeicons-calendar-03" aria-hidden="true"></i>{{ t('home.farms_fact_pause') }}</li>
-              </ul>
-              <a href="{{ farmHref }}" class="mt-8 storefront-cta">
-                {{ t('home.farms_cta') }}
-                <span class="cta-arrow"><i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
-              </a>
-            </div>
+      {{-- Tabbed "Tonight in {Region}" discovery band: combines orderable kitchens,
+        trending dishes, open-now spots, and home kitchens into one scannable act. --}}
+      <section class="home-section" aria-labelledby="home-tonight">
+        <div class="home-section-heading">
+          <div>
+            <h2 id="home-tonight" class="storefront-heading">{{ t('story.tonight_lead') }} <span>{{ region.name }}</span></h2>
+          </div>
+          <div class="tonight-tabs" role="tablist" aria-label="{{ t('story.tonight_lead') }} {{ region.name }}">
+            @if (partnerCards.length > 0)
+              <button type="button" role="tab" :aria-selected="tonightTab() === 'orders' ? 'true' : 'false'" @click="tonightTab.set('orders')">
+                {{ t('story.tonight_tab_orders') }}
+              </button>
+            @endif
+            <button type="button" role="tab" :aria-selected="tonightTab() === 'trending' ? 'true' : 'false'" @click="tonightTab.set('trending')">
+              {{ t('story.tonight_tab_trending') }}
+            </button>
+            @if (openCards.length > 0)
+              <button type="button" role="tab" :aria-selected="tonightTab() === 'open' ? 'true' : 'false'" @click="tonightTab.set('open')">
+                {{ t('story.tonight_tab_open') }}
+              </button>
+            @endif
+            @if (homeKitchenCards.length > 0)
+              <button type="button" role="tab" :aria-selected="tonightTab() === 'kitchens' ? 'true' : 'false'" @click="tonightTab.set('kitchens')">
+                {{ t('story.tonight_tab_kitchens') }}
+              </button>
+            @endif
+          </div>
+        </div>
 
-            <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
-              @foreach (farmCards as place)
-                <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="group home-farm-card">
-                  <div class="flex items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
-                    <i class="cover-mark w-7 h-7 i-hugeicons-{{ place.icon }}"></i>
-                    <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 25vw, (min-width: 640px) 45vw, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
+        @if (partnerCards.length > 0)
+          <div :if="tonightTab() === 'orders'">
+            <div class="home-listings">
+              @foreach (partnerCards as place)
+                <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="group storefront-listing">
+                  <div class="flex aspect-[16/10] items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
+                    <i class="cover-mark w-9 h-9 i-hugeicons-{{ place.icon }}" aria-hidden="true"></i>
+                    <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 390px, (min-width: 640px) 45vw, 75vw" alt="" loading="lazy" decoding="async" width="800" height="560">
                     <span class="cover-scrim"></span>
+                    @if (place.eta)
+                      <span class="tabular-nums cover-eta"><i class="h-3.5 w-3.5 i-hugeicons-bicycle-01" aria-hidden="true"></i>{{ place.eta }}</span>
+                    @endif
                   </div>
-                  <div>
-                    <h3 class="font-semibold leading-snug text-[15px] tracking-[-0.01em] truncate">{{ place.name }}</h3>
-                    <p class="mt-0.5 text-[13px] truncate" style="color: var(--ink-soft)">{{ place.city }}</p>
+                  <div class="storefront-listing-copy">
+                    <div class="flex gap-2 items-start justify-between">
+                      <h3>{{ place.name }}</h3>
+                      @if (place.ratingCount > 0)
+                        <span class="flex-none rating-chip"><i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>{{ place.ratingAverage }} <span>({{ place.ratingCount }})</span></span>
+                      @endif
+                    </div>
+                    <p>{{ place.cuisine || place.type }} · {{ place.price }} · {{ place.city }}</p>
+                    <div class="listing-meta meta-row">
+                      @if (place.openState === 'open')
+                        <span class="listing-open"><span class="status-dot" aria-hidden="true"></span>{{ place.openLabel }}</span>
+                      @else
+                        <span>{{ place.openLabel }}</span>
+                      @endif
+                      @if (place.distance)
+                        <span><i class="i-hugeicons-navigation-03" aria-hidden="true"></i>{{ place.distance }}</span>
+                      @endif
+                    </div>
+                    <p class="listing-service">
+                      @if (place.offersDelivery && place.deliveryFee)
+                        <span><i class="h-3.5 w-3.5 i-hugeicons-bicycle-01" aria-hidden="true"></i>{{ place.deliveryFee }}</span>
+                      @elseif (place.offersDelivery)
+                        <span>{{ t('order.delivery') }}</span>
+                      @endif
+                      @if (place.offersPickup)
+                        <span>{{ t('order.pickup') }}</span>
+                      @endif
+                      @if (place.offersDineIn)
+                        <span>{{ t('order.dine_in') }}</span>
+                      @endif
+                    </p>
                   </div>
                 </a>
               @endforeach
             </div>
+            <div class="flex justify-end mt-6">
+              <a href="{{ discoverHref }}&amp;partners=1" class="storefront-link">{{ t('home.demo_kitchens') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+            </div>
           </div>
+        @endif
+
+        <div :if="tonightTab() === 'trending'" x-cloak>
+          <TrendingDishesRail market="{{ region.market }}" limit="6" hideHeading="true" />
         </div>
-      </section>
 
-      @endif
-
-      @if (partnerCards.length > 0)
-        <section class="home-section" aria-labelledby="home-ordering">
-          <div class="home-section-heading">
-            <h2 id="home-ordering" class="storefront-heading">{{ t('home.orders_heading') }}</h2>
-            <a href="{{ discoverHref }}&amp;partners=1" class="storefront-link">{{ t('home.demo_kitchens') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
-          </div>
-          <div class="home-listings">
-            @foreach (partnerCards as place)
-              <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="group storefront-listing">
-                <div class="flex aspect-[16/10] items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
-                  <i class="cover-mark w-9 h-9 i-hugeicons-{{ place.icon }}" aria-hidden="true"></i>
-                  <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 390px, (min-width: 640px) 45vw, 75vw" alt="" loading="lazy" decoding="async" width="800" height="560">
-                  <span class="cover-scrim"></span>
-                  @if (place.eta)
-                    <span class="tabular-nums cover-eta"><i class="h-3.5 w-3.5 i-hugeicons-bicycle-01" aria-hidden="true"></i>{{ place.eta }}</span>
-                  @endif
-                </div>
-                <div class="storefront-listing-copy">
-                  <div class="flex gap-2 items-start justify-between">
+        @if (openCards.length > 0)
+          <div :if="tonightTab() === 'open'" x-cloak>
+            <div class="home-open-list">
+              @foreach (openCards as place)
+                <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="home-open-place">
+                  <div class="flex items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
+                    <i class="cover-mark w-6 h-6 i-hugeicons-{{ place.icon }}" aria-hidden="true"></i>
+                    <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="76px" alt="" loading="lazy" decoding="async" width="76" height="76">
+                  </div>
+                  <div class="min-w-0">
                     <h3>{{ place.name }}</h3>
-                    @if (place.ratingCount > 0)
-                      <span class="flex-none rating-chip"><i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>{{ place.ratingAverage }} <span>({{ place.ratingCount }})</span></span>
-                    @endif
+                    <p>{{ place.cuisine || place.type }} · {{ place.price }} · {{ place.city }}</p>
+                    <div class="mt-1 meta-row">
+                      <span class="listing-open"><span class="status-dot" aria-hidden="true"></span>{{ t('place.open_now') }}</span>
+                      @if (place.distance)
+                        <span>{{ place.distance }}</span>
+                      @endif
+                      @if (place.eta)
+                        <span class="tabular-nums">{{ place.eta }}</span>
+                      @endif
+                    </div>
                   </div>
-                  <p>{{ place.cuisine || place.type }} · {{ place.price }} · {{ place.city }}</p>
-                  <div class="listing-meta meta-row">
-                    @if (place.openState === 'open')
-                      <span class="listing-open"><span class="status-dot" aria-hidden="true"></span>{{ place.openLabel }}</span>
-                    @else
+                  <span class="flex-none rating-chip"><i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>{{ place.ratingAverage }}</span>
+                </a>
+              @endforeach
+            </div>
+            <div class="flex justify-end mt-6">
+              <a href="{{ openHref }}" class="storefront-link">{{ seeAllLabel }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+            </div>
+          </div>
+        @endif
+
+        @if (homeKitchenCards.length > 0)
+          <div :if="tonightTab() === 'kitchens'" x-cloak>
+            <div class="home-listings">
+              @foreach (homeKitchenCards as place)
+                <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="group storefront-listing">
+                  <div class="flex aspect-[16/10] items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
+                    <i class="cover-mark w-9 h-9 i-hugeicons-{{ place.icon }}" aria-hidden="true"></i>
+                    <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 390px, (min-width: 640px) 45vw, 75vw" alt="" loading="lazy" decoding="async" width="800" height="560">
+                    <span class="cover-scrim"></span>
+                  </div>
+                  <div class="storefront-listing-copy">
+                    <div class="flex gap-2 items-start justify-between">
+                      <h3>{{ place.name }}</h3>
+                      @if (place.ratingCount > 0)
+                        <span class="flex-none rating-chip"><i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>{{ place.ratingAverage }}</span>
+                      @endif
+                    </div>
+                    <p>{{ place.cuisine || t('types.home_kitchen') }} · {{ place.price }} · {{ place.city }}</p>
+                    <div class="listing-meta meta-row">
                       <span>{{ place.openLabel }}</span>
-                    @endif
-                    @if (place.distance)
-                      <span><i class="i-hugeicons-navigation-03" aria-hidden="true"></i>{{ place.distance }}</span>
-                    @endif
+                    </div>
                   </div>
-                  <p class="listing-service">
-                    @if (place.offersDelivery && place.deliveryFee)
-                      <span><i class="h-3.5 w-3.5 i-hugeicons-bicycle-01" aria-hidden="true"></i>{{ place.deliveryFee }}</span>
-                    @elseif (place.offersDelivery)
-                      <span>{{ t('order.delivery') }}</span>
-                    @endif
-                    @if (place.offersPickup)
-                      <span>{{ t('order.pickup') }}</span>
-                    @endif
-                    @if (place.offersDineIn)
-                      <span>{{ t('order.dine_in') }}</span>
-                    @endif
-                  </p>
-                </div>
-              </a>
-            @endforeach
+                </a>
+              @endforeach
+            </div>
+            <div class="flex justify-end mt-6">
+              <a href="{{ homePathPrefix }}/home-kitchens" class="storefront-link">{{ t('story.home_kitchens_cta') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+            </div>
           </div>
-        </section>
-      @endif
-
-      <TrendingDishesRail market="{{ region.market }}" limit="6" />
-
-      @if (openCards.length > 0)
-        <section class="home-section" aria-labelledby="home-open">
-          <div class="home-section-heading">
-            <h2 id="home-open" class="storefront-heading">{{ t('home.open_lead') }} <span>{{ t('home.open_rest') }}</span></h2>
-            <a href="{{ openHref }}" class="storefront-link">{{ seeAllLabel }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
-          </div>
-          <div class="home-open-list">
-            @foreach (openCards as place)
-              <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="home-open-place">
-                <div class="flex items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
-                  <i class="cover-mark w-6 h-6 i-hugeicons-{{ place.icon }}" aria-hidden="true"></i>
-                  <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="76px" alt="" loading="lazy" decoding="async" width="76" height="76">
-                </div>
-                <div class="min-w-0">
-                  <h3>{{ place.name }}</h3>
-                  <p>{{ place.cuisine || place.type }} · {{ place.price }} · {{ place.city }}</p>
-                  <div class="mt-1 meta-row">
-                    <span class="listing-open"><span class="status-dot" aria-hidden="true"></span>{{ t('place.open_now') }}</span>
-                    @if (place.distance)
-                      <span>{{ place.distance }}</span>
-                    @endif
-                    @if (place.eta)
-                      <span class="tabular-nums">{{ place.eta }}</span>
-                    @endif
-                  </div>
-                </div>
-                <span class="flex-none rating-chip"><i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>{{ place.ratingAverage }}</span>
-              </a>
-            @endforeach
-          </div>
-        </section>
-      @endif
-
-      {{-- Who has been eating where. Drawn in the browser by the component:
-        the page is built once and this changes by the minute. --}}
-      <section class="home-section" aria-labelledby="home-activity">
-        <div class="home-activity">
-          <div class="home-activity-intro">
-            <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-bubble-chat" aria-hidden="true"></i></span>
-            <h2 id="home-activity" class="mt-6 storefront-heading">{{ t('activity.title_lead') }} <span>{{ t('activity.title_rest') }}</span></h2>
-            <p>{{ activityLede }}</p>
-            <a href="{{ homePathPrefix }}/community" class="mt-5 storefront-link">
-              {{ t('social.explore_community') }}
-              <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
-            </a>
-          </div>
-          <ActivityFeed region="{{ region.slug }}" filters="true" pageSize="5" />
-        </div>
+        @endif
       </section>
 
-      <section class="home-section" aria-label="{{ t('social.community_title') }}">
-        <SocialShowcase region="{{ region.slug }}" tasterLimit="4" listLimit="3" showCommunityLink="true" />
-      </section>
-
+      {{-- Act 2: The Fairness Story right after browsing, so visitors grasp why Tipami exists. --}}
       @if (receipt)
         <section class="home-section" aria-labelledby="home-fair-math">
           <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-center p-6 sm:p-10 lg:p-14 home-receipt-panel">
-            <div class="max-w-md">
+            <div class="max-w-lg">
               <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-invoice-03" aria-hidden="true"></i></span>
               <h2 id="home-fair-math" class="mt-6 storefront-heading">{{ t('storefront_refresh.receipt_title') }}</h2>
               <p class="mt-4 leading-relaxed text-[16px]" style="color: var(--ink-soft)">{{ t('storefront_refresh.receipt_body') }}</p>
+
+              <div class="grid gap-3 sm:grid-cols-2 mt-6" aria-label="{{ t('story.receipt_compare_label') }}">
+                <div class="p-4 rounded-2xl" style="background: var(--paper); border: 1px solid var(--line)">
+                  <p class="font-semibold text-[11.5px] tracking-[0.1em] uppercase" style="color: var(--ink-soft)">{{ t('story.receipt_typical_app') }}</p>
+                  <p class="mt-1.5 font-semibold tabular-nums text-[22px]" style="color: var(--ink-soft)">70%</p>
+                  <p class="text-[12.5px]" style="color: var(--ink-soft)">{{ t('story.receipt_kitchen_keeps') }}</p>
+                </div>
+                <div class="p-4 rounded-2xl" style="background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--action) 28%, var(--line))">
+                  <p class="font-semibold text-[11.5px] tracking-[0.1em] uppercase" style="color: var(--action)">{{ t('story.receipt_tipami') }}</p>
+                  <p class="mt-1.5 font-semibold tabular-nums text-[22px]" style="color: var(--ink)">100%</p>
+                  <p class="text-[12.5px]" style="color: var(--ink-soft)">{{ t('story.receipt_kitchen_keeps') }}</p>
+                </div>
+              </div>
+
+              <a href="{{ homePathPrefix }}/partner" class="mt-6 storefront-link">
+                {{ t('calculator.eyebrow') }}
+                <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+              </a>
             </div>
             <figure class="home-receipt">
               <figcaption>{{ receiptMarketLabel }}</figcaption>
@@ -586,6 +628,114 @@ function typeIcon(type: string) {
                 @endif
               </dl>
             </figure>
+          </div>
+        </section>
+      @endif
+
+      <section class="home-section">
+        <h2 class="storefront-heading">{{ t('home.how_lead') }} <span>{{ t('home.how_rest') }}</span></h2>
+
+        <div class="home-how">
+          <div class="home-how-step">
+            <div class="home-how-step-top">
+              <span class="icon-tile"><i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i></span>
+              <span class="home-how-step-number" aria-hidden="true">01</span>
+            </div>
+            <h3>{{ t('home.how_find_title') }}</h3>
+            <p>{{ t('home.how_find_body') }}</p>
+          </div>
+
+          <div class="home-how-step">
+            <div class="home-how-step-top">
+              <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-link-01" aria-hidden="true"></i></span>
+              <span class="home-how-step-number" aria-hidden="true">02</span>
+            </div>
+            <h3>{{ t('home.how_share_title') }}</h3>
+            <p>{{ t('home.how_share_body') }}</p>
+          </div>
+
+          <div class="home-how-step">
+            <div class="home-how-step-top">
+              <span class="icon-tile"><i class="h-5 w-5 i-hugeicons-delivery-truck-01" aria-hidden="true"></i></span>
+              <span class="home-how-step-number" aria-hidden="true">03</span>
+            </div>
+            <h3>{{ t('home.how_order_title') }}</h3>
+            <p>{{ howOrderBody }}</p>
+          </div>
+        </div>
+      </section>
+
+      {{-- Act 3: Your neighborhood table (live social activity + tasters + curated food crawls). --}}
+      <section class="home-section" aria-labelledby="home-activity">
+        <div class="home-activity">
+          <div class="home-activity-intro">
+            <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-bubble-chat" aria-hidden="true"></i></span>
+            <h2 id="home-activity" class="mt-6 storefront-heading">{{ t('activity.title_lead') }} <span>{{ t('activity.title_rest') }}</span></h2>
+            <p>{{ activityLede }}</p>
+            <a href="{{ homePathPrefix }}/community?region={{ region.slug }}" class="mt-5 storefront-link">
+              {{ t('social.explore_community') }}
+              <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+            </a>
+          </div>
+          <ActivityFeed region="{{ region.slug }}" filters="true" pageSize="5" />
+        </div>
+      </section>
+
+      <section class="home-section" aria-label="{{ t('social.community_title') }}">
+        <SocialShowcase region="{{ region.slug }}" tasterLimit="4" listLimit="3" showCommunityLink="true" />
+      </section>
+
+      {{-- Act 4: Beyond Restaurants (Farms + Home Kitchens unified editorial chapter). --}}
+      @if (farmCards.length > 0 || homeKitchenCards.length > 0)
+        <section class="home-section" aria-labelledby="home-beyond">
+          <div class="overflow-hidden p-6 sm:p-10 lg:p-14 home-farms">
+            <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-center">
+              <div>
+                <p class="mb-4 storefront-eyebrow">
+                  <i class="h-3.5 w-3.5 i-hugeicons-leaf-01" aria-hidden="true"></i>
+                  <span>{{ t('story.beyond_eyebrow') }}</span>
+                </p>
+                <h2 id="home-beyond" class="text-[clamp(1.6rem,2.7vw,2.125rem)] storefront-heading">{{ t('story.beyond_lead') }} <span>{{ t('story.beyond_rest') }}</span></h2>
+                <p class="mt-3 max-w-[46ch] leading-relaxed text-[15px]" style="color: var(--ink-soft)">
+                  {{ t('story.beyond_body') }}
+                </p>
+                <ul class="home-farm-facts">
+                  <li><i class="h-4 w-4 i-hugeicons-package" aria-hidden="true"></i>{{ t('home.farms_fact_box') }}</li>
+                  <li><i class="h-4 w-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>{{ t('home.farms_fact_handover') }}</li>
+                  <li><i class="h-4 w-4 i-hugeicons-calendar-03" aria-hidden="true"></i>{{ t('home.farms_fact_pause') }}</li>
+                </ul>
+                <div class="flex flex-wrap gap-3 items-center mt-8">
+                  @if (farmCards.length > 0)
+                    <a href="{{ homePathPrefix }}/shares" class="storefront-cta">
+                      {{ t('home.farms_cta') }}
+                      <span class="cta-arrow"><i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
+                    </a>
+                  @endif
+                  <a href="{{ homePathPrefix }}/home-kitchens" class="storefront-secondary">
+                    <i class="h-4 w-4 i-hugeicons-pot-01" aria-hidden="true"></i>
+                    {{ t('story.home_kitchens_cta') }}
+                  </a>
+                </div>
+              </div>
+
+              @if (farmCards.length > 0)
+                <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
+                  @foreach (farmCards as place)
+                    <a href="{{ homePathPrefix }}/places/{{ place.slug }}" class="group home-farm-card">
+                      <div class="flex items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
+                        <i class="cover-mark w-7 h-7 i-hugeicons-{{ place.icon }}"></i>
+                        <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1280px) 25vw, (min-width: 640px) 45vw, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
+                        <span class="cover-scrim"></span>
+                      </div>
+                      <div>
+                        <h3 class="font-semibold leading-snug text-[15px] tracking-[-0.01em] truncate">{{ place.name }}</h3>
+                        <p class="mt-0.5 text-[13px] truncate" style="color: var(--ink-soft)">{{ place.city }}</p>
+                      </div>
+                    </a>
+                  @endforeach
+                </div>
+              @endif
+            </div>
           </div>
         </section>
       @endif
@@ -627,126 +777,76 @@ function typeIcon(type: string) {
 
       <AppDownloadBand />
 
-      {{-- What you can actually do here, in three lines. Last, because it is
-        the part somebody reads only if the rows above have not already
-        answered it. --}}
-      <section class="home-section">
-        <h2 class="storefront-heading">{{ t('home.how_lead') }} <span>{{ t('home.how_rest') }}</span></h2>
-
-        <div class="home-how">
-          <div class="home-how-step">
-            <div class="home-how-step-top">
-              <span class="icon-tile"><i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i></span>
-              <span class="home-how-step-number" aria-hidden="true">01</span>
-            </div>
-            <h3>{{ t('home.how_find_title') }}</h3>
-            <p>{{ t('home.how_find_body') }}</p>
-          </div>
-
-          <div class="home-how-step">
-            <div class="home-how-step-top">
-              <span class="icon-tile icon-tile-info"><i class="h-5 w-5 i-hugeicons-link-01" aria-hidden="true"></i></span>
-              <span class="home-how-step-number" aria-hidden="true">02</span>
-            </div>
-            <h3>{{ t('home.how_share_title') }}</h3>
-            <p>{{ t('home.how_share_body') }}</p>
-          </div>
-
-          <div class="home-how-step">
-            <div class="home-how-step-top">
-              <span class="icon-tile"><i class="h-5 w-5 i-hugeicons-delivery-truck-01" aria-hidden="true"></i></span>
-              <span class="home-how-step-number" aria-hidden="true">03</span>
-            </div>
-            <h3>{{ t('home.how_order_title') }}</h3>
-            <p>{{ howOrderBody }}</p>
-          </div>
-        </div>
-      </section>
-
-      <section :if="!signedInUser()" class="home-section" aria-labelledby="home-join-heading">
-        <div class="home-join-strip">
-          <div class="flex gap-4 items-start max-w-2xl">
-            <img src="/images/logos/tipami.svg" alt="" width="44" height="44" class="flex-none storefront-mark">
-            <div>
-              <h2 id="home-join-heading" class="font-semibold leading-tight text-[clamp(1.25rem,2.4vw,1.6rem)] text-balance tracking-[-0.03em]">
+      {{-- Unified closing band: merges Join Tipami + local updates signup into one calm finish. --}}
+      <section class="pb-24 sm:pb-32" aria-labelledby="home-closing-heading">
+        <div class="px-6 py-10 sm:px-12 sm:py-16 lg:px-16 home-subscribe">
+          <div class="grid gap-10 lg:grid-cols-2 lg:items-center">
+            <div class="max-w-lg">
+              <div class="flex gap-3 items-center mb-4">
+                <img src="/images/logos/tipami.svg" alt="" width="40" height="40" class="flex-none storefront-mark">
+                <span class="font-semibold text-[13px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">Tipami</span>
+              </div>
+              <h2 id="home-closing-heading" class="font-semibold leading-[1.08] text-[clamp(1.75rem,3.4vw,2.45rem)] text-balance tracking-[-0.04em]">
                 {{ t('account.home_join_title') }}
               </h2>
-              <p class="mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
+              <p class="mt-4 leading-relaxed text-[15px]" style="color: var(--ink-soft)">
                 {{ t('account.home_join_body') }}
               </p>
+              <div :if="!signedInUser()" class="flex flex-wrap gap-2.5 items-center mt-6">
+                <a href="{{ homePathPrefix }}/account" class="storefront-cta">
+                  {{ t('account.home_join_cta') }}
+                  <span class="cta-arrow"><i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
+                </a>
+                <a href="{{ homePathPrefix }}/partner" class="storefront-secondary">
+                  <i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>
+                  {{ t('footer.for_business') }}
+                </a>
+              </div>
             </div>
-          </div>
-          <div class="flex flex-wrap gap-2.5 items-center">
-            <a href="{{ homePathPrefix }}/account" class="storefront-cta">
-              {{ t('account.home_join_cta') }}
-              <span class="cta-arrow"><i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
-            </a>
-            <a href="{{ homePathPrefix }}/partner" class="storefront-secondary">
-              <i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>
-              {{ t('footer.for_business') }}
-            </a>
-          </div>
-        </div>
-      </section>
 
-      {{-- The one thing this site asks for.
+            <div class="p-6 sm:p-8 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)">
+              <h3 class="font-semibold text-[19px] tracking-[-0.02em]">{{ t('home.subscribe_title') }}</h3>
+              <p class="mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
+                {{ subscribeBody }}
+              </p>
 
-        Placed at the bottom rather than as a bar over the results, because a
-        directory that interrupts you to collect an address before you have
-        found anything is asking for a favour it has not earned yet. Somebody
-        who has scrolled the whole list is somebody it might be useful to.
+              <form :if="!subscribed()" @submit="$event.preventDefault(); sendSubscribe()" class="flex flex-col gap-2 sm:flex-row mt-5">
+                <label class="flex relative flex-1 items-center">
+                  <i class="absolute left-4 h-5 w-5 i-hugeicons-mail-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+                  <span class="sr-only">{{ t('home.subscribe_label') }}</span>
+                  <input
+                    type="email"
+                    autocomplete="email"
+                    inputmode="email"
+                    placeholder="you@example.com"
+                    maxlength="200"
+                    :value="subscribeEmail()"
+                    @input="subscribeEmail.set($event.target.value)"
+                    required
+                    class="home-subscribe-field"
+                  >
+                </label>
 
-        It asks for an address and nothing else. A name field would be a
-        second thing to type for a message nobody signs. --}}
-      <section class="pb-24 sm:pb-32">
-        <div class="px-6 py-10 sm:px-12 sm:py-16 lg:px-16 home-subscribe">
-          <div class="relative max-w-xl">
-            <h2 class="font-semibold leading-[1.08] text-[clamp(1.75rem,3.6vw,2.6rem)] text-balance tracking-[-0.04em]">
-              {{ t('home.subscribe_title') }}
-            </h2>
-
-            <p class="mt-4 leading-relaxed text-[16px]" style="color: var(--ink-soft)">
-              {{ subscribeBody }}
-            </p>
-
-            <form :if="!subscribed()" @submit="$event.preventDefault(); sendSubscribe()" class="flex flex-col gap-2 sm:flex-row mt-7">
-              <label class="flex relative flex-1 items-center">
-                <i class="absolute left-4 h-5 w-5 i-hugeicons-mail-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
-                <span class="sr-only">{{ t('home.subscribe_label') }}</span>
-                <input
-                  type="email"
-                  autocomplete="email"
-                  inputmode="email"
-                  placeholder="you@example.com"
-                  maxlength="200"
-                  :value="subscribeEmail()"
-                  @input="subscribeEmail.set($event.target.value)"
-                  required
-                  class="home-subscribe-field"
+                <button
+                  type="submit"
+                  :disabled="subscribeBusy()"
+                  class="min-h-[3.25rem] storefront-cta"
                 >
-              </label>
+                  {{ subscribeBusy() ? subscribeBusyLabel() : subscribeLabel() }}
+                </button>
+              </form>
 
-              <button
-                type="submit"
-                :disabled="subscribeBusy()"
-                class="min-h-[3.25rem] storefront-cta"
-              >
-                {{ subscribeBusy() ? subscribeBusyLabel() : subscribeLabel() }}
-              </button>
-            </form>
+              <p :if="subscribed()" role="status" class="inline-flex gap-2.5 items-center mt-5 px-4 py-3 font-medium text-[15px] rounded-[1rem]" style="background: var(--paper); color: var(--ink); border: 1px solid var(--line)">
+                <i class="h-5 w-5 i-hugeicons-checkmark-circle-02" style="color: var(--info-fill)" aria-hidden="true"></i>
+                {{ t('home.subscribe_done') }}
+              </p>
 
-            {{-- Replaces the form rather than sitting under it, so there is no
-              second chance to submit an address that is already taken. --}}
-            <p :if="subscribed()" role="status" class="inline-flex gap-2.5 items-center mt-7 px-4 py-3 font-medium text-[15px] rounded-[1rem]" style="background: var(--paper-raised); color: var(--ink); box-shadow: var(--shadow-rest)">
-              <i class="h-5 w-5 i-hugeicons-checkmark-circle-02" style="color: var(--info-fill)" aria-hidden="true"></i>
-              {{ t('home.subscribe_done') }}
-            </p>
+              <p :if="subscribeError()" role="alert" class="mt-3 font-medium text-[13px]" style="color: var(--action)">{{ subscribeError() }}</p>
 
-            <p :if="subscribeError()" role="alert" class="mt-3 font-medium text-[13px]" style="color: var(--action)">{{ subscribeError() }}</p>
-
-            <p class="mt-4 text-[12px]" style="color: var(--ink-soft)">
-              {{ t('home.subscribe_note') }}
-            </p>
+              <p class="mt-3 text-[12px]" style="color: var(--ink-soft)">
+                {{ t('home.subscribe_note') }}
+              </p>
+            </div>
           </div>
         </div>
       </section>
@@ -762,6 +862,7 @@ function typeIcon(type: string) {
       import { LIVE_STATUSES, orderProgress } from '../lib/order-progress'
 
       const signedInUser = state(false)
+      const tonightTab = state<'orders' | 'trending' | 'open' | 'kitchens'>('orders')
       void me().then(account => signedInUser.set(Boolean(account?.user)))
 
       /*

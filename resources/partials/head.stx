@@ -1222,6 +1222,14 @@ const headStructuredData = typeof structuredDataJson !== 'undefined' && structur
     'social.notif_answer': t('social.notif_answer'),
     'social.notif_helpful': t('social.notif_helpful'),
     'social.notif_owner_reply': t('social.notif_owner_reply'),
+    'story.toast_saved': t('story.toast_saved'),
+    'story.toast_removed': t('story.toast_removed'),
+    'story.toast_checked_in': t('story.toast_checked_in'),
+    'story.toast_link_copied': t('story.toast_link_copied'),
+    'story.toast_theme': t('story.toast_theme', { mode: '{mode}' }),
+    'theme.system': t('theme.system'),
+    'theme.light': t('theme.light'),
+    'theme.dark': t('theme.dark'),
   }) }}"
 ></div>
 

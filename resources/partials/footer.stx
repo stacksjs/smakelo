@@ -142,8 +142,10 @@ const footerTagline = t('footer.tagline', { regions: regionNames })
 
 <script client>
 import { communityPath, localePrefix } from '../functions/activity'
+import { say } from '../functions/i18n'
 import { ACCOUNT_CHANGED, me } from '../functions/session'
 import { applyThemePreference, readThemePreference } from '../functions/theme'
+import { showToast } from '../functions/toast'
 
 const footerQuery = useSearchParams()
 const themeMode = state(readThemePreference())
@@ -164,7 +166,10 @@ useEventListener(ACCOUNT_CHANGED, syncFooterAccount)
 void syncFooterAccount()
 
 function setTheme(mode) {
-  themeMode.set(applyThemePreference(mode))
+  const applied = applyThemePreference(mode)
+  themeMode.set(applied)
+  const label = say(`theme.${applied}`, applied)
+  showToast(say('story.toast_theme', 'Theme set to {mode}').replace('{mode}', label))
 }
 </script>
 

@@ -64,6 +64,7 @@ const chromeStrings = JSON.stringify({
               @keydown.escape="searchOpen.set(false)"
               class="min-w-0 w-full text-[13.5px] bg-transparent outline-none"
             >
+            <kbd class="header-kbd" aria-hidden="true">/</kbd>
           </label>
           <span class="h-5 w-px" style="background: var(--line)" aria-hidden="true"></span>
           <label class="flex gap-1.5 items-center px-2.5">
@@ -157,6 +158,18 @@ const chromeStrings = JSON.stringify({
     </div>
 
     <div class="flex gap-2 items-center shrink-0">
+      @if (showHeaderSearch)
+        <button
+          type="button"
+          class="lg:hidden header-icon-pill"
+          aria-label="{{ t('story.search_open') }}"
+          :aria-expanded="mobileSearchOpen() ? 'true' : 'false'"
+          @click="toggleMobileSearch()"
+        >
+          <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
+        </button>
+      @endif
+
       <a
         :if="cartBadge()"
         x-cloak
@@ -210,8 +223,67 @@ const chromeStrings = JSON.stringify({
       </a>
     </div>
   </nav>
+
+  @if (showHeaderSearch)
+    <div :if="mobileSearchOpen()" x-cloak class="lg:hidden mobile-search-sheet">
+      <div class="mx-auto px-4 py-3 max-w-7xl">
+        <form action="{{ navDiscoverAction }}" method="get" role="search" class="flex gap-2 items-center px-3.5 py-2 border rounded-full" style="background: var(--paper); border-color: var(--line)">
+          <i class="flex-none h-4 w-4 i-hugeicons-search-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+          <input
+            type="search"
+            name="q"
+            autocomplete="off"
+            placeholder="{{ t('home.search_hint') }}"
+            :value="searchQuery()"
+            @input="onSearchInput($event.target.value)"
+            class="flex-1 min-w-0 text-[15px] bg-transparent outline-none"
+          >
+          <button type="button" class="p-1.5" aria-label="{{ t('story.search_close') }}" @click="mobileSearchOpen.set(false)">
+            <i class="h-4 w-4 i-hugeicons-cancel-01" aria-hidden="true"></i>
+          </button>
+        </form>
+        <div :if="hasTypeahead()" class="mt-2 space-y-2">
+          <div :if="typeahead().places.length > 0">
+            <p class="header-typeahead-label">{{ t('header_tools.typeahead_places') }}</p>
+            <a :for="place in typeahead().places" :key="place.slug" :href="placePath(place.slug)" class="header-typeahead-row" @click="mobileSearchOpen.set(false)">
+              <i class="flex-none h-4 w-4" :class="'i-hugeicons-' + place.icon" aria-hidden="true"></i>
+              <span class="flex-1 font-medium truncate">{{ place.name }}</span>
+              <span class="text-[12px]" style="color: var(--ink-soft)">{{ place.city }}</span>
+            </a>
+          </div>
+          <div :if="typeahead().dishes.length > 0">
+            <p class="header-typeahead-label">{{ t('header_tools.typeahead_dishes') }}</p>
+            <a :for="dish in typeahead().dishes" :key="dish.businessSlug + dish.name" :href="placePath(dish.businessSlug) + '#menu'" class="header-typeahead-row" @click="mobileSearchOpen.set(false)">
+              <i class="flex-none h-4 w-4 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+              <span class="flex-1 font-medium truncate">{{ dish.name }}</span>
+              <span class="text-[12px]" style="color: var(--ink-soft)">{{ dish.businessName }}</span>
+            </a>
+          </div>
+          <div :if="typeahead().lists.length > 0">
+            <p class="header-typeahead-label">{{ t('header_tools.typeahead_lists') }}</p>
+            <a :for="item in typeahead().lists" :key="item.slug" :href="listPath(item.slug)" class="header-typeahead-row" @click="mobileSearchOpen.set(false)">
+              <i class="flex-none h-4 w-4 i-hugeicons-bookmark-02" aria-hidden="true"></i>
+              <span class="flex-1 font-medium truncate">{{ item.title }}</span>
+              <span class="text-[12px]" style="color: var(--ink-soft)">{{ item.city }}</span>
+            </a>
+          </div>
+          <div :if="typeahead().tasters.length > 0">
+            <p class="header-typeahead-label">{{ t('header_tools.typeahead_tasters') }}</p>
+            <a :for="person in typeahead().tasters" :key="person.handle" :href="personPath(person.handle)" class="header-typeahead-row" @click="mobileSearchOpen.set(false)">
+              <span class="person-mark person-mark-small" :style="'--h: ' + person.hue" aria-hidden="true">{{ person.initials }}</span>
+              <span class="flex-1 font-medium truncate">{{ person.name }}</span>
+              <span class="text-[12px]" style="color: var(--ink-soft)">{{ person.city }}</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  @endif
+
   <span id="main-content" tabindex="-1"></span>
 </header>
+
+<ToastStack />
 
 <nav class="storefront-mobile-tabs" aria-label="{{ t('nav.primary') }}">
   <a href="{{ navPrefix }}/" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">
@@ -266,7 +338,13 @@ const pathname = state(route.path)
 
 const searchQuery = state('')
 const searchOpen = state(false)
+const mobileSearchOpen = state(false)
 const typeahead = state({ places: [], dishes: [], lists: [], tasters: [] })
+
+function toggleMobileSearch() {
+  mobileSearchOpen.set(!mobileSearchOpen())
+  notifOpen.set(false)
+}
 const cartBadge = state(readActiveCartBadge())
 const notifications = state([])
 const unreadNotifs = state(0)
@@ -383,6 +461,7 @@ function syncPathname() {
   clearTimeout(navTimer)
   navigating.set(false)
   searchOpen.set(false)
+  mobileSearchOpen.set(false)
   notifOpen.set(false)
   pathname.set(route.path)
   syncCartBadge()

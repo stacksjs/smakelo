@@ -1,0 +1,55 @@
+<script client lang="ts">
+import type { ToastDetail } from '../functions/toast'
+import { TOAST_EVENT } from '../functions/toast'
+
+const toasts = state<ToastDetail[]>([])
+const timers = new Map<number, ReturnType<typeof setTimeout>>()
+
+function dismiss(id: number) {
+  const timer = timers.get(id)
+  if (timer) {
+    clearTimeout(timer)
+    timers.delete(id)
+  }
+  toasts.update(list => list.filter(item => item.id !== id))
+}
+
+function pushToast(event: Event) {
+  const detail = (event as CustomEvent<ToastDetail>).detail
+  if (!detail?.message)
+    return
+  toasts.update(list => [...list.slice(-2), detail])
+  const timer = setTimeout(() => dismiss(detail.id), 2800)
+  timers.set(detail.id, timer)
+}
+
+useEventListener(TOAST_EVENT, pushToast)
+onDestroy(() => {
+  for (const timer of timers.values())
+    clearTimeout(timer)
+  timers.clear()
+})
+</script>
+
+<template>
+  <div class="tipami-toast-stack" aria-live="polite" aria-atomic="false">
+    <div
+      :for="item in toasts()"
+      :key="item.id"
+      x-cloak
+      role="status"
+      class="tipami-toast"
+      :data-tone="item.tone"
+    >
+      <i
+        class="flex-none h-4 w-4"
+        :class="item.tone === 'warning' ? 'i-hugeicons-alert-circle' : 'i-hugeicons-checkmark-circle-02'"
+        aria-hidden="true"
+      ></i>
+      <span class="flex-1 min-w-0">{{ item.message }}</span>
+      <button type="button" class="tipami-toast-close" aria-label="Dismiss" @click="dismiss(item.id)">
+        <i class="h-3.5 w-3.5 i-hugeicons-cancel-01" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+</template>

@@ -8,6 +8,7 @@ const pageDescription = t('meta.orders_description')
 const canonicalPath = '/orders'
 const paymentDrawerTitle = t('orders.resume_payment')
 const historyLocale = currentLocale()
+const ordersPrefix = historyLocale === 'en' ? '' : `/${historyLocale}`
 const historyLabels = {
   ...orderProgressStrings(),
   'status.refunded': t('status.refunded'),
@@ -63,7 +64,7 @@ defineClientPayload({ historyLabels, historyLocale })
             symbol="bag"
             title="{{ t('orders.ordered_nothing') }}"
             actionLabel="{{ t('orders.empty_cta') }}"
-            actionHref="/discover"
+            actionHref="{{ ordersPrefix }}/discover"
           />
         </div>
 
@@ -77,7 +78,7 @@ defineClientPayload({ historyLabels, historyLocale })
                     <img class="cover-photo" :src="order.photo" :srcset="order.photoSrcset" sizes="64px" alt="" loading="lazy" decoding="async" width="160" height="160">
                   </div>
                   <div class="min-w-0">
-                    <a :href="'/places/' + order.businessSlug" class="font-semibold text-[16px] hover:opacity-70 duration-500 transition-opacity">{{ order.businessName }}</a>
+                    <a :href="placePath(order.businessSlug)" class="font-semibold text-[16px] hover:opacity-70 duration-500 transition-opacity">{{ order.businessName }}</a>
                     <p class="flex flex-wrap gap-x-2 mt-1 text-xs" style="color: var(--ink-soft)">
                       <span>{{ t('checkout.order') }} #{{ order.id }}</span>
                       <time :if="order.placedDate" :datetime="order.placedDate?.datetime">{{ order.placedDate?.label }}</time>
@@ -128,6 +129,7 @@ defineClientPayload({ historyLabels, historyLocale })
 
     <script client>
       import type { ordersForBuyer } from '../../app/Actions/Order/api'
+      import { placePath } from '../functions/activity'
       import { takePaymentReturn } from '../lib/order-payment'
       import { LIVE_STATUSES, orderHistorySchedule, orderHistoryStatus } from '../lib/order-progress'
       import { placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
