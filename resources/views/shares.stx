@@ -35,6 +35,8 @@ const clientStrings = JSON.stringify({
 const pageTitle = t('meta.shares_title')
 const pageDescription = t('meta.shares_description')
 const canonicalPath = '/shares'
+const ogImage = '/social/shares.jpg'
+const ogImageAlt = pageTitle
 </script>
 
 <!DOCTYPE html>

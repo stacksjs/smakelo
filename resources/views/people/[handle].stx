@@ -32,7 +32,10 @@ const clientStrings = JSON.stringify({
 
 const pageTitle = `${t('profile.account_title')} - Tipami`
 const pageDescription = t('profile.account_body')
-const canonicalPath = '/people'
+const canonicalPath = `/people/${profileHandle}`
+const ogType = 'profile'
+const ogImage = profileHandle ? `/api/og/person/${encodeURIComponent(profileHandle)}.jpg` : '/social/community.jpg'
+const ogImageAlt = `${t('profile.account_title')} - Tipami`
 const accountPath = `${currentLocale() === 'en' ? '' : `/${currentLocale()}`}/account`
 const discoverPath = `${currentLocale() === 'en' ? '' : `/${currentLocale()}`}/discover`
 

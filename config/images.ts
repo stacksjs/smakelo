@@ -58,6 +58,36 @@ export default {
         title: 'I know a place.',
         subtitle: 'Order in, pick up, or take a weekly box straight from the grower.',
       },
+      {
+        path: '/discover',
+        eyebrow: 'Local food discovery',
+        title: 'Find tonight’s table.',
+        subtitle: 'Search by dish, dietary tag, open-now clock, and neighborhood map.',
+      },
+      {
+        path: '/community',
+        eyebrow: 'Tipami Community',
+        title: 'People who eat here.',
+        subtitle: 'Follow local tasters, save curated neighborhood lists, and read real reviews.',
+      },
+      {
+        path: '/partner',
+        eyebrow: 'Zero-commission local marketplace',
+        title: 'Keep your regulars.',
+        subtitle: 'Direct delivery, pickup, table QR tabs, and instant Stripe Connect payouts.',
+      },
+      {
+        path: '/home-kitchens',
+        eyebrow: 'Neighborhood Home Kitchens',
+        title: 'Cooked down the block.',
+        subtitle: 'Small-batch neighborhood meals with privacy-first pickup windows.',
+      },
+      {
+        path: '/shares',
+        eyebrow: 'Seasonal Farm Shares',
+        title: 'Fresh from the grower.',
+        subtitle: 'Weekly local harvest boxes with pause, resume, and neighborhood drop-offs.',
+      },
     ],
   },
 

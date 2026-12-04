@@ -17,6 +17,8 @@ import { currentLocale, t } from '../../app/Actions/Locale/translate'
 const pageTitle = t('meta.home_kitchens_title')
 const pageDescription = t('meta.home_kitchens_description')
 const canonicalPath = '/home-kitchens'
+const ogImage = '/social/home-kitchens.jpg'
+const ogImageAlt = pageTitle
 
 /* What the cook is spared, and where to go and see it. */
 const forCooks = [

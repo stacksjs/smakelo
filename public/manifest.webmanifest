@@ -1,0 +1,44 @@
+{
+  "name": "Tipami",
+  "short_name": "Tipami",
+  "description": "Zero-commission local food discovery, trusted neighborhood reviews, curated lists, live delivery tracking, and farm shares.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#fa5f2c",
+  "background_color": "#ffffff",
+  "categories": ["food", "lifestyle", "social"],
+  "icons": [
+    {
+      "src": "/images/logos/tipami-app.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/logos/tipami.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Discover",
+      "url": "/discover"
+    },
+    {
+      "name": "Community",
+      "url": "/community"
+    },
+    {
+      "name": "Saved & Lists",
+      "url": "/saved"
+    },
+    {
+      "name": "Orders",
+      "url": "/orders"
+    }
+  ]
+}

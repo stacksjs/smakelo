@@ -113,6 +113,24 @@ const clientStrings = JSON.stringify({
 const pageTitle = vm.pageTitle
 const pageDescription = vm.pageDescription
 const canonicalPath = vm.canonicalPath
+const ogImage = found ? `/api/og/place/${encodeURIComponent(placeSlug)}.jpg` : '/social/og.jpg'
+const ogImageAlt = found ? `${vm.name} on Tipami` : t('meta.social_alt')
+const structuredDataJson = found
+  ? JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': vm.type === 'cafe' ? 'CafeOrCoffeeShop' : vm.type === 'bakery' ? 'Bakery' : vm.type === 'bar' ? 'BarOrPub' : 'Restaurant',
+      name: vm.name,
+      description: pageDescription,
+      servesCuisine: vm.cuisine || undefined,
+      address: vm.city ? { '@type': 'PostalAddress', streetAddress: vm.address || undefined, addressLocality: vm.city } : undefined,
+      geo: placePoint && typeof placePoint.lat === 'number' && typeof placePoint.lng === 'number'
+        ? { '@type': 'GeoCoordinates', latitude: placePoint.lat, longitude: placePoint.lng }
+        : undefined,
+      aggregateRating: vm.hasRating
+        ? { '@type': 'AggregateRating', ratingValue: vm.ratingAverage, reviewCount: vm.ratingCount }
+        : undefined,
+    })
+  : ''
 </script>
 
 <!DOCTYPE html>

@@ -10,36 +10,61 @@
  */
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 import { storefrontOrigin } from '../../app/Actions/Request/context'
+
+const headLocale = currentLocale()
+const headOrigin = storefrontOrigin()
+const headPrefix = headLocale === 'en' ? '' : `/${headLocale}`
+const headPath = typeof canonicalPath !== 'undefined' && canonicalPath ? String(canonicalPath) : '/'
+const headCanonicalUrl = `${headOrigin}${headPrefix}${headPath === '/' ? (headPrefix ? '/' : '/') : headPath}`
+const headOgLocale = headLocale === 'de' ? 'de_DE' : headLocale === 'nl' ? 'nl_NL' : 'en_US'
+const headOgType = typeof ogType !== 'undefined' && ogType ? String(ogType) : 'website'
+const headOgImage = typeof ogImage !== 'undefined' && ogImage
+  ? (String(ogImage).startsWith('http') ? String(ogImage) : `${headOrigin}${String(ogImage)}`)
+  : `${headOrigin}/social/og.jpg`
+const headOgImageAlt = typeof ogImageAlt !== 'undefined' && ogImageAlt ? String(ogImageAlt) : t('meta.social_alt')
+const headStructuredData = typeof structuredDataJson !== 'undefined' && structuredDataJson ? String(structuredDataJson) : ''
 </script>
 
 {{-- Shared <head> for every Tipami page.
 
   Partials inherit the including page's scope, so a page sets pageTitle,
-  pageDescription and canonicalPath in its own <script server> and this reads
-  them. --}}
+  pageDescription and canonicalPath (plus optional ogImage, ogImageAlt, ogType,
+  structuredDataJson) in its own <script server> and this reads them. --}}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="{{ pageDescription }}">
 <title>{{ pageTitle }}</title>
+<link rel="canonical" href="{{ headCanonicalUrl }}">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/images/logos/tipami.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
-{{-- What a link to this page looks like when it is pasted into a chat. Most
-  Tipami links are read there before they are opened, so the preview says
-  whose link it is and what the page is. One card for every page, drawn by
-  `buddy generate:og` from config/images.ts: a page names itself in the title
-  and description, and the picture is the brand's. Not being indexed and
-  having a preview are different things; a preview is fetched by the app the
-  link was sent in, on behalf of the person it was sent to. --}}
+{{-- Rich Open Graph and X/Twitter preview metadata. Entity pages supply their
+  own dynamically rendered ts-images JPEG card (/api/og/...), and top-level
+  pages use their dedicated build-time cards from public/social/. --}}
 <meta property="og:site_name" content="Tipami">
-<meta property="og:type" content="website">
+<meta property="og:type" content="{{ headOgType }}">
+<meta property="og:url" content="{{ headCanonicalUrl }}">
+<meta property="og:locale" content="{{ headOgLocale }}">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="nl_NL">
 <meta property="og:title" content="{{ pageTitle }}">
 <meta property="og:description" content="{{ pageDescription }}">
-<meta property="og:image" content="{{ storefrontOrigin() }}/social/og.jpg">
+<meta property="og:image" content="{{ headOgImage }}">
+<meta property="og:image:secure_url" content="{{ headOgImage }}">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{{ t('meta.social_alt') }}">
+<meta property="og:image:alt" content="{{ headOgImageAlt }}">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ pageTitle }}">
+<meta name="twitter:description" content="{{ pageDescription }}">
+<meta name="twitter:image" content="{{ headOgImage }}">
+<meta name="twitter:image:alt" content="{{ headOgImageAlt }}">
+@if (headStructuredData)
+  <script type="application/ld+json">{!! headStructuredData !!}</script>
+@endif
 
 {{-- Nothing here may be indexed. The listings name real Los Angeles businesses
   and sit beside invented reviews, menus and prices; a search result putting
@@ -132,8 +157,36 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
+  :root[data-theme='dark'] {
+    --ink: #f5f5f6;
+    --ink-soft: #a3a3ab;
+    --ink-faint: #6e6e76;
+    --paper: #19191b;
+    --paper-raised: #222225;
+    --paper-sunken: #2b2b2f;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --accent: #ff7447;
+    --accent-soft: rgba(255, 116, 71, 0.16);
+    --info: #5fd6ca;
+    --info-fill: #2ec4b6;
+    --info-soft: rgba(46, 196, 182, 0.15);
+    --field: #9fc98c;
+    --field-soft: rgba(140, 190, 120, 0.16);
+    --mint: rgba(46, 196, 182, 0.15);
+    --mint-ink: #5fd6ca;
+    --mint-soft: rgba(46, 196, 182, 0.15);
+    --sel: #f5f5f6;
+    --sel-ink: #1c1c1e;
+    --shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.24);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 14px 34px -18px rgba(0, 0, 0, 0.55);
+    --shadow-float: 0 2px 6px rgba(0, 0, 0, 0.3), 0 26px 60px -24px rgba(0, 0, 0, 0.7);
+    --wash-teal: rgba(46, 196, 182, 0.16);
+    --wash-peach: rgba(255, 116, 71, 0.15);
+  }
+
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme='light']) {
       --ink: #f5f5f6;
       --ink-soft: #a3a3ab;
       --ink-faint: #6e6e76;
@@ -1160,11 +1213,26 @@ import { storefrontOrigin } from '../../app/Actions/Request/context'
     'discover.map_group_browse': t('discover.map_group_browse', { count: '{count}' }),
     'discover.map_group_title': t('discover.map_group_title'),
     'business.save_name': t('business.save_name', { name: '{name}' }),
+    'activity.just_now': t('activity.just_now'),
+    'social.loved_by_one': t('social.loved_by_one', { first: '{first}' }),
+    'social.loved_by_two': t('social.loved_by_two', { first: '{first}', second: '{second}' }),
+    'social.loved_by_many': t('social.loved_by_many', { first: '{first}', count: '{count}' }),
+    'social.filter_followed': t('social.filter_followed'),
+    'social.notif_follow': t('social.notif_follow'),
+    'social.notif_answer': t('social.notif_answer'),
+    'social.notif_helpful': t('social.notif_helpful'),
+    'social.notif_owner_reply': t('social.notif_owner_reply'),
   }) }}"
 ></div>
 
 <script>
   ;(function () {
+    try {
+      var savedTheme = localStorage.getItem('tipami.theme')
+      if (savedTheme === 'light' || savedTheme === 'dark')
+        document.documentElement.setAttribute('data-theme', savedTheme)
+    }
+    catch (error) {}
     window.Tipami = window.Tipami || {}
     window.Tipami.locale = (document.getElementById('tipami-i18n') || {}).dataset?.locale || 'en'
 
