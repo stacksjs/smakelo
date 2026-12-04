@@ -119,6 +119,7 @@ const shells = {
 
   android: {
     ...tipamiShell,
+    mapProvider: 'maplibre',
     packageName: applicationId,
     versionCode: androidVersionCode === undefined ? build : Number(androidVersionCode),
     targetSdk: 36,

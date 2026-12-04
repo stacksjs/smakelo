@@ -1531,17 +1531,22 @@ describe('native buyer changes', () => {
         return { data: { subtotalCents: 1000, deliveryFeeCents: 300, totalCents: 1300 } }
       },
     })
-    const shown = (id: string) => screen.byTestID(id)?.style.display !== 'none'
+    const shown = (id: string) => {
+      const node = screen.byTestID(id)
+      return Boolean(node && node.style.display !== 'none')
+    }
     const map = () => screen.byTestID('native-pins-map')!
     try {
       await screen.waitFor(() => screen.texts().includes('Fixture Kitchen') && Boolean(visibleButton(screen, 'Review total')), 'native basket loads')
       // The editor opens from the delivery address once an address with a position is chosen.
       expect(shown('native-checkout-pins')).toBe(false)
+      expect(screen.byTestID('native-pins-map')).toBeUndefined()
       screen.press(visibleButton(screen, 'Home · 1 Fixture St')!)
       await screen.waitFor(() => shown('native-checkout-pins'), 'a chosen address offers the pin editor')
       screen.press(screen.byTestID('native-checkout-pins')!)
       await screen.waitFor(() => shown('native-pins-sheet'), 'the pin editor opens')
       expect(map().type).toBe('Map')
+      expect(map().props.basemap).toBe('standard')
       expect(map().props.region).toEqual({ center: { latitude: 34.05, longitude: -118.24 }, span: { latitudeDelta: 0.003, longitudeDelta: 0.003 } })
       // All three pins start on the address, the one being edited in colour.
       expect(map().props.markers.map((marker: any) => [marker.id, marker.geometry])).toEqual([
@@ -1561,6 +1566,7 @@ describe('native buyer changes', () => {
       // Cancelling keeps what was saved before: nothing yet.
       screen.press(screen.byTestID('native-pins-cancel')!)
       await screen.waitFor(() => !shown('native-pins-sheet'), 'cancel closes the editor')
+      expect(screen.byTestID('native-pins-map')).toBeUndefined()
       screen.press(screen.byTestID('native-checkout-pins')!)
       await screen.settle()
       expect(map().props.markers[0].geometry).toEqual([34.05, -118.24])

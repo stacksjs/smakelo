@@ -1043,7 +1043,7 @@ onMount(() => {
             </View>
             <Icon symbol="chevron.right" :class="ui.chevron" />
           </Pressable>
-          <View :show="editingPins()" class="gap-3 p-3 bg-panel border border-line rounded-panel" testID="native-pins-sheet">
+          <View :if="editingPins()" class="gap-3 p-3 bg-panel border border-line rounded-panel" testID="native-pins-sheet">
             <Text :text="copy.t('checkout.pins_title')" class="font-semibold text-[20px] text-fg" />
             <View class="flex-row gap-2">
               <Pressable :for="kind in PIN_KINDS" :key="kind" :class="pinKind() === kind ? ui.chipActive : ui.chip"
@@ -1055,7 +1055,7 @@ onMount(() => {
               </Pressable>
             </View>
             <Text :class="ui.caption" :text="copy.t('checkout.pin_' + pinKind() + '_help') + ' ' + copy.t('native.checkout.pin_tap')" />
-            <Map class="h-[280px] w-full rounded-panel" :region="pinRegion()" :markers="pinMarkers()"
+            <Map class="h-[280px] w-full rounded-panel" basemap="standard" :region="pinRegion()" :markers="pinMarkers()"
               :rotateEnabled="false" :pitchEnabled="false" showsCompass="false"
               :accessibilityLabel="copy.t('checkout.map_label')"
               testID="native-pins-map"
