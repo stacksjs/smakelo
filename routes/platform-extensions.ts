@@ -1144,10 +1144,11 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const bagId = Number(request?.getParam?.('id') ?? 0)
     const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
     const body = await readJsonBody(request)
-    const res = await reserveSurplusBag(bagId, buyer, Number(body.quantity ?? 1))
+    const res = await reserveSurplusBag(bagId, buyer, Number(body.quantity ?? 1), body.attemptKey)
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
-    return Response.json({ data: res }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
+    const { replayed, ...data } = res
+    return Response.json({ data }, { status: replayed ? 200 : 201, headers: { 'Cache-Control': 'private, no-store' } })
   })
 
   route.post('/merchant/{slug}/surplus', async (request: any) => {

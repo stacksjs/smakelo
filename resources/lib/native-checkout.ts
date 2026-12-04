@@ -1,6 +1,7 @@
 import type { CheckoutQuotePricing, OrderRequestLine, PlaceOrderInput, PlacedOrder } from '../../app/Actions/Order/place'
 import type { NativeApi, NativeApiHost, NativeResponse } from '../functions/native-api'
 import { nativeLanguageOptions, nativeLocalizedPath } from '../functions/native-language'
+import { readRescueConfirmation, rescueAttemptRejected } from './rescue-reservation'
 
 export interface NativeBasketLine extends Required<OrderRequestLine> {
   key: string
@@ -184,6 +185,30 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
     return data(await send('/api/orders/quote', 'POST', draft), 'Could not review this order.')
   }
 
+  async function reserveRescueBag(bagId: number) {
+    const owner = await buyer()
+    if (!storage?.setIfAbsent || !storage.delete)
+      throw new Error('This device could not save the rescue reservation attempt.')
+    const slot = `tipami.rescue:${api.origin}:${owner.scope}:${bagId}`
+    let attemptKey = await storage.get(slot)
+    if (!attemptKey) {
+      const fresh = await host.crypto?.randomUUID()
+      if (fresh)
+        attemptKey = await storage.setIfAbsent(slot, fresh) ? fresh : await storage.get(slot)
+    }
+    if (typeof attemptKey !== 'string' || !attemptKey)
+      throw new Error('This device could not save the rescue reservation attempt.')
+
+    const response = await owner.send(`/api/surplus/${bagId}/reserve`, 'POST', { quantity: 1, attemptKey })
+    const confirmation = response.ok ? readRescueConfirmation(response.body) : null
+    const rejected = rescueAttemptRejected(response.status)
+    if ((confirmation || rejected) && await storage.get(slot) === attemptKey)
+      await storage.delete(slot)
+    if (!confirmation && !rejected)
+      throw new Error('The rescue reservation could not be confirmed.')
+    return { confirmation, message: typeof response.body?.message === 'string' ? response.body.message : '' }
+  }
+
   async function place(draft?: NativeOrderDraft, expectedTotalCents?: number): Promise<NativeReceipt> {
     const session = await buyer()
     const stored = await read()
@@ -220,5 +245,5 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
       await write({ ...stored, receipt: null })
   }
 
-  return { origin: api.origin, send, current, read, saveBasket, saveGroup, quote, place, finish }
+  return { origin: api.origin, send, current, read, saveBasket, saveGroup, quote, reserveRescueBag, place, finish }
 }

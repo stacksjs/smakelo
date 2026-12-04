@@ -28,10 +28,42 @@ function hostFixture() {
         saved.set(key, value)
         return true
       },
+      delete: (key: string) => saved.delete(key),
     },
     crypto: { randomUUID: async () => '11111111-2222-4333-8444-555555555555' },
   }
 }
+
+test('a lost rescue response reuses the saved attempt after reopening the native place', async () => {
+  const host = hostFixture()
+  const keys: string[] = []
+  let randomCalls = 0
+  host.crypto.randomUUID = async () => {
+    randomCalls++
+    return crypto.randomUUID()
+  }
+  const api = {
+    origin: 'https://tipami.example',
+    bindSession: bind(async (_path, _method, body) => {
+      keys.push((body as { attemptKey: string }).attemptKey)
+      if (keys.length === 1)
+        throw new Error('Lost response')
+      return {
+        status: 200,
+        ok: true,
+        body: { data: { reservation: { pickupCode: 'RES-012ABC' }, quantityRemaining: 0 } },
+      }
+    }),
+  }
+  await expect(nativeCheckout(api, host, 'a-shop').reserveRescueBag(10)).rejects.toThrow('Lost response')
+  expect(await nativeCheckout(api, host, 'a-shop').reserveRescueBag(10))
+    .toMatchObject({ confirmation: { pickupCode: 'RES-012ABC', quantityRemaining: 0 } })
+  expect(keys).toEqual([keys[0], keys[0]])
+  expect(randomCalls).toBe(1)
+  await nativeCheckout(api, host, 'a-shop').reserveRescueBag(10)
+  expect(keys[2]).not.toBe(keys[0])
+  expect(randomCalls).toBe(2)
+})
 
 test('checkout retries a failed secure session bootstrap without replacing an established buyer', async () => {
   let attempts = 0

@@ -1,4 +1,5 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { normalizePlacementKey } from '../Order/placement-attempt'
 import { visualFor } from './identity'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
 
@@ -77,6 +78,19 @@ function toReservationView(row: Record<string, unknown>): SurplusReservationView
   }
 }
 
+const reservationSelect = `
+  SELECT sr.id, sr.uuid, sr.surplus_bag_id, sr.customer_id, sr.quantity, sr.total_cents, sr.pickup_code,
+    sb.title, sb.quantity_remaining, b.slug AS business_slug, b.name AS business_name,
+    COALESCE(details.pickup_start, sb.pickup_start) AS pickup_start,
+    COALESCE(details.pickup_end, sb.pickup_end) AS pickup_end,
+    COALESCE(details.currency, m.currency, 'usd') AS currency
+  FROM surplus_reservations sr
+  JOIN surplus_bags sb ON sb.id = sr.surplus_bag_id
+  JOIN businesses b ON b.id = sb.business_id
+  LEFT JOIN markets m ON m.id = b.market_id
+  LEFT JOIN surplus_reservation_details details ON details.reservation_id = sr.id
+`
+
 export async function surplusReservationsForBuyer(visitorToken: unknown, userId: number | null): Promise<SurplusReservationView[]> {
   const customerIds = await customerIdsForBuyer(visitorToken, userId)
   if (!customerIds.length)
@@ -84,13 +98,7 @@ export async function surplusReservationsForBuyer(visitorToken: unknown, userId:
 
   const placeholders = customerIds.map(() => '?').join(', ')
   const rows = await db.unsafe(`
-    SELECT sr.id, sr.uuid, sr.surplus_bag_id, sr.quantity, sr.total_cents, sr.pickup_code,
-      sb.title, sb.pickup_start, sb.pickup_end, b.slug AS business_slug, b.name AS business_name,
-      COALESCE(m.currency, 'usd') AS currency
-    FROM surplus_reservations sr
-    JOIN surplus_bags sb ON sb.id = sr.surplus_bag_id
-    JOIN businesses b ON b.id = sb.business_id
-    LEFT JOIN markets m ON m.id = b.market_id
+    ${reservationSelect}
     WHERE sr.customer_id IN (${placeholders}) AND sr.status = 'reserved'
     ORDER BY sr.id DESC
   `, customerIds).execute() as Array<Record<string, unknown>>
@@ -267,9 +275,17 @@ export async function reserveSurplusBag(
   bagId: number,
   buyer: { visitorToken: unknown, userId: number | null },
   quantityInput = 1,
-): Promise<{ ok: true, reservation: SurplusReservationView, quantityRemaining: number } | { ok: false, status: 403 | 404 | 409 | 422, reason: string }> {
+  attemptInput?: unknown,
+): Promise<
+  { ok: true, reservation: SurplusReservationView, quantityRemaining: number, replayed: boolean }
+  | { ok: false, status: 403 | 404 | 409 | 422, reason: string }
+> {
   if (!Number.isSafeInteger(bagId) || bagId < 1)
     return { ok: false, status: 422, reason: 'Invalid rescue bag ID.' }
+
+  const attemptKey = normalizePlacementKey(attemptInput)
+  if (attemptInput !== undefined && !attemptKey)
+    return { ok: false, status: 422, reason: 'Invalid rescue reservation attempt.' }
 
   const quantity = Math.max(1, Math.min(5, Math.round(Number(quantityInput) || 1)))
   const customerId = await customerForBuyer(buyer.visitorToken, buyer.userId, 'Local Rescuer')
@@ -277,6 +293,22 @@ export async function reserveSurplusBag(
     return { ok: false, status: 403, reason: 'Sign in or enable cookies to reserve a rescue bag.' }
 
   return await db.transaction(async () => {
+    if (attemptKey) {
+      const [previous] = await db.unsafe(`${reservationSelect} WHERE sr.uuid = ?`, [attemptKey]).execute() as Array<Record<string, unknown>>
+      if (previous) {
+        const owners = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
+        if (!owners.includes(Number(previous.customer_id)) || previous.surplus_bag_id !== bagId || previous.quantity !== quantity)
+          return { ok: false as const, status: 409 as const, reason: 'This reservation attempt could not be reused.' }
+
+        return {
+          ok: true as const,
+          replayed: true,
+          quantityRemaining: Number(previous.quantity_remaining),
+          reservation: toReservationView(previous),
+        }
+      }
+    }
+
     const rows = await db.unsafe(`
       SELECT
         sb.*,
@@ -304,8 +336,8 @@ export async function reserveSurplusBag(
       [nextRemaining, bagId],
     ).execute()
 
-    const uuid = crypto.randomUUID()
-    const pickupCode = `RES-${uuid.replaceAll('-', '').slice(0, 6).toUpperCase()}`
+    const uuid = attemptKey ?? crypto.randomUUID()
+    const pickupCode = `RES-${crypto.randomUUID().slice(0, 6).toUpperCase()}`
     const totalCents = Number(bag.rescue_price_cents) * quantity
 
     const [inserted] = await db.unsafe(`
@@ -317,10 +349,17 @@ export async function reserveSurplusBag(
     if (!inserted)
       throw new Error('Rescue bag reservation could not be saved.')
 
+    const reservation = toReservationView({ ...bag, ...inserted })
+    await db.unsafe(`
+      INSERT INTO surplus_reservation_details (reservation_id, currency, pickup_start, pickup_end)
+      VALUES (?, ?, ?, ?)
+    `, [reservation.id, reservation.currency, reservation.pickupStart, reservation.pickupEnd]).execute()
+
     return {
       ok: true as const,
+      replayed: false,
       quantityRemaining: nextRemaining,
-      reservation: toReservationView({ ...bag, ...inserted }),
+      reservation,
     }
   }, sqliteWriteOptions())
 }

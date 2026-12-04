@@ -104,6 +104,7 @@ const loyaltyProgram = state<{ targetStamps: number, rewardCents: number, reward
 const surplusBags = state<Array<{ id: number, title: string, description: string, originalPriceCents: number, rescuePriceCents: number, savingsPercent: number, quantityRemaining: number, pickupStart: string, pickupEnd: string, currency: string }>>([])
 const surplusCodes = state<Record<number, string>>({})
 const surplusBusyId = state<number | null>(null)
+const surplusNotice = state<{ bagId: number, uncertain: boolean, message: string } | null>(null)
 const menuQuery = state('')
 const cart = state<NativeBasketLine[]>([])
 const pendingOrder = state(false)
@@ -911,18 +912,23 @@ async function reserveSurplus(bagId: number) {
     return
   const buyer = checkout
   surplusBusyId.set(bagId)
+  surplusNotice.set(null)
   try {
-    const res = await buyer.send(`/api/surplus/${bagId}/reserve`, 'POST', { quantity: 1 })
-    if (await buyer.current() && active && buyer === checkout && res.ok) {
-      const code = String(res.body?.data?.reservation?.pickupCode ?? '')
-      const nextRem = Number(res.body?.data?.quantityRemaining ?? 0)
-      surplusBags.set(surplusBags().map(b => b.id === bagId ? { ...b, quantityRemaining: nextRem } : b))
-      if (code)
-        surplusCodes.set({ ...surplusCodes(), [bagId]: code })
-      void craft.haptics?.notification?.('success')
+    const { confirmation, message } = await buyer.reserveRescueBag(bagId)
+    if (!await buyer.current() || !active || buyer !== checkout)
+      return
+    if (!confirmation) {
+      surplusNotice.set({ bagId, uncertain: false, message: message || copy.t('tipami_features.rescue_error') })
+      return
     }
+    surplusBags.set(surplusBags().map(b => b.id === bagId ? { ...b, quantityRemaining: confirmation.quantityRemaining } : b))
+    surplusCodes.set({ ...surplusCodes(), [bagId]: confirmation.pickupCode })
+    void craft.haptics?.notification?.('success')
   }
-  catch {}
+  catch {
+    if (active && buyer === checkout)
+      surplusNotice.set({ bagId, uncertain: true, message: copy.t('tipami_features.rescue_unconfirmed') })
+  }
   finally {
     if (active && buyer === checkout)
       surplusBusyId.set(null)
@@ -1430,6 +1436,7 @@ function clearShopper() {
   checkout = nativeCheckout(api, craft, slug)
   surplusCodes.set({})
   surplusBusyId.set(null)
+  surplusNotice.set(null)
   checkoutReady.set(false)
   saved.set(false)
   cart.set([])
@@ -1556,7 +1563,8 @@ onMount(() => {
               </Pressable>
             </View>
             <Text :show="surplusCodes()[bag.id]" :text="copy.t('tipami_features.rescue_history_code') + ' ' + (surplusCodes()[bag.id] || '')" class="font-semibold text-[13px] text-success" />
-            <Pressable :show="surplusCodes()[bag.id]" :class="ui.secondary" @click="craft.navigation.open('/orders')">
+            <Text :show="surplusNotice()?.bagId === bag.id" :text="surplusNotice()?.message || ''" :class="ui.caption" />
+            <Pressable :show="surplusCodes()[bag.id] || (surplusNotice()?.bagId === bag.id && surplusNotice()?.uncertain)" :class="ui.secondary" @click="craft.navigation.open('/orders')">
               <Text :class="ui.secondaryText" :text="copy.t('tipami_features.rescue_history_link')" />
             </Pressable>
           </View>

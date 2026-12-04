@@ -3567,6 +3567,7 @@ describe('what a signed-in stranger still may not do', () => {
     const reserved = await post(`/surplus/${bagId}/reserve`, { quantity: 1 }, guest)
     expect(reserved.status).toBe(201)
     const receipt = reserved.body.data.reservation
+    database.connection().query('DELETE FROM surplus_reservation_details WHERE reservation_id = ?').run(receipt.id)
     const history = await get('/orders/mine', guest)
     expect(history.body).toMatchObject({ data: [], surplusReservations: [{
       pickupCode: receipt.pickupCode, title: 'Evening Bread Bag', quantity: 1, totalCents: 400, pickupStart: '17:30', pickupEnd: '19:00',
@@ -3578,6 +3579,43 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await post('/account/link', {}, { ...guest, ...buyer })).body.data.linked).toBe(true)
     expect((await get('/orders/mine', buyer)).body.surplusReservations).toEqual([receipt])
     expect((await get('/orders/mine', guest)).body.surplusReservations).toEqual([])
+  })
+
+  test('a rescue reservation retry keeps the original receipt and consumes stock once', async () => {
+    const { businessId } = shopWithADish()
+    const [marketId] = database.seed('markets', [factory.market({ slug: 'rescue-market', currency: 'eur' })])
+    database.connection().query('UPDATE businesses SET market_id = ? WHERE id = ?').run(marketId, businessId)
+    const [bagId] = database.seed('surplus_bags', [{
+      uuid: crypto.randomUUID(), business_id: businessId, title: 'Evening Bread Bag',
+      original_price_cents: 1200, rescue_price_cents: 400, quantity_total: 1, quantity_remaining: 1,
+      pickup_start: '17:30', pickup_end: '19:00',
+    }])
+    const guest = { 'x-visitor': 'rescueretryguest1234567' }
+    const stranger = { 'x-visitor': 'rescueretrystranger1234567' }
+    const path = `/surplus/${bagId}/reserve`
+    const attempt = { quantity: 1, attemptKey: crypto.randomUUID() }
+    expect((await post(path, { ...attempt, attemptKey: null }, guest)).status).toBe(422)
+    const submissions = await Promise.all([post(path, attempt, guest), post(path, attempt, guest)])
+    const [replay, first] = submissions.sort((a, b) => a.status - b.status)
+    expect(submissions.map(res => res.status)).toEqual([200, 201])
+    expect(replay.body).toEqual(first.body)
+    const receipt = first.body.data.reservation
+    expect(receipt).toMatchObject({ totalCents: 400, currency: 'eur', pickupStart: '17:30', pickupEnd: '19:00' })
+
+    database.connection().query("UPDATE surplus_bags SET rescue_price_cents = 600, pickup_start = '18:00', pickup_end = '20:00', is_active = 0 WHERE id = ?").run(bagId)
+    database.connection().query("UPDATE markets SET currency = 'usd' WHERE id = ?").run(marketId)
+    expect(await post(path, attempt, guest)).toEqual({ status: 200, body: first.body })
+    expect(await post(path, { ...attempt, quantity: 2 }, guest)).toMatchObject({ status: 409, body: { message: 'This reservation attempt could not be reused.' } })
+    expect(await post(path, attempt, stranger)).toMatchObject({ status: 409, body: { message: 'This reservation attempt could not be reused.' } })
+    expect((await get('/orders/mine', stranger)).body.surplusReservations).toEqual([])
+    expect((await get('/orders/mine', guest)).body.surplusReservations).toEqual([receipt])
+
+    const buyer = { authorization: `Bearer ${await signIn()}` }
+    expect((await post('/account/link', {}, { ...guest, ...buyer })).body.data.linked).toBe(true)
+    expect(await post(path, attempt, buyer)).toEqual({ status: 200, body: first.body })
+    expect((await get('/orders/mine', buyer)).body.surplusReservations).toEqual([receipt])
+    expect(database.connection().query('SELECT quantity_remaining FROM surplus_bags WHERE id = ?').get(bagId))
+      .toEqual({ quantity_remaining: 0 })
   })
 
   test('history offers independent payments only on the buyer’s eligible orders', async () => {

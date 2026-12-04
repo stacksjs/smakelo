@@ -10,34 +10,40 @@ const ledeText = t('tipami_features.rescue_lede')
 const reserveLabel = t('tipami_features.rescue_reserve')
 const soldOutLabel = t('tipami_features.rescue_sold_out')
 const reservationSaved = t('common.saved')
+const reservationError = t('tipami_features.rescue_error')
+const reservationUnconfirmed = t('tipami_features.rescue_unconfirmed')
 const locale = currentLocale()
 const ordersPath = locale === 'en' ? '/orders' : `/${locale}/orders`
 const emptyText = t('tipami_features.rescue_empty')
 
-defineClientPayload({ market, limit, reserveLabel, soldOutLabel, reservationSaved })
+defineClientPayload({ market, limit, reserveLabel, soldOutLabel, reservationSaved, reservationError })
 </script>
 
 <script client lang="ts">
 import type { SurplusBagView } from '../../app/Actions/Business/surplus'
 import { placePath } from '../functions/activity'
-import { ACCOUNT_CHANGED, apiGet, money, send } from '../functions/session'
+import { ACCOUNT_CHANGED, apiGet, money } from '../functions/session'
 import { showToast } from '../functions/toast'
+import { reserveRescueBag } from '../lib/web-rescue-reservation'
 
 const bagMarket = useReactiveProp('market', {{ market }})
 const bagLimit = useReactiveProp('limit', {{ limit }})
 const reserveBtnText = {{ reserveLabel }}
 const soldOutBtnText = {{ soldOutLabel }}
 const savedLabel = {{ reservationSaved }}
+const errorLabel = {{ reservationError }}
 
 const bags = state<SurplusBagView[]>([])
 const loaded = state(false)
 const busyId = state<number | null>(null)
 const codes = state<Record<number, string>>({})
+const unconfirmedId = state<number | null>(null)
 let buyerVersion = 0
 useEventListener(ACCOUNT_CHANGED, () => {
   buyerVersion++
   codes.set({})
   busyId.set(null)
+  unconfirmedId.set(null)
 })
 
 async function loadBags() {
@@ -66,26 +72,22 @@ async function reserveBag(bag: SurplusBagView) {
     return
   const version = buyerVersion
   busyId.set(bag.id)
+  unconfirmedId.set(null)
   try {
-    const res = await send(`/api/surplus/${bag.id}/reserve`, { quantity: 1 })
-    const body = await res.json().catch(() => ({}))
+    const { confirmation, message } = await reserveRescueBag(bag.id)
     if (version !== buyerVersion)
       return
-    if (!res.ok) {
-      showToast(String(body?.message || 'Could not reserve bag.'), 'warning')
+    if (!confirmation) {
+      showToast(message || errorLabel, 'warning')
       return
     }
-    const code = String(body?.data?.reservation?.pickupCode || '')
-    const nextRem = Number(body?.data?.quantityRemaining ?? Math.max(0, bag.quantityRemaining - 1))
-    bags.set(bags().map(item => item.id === bag.id ? { ...item, quantityRemaining: nextRem } : item))
-    if (code) {
-      codes.set({ ...codes(), [bag.id]: code })
-      showToast(savedLabel, 'success')
-    }
+    bags.set(bags().map(item => item.id === bag.id ? { ...item, quantityRemaining: confirmation.quantityRemaining } : item))
+    codes.set({ ...codes(), [bag.id]: confirmation.pickupCode })
+    showToast(savedLabel, 'success')
   }
   catch {
     if (version === buyerVersion)
-      showToast('Could not reserve bag.', 'warning')
+      unconfirmedId.set(bag.id)
   }
   finally {
     if (version === buyerVersion)
@@ -139,8 +141,9 @@ void loadBags()
               {{ bag.quantityRemaining < 1 ? soldOutBtnText : reserveBtnText }}
             </button>
           </div>
-          <div :if="codes()[bag.id]" class="rescue-code-badge mt-2">{{ t('tipami_features.rescue_history_code') }} {{ codes()[bag.id] }}</div>
-          <a :if="codes()[bag.id]" href="{{ ordersPath }}" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('tipami_features.rescue_history_link') }}</a>
+          <div :if="codes()[bag.id]" class="mt-2 rescue-code-badge">{{ t('tipami_features.rescue_history_code') }} {{ codes()[bag.id] }}</div>
+          <p :if="unconfirmedId() === bag.id" role="status" class="text-sm">{{ reservationUnconfirmed }}</p>
+          <a :if="codes()[bag.id] || unconfirmedId() === bag.id" href="{{ ordersPath }}" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('tipami_features.rescue_history_link') }}</a>
         </div>
       </article>
     </div>
