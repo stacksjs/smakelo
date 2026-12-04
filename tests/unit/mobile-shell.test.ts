@@ -1119,6 +1119,86 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
+  test('checkout checks the same receipt after delayed payment without opening another sheet', async () => {
+    const visitor = 'nativepaymentfixture'
+    const timers = new Map<number, () => void>()
+    const paymentPath = '/payment/native#grantfixture.' + 'a'.repeat(43)
+    let browserOpens = 0
+    let checks = 0
+    let paid = false
+    const screen = mountNativeScreen(await screens(), 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'a-shop' },
+      capabilities: ['browser'],
+      secureStorage: {
+        'tipami.visitor': visitor,
+        [`tipami.session:${origin}`]: 'token:receipt-buyer',
+        [`tipami.checkout:${origin}:session:receipt-buyer:a-shop`]: JSON.stringify({
+          basket: [], placement: null,
+          receipt: { orderId: 7, trackingToken: 'same-paid-order', fulfilment: 'pickup', currency: 'usd', pricing: { totalCents: 600 } },
+        }),
+      },
+      globals: {
+        setTimeout(callback: () => void, delay: number) {
+          if (delay === 2_000 || delay === 5_000 || delay === 10_000) {
+            timers.set(-delay, () => { timers.delete(-delay); callback() })
+            return -delay
+          }
+          return setTimeout(callback, delay)
+        },
+        clearTimeout(timer: ReturnType<typeof setTimeout> | number) {
+          if (typeof timer === 'number' && timer < 0)
+            timers.delete(timer)
+          else
+            clearTimeout(timer)
+        },
+      },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+        if (module === 'Browser' && method === 'open') {
+          browserOpens++
+          return { cancelled: false }
+        }
+      },
+      api(path, request) {
+        expect([path, request.method]).toEqual(['/api/payment/7/native', 'POST'])
+        checks++
+        return { data: paid ? { state: 'complete' } : { state: 'payment', path: paymentPath } }
+      },
+    })
+    try {
+      const check = () => visibleButton(screen, 'Check payment')
+      await screen.waitFor(() => Boolean(check()) && check()!.props.disabled === false, 'a pending receipt offers a status check')
+      screen.press(check()!)
+      await screen.waitFor(() => checks === 2 && check()?.props.disabled === false, 'the manual check reads the original receipt')
+      expect(browserOpens).toBe(0)
+      expect(timers.size).toBe(0)
+
+      screen.press(screen.byTestID('native-pay-order')!)
+      await screen.waitFor(() => browserOpens === 1 && timers.has(-2_000), 'the returned payment sheet schedules settlement checks')
+      expect(screen.texts()).toContain('Payment due')
+      timers.get(-2_000)!()
+      await screen.waitFor(() => timers.has(-5_000), 'a delayed provider confirmation receives a second check')
+      screen.background()
+      await screen.waitFor(() => timers.size === 0, 'background checkout cancels the check')
+      paid = true
+      screen.resume()
+      await screen.waitFor(() => timers.has(-5_000), 'foregrounding resumes the remaining checks')
+      timers.get(-5_000)!()
+      await screen.waitFor(() => !screen.texts().includes('Payment due') && Boolean(visibleButton(screen, 'Track order')), 'verified settlement replaces Pay with Track order')
+      expect(browserOpens).toBe(1)
+      expect(timers.size).toBe(0)
+      expect(screen.texts()).not.toContain('Payment due')
+      screen.press(visibleButton(screen, 'Track order')!)
+      await screen.waitFor(() => screen.opened.includes('/track?code=same-paid-order'), 'Track order opens the original receipt')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('a native order waits five seconds and cancels its last look when checkout loses focus', async () => {
     const stored: Record<string, string> = { 'tipami.visitor': 'nativecountdownfixture' }
     const secureStorage = {

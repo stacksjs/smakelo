@@ -14,7 +14,7 @@ import { parseMoneyTextToCents } from '@stacksjs/commerce/modifiers'
 import type { PinKind } from '../functions/cart'
 import { STORE_TIP_CENTS, TIP_PERCENTS } from '../functions/cart'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
-import { useNativeCopy } from '../functions/native-copy'
+import { announceNativeCopy, useNativeCopy } from '../functions/native-copy'
 import { nativeLocalizedPath } from '../functions/native-language'
 import { nativeUi as ui } from '../functions/native-ui'
 import { checkoutExtraFields, nativeCheckout, nativePaymentFor, nativeTableCode, NO_CHECKOUT_EXTRAS, openNativePayment, tipForPercent } from '../lib/native-checkout'
@@ -64,6 +64,9 @@ const accepted = state<{ draft: NativeOrderDraft, handoff: string } | null>(null
 const receipt = state<NativeReceipt | null>(null)
 const payment = state<'complete' | 'closed' | 'payment' | null>(null)
 const busy = state(true)
+const paymentVisible = state(craft.navigation.isFocused() && craft.lifecycle.getState() === 'active')
+const paymentRecheckDelays = [2_000, 5_000, 10_000]
+let paymentRecheckIndex = paymentRecheckDelays.length
 const reviewLeft = state(0)
 const error = state('')
 const extras = state<NativeCheckoutExtras>({ ...NO_CHECKOUT_EXTRAS })
@@ -708,6 +711,7 @@ async function pay() {
   if (!order || busy())
     return
   const owner = checkout
+  paymentRecheckIndex = 0
   error.set('')
   busy.set(true)
   try {
@@ -749,6 +753,64 @@ async function pay() {
   }
 }
 
+async function recheckPayment() {
+  const order = receipt()
+  if (!order || busy())
+    return
+  const owner = checkout
+  busy.set(true)
+  error.set('')
+  try {
+    const status = await nativePaymentFor(owner, order.orderId)
+    if (await owner.current() && isCurrent(owner) && receipt() === order)
+      payment.set(status.state)
+  }
+  catch (cause) {
+    if (isCurrent(owner))
+      error.set(checkoutError(cause, 'checkout.payment_retry_message'))
+  }
+  finally {
+    if (isCurrent(owner))
+      busy.set(false)
+  }
+}
+
+effect(() => {
+  const orderId = receipt()?.orderId
+  if (!orderId || payment() !== 'payment' || busy() || !paymentVisible())
+    return
+  const owner = checkout
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function schedule(id: number) {
+    const delay = paymentRecheckDelays[paymentRecheckIndex]
+    if (!stopped && delay !== undefined)
+      timer = setTimeout(() => { void refresh(id) }, delay)
+  }
+  async function refresh(id: number) {
+    paymentRecheckIndex++
+    try {
+      const status = await nativePaymentFor(owner, id)
+      const current = await owner.current()
+      if (stopped || !current || !isCurrent(owner) || receipt()?.orderId !== id)
+        return
+      if (status.state !== 'payment') {
+        error.set('')
+        payment.set(status.state)
+        announceNativeCopy(craft, copy.t('tracking.track_order'))
+        return
+      }
+    }
+    catch {}
+    schedule(id)
+  }
+  schedule(orderId)
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+  }
+})
+
 async function openTableBill() {
   const owner = checkout
   const code = table()?.code || nativeTableCode(tableCode(), api.origin)
@@ -787,13 +849,19 @@ async function track() {
 
 onMount(() => {
   void load()
-  const stopDisappear = craft.navigation.onDisappear(stopCountdown)
+  const stopAppear = craft.navigation.onAppear(() => paymentVisible.set(craft.lifecycle.getState() === 'active'))
+  const stopDisappear = craft.navigation.onDisappear(() => {
+    paymentVisible.set(false)
+    stopCountdown()
+  })
   const stopLifecycle = craft.lifecycle.onStateChange((state) => {
+    paymentVisible.set(state === 'active' && craft.navigation.isFocused())
     if (state !== 'active')
       stopCountdown()
   })
   const stopSession = onNativeSessionChange(craft, () => {
     checkout = nativeCheckout(api, craft, slug)
+    paymentRecheckIndex = paymentRecheckDelays.length
     shop.set(null)
     basket.set([])
     times.set(null)
@@ -833,6 +901,7 @@ onMount(() => {
     active = false
     stopCountdown()
     stopSession()
+    stopAppear()
     stopDisappear()
     stopLifecycle()
   }
@@ -859,7 +928,12 @@ onMount(() => {
         <Text :text="copy.t('checkout.wallet_card_amount') + ' · ' + format(receipt()?.pricing.cashDueCents ?? 0)" :class="ui.body" />
       </View>
       <Text :show="payment() === 'payment'" :class="ui.caption" :text="copy.t('native.checkout.kitchen_waits')" />
-      <Button :show="payment() === 'payment' || !payment()" :class="ui.action" :disabled="busy()" :title="copy.t(payment() === 'payment' ? 'native.checkout.pay' : 'native.checkout.check_payment')" @click="pay()" testID="native-pay-order" />
+      <Button :show="payment() === 'payment'" :class="ui.action" :disabled="busy()" :title="copy.t('native.checkout.pay')" @click="pay()" testID="native-pay-order" />
+      <Pressable :show="payment() === 'payment' || !payment()" :class="payment() ? ui.secondary : ui.action" :disabled="busy()"
+        accessibilityRole="button" :accessibilityLabel="copy.t('native.checkout.check_payment')" @click="recheckPayment()" testID="native-check-payment"
+      >
+        <Text :text="copy.t('native.checkout.check_payment')" :class="payment() ? ui.secondaryText : ui.actionText" />
+      </Pressable>
       <Button :show="payment() === 'complete' || payment() === 'closed'" :class="ui.action" :title="copy.t('tracking.track_order')" @click="track()" />
       <Pressable :show="receipt()?.fulfilment === 'dine_in' && (table() || tableCode())" :class="ui.secondary" @click="openTableBill()">
         <Text :class="ui.secondaryText" :text="copy.t('native.table.bill')" />
