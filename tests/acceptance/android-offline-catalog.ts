@@ -114,13 +114,15 @@ async function verifyNarrowCards() {
       await device.open('discover')
       await device.visible(search, 'up')
       await device.press('Wuppertal', 'up')
+      await device.press(copy.t('search.all_types'), 'up')
 
       await device.enterText(search, photoPlace)
-      await device.visible(photoPlace, 'down')
+      await device.visible(photoPlace, 'down', false, 0.5, node => node.class !== 'android.widget.EditText')
       await device.visible(save, 'down', true)
       await device.screenshot(`discover-360dp-${appearance}-${locale}-photo`)
       if (locale === 'en') {
-        await device.press(photoPlace, 'up')
+        const title = await device.visible(photoPlace, 'up', true, 0.5, node => node.class !== 'android.widget.EditText')
+        await device.tapNode(title)
         await device.visible('native-place-scroll')
         await device.visible(photoPlace, 'down')
         await device.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
@@ -129,7 +131,7 @@ async function verifyNarrowCards() {
       await device.press(reset, 'up')
       await device.visible(search, 'up')
       await device.enterText(search, noPhotoPlace.name)
-      await device.visible(noPhotoPlace.name, 'down')
+      await device.visible(noPhotoPlace.name, 'down', false, 0.5, node => node.class !== 'android.widget.EditText')
       await device.visible(save, 'down', true)
       await device.screenshot(`discover-360dp-${appearance}-${locale}-no-photo`)
       if (locale === 'de') {
