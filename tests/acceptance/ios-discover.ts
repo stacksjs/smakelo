@@ -7,7 +7,7 @@ import { generateXcodeProject, resolveXcodegen } from '@stacksjs/actions/build/i
 import { prepareIosSimulatorDriver, serializeSimulatorSteps } from '@stacksjs/mobile/testing'
 import mobile from '../../config/mobile'
 import { NATIVE_REGIONS } from '../../resources/functions/native-api'
-import { acceptanceLocales } from './android-checkout'
+import { acceptanceLocales, slug as localizationPlace } from './android-checkout'
 import { communityPlace } from './community-fixture'
 import { prepareBuyerSessionJourney } from './ios-buyer-session'
 import { prepareIosCommunity } from './ios-community'
@@ -59,16 +59,21 @@ const community = requestedJourney === 'community' ? await prepareIosCommunity(o
 let device: string | undefined
 const courier = includesJourney('courier') ? prepareCourierJourney(database, () => device, mobile.ios.bundleId) : undefined
 const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
-const communityRoutes = new Map([
-  ['GET /api/businesses', 'discover'],
-  [`GET /api/businesses/${communityPlace}`, 'restaurant'],
-  [`GET /api/businesses/${communityPlace}/menu`, 'menu'],
-  [`GET /api/businesses/${communityPlace}/questions`, 'questions'],
-  ['GET /api/csrf', 'guest-session'],
-  ['POST /login', 'sign-in'],
-  ...(community?.observedRoutes ?? []),
-])
-const communityTraffic: {
+const restaurantTrafficRoutes = new Map<string, string>()
+const tracedRestaurant = community ? communityPlace : localization ? localizationPlace : undefined
+if (tracedRestaurant) {
+  restaurantTrafficRoutes.set(`GET /api/businesses/${tracedRestaurant}`, 'restaurant')
+  restaurantTrafficRoutes.set(`GET /api/businesses/${tracedRestaurant}/menu`, 'menu')
+}
+if (community) {
+  restaurantTrafficRoutes.set('GET /api/businesses', 'discover')
+  restaurantTrafficRoutes.set(`GET /api/businesses/${communityPlace}/questions`, 'questions')
+  restaurantTrafficRoutes.set('GET /api/csrf', 'guest-session')
+  restaurantTrafficRoutes.set('POST /login', 'sign-in')
+  for (const [endpoint, label] of community.observedRoutes)
+    restaurantTrafficRoutes.set(endpoint, label)
+}
+const restaurantTraffic: {
   route: string
   startedAt: number
   upstreamStatus?: number | null
@@ -147,10 +152,10 @@ const transport = Bun.serve({
       headers.delete(name)
     headers.set('accept-encoding', 'identity')
     const startedAt = performance.now()
-    const route = community && communityRoutes.get(`${request.method} ${incoming.pathname}`)
-    const trace: typeof communityTraffic[number] | undefined = route ? { route, startedAt: Date.now() } : undefined
+    const route = restaurantTrafficRoutes.get(`${request.method} ${incoming.pathname}`)
+    const trace: typeof restaurantTraffic[number] | undefined = route ? { route, startedAt: Date.now() } : undefined
     if (trace)
-      communityTraffic.push(trace)
+      restaurantTraffic.push(trace)
     const response = await fetch(upstream, {
       method: request.method,
       headers,
@@ -186,6 +191,19 @@ const transport = Bun.serve({
     return result
   },
 })
+const noteRequests: { receivedAt: number, bodyReadMs?: number, responseReadyMs?: number, failedMs?: number }[] = []
+const eventLoopDelays: { observedAt: number, delayMs: number }[] = []
+const heartbeatIntervalMs = 1_000
+let lastHeartbeat = performance.now()
+const heartbeat = setInterval(() => {
+  const now = performance.now()
+  const delayMs = Math.round(now - lastHeartbeat - heartbeatIntervalMs)
+  if (delayMs >= 250)
+    eventLoopDelays.push({ observedAt: Date.now(), delayMs })
+  lastHeartbeat = now
+}, heartbeatIntervalMs)
+heartbeat.unref()
+
 const controller = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -196,10 +214,22 @@ const controller = Bun.serve({
     if (url.pathname === '/script')
       return new Response(script)
     if (url.pathname === '/note') {
-      const note = (await request.text()).trim()
-      tracking?.note(note)
-      console.log(note.replace(/(tipami:\/\/track\?code=)[a-f0-9]+/g, '$1[fixture]').replace(/\bTIP-[A-F0-9]{10}\b/g, '[fixture code]'))
-      return new Response('ok')
+      const start = performance.now()
+      const timing: typeof noteRequests[number] = { receivedAt: Date.now() }
+      noteRequests.push(timing)
+      try {
+        const note = (await request.text()).trim()
+        timing.bodyReadMs = Math.round(performance.now() - start)
+        tracking?.note(note)
+        console.log(note.replace(/(tipami:\/\/track\?code=)[a-f0-9]+/g, '$1[fixture]').replace(/\bTIP-[A-F0-9]{10}\b/g, '[fixture code]'))
+        const response = new Response('ok')
+        timing.responseReadyMs = Math.round(performance.now() - start)
+        return response
+      }
+      catch (error) {
+        timing.failedMs = Math.round(performance.now() - start)
+        throw error
+      }
     }
     if (url.pathname === '/exec') {
       const name = url.searchParams.get('name') ?? ''
@@ -313,9 +343,12 @@ catch (error) {
   throw error
 }
 finally {
+  clearInterval(heartbeat)
+  await Bun.write(join(artifacts, 'ios-controller-timing.json'), JSON.stringify({ journey: requestedJourney, noteRequests, eventLoopDelays }, null, 2))
   await Bun.write(join(artifacts, 'discover-requests.json'), JSON.stringify({
     ...catalogCounts, traffic, verified: [...verified],
-    ...(community ? { communityTraffic } : {}),
+    ...(community ? { communityTraffic: restaurantTraffic } : {}),
+    ...(localization ? { localizationTraffic: restaurantTraffic } : {}),
   }, null, 2))
   buyer?.close()
   controller.stop(true)
