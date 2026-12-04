@@ -107,6 +107,20 @@ let basketVersion = 0
 let favoriteVersion = 0
 
 const cartCount = derived(() => cart().reduce((sum, line) => sum + line.quantity, 0))
+const cartSubtotal = derived(() => cart().reduce((sum, line) => sum + line.unitCents * line.quantity, 0))
+const addonsOpen = state(false)
+const addonIds = state<number[]>([])
+let addonsSeen = false
+const addonItems = derived(() => {
+  const byId = new Map((menu()?.sections ?? []).flatMap(section => section.items).map(item => [item.id, item]))
+  return addonIds().map(id => byId.get(id)).filter((item): item is MenuItem => Boolean(item))
+})
+const addonsTaken = derived(() => addonIds().some(id => qtyOf(id) > 0))
+// The basket's own bar replaces the floating tab bar, which would cover it.
+const basketBarShown = derived(() => cartCount() > 0 || pendingOrder() || addonsOpen())
+effect(() => {
+  craft.navigation.setOptions({ tabBarHidden: basketBarShown() })
+})
 const basketAction = derived(() => pendingOrder()
   ? copy.t('native.basket.continue_order')
   : copy.t('native.basket.view', { count: cartCount() }))
@@ -197,6 +211,10 @@ async function changeBasket(lines: NativeBasketLine[]) {
     if (await buyer.current() && active && buyer === checkout) {
       cart.set(lines)
       dish.set(null)
+      if (!lines.length) {
+        addonsSeen = false
+        addonsOpen.set(false)
+      }
     }
   }
   catch {
@@ -224,6 +242,63 @@ function addDish() {
     ? cart().map(entry => entry.key === key ? { ...entry, quantity: entry.quantity + 1 } : entry)
     : [...cart(), { ...line, key, unitCents: basketLineCents(item, line) }]
   void changeBasket(lines)
+}
+
+function addOne(key: string) {
+  const line = cart().find(entry => entry.key === key)
+  if (!line)
+    return
+  if (line.quantity >= 50) {
+    orderError.set('native.basket.quantity_limit')
+    return
+  }
+  void changeBasket(cart().map(entry => entry.key === key ? { ...entry, quantity: entry.quantity + 1 } : entry))
+}
+
+/**
+ * What to offer on the way to checkout, the same choice the web basket makes:
+ * the dishes this place sells most, then the cheap end of the menu where sides
+ * and drinks live. Nothing already in the basket or off the menu right now.
+ */
+function addonSuggestions(): number[] {
+  const chosen = new Set(cart().map(line => line.productId))
+  const open = (menu()?.sections ?? []).flatMap(section => section.items)
+    .filter(item => !chosen.has(item.id) && item.availableAtMenuTime !== false)
+  const popular = open.filter(item => item.popular)
+  const rest = open.filter(item => !item.popular).sort((a, b) => a.priceCents - b.priceCents)
+  return [...popular, ...rest].slice(0, 5).map(item => item.id)
+}
+
+function addAddon(item: MenuItem) {
+  const picked = defaultChoices(item)
+  if (unansweredGroup(item, picked)) {
+    openDish(item)
+    return
+  }
+  const line = basketLine(item, 1, picked, '')
+  const key = JSON.stringify([line.productId, line.modifierIds, line.notes])
+  const existing = cart().find(entry => entry.key === key)
+  void changeBasket(existing
+    ? cart().map(entry => entry.key === key ? { ...entry, quantity: Math.min(50, entry.quantity + 1) } : entry)
+    : [...cart(), { ...line, key, unitCents: basketLineCents(item, line) }])
+}
+
+function reviewBasket() {
+  if (!pendingOrder() && !addonsSeen) {
+    addonsSeen = true
+    const ids = addonSuggestions()
+    if (ids.length) {
+      addonIds.set(ids)
+      addonsOpen.set(true)
+      return
+    }
+  }
+  void openCheckout()
+}
+
+function leaveAddons() {
+  addonsOpen.set(false)
+  void openCheckout()
 }
 
 function removeDish(key: string) {
@@ -904,7 +979,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView :show="!dish() && !joiningPlan()" class="flex-1 pb-10" keyboardDismissMode="on-drag" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-place-scroll">
+  <ScrollView :show="!dish() && !joiningPlan() && !addonsOpen()" class="flex-1 pb-10" keyboardDismissMode="on-drag" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-place-scroll">
     <View :if="loading() && !place()">
       <LoadingScreen variant="cards" />
     </View>
@@ -1072,9 +1147,19 @@ onMount(() => {
             <Text :show="line.labels.length" :text="line.labels.join(', ')" :class="ui.caption" />
           </View>
           <Text :text="nativeMoney(line.unitCents * line.quantity, currency(), copy.locale)" :class="ui.titleStrong" />
-          <Pressable :show="!pendingOrder()" :disabled="savingBasket()" :class="ui.pill" @click="removeDish(line.key)">
-            <Text :class="ui.pillText" :text="copy.t('cart.remove_one')" />
-          </Pressable>
+          <View :show="!pendingOrder()" class="flex-row gap-1 items-center px-1 py-1 bg-surface-sunken rounded-full">
+            <Pressable :disabled="savingBasket()" class="items-center justify-center h-9 w-9 rounded-full" :accessibilityLabel="copy.t(line.quantity > 1 ? 'cart.remove_one' : 'checkout.remove') + ' ' + line.name" :testID="'native-basket-less-' + line.productId" @click="removeDish(line.key)">
+              <Icon :symbol="line.quantity > 1 ? 'minus' : 'trash'" class="text-[16px] text-fg" />
+            </Pressable>
+            <Text :text="String(line.quantity)" class="min-w-5 font-semibold text-[15px] text-center text-fg" :testID="'native-basket-qty-' + line.productId" />
+            <Pressable :disabled="savingBasket() || line.quantity >= 50" class="items-center justify-center h-9 w-9 rounded-full" :accessibilityLabel="copy.t('cart.add_one') + ' ' + line.name" :testID="'native-basket-more-' + line.productId" @click="addOne(line.key)">
+              <Icon symbol="plus" class="text-[16px] text-fg" />
+            </Pressable>
+          </View>
+        </View>
+        <View class="flex-row items-center justify-between pt-2 border-line border-t">
+          <Text class="font-semibold text-[16px] text-fg" :text="copy.t('order.subtotal')" />
+          <Text :text="nativeMoney(cartSubtotal(), currency(), copy.locale)" class="font-semibold text-[16px] text-fg" testID="native-basket-subtotal" />
         </View>
 
       </View>
@@ -1289,6 +1374,32 @@ onMount(() => {
     </View>
   </ScrollView>
 
+  <ScrollView :show="addonsOpen() && !dish()" class="flex-1 pb-8" testID="native-place-addons">
+    <View class="gap-1 pt-4 px-4">
+      <Pressable class="self-start py-2" :accessibilityLabel="copy.t('checkout.back')" testID="native-addons-back" @click="addonsOpen.set(false)">
+        <Icon symbol="chevron.left" class="text-[20px] text-fg" />
+      </Pressable>
+      <Text :text="copy.t('checkout.complete_title')" class="font-semibold text-[28px] text-fg" />
+    </View>
+    <View :for="item in addonItems()" :key="item.id" class="flex-row gap-3 items-center px-4 py-3 border-b border-line">
+      <View class="flex-1 gap-1">
+        <Text :text="item.name" :class="ui.titleStrong" />
+        <Text :text="nativeMoney(item.priceCents, currency(), copy.locale)" :class="ui.body" />
+        <Text :show="item.description" :text="item.description" :class="ui.caption" :numberOfLines="2" />
+        <View :show="item.popular" class="self-start px-2 py-0.5 bg-accent-solid rounded-[6px]">
+          <Text :text="copy.t('checkout.popular')" class="font-semibold text-[12px] text-inverse-ink" />
+        </View>
+      </View>
+      <View class="items-center">
+        <Image :show="photo(item.photo)" :source="{ uri: photo(item.photo) }" class="h-20 w-20 rounded-[12px]" resizeMode="cover" />
+        <Pressable :disabled="savingBasket()" class="items-center justify-center h-10 w-10 bg-panel border border-line rounded-full" :accessibilityLabel="copy.t('cart.add') + ' ' + item.name" :testID="'native-addon-add-' + item.id" @click="addAddon(item)">
+          <Text :show="qtyOf(item.id) > 0" :text="String(qtyOf(item.id))" class="font-semibold text-[15px] text-fg" />
+          <Icon :show="qtyOf(item.id) === 0" symbol="plus" class="text-[18px] text-fg" />
+        </Pressable>
+      </View>
+    </View>
+  </ScrollView>
+
   <ScrollView :show="dish()" class="flex-1 pb-8">
     <View :class="ui.card" class="gap-3 mt-5 border border-line">
       <Text :text="dish()?.name" :class="ui.titleStrong" />
@@ -1336,7 +1447,10 @@ onMount(() => {
     </View>
   </ScrollView>
 
-  <View :show="!dish() && !joiningPlan() && (cartCount() > 0 || pendingOrder())" class="px-4 py-3 bg-panel border-line border-t">
-    <Button :class="ui.action" :disabled="savingBasket()" :title="basketAction()" :ariaLabel="basketAction()" @click="openCheckout()" testID="native-review-checkout" />
+  <View :show="!dish() && !joiningPlan() && !addonsOpen() && (cartCount() > 0 || pendingOrder())" class="px-4 py-3 bg-panel border-line border-t">
+    <Button :class="ui.action" :disabled="savingBasket()" :title="basketAction()" :ariaLabel="basketAction()" @click="reviewBasket()" testID="native-review-checkout" />
+  </View>
+  <View :show="addonsOpen() && !dish()" class="px-4 py-3 bg-panel border-line border-t">
+    <Button :class="ui.action" :disabled="savingBasket()" :title="copy.t(addonsTaken() ? 'checkout.continue' : 'checkout.no_thanks')" testID="native-addons-continue" @click="leaveAddons()" />
   </View>
 </View>
