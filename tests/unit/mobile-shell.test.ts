@@ -1566,6 +1566,9 @@ describe('native buyer changes', () => {
       const sheet = screen.byTestID('native-schedule-sheet')!
       const footer = screen.byTestID('native-schedule-actions')!
       const layout = screen.all().find(node => node.children.includes(scroller))
+      const latestTabBarOptions = () => screen.bars.findLast(options => 'tabBarHidden' in options)
+      expect(latestTabBarOptions()).toEqual({ tabBarHidden: true })
+      expect(footer.props.edges).toEqual(['bottom'])
       expect(scroller.style.display).toBe('none')
       expect(layout?.children).toContain(sheet)
       expect(layout?.children).toContain(footer)
@@ -1586,6 +1589,7 @@ describe('native buyer changes', () => {
       await screen.settle()
       screen.press(screen.byTestID('native-schedule-save')!)
       await screen.waitFor(() => !shown('native-schedule-sheet'), 'saving closes the sheet')
+      expect(latestTabBarOptions()).toEqual({ tabBarHidden: false })
       expect(screen.byTestID('native-checkout-time-schedule')?.props.accessibilityState).toEqual({ selected: true })
       screen.press(screen.byTestID('native-checkout-time-schedule')!)
       await screen.waitFor(() => shown('native-schedule-sheet'), 'the saved slot can be edited')
@@ -1594,6 +1598,7 @@ describe('native buyer changes', () => {
       screen.press(visibleButton(screen, screen.texts().find(text => text.startsWith('10:30 AM'))!)!)
       screen.press(screen.byTestID('native-schedule-cancel')!)
       await screen.waitFor(() => !shown('native-schedule-sheet'), 'cancelling leaves the saved time in place')
+      expect(latestTabBarOptions()).toEqual({ tabBarHidden: false })
 
       screen.press(screen.byTestID('native-quote-order')!)
       await screen.waitFor(() => quotes.length === 1, 'the scheduled order is quoted')

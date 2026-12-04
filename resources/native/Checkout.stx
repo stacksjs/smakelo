@@ -35,6 +35,9 @@ const times = state<OrderTimes | null>(null)
 const scheduleDay = state<string | null>(null)
 const scheduledFor = state('')
 const scheduling = state(false)
+effect(() => {
+  craft.navigation.setOptions({ tabBarHidden: scheduling() })
+})
 const draftSlot = state('')
 const addresses = state<AddressRow[]>([])
 const savedAddress = state<AddressRow | null>(null)
@@ -1149,10 +1152,10 @@ onMount(() => {
       </Pressable>
     </ScrollView>
   </View>
-  <View :show="scheduling()" class="flex-row gap-2 shrink-0 px-4 py-3 bg-panel border-line border-t" testID="native-schedule-actions">
+  <SafeAreaView :show="scheduling()" :edges="['bottom']" class="flex-row gap-2 shrink-0 px-4 py-3 bg-panel border-line border-t" testID="native-schedule-actions">
     <Pressable :class="ui.secondary" class="flex-1" testID="native-schedule-cancel" @click="scheduling.set(false)">
       <Text :class="ui.secondaryText" :text="copy.t('checkout.cancel')" />
     </Pressable>
     <Button :class="ui.action" class="flex-1" :disabled="!canSaveSchedule()" :title="copy.t('checkout.schedule')" testID="native-schedule-save" @click="saveSchedule()" />
-  </View>
+  </SafeAreaView>
 </View>
