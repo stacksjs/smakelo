@@ -865,22 +865,25 @@ async function openTableBill() {
 }
 
 async function track() {
+  console.log('[checkout tracking] action received')
   const order = receipt()
-  if (!order || (payment() !== 'complete' && payment() !== 'closed'))
+  if (!order || (payment() !== 'complete' && payment() !== 'closed')) {
+    console.log('[checkout tracking] action did not have a trackable receipt')
     return
+  }
   const owner = checkout
   try {
-    console.info('[checkout tracking] checking buyer session')
+    console.log('[checkout tracking] checking buyer session')
     if (!await owner.current() || !isCurrent(owner) || receipt() !== order) {
-      console.info('[checkout tracking] buyer session or receipt changed')
+      console.log('[checkout tracking] buyer session or receipt changed')
       return
     }
-    console.info('[checkout tracking] dispatching navigation')
+    console.log('[checkout tracking] dispatching navigation')
     craft.navigation.open('/track?code=' + encodeURIComponent(order.trackingToken) + '&checkout=1')
-    console.info('[checkout tracking] navigation message sent')
+    console.log('[checkout tracking] navigation message sent')
   }
   catch (cause) {
-    console.info('[checkout tracking] handoff failed')
+    console.log('[checkout tracking] handoff failed')
     if (isCurrent(owner))
       error.set(checkoutError(cause, 'native.tracking.load_failed'))
   }
