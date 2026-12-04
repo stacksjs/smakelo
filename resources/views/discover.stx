@@ -1,4 +1,5 @@
 <script server>
+import type { BusinessResult } from '../../app/Actions/Business/search'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 import { requestQuery } from '../../app/Actions/Request/context'
 import { searchBusinesses } from '../../app/Actions/Business/search'
@@ -84,7 +85,7 @@ const everything = await searchBusinesses({
 })
 
 const mapCentre = JSON.stringify(CENTRE)
-const artwork = {}
+const artwork: Record<string, Pick<BusinessResult, 'photo' | 'photoSrcset' | 'photoBlur'>> = {}
 
 for (const business of everything) {
   artwork[business.photoId] = {
@@ -96,7 +97,7 @@ for (const business of everything) {
 
 const artworkJson = JSON.stringify(artwork)
 
-function translate(key, fallback) {
+function translate(key: string, fallback: string) {
   const value = t(key)
   return value === key ? fallback : value
 }
@@ -552,19 +553,33 @@ const searchRemotely = everything.length >= listingLimit
     @include('footer')
 
     <script client>
+      import type { TsMap } from 'ts-maps'
+      import type { BusinessResult } from '../../app/Actions/Business/search'
+      import type { SavedPlace } from '../../app/Actions/Favorite/favorites'
+      import type { FollowedPlaceProof } from '../../app/Actions/Social/discovery'
       import { ACCOUNT_CHANGED, apiGet, authToken, send } from '../functions/session'
       import { say } from '../functions/i18n'
       import { showToast } from '../functions/toast'
       import { discoveryListing } from '../lib/discovery-listing'
       import { scrollCardIntoView, setupDiscoveryMap } from '../lib/discovery-map'
 
+      type Artwork = Pick<BusinessResult, 'photo' | 'photoSrcset' | 'photoBlur'>
+      type Listing = ReturnType<typeof discoveryListing>
+      type Card = Listing & Partial<Artwork>
+      type MapBounds = { south: number, north: number, west: number, east: number }
+      type PlaceProof = Partial<FollowedPlaceProof> & { people?: { name: string }[], total?: number }
+      type FilterChip = { kind: string, value: string, label: string }
+
       const source = document.getElementById('page-data')
       const placeBase = source?.dataset.placeBase || '/places/'
       const pageLocale = source?.dataset.locale || 'en'
       const searchRemotely = source?.dataset.searchRemotely === 'true'
-      const artwork = source ? JSON.parse(source.dataset.artwork || '{}') : {}
-      const cards = state((source ? JSON.parse(source.dataset.cards || '[]') : []).map(card => ({ ...card, ...artwork[card.photoId] })))
-      const centre = source ? JSON.parse(source.dataset.centre || '{}') : { latitude: 34.0195, longitude: -118.4912 }
+      const artwork: Record<string, Artwork> = JSON.parse(source?.dataset.artwork || '{}')
+      const listings: Listing[] = JSON.parse(source?.dataset.cards || '[]')
+      const cards = state<Card[]>(listings.map(card => ({ ...card, ...artwork[card.photoId] })))
+      const centre: { latitude: number, longitude: number, radiusMeters?: number } = source
+        ? JSON.parse(source.dataset.centre || '{}')
+        : { latitude: 34.0195, longitude: -118.4912 }
 
       /*
        * The currency this region prices in, decided by the server.
@@ -576,11 +591,11 @@ const searchRemotely = everything.length >= listingLimit
        */
       const currency = (source && source.dataset.currency) || '$'
 
-      function withinBounds(card, box) {
+      function withinBounds(card: Card, box: MapBounds) {
         return card.lat >= box.south && card.lat <= box.north && card.lng >= box.west && card.lng <= box.east
       }
 
-      const extraCards = state([])
+      const extraCards = state<Card[]>([])
       const query = state('')
       const type = state('')
       const sort = state('distance')
@@ -591,31 +606,31 @@ const searchRemotely = everything.length >= listingLimit
       const fulfilment = state('')
       const when = state('any')
 
-      const entry = new URLSearchParams(location.search)
-      const mapView = state(entry.get('map') === '1')
+      const initialFilters = new URLSearchParams(location.search)
+      const mapView = state(initialFilters.get('map') === '1')
       const moreFilters = state(false)
-      const partnersOnly = state(entry.get('partners') === '1')
-      const followedOnly = state(entry.get('followed') === '1')
-      const localsOnly = state(entry.get('locals') === '1')
-      const rescueOnly = state(entry.get('rescue') === '1')
-      const myTasteOnly = state(entry.get('taste') === '1')
-      const followedProof = state({})
-      const favoriteCuisines = state([])
-      const dietaryTags = state([])
-      const cuisines = state([])
-      const maxPrice = state(Number(entry.get('maxPrice')) >= 1 && Number(entry.get('maxPrice')) <= 4 ? Number(entry.get('maxPrice')) : 4)
-      const minRating = state(Number(entry.get('minRating')) > 0 ? Number(entry.get('minRating')) : 0)
+      const partnersOnly = state(initialFilters.get('partners') === '1')
+      const followedOnly = state(initialFilters.get('followed') === '1')
+      const localsOnly = state(initialFilters.get('locals') === '1')
+      const rescueOnly = state(initialFilters.get('rescue') === '1')
+      const myTasteOnly = state(initialFilters.get('taste') === '1')
+      const followedProof = state<Record<string, PlaceProof>>({})
+      const favoriteCuisines = state<string[]>([])
+      const dietaryTags = state<string[]>([])
+      const cuisines = state<string[]>([])
+      const maxPrice = state(Number(initialFilters.get('maxPrice')) >= 1 && Number(initialFilters.get('maxPrice')) <= 4 ? Number(initialFilters.get('maxPrice')) : 4)
+      const minRating = state(Number(initialFilters.get('minRating')) > 0 ? Number(initialFilters.get('minRating')) : 0)
       const hoveredSlug = state('')
       const selectedPinSlug = state('')
       const followMap = state(false)
-      const bounds = state(null)
+      const bounds = state<MapBounds | null>(null)
       const pageSize = 18
       const limit = state(pageSize)
 
       const hasFollowedProof = derived(() => Object.keys(followedProof()).length > 0)
       const hasTastePreferences = derived(() => favoriteCuisines().length > 0 || dietaryTags().length > 0)
 
-      function proofFor(slug) {
+      function proofFor(slug: string) {
         const entry = followedProof()[slug]
         const list = Array.isArray(entry?.tasters) ? entry.tasters : Array.isArray(entry?.people) ? entry.people : []
         if (!list.length)
@@ -632,7 +647,7 @@ const searchRemotely = everything.length >= listingLimit
           .replace('{count}', String(Math.max(1, total - 1)))
       }
 
-      function matchesTaste(card) {
+      function matchesTaste(card: Card) {
         const favs = [...favoriteCuisines(), ...dietaryTags()]
         if (!favs.length)
           return false
@@ -673,7 +688,7 @@ const searchRemotely = everything.length >= listingLimit
       // Keep active filters reflected in the URL so Back navigation and shared links restore state cleanly.
       effect(() => {
         const params = new URLSearchParams(location.search)
-        const setOrDelete = (key, val) => {
+        const setOrDelete = (key: string, val: string | number) => {
           if (val)
             params.set(key, String(val))
           else
@@ -698,28 +713,25 @@ const searchRemotely = everything.length >= listingLimit
           history.replaceState(history.state, '', target)
       })
 
-      if (entry.get('q'))
-        query.set(entry.get('q'))
-      else if (entry.get('dietary'))
-        query.set(entry.get('dietary'))
+      query.set(initialFilters.get('q') || initialFilters.get('dietary') || '')
+      type.set(initialFilters.get('type') || '')
 
-      if (entry.get('sort') && ['recommended', 'distance', 'rating', 'name'].includes(entry.get('sort')))
-        sort.set(entry.get('sort'))
+      const requestedSort = initialFilters.get('sort')
+      if (requestedSort && ['recommended', 'distance', 'rating', 'name'].includes(requestedSort))
+        sort.set(requestedSort)
 
-      if (entry.get('type'))
-        type.set(entry.get('type'))
-
-      if (entry.get('when') === 'open')
+      if (initialFilters.get('when') === 'open')
         when.set('open')
 
-      if (['delivery', 'pickup', 'dinein'].includes(entry.get('fulfilment') || ''))
-        fulfilment.set(entry.get('fulfilment'))
+      const requestedFulfilment = initialFilters.get('fulfilment')
+      if (requestedFulfilment && ['delivery', 'pickup', 'dinein'].includes(requestedFulfilment))
+        fulfilment.set(requestedFulfilment)
 
       const filterCount = derived(() => cuisines().length + Number(maxPrice() < 4) + Number(minRating() > 0))
       const visibleCards = derived(() => shown().slice(0, limit()))
 
       const activeChips = derived(() => {
-        const list = []
+        const list: FilterChip[] = []
         if (fulfilment() === 'delivery')
           list.push({ kind: 'fulfilment', value: 'delivery', label: say('order.delivery', 'Delivery') })
         else if (fulfilment() === 'pickup')
@@ -757,7 +769,7 @@ const searchRemotely = everything.length >= listingLimit
         return list
       })
 
-      function removeChip(chip) {
+      function removeChip(chip: FilterChip) {
         if (chip.kind === 'fulfilment')
           fulfilment.set('')
         else if (chip.kind === 'when')
@@ -824,7 +836,7 @@ const searchRemotely = everything.length >= listingLimit
        * round trip before moving reads as a broken button. If the request
        * fails the heart goes back, which is the only honest thing it can do.
        */
-      const saved = state([])
+      const saved = state<string[]>([])
       const saveFailed = state(false)
 
       async function loadSaved() {
@@ -833,7 +845,7 @@ const searchRemotely = everything.length >= listingLimit
         if (!response || !response.ok)
           return
 
-        const { data } = await response.json()
+        const { data }: { data: Pick<SavedPlace, 'slug'>[] } = await response.json()
 
         saved.set(data.map(place => place.slug))
       }
@@ -841,7 +853,7 @@ const searchRemotely = everything.length >= listingLimit
       const savedReady = loadSaved()
       const pendingSaves = new Set()
 
-      async function toggleSaved(slug) {
+      async function toggleSaved(slug: string) {
         if (pendingSaves.has(slug))
           return
 
@@ -874,11 +886,11 @@ const searchRemotely = everything.length >= listingLimit
         }
       }
 
-      function setSaved(slug, value) {
+      function setSaved(slug: string, value: boolean) {
         saved.update(items => value ? [...new Set([...items, slug])] : items.filter(item => item !== slug))
       }
 
-      function toggleCuisine(value) {
+      function toggleCuisine(value: string) {
         cuisines.set(cuisines().includes(value) ? cuisines().filter(entry => entry !== value) : [...cuisines(), value])
       }
 
@@ -895,7 +907,7 @@ const searchRemotely = everything.length >= listingLimit
        * "All" and reachable by no filter.
        */
       const typeFilters = derived(() => {
-        const counts = []
+        const counts: { type: string, count: number, label: string, icon: string }[] = []
 
         for (const card of cards()) {
           const seen = counts.find(entry => entry.type === card.type)
@@ -924,7 +936,7 @@ const searchRemotely = everything.length >= listingLimit
        * result is a filter nobody wants twice.
        */
       const cuisineFilters = derived(() => {
-        const tally = new Map()
+        const tally = new Map<string, { value: string, label: string, count: number }>()
 
         for (const card of cards()) {
           for (const part of String(card.cuisine || '').split(',')) {
@@ -984,7 +996,7 @@ const searchRemotely = everything.length >= listingLimit
        * costing. Written twice, the two would drift and the count would start
        * advertising places the list would not show.
        */
-      function matches(options) {
+      function matches(options: { ignoreTime?: boolean }) {
         const words = query().trim().toLowerCase().split(/\s+/).filter(Boolean)
         const wanted = cuisines()
         const viewBox = followMap() ? bounds() : null
@@ -1045,7 +1057,7 @@ const searchRemotely = everything.length >= listingLimit
         })
       }
 
-      function recommendedRank(card) {
+      function recommendedRank(card: Card) {
         const count = Number(card.ratingCount || 0)
         const avg = Number(card.rating || 0)
         const bayesian = ((count / (count + 8)) * avg + (8 / (count + 8)) * 4.2) / 5
@@ -1073,19 +1085,21 @@ const searchRemotely = everything.length >= listingLimit
 
       // The tile icons, which are the category icons the covers use so the two
       // read as one vocabulary rather than two.
-      function typeIcon(value) {
-        return {
+      function typeIcon(value: string) {
+        const icons: Record<string, string> = {
           restaurant: 'restaurant-01',
           cafe: 'coffee-01',
           farm: 'plant-01',
           bakery: 'bread-01',
           grocery: 'shopping-basket-01',
           bar: 'drink',
-        }[value] || 'restaurant-01'
+        }
+
+        return icons[value] || 'restaurant-01'
       }
 
-      function label(value) {
-        const named = {
+      function label(value: string) {
+        const named: Record<string, string> = {
           restaurant: say('types.restaurant', 'Restaurants'),
           cafe: say('types.cafe', 'Coffee'),
           farm: say('types.farm', 'Farms'),
@@ -1105,14 +1119,14 @@ const searchRemotely = everything.length >= listingLimit
        * German and Dutch put it somewhere else; filling the placeholder here
        * lets the translation own the word order.
        */
-      function closedNote(count) {
-        return say('discover.show_closed', 'Show {count} more places outside current hours').replace('{count}', count)
+      function closedNote(count: number) {
+        return say('discover.show_closed', 'Show {count} more places outside current hours').replace('{count}', String(count))
       }
 
-      let searchTimer
-      let searchRequest
+      let searchTimer: ReturnType<typeof setTimeout> | undefined
+      let searchRequest: AbortController | undefined
 
-      function onQuery(value) {
+      function onQuery(value: string) {
         query.set(value)
 
         if (!searchRemotely)
@@ -1128,7 +1142,7 @@ const searchRemotely = everything.length >= listingLimit
           searchTimer = setTimeout(() => loadAdditionalMatches(term), 250)
       }
 
-      async function loadAdditionalMatches(term) {
+      async function loadAdditionalMatches(term: string) {
         const request = new AbortController()
         searchRequest = request
         const params = new URLSearchParams({
@@ -1143,7 +1157,7 @@ const searchRemotely = everything.length >= listingLimit
           if (!response.ok)
             return
 
-          const { data } = await response.json()
+          const { data }: { data: BusinessResult[] } = await response.json()
           if (request.signal.aborted)
             return
 
@@ -1180,8 +1194,8 @@ const searchRemotely = everything.length >= listingLimit
        * not sitting on top of a result.
        */
       const mapRef = useRef('discoveryMap')
-      let map = null
-      let disposeMap = null
+      let map: TsMap | null = null
+      let disposeMap: (() => void) | null = null
 
       effect(() => {
         if (mapView())
@@ -1195,15 +1209,15 @@ const searchRemotely = everything.length >= listingLimit
 
       // Map popups use the same listing data as the grid. Hold names and other
       // listing text in text nodes, since they come from imported data.
-      function popupFor(card) {
+      function popupFor(card: Card) {
         const root = document.createElement('div')
         root.className = 'map-card'
 
         if (card.photo) {
           const figure = document.createElement('div')
           figure.className = 'cover map-card-photo'
-          figure.style.setProperty('--h', card.hue)
-          figure.style.setProperty('--h2', card.hueEnd)
+          figure.style.setProperty('--h', String(card.hue))
+          figure.style.setProperty('--h2', String(card.hueEnd))
 
           const image = document.createElement('img')
           image.className = 'cover-photo'
@@ -1264,7 +1278,7 @@ const searchRemotely = everything.length >= listingLimit
           shell.requestFullscreen?.().catch(() => {})
       }
 
-      function zoomBy(delta) {
+      function zoomBy(delta: number) {
         if (!map)
           return
 
@@ -1279,7 +1293,7 @@ const searchRemotely = everything.length >= listingLimit
           return
 
         navigator.geolocation.getCurrentPosition(
-          position => map.setView([position.coords.latitude, position.coords.longitude], 14),
+          position => map?.setView([position.coords.latitude, position.coords.longitude], 14),
           () => {},
           { enableHighAccuracy: true, timeout: 8000 },
         )
@@ -1309,7 +1323,7 @@ const searchRemotely = everything.length >= listingLimit
           if (!followMap())
             return
 
-          const edge = map.getBounds()
+          const edge = discoveryMap.map.getBounds()
 
           bounds.set({
             north: edge.getNorth(),

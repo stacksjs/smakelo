@@ -97,7 +97,7 @@ jobs:
           resources/components/ActiveOrderBanner.stx resources/components/EmptyStateCard.stx
           resources/components/LoadingScreen.stx resources/components/SocialAuthButton.stx
           resources/views/account.stx resources/views/index.stx resources/views/orders.stx resources/views/saved.stx resources/views/track.stx
-          resources/views/dashboard/marketplace.stx
+          resources/views/discover.stx resources/views/dashboard/marketplace.stx
           'resources/views/places/*.stx' resources/partials/place-body.stx
 
       - name: Check translation keys
