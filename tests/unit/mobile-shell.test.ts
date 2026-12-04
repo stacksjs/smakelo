@@ -2991,6 +2991,15 @@ describe('the native community and own profile', () => {
     })
     try {
       await screen.waitFor(() => screen.texts().includes('Do I need to book for a Friday night?'), 'the question is shown')
+      const communityLink = screen.byTestID('native-place-community-link')!
+      const scrollTarget = () => screen.byTestID('native-place-scroll')?.props.scrollTarget
+      expect(communityLink.props.accessibilityLabel).toBe('Ask the community')
+      expect(scrollTarget()).toBeNull()
+      screen.press(communityLink)
+      await screen.waitFor(() => Boolean(scrollTarget()), 'the Community button scrolls to the discussion')
+      expect(scrollTarget()).toEqual({ id: 'native-place-community', key: 1, animated: false })
+      screen.press(communityLink)
+      await screen.waitFor(() => (scrollTarget() as { key?: number })?.key === 2, 'the Community button can scroll to the same section again')
       expect(screen.texts()).toContain('Book if you can, the bar is for walk-ins.')
       expect(screen.texts()).toContain('From the business')
       expect(screen.texts()).toContain('Sign in to ask a question')

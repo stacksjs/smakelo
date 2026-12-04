@@ -14,6 +14,8 @@ const device = await startAndroidDevice(sdk, artifacts)
 async function openPlace() {
   await device.open(`places/${communityPlace}`)
   await device.visible('native-place-scroll')
+  await device.press('native-place-community-link', 'down')
+  await device.visible('native-place-community-title')
   await device.visible(fixture.threadText, 'down')
 }
 

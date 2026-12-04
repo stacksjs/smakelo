@@ -74,6 +74,11 @@ const extras = state<{ acceptsWaitlist: boolean, hasLoyalty: boolean, topDishIds
   dietaryTags: [],
 })
 const questions = state<CommunityQuestion[]>([])
+const communityJump = state(0)
+const communityTitle = derived(() => `${copy.t('community.title_lead')} ${copy.t('community.title_rest')}`)
+const communityScrollTarget = derived(() => communityJump() > 0
+  ? { id: 'native-place-community', key: communityJump(), animated: false }
+  : null)
 const signedIn = state(false)
 const questionOffset = state<number | null>(null)
 const thread = state<{ id: number, replies: CommunityAnswer[], nextOffset: number | null } | null>(null)
@@ -1507,7 +1512,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView :show="!dish() && !joiningPlan() && !addonsOpen() && !groupSheet()" class="flex-1 pb-10" keyboardDismissMode="on-drag" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-place-scroll">
+  <ScrollView :show="!dish() && !joiningPlan() && !addonsOpen() && !groupSheet()" class="flex-1 pb-10" keyboardDismissMode="on-drag" :refreshing="refreshing" @refresh="pullRefresh()" :scrollTarget="communityScrollTarget()" testID="native-place-scroll">
     <View :if="loading() && !place()">
       <LoadingScreen variant="cards" />
     </View>
@@ -1529,6 +1534,11 @@ onMount(() => {
         <Text :text="[place()?.cuisine || nativeBusinessType(copy, place()?.type), nativePriceTier(place()?.priceTier, currency()), nativeOpenLabel(place(), copy.t)].filter(Boolean).join(' · ')" :class="ui.subtitle" />
         <Text :show="place()?.address || place()?.city" :text="place()?.address && place()?.city && String(place()?.address).trim().toLowerCase() !== String(place()?.city).trim().toLowerCase() ? place()?.address + ', ' + place()?.city : (place()?.address || place()?.city || '')" :class="ui.caption" />
         <Text :show="place()?.description" :text="place()?.description" :class="ui.body" class="mt-1" />
+
+        <Pressable :show="place()?.isPartner" :class="ui.chip" class="self-start min-h-[44px] flex-row gap-1.5" accessibilityRole="button" :accessibilityLabel="communityTitle()" testID="native-place-community-link" @click="communityJump.set(communityJump() + 1)">
+          <Icon symbol="questionmark.bubble" :class="ui.iconGlyphInfo" />
+          <Text :class="ui.chipText" :text="communityTitle()" />
+        </Pressable>
 
         <View :show="localsRecommended() || proofLabel()" class="flex-row flex-wrap gap-2 mt-1">
           <View :show="localsRecommended()">
@@ -1819,7 +1829,7 @@ onMount(() => {
       </View>
 
       <View :show="place()?.isPartner" testID="native-place-community">
-        <Text :class="ui.sectionHeader" :text="copy.t('community.title_lead') + ' ' + copy.t('community.title_rest')" />
+        <Text :class="ui.sectionHeader" :text="communityTitle()" testID="native-place-community-title" />
         <View :show="signedIn()" :class="ui.card" class="gap-2.5">
           <TextInput :class="ui.input" maxLength="300" :placeholder="copy.t('community.ask_placeholder')" x-model="askDraft" testID="native-community-ask-input" />
           <Button :disabled="communityBusy() || communityLoading() || askDraft().trim().length < 8" :class="ui.action" :title="copy.t('community.ask')" testID="native-community-ask" @click="sendCommunity(null)" />

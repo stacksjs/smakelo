@@ -13,6 +13,8 @@ export async function prepareIosCommunity(origin: string) {
   const openPlace: SimulatorStep[] = [
     { command: 'openurl', url: `tipami://places/${communityPlace}` },
     { command: 'expectid', text: 'native-place-scroll', seconds: 45 },
+    ...tapAfterScrolling('native-place-community-link'),
+    { command: 'expectid', text: 'native-place-community-title' },
     { command: 'scrollto', text: fixture.threadText },
   ]
   function signIn(email: string): SimulatorStep[] {
