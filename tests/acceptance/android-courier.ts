@@ -165,11 +165,13 @@ try {
   await adb('reverse', 'tcp:47227', `tcp:${upstream.port}`)
   await adb('install', apk)
   await open('account')
+  await visible(`native-language-${locale}`)
+  await screenshot(`courier-account-before-sign-in-${locale}`)
   if (locale !== 'en') {
-    await press(`native-language-${locale}`, 'down')
+    await press(`native-language-${locale}`)
     await visible(copy.t('native.account.language_selected', { language: language.label }))
   }
-  await visible('native-account-email', 'up')
+  await visible('native-account-email', 'down')
   await enterText('native-account-email', assignment.email)
   await enterText('native-account-password', DEMO_PASSWORD, false)
   await press(copy.t('account.sign_in'))

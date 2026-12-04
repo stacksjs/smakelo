@@ -363,6 +363,28 @@ onMount(() => {
 
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-account-scroll">
+    <View :class="ui.card" class="gap-2 mt-4">
+      <Text :class="ui.title" :text="copy.t('footer.language')" />
+      <View class="flex-row flex-wrap gap-2">
+        <Pressable
+          :for="language in nativeLanguageOptions"
+          :key="language.code"
+          :class="copy.locale === language.code ? ui.chipActive : ui.chip"
+          :disabled="savingLanguage"
+          :accessibilityLabel="copy.locale === language.code ? copy.t('native.account.language_selected', { language: language.label }) : language.label"
+          :accessibilityState="{ selected: copy.locale === language.code }"
+          :testID="'native-language-' + language.code"
+          @click="changeLanguage(language.code)"
+        >
+          <Text :class="copy.locale === language.code ? ui.chipActiveText : ui.chipText" :text="language.label" />
+        </Pressable>
+      </View>
+      <Pressable :class="ui.secondary" :disabled="savingLanguage" @click="changeLanguage(null)">
+        <Text :class="ui.secondaryText" :text="copy.t('native.account.device_language')" />
+      </Pressable>
+      <Text :show="languageError" :text="copy.t('native.account.language_failed')" :class="ui.danger" />
+    </View>
+
     <View :if="loading() && !account()">
       <LoadingScreen variant="account" />
     </View>
@@ -567,28 +589,6 @@ onMount(() => {
           </Pressable>
         </View>
       </View>
-    </View>
-
-    <Text :class="ui.header" :text="copy.t('footer.language')" />
-    <View :class="ui.card" class="gap-2 border border-line">
-      <View class="flex-row flex-wrap gap-2">
-        <Pressable
-          :for="language in nativeLanguageOptions"
-          :key="language.code"
-          :class="copy.locale === language.code ? ui.chipActive : ui.chip"
-          :disabled="savingLanguage"
-          :accessibilityLabel="copy.locale === language.code ? copy.t('native.account.language_selected', { language: language.label }) : language.label"
-          :accessibilityState="{ selected: copy.locale === language.code }"
-          :testID="'native-language-' + language.code"
-          @click="changeLanguage(language.code)"
-        >
-          <Text :class="copy.locale === language.code ? ui.chipActiveText : ui.chipText" :text="language.label" />
-        </Pressable>
-      </View>
-      <Pressable :class="ui.secondary" :disabled="savingLanguage" @click="changeLanguage(null)">
-        <Text :class="ui.secondaryText" :text="copy.t('native.account.device_language')" />
-      </Pressable>
-      <Text :show="languageError" :text="copy.t('native.account.language_failed')" :class="ui.danger" />
     </View>
 
     <Text :class="ui.header" :text="copy.t('native.account.legal')" />
