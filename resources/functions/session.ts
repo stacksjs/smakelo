@@ -231,8 +231,16 @@ export function courierInvitationChallenge(): string {
 const socialInviteKey = 'tipami.social-invite'
 const socialInviteLifetime = 10 * 60_000
 
-export function socialSignInUrl(provider: string): string {
-  const redirectTo = globalThis.location.pathname
+/** Validate a relative post-login destination path, blocking protocol-relative open redirects. */
+export function safeNextPath(raw: string | null | undefined): string {
+  const value = String(raw || '').trim()
+  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\'))
+    return ''
+  return value
+}
+
+export function socialSignInUrl(provider: string, nextPath?: string): string {
+  const redirectTo = safeNextPath(nextPath) || globalThis.location.pathname
   return `/auth/${encodeURIComponent(provider)}?redirect_to=${encodeURIComponent(redirectTo)}`
 }
 

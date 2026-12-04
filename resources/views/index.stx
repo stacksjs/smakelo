@@ -506,7 +506,7 @@ function typeIcon(type: string) {
         </section>
       @endif
 
-      <TrendingDishesRail market="{{ activityMarket }}" limit="6" />
+      <TrendingDishesRail market="{{ region.market }}" limit="6" />
 
       @if (openCards.length > 0)
         <section class="home-section" aria-labelledby="home-open">

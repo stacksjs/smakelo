@@ -40,7 +40,7 @@ export { placeMap, placeHandlers } from '../../../resources/functions/place-page
 export type { PlaceSignals } from '../../../resources/functions/place-page'
 export { newRatingForm, rateHandlers, MAX_DISH_PHOTOS } from '../../../resources/functions/rate-order'
 export type { RateSignals } from '../../../resources/functions/rate-order'
-export { loadAuthToken, setAuthToken, clearAuthToken, send, upload, patch, discard, apiGet, csrfToken, visitorToken, authToken, courierInvitationChallenge, socialSignInUrl, rememberSocialInvitation, takeSocialSignInReturn, money, me, forgetMe, may, ACCOUNT_CHANGED, WALLET_CHANGED } from '../../../resources/functions/session'
+export { loadAuthToken, setAuthToken, clearAuthToken, send, upload, patch, discard, apiGet, csrfToken, visitorToken, authToken, courierInvitationChallenge, safeNextPath, socialSignInUrl, rememberSocialInvitation, takeSocialSignInReturn, money, me, forgetMe, may, ACCOUNT_CHANGED, WALLET_CHANGED } from '../../../resources/functions/session'
 export type { MeState } from '../../../resources/functions/session'
 export { snapCoord, createTableManager, TABLE_ZONE_SUGGESTIONS, TABLE_SEAT_PRESETS } from '../../../resources/functions/table-manager'
 export type { ManagedTableItem, ManagedTableSetup, TableManagerMessages } from '../../../resources/functions/table-manager'

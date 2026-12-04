@@ -142,11 +142,11 @@ const chromeStrings = JSON.stringify({
           {{ t('nav.farms') }}
         </a>
       @endif
-      <a href="{{ navPrefix }}/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
+      <a :if="accountName()" x-cloak href="{{ navPrefix }}/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
         <i class="h-4 w-4 i-hugeicons-favourite" aria-hidden="true"></i>
         {{ t('nav.favorites') }}
       </a>
-      <a href="{{ navPrefix }}/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
+      <a :if="accountName()" x-cloak href="{{ navPrefix }}/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
         <i class="h-4 w-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
         {{ t('nav.orders') }}
       </a>
@@ -222,11 +222,19 @@ const chromeStrings = JSON.stringify({
     <i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i>
     <span>{{ t('nav.discover') }}</span>
   </a>
-  <a href="{{ navPrefix }}/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
+  <a :if="!accountName()" href="{{ navPrefix }}/community?region={{ navRegion.slug }}" :href="communityPath(navQuery.get('region'))" aria-current="{{ canonicalPath === '/community' ? 'page' : 'false' }}" :aria-current="currentPage('/community')">
+    <i class="h-5 w-5 i-hugeicons-user-group" aria-hidden="true"></i>
+    <span>{{ t('nav.community') }}</span>
+  </a>
+  <a :if="!accountName()" href="{{ navPrefix }}/partner" aria-current="{{ canonicalPath === '/partner' ? 'page' : 'false' }}" :aria-current="currentPage('/partner')">
+    <i class="h-5 w-5 i-hugeicons-store-01" aria-hidden="true"></i>
+    <span>{{ t('footer.for_business') }}</span>
+  </a>
+  <a :if="accountName()" x-cloak href="{{ navPrefix }}/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
     <i class="h-5 w-5 i-hugeicons-favourite" aria-hidden="true"></i>
     <span>{{ t('nav.favorites') }}</span>
   </a>
-  <a href="{{ navPrefix }}/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
+  <a :if="accountName()" x-cloak href="{{ navPrefix }}/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
     <i class="h-5 w-5 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
     <span>{{ t('nav.orders') }}</span>
   </a>

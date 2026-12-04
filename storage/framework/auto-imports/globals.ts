@@ -134,6 +134,7 @@ declare global {
   const visitorToken: typeof autoImports.visitorToken
   const authToken: typeof autoImports.authToken
   const courierInvitationChallenge: typeof autoImports.courierInvitationChallenge
+  const safeNextPath: typeof autoImports.safeNextPath
   const socialSignInUrl: typeof autoImports.socialSignInUrl
   const rememberSocialInvitation: typeof autoImports.rememberSocialInvitation
   const takeSocialSignInReturn: typeof autoImports.takeSocialSignInReturn

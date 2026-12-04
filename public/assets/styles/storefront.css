@@ -4426,13 +4426,68 @@ html::view-transition-group(stx-content) {
 .trending-dish-card {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: .75rem;
-  padding: 1.05rem 1.1rem;
+  overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: 1.15rem;
   background: var(--paper-raised);
+  box-shadow: var(--shadow-rest);
   transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out), border-color 240ms var(--ease-out);
+}
+
+.trending-dish-cover {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  overflow: hidden;
+}
+
+.trending-dish-price {
+  position: absolute;
+  right: .75rem;
+  bottom: .75rem;
+  z-index: 2;
+  padding: .25rem .6rem;
+  border-radius: 999px;
+  background: rgb(18 18 23 / .78);
+  color: #fff;
+  font-size: .75rem;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+
+.trending-dish-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: .35rem;
+  padding: .95rem 1.05rem 1.05rem;
+}
+
+.trending-dish-copy h3 {
+  font-size: .95rem;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -.015em;
+  color: var(--ink);
+}
+
+.trending-dish-place {
+  font-size: .8125rem;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trending-dish-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+  margin-top: auto;
+  padding-top: .35rem;
+  font-size: .75rem;
+  color: var(--ink-soft);
 }
 
 @media (hover: hover) {

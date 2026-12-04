@@ -75,6 +75,9 @@ const clientStrings = JSON.stringify({
   'account.role_farmer': t('account.role_farmer'),
   'account.role_courier': t('account.role_courier'),
   'account.role_customer': t('account.role_customer'),
+  'account.redirect_orders': t('account.redirect_orders'),
+  'account.redirect_saved': t('account.redirect_saved'),
+  'account.redirect_default': t('account.redirect_default'),
 })
 
 const pageTitle = t('meta.account_title')
@@ -325,12 +328,23 @@ const canonicalPath = '/account'
               </div>
             </div>
 
+            <p
+              :if="redirectPrompt()"
+              x-cloak
+              role="status"
+              class="flex gap-2.5 items-center mt-5 px-3.5 py-2.5 text-[13.5px] rounded-xl"
+              style="background: var(--accent-soft); color: var(--ink); border: 1px solid color-mix(in srgb, var(--action) 25%, var(--line))"
+            >
+              <i class="flex-none h-4 w-4 i-hugeicons-user-circle" style="color: var(--action)" aria-hidden="true"></i>
+              <span>{{ redirectPrompt() }}</span>
+            </p>
+
             <div :if="providers().length" class="mt-6 social-auth-stack">
               <div :if="appleProvider()" x-cloak>
                 <SocialAuthButton
                   provider="apple"
                   :label="say('account.continue_apple', appleProvider()?.label || 'Continue with Apple')"
-                  :href="socialSignInUrl('apple')"
+                  :href="socialSignInUrl('apple', nextPath)"
                   :configured="Boolean(appleProvider()?.configured)"
                   :setupLabel="say('account.provider_setup_needed', 'Setup needed')"
                   @press="rememberSocialInvitation(invitationChallenge)"
@@ -340,7 +354,7 @@ const canonicalPath = '/account'
                 <SocialAuthButton
                   provider="google"
                   :label="say('account.continue_google', googleProvider()?.label || 'Continue with Google')"
-                  :href="socialSignInUrl('google')"
+                  :href="socialSignInUrl('google', nextPath)"
                   :configured="Boolean(googleProvider()?.configured)"
                   :setupLabel="say('account.provider_setup_needed', 'Setup needed')"
                   @press="rememberSocialInvitation(invitationChallenge)"
@@ -437,10 +451,23 @@ const canonicalPath = '/account'
       import { say } from '../functions/i18n'
       import {
         apiGet, authToken, clearAuthToken, courierInvitationChallenge, forgetMe, loadAuthToken, me,
-        rememberSocialInvitation, send, setAuthToken, socialSignInUrl, takeSocialSignInReturn, visitorToken,
+        rememberSocialInvitation, safeNextPath, send, setAuthToken, socialSignInUrl, takeSocialSignInReturn, visitorToken,
       } from '../functions/session'
 
       type InvitationPreview = Extract<Awaited<ReturnType<typeof previewCourierInvitation>>, { data: unknown }>['data']
+
+      const accountParams = useSearchParams()
+      const nextPath = safeNextPath(accountParams.get('next'))
+      const redirectPrompt = derived(() => {
+        if (!nextPath)
+          return ''
+        const normalized = nextPath.replace(/^\/(?:en|de|nl)(?=\/|$)/, '')
+        if (normalized.startsWith('/orders'))
+          return say('account.redirect_orders', 'Sign in or create an account to view your orders and live delivery history.')
+        if (normalized.startsWith('/saved'))
+          return say('account.redirect_saved', 'Sign in or create an account to view your saved places and curated lists.')
+        return say('account.redirect_default', 'Sign in or create an account to continue.')
+      })
 
       const user = state<AccountState['user']>(null)
       const accountLoading = state(true)
@@ -696,8 +723,13 @@ const canonicalPath = '/account'
           providers.set(Array.isArray(data.providers) ? data.providers : [])
           carries.set(data.carries)
           account.set(loadedAccount)
-          if (data.user)
+          if (data.user) {
+            if (nextPath && !invitationChallenge) {
+              globalThis.location.assign(nextPath)
+              return
+            }
             await Promise.all([loadAddresses(), reviewInvitation(), loadPublicHandle(token)])
+          }
           else
             publicHandle.set('')
         }
@@ -864,6 +896,10 @@ const canonicalPath = '/account'
           }
 
           await establishAccount(payload.access_token)
+          if (nextPath && !invitationChallenge) {
+            globalThis.location.assign(nextPath)
+            return
+          }
           await load()
         }
         catch {
