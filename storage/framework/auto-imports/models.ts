@@ -46,6 +46,7 @@ export { default as OrderConnectPayment } from '../../../app/Models/OrderConnect
 export { default as OrderIdempotency } from '../../../app/Models/OrderIdempotency'
 export { default as OrderItem } from '../../../app/Models/OrderItem'
 export { default as OrderItemModifier } from '../../../app/Models/OrderItemModifier'
+export { default as OrderLoyaltyRedemption } from '../../../app/Models/OrderLoyaltyRedemption'
 export { default as OrderMessage } from '../../../app/Models/OrderMessage'
 export { default as OrderPhoto } from '../../../app/Models/OrderPhoto'
 export { default as OrderWalletAllocation } from '../../../app/Models/OrderWalletAllocation'

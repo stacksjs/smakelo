@@ -1,5 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { storeJob } from '@stacksjs/queue/utils'
+import { restoreOrderLoyaltyReward } from '../Loyalty/order-redemptions'
 import { releaseOrderWalletCredit } from '../Loyalty/wallet-credit'
 import { ledgerDescription } from '../Money/entry-description'
 import { isWalletTransferPlan, orderConnectPayment } from '../Payment/order-connect'
@@ -90,6 +91,7 @@ export async function recordOrderCancellation(
   await db.updateTable('orders').set({ status: 'CANCELLED', updated_at: new Date().toISOString() })
     .where('id', '=', orderId).execute()
   await releaseOrderWalletCredit(orderId)
+  await restoreOrderLoyaltyReward(orderId)
   await db.updateTable('delivery_offers').set({ status: 'withdrawn', updated_at: new Date().toISOString() })
     .where('order_id', '=', orderId).where('status', '=', 'pending').execute()
 

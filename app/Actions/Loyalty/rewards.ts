@@ -206,19 +206,23 @@ export async function previewCheckoutLoyaltyDiscount(
   orderSubtotalCents: number,
 ): Promise<{
   eligible: boolean
+  cardId: number | null
   stamps: number
   targetStamps: number
   discountCents: number
   rewardPercent: number
   expired: boolean
+  allowStackingWithPromos: boolean
 }> {
   const config = await getMarketplaceConfig()
+  const allowStackingWithPromos = config.loyalty.allowStackingWithPromos
+  const unavailable = { eligible: false, cardId: null, stamps: 0, targetStamps: 0, discountCents: 0, rewardPercent: 0, expired: false, allowStackingWithPromos }
   if (!config.features.loyalty)
-    return { eligible: false, stamps: 0, targetStamps: 0, discountCents: 0, rewardPercent: 0, expired: false }
+    return unavailable
 
   const customerIds = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
   if (!customerIds.length)
-    return { eligible: false, stamps: 0, targetStamps: 0, discountCents: 0, rewardPercent: 0, expired: false }
+    return unavailable
 
   const biz = await db.selectFrom('businesses')
     .where('slug', '=', businessSlug)
@@ -226,34 +230,47 @@ export async function previewCheckoutLoyaltyDiscount(
     .select(['id', 'loyalty_target_stamps', 'loyalty_reward_cents', 'loyalty_reward_percent', 'loyalty_min_order_cents', 'features_json'] as never)
     .executeTakeFirst() as Record<string, unknown> | undefined
   if (!biz || !parseBusinessFeatures(biz.features_json).loyaltyEnabled)
-    return { eligible: false, stamps: 0, targetStamps: 0, discountCents: 0, rewardPercent: 0, expired: false }
+    return unavailable
 
   const target = Number(biz.loyalty_target_stamps ?? 0)
   if (target <= 0)
-    return { eligible: false, stamps: 0, targetStamps: 0, discountCents: 0, rewardPercent: 0, expired: false }
+    return unavailable
 
-  const card = await db.selectFrom('loyalty_cards')
+  const cards = await db.selectFrom('loyalty_cards')
     .where('business_id', '=', Number(biz.id))
     .where('customer_id', 'in', customerIds)
-    .select(['stamps', 'updated_at'] as never)
-    .executeTakeFirst() as { stamps?: number, updated_at?: string } | undefined
-
-  const evaluated = evaluateConfigurablePunchCard({
-    currentStamps: Number(card?.stamps ?? 0),
+    .select(['id', 'stamps', 'updated_at'])
+    .orderBy('stamps', 'desc')
+    .orderBy('id', 'asc')
+    .execute()
+  const terms = {
     targetStamps: target,
     rewardCents: Number(biz.loyalty_reward_cents ?? 0),
     rewardPercent: Number(biz.loyalty_reward_percent ?? 0),
     minimumOrderCents: Number(biz.loyalty_min_order_cents ?? 0),
-    lastStampAt: card?.updated_at ?? null,
-  }, orderSubtotalCents, config)
+  }
+  const offers = cards.map(card => ({
+    cardId: Number(card.id),
+    evaluated: evaluateConfigurablePunchCard({
+      ...terms,
+      currentStamps: Number(card.stamps),
+      lastStampAt: card.updated_at ?? null,
+    }, orderSubtotalCents, config),
+  }))
+  const offer = offers.find(item => item.evaluated.canRedeem) ?? offers[0]
+  if (!offer)
+    return { ...unavailable, targetStamps: target }
 
+  const { evaluated, cardId } = offer
   return {
     eligible: evaluated.canRedeem,
+    cardId: evaluated.canRedeem ? cardId : null,
     stamps: evaluated.currentStamps,
     targetStamps: evaluated.targetStamps,
     discountCents: evaluated.discountCents,
     rewardPercent: evaluated.rewardPercent,
     expired: evaluated.expired,
+    allowStackingWithPromos,
   }
 }
 

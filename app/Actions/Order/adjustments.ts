@@ -10,6 +10,7 @@ import { localTime } from '../Business/hours'
 import { validAddressPoint } from '../Customer/address-registry'
 import { deliveryAddressLine, distanceToDestination, resolveDeliveryAddress } from '../Customer/delivery-destination'
 import { t } from '../Locale/translate'
+import { orderLoyaltyDiscount } from '../Loyalty/order-redemptions'
 import { ledgerDescription } from '../Money/entry-description'
 import { stripeAdjustments } from '../Payment/adjustment-charge'
 import { connectAllocation, connectFee, isDestinationChargePlan, orderConnectPayment } from '../Payment/order-connect'
@@ -331,7 +332,7 @@ async function storedLines(orderId: number): Promise<PricedLine[]> {
   }))
 }
 
-async function storedDiscount(order: Record<string, unknown>): Promise<Discount | null> {
+async function storedDiscount(order: Record<string, unknown>, loyaltyDiscountCents: number): Promise<Discount | null> {
   if (order.coupon_id != null) {
     const coupon = await db.selectFrom('coupons').where('id', '=', Number(order.coupon_id))
       .select(['discount_type', 'discount_value', 'max_discount_amount']).executeTakeFirst() as Record<string, unknown> | undefined
@@ -344,7 +345,7 @@ async function storedDiscount(order: Record<string, unknown>): Promise<Discount 
     }
   }
 
-  const taken = Number(order.discount_amount ?? 0)
+  const taken = Number(order.discount_amount ?? 0) - loyaltyDiscountCents
   return taken > 0 ? { type: 'fixed_amount', value: taken } : null
 }
 
@@ -365,6 +366,7 @@ async function storedInput(subject: Subject): Promise<PricingInput | null> {
     distanceMeters = distance
   }
 
+  const loyaltyDiscountCents = await orderLoyaltyDiscount(Number(order.id))
   return {
     lines: await storedLines(Number(order.id)),
     fulfilment: fulfilmentOf(order),
@@ -376,7 +378,8 @@ async function storedInput(subject: Subject): Promise<PricingInput | null> {
     merchantDelivery: Number(order.merchant_delivery) === 1,
     deliverySpeed: order.delivery_speed === 'priority' ? 'priority' : 'standard',
     storeTipCents: Number(order.store_tip_cents ?? 0),
-    discount: await storedDiscount(order),
+    discount: await storedDiscount(order, loyaltyDiscountCents),
+    loyaltyDiscountCents,
   }
 }
 

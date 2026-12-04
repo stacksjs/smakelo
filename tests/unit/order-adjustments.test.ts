@@ -8,7 +8,7 @@ import type { CheckoutProvider } from '../../app/Actions/Payment/checkout'
 import { confirmAdjustment, listAdjustments, nativeAdjustmentGrant, payAdjustment, quoteAdjustment, requestAdjustment, settleAdjustment, settleAdjustmentEvent } from '../../app/Actions/Order/adjustments'
 import { trackOrder } from '../../app/Actions/Order/api'
 import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
-import { placeOrder } from '../../app/Actions/Order/place'
+import { placeOrder, previewOrder } from '../../app/Actions/Order/place'
 import { PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { reconcileOrderCancellation } from '../../app/Actions/Order/refund'
 import { preparePayment, settleOrderPaymentEvent } from '../../app/Actions/Payment/checkout'
@@ -277,6 +277,32 @@ describe('an order nobody has paid for yet is simply changed', () => {
     // The code was counted when the order was placed, and adding to the order is not using it again.
     assertDatabaseHas('coupons', { id: couponId, usage_count: 1 })
     expect(ledger(placed.orderId).filter(row => row.description_key === 'food_and_drink').map(row => row.amount_cents)).toEqual([1800, 720])
+  })
+
+  test('adding food keeps the recorded stamp reward while repricing a stacked percentage promo', async () => {
+    const fixture = shop()
+    await db.updateTable('businesses').set({ loyalty_target_stamps: 3, loyalty_reward_cents: 600 })
+      .where('id', '=', fixture.businessId).execute()
+    const [cardId] = database.seed('loyalty_cards', [{ uuid: crypto.randomUUID(), business_id: fixture.businessId, customer_id: fixture.customerId, stamps: 3 }])
+    const [couponId] = database.seed('coupons', [{
+      uuid: crypto.randomUUID(), business_id: fixture.businessId, code: 'ASHOP10', status: 'Active', is_active: 1,
+      discount_type: 'percentage', discount_value: 10, usage_count: 0,
+    }])
+    const request = {
+      ...buyer, businessSlug: 'a-shop', fulfilment: 'delivery' as const, deliveryAddressId: fixture.nearId, tipCents: 300,
+      lines: [{ productId: fixture.dishId, quantity: 2 }], promoCode: 'ASHOP10', useLoyaltyReward: true,
+    }
+    const quote = await previewOrder(request)
+    expect(quote).toMatchObject({ ok: true, pricing: { discountCents: 800, loyaltyRewardAppliedCents: 600 } })
+    if (!quote.ok)
+      throw new Error('The reward and promo can be combined')
+    const placed = await place(fixture, { ...request, placementKey: crypto.randomUUID(), expectedTotalCents: quote.pricing.totalCents })
+    const changed = await requestAdjustment(placed.trackingToken, buyer, { kind: 'items', lines: [{ productId: fixture.sideId, quantity: 2 }] }, provider().load)
+    expect(changed).toMatchObject({ ok: true })
+    expect(await whole(placed.orderId)).toMatchObject({ subtotal_cents: 2800, discount_amount: 880, coupon_id: couponId })
+    assertDatabaseHas('order_loyalty_redemptions', { order_id: placed.orderId, discount_cents: 600, stamps_spent: 3 })
+    assertDatabaseHas('loyalty_cards', { id: cardId, stamps: 0, lifetime_redemptions: 1 })
+    assertDatabaseHas('coupons', { id: couponId, usage_count: 1 })
   })
 
   test('what cannot be ordered cannot be added', async () => {

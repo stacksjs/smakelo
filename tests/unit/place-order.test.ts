@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { config } from '@stacksjs/config'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { createOrder, ordersForBuyer, quoteOrder, trackOrder, updateTrackedDelivery } from '../../app/Actions/Order/api'
+import { recordOrderCancellation } from '../../app/Actions/Order/cancel'
 import { expireWalletCheckout } from '../../app/Actions/Order/wallet-checkout'
 import { PRIORITY_FEE_CENTS } from '../../app/Actions/Order/pricing'
 import { placeOrder, previewOrder } from '../../app/Actions/Order/place'
@@ -137,6 +139,65 @@ test('a checkout quote includes only its buyer’s available credit in the resta
   expect(guest.pricing.walletCreditAvailableCents).toBeUndefined()
   expect(own.pricing.totalCents).toBe(guest.pricing.totalCents)
   assertDatabaseCount('order_wallet_allocations', 0)
+})
+
+test('checkout records the real loyalty discount with its stamp debit, and cancellation restores the stamps once', async () => {
+  const { businessId, productId } = seedShop({ loyalty_target_stamps: 3, loyalty_reward_percent: 50 })
+  const visitorToken = 'loyaltycheckoutvisitor123'
+  const [customerId] = database.seed('customers', [{ name: 'Buyer', email: `visitor-${visitorToken}@demo.tipami.invalid`, avatar: '' }])
+  const [cardId] = database.seed('loyalty_cards', [{ uuid: crypto.randomUUID(), customer_id: customerId, business_id: businessId, stamps: 3 }])
+  const basket = order({ visitorToken, useLoyaltyReward: true }, [{ productId, quantity: 1 }])
+  expect(await quoteOrder({ ...basket, visitorToken: 'anothercheckoutvisitor123' })).toMatchObject({ ok: false, code: 'loyalty_reward_unavailable' })
+  const quote = await quoteOrder(basket)
+  expect(quote).toMatchObject({ ok: true, pricing: { subtotalCents: 1000, discountCents: 500, loyaltyRewardAppliedCents: 500 } })
+  assertDatabaseHas('loyalty_cards', { id: cardId, stamps: 3 })
+  if (!quote.ok)
+    throw new Error('An eligible buyer can quote the reward')
+
+  const placementKey = crypto.randomUUID()
+  expect(await createOrder({ ...basket, placementKey, expectedTotalCents: 1 })).toMatchObject({ ok: false, code: 'order_total_changed' })
+  assertDatabaseHas('loyalty_cards', { id: cardId, stamps: 3 })
+  const request = { ...basket, placementKey, expectedTotalCents: quote.pricing.totalCents }
+  const competingRequests = [request, { ...request, placementKey: crypto.randomUUID() }]
+  const results = await Promise.all(competingRequests.map(candidate => createOrder(candidate)))
+  const winner = results.findIndex(result => result.ok)
+  const placed = results[winner]
+  expect(placed).toMatchObject({ ok: true, pricing: { discountCents: 500, totalCents: quote.pricing.totalCents } })
+  expect(results.find(result => !result.ok)).toMatchObject({ ok: false, code: 'loyalty_reward_unavailable' })
+  if (!placed?.ok)
+    throw new Error('The reviewed reward can be placed')
+  const winningRequest = competingRequests[winner]
+  expect(await createOrder(winningRequest)).toMatchObject({ ok: true, orderId: placed.orderId, replayed: true })
+  expect(await createOrder({ ...winningRequest, useLoyaltyReward: false })).toMatchObject({ ok: false, code: 'order_attempt_conflict' })
+  assertDatabaseHas('orders', { id: placed.orderId, discount_amount: 500 })
+  assertDatabaseHas('loyalty_cards', { id: cardId, stamps: 0, lifetime_redemptions: 1 })
+  assertDatabaseHas('order_loyalty_redemptions', { order_id: placed.orderId, loyalty_card_id: cardId, discount_cents: 500, stamps_spent: 3 })
+  assertDatabaseCount('store_credits', 0)
+
+  for (let attempt = 0; attempt < 2; attempt++)
+    await db.transaction(() => recordOrderCancellation(placed.orderId, null), sqliteWriteOptions())
+  assertDatabaseHas('loyalty_cards', { id: cardId, stamps: 3, lifetime_redemptions: 0 })
+})
+
+test('a full stamp reward lets the kitchen receive a free pickup without card payment', async () => {
+  const { businessId, productId } = seedShop({ loyalty_target_stamps: 3, loyalty_reward_percent: 100 })
+  const visitorToken = 'loyaltyfreepickupvisitor'
+  const [customerId] = database.seed('customers', [{ name: 'Buyer', email: `visitor-${visitorToken}@demo.tipami.invalid`, avatar: '' }])
+  database.seed('loyalty_cards', [{ uuid: crypto.randomUUID(), customer_id: customerId, business_id: businessId, stamps: 3 }])
+  const originalStripe = config.payment.stripe
+  config.payment.stripe = { ...originalStripe, secretKey: 'sk_test_full_loyalty', publishableKey: 'pk_test_full_loyalty' }
+  try {
+    const basket = order({ visitorToken, useLoyaltyReward: true }, [{ productId, quantity: 1 }])
+    const placed = await createOrder({ ...basket, placementKey: crypto.randomUUID(), expectedTotalCents: 0 })
+    expect(placed).toMatchObject({ ok: true, pricing: { totalCents: 0, loyaltyRewardAppliedCents: 1000 } })
+    if (!placed.ok)
+      throw new Error('The full reward covers the food')
+    assertDatabaseHas('orders', { id: placed.orderId, requires_checkout_payment: 0, total_amount: 0 })
+    assertDatabaseCount('payments', 0)
+  }
+  finally {
+    config.payment.stripe = originalStripe
+  }
 })
 
 test('a wallet quote separates the full order price from the selected tender without reserving credit', async () => {

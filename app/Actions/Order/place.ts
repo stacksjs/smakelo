@@ -6,6 +6,9 @@ import { tableTabForCode } from '../Dine/tables'
 import { t } from '../Locale/translate'
 import { marketTimezone } from '../Business/business-hours'
 import { localTime, openStatus } from '../Business/hours'
+import type { OrderLoyaltyReward } from '../Loyalty/order-redemptions'
+import { spendOrderLoyaltyReward } from '../Loyalty/order-redemptions'
+import { previewCheckoutLoyaltyDiscount } from '../Loyalty/rewards'
 import { captureOrderWalletCredit, reserveOrderWalletCredit, walletCreditBalance } from '../Loyalty/wallet-credit'
 import { ledgerDescription } from '../Money/entry-description'
 import { destinationIsReady } from '../Payment/merchant-connect'
@@ -22,7 +25,7 @@ import { firstEstimateMinutes } from './arrival-window'
 import { readPins, storedPins } from './pins'
 import { groupOrderLines, markGroupOrdered } from './group'
 import { redeemPromo, resolvePromo } from './promo'
-import { lineTotalCents, platformFeePercent, priceOrder } from './pricing'
+import { lineTotalCents, platformFeePercent, priceOrder, promoDiscount } from './pricing'
 import { newTrackingCode } from './tracking-stream'
 import { enqueueWalletCheckoutExpiry, walletCheckoutSeconds } from './wallet-checkout'
 
@@ -78,6 +81,7 @@ export interface PlaceOrderInput {
   storeTipCents?: number
   /** The restaurant's promo code, as typed. */
   promoCode?: string
+  useLoyaltyReward?: boolean
   /** Where to leave it, where the entrance is and where to park, as the buyer pinned them. Untrusted until checked against the address. */
   pins?: unknown
   /** How the buyer means to pay: by card, or with the phone's wallet. */
@@ -91,9 +95,9 @@ export interface PlaceOrderInput {
   groupCode?: string
 }
 
-type CheckoutPricing = ReturnType<typeof priceOrder> & { walletCreditAppliedCents?: number, cashDueCents?: number }
+type CheckoutPricing = ReturnType<typeof priceOrder> & { walletCreditAppliedCents?: number, cashDueCents?: number, loyaltyRewardAppliedCents?: number }
 
-export type CheckoutQuotePricing = CheckoutPricing & { walletCreditAvailableCents?: number, walletCreditUsableCents?: number }
+export type CheckoutQuotePricing = CheckoutPricing & { walletCreditAvailableCents?: number, walletCreditUsableCents?: number, loyaltyRewardAvailableCents?: number }
 
 export interface PlacedOrder {
   ok: true
@@ -111,7 +115,7 @@ export interface PlacedOrder {
 export interface RejectedOrder {
   ok: false
   reason: string
-  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'order_total_changed' | 'menu_item_time_unavailable' | 'promo_invalid' | 'group_unavailable' | 'destination_payment_unavailable' | 'wallet_credit_amount' | 'wallet_checkout_unavailable' | 'wallet_card_minimum'
+  code?: 'address_unconfirmed' | 'address_outside_delivery' | 'market_orders_paused' | 'order_closed' | 'order_time_unavailable' | 'order_attempt_conflict' | 'order_total_changed' | 'menu_item_time_unavailable' | 'promo_invalid' | 'loyalty_reward_unavailable' | 'group_unavailable' | 'destination_payment_unavailable' | 'wallet_credit_amount' | 'wallet_checkout_unavailable' | 'wallet_card_minimum'
 }
 
 interface PreparedOrder {
@@ -126,6 +130,7 @@ interface PreparedOrder {
   scheduledFor: string | null
   timeZone: string | null
   promo: Promo | null
+  loyaltyReward: OrderLoyaltyReward | null
   /** The lines as asked for, which for a group order are the group's and not the request's. */
   requested: OrderRequestLine[]
   /** The group this order checks out, or null for an order of one. */
@@ -143,12 +148,17 @@ export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<
     return { ok: false, reason: t('checkout.wallet_checkout_unavailable'), code: 'wallet_checkout_unavailable' }
 
   const cardCheckout = cardCheckoutFor(input)
-  const prepared = await prepareOrder(input, cardCheckout && credit === 0, now)
+  const prepared = await prepareOrder(input, cardCheckout && credit === 0, now, true)
 
   if (!prepared.ok)
     return prepared
+  const pricing: CheckoutQuotePricing = {
+    ...prepared.pricing,
+    ...(prepared.loyaltyReward ? { loyaltyRewardAvailableCents: prepared.loyaltyReward.discountCents } : {}),
+    ...(input.useLoyaltyReward && prepared.loyaltyReward ? { loyaltyRewardAppliedCents: prepared.loyaltyReward.discountCents } : {}),
+  }
   if (input.fulfilment === 'dine_in')
-    return { ok: true, pricing: prepared.pricing }
+    return { ok: true, pricing }
 
   const customers = await customerIdsForBuyer(input.visitorToken, input.userId)
   const available = await walletCreditBalance(customers, prepared.currency, Number(prepared.business.id))
@@ -170,7 +180,7 @@ export async function previewOrder(input: PlaceOrderInput, now?: Date): Promise<
   return {
     ok: true,
     pricing: {
-      ...prepared.pricing,
+      ...pricing,
       ...(available > 0 ? { walletCreditAvailableCents: available, walletCreditUsableCents: usableCents } : {}),
       ...(credit > 0 ? { walletCreditAppliedCents: credit, cashDueCents } : {}),
     },
@@ -186,6 +196,11 @@ function cardCheckoutFor(input: PlaceOrderInput): boolean {
 }
 
 class WalletReservationLost extends Error {}
+class LoyaltyRewardLost extends Error {}
+
+function loyaltyRewardUnavailable(): RejectedOrder {
+  return { ok: false, reason: t('tipami_features.checkout_loyalty_unavailable'), code: 'loyalty_reward_unavailable' }
+}
 
 /** The demo seeder uses checkout pricing and accounting without opening Stripe checkout. */
 export async function placeDemoOrder(input: PlaceOrderInput, now: Date): Promise<PlacedOrder | RejectedOrder> {
@@ -198,9 +213,9 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
     return { ok: false, reason: t('checkout.wallet_credit_amount'), code: 'wallet_credit_amount' }
 
   const key = normalizePlacementKey(input.placementKey)
-  if ((input.placementKey !== undefined || credit > 0) && !key)
+  if ((input.placementKey !== undefined || credit > 0 || input.useLoyaltyReward) && !key)
     return { ok: false, reason: t('checkout.invalid_attempt') }
-  if (credit > 0 && (!Number.isSafeInteger(input.expectedTotalCents) || Number(input.expectedTotalCents) < 0))
+  if ((credit > 0 || input.useLoyaltyReward) && (!Number.isSafeInteger(input.expectedTotalCents) || Number(input.expectedTotalCents) < 0))
     return { ok: false, reason: t('checkout.total_changed'), code: 'order_total_changed' }
   if (key && !input.userId && !isVisitorToken(input.visitorToken))
     return { ok: false, reason: t('checkout.buyer_session_required') }
@@ -237,7 +252,8 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
     if (!prepared.ok)
       return prepared
 
-    const { business, marketId, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo, requested, groupId } = prepared
+    const { business, marketId, lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo, loyaltyReward, requested, groupId } = prepared
+    const redemption = input.useLoyaltyReward ? loyaltyReward : null
 
     if (input.expectedTotalCents !== undefined && input.expectedTotalCents !== pricing.totalCents)
       return { ok: false, reason: t('checkout.total_changed'), code: 'order_total_changed' }
@@ -308,7 +324,7 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
       dropoff_pin_longitude: pins.dropoff?.longitude ?? null,
       delivery_pins: storedPins(pins),
       payment_preference: input.paymentPreference === 'wallet' ? 'wallet' : 'card',
-      requires_checkout_payment: Number(cardCheckout),
+      requires_checkout_payment: Number(requiresPayment),
       checkout_wallet_cents: credit,
       checkout_wallet_expires_at: walletExpiresAt,
       tracking_token: trackingToken,
@@ -322,6 +338,9 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
 
     const order = await db.selectFrom('orders').where('uuid', '=', uuid).select(['id']).executeTakeFirst() as { id: number }
     const orderId = Number(order.id)
+
+    if (redemption && !await spendOrderLoyaltyReward(orderId, redemption))
+      throw new LoyaltyRewardLost()
 
     if (credit > 0) {
       const buyer = { visitorToken: input.visitorToken, userId: input.userId ?? null }
@@ -346,7 +365,11 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
 
     const placed: PlacedOrder = {
       ok: true, orderId, trackingToken, fulfilment: input.fulfilment, currency, scheduledFor, timeZone,
-      pricing: credit > 0 ? { ...pricing, walletCreditAppliedCents: credit, cashDueCents } : pricing,
+      pricing: {
+        ...pricing,
+        ...(credit > 0 ? { walletCreditAppliedCents: credit, cashDueCents } : {}),
+        ...(redemption ? { loyaltyRewardAppliedCents: redemption.discountCents } : {}),
+      },
       ...(walletExpiresAt !== null ? { walletPaymentExpiresAt: new Date(walletExpiresAt).toISOString() } : {}),
     }
     if (key && fingerprint)
@@ -355,12 +378,14 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
   }, sqliteWriteOptions()).catch((error: unknown): RejectedOrder => {
     if (error instanceof WalletReservationLost)
       return { ok: false, reason: t('checkout.wallet_credit_amount'), code: 'wallet_credit_amount' }
+    if (error instanceof LoyaltyRewardLost)
+      return loyaltyRewardUnavailable()
     throw error
   })
 }
 
 /** One validation and pricing path for the checkout preview and the saved order. */
-async function prepareOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: Date): Promise<PreparedOrder | RejectedOrder> {
+async function prepareOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: Date, includeLoyaltyReward = false): Promise<PreparedOrder | RejectedOrder> {
   const business = await db.selectFrom('businesses')
     .where('slug', '=', input.businessSlug)
     // A listing taken down cannot take an order, the same as it cannot be
@@ -487,6 +512,19 @@ async function prepareOrder(input: PlaceOrderInput, cardCheckout: boolean, now?:
   if (!promoAnswer.ok)
     return { ok: false, reason: promoAnswer.reason, code: 'promo_invalid' }
 
+  let loyaltyReward: OrderLoyaltyReward | null = null
+  if ((includeLoyaltyReward || input.useLoyaltyReward) && Number(business.loyalty_target_stamps) > 0) {
+    const offer = await previewCheckoutLoyaltyDiscount(input.businessSlug, { visitorToken: input.visitorToken, userId: input.userId ?? null }, subtotalCents)
+    const discount = promoAnswer.promo?.discount ?? null
+    if (offer.cardId && (!discount || offer.allowStackingWithPromos)) {
+      const discountCents = Math.min(offer.discountCents, subtotalCents - promoDiscount(subtotalCents, discount))
+      if (discountCents > 0)
+        loyaltyReward = { cardId: offer.cardId, stamps: offer.targetStamps, discountCents }
+    }
+  }
+  if (input.useLoyaltyReward && !loyaltyReward)
+    return loyaltyRewardUnavailable()
+
   const pricing = priceOrder({
     lines: priced.lines,
     fulfilment: input.fulfilment,
@@ -500,6 +538,7 @@ async function prepareOrder(input: PlaceOrderInput, cardCheckout: boolean, now?:
     // A dine-in tab tips its staff when the bill is paid, not per round.
     storeTipCents: input.fulfilment === 'dine_in' ? 0 : input.storeTipCents,
     discount: promoAnswer.promo?.discount ?? null,
+    loyaltyDiscountCents: input.useLoyaltyReward ? loyaltyReward?.discountCents : undefined,
     minimumOrderCents: Number(business.minimum_order_cents ?? 0),
   })
 
@@ -515,7 +554,7 @@ async function prepareOrder(input: PlaceOrderInput, cardCheckout: boolean, now?:
   if (cardCheckout && pricing.totalCents > 0 && pricing.totalCents < MIN_STRIPE_CHARGE_CENTS)
     return { ok: false, reason: t('checkout.card_minimum') }
 
-  return { ok: true, business, marketId: market ? Number(market.id) : null, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo: promoAnswer.promo, requested, groupId }
+  return { ok: true, business, marketId: market ? Number(market.id) : null, lines: priced.lines, pricing, currency, tableId, deliveryAddress, scheduledFor, timeZone, promo: promoAnswer.promo, loyaltyReward, requested, groupId }
 }
 
 

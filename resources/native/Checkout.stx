@@ -168,6 +168,8 @@ function checkoutError(error: unknown, fallback: string): string {
     return error.message
   if (!('code' in error) || typeof error.code !== 'string')
     return fallback
+  if (error.code === 'loyalty_reward_unavailable')
+    return 'tipami_features.checkout_loyalty_unavailable'
   const code = checkoutErrorAliases[error.code] ?? error.code
   const key = 'checkout.' + code
   return copy.te(key) ? key : fallback
@@ -539,6 +541,39 @@ async function toggleWalletCredit() {
       edit()
       error.set(checkoutError(cause, 'native.checkout.review_failed'))
     }
+  }
+  finally {
+    if (isCurrent(owner))
+      busy.set(false)
+  }
+}
+
+async function toggleLoyaltyReward() {
+  const review = accepted()
+  const quote = pricing()
+  if (reviewLocked() || !review || !quote?.loyaltyRewardAvailableCents)
+    return
+
+  busy.set(true)
+  error.set('')
+  const owner = checkout
+  try {
+    const useLoyaltyReward = !quote.loyaltyRewardAppliedCents
+    const draft = { ...review.draft, useLoyaltyReward }
+    try {
+      await quoteDraft(owner, draft, review.handoff)
+    }
+    catch (cause) {
+      if (!draft.walletCreditCents || !(cause instanceof Error) || !('code' in cause)
+        || (cause.code !== 'wallet_credit_amount' && cause.code !== 'wallet_card_minimum'))
+        throw cause
+      if (isCurrent(owner))
+        await quoteDraft(owner, { ...draft, walletCreditCents: undefined }, review.handoff)
+    }
+  }
+  catch (cause) {
+    if (isCurrent(owner))
+      error.set(checkoutError(cause, 'native.checkout.review_failed'))
   }
   finally {
     if (isCurrent(owner))
@@ -923,6 +958,8 @@ onMount(() => {
     <View :show="receipt()" :class="ui.card" class="gap-3 mt-4">
       <Text :text="copy.t(payment() === 'payment' ? 'native.orders.payment_due' : 'status.pending')" :class="ui.titleStrong" />
       <Text :text="format(receipt()?.pricing.totalCents ?? 0)" :class="ui.body" />
+      <Text :show="receipt()?.pricing.loyaltyRewardAppliedCents" :class="ui.caption"
+        :text="copy.t('tipami_features.checkout_loyalty_applied', { amount: format(receipt()?.pricing.loyaltyRewardAppliedCents ?? 0) })" />
       <View :show="(receipt()?.pricing.walletCreditAppliedCents ?? 0) > 0" class="gap-1">
         <Text :text="copy.t('checkout.wallet_credit_label') + ' · ' + format(-(receipt()?.pricing.walletCreditAppliedCents ?? 0))" :class="ui.body" />
         <Text :text="copy.t('checkout.wallet_card_amount') + ' · ' + format(receipt()?.pricing.cashDueCents ?? 0)" :class="ui.body" />
@@ -1175,7 +1212,7 @@ onMount(() => {
           <Text class="flex-1 font-semibold text-[15px] text-accent-soft-ink" :text="copy.t('checkout.saving', { amount: format(pricing()?.discountCents ?? 0) })" />
         </View>
         <Text :text="copy.t('native.tracking.items') + ' · ' + format(pricing()?.subtotalCents ?? 0)" :class="ui.body" />
-        <Text :show="pricing()?.discountCents" :text="copy.t('checkout.promo_line') + ' · ' + format(-(pricing()?.discountCents ?? 0))" class="text-[15px] text-accent" testID="native-checkout-discount" />
+        <Text :show="pricing()?.discountCents" :text="copy.t(pricing()?.loyaltyRewardAppliedCents ? 'tipami_features.checkout_discount_total' : 'checkout.promo_line') + ' · ' + format(-(pricing()?.discountCents ?? 0))" class="text-[15px] text-accent" testID="native-checkout-discount" />
         <Text :show="pricing()?.deliveryFeeCents" :text="copy.t('order.delivery_fee') + ' · ' + format(pricing()?.deliveryFeeCents ?? 0)" :class="ui.body" />
         <Text :show="pricing()?.distanceFeeCents" :text="copy.t('checkout.distance_fee') + ' · ' + format(pricing()?.distanceFeeCents ?? 0)" :class="ui.body" />
         <Text :show="pricing()?.priorityFeeCents" :text="copy.t('checkout.priority') + ' · ' + format(pricing()?.priorityFeeCents ?? 0)" :class="ui.body" />
@@ -1186,6 +1223,17 @@ onMount(() => {
         <View class="flex-row gap-2 items-baseline" testID="native-checkout-total">
           <Text :text="copy.t('order.total') + ' · ' + format(pricing()?.totalCents ?? 0)" :class="ui.titleStrong" />
           <Text :show="pricing()?.discountCents" :accessibilityLabel="copy.t('checkout.was') + ' ' + format(pricing()?.undiscountedTotalCents ?? 0)" :text="format(pricing()?.undiscountedTotalCents ?? 0)" class="line-through text-[15px] text-fg-muted" testID="native-checkout-was" />
+        </View>
+        <View :show="pricing()?.loyaltyRewardAvailableCents" class="gap-2">
+          <Text :text="copy.t('tipami_features.checkout_loyalty_ready')" :class="ui.body" class="font-semibold" />
+          <Text :class="ui.caption" :text="pricing()?.loyaltyRewardAppliedCents
+            ? copy.t('tipami_features.checkout_loyalty_applied', { amount: format(pricing()?.loyaltyRewardAppliedCents ?? 0) })
+            : copy.t('tipami_features.checkout_loyalty_save', { amount: format(pricing()?.loyaltyRewardAvailableCents ?? 0) })" />
+          <Pressable :class="ui.secondary" :disabled="reviewLocked()" @click="toggleLoyaltyReward()" testID="native-checkout-loyalty"
+            accessibilityRole="button" :accessibilityState="{ selected: Boolean(pricing()?.loyaltyRewardAppliedCents) }">
+            <Text :class="ui.secondaryText"
+              :text="copy.t(pricing()?.loyaltyRewardAppliedCents ? 'tipami_features.checkout_loyalty_remove' : 'tipami_features.checkout_loyalty_cta')" />
+          </Pressable>
         </View>
         <View :show="(pricing()?.walletCreditAvailableCents ?? 0) > 0" class="gap-2">
           <Text :text="copy.t('checkout.wallet_credit_label')" :class="ui.body" class="font-semibold" />

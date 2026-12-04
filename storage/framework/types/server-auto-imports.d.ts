@@ -105,6 +105,7 @@ declare global {
   const OrderIdempotency: typeof import('../../../app/Models/OrderIdempotency')['default']
   const OrderItem: typeof import('../../../app/Models/OrderItem')['default']
   const OrderItemModifier: typeof import('../../../app/Models/OrderItemModifier')['default']
+  const OrderLoyaltyRedemption: typeof import('../../../app/Models/OrderLoyaltyRedemption')['default']
   const OrderMessage: typeof import('../../../app/Models/OrderMessage')['default']
   const OrderPhoto: typeof import('../../../app/Models/OrderPhoto')['default']
   const OrderWalletAllocation: typeof import('../../../app/Models/OrderWalletAllocation')['default']

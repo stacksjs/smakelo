@@ -89,6 +89,7 @@ function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order
     // added with one tap, not a second bill.
     storeTipCents: Math.max(0, Math.min(5_000, Math.round(Number(body?.storeTipCents ?? 0)) || 0)),
     promoCode: normalizePromoCode(body?.promoCode),
+    useLoyaltyReward: body?.useLoyaltyReward === true,
     // Checked against the verified address when the order is written.
     pins: body?.pins && typeof body.pins === 'object' ? body.pins : undefined,
     paymentPreference: body?.paymentPreference === 'wallet' ? 'wallet' : 'card',

@@ -1754,6 +1754,17 @@ declare module '@stacksjs/database' {
       order_id: number
       product_id: number
     }
+    order_loyalty_redemptions: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      order_id: number
+      loyalty_card_id: number
+      stamps_spent: number
+      discount_cents: number
+      restored_at: string | null
+    }
     order_messages: {
       // columns
       id: number

@@ -42,6 +42,7 @@ export function placementFingerprint(input: PlaceOrderInput): string {
     ...(input.giftRecipient ? { giftRecipient: input.giftRecipient } : {}),
     ...(input.storeTipCents ? { storeTipCents: input.storeTipCents } : {}),
     ...(input.promoCode ? { promoCode: input.promoCode } : {}),
+    ...(input.useLoyaltyReward ? { useLoyaltyReward: true } : {}),
     ...(input.pins ? { pins: input.pins } : {}),
     ...(input.paymentPreference === 'wallet' ? { paymentPreference: 'wallet' } : {}),
     ...(input.walletCreditCents ? { walletCreditCents: input.walletCreditCents } : {}),

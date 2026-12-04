@@ -1035,6 +1035,30 @@ export function cartHandlers(page: CartSignals) {
     await refreshQuote()
   }
 
+  async function toggleLoyaltyReward(): Promise<void> {
+    const draft = page.checkout()
+    const quote = page.quote()
+    if (!quote?.loyaltyRewardAvailableCents || draft.placing || draft.quoting || draft.timingLoading || draft.attemptPending)
+      return
+    patch(page.checkout, 'useLoyaltyReward', !quote.loyaltyRewardAppliedCents)
+    await refreshQuote()
+  }
+
+  function loyaltyRewardLabel(pricing: { loyaltyRewardAppliedCents?: number, loyaltyRewardAvailableCents?: number }): string {
+    if (pricing.loyaltyRewardAppliedCents) {
+      return say('tipami_features.checkout_loyalty_applied', '{amount} stamp reward applied')
+        .replace('{amount}', price(pricing.loyaltyRewardAppliedCents))
+    }
+    return say('tipami_features.checkout_loyalty_save', 'Save {amount} on this order')
+      .replace('{amount}', price(pricing.loyaltyRewardAvailableCents ?? 0))
+  }
+
+  function loyaltyRewardActionLabel(): string {
+    return page.quote()?.loyaltyRewardAppliedCents
+      ? say('tipami_features.checkout_loyalty_remove', 'Remove reward')
+      : say('tipami_features.checkout_loyalty_cta', 'Apply reward')
+  }
+
   function walletQuoteRejected(code?: string): boolean {
     return code === 'wallet_credit_amount' || code === 'wallet_checkout_unavailable' || code === 'wallet_card_minimum'
   }
@@ -1051,6 +1075,7 @@ export function cartHandlers(page: CartSignals) {
       storeTipCents: page.checkout().storeTip && !tableOrder ? STORE_TIP_CENTS : 0,
       paymentPreference: page.checkout().payment === 'wallet' ? 'wallet' : 'card',
       promoCode: page.checkout().promo ?? '',
+      ...(page.checkout().useLoyaltyReward ? { useLoyaltyReward: true } : {}),
       ...(walletCreditCents > 0 ? { walletCreditCents } : {}),
       lines: lines(),
       ...(tableOrder ? { tableCode, tabId } : {}),
@@ -1080,6 +1105,11 @@ export function cartHandlers(page: CartSignals) {
       // the server would charge and the buyer knows why it went back up.
       page.checkout.set({ ...page.checkout(), promo: '', promoError: payload.message || fallback })
       void refreshQuote()
+      return
+    }
+    if (payload.code === 'loyalty_reward_unavailable') {
+      patch(page.checkout, 'useLoyaltyReward', false)
+      void refreshQuote(false, payload.message || fallback)
       return
     }
     if (payload.code === 'group_unavailable')
@@ -1115,7 +1145,7 @@ export function cartHandlers(page: CartSignals) {
     const empty = basketSize() === 0
     if (empty || basketStore?.guest() || needsTime || draft.menuTimingLoading || (draft.fulfilment === 'delivery' && !draft.address)) {
       page.quote.set(null)
-      page.checkout.set({ ...page.checkout(), quoting: false, ...(empty ? { walletCreditCents: 0 } : {}) })
+      page.checkout.set({ ...page.checkout(), quoting: false, ...(empty ? { walletCreditCents: 0, useLoyaltyReward: false } : {}) })
       return
     }
 
@@ -1191,6 +1221,7 @@ export function cartHandlers(page: CartSignals) {
       promoError: '',
       storeTip: false,
       walletCreditCents: 0,
+      useLoyaltyReward: false,
       note: '',
       orderDay: draft.orderTimes?.state === 'closed' ? draft.orderTimes.days[0]?.date ?? '' : '',
       scheduledFor: '',
@@ -2112,6 +2143,9 @@ export function cartHandlers(page: CartSignals) {
     walletCreditBalanceLabel,
     walletCreditActionLabel,
     toggleWalletCredit,
+    toggleLoyaltyReward,
+    loyaltyRewardLabel,
+    loyaltyRewardActionLabel,
     storeTipLabel,
     useBasketStore,
     basketFrom,

@@ -1068,7 +1068,7 @@ describe('native buyer changes', () => {
     }
   }, 30_000)
 
-  test('native buyers can apply and remove credit and place the reviewed wallet-only order', async () => {
+  test('native buyers can toggle a stamp discount and place the reviewed wallet-only order', async () => {
     const stored: Record<string, string> = { 'tipami.visitor': 'nativewalletfixture' }
     const secureStorage = {
       get: (key: string) => stored[key] ?? null,
@@ -1079,7 +1079,7 @@ describe('native buyer changes', () => {
     await nativeCheckout(api, { secureStorage }, 'a-shop').saveBasket([{
       productId: 1, quantity: 1, modifierIds: [], notes: '', key: 'dish', name: 'Fixture dish', labels: [], unitCents: 600,
     }])
-    const quotes: number[] = []
+    const quotes: { reward: boolean, credit: number }[] = []
     const placed: Record<string, unknown>[] = []
     let paymentChecks = 0
     const screen = mountNativeScreen(await screens(), 'Checkout', {
@@ -1108,12 +1108,17 @@ describe('native buyer changes', () => {
 
         const body = JSON.parse(String(request.body))
         const credit = body.walletCreditCents ?? 0
+        const reward = body.useLoyaltyReward === true
+        const totalCents = reward ? 500 : 600
         const pricing = {
-          subtotalCents: 600, totalCents: 600, walletCreditAvailableCents: 2500, walletCreditUsableCents: 600,
-          ...(credit ? { walletCreditAppliedCents: credit, cashDueCents: 600 - credit } : {}),
+          subtotalCents: 600, totalCents, undiscountedTotalCents: 600,
+          loyaltyRewardAvailableCents: 100,
+          ...(reward ? { loyaltyRewardAppliedCents: 100, discountCents: 100 } : {}),
+          walletCreditAvailableCents: 2500, walletCreditUsableCents: totalCents,
+          ...(credit ? { walletCreditAppliedCents: credit, cashDueCents: totalCents - credit } : {}),
         }
         if (path === '/api/orders/quote') {
-          quotes.push(credit)
+          quotes.push({ reward, credit })
           return { data: pricing }
         }
         expect(path).toBe('/api/orders')
@@ -1130,6 +1135,11 @@ describe('native buyer changes', () => {
       screen.press(screen.byTestID('native-quote-order')!)
       await screen.waitFor(() => Boolean(visibleButton(screen, 'Apply $6.00')), 'review shows the available credit')
       expect(screen.texts()).toContain('$25.00 available')
+      screen.press(screen.byTestID('native-checkout-loyalty')!)
+      await screen.waitFor(() => Boolean(enabled('Remove reward')), 'the review includes the selected stamp discount')
+      expect(screen.texts()).toContain('$1.00 stamp reward applied')
+      screen.press(visibleButton(screen, 'Remove reward')!)
+      await screen.waitFor(() => Boolean(enabled('Apply reward')), 'removing the stamp discount restores the original quote')
       screen.press(screen.byTestID('native-checkout-credit')!)
       await screen.waitFor(() => Boolean(enabled('Remove credit')), 'quote reflects full credit')
       expect(screen.byTestID('native-checkout-credit-summary')?.style.display).not.toBe('none')
@@ -1140,17 +1150,28 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => Boolean(enabled('Apply $6.00')), 'credit can be removed')
       expect(screen.byTestID('native-checkout-credit-summary')?.style.display).toBe('none')
       expect(screen.texts()).toContain('You pay on the next screen, by card or wallet.')
-      screen.press(visibleButton(screen, 'Apply $6.00')!)
-      await screen.waitFor(() => Boolean(enabled('Remove credit')), 'reapplying the credit refreshes the quote')
+      screen.press(visibleButton(screen, 'Apply reward')!)
+      await screen.waitFor(() => Boolean(enabled('Apply $5.00')), 'wallet credit uses the discounted order total')
+      screen.press(visibleButton(screen, 'Apply $5.00')!)
+      await screen.waitFor(() => Boolean(enabled('Remove credit')), 'the quote keeps both the reward and wallet credit')
 
       screen.press(screen.byTestID('native-place-order')!)
       await screen.waitFor(() => Boolean(screen.byTestID('native-place-confirm')), 'the order waits for a last look')
       screen.press(screen.byTestID('native-place-confirm')!)
       await screen.waitFor(() => paymentChecks === 1 && Boolean(enabled('Track order')), 'the wallet-only receipt is ready to track')
       expect(screen.texts()).toContain('Card amount · $0.00')
+      expect(screen.texts()).toContain('$1.00 stamp reward applied')
       expect(visibleButton(screen, 'Pay securely')).toBeUndefined()
-      expect(quotes).toEqual([0, 600, 0, 600])
-      expect(placed).toMatchObject([{ expectedTotalCents: 600, walletCreditCents: 600 }])
+      expect(quotes).toEqual([
+        { reward: false, credit: 0 },
+        { reward: true, credit: 0 },
+        { reward: false, credit: 0 },
+        { reward: false, credit: 600 },
+        { reward: false, credit: 0 },
+        { reward: true, credit: 0 },
+        { reward: true, credit: 500 },
+      ])
+      expect(placed).toMatchObject([{ expectedTotalCents: 500, walletCreditCents: 500, useLoyaltyReward: true }])
     }
     finally {
       screen.unmount()

@@ -70,6 +70,7 @@ export const actions = {
   'Actions/Locale/ledger': '../../../app/Actions/Locale/ledger.ts',
   'Actions/Locale/order-strings': '../../../app/Actions/Locale/order-strings.ts',
   'Actions/Locale/translate': '../../../app/Actions/Locale/translate.ts',
+  'Actions/Loyalty/order-redemptions': '../../../app/Actions/Loyalty/order-redemptions.ts',
   'Actions/Loyalty/rewards': '../../../app/Actions/Loyalty/rewards.ts',
   'Actions/Loyalty/wallet-credit': '../../../app/Actions/Loyalty/wallet-credit.ts',
   'Actions/Media/og-card': '../../../app/Actions/Media/og-card.ts',
