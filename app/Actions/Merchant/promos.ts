@@ -1,6 +1,9 @@
+import type { PromoCodeRecord } from '@stacksjs/commerce/promo'
 import { db } from '@stacksjs/database'
+import { isCalendarDate, todayIn } from '@stacksjs/datetime'
+import { marketTimezone } from '../Business/business-hours'
 import { t } from '../Locale/translate'
-import { normalizePromoCode } from '../Order/promo'
+import { evaluateRestaurantPromo, normalizePromoCode } from '../Order/promo'
 
 /**
  * A restaurant's promo codes, managed by the people who run it.
@@ -60,8 +63,11 @@ function shape(row: Record<string, unknown>): ManagedPromo {
   }
 }
 
-function day(value: unknown): number {
-  return value ? Date.parse(String(value)) : Number.NaN
+function lastValidDate(value: PromoCodeRecord['end_date'], timeZone: string): string | null {
+  if (isCalendarDate(value))
+    return value
+  const instant = Date.parse(String(value))
+  return Number.isFinite(instant) ? todayIn(timeZone, new Date(instant)) : null
 }
 
 /**
@@ -72,27 +78,23 @@ function day(value: unknown): number {
  * because offering it would only end in a rejection.
  */
 export async function checkoutPromos(slug: string, now = new Date()): Promise<CheckoutPromo[] | null> {
-  const id = await businessId(slug)
-  if (id === null)
+  const business = await db.selectFrom('businesses').leftJoin('markets', 'markets.id', '=', 'businesses.market_id')
+    .where('businesses.slug', '=', slug).where('businesses.deleted_at', 'is', null)
+    .select(['businesses.id', 'markets.timezone']).executeTakeFirst()
+  if (!business)
     return null
 
-  const rows = await db.selectFrom('coupons').where('business_id', '=', id).where('show_at_checkout', '=', 1)
-    .where('is_active', '=', 1).orderBy('id', 'desc').selectAll().execute() as Array<Record<string, unknown>>
-  return rows.filter((row) => {
-    const starts = day(row.start_date)
-    const ends = day(row.end_date)
-    const limit = Number(row.usage_limit ?? 0)
-    return row.status !== 'Expired' && Number(row.discount_value ?? 0) > 0
-      && !(Number.isFinite(starts) && now.valueOf() < starts) && !(Number.isFinite(ends) && now.valueOf() > ends)
-      && !(limit > 0 && Number(row.usage_count ?? 0) >= limit)
-  }).slice(0, 12).map(row => ({
+  const timeZone = marketTimezone(business.timezone)
+  const rows = await db.selectFrom('coupons').where('business_id', '=', Number(business.id)).where('show_at_checkout', '=', 1)
+    .where('is_active', '=', 1).orderBy('id', 'desc').selectAll().execute() as PromoCodeRecord[]
+  return rows.filter(row => evaluateRestaurantPromo(row, null, now, timeZone).ok).slice(0, 12).map(row => ({
     id: Number(row.id),
     code: String(row.code),
     type: row.discount_type === 'percentage' ? 'percentage' : 'fixed_amount',
     value: Number(row.discount_value),
     minimumCents: Number(row.min_order_amount ?? 0),
     maxCents: row.max_discount_amount == null ? null : Number(row.max_discount_amount),
-    endsOn: row.end_date ? String(row.end_date).slice(0, 10) : null,
+    endsOn: lastValidDate(row.end_date, timeZone),
   }))
 }
 

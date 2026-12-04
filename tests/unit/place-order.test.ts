@@ -965,8 +965,8 @@ describe('the dishes a place sells most', () => {
 })
 
 describe('a promo code', () => {
-  function shopWithCode(coupon: Record<string, unknown> = {}) {
-    const shop = seedShop({ market_id: seedMarket({ default_tax_rate: 9.5 }) })
+  function shopWithCode(coupon: Record<string, unknown> = {}, market: Record<string, unknown> = {}) {
+    const shop = seedShop({ market_id: seedMarket({ default_tax_rate: 9.5, ...market }) })
     const [couponId] = database.seed('coupons', [{
       uuid: crypto.randomUUID(), business_id: shop.businessId, code: 'ASHOP10', status: 'Active', is_active: 1,
       discount_type: 'percentage', discount_value: 10, usage_count: 0, ...coupon,
@@ -1013,6 +1013,38 @@ describe('a promo code', () => {
     ])
     expect(await checkoutPromos('no-such-shop')).toBeNull()
     expect(await updateManagedPromo('a-shop', couponId, {})).toMatchObject({ ok: false, status: 422 })
+  })
+
+  for (const [timezone, currency, day, opens, closes] of [
+    ['Europe/Berlin', 'eur', '2026-03-29', '2026-03-28T23:00:00.000Z', '2026-03-29T22:00:00.000Z'],
+    ['America/Los_Angeles', 'usd', '2026-03-08', '2026-03-08T08:00:00.000Z', '2026-03-09T07:00:00.000Z'],
+  ]) {
+    test(`lists and accepts a date-only offer through the last local minute in ${timezone}`, async () => {
+      const { productId, couponId } = shopWithCode({ start_date: day, end_date: day, show_at_checkout: 1 }, { timezone, currency })
+      const input = order({ promoCode: 'ASHOP10' }, [{ productId, quantity: 1 }])
+      for (const now of [new Date(opens), new Date(Date.parse(closes) - 1)]) {
+        expect(await checkoutPromos('a-shop', now)).toMatchObject([{ code: 'ASHOP10', endsOn: day }])
+        expect(await previewOrder(input, now)).toMatchObject({ ok: true, pricing: { discountCents: 100 } })
+      }
+      for (const now of [new Date(Date.parse(opens) - 1), new Date(closes)]) {
+        expect(await checkoutPromos('a-shop', now)).toEqual([])
+        expect(await previewOrder(input, now)).toMatchObject({ ok: false, code: 'promo_invalid' })
+      }
+      expect(await placeOrder(input, new Date(Date.parse(closes) - 1))).toMatchObject({ ok: true, pricing: { discountCents: 100 } })
+      expect(await placeOrder(input, new Date(closes))).toMatchObject({ ok: false, code: 'promo_invalid' })
+      assertDatabaseHas('coupons', { id: couponId, usage_count: 1 })
+    })
+  }
+
+  test('keeps a promo with an explicit deadline tied to that instant', async () => {
+    const deadline = '2026-03-29T22:30:00.000Z'
+    const { productId } = shopWithCode({ end_date: deadline, show_at_checkout: 1 }, { timezone: 'Europe/Berlin' })
+    const input = order({ promoCode: 'ASHOP10' }, [{ productId, quantity: 1 }])
+    expect(await checkoutPromos('a-shop', new Date(deadline))).toMatchObject([{ code: 'ASHOP10', endsOn: '2026-03-30' }])
+    expect(await previewOrder(input, new Date(deadline))).toMatchObject({ ok: true, pricing: { discountCents: 100 } })
+    const after = new Date(Date.parse(deadline) + 1)
+    expect(await checkoutPromos('a-shop', after)).toEqual([])
+    expect(await previewOrder(input, after)).toMatchObject({ ok: false, code: 'promo_invalid' })
   })
 
   test('from another restaurant, switched off, out of date or under its minimum is refused, and nothing is ordered', async () => {

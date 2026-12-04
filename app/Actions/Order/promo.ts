@@ -2,6 +2,7 @@ import type { PromoCodeRecord } from '@stacksjs/commerce/promo'
 import type { Discount } from './pricing'
 import { evaluatePromoEligibility, normalizePromoCode } from '@stacksjs/commerce/promo'
 import { db } from '@stacksjs/database'
+import { addDays, isCalendarDate, zonedTimeToUtc } from '@stacksjs/datetime'
 import { t } from '../Locale/translate'
 
 /**
@@ -23,7 +24,22 @@ export type PromoAnswer = { ok: true, promo: Promo | null } | { ok: false, reaso
 
 export { normalizePromoCode }
 
-export async function resolvePromo(code: unknown, businessId: number, subtotalCents: number, now = new Date()): Promise<PromoAnswer> {
+/** Date-only limits describe the restaurant's whole local day. Timed limits keep their exact instant. */
+export function evaluateRestaurantPromo(coupon: PromoCodeRecord | undefined, subtotalCents: number | null, now: Date, timeZone: string) {
+  if (!coupon)
+    return evaluatePromoEligibility(coupon, 0, now)
+
+  const start = coupon.start_date
+  const end = coupon.end_date
+  const dates = {
+    start_date: isCalendarDate(start) ? zonedTimeToUtc(`${start}T00:00`, timeZone).toISOString() : start,
+    end_date: isCalendarDate(end) ? new Date(zonedTimeToUtc(`${addDays(end, 1)}T00:00`, timeZone).valueOf() - 1).toISOString() : end,
+  }
+  // Before a buyer chooses a basket, the minimum is informational.
+  return evaluatePromoEligibility({ ...coupon, ...dates }, subtotalCents ?? Number(coupon.min_order_amount ?? 0), now)
+}
+
+export async function resolvePromo(code: unknown, businessId: number, subtotalCents: number, now: Date, timeZone: string): Promise<PromoAnswer> {
   const wanted = normalizePromoCode(code)
   if (!wanted)
     return { ok: true, promo: null }
@@ -34,7 +50,7 @@ export async function resolvePromo(code: unknown, businessId: number, subtotalCe
     .selectAll()
     .executeTakeFirst() as PromoCodeRecord | undefined
 
-  const evaluation = evaluatePromoEligibility(coupon, subtotalCents, now)
+  const evaluation = evaluateRestaurantPromo(coupon, subtotalCents, now, timeZone)
   if (!evaluation.ok) {
     if (evaluation.reason === 'expired')
       return { ok: false, reason: t('checkout.promo_expired') }

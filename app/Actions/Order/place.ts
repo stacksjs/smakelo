@@ -483,7 +483,7 @@ async function prepareOrder(input: PlaceOrderInput, cardCheckout: boolean, now?:
   // Checked against the food as priced here, never against a subtotal the
   // request claims: a code with a minimum is a code about the real bill.
   const subtotalCents = priced.lines.reduce((sum, line) => sum + lineTotalCents(line), 0)
-  const promoAnswer = await resolvePromo(input.promoCode, Number(business.id), subtotalCents, at)
+  const promoAnswer = await resolvePromo(input.promoCode, Number(business.id), subtotalCents, at, marketClock)
   if (!promoAnswer.ok)
     return { ok: false, reason: promoAnswer.reason, code: 'promo_invalid' }
 
