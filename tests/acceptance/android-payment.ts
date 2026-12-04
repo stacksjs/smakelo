@@ -68,7 +68,7 @@ const chrome = {
   preflightFailures: [] as Array<{ path: string, reason: string }>,
   targets: [] as Array<{ at: number, pages: string[] | null }>,
   stripeNavigations: [] as Array<{ at: number, destination: 'stripe-payment-redirect' | 'stripe-page', redirectStatus?: number }>,
-  changePages: [] as Array<Omit<ChangePaymentPage, 'changeId'> & { stage: string }>,
+  changePages: [] as Array<Omit<ChangePaymentPage, 'attempt' | 'changeId'> & { stage: string }>,
   failureScreen: undefined as {
     tipamiVisible: boolean, chromeVisible: boolean, androidErrorDialog: boolean, browserNetworkError?: string,
   } | undefined,
@@ -118,6 +118,7 @@ interface Target {
 }
 
 interface ChangePaymentPage {
+  attempt: string | null
   changeId: string | null
   hasAttempt: boolean
   hasFragment: boolean
@@ -242,18 +243,19 @@ try {
         if (target.type !== 'page' || !URL.canParse(target.url))
           continue
         const url = new URL(target.url)
-        const attempt = url.searchParams.get('attempt')
-        if (url.origin !== origin || url.pathname !== '/payment/native' || (previousAttempt && attempt === previousAttempt))
+        if (url.origin !== origin || url.pathname !== '/payment/native')
           continue
         const tab = await attach(target.id).catch(() => undefined)
         if (!tab)
           continue
-        // Read only the receipt and change identity. Leave the payment token in the browser.
+        // The payment page adds the attempt with history.replaceState, so read its current URL in the tab.
+        // Leave the payment token in the browser.
         const page = await read<ChangePaymentPage>(tab, `(() => {
           const url = new URL(location.href)
           const attempt = url.searchParams.get('attempt')
           const panel = document.querySelector('section[data-payment-order]')
           const state = {
+            attempt,
             changeId: null,
             hasAttempt: /^[a-f0-9]{32}$/.test(attempt || ''),
             hasFragment: Boolean(url.hash),
@@ -280,11 +282,11 @@ try {
           return state
         })()`).catch(() => null)
         if (page) {
-          const { changeId, ...state } = page
+          const { attempt, changeId, ...state } = page
           const observation = { ...state, stage: chrome.stage }
           if (JSON.stringify(observation) !== JSON.stringify(chrome.changePages.at(-1)))
             chrome.changePages.push(observation)
-          if (attempt && page.hasAttempt && page.visibility === 'visible' && page.testModeLabel && changeId)
+          if (attempt && attempt !== previousAttempt && page.hasAttempt && page.visibility === 'visible' && page.testModeLabel && changeId)
             return { tab, attempt, changeId }
         }
         tab.disconnect()
