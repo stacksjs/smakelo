@@ -121,6 +121,7 @@ const shells = {
     ...tipamiShell,
     packageName: applicationId,
     versionCode: androidVersionCode === undefined ? build : Number(androidVersionCode),
+    targetSdk: 36,
     output: process.env.ANDROID_OUTPUT,
     googleServicesFile: androidGoogleServices,
     capabilities: {

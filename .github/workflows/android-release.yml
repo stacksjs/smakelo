@@ -117,7 +117,10 @@ jobs:
           for field, value in expected.items():
               if manifest.get(field) != value:
                   raise SystemExit(f'Android App Bundle manifest has an unexpected {field}.')
-          print('Verified Tipami Android application ID and release version.')
+          sdk = manifest.find('uses-sdk')
+          if sdk is None or int(sdk.get(android + 'targetSdkVersion', '0')) < 36:
+              raise SystemExit('Google Play requires Tipami to target Android API 36 or higher.')
+          print('Verified Tipami Android application ID, release version, and target API level.')
           PY
 
           mkdir -p "$RUNNER_TEMP/tipami-play-upload"

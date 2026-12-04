@@ -68,7 +68,7 @@ Run **Prepare Android release bundle** from `main` with the next version code ac
 
 Configure the upload key in the repository secrets `ANDROID_RELEASE_KEYSTORE_BASE64`, `ANDROID_RELEASE_KEYSTORE_PASSWORD`, and `ANDROID_RELEASE_KEY_ALIAS`. Set `ANDROID_RELEASE_KEY_PASSWORD` if it differs from the keystore password. Set the repository variable `ANDROID_RELEASE_CERT_SHA256` to the **upload certificate** SHA-256 listed in Play Console. If Firebase is enabled, `ANDROID_GOOGLE_SERVICES_JSON` supplies the existing Tipami Android configuration.
 
-The workflow builds with `./buddy build:android --bundle`, checks the bundle and its signature, and attaches the `.aab` and checksum as a run artifact. Upload the bundle to the intended Play track, install from that track, and verify the storefront’s `ANDROID_DOWNLOAD_URL` once the listing is available.
+The workflow builds with `./buddy build:android --bundle`, checks the signature and Android API 36 target, and attaches the `.aab` and checksum as a run artifact. Upload the bundle to the intended Play track, install from that track, and verify the storefront’s `ANDROID_DOWNLOAD_URL` once the listing is available.
 
 ## Releasing to TestFlight
 
