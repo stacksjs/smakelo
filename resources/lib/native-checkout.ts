@@ -11,13 +11,15 @@ export interface NativeBasketLine extends Required<OrderRequestLine> {
 
 export type NativeOrderDraft = Pick<PlaceOrderInput, 'businessSlug' | 'fulfilment' | 'lines' | 'notes'
   | 'deliveryAddressId' | 'deliveryAddressToken' | 'scheduledFor' | 'tableCode' | 'tabId' | 'walletCreditCents'
-  | 'tipCents' | 'storeTipCents' | 'promoCode' | 'giftMessage' | 'dropoffOption' | 'deliveryInstructions' | 'contactPhone' | 'deliverySpeed'>
+  | 'tipCents' | 'storeTipCents' | 'promoCode' | 'giftMessage' | 'giftRecipient' | 'dropoffOption' | 'deliveryInstructions' | 'contactPhone' | 'deliverySpeed'>
 
 export interface NativeCheckoutExtras {
   tipCents: number
   storeTip: boolean
   promoCode: string
   giftMessage: string
+  /** Who a delivered gift is for. */
+  giftRecipient: string
   dropoffOption: 'door' | 'hand'
   deliveryInstructions: string
   contactPhone: string
@@ -29,6 +31,7 @@ export const NO_CHECKOUT_EXTRAS: NativeCheckoutExtras = {
   storeTip: false,
   promoCode: '',
   giftMessage: '',
+  giftRecipient: '',
   dropoffOption: 'door',
   deliveryInstructions: '',
   contactPhone: '',
@@ -56,6 +59,7 @@ export function checkoutExtraFields(
     fields.dropoffOption = extras.dropoffOption === 'hand' ? 'hand' : 'door'
     fields.deliveryInstructions = extras.deliveryInstructions.trim()
     fields.contactPhone = extras.contactPhone.trim()
+    fields.giftRecipient = extras.giftRecipient.trim()
     fields.deliverySpeed = extras.priority && !scheduled ? 'priority' : 'standard'
   }
   return fields

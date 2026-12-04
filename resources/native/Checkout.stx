@@ -63,6 +63,7 @@ const promoError = state('')
 const instructions = state('')
 const contactPhone = state('')
 const giftMessage = state('')
+const giftRecipient = state('')
 const promoCode = state('')
 const promos = state<CheckoutPromo[]>([])
 const priorityFeeCents = Number(DEFAULT_PRIORITY_FEE_CENTS)
@@ -315,7 +316,7 @@ function setExtra<K extends keyof NativeCheckoutExtras>(field: K, value: NativeC
 
 /** The extras as the order sends them, for the draft being reviewed. */
 function extraFields(draft: Pick<NativeOrderDraft, 'fulfilment' | 'scheduledFor'>): Partial<NativeOrderDraft> {
-  const typed = { deliveryInstructions: instructions(), contactPhone: contactPhone(), giftMessage: giftMessage(), promoCode: promoCode() }
+  const typed = { deliveryInstructions: instructions(), contactPhone: contactPhone(), giftMessage: giftMessage(), giftRecipient: giftRecipient(), promoCode: promoCode() }
   return checkoutExtraFields(draft.fulfilment, Boolean(draft.scheduledFor), { ...extras(), ...typed }, STORE_TIP_CENTS)
 }
 
@@ -688,6 +689,7 @@ onMount(() => {
     instructions.set('')
     contactPhone.set('')
     giftMessage.set('')
+    giftRecipient.set('')
     promoCode.set('')
     promos.set([])
     edit()
@@ -844,10 +846,14 @@ onMount(() => {
 
         <Pressable :class="ui.row" class="bg-panel border border-line rounded-panel" :accessibilityState="{ expanded: giftOpen() }" testID="native-checkout-gift" @click="giftOpen.set(!giftOpen())">
           <Text class="flex-1" :class="ui.title" :text="copy.t('cart.gift_row')" />
-          <Text :text="giftMessage().trim() ? '✓' : copy.t('cart.gift_hint')" :class="ui.caption" />
+          <Text :text="giftMessage().trim() || giftRecipient().trim() ? '✓' : copy.t('cart.gift_hint')" :class="ui.caption" />
         </Pressable>
         <View :show="giftOpen()" class="gap-1.5">
           <Text :class="ui.caption" :text="copy.t('cart.gift_body')" />
+          <View :show="fulfilment() === 'delivery'" class="gap-1.5">
+            <TextInput :class="ui.input" maxLength="80" :placeholder="copy.t('cart.gift_recipient')" :accessibilityLabel="copy.t('cart.gift_recipient')" x-model="giftRecipient" testID="native-checkout-gift-recipient" />
+            <TextInput :class="ui.input" keyboardType="phone-pad" maxLength="32" :placeholder="copy.t('cart.gift_phone')" :accessibilityLabel="copy.t('cart.gift_phone')" x-model="contactPhone" testID="native-checkout-gift-phone" />
+          </View>
           <TextInput :class="ui.textarea" multiline="true" maxLength="300" :placeholder="copy.t('cart.gift_placeholder')" x-model="giftMessage" testID="native-checkout-gift-message" />
         </View>
 

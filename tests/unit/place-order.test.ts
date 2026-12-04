@@ -842,6 +842,7 @@ describe('what the buyer tells the courier', () => {
       deliveryInstructions: 'Back house, gate code 2450',
       contactPhone: '+1 310 555 0142',
       giftMessage: 'Happy birthday, Max',
+      giftRecipient: 'Max Ortega',
     }, [{ productId, quantity: 1 }])) as any
 
     expect(result.ok).toBe(true)
@@ -854,19 +855,20 @@ describe('what the buyer tells the courier', () => {
       delivery_speed: 'standard',
       priority_fee_cents: 0,
       gift_message: 'Happy birthday, Max',
+      gift_recipient: 'Max Ortega',
     })
   })
 
   test('means nothing on an order nobody carries', async () => {
     const { productId } = seedShop()
     const result = await placeOrder(order({
-      dropoffOption: 'hand', deliveryInstructions: 'Ring twice', contactPhone: '+1 310 555 0142', deliverySpeed: 'priority',
+      dropoffOption: 'hand', deliveryInstructions: 'Ring twice', contactPhone: '+1 310 555 0142', deliverySpeed: 'priority', giftRecipient: 'Max',
     }, [{ productId, quantity: 1 }])) as any
 
     expect(result.ok).toBe(true)
     expect(result.pricing.priorityFeeCents).toBe(0)
     assertDatabaseHas('orders', {
-      id: result.orderId, dropoff_option: 'door', delivery_instructions: '', contact_phone: '', delivery_speed: 'standard', priority_fee_cents: 0,
+      id: result.orderId, dropoff_option: 'door', delivery_instructions: '', contact_phone: '', delivery_speed: 'standard', priority_fee_cents: 0, gift_recipient: '',
     })
   })
 

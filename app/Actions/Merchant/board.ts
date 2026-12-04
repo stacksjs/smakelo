@@ -55,6 +55,8 @@ export interface BoardOrder {
   /** The note for the whole order, which the cook needs as much as any line's. */
   note: string
   giftMessage: string
+  /** Who a delivered gift is for. Empty otherwise. */
+  giftRecipient: string
   priority: boolean
 }
 
@@ -316,6 +318,7 @@ async function shapeOrder(
     items: lines,
     note: String(order.special_instructions ?? ''),
     giftMessage: String(order.gift_message ?? ''),
+    giftRecipient: String(order.gift_recipient ?? ''),
     priority: order.delivery_speed === 'priority',
   }
 }

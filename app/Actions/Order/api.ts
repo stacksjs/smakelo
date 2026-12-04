@@ -84,6 +84,7 @@ function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order
     ...readDeliveryDetails(body),
     deliverySpeed: body?.deliverySpeed === 'priority' ? 'priority' : 'standard',
     giftMessage: typeof body?.giftMessage === 'string' ? body.giftMessage.trim().slice(0, 300) : '',
+    giftRecipient: typeof body?.giftRecipient === 'string' ? body.giftRecipient.trim().slice(0, 80) : '',
     // Clamped like the courier's tip, and far lower: it is a small thank-you
     // added with one tap, not a second bill.
     storeTipCents: Math.max(0, Math.min(5_000, Math.round(Number(body?.storeTipCents ?? 0)) || 0)),

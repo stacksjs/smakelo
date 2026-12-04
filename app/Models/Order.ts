@@ -415,6 +415,15 @@ export default defineModel({
       validation: { rule: schema.string().max(300) },
       factory: () => '',
     },
+
+    /** Who a gift is for, so the courier asks for them at the door. Empty when it is not a gift. */
+    giftRecipient: {
+      order: 36,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(80) },
+      factory: () => '',
+    },
   },
 
   dashboard: {

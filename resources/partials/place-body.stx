@@ -1043,6 +1043,7 @@ function menuAnchor(name: string): string {
               <span class="flex-1 min-w-0">
                 <span class="checkout-row-title">{{ t('cart.gift_row') }}</span>
                 <span :if="!checkout().gift" class="checkout-row-detail">{{ t('cart.gift_hint') }}</span>
+                <span :if="checkout().giftTo && checkout().fulfilment === 'delivery'" class="checkout-row-detail" style="color: var(--ink)">{{ t('kitchen.gift_for') }} {{ checkout().giftTo }}</span>
                 <span :if="checkout().gift" class="line-clamp-2 checkout-row-detail" style="color: var(--ink)">{{ checkout().gift }}</span>
               </span>
               <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
@@ -1526,6 +1527,14 @@ function menuAnchor(name: string): string {
         <div :if="flow().sheet === 'gift'">
           <label class="checkout-sheet-title" for="gift-message">{{ t('cart.gift_row') }}</label>
           <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('cart.gift_body') }}</p>
+          <div :if="checkout().fulfilment === 'delivery'" class="grid gap-3 sm:grid-cols-2 mt-3" data-checkout-gift-recipient>
+            <label class="block text-[13px]" for="gift-recipient">{{ t('cart.gift_recipient') }}
+              <input id="gift-recipient" autocomplete="off" maxlength="80" :value="flow().draftGiftTo" @input="setDraft('draftGiftTo', $event.target.value)" class="mt-1 checkout-input">
+            </label>
+            <label class="block text-[13px]" for="gift-phone">{{ t('cart.gift_phone') }}
+              <input id="gift-phone" type="tel" autocomplete="off" inputmode="tel" maxlength="32" :value="flow().draftPhone" @input="setDraft('draftPhone', $event.target.value)" class="mt-1 checkout-input">
+            </label>
+          </div>
           <textarea id="gift-message" rows="4" maxlength="300" placeholder="{{ t('cart.gift_placeholder') }}" :value="flow().draft" @input="setDraft('draft', $event.target.value)" class="mt-3 resize-none checkout-input"></textarea>
           <button type="button" @click="saveSheet()" class="mt-4 w-full storefront-cta">{{ t('cart.save') }}</button>
         </div>

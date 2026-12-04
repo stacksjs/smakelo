@@ -1257,6 +1257,13 @@ describe('native buyer changes', () => {
       screen.press(screen.byTestID('native-checkout-dropoff-hand')!)
       screen.press(screen.byTestID('native-checkout-time-priority')!)
       screen.type(screen.byTestID('native-checkout-instructions')!, 'Gate 4')
+      // A gift names who the courier asks for, and their number is the order's contact phone.
+      screen.press(screen.byTestID('native-checkout-gift')!)
+      await screen.settle()
+      screen.type(screen.byTestID('native-checkout-gift-recipient')!, 'Sam')
+      screen.type(screen.byTestID('native-checkout-gift-phone')!, '+1 310 555 0199')
+      await screen.settle()
+      expect(screen.byTestID('native-checkout-phone')?.props.value).toBe('+1 310 555 0199')
       // The restaurant lists this code at checkout, so it applies with a tap.
       expect(screen.texts()).toEqual(expect.arrayContaining(['Promotions', 'SAVE10', '10% off · from $15.00 · until 2026-12-31']))
       screen.press(screen.byTestID('native-checkout-promo-3')!)
@@ -1318,7 +1325,7 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => screen.byTestID('native-place-review')?.style.display !== 'none', 'the confirmed tip can enter the last look')
       screen.press(screen.byTestID('native-place-confirm')!)
       await screen.waitFor(() => placed.length === 1, 'placing sends one request')
-      expect(placed[0]).toMatchObject({ tipCents: 450, expectedTotalCents: 3049 })
+      expect(placed[0]).toMatchObject({ tipCents: 450, expectedTotalCents: 3049, giftRecipient: 'Sam', contactPhone: '+1 310 555 0199' })
     }
     finally {
       screen.unmount()

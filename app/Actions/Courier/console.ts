@@ -103,7 +103,7 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
     orderIds.length > 0
       ? db.selectFrom('orders')
           .where('id', 'in', orderIds)
-          .select(['id', 'business_id', 'dropoff_option', 'delivery_instructions', 'contact_phone', 'delivery_speed', 'delivery_pins', 'dropoff_pin_code'])
+          .select(['id', 'business_id', 'dropoff_option', 'delivery_instructions', 'contact_phone', 'delivery_speed', 'delivery_pins', 'dropoff_pin_code', 'gift_recipient'])
           .execute()
       : Promise.resolve([]),
     dropoffOrderIds.length > 0
@@ -116,9 +116,9 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
       : Promise.resolve([]),
   ])
 
-  const ordersById = new Map<number, { business_id?: number, dropoff_option?: string, delivery_instructions?: string, contact_phone?: string, delivery_speed?: string, delivery_pins?: string, dropoff_pin_code?: string | null }>()
+  const ordersById = new Map<number, { business_id?: number, dropoff_option?: string, delivery_instructions?: string, contact_phone?: string, delivery_speed?: string, delivery_pins?: string, dropoff_pin_code?: string | null, gift_recipient?: string }>()
   const businessIds = new Set<number>()
-  for (const order of rawOrders as Array<{ id: number, business_id?: number, dropoff_option?: string, delivery_instructions?: string, contact_phone?: string, delivery_speed?: string, delivery_pins?: string, dropoff_pin_code?: string | null }>) {
+  for (const order of rawOrders as Array<{ id: number, business_id?: number, dropoff_option?: string, delivery_instructions?: string, contact_phone?: string, delivery_speed?: string, delivery_pins?: string, dropoff_pin_code?: string | null, gift_recipient?: string }>) {
     ordersById.set(Number(order.id), order)
     if (order.business_id)
       businessIds.add(Number(order.business_id))
@@ -181,7 +181,8 @@ export async function consoleFor(courierId: number): Promise<CourierConsole | nu
       type: String(stop.type ?? 'dropoff') as 'pickup' | 'dropoff',
       status: String(stop.status),
       address: String(stop.address ?? ''),
-      recipientName: String(stop.recipient_name ?? ''),
+      // A gift is handed to the person it is for, not the buyer who paid.
+      recipientName: (dropoff && order?.gift_recipient) ? String(order.gift_recipient) : String(stop.recipient_name ?? ''),
       latitude: stopLat,
       longitude: stopLng,
       distanceMeters: hasPosition

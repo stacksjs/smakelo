@@ -72,6 +72,8 @@ export interface PlaceOrderInput {
   contactPhone?: string
   deliverySpeed?: 'standard' | 'priority'
   giftMessage?: string
+  /** Who a delivered gift is for. */
+  giftRecipient?: string
   /** A tip for the kitchen, in cents. */
   storeTipCents?: number
   /** The restaurant's promo code, as typed. */
@@ -301,6 +303,7 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
       delivery_speed: pricing.priorityFeeCents > 0 ? 'priority' : 'standard',
       priority_fee_cents: pricing.priorityFeeCents,
       gift_message: input.giftMessage ?? '',
+      gift_recipient: delivered ? input.giftRecipient ?? '' : '',
       dropoff_pin_latitude: pins.dropoff?.latitude ?? null,
       dropoff_pin_longitude: pins.dropoff?.longitude ?? null,
       delivery_pins: storedPins(pins),

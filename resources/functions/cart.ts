@@ -154,6 +154,8 @@ export function newFlow() {
     draft: '',
     draftOption: 'door',
     draftPhone: '',
+    /** Who a gift is for, while the gift sheet is open. */
+    draftGiftTo: '',
     draftDay: '',
     draftSlot: '',
     draftError: '',
@@ -1045,6 +1047,7 @@ export function cartHandlers(page: CartSignals) {
       tipCents: page.checkout().fulfilment === 'delivery' ? page.checkout().tipCents : 0,
       notes: page.checkout().note,
       giftMessage: page.checkout().gift ?? '',
+      giftRecipient: page.checkout().fulfilment === 'delivery' ? page.checkout().giftTo ?? '' : '',
       storeTipCents: page.checkout().storeTip && !tableOrder ? STORE_TIP_CENTS : 0,
       paymentPreference: page.checkout().payment === 'wallet' ? 'wallet' : 'card',
       promoCode: page.checkout().promo ?? '',
@@ -1183,6 +1186,7 @@ export function cartHandlers(page: CartSignals) {
       tipPercent: 0,
       speed: 'standard',
       gift: '',
+      giftTo: '',
       promo: '',
       promoError: '',
       storeTip: false,
@@ -1509,6 +1513,7 @@ export function cartHandlers(page: CartSignals) {
       draft: text[sheet] ?? '',
       draftOption: draft.dropoffOption === 'hand' ? 'hand' : 'door',
       draftPhone: draft.phone ?? '',
+      draftGiftTo: draft.giftTo ?? '',
       draftDay: day?.date ?? '',
       draftSlot: day?.slots.includes(draft.scheduledFor) ? draft.scheduledFor : day?.slots[0] ?? '',
       draftError: '',
@@ -1569,8 +1574,18 @@ export function cartHandlers(page: CartSignals) {
 
     if (flow.sheet === 'note')
       setCheckout('note', String(flow.draft).trim().slice(0, 500))
-    if (flow.sheet === 'gift')
-      setCheckout('gift', String(flow.draft).trim().slice(0, 300))
+    if (flow.sheet === 'gift') {
+      const delivered = page.checkout().fulfilment === 'delivery'
+      const phone = String(flow.draftPhone).trim().slice(0, 32)
+      // The recipient's number is the one the courier calls, so it is the
+      // order's contact phone rather than a second field to keep in step.
+      page.checkout.set({
+        ...page.checkout(),
+        gift: String(flow.draft).trim().slice(0, 300),
+        giftTo: delivered ? String(flow.draftGiftTo).trim().slice(0, 80) : '',
+        ...(delivered && phone ? { phone } : {}),
+      })
+    }
     if (flow.sheet === 'instructions') {
       page.checkout.set({
         ...page.checkout(),

@@ -1150,13 +1150,16 @@ describe('walking the checkout', () => {
     cart.saveSheet()
     cart.openSheet('gift')
     cart.setDraft('draft', 'Happy birthday')
+    // A gift's recipient is who the courier asks for, and their number is the one called.
+    cart.setDraft('draftGiftTo', ' Sam ')
+    expect(page.flow().draftPhone).toBe('+1 310 555 0142')
     cart.saveSheet()
     cart.chooseTime('priority')
     await settle()
 
     expect(cart.dropoffLabel(page.checkout().dropoffOption)).toBe('Hand it to me')
     expect(sent.at(-1)!.body).toMatchObject({
-      fulfilment: 'delivery', notes: 'Extra napkins', giftMessage: 'Happy birthday',
+      fulfilment: 'delivery', notes: 'Extra napkins', giftMessage: 'Happy birthday', giftRecipient: 'Sam',
       dropoffOption: 'hand', deliveryInstructions: 'Back house, gate code 2450', contactPhone: '+1 310 555 0142', deliverySpeed: 'priority',
     })
   })

@@ -862,6 +862,7 @@ claims:
 kitchen:
   order_note: "Order note:"
   gift_message: "Gift message:"
+  gift_for: "Gift for:"
   priority: "Priority delivery"
   scheduled_hold: "This order is scheduled for later. Check the time on the ticket."
   scheduled_wait: Next step available at
@@ -1467,6 +1468,8 @@ cart:
   gift_hint: "Add a personal message"
   gift_body: "The restaurant writes it on the order for whoever receives it."
   gift_placeholder: "Happy birthday! Lunch is on me."
+  gift_recipient: "Who it's for"
+  gift_phone: "Their phone number, for the courier"
   go_to_checkout: "Go to checkout"
   view_cart: "View cart"
   save: "Save"

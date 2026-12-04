@@ -424,6 +424,18 @@ describe('the run itself', () => {
     expect(stops[1]!.address).toBe('99 Somewhere Ave')
   })
 
+  test('names who a gift is for at the door, rather than the buyer', async () => {
+    const { orderId } = seedDelivery({ gift_recipient: 'Max Ortega' })
+    const [courierId] = marketCouriers([factory.courier()])
+
+    await dispatchOrder(orderId)
+
+    const view = (await consoleFor(courierId))!
+    const runs = [view.current, ...view.remaining].filter(run => run !== null)
+    expect(runs.find(run => run.type === 'dropoff')?.recipientName).toBe('Max Ortega')
+    expect(runs.find(run => run.type === 'pickup')?.recipientName).toContain('A Shop')
+  })
+
   test('starts planned, with both stops still to do', async () => {
     const { orderId } = seedDelivery()
     marketCouriers([factory.courier()])

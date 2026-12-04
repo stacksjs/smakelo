@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { checkoutExtraFields, NO_CHECKOUT_EXTRAS, tipForPercent } from '../../resources/lib/native-checkout'
 
-const all = { ...NO_CHECKOUT_EXTRAS, tipCents: 300, storeTip: true, promoCode: ' save10 ', giftMessage: ' Enjoy ', dropoffOption: 'hand' as const, deliveryInstructions: ' Gate 4 ', contactPhone: ' 555 ', priority: true }
+const all = { ...NO_CHECKOUT_EXTRAS, tipCents: 300, storeTip: true, promoCode: ' save10 ', giftMessage: ' Enjoy ', giftRecipient: ' Sam ', dropoffOption: 'hand' as const, deliveryInstructions: ' Gate 4 ', contactPhone: ' 555 ', priority: true }
 
 describe('native checkout extras', () => {
   test('a delivery wanted now sends everything, tidied', () => {
     expect(checkoutExtraFields('delivery', false, all, 200)).toEqual({
       promoCode: 'SAVE10', giftMessage: 'Enjoy', storeTipCents: 200, tipCents: 300,
-      dropoffOption: 'hand', deliveryInstructions: 'Gate 4', contactPhone: '555', deliverySpeed: 'priority',
+      dropoffOption: 'hand', deliveryInstructions: 'Gate 4', contactPhone: '555', giftRecipient: 'Sam', deliverySpeed: 'priority',
     })
   })
 
