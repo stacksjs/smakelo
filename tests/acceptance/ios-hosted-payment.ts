@@ -10,6 +10,7 @@ import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import mobile from '../../config/mobile'
 import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, city, confirmation, dish, restaurant, slug, street } from './android-checkout'
+import { reportPaymentAccessibility } from './ios-payment-accessibility'
 
 const [appPath, artifactPath] = Bun.argv.slice(2)
 const simulator = Bun.env.TIPAMI_IOS_TEST_DEVICE
@@ -138,6 +139,7 @@ const steps: SimulatorStep[] = [
   { command: 'exec', name: 'verify-unpaid-order' },
   ...press('native-pay-order'),
   ...openSheet,
+  { command: 'tree', name: 'initial-payment-tree' },
   ...fillCard,
   { command: 'scrollto', text: 'Track order' },
   { command: 'tapexact', text: 'Track order' },
@@ -154,6 +156,7 @@ const steps: SimulatorStep[] = [
   { command: 'scrollto', text: 'Resume payment' },
   { command: 'tapexact', text: 'Resume payment' },
   ...openSheet,
+  { command: 'tree', name: 'resumed-tip-tree' },
   { command: 'exec', name: 'verify-resumed-tip' },
   ...fillCard,
   { command: 'expectid', text: 'native-track-scroll', seconds: 35 },
@@ -220,15 +223,8 @@ async function verify(name: string) {
 }
 
 const script = serializeSimulatorSteps(steps)
-const paymentLabels = [
-  'Stripe test mode',
-  'Setting up payment…',
-  'Card number',
-  'Expiration date',
-  'Security code',
-  'Pay in test mode',
-  'Payment could not be verified. Try again.',
-]
+const paymentSnapshots = new Map<string, ReturnType<typeof reportPaymentAccessibility>>()
+const snapshotNames = new Set(['initial-payment-tree.txt', 'resumed-tip-tree.txt', 'failed-assertion-tree.txt'])
 const controller = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -254,14 +250,13 @@ const controller = Bun.serve({
         return new Response('Verification failed', { status: 422 })
       }
     }
-    if (url.pathname === '/save' && url.searchParams.get('name') === 'failed-assertion-tree.txt') {
-      // Keep only known payment labels from the accessibility tree. The raw tree
-      // can include account values or the URL that authorized the payment sheet.
-      const snapshot = await request.text()
+    const snapshot = url.searchParams.get('name')
+    if (url.pathname === '/save' && snapshot && snapshotNames.has(snapshot)) {
+      // The raw tree can include account values or a signed payment URL.
+      paymentSnapshots.set(snapshot, reportPaymentAccessibility(await request.text()))
       await Bun.write(join(artifacts, 'payment-accessibility.json'), JSON.stringify({
-        capturedAt: new Date().toISOString(),
-        webViewPresent: /^\s*WebView,/m.test(snapshot),
-        labels: Object.fromEntries(paymentLabels.map(label => [label, snapshot.includes(`label: '${label}'`)])),
+        runtime: Bun.env.TIPAMI_IOS_TEST_RUNTIME,
+        snapshots: Object.fromEntries(paymentSnapshots),
       }, null, 2))
       return new Response('ok')
     }

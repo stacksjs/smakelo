@@ -2,6 +2,11 @@ name: Hosted iOS payment acceptance
 
 on:
   workflow_dispatch:
+    inputs:
+      ios_version:
+        description: Exact installed iOS runtime version, or latest
+        type: string
+        default: latest
 
 concurrency:
   group: tipami-hosted-ios-payment
@@ -36,9 +41,21 @@ jobs:
           -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-hosted-ios"
           CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
       - name: Verify Stripe sandbox payment and tip resume
+        env:
+          REQUESTED_IOS_VERSION: ${{ inputs.ios_version }}
         run: |
           set -euo pipefail
-          runtime=$(xcrun simctl list --json runtimes | jq -er '[.runtimes[] | select(.isAvailable and (.identifier | contains(".iOS-")))] | max_by(.version | split(".") | map(tonumber)) | .identifier')
+          runtime_info=$(xcrun simctl list --json runtimes | jq -c --arg version "$REQUESTED_IOS_VERSION" '
+            [.runtimes[] | select(.isAvailable and (.identifier | contains(".iOS-")) and
+              ($version == "latest" or .version == $version))]
+            | max_by(.version | split(".") | map(tonumber))')
+          if [[ "$runtime_info" == null ]]; then
+            echo "::error::The requested iOS simulator runtime is unavailable on this runner."
+            exit 1
+          fi
+          runtime=$(jq -er .identifier <<< "$runtime_info")
+          TIPAMI_IOS_TEST_RUNTIME=$(jq -er .version <<< "$runtime_info")
+          export TIPAMI_IOS_TEST_RUNTIME
           printf 'Using simulator runtime %s\n' "$runtime"
           simulator=$(xcrun simctl create 'Tipami Hosted Payment QA' com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
           trap 'xcrun simctl delete "$simulator"' EXIT
