@@ -189,9 +189,9 @@ defineClientPayload({ operationLabels, showListingConnect })
 <section class="mx-auto px-4 py-6 sm:px-6 lg:px-8 max-w-6xl w-full marketplace-shell" aria-labelledby="marketplace-title" lang="{{ marketplaceLanguage }}">
   <header class="p-5 sm:p-6 bg-white dark:bg-gray-900/90 border border-gray-200/90 rounded-2xl dark:border-gray-800 shadow-xs">
     <div class="flex flex-wrap gap-x-6 gap-y-4 items-center justify-between">
-      <div class="flex gap-3.5 items-center">
-        <img src="/images/logos/tipami.svg" alt="" width="40" height="40" class="rounded-[11px] shadow-xs">
-        <div>
+      <div class="flex gap-3.5 items-center min-w-0">
+        <img src="/images/logos/tipami.svg" alt="" width="40" height="40" class="shrink-0 rounded-[11px] shadow-xs">
+        <div class="min-w-0">
           <p class="font-semibold text-[11px] text-gray-500 tracking-[0.14em] uppercase dark:text-gray-400">Tipami</p>
           <h1 id="marketplace-title" class="font-semibold text-2xl text-gray-900 tracking-tight dark:text-white">{{ t('marketplace.operations') }}</h1>
         </div>
@@ -1083,6 +1083,10 @@ defineClientPayload({ operationLabels, showListingConnect })
 </section>
 
 <style>
+#marketplace-title {
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
 .marketplace-shell > section[aria-labelledby] {
   padding: 1.5rem;
   border-radius: 1rem;
