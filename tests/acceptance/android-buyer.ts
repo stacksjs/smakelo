@@ -204,7 +204,7 @@ try {
   await Bun.sleep(5_500)
   assert.deepEqual(ownOrders(), [], 'Leaving the app before the countdown expires places no pickup')
   assert.deepEqual(submissions, [], 'The inactive checkout never sends a placement request')
-  await device.adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-p', packageName)
+  await device.adb('shell', 'am', 'start', '-W', '-n', `${packageName}/.MainActivity`)
   await device.visible('native-checkout-scroll')
   await device.visible('native-place-order', 'down')
   console.log('Android cancelled the order countdown in the background and restored the reviewed total.')
