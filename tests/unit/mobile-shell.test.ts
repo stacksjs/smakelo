@@ -1563,9 +1563,13 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => shown('native-schedule-sheet'), 'the schedule sheet opens')
       expect(screen.texts()).toContain('Schedule pickup')
       const scroller = screen.byTestID('native-checkout-scroll')!
+      const sheet = screen.byTestID('native-schedule-sheet')!
       const footer = screen.byTestID('native-schedule-actions')!
       const layout = screen.all().find(node => node.children.includes(scroller))
+      expect(scroller.style.display).toBe('none')
+      expect(layout?.children).toContain(sheet)
       expect(layout?.children).toContain(footer)
+      expect(sheet.children).toContain(screen.byTestID('native-schedule-slots')!)
       const containsSave = (node: NativeNode): boolean => node.props.testID === 'native-schedule-save'
         || node.children.some(child => typeof child !== 'string' && containsSave(child))
       expect(containsSave(footer)).toBe(true)

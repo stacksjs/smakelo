@@ -832,7 +832,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <ScrollView class="flex-1 pb-8" testID="native-checkout-scroll">
+  <ScrollView :show="!scheduling()" class="flex-1 pb-8" testID="native-checkout-scroll">
     <Text :show="shop()" :text="shop()?.name" :class="ui.sectionHeader" />
     <View :if="busy() && !shop() && !receipt() && !paymentPending()">
       <LoadingScreen variant="cards" />
@@ -945,7 +945,7 @@ onMount(() => {
         <View :show="fulfilment() !== 'dine_in' && times()" class="gap-2" testID="native-checkout-times">
           <Text :class="ui.titleStrong" :text="copy.t('discover.when_label')" />
           <Text :show="times()?.state === 'closed' && !scheduledFor()" :class="ui.caption" :text="copy.t(days().length ? 'checkout.order_closed' : 'checkout.no_order_times')" />
-          <View :show="!scheduling()" class="flex-row gap-2">
+          <View class="flex-row gap-2">
             <Pressable
               :for="card in timeCards()"
               :key="card.kind"
@@ -959,28 +959,6 @@ onMount(() => {
               <Text :text="card.detail" :class="ui.caption" />
               <Text :show="card.fee" :text="card.fee" :class="ui.caption" />
             </Pressable>
-          </View>
-          <View :show="scheduling()" class="gap-3 p-3 bg-panel border border-line rounded-panel" testID="native-schedule-sheet">
-            <Text :text="copy.t(fulfilment() === 'delivery' ? 'checkout.schedule_delivery' : 'checkout.schedule_pickup')" class="font-semibold text-[20px] text-fg" />
-            <ScrollView horizontal showsHorizontalScrollIndicator="false">
-              <View class="flex-row gap-2">
-                <Pressable :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
-                  :accessibilityState="{ selected: day.date === scheduleDay() }"
-                  @click="scheduleDay.set(day.date)"
-                >
-                  <Text :class="day.date === scheduleDay() ? ui.chipActiveText : ui.chipText" :text="scheduleLabel(day.slots[0], orderDayLabel)" />
-                </Pressable>
-              </View>
-            </ScrollView>
-            <ScrollView class="h-[300px]" testID="native-schedule-slots">
-              <Pressable :for="slot in slots()" :key="slot" :class="ui.row" class="border-b border-line"
-                :accessibilityState="{ selected: slot === draftSlot() }"
-                @click="draftSlot.set(slot)"
-              >
-                <Text class="flex-1" :class="ui.body" :text="scheduleLabel(slot, orderSlotLabel)" />
-                <Icon :symbol="slot === draftSlot() ? 'largecircle.fill.circle' : 'circle'" :class="slot === draftSlot() ? 'text-[22px] text-fg' : 'text-[22px] text-fg-muted'" />
-              </Pressable>
-            </ScrollView>
           </View>
         </View>
 
@@ -1149,6 +1127,28 @@ onMount(() => {
       </View>
     </View>
   </ScrollView>
+  <View :show="scheduling()" class="flex-1 gap-3 pt-4 px-4" testID="native-schedule-sheet">
+    <Text :text="copy.t(fulfilment() === 'delivery' ? 'checkout.schedule_delivery' : 'checkout.schedule_pickup')" class="font-semibold text-[20px] text-fg" />
+    <ScrollView horizontal showsHorizontalScrollIndicator="false" class="shrink-0">
+      <View class="flex-row gap-2">
+        <Pressable :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
+          :accessibilityState="{ selected: day.date === scheduleDay() }"
+          @click="scheduleDay.set(day.date)"
+        >
+          <Text :class="day.date === scheduleDay() ? ui.chipActiveText : ui.chipText" :text="scheduleLabel(day.slots[0], orderDayLabel)" />
+        </Pressable>
+      </View>
+    </ScrollView>
+    <ScrollView class="flex-1" testID="native-schedule-slots">
+      <Pressable :for="slot in slots()" :key="slot" :class="ui.row" class="border-b border-line"
+        :accessibilityState="{ selected: slot === draftSlot() }"
+        @click="draftSlot.set(slot)"
+      >
+        <Text class="flex-1" :class="ui.body" :text="scheduleLabel(slot, orderSlotLabel)" />
+        <Icon :symbol="slot === draftSlot() ? 'largecircle.fill.circle' : 'circle'" :class="slot === draftSlot() ? 'text-[22px] text-fg' : 'text-[22px] text-fg-muted'" />
+      </Pressable>
+    </ScrollView>
+  </View>
   <View :show="scheduling()" class="flex-row gap-2 shrink-0 px-4 py-3 bg-panel border-line border-t" testID="native-schedule-actions">
     <Pressable :class="ui.secondary" class="flex-1" testID="native-schedule-cancel" @click="scheduling.set(false)">
       <Text :class="ui.secondaryText" :text="copy.t('checkout.cancel')" />
