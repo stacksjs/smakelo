@@ -676,7 +676,9 @@ describe('native buyer changes', () => {
 
       screen.type(screen.byTestID('native-menu-search')!, exact)
       await screen.waitFor(() => !screen.texts().includes('Reibekuchen'), 'only the selected dish is shown')
-      screen.press(visibleButton(screen, 'Hinzufügen')!)
+      const addDish = screen.byTestID('native-menu-item-action-1')!
+      expect(addDish.props).toMatchObject({ accessibilityRole: 'button', accessibilityLabel: 'Hinzufügen' })
+      screen.press(addDish)
       await screen.waitFor(() => Boolean(visibleButton(screen, 'In den Warenkorb')), 'the dish confirmation is visible')
       screen.press(visibleButton(screen, 'In den Warenkorb')!)
       const basket = () => screen.byTestID('native-review-checkout')

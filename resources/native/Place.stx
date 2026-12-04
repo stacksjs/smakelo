@@ -1762,7 +1762,9 @@ onMount(() => {
             </View>
             <View :show="canOrder() && !pendingOrder()" class="flex-row gap-1.5 items-center">
               <Text :show="qtyOf(item.id) > 0" :text="String(qtyOf(item.id))" class="px-1.5 font-semibold text-[15px] text-fg" />
-              <Pressable :class="ui.pillAccent" :disabled="!checkoutReady()" @click="openDish(item)">
+              <Pressable :class="ui.pillAccent" :disabled="!checkoutReady()" accessibilityRole="button"
+                :accessibilityLabel="copy.t(item.groups.length ? 'native.basket.options' : 'cart.add')"
+                :testID="'native-menu-item-action-' + item.id" @click="openDish(item)">
                 <Text :class="ui.pillAccentText" :text="copy.t(item.groups.length ? 'native.basket.options' : 'cart.add')" />
               </Pressable>
             </View>
