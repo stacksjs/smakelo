@@ -17,6 +17,7 @@ const locale = acceptanceLocales.find(language => language === requestedLocale)
 const language = nativeLanguageOptions.find(option => option.code === locale)
 assert(locale && language, 'Choose en, de, or nl for Android courier acceptance')
 const copy = acceptanceCopy(locale)
+const locationToggle = 'native-courier-location-toggle'
 
 const origin = 'http://localhost:47227'
 const activity = `${packageName}/.MainActivity`
@@ -192,13 +193,13 @@ try {
   await press(copy.t('courier.on_my_way'))
   await visible(copy.t('courier.picked_it_up'))
   await screenshot(`courier-pickup-${locale}`)
-  await press(copy.t('courier.share_position'), 'down')
+  await press(locationToggle, 'down')
   await answerLocationPermission('deny')
   await visible(copy.t('native.courier.location_denied'))
   assert.equal(routePingCount.get(route)!.count, 0)
-  await press(copy.t('courier.share_position'), 'down')
+  await press(locationToggle, 'down')
   await answerLocationPermission('allow_foreground_only')
-  await visible(copy.t('courier.stop_sharing'))
+  await visible(locationToggle, undefined, false, undefined, node => node['content-desc'] === copy.t('courier.stop_sharing'))
   await gps(34.0257, -118.4917)
   const foreground = await waitFor(() => recordedFix(34.0257, -118.4917), 30_000, { label: 'Native foreground GPS fix' })
   await waitFor(() => countFix(foreground) === 1, 30_000, { label: 'Original foreground fix stored on the delivery route' })
@@ -222,8 +223,8 @@ try {
   console.log('The native recording replayed the original background coordinates and timestamp.')
 
   await open('courier')
-  await press(copy.t('courier.stop_sharing'), 'down')
-  await visible(copy.t('courier.share_position'))
+  await press(locationToggle, 'down')
+  await visible(locationToggle, undefined, false, undefined, node => node['content-desc'] === copy.t('courier.share_position'))
   await waitFor(async () => {
     const files = await adb('shell', 'run-as', packageName, 'ls', 'files')
     return !files.split('\n').includes('craft-location-recording.jsonl')

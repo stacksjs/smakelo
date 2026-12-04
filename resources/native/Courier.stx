@@ -464,7 +464,14 @@ onMount(() => {
         <Text :class="ui.subtitle" :text="copy.t(locationStatus())" testID="native-courier-location-status" />
         <Text :show="locationError" :text="locationError() && copy.t(locationError())" :class="ui.danger" />
         <Text :show="!locationSharing.supported" :class="ui.subtitle" :text="copy.t('native.courier.location_unavailable')" />
-        <Pressable :show="locationSharing.supported" :disabled="locationPending || loading" @click="toggleLocation()" testID="native-courier-location-toggle" :class="ui.secondary">
+        <Pressable
+          :show="locationSharing.supported"
+          :disabled="locationPending || loading"
+          :accessibilityLabel="copy.t(recording() ? 'courier.stop_sharing' : 'courier.share_position')"
+          @click="toggleLocation()"
+          testID="native-courier-location-toggle"
+          :class="ui.secondary"
+        >
           <Text :class="ui.secondaryText" :text="copy.t(recording() ? 'courier.stop_sharing' : 'courier.share_position')" />
         </Pressable>
       </View>

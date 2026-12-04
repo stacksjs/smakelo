@@ -2097,7 +2097,10 @@ describe('what a signed-in stranger still may not do', () => {
         const button = screen.byTestID(id)
         return Boolean(button && !button.props.disabled && buttonText(button) === title)
       }, title, 4_000)
-      screen.press(screen.byTestID(id)!)
+      const button = screen.byTestID(id)!
+      if (id === 'native-courier-location-toggle')
+        expect(button.props.accessibilityLabel).toBe(title)
+      screen.press(button)
     }
 
     try {

@@ -19,6 +19,7 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
   assert(language)
   const sharing = copy.t('courier.share_position')
   const stopSharing = copy.t('courier.stop_sharing')
+  const locationToggle = 'native-courier-location-toggle'
   const onMyWay = copy.t('courier.on_my_way')
   const pickedUp = copy.t('courier.picked_it_up')
   const handedOver = copy.t('courier.handed_it_over')
@@ -116,18 +117,19 @@ export function prepareCourierJourney(database: Database, simulator: () => strin
     { command: 'tapexact', text: onMyWay },
     { command: 'expectexact', text: pickedUp, seconds: 35 },
     { command: 'shot', name: `courier-pickup-${locale}` },
-    { command: 'scrollto', text: sharing },
-    { command: 'tapexact', text: sharing },
+    { command: 'scrollto', text: locationToggle },
+    { command: 'tapid', text: locationToggle },
     { command: 'systemtap', text: 'Allow While Using App' },
     { command: 'expectexact', text: stopSharing, seconds: 35 },
+    { command: 'labelid', id: locationToggle, text: stopSharing },
     { command: 'exec', name: 'courier-foreground-fix' },
     { command: 'home' },
     { command: 'exec', name: 'courier-background-fix' },
     { command: 'activate' },
     { command: 'exec', name: 'courier-reconnect' },
-    { command: 'scrollto', text: stopSharing },
-    { command: 'tapexact', text: stopSharing },
-    { command: 'expectexact', text: sharing, seconds: 35 },
+    { command: 'scrollto', text: locationToggle },
+    { command: 'tapid', text: locationToggle },
+    { command: 'labelid', id: locationToggle, text: sharing },
     { command: 'exec', name: 'courier-stop-confirmed' },
     { command: 'scrollto', text: pickedUp },
     { command: 'tapexact', text: pickedUp },
