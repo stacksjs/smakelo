@@ -283,6 +283,98 @@ async function saveDelivery() {
   }
 }
 
+interface ThreadLine { id: number, mine: boolean, body: string, at: string }
+const threadOpen = state(false)
+const threadLines = state<ThreadLine[]>([])
+const threadCanSend = state(false)
+const threadLoading = state(false)
+const threadSending = state(false)
+const threadError = state('')
+const draft = state('')
+const handoff = derived(() => (order() as any)?.handoff ?? null)
+const courierPhone = derived(() => String(handoff()?.courier?.phone ?? '').replace(/[^+0-9]/g, ''))
+const canMessage = derived(() => !closed() && Boolean(handoff()?.messaging || handoff()?.mine))
+const unreadCount = derived(() => Number(handoff()?.unread ?? 0))
+const quickReplies = derived(() => [copy.t('order_messages.quick_gate'), copy.t('order_messages.quick_door'), copy.t('order_messages.quick_call')])
+
+function threadPath(view: TrackingView): string {
+  return `/api/orders/track/${encodeURIComponent(view.code)}/messages`
+}
+
+function callCourier() {
+  const number = courierPhone()
+  if (number)
+    void craft.linking?.openURL('tel:' + number)
+}
+
+async function loadThread() {
+  const view = tracking
+  const buyer = view?.buyer
+  if (!view || !buyer)
+    return
+  threadLoading.set(true)
+  threadError.set('')
+  try {
+    const res = await buyer.send(threadPath(view))
+    if (tracking !== view)
+      return
+    if (!res.ok || !res.body?.data) {
+      threadError.set(String(res.body?.message || copy.t('order_messages.failed')))
+      return
+    }
+    threadLines.set(res.body.data.messages ?? [])
+    threadCanSend.set(Boolean(res.body.data.open))
+  }
+  catch {
+    if (tracking === view)
+      threadError.set(copy.t('order_messages.failed'))
+  }
+  finally {
+    if (tracking === view)
+      threadLoading.set(false)
+  }
+}
+
+function toggleThread() {
+  threadOpen.set(!threadOpen())
+  if (threadOpen())
+    void loadThread()
+}
+
+async function sendLine(text: string) {
+  const view = tracking
+  const buyer = view?.buyer
+  const body = text.trim()
+  if (!view || !buyer || threadSending())
+    return
+  if (!body) {
+    threadError.set(copy.t('order_messages.empty'))
+    return
+  }
+  threadSending.set(true)
+  threadError.set('')
+  try {
+    const res = await buyer.send(threadPath(view), 'POST', { body: body.slice(0, 500) })
+    if (tracking !== view)
+      return
+    if (!res.ok || !res.body?.data) {
+      threadError.set(String(res.body?.message || copy.t('order_messages.send_failed')))
+      return
+    }
+    threadLines.set(res.body.data.messages ?? [])
+    threadCanSend.set(Boolean(res.body.data.open))
+    draft.set('')
+  }
+  catch {
+    if (tracking === view)
+      threadError.set(copy.t('order_messages.send_failed'))
+  }
+  finally {
+    if (tracking === view)
+      threadSending.set(false)
+  }
+}
+
 function openPlace() {
   const slug = order()?.business?.slug
   if (slug)
@@ -386,6 +478,32 @@ onMount(() => {
         <Text class="font-semibold text-[13px] text-fg-soft uppercase" :text="copy.t('tracking.courier')" />
         <Text :text="order()?.courier?.name || copy.t('native.tracking.assigned_courier')" :class="ui.titleStrong" />
         <Text :show="order()?.handoff?.courier?.vehicle" :text="order()?.handoff?.courier?.vehicle" :class="ui.caption" />
+        <View :show="!closed() && (courierPhone() || canMessage())" class="flex-row gap-2 mt-2">
+          <Pressable :show="courierPhone()" :class="ui.chip" :accessibilityLabel="copy.t('courier_card.call')" testID="native-track-call" @click="callCourier()">
+            <Text :class="ui.chipText" :text="copy.t('courier_card.call')" />
+          </Pressable>
+          <Pressable :show="canMessage()" :class="threadOpen() ? ui.chipActive : ui.chip" :accessibilityState="{ expanded: threadOpen() }" testID="native-track-message" @click="toggleThread()">
+            <Text :class="threadOpen() ? ui.chipActiveText : ui.chipText" :text="copy.t('courier_card.send_message') + (unreadCount() > 0 && !threadOpen() ? ' · ' + copy.t('order_messages.unread', { count: unreadCount() }) : '')" />
+          </Pressable>
+        </View>
+        <View :show="threadOpen()" class="gap-2 mt-2" testID="native-track-thread">
+          <Text :show="threadLoading() && !threadLines().length" :text="copy.t('common.loading')" :class="ui.caption" />
+          <Text :show="!threadLoading() && !threadLines().length" :text="copy.t('order_messages.empty_thread')" :class="ui.caption" />
+          <View :for="line in threadLines()" :key="line.id" :class="line.mine ? 'self-end max-w-[80%] px-3 py-2 rounded-[14px] bg-inverse' : 'self-start max-w-[80%] px-3 py-2 rounded-[14px] bg-surface-raised'">
+            <Text :text="line.body" :class="line.mine ? 'text-[15px] text-inverse-ink' : 'text-[15px] text-fg'" />
+          </View>
+          <Text :show="!threadCanSend() && threadLines().length" :text="copy.t('order_messages.closed')" :class="ui.caption" />
+          <View :show="threadCanSend()" class="gap-2">
+            <View class="flex-row flex-wrap gap-2">
+              <Pressable :for="reply in quickReplies()" :key="reply" :class="ui.pill" :disabled="threadSending()" @click="sendLine(reply)">
+                <Text :class="ui.pillText" :text="reply" />
+              </Pressable>
+            </View>
+            <TextInput :class="ui.input" :accessibilityLabel="copy.t('order_messages.write')" :placeholder="copy.t('order_messages.write')" maxLength="500" x-model="draft" testID="native-track-draft" />
+            <Button :class="ui.action" :disabled="threadSending()" :title="copy.t('order_messages.send')" testID="native-track-send" @click="sendLine(draft())" />
+          </View>
+          <Text :show="threadError()" :text="threadError()" :class="ui.danger" testID="native-track-thread-error" />
+        </View>
       </View>
 
       <View :class="ui.card" class="gap-2 border border-line">

@@ -1467,6 +1467,52 @@ describe('live native order tracking', () => {
     }
   }, 30_000)
 
+  test('a buyer calls or writes to the courier carrying their order', async () => {
+    const opened: string[] = []
+    const sent: unknown[] = []
+    let lines = [{ id: 1, mine: false, body: 'I am two streets away.', at: '2026-12-03T10:00:00Z' }]
+    const screen = mountNativeScreen(await trackingScreen(), 'Track', {
+      appURL: origin,
+      apiBase: origin,
+      params: { code: firstCode },
+      craft: { linking: { async openURL(url: string) { opened.push(url) } } },
+      sessionTokenKey: `tipami.session:${origin}`,
+      secureStorage: { [`tipami.session:${origin}`]: 'thread-buyer-fixture', 'tipami.visitor': 'nativetrackingfixture' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path.endsWith('/messages')) {
+          if (request?.method === 'POST') {
+            sent.push(JSON.parse(String(request.body)))
+            lines = [...lines, { id: 2, mine: true, body: 'The gate is open', at: '2026-12-03T10:01:00Z' }]
+          }
+          return { data: { open: true, messages: lines } }
+        }
+        return { data: {
+          status: 'OUT_FOR_DELIVERY', orderType: 'DELIVERY', business: { name: 'Fixture Kitchen' },
+          courier: { name: 'Rosa' },
+          handoff: { mine: true, messaging: true, unread: 1, courier: { name: 'Rosa', phone: '+1 (555) 010-0200' } },
+        } }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Send a message · 1 new'), 'the unread line shows on the courier card')
+      screen.press(screen.byTestID('native-track-call')!)
+      await screen.settle()
+      expect(opened).toEqual(['tel:+15550100200'])
+      screen.press(screen.byTestID('native-track-message')!)
+      await screen.waitFor(() => screen.texts().includes('I am two streets away.'), 'the thread loads when it opens')
+      screen.press(screen.ofType('Pressable').find(node => node.children.some(child => typeof child !== 'string' && child.children.includes('The gate is open')))!)
+      await screen.waitFor(() => sent.length === 1, 'a quick reply is sent')
+      expect(sent[0]).toEqual({ body: 'The gate is open' })
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   test('discards delayed snapshots from a previous tracking code', async () => {
     const stale = Promise.withResolvers<{ data: object }>()
     const first = { business: { name: 'Previous fixture kitchen' }, status: 'PENDING', orderType: 'DELIVERY' }
