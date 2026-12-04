@@ -364,12 +364,18 @@ onMount(() => {
 <View :class="ui.screen">
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-account-scroll">
     <View :class="ui.card" class="gap-2 mt-4">
-      <Text :class="ui.title" :text="copy.t('footer.language')" />
+      <View class="flex-row flex-wrap items-center justify-between gap-x-2">
+        <Text :class="ui.title" :text="copy.t('footer.language')" />
+        <Pressable class="justify-center min-h-[44px] px-1" :disabled="savingLanguage" @click="changeLanguage(null)">
+          <Text :class="ui.secondaryText" :text="copy.t('native.account.device_language')" />
+        </Pressable>
+      </View>
       <View class="flex-row flex-wrap gap-2">
         <Pressable
           :for="language in nativeLanguageOptions"
           :key="language.code"
-          :class="copy.locale === language.code ? ui.chipActive : ui.chip"
+          class="items-center justify-center min-h-[44px] px-2.5 rounded-control border"
+          :class="copy.locale === language.code ? 'bg-inverse border-inverse' : 'bg-panel border-line'"
           :disabled="savingLanguage"
           :accessibilityLabel="copy.locale === language.code ? copy.t('native.account.language_selected', { language: language.label }) : language.label"
           :accessibilityState="{ selected: copy.locale === language.code }"
@@ -379,9 +385,6 @@ onMount(() => {
           <Text :class="copy.locale === language.code ? ui.chipActiveText : ui.chipText" :text="language.label" />
         </Pressable>
       </View>
-      <Pressable :class="ui.secondary" :disabled="savingLanguage" @click="changeLanguage(null)">
-        <Text :class="ui.secondaryText" :text="copy.t('native.account.device_language')" />
-      </Pressable>
       <Text :show="languageError" :text="copy.t('native.account.language_failed')" :class="ui.danger" />
     </View>
 
