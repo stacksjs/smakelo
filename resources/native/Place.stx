@@ -6,6 +6,7 @@ import type { NativeBasketLine } from '../lib/native-checkout'
 import type { ReviewSort, ReviewStats } from '../functions/place-details'
 import { agoLabel } from '../functions/activity'
 import { placeFacts, popularDishIds, ratingBars, REVIEW_FLAG_REASONS, REVIEW_SORTS, reviewComposerState, shownReviews } from '../functions/place-details'
+import { matchDishDietary } from '../functions/place-ux'
 import { nativeCheckout } from '../lib/native-checkout'
 import { basketLine, basketLineCents, defaultChoices, toggledChoices, unansweredGroup } from '../functions/cart'
 import {
@@ -86,6 +87,7 @@ let communityVersion = 0
 let communityRequest = 0
 const saved = state(false)
 const proofLabel = state('')
+const viewerDietary = state<{ dietaryTags: string[], allergenExclusions: string[] }>({ dietaryTags: [], allergenExclusions: [] })
 const checkedIn = state(false)
 const checkinBusy = state(false)
 const listPickerOpen = state(false)
@@ -443,16 +445,29 @@ async function joinNativeWaitlist() {
   }
 }
 
-function formatNativeProof(entry: { people?: Array<{ name: string }>, total?: number } | undefined): string {
-  const people = Array.isArray(entry?.people) ? entry!.people : []
+function formatNativeProof(entry: { tasters?: Array<{ name: string }>, count?: number, people?: Array<{ name: string }>, total?: number } | undefined): string {
+  const people = Array.isArray(entry?.tasters) ? entry!.tasters : Array.isArray(entry?.people) ? entry!.people : []
   if (!people.length)
     return ''
-  const total = Number(entry?.total || people.length)
+  const total = Number(entry?.count || entry?.total || people.length)
   if (total === 1)
     return copy.t('social.loved_by_one', { first: people[0].name })
   if (total === 2 && people[1])
     return copy.t('social.loved_by_two', { first: people[0].name, second: people[1].name })
   return copy.t('social.loved_by_many', { first: people[0].name, count: Math.max(1, total - 1) })
+}
+
+function nativeDishDietLine(item: MenuItem): string {
+  const badges = matchDishDietary(item as unknown as { dietaryTags?: string[], allergens?: string[] }, viewerDietary())
+  if (badges.warnings.length > 0)
+    return copy.t('story.place_allergen_warn', { allergen: badges.warnings[0] })
+  if (badges.matches.length > 0)
+    return copy.t('story.place_matches_diet', { tag: badges.matches[0] })
+  return ''
+}
+
+function nativeDishHasWarning(item: MenuItem): boolean {
+  return matchDishDietary(item as unknown as { dietaryTags?: string[], allergens?: string[] }, viewerDietary()).warnings.length > 0
 }
 
 function openSharePlan(plan: any) {
@@ -916,6 +931,14 @@ async function load() {
       if (active && buyer === checkout && res?.ok)
         proofLabel.set(formatNativeProof(res.body?.data?.[slug]))
     }).catch(() => {})
+    void buyer.send('/api/profile').then((res) => {
+      if (active && buyer === checkout && res?.ok && res.body?.data) {
+        viewerDietary.set({
+          dietaryTags: Array.isArray(res.body.data.dietaryTags) ? res.body.data.dietaryTags : [],
+          allergenExclusions: Array.isArray(res.body.data.allergenExclusions) ? res.body.data.allergenExclusions : [],
+        })
+      }
+    }).catch(() => {})
     if (detail.acceptsWaitlist === true) {
       void api.send(`/api/businesses/${encodeURIComponent(slug)}/waitlist`).then((res) => {
         if (active && buyer === checkout && res?.ok && res.body?.data)
@@ -1156,6 +1179,11 @@ onMount(() => {
             <View class="flex-1 gap-1">
               <Text :text="item.name" :class="ui.titleStrong" />
               <Text :show="item.description" :text="item.description" :class="ui.caption" />
+              <Text
+                :show="nativeDishDietLine(item)"
+                :text="nativeDishDietLine(item)"
+                :class="nativeDishHasWarning(item) ? 'font-semibold text-[12px] text-accent' : 'font-semibold text-[12px] text-link'"
+              />
               <Text :text="nativeMoney(item.priceCents, currency(), copy.locale)" class="font-semibold text-[15px] text-fg" />
             </View>
             <View :show="canOrder() && !pendingOrder()" class="flex-row gap-1.5 items-center">

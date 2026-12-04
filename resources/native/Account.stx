@@ -19,6 +19,9 @@ const dietaryTags = state<string[]>([])
 const allergenExclusions = state<string[]>([])
 const dietaryBusy = state(false)
 const unreadNotifs = state(0)
+const suggestedTasters = state<Array<{ handle: string, name: string, city: string, isFollowing: boolean }>>([])
+const followBusyHandle = state('')
+const onboardingDismissed = state(false)
 const DIETARY_OPTIONS = [
   { value: 'vegetarian', label: 'Vegetarian' },
   { value: 'vegan', label: 'Vegan' },
@@ -201,9 +204,10 @@ async function signOut() {
 }
 
 async function loadPublicProfile(buyer: NonNullable<typeof accountBuyer>, version: number) {
-  const [profile, notifs] = await Promise.all([
+  const [profile, notifs, people] = await Promise.all([
     buyer.send('/api/profile').catch(() => null),
     buyer.send('/api/social/notifications?limit=5').catch(() => null),
+    buyer.send('/api/social/people?limit=4').catch(() => null),
   ])
   const current = await buyer.current().catch(() => false)
   if (!active || version !== loadVersion || !current)
@@ -213,6 +217,38 @@ async function loadPublicProfile(buyer: NonNullable<typeof accountBuyer>, versio
   dietaryTags.set(Array.isArray(profile?.body?.data?.dietaryTags) ? profile.body.data.dietaryTags : [])
   allergenExclusions.set(Array.isArray(profile?.body?.data?.allergenExclusions) ? profile.body.data.allergenExclusions : [])
   unreadNotifs.set(Number(notifs?.body?.data?.unreadCount || 0))
+  const followingCount = Number(profile?.body?.data?.counts?.following ?? 0)
+  const rawPeople = Array.isArray(people?.body?.data) ? people.body.data : []
+  if (followingCount === 0 && !onboardingDismissed()) {
+    suggestedTasters.set(rawPeople.filter((p: any) => !p.isMe).slice(0, 3).map((p: any) => ({
+      handle: String(p.handle),
+      name: String(p.name),
+      city: String(p.city ?? ''),
+      isFollowing: Boolean(p.isFollowing),
+    })))
+  }
+  else {
+    suggestedTasters.set([])
+  }
+}
+
+async function toggleSuggestedFollow(handle: string, currentlyFollowing: boolean) {
+  const buyer = accountBuyer
+  if (!buyer || followBusyHandle() === handle)
+    return
+  followBusyHandle.set(handle)
+  try {
+    const res = await buyer.send(`/api/people/${encodeURIComponent(handle)}/follow`, currentlyFollowing ? 'DELETE' : 'POST', currentlyFollowing ? undefined : {})
+    if (active && res?.ok) {
+      suggestedTasters.set(suggestedTasters().map(item => item.handle === handle ? { ...item, isFollowing: !currentlyFollowing } : item))
+      void craft.haptics?.selection?.()
+    }
+  }
+  catch {}
+  finally {
+    if (active)
+      followBusyHandle.set('')
+  }
 }
 
 async function saveDietary(nextTags: string[], nextAllergens: string[]) {
@@ -443,6 +479,33 @@ onMount(() => {
         <Text class="flex-1" :class="ui.title" :text="copy.t('account.surface_courier')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
+    </View>
+
+    <View :show="surfaces()?.user && suggestedTasters().length > 0 && !onboardingDismissed()" testID="native-account-onboarding">
+      <Text :class="ui.header" :text="copy.t('story.onboarding_step_follow')" />
+      <View :class="ui.card" class="gap-2.5 border border-line">
+        <Text :text="copy.t('story.onboarding_body')" :class="ui.caption" />
+        <View
+          :for="taster in suggestedTasters()"
+          :key="taster.handle"
+          class="flex-row gap-3 items-center justify-between pt-2 border-line border-t"
+        >
+          <View class="flex-1">
+            <Text :text="taster.name" :class="ui.titleStrong" />
+            <Text :show="taster.city" :text="taster.city" :class="ui.caption" />
+          </View>
+          <Pressable
+            :class="taster.isFollowing ? ui.chipActive : ui.chip"
+            :disabled="followBusyHandle() === taster.handle"
+            @click="toggleSuggestedFollow(taster.handle, taster.isFollowing)"
+          >
+            <Text :class="taster.isFollowing ? ui.chipActiveText : ui.chipText" :text="copy.t(taster.isFollowing ? 'profile.following' : 'profile.follow')" />
+          </Pressable>
+        </View>
+        <Pressable :class="ui.secondary" @click="onboardingDismissed.set(true)">
+          <Text :class="ui.secondaryText" :text="copy.t('story.onboarding_skip')" />
+        </Pressable>
+      </View>
     </View>
 
     <View :show="surfaces()?.user" testID="native-account-dietary">

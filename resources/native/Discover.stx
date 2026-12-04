@@ -30,6 +30,8 @@ const category = state('')
 const fulfilment = state('')
 const openOnly = state(false)
 const partnersOnly = state(false)
+const followedOnly = state(false)
+const followedProof = state<Record<string, { count?: number, tasters?: Array<{ name: string }> }>>({})
 const sortBy = state<'distance' | 'rating' | 'name'>('distance')
 const places = state<BusinessResult[]>([])
 const total = state<number | null>(null)
@@ -51,7 +53,22 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const region = derived(() => regionBySlug(regionSlug()))
 const currencyFor = (place: { currency?: string }) => nativeCurrencySymbol(place.currency ?? region().currency)
-const filtersActive = derived(() => Boolean(query().trim() || category() || fulfilment() || openOnly() || partnersOnly()))
+const hasFollowedProof = derived(() => Object.keys(followedProof()).length > 0)
+const shownPlaces = derived(() => followedOnly() ? places().filter(place => Boolean(followedProof()[place.slug])) : places())
+const filtersActive = derived(() => Boolean(query().trim() || category() || fulfilment() || openOnly() || partnersOnly() || followedOnly()))
+
+function proofFor(slug: string): string {
+  const entry = followedProof()[slug]
+  const people = Array.isArray(entry?.tasters) ? entry!.tasters : []
+  if (!people.length)
+    return ''
+  const count = Number(entry?.count || people.length)
+  if (count === 1)
+    return copy.t('social.loved_by_one', { first: people[0].name })
+  if (count === 2 && people[1])
+    return copy.t('social.loved_by_two', { first: people[0].name, second: people[1].name })
+  return copy.t('social.loved_by_many', { first: people[0].name, count: Math.max(1, count - 1) })
+}
 
 function onSearchInput(value: string | { text?: string }) {
   const text = typeof value === 'string' ? value : value.text ?? ''
@@ -109,6 +126,7 @@ function resetFilters() {
   fulfilment.set('')
   openOnly.set(false)
   partnersOnly.set(false)
+  followedOnly.set(false)
   search()
 }
 
@@ -139,10 +157,19 @@ async function loadSaved() {
       return
     savedBuyer = current ? buyer : null
     favoritesReady.set(current)
-    if (!current)
+    if (!current) {
       savedSlugs.set([])
-    else if (saved?.ok && Array.isArray(saved.body?.data))
-      savedSlugs.set(saved.body.data.map((entry: { slug: string }) => entry.slug))
+      followedProof.set({})
+      followedOnly.set(false)
+    }
+    else {
+      if (saved?.ok && Array.isArray(saved.body?.data))
+        savedSlugs.set(saved.body.data.map((entry: { slug: string }) => entry.slug))
+      void buyer.send('/api/social/proof').then((proofRes) => {
+        if (active && version === savedVersion && proofRes?.ok && proofRes.body?.data && typeof proofRes.body.data === 'object')
+          followedProof.set(proofRes.body.data)
+      }).catch(() => {})
+    }
   }
   catch {
     if (active && version === savedVersion) {
@@ -316,6 +343,15 @@ onMount(() => {
         >
           <Text :class="partnersOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('home.demo_kitchens')" />
         </Pressable>
+        <Pressable
+          :show="hasFollowedProof()"
+          :class="followedOnly() ? ui.chipActive : ui.chip"
+          :accessibilityState="{ selected: followedOnly() }"
+          testID="native-discover-followed"
+          @click="followedOnly.set(!followedOnly())"
+        >
+          <Text :class="followedOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('social.filter_followed')" />
+        </Pressable>
         <Pressable :class="fulfilment() === 'delivery' ? ui.chipActive : ui.chip" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery'); search()">
           <Text :class="fulfilment() === 'delivery' ? ui.chipActiveText : ui.chipText" :text="copy.t('order.delivery')" />
         </Pressable>
@@ -369,7 +405,7 @@ onMount(() => {
 
     <View class="gap-4">
       <View
-        :for="place in places()"
+        :for="place in shownPlaces()"
         :key="place.slug"
         :class="ui.listingCard"
         testID="native-discover-card"
@@ -387,6 +423,9 @@ onMount(() => {
               <Text :show="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :text="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :class="ui.caption" />
             </View>
             <Text :show="deliveryLine(place)" :text="deliveryLine(place)" class="mt-0.5 font-medium text-[13px] text-fg" />
+            <View :show="proofFor(place.slug)" class="mt-1">
+              <SocialProofPill :label="proofFor(place.slug)" />
+            </View>
           </View>
         </Pressable>
         <View class="flex-row justify-end pb-3 px-4">
