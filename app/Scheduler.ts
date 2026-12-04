@@ -26,6 +26,12 @@ export default function (): void {
     .job('ReconcileCourierTransfers')
     .everyMinute()
     .setTimeZone('UTC')
+
+  // Republish daily recurring Rescue Bags and close expired pickup windows.
+  schedule
+    .job('PublishRecurringSurplusBags')
+    .everyThirtyMinutes()
+    .setTimeZone('UTC')
 }
 
 process.on('SIGINT', () => {

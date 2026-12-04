@@ -1,8 +1,10 @@
 import type { OpeningInterval, OpenState } from './hours'
 import type { BusinessVisual } from './identity'
 import { isKitchenPaused } from '@stacksjs/commerce/kitchen-status'
-import { bayesianRating } from '@stacksjs/commerce/ranking'
+import { scoreDiscoveryCandidate } from '@stacksjs/commerce/ranking'
 import { db } from '@stacksjs/database'
+import type { BusinessFeatureSettings } from '../Config/marketplace'
+import { evaluateConfigurableLocalsSeal, getMarketplaceConfig, parseBusinessFeatures } from '../Config/marketplace'
 import { listBusinessPhotos } from '../Media/photos'
 import type { BusinessStory } from '../Merchant/story'
 import { storyFromRow } from '../Merchant/story'
@@ -139,21 +141,23 @@ function isKitchenPausedNow(pausedUntil: unknown, nowMs: number): boolean {
  * Earned through repeated 5-star local reviews or consistently high ratings.
  */
 export function isLocalsRecommended(fiveStarCount: number, ratingAverage: number, ratingCount: number): boolean {
-  return fiveStarCount >= 3 || (ratingAverage >= 4.6 && ratingCount >= 5)
+  return evaluateConfigurableLocalsSeal(fiveStarCount, ratingAverage, ratingCount)
 }
 
 function recommendedScore(item: BusinessSearchMatch): number {
-  const smoothed = item.ratingCount > 0
-    ? bayesianRating(item.ratingAverage, item.ratingCount, { priorMean: 4.2, priorWeight: 8 })
-    : 4.2
-  const rating = smoothed / 5
-  const distKm = item.distanceMeters != null ? item.distanceMeters / 1000 : 2
-  const proximity = 1 / (1 + distKm / 3)
-  const openBoost = item.openState === 'open' ? 0.25 : item.openState === 'unknown' ? 0.08 : -0.4
-  const partnerBoost = item.isPartner && !item.ordersPaused ? 0.22 : 0
-  const dishMatchBoost = item.matchingDishes.length > 0 ? 0.15 : 0
-  const promoBoost = item.hasActivePromo ? 0.05 : 0
-  return (rating * 0.5) + (proximity * 0.3) + openBoost + partnerBoost + dishMatchBoost + promoBoost
+  const base = scoreDiscoveryCandidate({
+    ratingAverage: item.ratingAverage,
+    ratingCount: item.ratingCount,
+    distanceMeters: item.distanceMeters,
+    estimatedMinutes: item.estimatedEtaMinutes,
+    openState: item.openState,
+    isPartner: item.isPartner,
+    ordersPaused: item.ordersPaused,
+    hasActivePromo: item.hasActivePromo,
+  }, { priorMean: 4.2, priorWeight: 8 })
+  const dishMatchBoost = item.matchingDishes.length > 0 ? 6 : 0
+  const localsBoost = item.localsRecommended ? 4 : 0
+  return base + dishMatchBoost + localsBoost
 }
 
 export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise<BusinessResult[]> {
@@ -161,6 +165,7 @@ export async function searchBusinesses(query: BusinessSearchQuery = {}): Promise
 }
 
 export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promise<BusinessSearchPage> {
+  const marketplaceCfg = await getMarketplaceConfig()
   const hasCentre = typeof query.latitude === 'number' && typeof query.longitude === 'number'
   const radius = query.radiusMeters ?? DEFAULT_RADIUS_METERS
   const limit = Math.max(1, Math.min(Math.trunc(query.limit ?? 60), MAX_LIMIT))
@@ -293,7 +298,7 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
 
     if (query.localsOnly) {
       const fiveStars = fiveStarCountByBiz.get(bizId) ?? 0
-      if (!isLocalsRecommended(fiveStars, Number(row.rating_average ?? 0), Number(row.rating_count ?? 0)))
+      if (!evaluateConfigurableLocalsSeal(fiveStars, Number(row.rating_average ?? 0), Number(row.rating_count ?? 0), marketplaceCfg))
         return false
     }
 
@@ -364,10 +369,11 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
       ratingAverage: Number(row.rating_average ?? 0),
       ratingCount: Number(row.rating_count ?? 0),
       localFiveStarCount: fiveStarCountByBiz.get(bizId) ?? 0,
-      localsRecommended: isLocalsRecommended(
+      localsRecommended: evaluateConfigurableLocalsSeal(
         fiveStarCountByBiz.get(bizId) ?? 0,
         Number(row.rating_average ?? 0),
         Number(row.rating_count ?? 0),
+        marketplaceCfg,
       ),
       isPartner,
       ordersPaused,
@@ -500,6 +506,7 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
   localFiveStarCount: number
   localsRecommended: boolean
   story: BusinessStory | null
+  features: BusinessFeatureSettings
   loyaltyProgram: { targetStamps: number, rewardCents: number, rewardPercent: number, minOrderCents: number } | null
   photos: Awaited<ReturnType<typeof listBusinessPhotos>>
   topDishes: DishSentimentBadge[]
@@ -650,19 +657,22 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
     .sort((a, b) => (b.thumbsUp - a.thumbsUp) || (b.orderCount - a.orderCount))
     .slice(0, 5)
 
+  const marketplaceCfg = await getMarketplaceConfig()
+  const features = parseBusinessFeatures(business.features_json)
   const kitchenPaused = isKitchenPausedNow(business.orders_paused_until, now.getTime())
   const effectivePrepMinutes = Math.max(5, Number(business.prep_time_minutes ?? 20)) + Math.max(0, Number(business.busy_prep_bump_minutes ?? 0))
   const targetStamps = Number(business.loyalty_target_stamps ?? 0)
   const rewardCents = Number(business.loyalty_reward_cents ?? 0)
   const rewardPercent = Number(business.loyalty_reward_percent ?? 0)
-  const loyaltyProgram = targetStamps > 0 && (rewardCents > 0 || rewardPercent > 0)
+  const loyaltyProgram = marketplaceCfg.features.loyalty && features.loyaltyEnabled && targetStamps > 0 && (rewardCents > 0 || rewardPercent > 0)
     ? { targetStamps, rewardCents, rewardPercent, minOrderCents: Number(business.loyalty_min_order_cents ?? 0) }
     : null
   const localFiveStarCount = reviews.filter(r => Number(r.rating ?? 0) >= 5).length
-  const localsRecommended = isLocalsRecommended(
+  const localsRecommended = evaluateConfigurableLocalsSeal(
     localFiveStarCount,
     Number(business.rating_average ?? 0),
     Number(business.rating_count ?? 0),
+    marketplaceCfg,
   )
 
   return {
@@ -670,11 +680,12 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
     currency: market.currency,
     ordersPaused: market.ordersPaused || kitchenPaused,
     effectivePrepMinutes,
-    acceptsWaitlist: Number(business.accepts_waitlist ?? 0) === 1,
+    acceptsWaitlist: Number(business.accepts_waitlist ?? 0) === 1 || features.waitlistEnabled,
     inStorePriceGuarantee: Number(business.is_partner) === 1,
     localFiveStarCount,
     localsRecommended,
-    story: storyFromRow(business),
+    story: marketplaceCfg.features.restaurantStory && features.storyEnabled ? storyFromRow(business) : null,
+    features,
     loyaltyProgram,
     photos,
     topDishes,

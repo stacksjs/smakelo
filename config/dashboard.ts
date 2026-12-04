@@ -1,6 +1,7 @@
 import type { DashboardConfig } from '@stacksjs/types'
+import process from 'node:process'
 
-export const dashboardDomain = 'smakelo-ops.stacksjs.com'
+export const dashboardDomain = String(process.env.DASHBOARD_DOMAIN || 'smakelo-ops.stacksjs.com')
 export const dashboardOrigin = `https://${dashboardDomain}`
 export const dashboardLanguages = [
   { code: 'en', name: 'English' },
@@ -48,6 +49,10 @@ export default {
         { label: 'Markets', labelKey: 'marketplace.markets', href: '/marketplace?section=markets', icon: 'globe', roles: marketplaceRoles },
         { label: 'Couriers', labelKey: 'marketplace.navigation.couriers', href: '/models/courier', icon: 'user', roles: frameworkAdminRoles },
         { label: 'Delivery routes', labelKey: 'marketplace.navigation.delivery_routes', href: '/models/delivery-route', icon: 'truck', roles: frameworkAdminRoles },
+        { label: 'Rescue bags', href: '/models/surplus-bag', icon: 'leaf', roles: marketplaceRoles },
+        { label: 'Partner inquiries', href: '/models/partner-inquiry', icon: 'document', roles: marketplaceRoles },
+        { label: 'Merchant referrals', href: '/models/merchant-referral', icon: 'gift', roles: marketplaceRoles },
+        { label: 'Marketplace config', href: '/models/marketplace-setting', icon: 'settings', roles: frameworkAdminRoles },
       ],
     },
   ],

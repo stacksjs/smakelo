@@ -1,14 +1,21 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { getMarketplaceConfig } from '../Config/marketplace'
 
 /**
  * Restaurant-to-Restaurant Referral Program ("Empfehlungsprogramm").
  *
  * A partner kitchen shares its unique code with another local restaurant.
  * Once the referred restaurant joins Tipami and completes its first order,
- * both sides earn a bonus ($50 / €50 in fee-free credit or payout bonus).
+ * both sides earn a configurable bonus booked into `ledger_entries`.
  */
 
 export const DEFAULT_MERCHANT_REFERRAL_BONUS_CENTS = 5000
+
+async function configuredBonusCents(currency: string): Promise<number> {
+  const cfg = await getMarketplaceConfig()
+  const key = currency.toLowerCase()
+  return Number(cfg.referrals.merchantBonusCents[key] ?? cfg.referrals.merchantBonusCents.usd ?? DEFAULT_MERCHANT_REFERRAL_BONUS_CENTS)
+}
 
 export interface MerchantReferralItem {
   id: number
@@ -75,13 +82,14 @@ export async function merchantReferralSummary(businessSlug: string): Promise<Mer
   `, [biz.id]).execute() as unknown as Array<Record<string, unknown>>
 
   let openRow = rows.find(r => String(r.status) === 'open')
+  const bonusCents = await configuredBonusCents(biz.currency)
   if (!openRow) {
     const code = makeCode(biz.slug)
     await db.unsafe(`
       INSERT INTO merchant_referrals
         (uuid, referrer_business_id, code, referred_business_name, bonus_cents, currency, status)
       VALUES (?, ?, ?, '', ?, ?, 'open')
-    `, [crypto.randomUUID(), biz.id, code, DEFAULT_MERCHANT_REFERRAL_BONUS_CENTS, biz.currency]).execute()
+    `, [crypto.randomUUID(), biz.id, code, bonusCents, biz.currency]).execute()
 
     rows = await db.unsafe(`
       SELECT *
@@ -139,6 +147,7 @@ export async function inviteReferredRestaurant(
     : null
 
   const code = makeCode(biz.slug)
+  const bonusCents = await configuredBonusCents(biz.currency)
   await db.unsafe(`
     INSERT INTO merchant_referrals
       (uuid, referrer_business_id, code, referred_business_name, referred_business_id, bonus_cents, currency, status)
@@ -149,7 +158,7 @@ export async function inviteReferredRestaurant(
     code,
     referredBusinessName,
     referredBusinessId,
-    DEFAULT_MERCHANT_REFERRAL_BONUS_CENTS,
+    bonusCents,
     biz.currency,
   ]).execute()
 
@@ -207,18 +216,26 @@ export async function recordPartnerReferralCodeUse(referralCode: string, referre
 
 /**
  * Qualify a pending restaurant referral once the referred restaurant completes
- * its first order on Tipami, unlocking the dual-sided bonus.
+ * its first order on Tipami, unlocking the dual-sided bonus and optionally
+ * posting real `ledger_entries` adjustments for both kitchens.
  */
 export async function qualifyMerchantReferral(
   referredBusinessId: number,
   firstOrderId: number,
-): Promise<{ qualified: boolean, bonusCents: number, referralId?: number }> {
+  firstOrderSubtotalCents = 0,
+): Promise<{ qualified: boolean, bonusCents: number, ledgerCredited: boolean, referralId?: number }> {
   if (!Number.isSafeInteger(referredBusinessId) || referredBusinessId < 1)
-    return { qualified: false, bonusCents: 0 }
+    return { qualified: false, bonusCents: 0, ledgerCredited: false }
+
+  const cfg = await getMarketplaceConfig()
+  if (!cfg.features.merchantReferrals)
+    return { qualified: false, bonusCents: 0, ledgerCredited: false }
+  if (cfg.referrals.merchantMinFirstOrderCents > 0 && firstOrderSubtotalCents > 0 && firstOrderSubtotalCents < cfg.referrals.merchantMinFirstOrderCents)
+    return { qualified: false, bonusCents: 0, ledgerCredited: false }
 
   return await db.transaction(async () => {
     const rows = await db.unsafe(`
-      SELECT id, bonus_cents
+      SELECT id, referrer_business_id, referred_business_id, code, bonus_cents, currency
       FROM merchant_referrals
       WHERE referred_business_id = ?
         AND status = 'pending'
@@ -227,19 +244,53 @@ export async function qualifyMerchantReferral(
     `, [referredBusinessId]).execute() as unknown as Array<Record<string, unknown>>
 
     const row = rows[0]
-    if (!row)
-      return { qualified: false, bonusCents: 0 }
+    if (!row || Number(row.referrer_business_id) === referredBusinessId)
+      return { qualified: false, bonusCents: 0, ledgerCredited: false }
 
     const now = new Date().toISOString()
+    const bonusCents = Number(row.bonus_cents ?? DEFAULT_MERCHANT_REFERRAL_BONUS_CENTS)
+    const currency = String(row.currency ?? 'usd').toLowerCase()
+    const code = String(row.code ?? '')
+
+    let ledgerCredited = false
+    if (cfg.referrals.autoCreditLedger && bonusCents > 0) {
+      const orderExists = await db.unsafe('SELECT id FROM orders WHERE id = ? LIMIT 1', [firstOrderId]).execute() as unknown as Array<{ id: number }>
+      const ledgerOrderId = orderExists[0] ? firstOrderId : null
+      for (const targetBusinessId of [Number(row.referrer_business_id), referredBusinessId]) {
+        const label = targetBusinessId === Number(row.referrer_business_id)
+          ? `Restaurant referral bonus (${code})`
+          : `Welcome restaurant referral bonus (${code})`
+        await db.unsafe(`
+          INSERT INTO ledger_entries
+            (uuid, order_id, party_type, party_id, kind, amount_cents, currency, description, created_at, updated_at)
+          VALUES (?, ?, 'business', ?, 'adjustment', ?, ?, ?, ?, ?)
+        `, [
+          crypto.randomUUID(),
+          ledgerOrderId,
+          targetBusinessId,
+          bonusCents,
+          currency,
+          label,
+          now,
+          now,
+        ]).execute()
+      }
+      ledgerCredited = true
+    }
+
     await db.unsafe(`
       UPDATE merchant_referrals
-      SET status = 'qualified', qualified_order_id = ?, qualified_at = ?
+      SET status = 'qualified',
+          qualified_order_id = ?,
+          qualified_at = ?,
+          ledger_credited_at = ?
       WHERE id = ?
-    `, [firstOrderId, now, Number(row.id)]).execute()
+    `, [firstOrderId, now, ledgerCredited ? now : null, Number(row.id)]).execute()
 
     return {
       qualified: true,
-      bonusCents: Number(row.bonus_cents ?? DEFAULT_MERCHANT_REFERRAL_BONUS_CENTS),
+      bonusCents,
+      ledgerCredited,
       referralId: Number(row.id),
     }
   }, sqliteWriteOptions())

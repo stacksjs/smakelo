@@ -119,7 +119,11 @@ void loadBags()
             <strong class="rescue-price-now">{{ money(bag.rescuePriceCents, bag.currency) }}</strong>
           </div>
           <p class="text-sm">{{ t('tipami_features.rescue_pay_short') }}</p>
-          <div :if="codes()[bag.id]" class="rescue-code-badge">{{ t('tipami_features.rescue_history_code') }} {{ codes()[bag.id] }}</div>
+          <div :if="codes()[bag.id]" class="pickup-pass-card">
+            <span class="pickup-pass-label">{{ t('tipami_features.rescue_history_code') }}</span>
+            <strong class="pickup-pass-code">{{ codes()[bag.id] }}</strong>
+            <span class="pickup-pass-window">{{ bag.pickupStart }} - {{ bag.pickupEnd }}</span>
+          </div>
           <p :if="unconfirmedId() === bag.id" role="status" class="text-sm">{{ reservationUnconfirmed }}</p>
           <a :if="codes()[bag.id] || unconfirmedId() === bag.id" href="{{ ordersPath }}" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('tipami_features.rescue_history_link') }}</a>
           <button

@@ -5413,3 +5413,133 @@ html::view-transition-group(stx-content) {
   color: var(--ink-soft);
 }
 
+/* Accessibility Preferences Popover & Global A11y Modes */
+html.a11y-large-text {
+  font-size: 112.5%;
+}
+
+html.a11y-high-contrast {
+  --line: color-mix(in srgb, var(--ink) 45%, transparent);
+  --ink-soft: var(--ink);
+}
+
+.a11y-menu {
+  position: absolute;
+  top: calc(100% + .45rem);
+  right: 0;
+  z-index: 60;
+  width: 15.5rem;
+  padding: .9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.1rem;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+}
+
+.a11y-menu-label {
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.a11y-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: .45rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.a11y-toggle-btn[aria-pressed='true'] {
+  border-color: var(--action);
+  background: var(--accent-soft);
+  color: var(--action);
+}
+
+/* Rescue Bag Pickup Pass */
+.pickup-pass-card {
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  align-items: flex-end;
+  padding: .55rem .8rem;
+  border: 1.5px dashed var(--mint-ink);
+  border-radius: .85rem;
+  background: var(--mint-soft);
+  color: var(--mint-ink);
+}
+
+.pickup-pass-label {
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.pickup-pass-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .95rem;
+  font-weight: 800;
+}
+
+.pickup-pass-window {
+  font-size: .72rem;
+}
+
+/* Per-Kitchen Feature Toggle Rows */
+.feature-toggle-row {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: .9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.feature-toggle-row strong {
+  display: block;
+  font-size: .9rem;
+}
+
+.feature-toggle-row small {
+  display: block;
+  margin-top: .15rem;
+  font-size: .78rem;
+  color: var(--ink-soft);
+}
+
+.feature-toggle-pill {
+  flex: none;
+  padding: .25rem .65rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: .74rem;
+  font-weight: 700;
+}
+
+.feature-toggle-row[aria-pressed='true'] {
+  border-color: var(--action);
+  background: var(--accent-soft);
+}
+
+.feature-toggle-row[aria-pressed='true'] .feature-toggle-pill {
+  border-color: var(--action);
+  background: var(--action);
+  color: #fff;
+}
+
+

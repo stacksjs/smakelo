@@ -10,9 +10,8 @@ import { findCancellation, recordOrderCancellation } from '../Order/cancel'
 import { recordCsaBoxHandoff } from '../Csa/boxes'
 import { farmDate } from '../Csa/calendar'
 import { t } from '../Locale/translate'
-import { recordLoyaltyStamp } from '../Loyalty/rewards'
 import { stampDelivered } from '../Order/handoff'
-import { qualifyMerchantReferral } from './referrals'
+import { handleOrderDelivered } from '../../Listeners/HandleOrderDelivered'
 import { unconfirmedOrderPayment } from '../Payment/order-payment-state'
 import { isMerchantDelivery, KITCHEN_ACTIVE_STATUSES } from '../Order/merchant-delivery'
 import type { PhotoRef } from '../Order/photos'
@@ -425,10 +424,12 @@ export async function advanceOrder(
   }, sqliteWriteOptions())
 
   if (result.ok && result.status === 'DELIVERED' && result.businessId) {
-    if (result.customerId) {
-      await recordLoyaltyStamp(result.businessId, result.customerId, result.subtotalCents ?? 0).catch(() => {})
-    }
-    await qualifyMerchantReferral(result.businessId, orderId).catch(() => {})
+    await handleOrderDelivered({
+      orderId,
+      businessId: result.businessId,
+      customerId: result.customerId,
+      subtotalCents: result.subtotalCents ?? 0,
+    })
   }
 
   return result.ok

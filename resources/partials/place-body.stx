@@ -128,7 +128,9 @@ function menuAnchor(name: string): string {
 
       @include('place-group-banner')
 
-      <PlaceSurplusWidget slug="{{ vm.slug }}" />
+      @if (vm.rescueBagsEnabled)
+        <PlaceSurplusWidget slug="{{ vm.slug }}" />
+      @endif
 
       @if (vm.loyaltyTargetStamps > 0)
         <PlaceLoyaltyCard
@@ -258,20 +260,22 @@ function menuAnchor(name: string): string {
                 </button>
               </div>
 
-              <div :if="menuReady() && canStartGroup()" x-cloak class="group-order-callout">
-                <div class="flex gap-3 items-start">
-                  <span class="group-order-callout-icon">
-                    <i class="h-5 w-5 i-hugeicons-user-group" aria-hidden="true"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <p class="font-semibold text-[14.5px]">{{ t('tipami_features.group_banner_title') }}</p>
-                    <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">{{ t('tipami_features.group_banner_body') }}</p>
+              @if (vm.groupOrderingEnabled)
+                <div :if="menuReady() && canStartGroup()" x-cloak class="group-order-callout">
+                  <div class="flex gap-3 items-start">
+                    <span class="group-order-callout-icon">
+                      <i class="h-5 w-5 i-hugeicons-user-group" aria-hidden="true"></i>
+                    </span>
+                    <div class="min-w-0">
+                      <p class="font-semibold text-[14.5px]">{{ t('tipami_features.group_banner_title') }}</p>
+                      <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">{{ t('tipami_features.group_banner_body') }}</p>
+                    </div>
                   </div>
+                  <button type="button" @click="openGroupStart()" class="storefront-cta-small shrink-0">
+                    {{ t('tipami_features.group_banner_cta') }}
+                  </button>
                 </div>
-                <button type="button" @click="openGroupStart()" class="storefront-cta-small shrink-0">
-                  {{ t('tipami_features.group_banner_cta') }}
-                </button>
-              </div>
+              @endif
 
               {{-- How it would reach you, and what that involves, before a
                 single dish is chosen. --}}

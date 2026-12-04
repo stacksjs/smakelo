@@ -7,10 +7,11 @@ import { courierStripeTransferTotals } from '../app/Actions/Courier/transfer'
 import { isOfferDeviceId, registerCourierOfferDevice, revokeCourierOfferDevice } from '../app/Actions/Courier/offer-notifications'
 import { publicFarmPlans } from '../app/Actions/Csa/membership'
 import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistStatus, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
-import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
+import { activateMembershipPass, applyCheckoutLoyaltyDiscount, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, previewCheckoutLoyaltyDiscount, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
 import { renderListOgCard, renderPersonOgCard, renderPlaceOgCard } from '../app/Actions/Media/og-card'
 import { readMediaPhoto, uploadBusinessPhoto, uploadReviewPhoto } from '../app/Actions/Media/photos'
-import { activeSurplusBags, collectSurplusPickup, createSurplusBag, reserveSurplusBag, verifySurplusPickup } from '../app/Actions/Business/surplus'
+import { activeSurplusBags, businessSurplusReservations, collectSurplusPickup, createSurplusBag, redeemSurplusReservation, reserveSurplusBag, verifySurplusPickup } from '../app/Actions/Business/surplus'
+import { getMarketplaceConfig, parseBusinessFeatures, saveBusinessFeatureSettings, saveMarketplaceConfigOverride } from '../app/Actions/Config/marketplace'
 import { submitPartnerInquiry } from '../app/Actions/Merchant/inquiries'
 import { kitchenStatusFor, kitchenTicketForOrder, merchantAnalytics, saveKitchenPrinter, setKitchenBusyMode } from '../app/Actions/Merchant/kitchen-ops'
 import { applyMenuImport, previewMenuImport } from '../app/Actions/Merchant/menu-import'
@@ -1039,6 +1040,24 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     return response.json({ data: res })
   })
 
+  route.post('/loyalty/{slug}/checkout-preview', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const data = await previewCheckoutLoyaltyDiscount(slug, buyer, Number(body.subtotalCents ?? 0))
+    return response.json({ data })
+  })
+
+  route.post('/loyalty/{slug}/checkout-apply', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const body = await readJsonBody(request)
+    const res = await applyCheckoutLoyaltyDiscount(slug, buyer, Number(body.subtotalCents ?? 0))
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res })
+  })
+
   route.post('/membership/activate', async (request: any) => {
     const userId = await signedInUserId(request)
     if (!userId)
@@ -1216,5 +1235,66 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
     return response.json({ data: res.referral }, 201)
+  })
+
+  // ── Rescue Bag Merchant QR / Pickup Code Redemption ──
+  route.get('/merchant/{slug}/surplus/reservations', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    return response.json({ data: await businessSurplusReservations(slug) })
+  })
+
+  route.post('/merchant/{slug}/surplus/reservations/redeem', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await redeemSurplusReservation(slug, String(body.pickupCode ?? ''))
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.reservation })
+  })
+
+  // ── Marketplace Configuration & Per-Business Feature Toggles ──
+  route.get('/config/marketplace', async () => {
+    return response.json({ data: await getMarketplaceConfig() })
+  })
+
+  route.post('/admin/marketplace-config', async (request: any) => {
+    const viewer = await viewerOf(request)
+    if (!viewer || !can(viewer, 'payments.review'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const updated = await saveMarketplaceConfigOverride(body)
+    return response.json({ data: updated })
+  })
+
+  route.get('/merchant/{slug}/features', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const biz = await businessesFor(viewer)
+    const found = biz.find(b => b.slug === slug)
+    if (!found)
+      return response.json({ message: 'Business not found.' }, 404)
+    const { db } = await import('@stacksjs/database/runtime')
+    const rows = await db.unsafe('SELECT features_json FROM businesses WHERE slug = ? LIMIT 1', [slug]).execute() as unknown as Array<{ features_json?: string }>
+    return response.json({ data: parseBusinessFeatures(rows[0]?.features_json) })
+  })
+
+  route.post('/merchant/{slug}/features', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const viewer = await viewerOf(request)
+    if (!await canActOnBusiness(viewer, slug, 'business.manage'))
+      return refuse(viewer)
+    const body = await readJsonBody(request)
+    const res = await saveBusinessFeatureSettings(slug, body)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.features })
   })
 }

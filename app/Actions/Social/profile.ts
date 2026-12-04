@@ -1,4 +1,5 @@
 import { db } from '@stacksjs/database/runtime'
+import { marketplaceConfigDefaults } from '../../../config/marketplace'
 import { visualFor } from '../Business/identity'
 
 /**
@@ -22,9 +23,9 @@ export interface PersonMark {
   hue: number
 }
 
-export const ALLOWED_DIETARY_TAGS = ['vegetarian', 'vegan', 'gluten_free', 'halal', 'kosher', 'dairy_free', 'nut_free', 'spicy'] as const
-export const ALLOWED_ALLERGENS = ['nuts', 'dairy', 'gluten', 'shellfish', 'soy', 'eggs', 'sesame'] as const
-export const ALLOWED_FAVORITE_CUISINES = ['italian', 'ramen', 'tacos', 'bakery', 'coffee', 'mediterranean', 'farm_fresh', 'spicy', 'burgers', 'asian', 'regional', 'desserts'] as const
+export const ALLOWED_DIETARY_TAGS: readonly string[] = marketplaceConfigDefaults.taxonomies.dietaryTags.map(o => o.value)
+export const ALLOWED_ALLERGENS: readonly string[] = marketplaceConfigDefaults.taxonomies.allergens.map(o => o.value)
+export const ALLOWED_FAVORITE_CUISINES: readonly string[] = marketplaceConfigDefaults.taxonomies.favoriteCuisines.map(o => o.value)
 
 export interface ProfileRow {
   userId: number

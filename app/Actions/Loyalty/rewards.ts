@@ -1,4 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { evaluateMembershipPass } from '@stacksjs/commerce/loyalty'
+import { evaluateConfigurablePunchCard, getMarketplaceConfig, parseBusinessFeatures } from '../Config/marketplace'
 import { t } from '../Locale/translate'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
 import { walletCreditBalance } from './wallet-credit'
@@ -46,8 +48,13 @@ export interface MembershipPassView {
 export async function configureLoyaltyProgram(
   businessSlug: string,
   input: { targetStamps: number, rewardCents: number, rewardPercent?: number, minOrderCents?: number },
-): Promise<{ ok: true, targetStamps: number, rewardCents: number, rewardPercent: number, minOrderCents: number } | { ok: false, status: 404 | 422, reason: string }> {
-  const targetStamps = Math.max(0, Math.min(30, Math.round(Number(input.targetStamps) || 0)))
+): Promise<{ ok: true, targetStamps: number, rewardCents: number, rewardPercent: number, minOrderCents: number } | { ok: false, status: 403 | 404 | 422, reason: string }> {
+  const config = await getMarketplaceConfig()
+  if (!config.features.loyalty)
+    return { ok: false, status: 403, reason: 'Loyalty stamp cards are currently disabled in marketplace settings.' }
+
+  const maxStamps = Math.max(1, config.loyalty.maxTargetStamps)
+  const targetStamps = Math.max(0, Math.min(maxStamps, Math.round(Number(input.targetStamps) || 0)))
   const rewardCents = Math.max(0, Math.min(10000, Math.round(Number(input.rewardCents) || 0)))
   const rewardPercent = Math.max(0, Math.min(100, Math.round(Number(input.rewardPercent ?? 0) || 0)))
   const minOrderCents = Math.max(0, Math.min(20000, Math.round(Number(input.minOrderCents ?? 0) || 0)))
@@ -75,10 +82,17 @@ export async function recordLoyaltyStamp(
   customerId: number,
   orderSubtotalCents: number,
 ): Promise<{ awarded: boolean, stamps: number, targetStamps: number, readyToRedeem: boolean }> {
+  const config = await getMarketplaceConfig()
+  if (!config.features.loyalty)
+    return { awarded: false, stamps: 0, targetStamps: 0, readyToRedeem: false }
+
   const biz = await db.selectFrom('businesses')
     .where('id', '=', businessId)
-    .select(['loyalty_target_stamps', 'loyalty_reward_cents', 'loyalty_reward_percent', 'loyalty_min_order_cents'] as never)
-    .executeTakeFirst() as { loyalty_target_stamps?: number, loyalty_reward_cents?: number, loyalty_reward_percent?: number, loyalty_min_order_cents?: number } | undefined
+    .select(['loyalty_target_stamps', 'loyalty_reward_cents', 'loyalty_reward_percent', 'loyalty_min_order_cents', 'features_json'] as never)
+    .executeTakeFirst() as { loyalty_target_stamps?: number, loyalty_reward_cents?: number, loyalty_reward_percent?: number, loyalty_min_order_cents?: number, features_json?: string } | undefined
+
+  if (!parseBusinessFeatures(biz?.features_json).loyaltyEnabled)
+    return { awarded: false, stamps: 0, targetStamps: 0, readyToRedeem: false }
 
   const target = Number(biz?.loyalty_target_stamps ?? 0)
   const reward = Number(biz?.loyalty_reward_cents ?? 0)
@@ -144,9 +158,15 @@ export async function redeemLoyaltyCard(
   if (target <= 0 || (rewardCents <= 0 && rewardPercent <= 0))
     return { ok: false, status: 409, reason: 'This business does not have an active punch card.' }
 
-  // When a percentage reward (e.g. 50% off after 5 orders) is active without an explicit cent cap,
-  // issue an instant store credit voucher based on a typical 25.00 basket (e.g. 12.50 for 50% off).
-  const creditAmount = rewardCents > 0 ? rewardCents : Math.max(500, Math.round((2500 * rewardPercent) / 100))
+  const config = await getMarketplaceConfig()
+  const basisCents = Math.max(500, config.loyalty.percentageCreditBasisCents)
+  const creditEval = evaluateConfigurablePunchCard({
+    currentStamps: target,
+    targetStamps: target,
+    rewardCents,
+    rewardPercent,
+  }, basisCents, config)
+  const creditAmount = rewardCents > 0 ? rewardCents : Math.max(500, creditEval.discountCents)
 
   return await db.transaction(async () => {
     const card = await db.selectFrom('loyalty_cards')
@@ -180,12 +200,122 @@ export async function redeemLoyaltyCard(
   }, sqliteWriteOptions())
 }
 
+export async function previewCheckoutLoyaltyDiscount(
+  businessSlug: string,
+  buyer: { visitorToken: unknown, userId: number | null },
+  orderSubtotalCents: number,
+): Promise<{
+  eligible: boolean
+  stamps: number
+  targetStamps: number
+  discountCents: number
+  rewardPercent: number
+  expired: boolean
+}> {
+  const config = await getMarketplaceConfig()
+  if (!config.features.loyalty)
+    return { eligible: false, stamps: 0, targetStamps: 0, discountCents: 0, rewardPercent: 0, expired: false }
+
+  const customerIds = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
+  if (!customerIds.length)
+    return { eligible: false, stamps: 0, targetStamps: 0, discountCents: 0, rewardPercent: 0, expired: false }
+
+  const biz = await db.selectFrom('businesses')
+    .where('slug', '=', businessSlug)
+    .where('deleted_at', 'is', null)
+    .select(['id', 'loyalty_target_stamps', 'loyalty_reward_cents', 'loyalty_reward_percent', 'loyalty_min_order_cents', 'features_json'] as never)
+    .executeTakeFirst() as Record<string, unknown> | undefined
+  if (!biz || !parseBusinessFeatures(biz.features_json).loyaltyEnabled)
+    return { eligible: false, stamps: 0, targetStamps: 0, discountCents: 0, rewardPercent: 0, expired: false }
+
+  const target = Number(biz.loyalty_target_stamps ?? 0)
+  if (target <= 0)
+    return { eligible: false, stamps: 0, targetStamps: 0, discountCents: 0, rewardPercent: 0, expired: false }
+
+  const card = await db.selectFrom('loyalty_cards')
+    .where('business_id', '=', Number(biz.id))
+    .where('customer_id', 'in', customerIds)
+    .select(['stamps', 'updated_at'] as never)
+    .executeTakeFirst() as { stamps?: number, updated_at?: string } | undefined
+
+  const evaluated = evaluateConfigurablePunchCard({
+    currentStamps: Number(card?.stamps ?? 0),
+    targetStamps: target,
+    rewardCents: Number(biz.loyalty_reward_cents ?? 0),
+    rewardPercent: Number(biz.loyalty_reward_percent ?? 0),
+    minimumOrderCents: Number(biz.loyalty_min_order_cents ?? 0),
+    lastStampAt: card?.updated_at ?? null,
+  }, orderSubtotalCents, config)
+
+  return {
+    eligible: evaluated.canRedeem,
+    stamps: evaluated.currentStamps,
+    targetStamps: evaluated.targetStamps,
+    discountCents: evaluated.discountCents,
+    rewardPercent: evaluated.rewardPercent,
+    expired: evaluated.expired,
+  }
+}
+
+/**
+ * Consume a buyer's completed stamp card directly on a checkout subtotal
+ * (applying the exact percentage or fixed reward instead of a generic voucher).
+ */
+export async function applyCheckoutLoyaltyDiscount(
+  businessSlug: string,
+  buyer: { visitorToken: unknown, userId: number | null },
+  orderSubtotalCents: number,
+): Promise<{ ok: true, discountCents: number, rewardPercent: number, remainingStamps: number } | { ok: false, status: 403 | 404 | 409, reason: string }> {
+  const preview = await previewCheckoutLoyaltyDiscount(businessSlug, buyer, orderSubtotalCents)
+  if (!preview.eligible || preview.discountCents <= 0)
+    return { ok: false, status: 409, reason: `Collect ${preview.targetStamps || 5} stamps to apply this reward at checkout.` }
+
+  const customerIds = await customerIdsForBuyer(buyer.visitorToken, buyer.userId)
+  if (!customerIds.length)
+    return { ok: false, status: 403, reason: 'Sign in to apply your stamp card.' }
+
+  const biz = await db.selectFrom('businesses')
+    .where('slug', '=', businessSlug)
+    .select(['id', 'loyalty_target_stamps'] as never)
+    .executeTakeFirst() as { id: number, loyalty_target_stamps: number } | undefined
+  if (!biz)
+    return { ok: false, status: 404, reason: 'Business not found.' }
+
+  return await db.transaction(async () => {
+    const card = await db.selectFrom('loyalty_cards')
+      .where('business_id', '=', Number(biz.id))
+      .where('customer_id', 'in', customerIds)
+      .selectAll()
+      .executeTakeFirst() as Record<string, unknown> | undefined
+
+    const target = Number(biz.loyalty_target_stamps ?? 0)
+    if (!card || Number(card.stamps ?? 0) < target)
+      return { ok: false as const, status: 409 as const, reason: `Collect ${target} stamps before redeeming.` }
+
+    const remaining = Number(card.stamps) - target
+    await db.updateTable('loyalty_cards').set({
+      stamps: remaining,
+      lifetime_redemptions: Number(card.lifetime_redemptions ?? 0) + 1,
+      updated_at: new Date().toISOString(),
+    } as never).where('id', '=', Number(card.id)).execute()
+
+    return {
+      ok: true as const,
+      discountCents: preview.discountCents,
+      rewardPercent: preview.rewardPercent,
+      remainingStamps: remaining,
+    }
+  }, sqliteWriteOptions())
+}
+
 export async function activateMembershipPass(
   userId: number,
   currency = 'usd',
 ): Promise<{ ok: true, pass: MembershipPassView }> {
+  const config = await getMarketplaceConfig()
   const normalizedCurrency = currency.toLowerCase() === 'eur' ? 'eur' : 'usd'
-  const monthlyCents = normalizedCurrency === 'eur' ? 699 : 799
+  const monthlyCents = Number(config.membershipPass.monthlyCents[normalizedCurrency] ?? (normalizedCurrency === 'eur' ? 699 : 799))
+  const planCode = config.membershipPass.planCode || 'local_coop_monthly'
   const periodEnd = new Date(Date.now() + 30 * 86_400_000).toISOString()
 
   await db.transaction(async () => {
@@ -205,7 +335,7 @@ export async function activateMembershipPass(
       await db.insertInto('membership_passes').values({
         uuid: crypto.randomUUID(),
         user_id: userId,
-        plan_code: 'local_coop_monthly',
+        plan_code: planCode,
         status: 'active',
         currency: normalizedCurrency,
         monthly_cents: monthlyCents,
@@ -220,7 +350,7 @@ export async function activateMembershipPass(
     ok: true,
     pass: {
       active: true,
-      planCode: 'local_coop_monthly',
+      planCode,
       monthlyCents,
       currency: normalizedCurrency,
       waiveServiceFee: true,
@@ -258,14 +388,22 @@ export async function activeMembershipBenefits(
   if (pass.current_period_end && Date.parse(pass.current_period_end) < Date.now())
     return { active: false, waivedServiceFeeCents: 0, waivedPriorityFeeCents: 0, totalSavedCents: 0 }
 
-  const waivedService = Number(pass.waive_service_fee) === 1 ? Math.max(0, fees.serviceFeeCents) : 0
-  const waivedPriority = Number(pass.waive_priority_fee) === 1 ? Math.max(0, fees.priorityFeeCents ?? 0) : 0
+  const adjustment = evaluateMembershipPass({
+    subtotalCents: Math.max(0, fees.serviceFeeCents) * 100,
+    platformFeePercent: 1,
+    priorityFeeCents: fees.priorityFeeCents ?? 0,
+    pass: {
+      active: true,
+      waiveServiceFee: Number(pass.waive_service_fee) === 1,
+      waivePriorityFee: Number(pass.waive_priority_fee) === 1,
+    },
+  })
 
   return {
     active: true,
-    waivedServiceFeeCents: waivedService,
-    waivedPriorityFeeCents: waivedPriority,
-    totalSavedCents: waivedService + waivedPriority,
+    waivedServiceFeeCents: adjustment.serviceFeeWaivedCents,
+    waivedPriorityFeeCents: adjustment.priorityFeeWaivedCents,
+    totalSavedCents: adjustment.totalSavingsCents,
   }
 }
 

@@ -15,6 +15,7 @@ const sharedComponents = [
   'BuyerReferrals',
   'SocialProofPill',
   'LocalsSealBadge',
+  'ReadAloudButton',
 ] as const
 
 async function renderWebSnippet(snippet: string): Promise<string> {
@@ -92,6 +93,7 @@ describe('shared web and native STX components', () => {
       <ActiveOrderBanner eyebrow="Nonna Pia" title="On the way" subtitle="10 min" ctaLabel="Track" href="/track?code=abc" />
       <SocialProofPill label="Loved by Maya" testID="web-social-proof" />
       <LocalsSealBadge label="Recommended by locals" testID="web-locals-seal" />
+      <ReadAloudButton selector="main" locale="de" testID="web-read-aloud" />
     `)
 
     expect(webHtml).toContain('tipami-loading-shell')
@@ -108,6 +110,7 @@ describe('shared web and native STX components', () => {
     expect(webHtml).toContain('Loved by Maya')
     expect(webHtml).toContain('locals-seal')
     expect(webHtml).toContain('Recommended by locals')
+    expect(webHtml).toContain('read-aloud-btn')
 
     const nativeCompiled = await compileScreenSource(`
       <script client lang="ts">
@@ -122,6 +125,7 @@ describe('shared web and native STX components', () => {
         <ActiveOrderBanner eyebrow="Active order" title="Nonna Pia" subtitle="On the way" testID="shared-order" @open="onTap()" />
         <SocialProofPill label="Loved by Maya" testID="shared-proof" />
         <LocalsSealBadge label="Recommended by locals" testID="shared-locals" />
+        <ReadAloudButton testID="shared-read-aloud" />
       </View>
     `, join(ROOT, 'resources/native/_SharedCheck.stx'), { root: ROOT, componentsDir: COMPONENTS_DIR })
 
@@ -138,6 +142,8 @@ describe('shared web and native STX components', () => {
     expect(serialized).toContain('shared-proof')
     expect(serialized).toContain('shared-locals')
     expect(serialized).toContain('checkmark.seal.fill')
+    expect(serialized).toContain('shared-read-aloud')
+    expect(serialized).toContain('speaker.wave.2.fill')
     expect(serialized).toContain('apple.logo')
     expect(serialized).toContain('bicycle')
   })

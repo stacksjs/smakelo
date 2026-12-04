@@ -355,6 +355,16 @@ export default defineModel({
       validation: { rule: schema.string().max(160) },
       factory: () => '',
     },
+
+    /** Per-business JSON feature flags (loyalty, rescue bags, story, group ordering, waitlist). */
+    featuresJson: {
+      order: 30,
+      required: true,
+      fillable: true,
+      default: '{}',
+      validation: { rule: schema.string().max(2000) },
+      factory: () => '{}',
+    },
   },
 
   dashboard: {

@@ -4,25 +4,53 @@ import { t } from '../../app/Actions/Locale/translate'
 export const selector = String($props.selector || 'main')
 export const locale = String($props.locale || 'en')
 export const compact = $props.compact === true || $props.compact === 'true'
+export const testID = String($props.testID || '')
 
 const labelRead = t('tipami_features.read_aloud')
 const labelStop = t('tipami_features.stop_reading')
 const labelAria = t('tipami_features.read_aloud_aria')
 const labelUnsupported = t('tipami_features.read_aloud_unsupported')
+const labelA11ySettings = t('tipami_features.a11y_settings')
+const labelLargeText = t('tipami_features.a11y_large_text')
+const labelHighContrast = t('tipami_features.a11y_high_contrast')
+const labelSpeed = t('tipami_features.a11y_speed')
 
 defineClientPayload({ selector, locale, labelRead, labelStop, labelUnsupported })
 </script>
 
 <script client lang="ts">
-import { isSpeechSupported, startReadAloud, stopReadAloud } from '../functions/read-aloud'
+import { applyA11yPreferences, isSpeechSupported, loadA11yPreferences, startReadAloud, stopReadAloud } from '../functions/read-aloud'
 import { showToast } from '../functions/toast'
 
 const speaking = state(false)
+const menuOpen = state(false)
+const prefs = state(loadA11yPreferences())
 const readLabel = {{ labelRead }}
 const stopLabel = {{ labelStop }}
 const unsupportedMsg = {{ labelUnsupported }}
 const targetSelector = {{ selector }}
 const pageLocale = {{ locale }}
+
+// Apply saved accessibility preferences on hydration.
+applyA11yPreferences(prefs())
+
+function setRate(nextRate: number) {
+  const next = { ...prefs(), rate: nextRate }
+  prefs.set(next)
+  applyA11yPreferences(next)
+}
+
+function toggleLargeText() {
+  const next = { ...prefs(), largeText: !prefs().largeText }
+  prefs.set(next)
+  applyA11yPreferences(next)
+}
+
+function toggleHighContrast() {
+  const next = { ...prefs(), highContrast: !prefs().highContrast }
+  prefs.set(next)
+  applyA11yPreferences(next)
+}
 
 function toggleReadAloud() {
   if (speaking()) {
@@ -37,6 +65,7 @@ function toggleReadAloud() {
   const started = startReadAloud({
     selector: targetSelector,
     locale: pageLocale,
+    rate: prefs().rate,
     onStateChange: (active) => speaking.set(active),
   })
   if (!started)
@@ -44,21 +73,65 @@ function toggleReadAloud() {
 }
 </script>
 
-<template>
-  <button
-    type="button"
-    class="read-aloud-btn @if (compact)read-aloud-btn-compact@endif"
-    :class="speaking() ? 'is-speaking' : ''"
-    :aria-pressed="speaking() ? 'true' : 'false'"
-    aria-label="{{ labelAria }}"
-    title="{{ labelAria }}"
+@if ($native)
+  <div
+    data-native="Pressable"
+    class="flex-row gap-1.5 items-center px-3 py-1.5 bg-panel rounded-full border border-line"
+    @if(testID)testID="{{ testID }}"@endif
     @click="toggleReadAloud()"
   >
-    <i class="h-4 w-4 shrink-0" :class="speaking() ? 'i-hugeicons-stop-circle' : 'i-hugeicons-volume-high'" aria-hidden="true"></i>
+    <span data-native="Icon" symbol="speaker.wave.2.fill" class="h-3.5 w-3.5 text-fg"></span>
+    <span data-native="Text" class="font-semibold text-[12px] text-fg" :text="speaking() ? stopLabel : readLabel"></span>
+  </div>
+@else
+  <div class="relative inline-flex items-center gap-1" @if(testID)data-testid="{{ testID }}"@endif>
+    <button
+      type="button"
+      class="read-aloud-btn @if (compact)read-aloud-btn-compact@endif"
+      :class="speaking() ? 'is-speaking' : ''"
+      :aria-pressed="speaking() ? 'true' : 'false'"
+      aria-label="{{ labelAria }}"
+      title="{{ labelAria }}"
+      @click="toggleReadAloud()"
+    >
+      <i class="h-4 w-4 shrink-0" :class="speaking() ? 'i-hugeicons-stop-circle' : 'i-hugeicons-volume-high'" aria-hidden="true"></i>
+      @if (!compact)
+        <span>{{ speaking() ? stopLabel : readLabel }}</span>
+      @else
+        <span class="sr-only">{{ speaking() ? stopLabel : readLabel }}</span>
+      @endif
+    </button>
+
     @if (!compact)
-      <span>{{ speaking() ? stopLabel : readLabel }}</span>
-    @else
-      <span class="sr-only">{{ speaking() ? stopLabel : readLabel }}</span>
+      <button
+        type="button"
+        class="read-aloud-btn read-aloud-btn-compact"
+        aria-label="{{ labelA11ySettings }}"
+        title="{{ labelA11ySettings }}"
+        :aria-expanded="menuOpen() ? 'true' : 'false'"
+        @click="menuOpen.set(!menuOpen())"
+      >
+        <i class="h-4 w-4 i-hugeicons-settings-01" aria-hidden="true"></i>
+      </button>
+
+      <div :if="menuOpen()" x-cloak class="a11y-menu" role="region" aria-label="{{ labelA11ySettings }}">
+        <p class="a11y-menu-label">{{ labelSpeed }}</p>
+        <div class="flex gap-1.5 mt-1.5">
+          <button type="button" class="pill" :aria-pressed="prefs().rate === 0.8 ? 'true' : 'false'" @click="setRate(0.8)">0.8x</button>
+          <button type="button" class="pill" :aria-pressed="prefs().rate === 1 ? 'true' : 'false'" @click="setRate(1)">1x</button>
+          <button type="button" class="pill" :aria-pressed="prefs().rate === 1.25 ? 'true' : 'false'" @click="setRate(1.25)">1.25x</button>
+        </div>
+        <div class="mt-3 space-y-2">
+          <button type="button" class="a11y-toggle-btn" :aria-pressed="prefs().largeText ? 'true' : 'false'" @click="toggleLargeText()">
+            <span>{{ labelLargeText }}</span>
+            <span>{{ prefs().largeText ? 'ON' : 'OFF' }}</span>
+          </button>
+          <button type="button" class="a11y-toggle-btn" :aria-pressed="prefs().highContrast ? 'true' : 'false'" @click="toggleHighContrast()">
+            <span>{{ labelHighContrast }}</span>
+            <span>{{ prefs().highContrast ? 'ON' : 'OFF' }}</span>
+          </button>
+        </div>
+      </div>
     @endif
-  </button>
-</template>
+  </div>
+@endif

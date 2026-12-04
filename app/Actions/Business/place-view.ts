@@ -130,6 +130,8 @@ export interface PlaceViewModel {
   loyaltyTargetStamps: number
   loyaltyRewardCents: number
   loyaltyRewardPercent: number
+  rescueBagsEnabled: boolean
+  groupOrderingEnabled: boolean
   currency: string
   photos: Array<{ url: string, caption: string, alt: string }>
   topDishes: Array<{
@@ -252,6 +254,8 @@ function baseViewModel(found: any, locale: string): Omit<PlaceViewModel, 'popula
     loyaltyTargetStamps: Number(found?.loyaltyProgram?.targetStamps ?? 0),
     loyaltyRewardCents: Number(found?.loyaltyProgram?.rewardCents ?? 0),
     loyaltyRewardPercent: Number(found?.loyaltyProgram?.rewardPercent ?? 0),
+    rescueBagsEnabled: found?.features?.rescueBagsEnabled !== false,
+    groupOrderingEnabled: found?.features?.groupOrderingEnabled !== false,
     currency,
     loyaltyLabel: found?.loyaltyProgram
       ? say('storefront_refresh.loyalty', locale, {
