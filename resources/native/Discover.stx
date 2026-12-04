@@ -211,7 +211,7 @@ async function loadPage(version: number, offset: number) {
   const queryString = Object.entries(params).filter(([, value]) => value)
     .map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')
   try {
-    const res = await api.send(`/api/businesses?${queryString}`)
+    const res = await api.browseBusinesses(queryString)
     if (!active || version !== loadVersion)
       return
     const page = res.body as BusinessSearchPage | null

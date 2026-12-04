@@ -936,10 +936,6 @@ describe('native buyer changes', () => {
     const screen = mountNativeScreen(await screens(), 'Discover', {
       appURL: origin,
       apiBase: origin,
-      native(module, method, args) {
-        if (module === 'SecureStorage' && method === 'get' && args[0] === 'tipami.visitor')
-          return 'nativebuyerfixture'
-      },
       api(path) {
         const url = new URL(path, origin)
         if (url.pathname !== '/api/businesses')
@@ -949,7 +945,7 @@ describe('native buyer changes', () => {
       },
     })
     try {
-      await screen.waitFor(() => screen.texts().includes('Corner Kitchen'), 'both listings appear')
+      await screen.waitFor(() => screen.texts().includes('Corner Kitchen'), 'both listings appear without a guest session')
       const photos = screen.ofType('Image').filter(image => image.style.display !== 'none')
       expect(photos).toHaveLength(1)
       expect(photos[0].props.source?.uri).toBe(origin + '/images/fixture.jpg')
