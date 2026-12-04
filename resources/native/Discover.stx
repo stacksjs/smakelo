@@ -32,6 +32,7 @@ const openOnly = state(false)
 const partnersOnly = state(false)
 const followedOnly = state(false)
 const localsOnly = state(false)
+const rescueOnly = state(false)
 const followedProof = state<Record<string, { count?: number, tasters?: Array<{ name: string }> }>>({})
 const sortBy = state<'distance' | 'rating' | 'name'>('distance')
 const places = state<BusinessResult[]>([])
@@ -60,9 +61,11 @@ const shownPlaces = derived(() => places().filter((place) => {
     return false
   if (localsOnly() && !place.localsRecommended)
     return false
+  if (rescueOnly() && !(Number(place.activeSurplusCount || 0) > 0))
+    return false
   return true
 }))
-const filtersActive = derived(() => Boolean(query().trim() || category() || fulfilment() || openOnly() || partnersOnly() || followedOnly() || localsOnly()))
+const filtersActive = derived(() => Boolean(query().trim() || category() || fulfilment() || openOnly() || partnersOnly() || followedOnly() || localsOnly() || rescueOnly()))
 
 function proofFor(slug: string): string {
   const entry = followedProof()[slug]
@@ -135,6 +138,7 @@ function resetFilters() {
   partnersOnly.set(false)
   followedOnly.set(false)
   localsOnly.set(false)
+  rescueOnly.set(false)
   search()
 }
 
@@ -372,6 +376,14 @@ onMount(() => {
           <Text :class="localsOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('tipami_features.discover_mood_locals')" />
         </Pressable>
         <Pressable
+          :class="rescueOnly() ? ui.chipActive : ui.chip"
+          :accessibilityState="{ selected: rescueOnly() }"
+          testID="native-discover-rescue"
+          @click="rescueOnly.set(!rescueOnly())"
+        >
+          <Text :class="rescueOnly() ? ui.chipActiveText : ui.chipText" :text="copy.t('tipami_features.rescue_tab')" />
+        </Pressable>
+        <Pressable
           :show="hasFollowedProof()"
           :class="followedOnly() ? ui.chipActive : ui.chip"
           :accessibilityState="{ selected: followedOnly() }"
@@ -442,8 +454,9 @@ onMount(() => {
               <Text :show="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :text="nativeDistance(place.distanceMeters, currencyFor(place), copy.locale)" :class="ui.caption" />
             </View>
             <Text :show="deliveryLine(place)" :text="deliveryLine(place)" class="mt-0.5 font-medium text-[13px] text-fg" />
-            <View :show="place.localsRecommended" class="mt-1">
-              <LocalsSealBadge :label="copy.t('tipami_features.locals_seal')" />
+            <View :show="place.localsRecommended || Number(place.activeSurplusCount || 0) > 0" class="flex-row flex-wrap gap-1.5 mt-1">
+              <LocalsSealBadge :show="place.localsRecommended" :label="copy.t('tipami_features.locals_seal')" />
+              <Text :show="Number(place.activeSurplusCount || 0) > 0" :text="copy.t('tipami_features.rescue_tab')" :class="ui.ratingBadge" />
             </View>
             <View :show="proofFor(place.slug)" class="mt-1">
               <SocialProofPill :label="proofFor(place.slug)" />

@@ -125,8 +125,7 @@ const canonicalPath = '/account'
               <div :if="!invitation()?.vehicleType">
                 <label for="invitation-vehicle" class="block font-medium text-[14px]">{{ t('courier.vehicle_type') }}</label>
                 <select id="invitation-vehicle" :value="invitationVehicle()" @change="invitationVehicle.set($event.target.value)"
-                  :disabled="invitationBusy()" required class="mt-2 px-3 min-h-11 w-full text-[16px] border rounded-xl"
-                  style="background: var(--paper); border-color: var(--line); color: var(--ink)">
+                  :disabled="invitationBusy()" required class="mt-2 min-h-11 w-full text-[16px] rounded-xl storefront-select">
                   <option value="" disabled>{{ t('courier.vehicle_placeholder') }}</option>
                   <option value="bicycle">{{ t('courier.vehicle_bicycle') }}</option>
                   <option value="motor_vehicle">{{ t('courier.vehicle_motor') }}</option>
@@ -200,7 +199,7 @@ const canonicalPath = '/account'
 
             <div class="mt-5 pt-4 border-t" style="border-color: var(--line)">
               <p class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">{{ t('tipami_features.prefs_cuisines_title') }}</p>
-              <p class="mt-1 mb-2.5 text-[13px]" style="color: var(--ink-soft)">{{ t('tipami_features.prefs_cuisines_hint') }}</p>
+              <p class="mb-2.5 mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('tipami_features.prefs_cuisines_hint') }}</p>
               <div class="flex flex-wrap gap-2">
                 <button
                   :for="cuisine in CUISINE_OPTIONS"

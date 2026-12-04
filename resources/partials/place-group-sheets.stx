@@ -19,39 +19,52 @@ import { Drawer as StorefrontDrawer } from '@stacksjs/components'
       <p class="checkout-sheet-title">{{ t('group_order.start_title') }}</p>
       <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('group_order.start_body') }}</p>
       <label class="block mt-4 text-[13px]" for="group-host-name">{{ t('group_order.name_label') }}
-        <input id="group-host-name" autocomplete="given-name" maxlength="40" :value="groupFlow().name" @input="setGroupName($event.target.value)" class="checkout-input mt-1">
+        <input id="group-host-name" autocomplete="given-name" maxlength="40" :value="groupFlow().name" @input="setGroupName($event.target.value)" class="mt-1 checkout-input">
       </label>
       <p :if="groupFlow().error" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ groupFlow().error }}</p>
-      <button type="submit" :disabled="groupFlow().busy" class="storefront-cta mt-4 w-full">{{ t('group_order.start_cta') }}</button>
+      <button type="submit" :disabled="groupFlow().busy" class="mt-4 w-full storefront-cta">{{ t('group_order.start_cta') }}</button>
     </form>
 
     <form :if="groupFlow().sheet === 'join'" @submit.prevent="joinGroup()">
       <p class="checkout-sheet-title">{{ t('group_order.join_title') }}</p>
       <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ groupBanner() }} {{ t('group_order.join_body') }}</p>
       <label class="block mt-4 text-[13px]" for="group-member-name">{{ t('group_order.name_label') }}
-        <input id="group-member-name" autocomplete="given-name" maxlength="40" :value="groupFlow().name" @input="setGroupName($event.target.value)" class="checkout-input mt-1">
+        <input id="group-member-name" autocomplete="given-name" maxlength="40" :value="groupFlow().name" @input="setGroupName($event.target.value)" class="mt-1 checkout-input">
       </label>
       <p :if="groupFlow().error" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ groupFlow().error }}</p>
-      <button type="submit" class="storefront-cta mt-4 w-full">{{ t('group_order.join_cta') }}</button>
+      <button type="submit" class="mt-4 w-full storefront-cta">{{ t('group_order.join_cta') }}</button>
     </form>
 
     <div :if="groupFlow().sheet === 'share'">
       <p class="checkout-sheet-title">{{ t('group_order.share_sheet_title') }}</p>
       <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ t('group_order.share_body') }}</p>
+      <div :if="groupShareLink()" class="flex gap-4 items-center mt-4 p-3.5 rounded-2xl" style="background: var(--paper); border: 1px solid var(--line)">
+        <img
+          :src="qrDataUri(groupShareLink())"
+          alt="{{ t('group_order.qr_alt') }}"
+          width="96"
+          height="96"
+          class="flex-none p-1.5 h-24 w-24 bg-white rounded-xl"
+        >
+        <div class="min-w-0">
+          <p class="font-semibold text-[14px]">{{ t('group_order.qr_title') }}</p>
+          <p class="mt-0.5 leading-relaxed text-[12.5px]" style="color: var(--ink-soft)">{{ t('group_order.qr_hint') }}</p>
+        </div>
+      </div>
       <label class="block mt-4 text-[13px]" for="group-link">{{ t('group_order.link_label') }}
-        <input id="group-link" readonly :value="groupShareLink()" @focus="$event.target.select()" class="checkout-input mt-1 text-[14px]">
+        <input id="group-link" readonly :value="groupShareLink()" @focus="$event.target.select()" class="mt-1 text-[14px] checkout-input">
       </label>
       <div class="flex flex-wrap gap-2 mt-4">
-        <button type="button" @click="copyGroupLink()" class="storefront-cta flex-1">
-          <i class="w-4 h-4 i-hugeicons-copy-01" aria-hidden="true"></i>
+        <button type="button" @click="copyGroupLink()" class="flex-1 storefront-cta">
+          <i class="h-4 w-4 i-hugeicons-copy-01" aria-hidden="true"></i>
           <span :if="!groupFlow().copied">{{ t('group_order.copy') }}</span>
           <span :if="groupFlow().copied" role="status">{{ t('group_order.copied') }}</span>
         </button>
-        <button :if="canShareGroup()" type="button" @click="shareGroup()" class="storefront-secondary flex-1">
-          <i class="w-4 h-4 i-hugeicons-share-08" aria-hidden="true"></i>{{ t('group_order.share_cta') }}
+        <button :if="canShareGroup()" type="button" @click="shareGroup()" class="flex-1 storefront-secondary">
+          <i class="h-4 w-4 i-hugeicons-share-08" aria-hidden="true"></i>{{ t('group_order.share_cta') }}
         </button>
       </div>
-      <button type="button" @click="closeGroupSheet()" class="flex justify-center items-center mt-2 w-full min-h-12 text-[15px] font-medium">{{ t('group_order.done') }}</button>
+      <button type="button" @click="closeGroupSheet()" class="flex items-center justify-center mt-2 min-h-12 w-full font-medium text-[15px]">{{ t('group_order.done') }}</button>
     </div>
   </div>
 </StorefrontDrawer>

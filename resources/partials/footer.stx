@@ -43,55 +43,55 @@ const footerTagline = t('footer.tagline', { regions: regionNames })
         <ul class="flex flex-col gap-2.5 mt-4 text-[14px]">
           @foreach (footerRegions as region)
             <li>
-              <a href="{{ footerPrefix }}/discover?region={{ region.slug }}" class="hover:opacity-70 duration-300 transition-opacity">{{ region.label }}</a>
+              <a href="{{ footerPrefix }}/discover?region={{ region.slug }}" class="footer-link">{{ region.label }}</a>
             </li>
           @endforeach
-          <li><a href="{{ footerPrefix }}/shares" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.shares') }}</a></li>
         </ul>
       </div>
 
       <div>
         <h2 class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('footer.browse') }}</h2>
         <ul class="flex flex-col gap-2.5 mt-4 text-[14px]">
-          <li><a href="{{ footerPrefix }}/discover" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.discover') }}</a></li>
-          <li><a href="{{ footerPrefix }}/discover?fulfilment=delivery" class="hover:opacity-70 duration-300 transition-opacity">{{ t('order.delivery') }}</a></li>
-          <li><a href="{{ footerPrefix }}/discover?fulfilment=pickup" class="hover:opacity-70 duration-300 transition-opacity">{{ t('order.pickup') }}</a></li>
-          <li><a href="{{ footerPrefix }}/discover?fulfilment=dinein" class="hover:opacity-70 duration-300 transition-opacity">{{ t('order.dine_in') }}</a></li>
-          <li><a href="{{ footerPrefix }}/discover?when=open" class="hover:opacity-70 duration-300 transition-opacity">{{ t('search.open_now') }}</a></li>
-          <li><a href="{{ footerPrefix }}/home-kitchens" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.home_kitchens') }}</a></li>
+          <li><a href="{{ footerPrefix }}/discover" class="footer-link">{{ t('nav.discover') }}</a></li>
+          <li><a href="{{ footerPrefix }}/discover?fulfilment=delivery" class="footer-link">{{ t('order.delivery') }}</a></li>
+          <li><a href="{{ footerPrefix }}/discover?fulfilment=pickup" class="footer-link">{{ t('order.pickup') }}</a></li>
+          <li><a href="{{ footerPrefix }}/discover?fulfilment=dinein" class="footer-link">{{ t('order.dine_in') }}</a></li>
+          <li><a href="{{ footerPrefix }}/discover?rescue=1" class="footer-link">{{ t('tipami_features.rescue_tab') }}</a></li>
+          <li><a href="{{ footerPrefix }}/shares" class="footer-link">{{ t('nav.farms') }}</a></li>
+          <li><a href="{{ footerPrefix }}/home-kitchens" class="footer-link">{{ t('footer.home_kitchens') }}</a></li>
         </ul>
       </div>
 
       <div>
         <h2 class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('storefront_refresh.your_tipami') }}</h2>
         <ul class="flex flex-col gap-2.5 mt-4 text-[14px]">
-          <li><a href="{{ footerPrefix }}/community?region={{ footerRegion.slug }}" :href="communityPath(footerQuery.get('region'))" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.community') }}</a></li>
-          <li><a href="{{ footerLoginOrdersHref }}" :href="footerMemberHref('/orders')" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.orders') }}</a></li>
-          <li><a href="{{ footerLoginSavedHref }}" :href="footerMemberHref('/saved')" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.favorites') }}</a></li>
-          <li><a href="{{ footerPrefix }}/account" class="hover:opacity-70 duration-300 transition-opacity">{{ t('nav.account') }}</a></li>
-          <li><a href="{{ footerPrefix }}/track" class="hover:opacity-70 duration-300 transition-opacity">{{ t('tracking.track_order') }}</a></li>
+          <li><a href="{{ footerPrefix }}/community?region={{ footerRegion.slug }}" :href="communityPath(footerQuery.get('region'))" class="footer-link">{{ t('nav.community') }}</a></li>
+          <li><a href="{{ footerLoginOrdersHref }}" :href="footerMemberHref('/orders')" class="footer-link">{{ t('nav.orders') }}</a></li>
+          <li><a href="{{ footerLoginSavedHref }}" :href="footerMemberHref('/saved')" class="footer-link">{{ t('nav.favorites') }}</a></li>
+          <li><a href="{{ footerPrefix }}/account" class="footer-link">{{ t('nav.account') }}</a></li>
+          <li><a href="{{ footerPrefix }}/track" class="footer-link">{{ t('tracking.track_order') }}</a></li>
         </ul>
       </div>
 
       <div>
         <h2 class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('footer.for_business') }}</h2>
         <ul class="flex flex-col gap-2.5 mt-4 text-[14px]">
-          <li><a href="{{ footerPrefix }}/partner" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.list_your_place') }}</a></li>
-          <li><a href="{{ footerPrefix }}/claims" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.claim_listing') }}</a></li>
-          <li><a href="{{ footerPrefix }}/manage" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.manage_place') }}</a></li>
-          <li><a href="{{ footerPrefix }}/kitchen" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.kitchen_screen') }}</a></li>
-          <li><a href="{{ footerPrefix }}/courier" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.courier') }}</a></li>
-          <li><a href="{{ footerPrefix }}/earnings" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.earnings') }}</a></li>
+          <li><a href="{{ footerPrefix }}/partner" class="footer-link">{{ t('footer.list_your_place') }}</a></li>
+          <li><a href="{{ footerPrefix }}/claims" class="footer-link">{{ t('footer.claim_listing') }}</a></li>
+          <li><a href="{{ footerPrefix }}/manage" class="footer-link">{{ t('footer.manage_place') }}</a></li>
+          <li><a href="{{ footerPrefix }}/kitchen" class="footer-link">{{ t('footer.kitchen_screen') }}</a></li>
+          <li><a href="{{ footerPrefix }}/courier" class="footer-link">{{ t('footer.courier') }}</a></li>
+          <li><a href="{{ footerPrefix }}/earnings" class="footer-link">{{ t('footer.earnings') }}</a></li>
         </ul>
       </div>
 
       <div>
         <h2 class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('footer.about') }}</h2>
         <ul class="flex flex-col gap-2.5 mt-4 text-[14px]">
-          <li><a href="https://github.com/stacksjs/stacks" class="hover:opacity-70 duration-300 transition-opacity">{{ t('footer.built_on') }}</a></li>
-          <li><a href="{{ footerPrefix }}/data-sources" class="hover:opacity-70 duration-300 transition-opacity">{{ t('data_sources.title') }}</a></li>
-          <li><a href="{{ footerPrefix }}/terms" class="hover:opacity-70 duration-300 transition-opacity">{{ t('legal.terms.title') }}</a></li>
-          <li><a href="{{ footerPrefix }}/privacy" class="hover:opacity-70 duration-300 transition-opacity">{{ t('legal.privacy.title') }}</a></li>
+          <li><a href="https://github.com/stacksjs/stacks" class="footer-link">{{ t('footer.built_on') }}</a></li>
+          <li><a href="{{ footerPrefix }}/data-sources" class="footer-link">{{ t('data_sources.title') }}</a></li>
+          <li><a href="{{ footerPrefix }}/terms" class="footer-link">{{ t('legal.terms.title') }}</a></li>
+          <li><a href="{{ footerPrefix }}/privacy" class="footer-link">{{ t('legal.privacy.title') }}</a></li>
         </ul>
       </div>
     </div>
@@ -174,13 +174,37 @@ function setTheme(mode) {
 </script>
 
 <style>
+  .footer-link {
+    color: var(--ink);
+    border-radius: .35rem;
+    transition: color 200ms var(--ease-out);
+  }
+
+  .footer-link:hover {
+    color: var(--action);
+  }
+
   .lang-option {
     color: var(--ink-soft);
     background: transparent;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out), box-shadow 200ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+
+  .lang-option:hover:not([aria-current='true']) {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    color: var(--ink);
+  }
+
+  .lang-option:active {
+    transform: scale(.97);
   }
 
   .lang-option[aria-current='true'] {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--sel);
+    color: var(--sel-ink);
+    font-weight: 600;
+    box-shadow: var(--shadow-rest);
   }
 </style>

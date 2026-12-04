@@ -344,20 +344,9 @@ const canonicalPath = '/kitchen'
     </style>
 
     <script client>
+      import { say } from '../functions/i18n'
       import { scheduledTimeLabel } from '../lib/order-time'
       import { apiGet, authToken, me, money, send } from '../functions/session'
-
-      /*
-       * The words this script writes, in the language the server served.
-       *
-       * The English text is the second argument rather than a fallback to the
-       * key, so a string no holder carries reads as English rather than as its
-       * own name. The page's holder is in the markup above; the shared bundle
-       * is in partials/head.stx.
-       */
-      function say(key, english) {
-        return window.Tipami && window.Tipami.t ? window.Tipami.t(key, english) : english
-      }
 
       const slug = state('')
 

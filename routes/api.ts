@@ -134,6 +134,7 @@ route.get('/businesses', async (request: any) => {
     maxEtaMinutes: number(request?.query?.max_eta),
     hasPromo: flag(request?.query?.has_promo) || undefined,
     localsOnly: flag(request?.query?.locals_only) || undefined,
+    rescueOnly: flag(request?.query?.rescue_only) || flag(request?.query?.rescue) || undefined,
     sort: request?.query?.sort as 'distance' | 'rating' | 'name' | 'recommended' | undefined,
     limit: number(request?.query?.limit),
     offset: number(request?.query?.offset),

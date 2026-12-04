@@ -75,9 +75,20 @@ const savedPrefix = currentLocale() === 'en' ? '' : '/' + currentLocale()
           />
         </div>
 
-        <div class="mt-10 space-y-3">
-          <div :for="place in places()" x-cloak class="p-1.5 rounded-[1.5rem] settle" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)">
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between p-4 sm:p-6 rounded-[calc(1.5rem-0.375rem)]">
+        <div :if="!loading() && !failed() && places().length > 1" x-cloak class="flex flex-wrap gap-3 items-center justify-between mt-8">
+          <label class="place-menu-search !max-w-xs">
+            <i class="flex-none h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
+            <span class="sr-only">{{ t('search.label') }}</span>
+            <input type="search" placeholder="{{ t('tipami_features.saved_search_hint') }}" :value="savedQuery()" @input="savedQuery.set($event.target.value)">
+          </label>
+          <div :if="savedCities().length > 1" class="flex flex-wrap gap-1.5" role="group" aria-label="{{ t('region.label') }}">
+            <button type="button" class="discover-mood-chip" :aria-pressed="savedCity() === '' ? 'true' : 'false'" @click="savedCity.set('')">{{ t('farms_page.all_regions') }}</button>
+            <button :for="city in savedCities()" :key="city" type="button" class="discover-mood-chip" :aria-pressed="savedCity() === city ? 'true' : 'false'" @click="savedCity.set(city)">{{ city }}</button>
+          </div>
+        </div>
+
+        <div class="mt-8 space-y-3">
+          <div :for="place in filteredPlaces()" x-cloak class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between p-5 sm:p-6 rounded-[1.5rem] settle" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)">
               <a
                 :href="placePath(place.slug)"
                 :aria-label="place.name"
@@ -101,11 +112,10 @@ const savedPrefix = currentLocale() === 'en' ? '' : '/' + currentLocale()
               </a>
 
               <div class="flex flex-wrap gap-2 items-center shrink-0 sm:justify-end">
-                <a :if="place.isPartner" :href="placePath(place.slug)" class="storefront-cta">{{ t('place.order') }}</a>
+                <a :if="place.isPartner" :href="placePath(place.slug)" class="storefront-cta storefront-cta-small">{{ t('place.order') }}</a>
                 <span :if="!place.isPartner" class="px-3 py-1 text-[11px] rounded-full" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('saved.listing_only') }}</span>
-                <button type="button" @click="unsave(place.slug)" :disabled="Boolean(removing())" class="px-3 py-2 min-h-11 text-[13px] disabled:opacity-50 hover:opacity-70 duration-500 transition-opacity" style="color: var(--ink-soft)">{{ t('saved.remove') }}</button>
+                <button type="button" @click="unsave(place.slug)" :disabled="Boolean(removing())" class="px-3 py-2 min-h-10 text-[13px] disabled:opacity-50 hover:opacity-70 duration-300 transition-opacity" style="color: var(--ink-soft)">{{ t('saved.remove') }}</button>
               </div>
-            </div>
           </div>
         </div>
 
@@ -194,10 +204,25 @@ const savedPrefix = currentLocale() === 'en' ? '' : '/' + currentLocale()
       }
 
       const places = state<SavedPlace[]>([])
+      const savedQuery = state('')
+      const savedCity = state('')
       const loading = state(true)
       const failed = state(false)
       const removing = state('')
       const removeFailed = state(false)
+
+      const savedCities = derived(() => Array.from(new Set(places().map(p => String(p.city || '').trim()).filter(Boolean))).sort())
+      const filteredPlaces = derived(() => {
+        const needle = savedQuery().trim().toLowerCase()
+        const city = savedCity()
+        return places().filter((place) => {
+          if (city && String(place.city || '').trim() !== city)
+            return false
+          if (!needle)
+            return true
+          return `${place.name} ${place.cuisine} ${place.city}`.toLowerCase().includes(needle)
+        })
+      })
 
       const myLists = state<Array<{ slug: string, title: string, city: string, itemCount: number }>>([])
       const listsLoading = state(false)

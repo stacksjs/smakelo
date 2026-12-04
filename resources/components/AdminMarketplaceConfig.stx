@@ -1,0 +1,247 @@
+<script client lang="ts">
+import { say } from '../functions/i18n'
+import { apiGet, send } from '../functions/session'
+import { showToast } from '../functions/toast'
+
+type FeatureKey =
+  | 'loyalty'
+  | 'rescueBags'
+  | 'localsSeal'
+  | 'merchantReferrals'
+  | 'groupOrdering'
+  | 'restaurantStory'
+  | 'readAloud'
+  | 'tastePreferences'
+
+type FeatureMap = Record<FeatureKey, boolean>
+
+const loading = state(true)
+const saving = state(false)
+const status = state('')
+const error = state('')
+
+const features = state<FeatureMap>({
+  loyalty: true,
+  rescueBags: true,
+  localsSeal: true,
+  merchantReferrals: true,
+  groupOrdering: true,
+  restaurantStory: true,
+  readAloud: true,
+  tastePreferences: true,
+})
+const loyaltyTarget = state(5)
+const loyaltyPercent = state(50)
+const loyaltyCapCents = state(5000)
+const loyaltyExpiryDays = state(0)
+const surplusMinDiscount = state(30)
+const surplusMaxQty = state(5)
+const localsMinFiveStar = state(3)
+const localsMinAvg = state(4.6)
+const localsMinCount = state(5)
+const merchantBonusUsd = state(5000)
+const merchantBonusEur = state(5000)
+const autoCreditLedger = state(true)
+
+const featureItems: Array<{ key: FeatureKey, labelKey: string, fallback: string }> = [
+  { key: 'loyalty', labelKey: 'tipami_features.admin_feat_loyalty', fallback: 'Customer stamp cards' },
+  { key: 'rescueBags', labelKey: 'tipami_features.admin_feat_rescue', fallback: 'Rescue Bags (surplus drops)' },
+  { key: 'localsSeal', labelKey: 'tipami_features.admin_feat_locals', fallback: 'Recommended by locals seal' },
+  { key: 'merchantReferrals', labelKey: 'tipami_features.admin_feat_referrals', fallback: 'Restaurant referral bonuses' },
+  { key: 'groupOrdering', labelKey: 'tipami_features.admin_feat_group', fallback: 'Group ordering and split pay' },
+  { key: 'restaurantStory', labelKey: 'tipami_features.admin_feat_story', fallback: 'Restaurant stories and team profiles' },
+  { key: 'tastePreferences', labelKey: 'tipami_features.admin_feat_taste', fallback: 'Personal dietary and taste profiles' },
+]
+
+function isFeatureEnabled(key: FeatureKey): boolean {
+  return Boolean(features()[key])
+}
+
+function toggleFeature(key: FeatureKey): void {
+  const current = features()
+  features.set({ ...current, [key]: !current[key] })
+}
+
+async function loadConfig(): Promise<void> {
+  loading.set(true)
+  error.set('')
+  try {
+    const res = await apiGet('/api/config/marketplace', 'no-store')
+    if (!res.ok)
+      return
+    const body = await res.json()
+    const cfg = body?.data
+    if (!cfg)
+      return
+    if (cfg.features)
+      features.set({ ...features(), ...cfg.features })
+    if (cfg.loyalty) {
+      loyaltyTarget.set(Number(cfg.loyalty.defaultTargetStamps ?? 5))
+      loyaltyPercent.set(Number(cfg.loyalty.defaultRewardPercent ?? 50))
+      loyaltyCapCents.set(Number(cfg.loyalty.maxDiscountCapCents ?? 5000))
+      loyaltyExpiryDays.set(Number(cfg.loyalty.stampExpiryDays ?? 0))
+    }
+    if (cfg.surplus) {
+      surplusMinDiscount.set(Number(cfg.surplus.minDiscountPercent ?? 30))
+      surplusMaxQty.set(Number(cfg.surplus.maxQuantityPerReservation ?? 5))
+    }
+    if (cfg.localsSeal) {
+      localsMinFiveStar.set(Number(cfg.localsSeal.minFiveStarReviews ?? 3))
+      localsMinAvg.set(Number(cfg.localsSeal.minRatingAverage ?? 4.6))
+      localsMinCount.set(Number(cfg.localsSeal.minRatingCount ?? 5))
+    }
+    if (cfg.referrals) {
+      merchantBonusUsd.set(Number(cfg.referrals.merchantBonusCents?.usd ?? 5000))
+      merchantBonusEur.set(Number(cfg.referrals.merchantBonusCents?.eur ?? 5000))
+      autoCreditLedger.set(Boolean(cfg.referrals.autoCreditLedger ?? true))
+    }
+  }
+  catch {
+    error.set(say('common.error', 'Could not load marketplace settings.'))
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function saveConfig(): Promise<void> {
+  if (saving())
+    return
+  saving.set(true)
+  error.set('')
+  status.set('')
+  try {
+    const payload = {
+      features: features(),
+      loyalty: {
+        defaultTargetStamps: Math.max(1, Number(loyaltyTarget()) || 5),
+        defaultRewardPercent: Math.max(0, Math.min(100, Number(loyaltyPercent()) || 0)),
+        maxDiscountCapCents: Math.max(0, Number(loyaltyCapCents()) || 0),
+        stampExpiryDays: Math.max(0, Number(loyaltyExpiryDays()) || 0),
+      },
+      surplus: {
+        minDiscountPercent: Math.max(10, Math.min(90, Number(surplusMinDiscount()) || 30)),
+        maxQuantityPerReservation: Math.max(1, Math.min(20, Number(surplusMaxQty()) || 5)),
+      },
+      localsSeal: {
+        minFiveStarReviews: Math.max(1, Number(localsMinFiveStar()) || 3),
+        minRatingAverage: Math.max(1, Math.min(5, Number(localsMinAvg()) || 4.6)),
+        minRatingCount: Math.max(1, Number(localsMinCount()) || 5),
+      },
+      referrals: {
+        merchantBonusCents: {
+          usd: Math.max(0, Number(merchantBonusUsd()) || 0),
+          eur: Math.max(0, Number(merchantBonusEur()) || 0),
+        },
+        autoCreditLedger: autoCreditLedger(),
+      },
+    }
+    const res = await send('/api/admin/marketplace-config', payload)
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      error.set(body?.error || body?.message || say('common.error', 'Could not save settings.'))
+      return
+    }
+    const okMsg = say('tipami_features.admin_config_saved', 'Marketplace settings updated')
+    status.set(okMsg)
+    showToast(okMsg, 'success')
+  }
+  catch {
+    error.set(say('common.error', 'Could not save settings.'))
+  }
+  finally {
+    saving.set(false)
+  }
+}
+
+void loadConfig()
+</script>
+
+<section class="mt-14 pt-12 border-t" style="border-color: var(--line)" aria-labelledby="admin-config-heading">
+  <div class="flex flex-wrap gap-4 items-end justify-between">
+    <div>
+      <h2 id="admin-config-heading" class="storefront-heading">{{ say('tipami_features.admin_config_title', 'Marketplace configuration') }}</h2>
+      <p class="mt-2 max-w-xl text-[14px]" style="color: var(--ink-soft)">
+        {{ say('tipami_features.admin_config_lede', 'Tune global feature flags, loyalty card defaults, Rescue Bag thresholds, trust seals, and B2B referral payouts without redeploying.') }}
+      </p>
+    </div>
+    <button type="button" class="storefront-cta storefront-cta-small" :disabled="saving() || loading()" @click="saveConfig()">
+      {{ saving() ? say('common.saving', 'Saving...') : say('tipami_features.admin_config_save', 'Save configuration') }}
+    </button>
+  </div>
+
+  <p :if="status()" role="status" class="mt-4 font-medium text-[13px]" style="color: var(--mint-ink)">{{ status() }}</p>
+  <p :if="error()" role="alert" class="mt-4 text-[13px]" style="color: var(--action)">{{ error() }}</p>
+
+  <div :if="!loading()" class="mt-6 space-y-6">
+    <div class="grid gap-3 sm:grid-cols-2">
+      <button
+        :for="item in featureItems"
+        :key="item.key"
+        type="button"
+        class="feature-toggle-row"
+        :aria-pressed="isFeatureEnabled(item.key) ? 'true' : 'false'"
+        @click="toggleFeature(item.key)"
+      >
+        <strong>{{ say(item.labelKey, item.fallback) }}</strong>
+        <span class="feature-toggle-pill">{{ isFeatureEnabled(item.key) ? say('common.on', 'On') : say('common.off', 'Off') }}</span>
+      </button>
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 p-5 rounded-[1.35rem]" style="background: var(--paper-raised); border: 1px solid var(--line)">
+      <label class="grid gap-1 text-[13px]">
+        <span style="color: var(--ink-soft)">{{ say('tipami_features.admin_loyalty_stamps', 'Default stamps') }}</span>
+        <input type="number" min="1" max="30" :value="loyaltyTarget()" @input="loyaltyTarget.set(Number($event.target.value))" class="!mt-0 account-input">
+      </label>
+      <label class="grid gap-1 text-[13px]">
+        <span style="color: var(--ink-soft)">{{ say('tipami_features.admin_loyalty_pct', 'Default reward %') }}</span>
+        <input type="number" min="0" max="100" :value="loyaltyPercent()" @input="loyaltyPercent.set(Number($event.target.value))" class="!mt-0 account-input">
+      </label>
+      <label class="grid gap-1 text-[13px]">
+        <span style="color: var(--ink-soft)">{{ say('tipami_features.admin_loyalty_cap', 'Max cap (cents)') }}</span>
+        <input type="number" min="0" step="100" :value="loyaltyCapCents()" @input="loyaltyCapCents.set(Number($event.target.value))" class="!mt-0 account-input">
+      </label>
+      <label class="grid gap-1 text-[13px]">
+        <span style="color: var(--ink-soft)">{{ say('tipami_features.admin_loyalty_expiry', 'Stamp expiry (days, 0=never)') }}</span>
+        <input type="number" min="0" max="365" :value="loyaltyExpiryDays()" @input="loyaltyExpiryDays.set(Number($event.target.value))" class="!mt-0 account-input">
+      </label>
+
+      <label class="grid gap-1 text-[13px]">
+        <span style="color: var(--ink-soft)">{{ say('tipami_features.admin_surplus_min', 'Rescue min discount %') }}</span>
+        <input type="number" min="10" max="90" :value="surplusMinDiscount()" @input="surplusMinDiscount.set(Number($event.target.value))" class="!mt-0 account-input">
+      </label>
+      <label class="grid gap-1 text-[13px]">
+        <span style="color: var(--ink-soft)">{{ say('tipami_features.admin_surplus_max', 'Max bags per order') }}</span>
+        <input type="number" min="1" max="20" :value="surplusMaxQty()" @input="surplusMaxQty.set(Number($event.target.value))" class="!mt-0 account-input">
+      </label>
+      <label class="grid gap-1 text-[13px]">
+        <span style="color: var(--ink-soft)">{{ say('tipami_features.admin_locals_five', 'Locals seal min 5-star') }}</span>
+        <input type="number" min="1" max="50" :value="localsMinFiveStar()" @input="localsMinFiveStar.set(Number($event.target.value))" class="!mt-0 account-input">
+      </label>
+      <label class="grid gap-1 text-[13px]">
+        <span style="color: var(--ink-soft)">{{ say('tipami_features.admin_locals_avg', 'Locals seal min avg') }}</span>
+        <input type="number" min="1" max="5" step="0.1" :value="localsMinAvg()" @input="localsMinAvg.set(Number($event.target.value))" class="!mt-0 account-input">
+      </label>
+
+      <label class="grid gap-1 text-[13px]">
+        <span style="color: var(--ink-soft)">{{ say('tipami_features.admin_ref_usd', 'B2B bonus USD (cents)') }}</span>
+        <input type="number" min="0" step="500" :value="merchantBonusUsd()" @input="merchantBonusUsd.set(Number($event.target.value))" class="!mt-0 account-input">
+      </label>
+      <label class="grid gap-1 text-[13px]">
+        <span style="color: var(--ink-soft)">{{ say('tipami_features.admin_ref_eur', 'B2B bonus EUR (cents)') }}</span>
+        <input type="number" min="0" step="500" :value="merchantBonusEur()" @input="merchantBonusEur.set(Number($event.target.value))" class="!mt-0 account-input">
+      </label>
+      <div class="flex items-end sm:col-span-2">
+        <button
+          type="button"
+          class="w-full feature-toggle-row"
+          :aria-pressed="autoCreditLedger() ? 'true' : 'false'"
+          @click="autoCreditLedger.set(!autoCreditLedger())"
+        >
+          <strong>{{ say('tipami_features.admin_ref_ledger', 'Auto-credit dual-sided B2B ledger bonus') }}</strong>
+          <span class="feature-toggle-pill">{{ autoCreditLedger() ? say('common.on', 'On') : say('common.off', 'Off') }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>

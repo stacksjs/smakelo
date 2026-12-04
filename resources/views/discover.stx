@@ -45,6 +45,13 @@ const pageDescription = t('meta.discover_description').replace('{region}', regio
 const canonicalPath = '/discover'
 const ogImage = '/social/discover.jpg'
 const ogImageAlt = pageTitle
+const structuredDataJson = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: pageTitle,
+  description: pageDescription,
+  url: `https://tipami.org${discoverPrefix}/discover?region=${encodeURIComponent(region.slug)}`,
+})
 
 const CENTRE = { latitude: region.latitude, longitude: region.longitude, radiusMeters: region.radiusMeters }
 const listingLimit = 400
@@ -160,6 +167,7 @@ const searchRemotely = everything.length >= listingLimit
               <option value="pickup">{{ t('order.pickup') }}</option>
               <option value="dinein">{{ t('order.dine_in') }}</option>
             </select>
+            <i class="h-3.5 w-3.5 select-caret i-hugeicons-arrow-down-01" aria-hidden="true"></i>
           </label>
 
           <label class="flex gap-2 items-center min-w-0 discover-select">
@@ -176,6 +184,7 @@ const searchRemotely = everything.length >= listingLimit
               <option value="open">{{ t('search.open_now') }}</option>
               <option value="any">{{ t('discover.when_later') }}</option>
             </select>
+            <i class="h-3.5 w-3.5 select-caret i-hugeicons-arrow-down-01" aria-hidden="true"></i>
           </label>
         </div>
 
@@ -233,6 +242,14 @@ const searchRemotely = everything.length >= listingLimit
           <button type="button" class="discover-mood-chip" :aria-pressed="localsOnly() ? 'true' : 'false'" @click="localsOnly.set(!localsOnly())">
             <i class="h-3.5 w-3.5 i-hugeicons-award-01" aria-hidden="true"></i>
             <span>{{ t('tipami_features.discover_mood_locals') }}</span>
+          </button>
+          <button type="button" class="discover-mood-chip" :aria-pressed="rescueOnly() ? 'true' : 'false'" @click="rescueOnly.set(!rescueOnly())">
+            <i class="h-3.5 w-3.5 i-hugeicons-shopping-bag-02" aria-hidden="true"></i>
+            <span>{{ t('tipami_features.rescue_tab') }}</span>
+          </button>
+          <button :if="hasTastePreferences()" x-cloak type="button" class="discover-mood-chip" :aria-pressed="myTasteOnly() ? 'true' : 'false'" @click="myTasteOnly.set(!myTasteOnly())">
+            <i class="h-3.5 w-3.5 i-hugeicons-sparkles" aria-hidden="true"></i>
+            <span>{{ t('tipami_features.matches_my_profile') }}</span>
           </button>
           <button type="button" class="discover-mood-chip" :aria-pressed="maxPrice() <= 2 ? 'true' : 'false'" @click="maxPrice.set(maxPrice() <= 2 ? 4 : 2)">
             <i class="h-3.5 w-3.5 i-hugeicons-coins-01" aria-hidden="true"></i>
@@ -394,11 +411,12 @@ const searchRemotely = everything.length >= listingLimit
                 <i class="h-4 w-4 i-hugeicons-sort-by-down-01" aria-hidden="true"></i>
                 <span class="sr-only">{{ t('discover.order_results') }}</span>
                 <select :value="sort()" @change="sort.set($event.target.value)">
-                <option value="recommended">{{ t('storefront_refresh.recommended') }}</option>
-                <option value="distance">{{ t('search.sort_distance') }}</option>
-                <option value="rating">{{ t('search.sort_rating') }}</option>
-                <option value="name">{{ t('search.sort_name') }}</option>
+                  <option value="recommended">{{ t('storefront_refresh.recommended') }}</option>
+                  <option value="distance">{{ t('search.sort_distance') }}</option>
+                  <option value="rating">{{ t('search.sort_rating') }}</option>
+                  <option value="name">{{ t('search.sort_name') }}</option>
                 </select>
+                <i class="h-3.5 w-3.5 select-caret i-hugeicons-arrow-down-01" aria-hidden="true"></i>
               </label>
             </div>
 
@@ -470,10 +488,14 @@ const searchRemotely = everything.length >= listingLimit
                       <span :if="card.offersPickup">{{ t('order.pickup') }}</span>
                       <span :if="card.offersDineIn">{{ t('order.dine_in') }}</span>
                     </div>
-                    <div :if="card.localsRecommended || matchesTaste(card)" class="flex flex-wrap gap-1.5 mt-2">
+                    <div :if="card.localsRecommended || card.activeSurplusCount > 0 || matchesTaste(card)" class="flex flex-wrap gap-1.5 mt-2">
                       <span :if="card.localsRecommended" class="locals-seal">
                         <i class="h-3.5 w-3.5 i-hugeicons-award-01" aria-hidden="true"></i>
                         <span>{{ t('tipami_features.locals_seal') }}</span>
+                      </span>
+                      <span :if="card.activeSurplusCount > 0" class="rescue-card-pill">
+                        <i class="h-3.5 w-3.5 i-hugeicons-shopping-bag-02" aria-hidden="true"></i>
+                        <span>{{ t('tipami_features.rescue_tab') }}</span>
                       </span>
                       <span :if="matchesTaste(card)" class="taste-match-pill">
                         <i class="h-3.5 w-3.5 i-hugeicons-favourite" aria-hidden="true"></i>
@@ -551,8 +573,11 @@ const searchRemotely = everything.length >= listingLimit
       const partnersOnly = state(entry.get('partners') === '1')
       const followedOnly = state(entry.get('followed') === '1')
       const localsOnly = state(entry.get('locals') === '1')
+      const rescueOnly = state(entry.get('rescue') === '1')
+      const myTasteOnly = state(entry.get('taste') === '1')
       const followedProof = state({})
       const favoriteCuisines = state([])
+      const dietaryTags = state([])
       const cuisines = state([])
       const maxPrice = state(Number(entry.get('maxPrice')) >= 1 && Number(entry.get('maxPrice')) <= 4 ? Number(entry.get('maxPrice')) : 4)
       const minRating = state(Number(entry.get('minRating')) > 0 ? Number(entry.get('minRating')) : 0)
@@ -564,6 +589,7 @@ const searchRemotely = everything.length >= listingLimit
       const limit = state(pageSize)
 
       const hasFollowedProof = derived(() => Object.keys(followedProof()).length > 0)
+      const hasTastePreferences = derived(() => favoriteCuisines().length > 0 || dietaryTags().length > 0)
 
       function proofFor(slug) {
         const entry = followedProof()[slug]
@@ -583,18 +609,20 @@ const searchRemotely = everything.length >= listingLimit
       }
 
       function matchesTaste(card) {
-        const favs = favoriteCuisines()
+        const favs = [...favoriteCuisines(), ...dietaryTags()]
         if (!favs.length)
           return false
         const hay = String(card.haystack || card.cuisine || '').toLowerCase()
-        return favs.some((tag) => hay.includes(String(tag).replace(/_/g, ' ')))
+        return favs.some((tag) => hay.includes(String(tag).replace(/_/g, ' ').toLowerCase()))
       }
 
       async function loadFollowedProof() {
         if (!authToken()) {
           followedProof.set({})
           followedOnly.set(false)
+          myTasteOnly.set(false)
           favoriteCuisines.set([])
+          dietaryTags.set([])
           return
         }
         try {
@@ -609,6 +637,7 @@ const searchRemotely = everything.length >= listingLimit
           if (profileRes.ok) {
             const pBody = await profileRes.json()
             favoriteCuisines.set(Array.isArray(pBody?.data?.favoriteCuisines) ? pBody.data.favoriteCuisines : [])
+            dietaryTags.set(Array.isArray(pBody?.data?.dietaryTags) ? pBody.data.dietaryTags : [])
           }
         }
         catch {}
@@ -633,6 +662,8 @@ const searchRemotely = everything.length >= listingLimit
         setOrDelete('partners', partnersOnly() ? '1' : '')
         setOrDelete('followed', followedOnly() ? '1' : '')
         setOrDelete('locals', localsOnly() ? '1' : '')
+        setOrDelete('rescue', rescueOnly() ? '1' : '')
+        setOrDelete('taste', myTasteOnly() ? '1' : '')
         setOrDelete('sort', sort() !== 'distance' ? sort() : '')
         setOrDelete('maxPrice', maxPrice() < 4 ? maxPrice() : '')
         setOrDelete('minRating', minRating() > 0 ? minRating() : '')
@@ -683,6 +714,12 @@ const searchRemotely = everything.length >= listingLimit
         if (localsOnly())
           list.push({ kind: 'locals', value: '1', label: say('tipami_features.discover_mood_locals', "Locals' Choice") })
 
+        if (rescueOnly())
+          list.push({ kind: 'rescue', value: '1', label: say('tipami_features.rescue_tab', 'Rescue Bags') })
+
+        if (myTasteOnly())
+          list.push({ kind: 'taste', value: '1', label: say('tipami_features.matches_my_profile', 'Matches my profile') })
+
         if (maxPrice() < 4)
           list.push({ kind: 'price', value: String(maxPrice()), label: currency + ' - ' + currency.repeat(maxPrice()) })
 
@@ -706,6 +743,10 @@ const searchRemotely = everything.length >= listingLimit
           followedOnly.set(false)
         else if (chip.kind === 'locals')
           localsOnly.set(false)
+        else if (chip.kind === 'rescue')
+          rescueOnly.set(false)
+        else if (chip.kind === 'taste')
+          myTasteOnly.set(false)
         else if (chip.kind === 'price')
           maxPrice.set(4)
         else if (chip.kind === 'rating')
@@ -731,6 +772,8 @@ const searchRemotely = everything.length >= listingLimit
         partnersOnly.set(false)
         followedOnly.set(false)
         localsOnly.set(false)
+        rescueOnly.set(false)
+        myTasteOnly.set(false)
         fulfilment.set('')
         followMap.set(false)
         resetAdvanced()
@@ -935,6 +978,12 @@ const searchRemotely = everything.length >= listingLimit
             return false
 
           if (localsOnly() && !card.localsRecommended)
+            return false
+
+          if (rescueOnly() && !(Number(card.activeSurplusCount || 0) > 0))
+            return false
+
+          if (myTasteOnly() && !matchesTaste(card))
             return false
 
           if (!options.ignoreTime && when() !== 'any' && card.openState !== 'open')

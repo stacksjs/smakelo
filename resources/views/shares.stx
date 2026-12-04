@@ -1,33 +1,68 @@
 <script server>
 /*
- * Your farm shares.
+ * Farms and seasonal farm shares.
  *
- * One screen, one question: is a box coming, and when. Pausing is the control
- * that matters most and gets the most room, because a member who cannot easily
- * pause for a holiday cancels instead, and a cancelled member is one the farm
- * has to replace.
+ * Serves both roles cleanly: explains how Tipami connects diners directly with
+ * regional growers and lets signed-in members manage, pause, or update their
+ * active boxes without hiding the live farm catalog behind an empty state.
  */
+import { REGIONS } from '../../app/Actions/Business/regions'
+import { searchBusinesses } from '../../app/Actions/Business/search'
 import { publicFarmPlans } from '../../app/Actions/Csa/membership'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 
 const sharesLocale = currentLocale()
 const sharesPrefix = sharesLocale === 'en' ? '' : `/${sharesLocale}`
-const availablePlans = (await publicFarmPlans({ limit: 12 })).map(plan => ({
+
+const [rawPlans, ...regionalFarms] = await Promise.all([
+  publicFarmPlans({ limit: 24 }),
+  ...REGIONS.map(entry => searchBusinesses({
+    latitude: entry.latitude,
+    longitude: entry.longitude,
+    radiusMeters: entry.radiusMeters,
+    type: 'farm',
+    limit: 12,
+  })),
+])
+
+const availablePlans = rawPlans.map(plan => ({
   ...plan,
   href: `${sharesPrefix}/places/${encodeURIComponent(plan.farmSlug)}`,
   priceLabel: `${plan.currency === 'eur' ? '€' : '$'}${(plan.priceCents / 100).toFixed(2)}`,
   cadenceLabel: t(`shares.cadence_${plan.cadence}`) || plan.cadence,
 }))
 
-/*
- * The strings this page's own script writes, already translated.
- *
- * Built here and carried to the markup on a data attribute, the same way the
- * rest of this app hands the client a payload. Written inline in the markup
- * instead, stx sometimes reads it as a client expression and leaves the
- * literal `{{ JSON.stringify(` in the attribute, which is a page whose script
- * silently falls back to English. The shared strings are in partials/head.stx.
- */
+const liveFarms = regionalFarms
+  .flat()
+  .filter((item, idx, all) => all.findIndex(other => other.slug === item.slug) === idx)
+  .slice(0, 12)
+
+const farmCities = Array.from(new Set([
+  ...availablePlans.map(plan => plan.city).filter(Boolean),
+  ...liveFarms.map(farm => farm.city).filter(Boolean),
+])).sort()
+
+const farmSteps = [
+  {
+    num: '01',
+    icon: 'i-hugeicons-calendar-03',
+    title: t('farms_page.step1_title'),
+    body: t('farms_page.step1_body'),
+  },
+  {
+    num: '02',
+    icon: 'i-hugeicons-leaf-01',
+    title: t('farms_page.step2_title'),
+    body: t('farms_page.step2_body'),
+  },
+  {
+    num: '03',
+    icon: 'i-hugeicons-delivery-truck-01',
+    title: t('farms_page.step3_title'),
+    body: t('farms_page.step3_body'),
+  },
+]
+
 const clientStrings = JSON.stringify({
   'shares.paused_until': t('shares.paused_until'),
   'shares.next_box': t('shares.next_box'),
@@ -47,6 +82,23 @@ const pageDescription = t('meta.shares_description')
 const canonicalPath = '/shares'
 const ogImage = '/social/shares.jpg'
 const ogImageAlt = pageTitle
+const structuredDataJson = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: pageTitle,
+  description: pageDescription,
+  url: `https://tipami.org${sharesPrefix}/shares`,
+  mainEntity: {
+    '@type': 'ItemList',
+    numberOfItems: liveFarms.length,
+    itemListElement: liveFarms.slice(0, 12).map((farm, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: farm.name,
+      url: `https://tipami.org${sharesPrefix}/places/${encodeURIComponent(farm.slug)}`,
+    })),
+  },
+})
 </script>
 
 <!DOCTYPE html>
@@ -58,187 +110,325 @@ const ogImageAlt = pageTitle
   <body>
     @include('chrome')
 
-    <main class="mx-auto px-4 sm:px-8 max-w-3xl" data-stx-content>
-      <div class="pb-24 pt-12 sm:pb-40">
-        <h1 class="font-semibold text-[clamp(2rem,4.5vw,3rem)] tracking-[-0.035em]">{{ t('shares.title') }}</h1>
+    <main class="mx-auto px-4 sm:px-8 max-w-5xl" data-stx-content>
+      <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
-        <p class="mt-3 max-w-xl leading-relaxed text-[15px]" style="color: var(--ink-soft)">
-          {{ t('shares.lede') }}
+      <section class="mt-8 story-hero story-hero-farm">
+        <span class="storefront-eyebrow">
+          <i class="h-3.5 w-3.5 i-hugeicons-leaf-01" style="color: var(--field)" aria-hidden="true"></i>
+          <span>{{ t('nav.farms') }}</span>
+        </span>
+
+        <h1 class="mt-5 max-w-3xl font-semibold leading-[1.05] text-[clamp(2.1rem,4.6vw,3.3rem)] text-balance tracking-[-0.035em]">
+          {{ t('farms_page.headline') }}
+        </h1>
+
+        <p class="mt-4 max-w-2xl leading-relaxed text-[16px]" style="color: var(--ink-soft)">
+          {{ t('farms_page.intro') }}
         </p>
 
-        {{-- What this page's own script writes, already translated. --}}
-        <div hidden data-i18n-strings="{{ clientStrings }}"></div>
-
-        <div :if="checkoutId" class="mt-6 p-4 rounded-xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
-          <p :if="checkoutStatus() === 'pending'" role="status">{{ t('shares.checkout_pending') }}</p>
-          <p :if="checkoutStatus() === 'completed'" role="status">{{ t('shares.checkout_complete') }}</p>
-          <p :if="checkoutStatus() === 'expired'" role="status">{{ t('shares.checkout_expired') }}</p>
-          <p :if="checkoutStatus() === 'unavailable'" role="status">{{ t('shares.checkout_unavailable') }}</p>
-          <button :if="checkoutStatus() === 'pending' || checkoutStatus() === 'unavailable'" type="button"
-            class="mt-3 storefront-cta storefront-cta-small" :disabled="checkingCheckout()" @click="checkCheckout()">{{ t('shares.checkout_check') }}</button>
+        <div class="flex flex-wrap gap-3 items-center mt-7">
+          <a href="#farm-boxes" class="storefront-cta">
+            <span>{{ t('farms_page.cta_boxes') }}</span>
+            <span class="cta-arrow"><i class="h-4 w-4 i-hugeicons-arrow-down-01" aria-hidden="true"></i></span>
+          </a>
+          <a href="{{ sharesPrefix }}/discover?type=farm" class="storefront-secondary">
+            <i class="h-4 w-4 i-hugeicons-maps-location-01" aria-hidden="true"></i>
+            {{ t('shares.see_farms') }}
+          </a>
+          <a href="{{ sharesPrefix }}/partner#partner-apply" class="px-2 storefront-link">
+            {{ t('farms_page.cta_grower') }}
+            <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+          </a>
         </div>
 
-        <div :if="loading()" x-no-cloak class="mt-8">
-          <LoadingScreen variant="list" compact="true" label="{{ t('common.loading') }}" />
-        </div>
-
-        <div :if="!loading() && live().length === 0">
-          <EmptyStateCard
-            icon="i-hugeicons-leaf-01"
-            symbol="leaf.fill"
-            title="{{ t('shares.none') }}"
-            actionLabel="{{ t('shares.see_farms') }}"
-            actionHref="{{ sharesPrefix }}/discover?type=farm"
-          />
-        </div>
-
-        @if (availablePlans.length > 0)
-          <section class="mt-14 pt-12 border-t" style="border-color: var(--line)" aria-labelledby="shares-catalog-heading">
-            <h2 id="shares-catalog-heading" class="storefront-heading">{{ t('story.shares_catalog_title') }}</h2>
-            <p class="mt-2 max-w-xl leading-relaxed text-[14.5px]" style="color: var(--ink-soft)">{{ t('story.shares_catalog_lede') }}</p>
-            <div class="grid gap-5 sm:grid-cols-2 mt-6">
-              @foreach (availablePlans as plan)
-                <a href="{{ plan.href }}" class="group storefront-listing">
-                  <div class="flex aspect-[16/10] items-center justify-center cover" data-blur="{{ plan.photoBlur }}" style="--h: {{ plan.hue }}; --h2: {{ plan.hueEnd }}">
-                    <i class="h-8 w-8 cover-mark i-hugeicons-leaf-01" aria-hidden="true"></i>
-                    <img class="cover-photo" src="{{ plan.photo }}" srcset="{{ plan.photoSrcset }}" sizes="(min-width: 640px) 360px, 92vw" alt="" loading="lazy" decoding="async" width="600" height="380">
-                    <span class="cover-scrim"></span>
-                    <span class="tabular-nums trending-dish-price">{{ plan.priceLabel }}</span>
-                  </div>
-                  <div class="storefront-listing-copy">
-                    <p class="font-semibold text-[11.5px] tracking-[0.1em] uppercase" style="color: var(--field)">{{ plan.farmName }} · {{ plan.city }}</p>
-                    <h3 class="mt-1">{{ plan.planName }}</h3>
-                    @if (plan.description)
-                      <p class="line-clamp-2">{{ plan.description }}</p>
-                    @endif
-                    <div class="listing-meta meta-row">
-                      <span>{{ plan.cadenceLabel }}</span>
-                      @if (plan.feeds)
-                        <span>{{ plan.feeds }}</span>
-                      @endif
-                      @if (plan.offersDelivery)
-                        <span>{{ t('order.delivery') }}</span>
-                      @endif
-                      @if (plan.offersPickup)
-                        <span>{{ t('order.pickup') }}</span>
-                      @endif
-                    </div>
-                    <p class="inline-flex gap-1 items-center mt-2 font-semibold text-[13px]" style="color: var(--action)">
-                      <span>{{ t('story.shares_view_farm') }}</span>
-                      <i class="h-3.5 w-3.5 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
-                    </p>
-                  </div>
-                </a>
-              @endforeach
-            </div>
-          </section>
-        @endif
-
-        <div class="mt-10 space-y-3">
-          <div :for="share in live()" x-cloak class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(18,18,23,0.03), 0 14px 28px -20px rgba(18,18,23,0.12)">
-            <div class="p-6 rounded-[calc(1.5rem-0.375rem)]">
-              <div class="flex flex-wrap gap-4 items-baseline justify-between">
-                <div>
-                  <a :href="'/places/' + share.farmSlug" class="font-semibold text-[16px] hover:opacity-70 duration-500 transition-opacity">{{ share.farmName }}</a>
-                  <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">
-                    {{ share.planName }} · {{ money(share.priceCents, share.currency) }} {{ cadence(share.cadence) }}
-                  </p>
-                </div>
-
-                <span
-                  class="px-3 py-1 font-semibold text-[11px] rounded-full"
-                  :style="share.status === 'paused' ? 'border: 1px solid var(--line); color: var(--ink-soft)' : 'background: var(--mint-soft); color: var(--mint-ink)'"
-                >{{ share.status === 'paused' ? say('shares.paused_until', 'Paused until') + ' ' + share.pausedUntil : say('shares.next_box', 'Next box') + ' ' + share.nextBoxAt }}</span>
-              </div>
-
-              <p class="mt-3 text-[13px]" style="color: var(--ink-soft)">
-                {{ share.fulfilment === 'delivery' ? say('shares.delivered', 'Delivered') : say('shares.collected', 'Collected from the farm') }}{{ share.boxesDelivered > 0 ? ' · ' + boxCount(share.boxesDelivered) : '' }}
-              </p>
-
-              <a :if="share.latestBox" :href="'/track?code=' + share.latestBox.trackingToken" class="inline-block mt-3 font-medium text-[14px] underline underline-offset-4">{{ t('shares.view_box') }}</a>
-
-              <div :if="share.fulfilment === 'delivery'" class="mt-4">
-                <p :if="share.addressNeedsConfirmation" class="mb-2 text-[13px]" style="color: var(--accent)">{{ t('shares.address_required') }}</p>
-                <button type="button" @click="openAddress(share.id)" :disabled="address().busy" class="font-medium text-[14px] underline underline-offset-4">{{ share.addressNeedsConfirmation ? say('checkout.address_check', 'Confirm address') : say('shares.address_change', 'Change delivery address') }}</button>
-                <fieldset :if="address().id === share.id" :disabled="address().busy" class="grid gap-3 sm:grid-cols-2 mt-3 min-w-0">
-                  <label class="grid gap-1 sm:col-span-2 text-[13px]">{{ t('checkout.street_number') }}
-                    <input autocomplete="address-line1" maxlength="120" :value="address().line" @input="setAddress('line', $event.target.value)" class="px-4 py-3 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
-                  </label>
-                  <label class="grid gap-1 text-[13px]">{{ t('checkout.address_city') }}
-                    <input autocomplete="address-level2" maxlength="80" :value="address().city" @input="setAddress('city', $event.target.value)" class="px-4 py-3 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
-                  </label>
-                  <label :if="share.market === 'los-angeles'" class="grid gap-1 text-[13px]">{{ t('checkout.address_postal_code') }}
-                    <input autocomplete="postal-code" inputmode="numeric" maxlength="5" :value="address().postalCode" @input="setAddress('postalCode', $event.target.value)" class="px-4 py-3 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
-                  </label>
-                  <div class="flex flex-wrap gap-3 items-center sm:col-span-2">
-                    <button type="button" @click="saveAddress(share)" class="storefront-cta storefront-cta-small">{{ t('checkout.save_it') }}</button>
-                    <button type="button" @click="openAddress(share.id)" class="px-4 py-2 text-[14px] rounded-full" style="border: 1px solid var(--line)">{{ t('common.cancel') }}</button>
-                    <span :if="address().busy" role="status" class="text-[13px]">{{ t('checkout.address_checking') }}</span>
-                  </div>
-                  <p :if="address().error || address().unavailable" role="alert" class="sm:col-span-2 text-[13px]" style="color: var(--accent)">{{ address().error || say('shares.request_failed', 'That change could not be saved. Please try again.') }}</p>
-                </fieldset>
-                <p :if="savedAddress() === share.id" role="status" class="mt-2 text-[13px]">{{ t('checkout.address_confirmed') }}</p>
-              </div>
-
-              <p :if="share.paidBoxPending" class="mt-3 text-[13px]">{{ t('shares.ended_prepaid_box') }}</p>
-              <div :if="share.status !== 'cancelled'" class="flex flex-wrap gap-2 items-center mt-5">
-                <button :if="share.status === 'paused'" @click="act(share.id, 'resume')" class="storefront-cta storefront-cta-small">{{ t('shares.start_again') }}</button>
-
-                <label :if="share.status !== 'paused'" class="flex gap-2 items-center text-[13px]" style="color: var(--ink-soft)">
-                  {{ t('shares.pause_until') }}
-                  <input type="date" :value="until()" @input="until.set($event.target.value)" class="px-3 py-1.5 text-[13px] rounded-full" style="background: var(--paper); border: 1px solid var(--line)">
-                </label>
-                <button :if="share.status !== 'paused'" @click="act(share.id, 'pause')" class="px-4 py-2 text-[13px] rounded-full duration-500 transition-all" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('shares.pause') }}</button>
-
-                <button @click="act(share.id, 'cancel')" class="ml-auto text-[13px] hover:opacity-70 duration-500 transition-opacity" style="color: var(--ink-soft)">{{ t('shares.leave') }}</button>
-              </div>
-
-              <p :if="error() && erroredOn() === share.id" class="mt-3 text-[13px]" style="color: var(--accent)">{{ error() }}</p>
-            </div>
+        <div class="story-stat-strip">
+          <div class="story-stat-item">
+            <strong>{{ liveFarms.length }}</strong>
+            <span>{{ t('farms_page.stat_farms') }}</span>
+          </div>
+          <div class="story-stat-item">
+            <strong>{{ availablePlans.length }}</strong>
+            <span>{{ t('farms_page.stat_boxes') }}</span>
+          </div>
+          <div class="story-stat-item">
+            <strong>100%</strong>
+            <span>{{ t('farms_page.stat_payout') }}</span>
           </div>
         </div>
+      </section>
 
-        <section :if="past().length > 0" class="mt-12">
-          <h2 class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('shares.ended') }}</h2>
-          <ul class="mt-4 space-y-2 text-[14px]">
-            <li :for="share in past()" x-cloak style="color: var(--ink-soft)">
-              {{ share.farmName }} · {{ share.planName }}
-              <a :if="share.latestBox" :href="'/track?code=' + share.latestBox.trackingToken" class="ml-2 underline underline-offset-4">{{ t('shares.view_box') }}</a>
-            </li>
-          </ul>
-        </section>
+      <div :if="checkoutId" class="mt-6 p-4 rounded-xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
+        <p :if="checkoutStatus() === 'pending'" role="status">{{ t('shares.checkout_pending') }}</p>
+        <p :if="checkoutStatus() === 'completed'" role="status">{{ t('shares.checkout_complete') }}</p>
+        <p :if="checkoutStatus() === 'expired'" role="status">{{ t('shares.checkout_expired') }}</p>
+        <p :if="checkoutStatus() === 'unavailable'" role="status">{{ t('shares.checkout_unavailable') }}</p>
+        <button :if="checkoutStatus() === 'pending' || checkoutStatus() === 'unavailable'" type="button"
+          class="mt-3 storefront-cta storefront-cta-small" :disabled="checkingCheckout()" @click="checkCheckout()">{{ t('shares.checkout_check') }}</button>
       </div>
+
+      {{-- Active subscriptions appear right away for members who carry a farm share. --}}
+      <section :if="live().length > 0" x-cloak class="mt-12" aria-labelledby="active-shares-heading">
+        <h2 id="active-shares-heading" class="storefront-heading">{{ t('shares.title') }}</h2>
+        <p class="mt-2 max-w-2xl leading-relaxed text-[14.5px]" style="color: var(--ink-soft)">{{ t('shares.lede') }}</p>
+
+        <div class="mt-6 space-y-3">
+          <div :for="share in live()" class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)">
+            <div class="flex flex-wrap gap-4 items-baseline justify-between">
+              <div>
+                <a :href="'/places/' + share.farmSlug" class="font-semibold text-[16px] hover:opacity-70 duration-300 transition-opacity">{{ share.farmName }}</a>
+                <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">
+                  {{ share.planName }} · {{ money(share.priceCents, share.currency) }} {{ cadence(share.cadence) }}
+                </p>
+              </div>
+
+              <span
+                class="px-3 py-1 font-semibold text-[11px] rounded-full"
+                :style="share.status === 'paused' ? 'border: 1px solid var(--line); color: var(--ink-soft)' : 'background: var(--mint-soft); color: var(--mint-ink)'"
+              >{{ share.status === 'paused' ? say('shares.paused_until', 'Paused until') + ' ' + share.pausedUntil : say('shares.next_box', 'Next box') + ' ' + share.nextBoxAt }}</span>
+            </div>
+
+            <p class="mt-3 text-[13px]" style="color: var(--ink-soft)">
+              {{ share.fulfilment === 'delivery' ? say('shares.delivered', 'Delivered') : say('shares.collected', 'Collected from the farm') }}{{ share.boxesDelivered > 0 ? ' · ' + boxCount(share.boxesDelivered) : '' }}
+            </p>
+
+            <a :if="share.latestBox" :href="'/track?code=' + share.latestBox.trackingToken" class="inline-block mt-3 font-medium text-[14px] underline underline-offset-4">{{ t('shares.view_box') }}</a>
+
+            <div :if="share.fulfilment === 'delivery'" class="mt-4">
+              <p :if="share.addressNeedsConfirmation" class="mb-2 text-[13px]" style="color: var(--accent)">{{ t('shares.address_required') }}</p>
+              <button type="button" @click="openAddress(share.id)" :disabled="address().busy" class="font-medium text-[14px] underline underline-offset-4">{{ share.addressNeedsConfirmation ? say('checkout.address_check', 'Confirm address') : say('shares.address_change', 'Change delivery address') }}</button>
+              <fieldset :if="address().id === share.id" :disabled="address().busy" class="grid gap-3 sm:grid-cols-2 mt-3 min-w-0">
+                <label class="grid gap-1 sm:col-span-2 text-[13px]">{{ t('checkout.street_number') }}
+                  <input autocomplete="address-line1" maxlength="120" :value="address().line" @input="setAddress('line', $event.target.value)" class="checkout-input">
+                </label>
+                <label class="grid gap-1 text-[13px]">{{ t('checkout.address_city') }}
+                  <input autocomplete="address-level2" maxlength="80" :value="address().city" @input="setAddress('city', $event.target.value)" class="checkout-input">
+                </label>
+                <label :if="share.market === 'los-angeles'" class="grid gap-1 text-[13px]">{{ t('checkout.address_postal_code') }}
+                  <input autocomplete="postal-code" inputmode="numeric" maxlength="5" :value="address().postalCode" @input="setAddress('postalCode', $event.target.value)" class="checkout-input">
+                </label>
+                <div class="flex flex-wrap gap-3 items-center sm:col-span-2">
+                  <button type="button" @click="saveAddress(share)" class="storefront-cta storefront-cta-small">{{ t('checkout.save_it') }}</button>
+                  <button type="button" @click="openAddress(share.id)" class="pill">{{ t('common.cancel') }}</button>
+                  <span :if="address().busy" role="status" class="text-[13px]">{{ t('checkout.address_checking') }}</span>
+                </div>
+                <p :if="address().error || address().unavailable" role="alert" class="sm:col-span-2 text-[13px]" style="color: var(--accent)">{{ address().error || say('shares.request_failed', 'That change could not be saved. Please try again.') }}</p>
+              </fieldset>
+              <p :if="savedAddress() === share.id" role="status" class="mt-2 text-[13px]">{{ t('checkout.address_confirmed') }}</p>
+            </div>
+
+            <p :if="share.paidBoxPending" class="mt-3 text-[13px]">{{ t('shares.ended_prepaid_box') }}</p>
+            <div :if="share.status !== 'cancelled'" class="flex flex-wrap gap-2 items-center mt-5">
+              <button :if="share.status === 'paused'" @click="act(share.id, 'resume')" class="storefront-cta storefront-cta-small">{{ t('shares.start_again') }}</button>
+
+              <label :if="share.status !== 'paused'" class="flex gap-2 items-center text-[13px]" style="color: var(--ink-soft)">
+                {{ t('shares.pause_until') }}
+                <input type="date" :value="until()" @input="until.set($event.target.value)" class="px-3 py-1.5 !w-auto text-[13px] rounded-full checkout-input">
+              </label>
+              <button :if="share.status !== 'paused'" @click="act(share.id, 'pause')" class="pill">{{ t('shares.pause') }}</button>
+
+              <button @click="act(share.id, 'cancel')" class="ml-auto text-[13px] hover:opacity-70 duration-300 transition-opacity" style="color: var(--ink-soft)">{{ t('shares.leave') }}</button>
+            </div>
+
+            <p :if="error() && erroredOn() === share.id" class="mt-3 text-[13px]" style="color: var(--accent)">{{ error() }}</p>
+          </div>
+        </div>
+      </section>
+
+      {{-- How a farm share works: three plain steps. --}}
+      <section class="mt-14" aria-labelledby="farms-how-heading">
+        <h2 id="farms-how-heading" class="storefront-heading">{{ t('farms_page.how_title') }}</h2>
+        <div class="mt-6 story-steps">
+          @foreach (farmSteps as step)
+            <article class="story-step">
+              <div class="flex items-center justify-between">
+                <span class="icon-tile icon-tile-field">
+                  <i class="h-5 w-5 {{ step.icon }}" aria-hidden="true"></i>
+                </span>
+                <span class="story-step-num" aria-hidden="true">{{ step.num }}</span>
+              </div>
+              <h3 class="mt-1 font-semibold text-[16px] tracking-[-0.015em]">{{ step.title }}</h3>
+              <p class="leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ step.body }}</p>
+            </article>
+          @endforeach
+        </div>
+      </section>
+
+      @if (availablePlans.length > 0)
+        <section id="farm-boxes" class="mt-14 pt-12 border-t" style="border-color: var(--line)" aria-labelledby="shares-catalog-heading">
+          <div class="flex flex-wrap gap-4 items-end justify-between">
+            <div>
+              <h2 id="shares-catalog-heading" class="storefront-heading">{{ t('story.shares_catalog_title') }}</h2>
+              <p class="mt-2 max-w-xl leading-relaxed text-[14.5px]" style="color: var(--ink-soft)">{{ t('story.shares_catalog_lede') }}</p>
+            </div>
+
+            @if (farmCities.length > 1)
+              <div class="flex flex-wrap gap-2" role="group" aria-label="{{ t('region.label') }}">
+                <button
+                  type="button"
+                  class="discover-mood-chip"
+                  :aria-pressed="cityFilter() === '' ? 'true' : 'false'"
+                  @click="cityFilter.set('')"
+                >
+                  {{ t('farms_page.all_regions') }}
+                </button>
+                @foreach (farmCities as city)
+                  <button
+                    type="button"
+                    class="discover-mood-chip"
+                    :aria-pressed="cityFilter() === '{{ city }}' ? 'true' : 'false'"
+                    @click="cityFilter.set('{{ city }}')"
+                  >
+                    {{ city }}
+                  </button>
+                @endforeach
+              </div>
+            @endif
+          </div>
+
+          <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 mt-6">
+            @foreach (availablePlans as plan)
+              <a
+                href="{{ plan.href }}"
+                :hidden="cityFilter() !== '' && cityFilter() !== '{{ plan.city }}'"
+                class="group storefront-listing"
+              >
+                <div class="flex aspect-[16/10] items-center justify-center cover" data-blur="{{ plan.photoBlur }}" style="--h: {{ plan.hue }}; --h2: {{ plan.hueEnd }}">
+                  <i class="h-8 w-8 cover-mark i-hugeicons-leaf-01" aria-hidden="true"></i>
+                  <img class="cover-photo" src="{{ plan.photo }}" srcset="{{ plan.photoSrcset }}" sizes="(min-width: 1024px) 320px, 92vw" alt="" loading="lazy" decoding="async" width="600" height="380">
+                  <span class="cover-scrim"></span>
+                  <span class="tabular-nums trending-dish-price">{{ plan.priceLabel }}</span>
+                </div>
+                <div class="storefront-listing-copy">
+                  <p class="font-semibold text-[12px]" style="color: var(--field)">{{ plan.farmName }} · {{ plan.city }}</p>
+                  <h3 class="mt-1">{{ plan.planName }}</h3>
+                  @if (plan.description)
+                    <p class="line-clamp-2">{{ plan.description }}</p>
+                  @endif
+                  <div class="listing-meta meta-row">
+                    <span>{{ plan.cadenceLabel }}</span>
+                    @if (plan.feeds)
+                      <span>{{ plan.feeds }}</span>
+                    @endif
+                    @if (plan.offersDelivery)
+                      <span>{{ t('order.delivery') }}</span>
+                    @endif
+                    @if (plan.offersPickup)
+                      <span>{{ t('order.pickup') }}</span>
+                    @endif
+                  </div>
+                  <p class="inline-flex gap-1 items-center mt-2 font-semibold text-[13px]" style="color: var(--action)">
+                    <span>{{ t('story.shares_view_farm') }}</span>
+                    <i class="h-3.5 w-3.5 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+                  </p>
+                </div>
+              </a>
+            @endforeach
+          </div>
+        </section>
+      @endif
+
+      @if (liveFarms.length > 0)
+        <section class="mt-14 pt-12 border-t" style="border-color: var(--line)" aria-labelledby="farms-directory-heading">
+          <div class="flex flex-wrap gap-3 items-end justify-between">
+            <div>
+              <h2 id="farms-directory-heading" class="storefront-heading">{{ t('farms_page.directory_title') }}</h2>
+              <p class="mt-2 max-w-xl leading-relaxed text-[14.5px]" style="color: var(--ink-soft)">{{ t('farms_page.directory_lede') }}</p>
+            </div>
+            <a href="{{ sharesPrefix }}/discover?type=farm" class="storefront-link">
+              {{ t('shares.see_farms') }}
+              <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+            </a>
+          </div>
+
+          <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 mt-6">
+            @foreach (liveFarms as farm)
+              <a
+                href="{{ sharesPrefix }}/places/{{ farm.slug }}"
+                :hidden="cityFilter() !== '' && cityFilter() !== '{{ farm.city }}'"
+                class="group storefront-listing"
+              >
+                <div class="flex aspect-[16/10] items-center justify-center cover" data-blur="{{ farm.photoBlur }}" style="--h: {{ farm.hue }}; --h2: {{ farm.hueEnd }}">
+                  <i class="h-8 w-8 cover-mark i-hugeicons-leaf-01" aria-hidden="true"></i>
+                  <img class="cover-photo" src="{{ farm.photo }}" srcset="{{ farm.photoSrcset }}" sizes="(min-width: 1024px) 320px, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
+                  <span class="cover-scrim"></span>
+                </div>
+                <div class="storefront-listing-copy">
+                  <div class="flex gap-2 items-start justify-between">
+                    <h3>{{ farm.name }}</h3>
+                    @if (farm.ratingCount > 0)
+                      <span class="flex-none rating-chip"><i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>{{ farm.ratingAverage }}</span>
+                    @endif
+                  </div>
+                  <p>{{ farm.cuisine || t('types.farm') }} · {{ farm.city }}</p>
+                </div>
+              </a>
+            @endforeach
+          </div>
+        </section>
+      @endif
+
+      {{-- Compact member prompt when signed out or not carrying an active share. --}}
+      <section :if="!loading() && live().length === 0" x-cloak class="mt-14">
+        <div class="flex flex-wrap gap-4 items-center justify-between p-6 rounded-[1.5rem]" style="background: var(--paper-sunken); border: 1px solid var(--line)">
+          <div class="max-w-xl">
+            <h2 class="font-semibold text-[16px]">{{ t('shares.none') }}</h2>
+            <p class="mt-1 text-[14px]" style="color: var(--ink-soft)">{{ t('farms_page.member_hint') }}</p>
+          </div>
+          <a href="{{ sharesPrefix }}/account?next={{ encodeURIComponent(sharesPrefix + '/shares') }}" class="storefront-secondary">
+            <i class="h-4 w-4 i-hugeicons-user-circle" aria-hidden="true"></i>
+            {{ t('nav.sign_in') }}
+          </a>
+        </div>
+      </section>
+
+      <section :if="past().length > 0" x-cloak class="mt-10">
+        <h2 class="font-semibold text-[14px]" style="color: var(--ink-soft)">{{ t('shares.ended') }}</h2>
+        <ul class="mt-3 space-y-2 text-[14px]">
+          <li :for="share in past()" style="color: var(--ink-soft)">
+            {{ share.farmName }} · {{ share.planName }}
+            <a :if="share.latestBox" :href="'/track?code=' + share.latestBox.trackingToken" class="ml-2 underline underline-offset-4">{{ t('shares.view_box') }}</a>
+          </li>
+        </ul>
+      </section>
+
+      <section class="mt-14 pb-24 sm:pb-32" aria-labelledby="farms-grower-heading">
+        <div class="story-trust-band">
+          <div class="flex flex-wrap gap-6 items-center justify-between">
+            <div class="max-w-2xl">
+              <h2 id="farms-grower-heading" class="font-semibold text-[22px] tracking-[-0.025em]">{{ t('farms_page.grower_head') }}</h2>
+              <p class="mt-2.5 leading-relaxed text-[15px]" style="color: var(--ink-soft)">
+                {{ t('farms_page.grower_body') }}
+              </p>
+            </div>
+            <a href="{{ sharesPrefix }}/partner#partner-apply" class="storefront-cta">
+              <span>{{ t('farms_page.cta_grower') }}</span>
+              <span class="cta-arrow"><i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
+            </a>
+          </div>
+        </div>
+      </section>
     </main>
 
     <script client>
-      import { apiGet, money, send } from '../functions/session'
       import { confirmShareAddress } from '../functions/csa-address'
+      import { say } from '../functions/i18n'
+      import { apiGet, money, send } from '../functions/session'
 
-      /*
-       * The words this script writes, in the language the server served.
-       *
-       * The English text is the second argument rather than a fallback to the
-       * key, so a string no holder carries reads as English rather than as its
-       * own name. The holder is in the markup above; the shared bundle is in
-       * partials/head.stx.
-       */
-      function say(key, english) {
-        return window.Tipami && window.Tipami.t ? window.Tipami.t(key, english) : english
-      }
-
-      /* How many boxes have arrived, with the count where the sentence wants it. */
       function boxCount(boxes) {
         return say('shares.boxes_so_far', '{count} boxes so far').replace('{count}', boxes)
       }
 
       const shares = state([])
-      const checkoutId = new URLSearchParams(location.search).get('checkout') || ''
+      const queryParams = useSearchParams()
+      const checkoutId = queryParams.get('checkout') || ''
       const checkoutStatus = state('pending')
       const checkingCheckout = state(false)
       const loading = state(true)
       const error = state('')
       const erroredOn = state(0)
       const until = state('')
+      const cityFilter = state('')
       const address = state({ id: 0, line: '', city: '', postalCode: '', busy: false, error: '', unavailable: false })
       const savedAddress = state(0)
 
@@ -250,10 +440,17 @@ const ogImageAlt = pageTitle
       }
 
       async function load() {
-        const { data } = await (await apiGet('/api/csa/mine')).json()
-
-        shares.set(data)
-        loading.set(false)
+        try {
+          const response = await apiGet('/api/csa/mine')
+          if (response.ok) {
+            const { data } = await response.json()
+            shares.set(Array.isArray(data) ? data : [])
+          }
+        }
+        catch {}
+        finally {
+          loading.set(false)
+        }
       }
 
       async function checkCheckout() {

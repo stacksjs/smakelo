@@ -126,18 +126,8 @@ const canonicalPath = '/claims'
     </main>
 
     <script client>
+      import { say } from '../functions/i18n'
       import { apiGet, authToken, me, send } from '../functions/session'
-
-      /*
-       * A string this script writes, in the language the server served.
-       *
-       * The English text is the second argument rather than a fallback to the
-       * key, so a string no holder carries reads as English rather than as
-       * `claims.said_nothing`.
-       */
-      function say(key, english) {
-        return window.Tipami && window.Tipami.t ? window.Tipami.t(key, english) : english
-      }
 
       const claims = state([])
       const loading = state(true)

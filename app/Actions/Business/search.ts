@@ -56,6 +56,8 @@ export interface BusinessSearchQuery {
   hasPromo?: boolean
   /** Only show places that earned the "Recommended by locals" trust seal. */
   localsOnly?: boolean
+  /** Only show places currently offering active Rescue Bags. */
+  rescueOnly?: boolean
   sort?: 'distance' | 'rating' | 'name' | 'recommended'
   limit?: number
   offset?: number
@@ -84,6 +86,7 @@ interface BusinessSearchMatch {
   ratingCount: number
   localFiveStarCount: number
   localsRecommended: boolean
+  activeSurplusCount: number
   isPartner: boolean
   ordersPaused: boolean
   offersDelivery: boolean
@@ -227,6 +230,7 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
   const dietaryQualifiedBizIds = new Set<number>()
   const promoBizIds = new Set<number>()
   const fiveStarCountByBiz = new Map<number, number>()
+  const surplusCountByBiz = new Map<number, number>()
 
   if (candidateIds.length > 0 && needsProductScan) {
     const productRows = await db.selectFrom('products')
@@ -262,30 +266,42 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
 
   if (candidateIds.length > 0) {
     const nowIso = new Date().toISOString()
-    const [rawCoupons, rawFiveStars] = await Promise.all([
+    const placeholders = candidateIds.map(() => '?').join(',')
+    const [rawCoupons, rawFiveStars, rawSurplus] = await Promise.all([
       db.unsafe(`
         SELECT DISTINCT business_id
         FROM coupons
-        WHERE business_id IN (${candidateIds.map(() => '?').join(',')})
+        WHERE business_id IN (${placeholders})
           AND is_active = 1
           AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
       `, [...candidateIds, nowIso]).execute(),
       db.unsafe(`
         SELECT business_id, COUNT(*) AS n
         FROM business_reviews
-        WHERE business_id IN (${candidateIds.map(() => '?').join(',')})
+        WHERE business_id IN (${placeholders})
           AND is_published = 1
           AND deleted_at IS NULL
           AND rating >= 5
         GROUP BY business_id
       `, candidateIds).execute(),
+      Promise.resolve().then(() => db.unsafe(`
+        SELECT business_id, COUNT(*) AS n
+        FROM surplus_bags
+        WHERE business_id IN (${placeholders})
+          AND is_active = 1
+          AND quantity_remaining > 0
+        GROUP BY business_id
+      `, candidateIds).execute()).catch(() => []),
     ])
     const couponRows = rawCoupons as unknown as Array<{ business_id: number }>
     const fiveStarRows = rawFiveStars as unknown as Array<{ business_id: number, n: number }>
+    const surplusRows = rawSurplus as unknown as Array<{ business_id: number, n: number }>
     for (const c of couponRows)
       promoBizIds.add(Number(c.business_id))
     for (const fs of fiveStarRows)
       fiveStarCountByBiz.set(Number(fs.business_id), Number(fs.n ?? 0))
+    for (const sb of surplusRows)
+      surplusCountByBiz.set(Number(sb.business_id), Number(sb.n ?? 0))
   }
 
   const candidates = inRadius.filter(({ row }) => {
@@ -294,6 +310,9 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
       return false
 
     if (query.hasPromo && !promoBizIds.has(bizId))
+      return false
+
+    if (query.rescueOnly && (surplusCountByBiz.get(bizId) ?? 0) <= 0)
       return false
 
     if (query.localsOnly) {
@@ -375,6 +394,7 @@ export async function searchBusinessPage(query: BusinessSearchQuery = {}): Promi
         Number(row.rating_count ?? 0),
         marketplaceCfg,
       ),
+      activeSurplusCount: surplusCountByBiz.get(bizId) ?? 0,
       isPartner,
       ordersPaused,
       offersDelivery: Number(row.offers_delivery) === 1,
@@ -525,7 +545,7 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
     return null
 
   const businessId = Number(business.id)
-  const [hoursMap, market, products, rawCategories, rawReviews, photos, rawDishStats] = await Promise.all([
+  const [hoursMap, market, products, rawCategories, rawReviews, photos, rawDishStats, marketplaceCfg] = await Promise.all([
     loadHours([businessId]),
     marketFor(business.market_id),
     menuProducts(businessId),
@@ -550,27 +570,31 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
         AND oi.product_id IS NOT NULL
       GROUP BY oi.product_id
     `, [businessId]).execute(),
+    getMarketplaceConfig(),
   ])
   const dishStatsRows = rawDishStats as unknown as Array<{ product_id: number, order_count: number, thumbs_up: number, thumbs_down: number }>
 
   const categories = rawCategories as Array<Record<string, unknown>>
   const reviews = rawReviews as Array<Record<string, unknown>>
 
-  // Load real uploaded review photos
+  // Load uploaded review photos and timed menu availability concurrently.
   const reviewIds = reviews.map(r => Number(r.id))
   const reviewPhotosByReview = new Map<number, Array<{ id: number, uuid: string, url: string, alt: string }>>()
-  if (reviewIds.length > 0) {
-    const rPhotos = await db.selectFrom('review_photos')
-      .where('business_review_id', 'in', reviewIds)
-      .orderBy('position', 'asc')
-      .select(['id', 'uuid', 'business_review_id', 'url', 'alt'])
-      .execute() as unknown as Array<Record<string, unknown>>
-    for (const rp of rPhotos) {
-      const rid = Number(rp.business_review_id)
-      const list = reviewPhotosByReview.get(rid) ?? []
-      list.push({ id: Number(rp.id), uuid: String(rp.uuid ?? ''), url: String(rp.url), alt: String(rp.alt ?? '') })
-      reviewPhotosByReview.set(rid, list)
-    }
+  const [rPhotos, availability] = await Promise.all([
+    reviewIds.length > 0
+      ? db.selectFrom('review_photos')
+          .where('business_review_id', 'in', reviewIds)
+          .orderBy('position', 'asc')
+          .select(['id', 'uuid', 'business_review_id', 'url', 'alt'])
+          .execute() as unknown as Promise<Array<Record<string, unknown>>>
+      : Promise.resolve([]),
+    menuAvailability(businessId, localTime(now, market.timezone)),
+  ])
+  for (const rp of rPhotos) {
+    const rid = Number(rp.business_review_id)
+    const list = reviewPhotosByReview.get(rid) ?? []
+    list.push({ id: Number(rp.id), uuid: String(rp.uuid ?? ''), url: String(rp.url), alt: String(rp.alt ?? '') })
+    reviewPhotosByReview.set(rid, list)
   }
 
   const enrichedReviews = reviews.map(r => ({
@@ -593,7 +617,6 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
 
   const hours = hoursMap.get(businessId) ?? []
   const status = openStatus(hours, market.timezone, now)
-  const availability = await menuAvailability(businessId, localTime(now, market.timezone))
   const categoryById = new Map(categories.map(c => [Number(c.id), c]))
 
   const sections = new Map<string, { position: number, items: Array<Record<string, unknown>> }>()
@@ -657,7 +680,6 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
     .sort((a, b) => (b.thumbsUp - a.thumbsUp) || (b.orderCount - a.orderCount))
     .slice(0, 5)
 
-  const marketplaceCfg = await getMarketplaceConfig()
   const features = parseBusinessFeatures(business.features_json)
   const kitchenPaused = isKitchenPausedNow(business.orders_paused_until, now.getTime())
   const effectivePrepMinutes = Math.max(5, Number(business.prep_time_minutes ?? 20)) + Math.max(0, Number(business.busy_prep_bump_minutes ?? 0))

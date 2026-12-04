@@ -1530,6 +1530,15 @@ home_kitchen:
   honest_body: Every home kitchen on this site is fictional, and always will be. The restaurants, cafes and bakeries you can browse are real places taken from open data - anyone can map premises. A home kitchen is somebody's flat, and it can only ever appear here because the person cooking in it put it there. So these are invented, like the restaurant partners, and the streets they sit on are real only so that distances and the map behave.
   see_one: See a home kitchen
   browse: Browse home kitchens
+  apply_cook: Cook on Tipami
+  stat_kitchens: Neighborhood kitchens live
+  stat_payout: Menu price kept by the cook
+  stat_privacy_val: Private
+  stat_privacy_label: Exact address shared only after order
+  live_lede: Real small-batch menus with cooking days, allergen notes, and neighborhood pickup or local drop-off.
+  neighborhood_only: Address shared after order
+  cooks_lede: Built for one person at a real stove, without restaurant overhead or forced delivery commissions.
+  safety_detail: Every cook lists local permit details (such as MEHKO in California or registered small-batch kitchens in Europe), clear allergens, and honest portion limits.
 
 checkout:
   fee_from: "from {amount}"
@@ -1980,6 +1989,9 @@ group_order:
   share: "Share link"
   share_sheet_title: "Invite people"
   share_body: "Anybody with this link can add to the order until you check out."
+  qr_alt: "QR code to join this group order"
+  qr_title: "Scan from another phone"
+  qr_hint: "Friends at the table can scan to add dishes and pay their own share."
   link_label: "Link to this group order"
   copy: "Copy link"
   copied: "Copied"
@@ -2414,6 +2426,8 @@ studio:
   plan_paused: "Share plan paused."
   not_found_title: "We could not find that page"
   not_found_body: "The link may have moved, or that place is no longer listed. Head back to explore kitchens, restaurants, and farms nearby."
+  server_error_title: "Something went wrong on our end"
+  server_error_body: "We could not finish loading this page right now. Try refreshing in a moment or head back to Discover."
   back_home: "Back to home"
   browse_discover: "Browse places"
 
@@ -2651,6 +2665,9 @@ header_tools:
   typeahead_lists: "Curated lists"
   typeahead_tasters: "Tasters"
   shortcut_hint: "Press / to search"
+  recent_searches: "Recent searches"
+  clear_recent: "Clear"
+  quick_shortcuts: "Quick shortcuts"
 
 trending:
   title_lead: "Most loved"
@@ -2803,7 +2820,7 @@ tipami_features:
   b2b_ref_invite_placeholder: "Fellow restaurant name"
   b2b_ref_invite_btn: "Log referral invite"
   b2b_ref_status_pending: "Waiting for first order"
-  b2b_ref_status_qualified: "Bonus unlocked"
+  b2b_ref_status_qualified: "Bonus credited"
   b2b_ref_earned: "Earned so far"
   partner_ref_input: "Referred by another restaurant? Referral code (optional)"
   dash_title: "Owner dashboard"
@@ -2834,3 +2851,64 @@ tipami_features:
   a11y_large_text: "Larger text"
   a11y_high_contrast: "High contrast"
   a11y_speed: "Reading speed"
+  matches_my_profile: "Matches my profile"
+  checkout_loyalty_ready: "Stamp reward ready"
+  checkout_loyalty_save: "Save {amount} on this order"
+  checkout_loyalty_cta: "Apply reward"
+  checkout_loyalty_applied: "{amount} added to your store credit for this order"
+  menu_filter_label: "Filter menu by diet"
+  menu_matches_diet: "Matches my diet"
+  menu_hide_allergens: "Hide my allergens"
+  diet_vegetarian: "Vegetarian"
+  diet_gluten_free: "Gluten-free"
+  diet_halal: "Halal"
+  orders_tab_active: "Active"
+  orders_tab_past: "Past"
+  orders_search_hint: "Search orders or kitchens..."
+  order_again: "Order again"
+  rescue_qr_alt: "Rescue Bag pickup QR code"
+  saved_search_hint: "Filter saved places..."
+  admin_config_title: "Marketplace configuration"
+  admin_config_lede: "Tune global feature flags, loyalty card defaults, Rescue Bag thresholds, trust seals, and B2B referral payouts without redeploying."
+  admin_config_save: "Save configuration"
+  admin_config_saved: "Marketplace settings updated"
+  admin_feat_loyalty: "Customer stamp cards"
+  admin_feat_rescue: "Rescue Bags (surplus drops)"
+  admin_feat_locals: "Recommended by locals seal"
+  admin_feat_referrals: "Restaurant referral bonuses"
+  admin_feat_group: "Group ordering and split pay"
+  admin_feat_story: "Restaurant stories and team profiles"
+  admin_feat_taste: "Personal dietary and taste profiles"
+  admin_loyalty_stamps: "Default stamps"
+  admin_loyalty_pct: "Default reward %"
+  admin_loyalty_cap: "Max cap (cents)"
+  admin_loyalty_expiry: "Stamp expiry (days, 0=never)"
+  admin_surplus_min: "Rescue min discount %"
+  admin_surplus_max: "Max bags per order"
+  admin_locals_five: "Locals seal min 5-star"
+  admin_locals_avg: "Locals seal min avg"
+  admin_ref_usd: "B2B bonus USD (cents)"
+  admin_ref_eur: "B2B bonus EUR (cents)"
+  admin_ref_ledger: "Auto-credit dual-sided B2B ledger bonus"
+
+farms_page:
+  headline: "Seasonal harvest boxes straight from regional farms."
+  intro: "Subscribe to a weekly, biweekly, or monthly box picked to order by growers near you. Pause any week in one tap without cancelling your share."
+  cta_boxes: "Explore seasonal boxes"
+  cta_grower: "List your farm"
+  stat_farms: "Regional farms listed"
+  stat_boxes: "Open harvest box plans"
+  stat_payout: "Box price paid to the grower"
+  how_title: "How a Tipami farm share works"
+  step1_title: "Pick a farm and cadence"
+  step1_body: "Choose a weekly, biweekly, or monthly box sized for one person, a couple, or a family table."
+  step2_title: "Harvested after you order"
+  step2_body: "Growers cut produce to match confirmed boxes instead of packing weeks early for cold-storage warehouses."
+  step3_title: "Pause anytime, keep your spot"
+  step3_body: "Traveling next week? Set a return date in one tap and your share resumes automatically on schedule."
+  all_regions: "All cities"
+  directory_title: "Farms on Tipami"
+  directory_lede: "Visit each farm page to read what is in season, check farmstand hours, or join an open harvest share."
+  member_hint: "Already subscribed to a harvest box? Sign in to track your next delivery, pause a week, or update your drop-off address."
+  grower_head: "Grow food locally? Run your harvest shares on Tipami."
+  grower_body: "Set your box sizes, harvest days, and farmstand or delivery zones once. Tipami builds your packing list each week and pays out your box price directly."

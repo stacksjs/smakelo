@@ -200,7 +200,7 @@ const canonicalPath = '/t'
                   <div :if="splitMode() === 'by_item'" class="mt-5 space-y-3">
                     <label :for="item in orderedItems()" x-cloak class="grid gap-2 items-center sm:grid-cols-[1fr_auto] text-[14px]">
                       <span>{{ item.quantity }} × {{ item.name }}</span>
-                      <select :value="assignments()[item.id] || ''" @change="assignItem(item.id, Number($event.target.value))" class="px-3 min-h-11 min-w-0 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+                      <select :value="assignments()[item.id] || ''" @change="assignItem(item.id, Number($event.target.value))" class="min-h-11 min-w-0 rounded-xl storefront-select">
                         <option value="">{{ t('table.choose_diner') }}</option>
                         <option :for="seat in seatOptions()" x-cloak :value="seat">{{ say('table.person', 'Person') }} {{ seat }}</option>
                       </select>

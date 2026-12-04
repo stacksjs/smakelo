@@ -271,7 +271,7 @@ function menuAnchor(name: string): string {
                       <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">{{ t('tipami_features.group_banner_body') }}</p>
                     </div>
                   </div>
-                  <button type="button" @click="openGroupStart()" class="storefront-cta-small shrink-0">
+                  <button type="button" @click="openGroupStart()" class="shrink-0 storefront-cta-small">
                     {{ t('tipami_features.group_banner_cta') }}
                   </button>
                 </div>
@@ -305,7 +305,7 @@ function menuAnchor(name: string): string {
                     <label for="menu-order-day">{{ t('checkout.order_day') }}</label>
                     <select id="menu-order-day" :value="checkout().orderDay" @change="setOrderDay($event.target.value)"
                       :disabled="checkout().placing || checkout().attemptPending"
-                      class="px-3 min-h-11 min-w-0 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                      class="min-h-11 min-w-0 w-full rounded-xl storefront-select">
                       <option :if="checkout().orderTimes.state !== 'closed'" value="">{{ t('menu_availability.visit_now') }}</option>
                       <option :for="day in orderDays()" :key="day.value" x-cloak :value="day.value" :selected="checkout().orderDay === day.value">{{ day.label }}</option>
                     </select>
@@ -314,7 +314,7 @@ function menuAnchor(name: string): string {
                     <label for="menu-order-time">{{ t('checkout.order_time') }}</label>
                     <select id="menu-order-time" :value="checkout().scheduledFor" @change="setOrderTime($event.target.value)"
                       :disabled="checkout().placing || checkout().attemptPending"
-                      class="px-3 min-h-11 min-w-0 w-full rounded-xl" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                      class="min-h-11 min-w-0 w-full rounded-xl storefront-select">
                       <option value="">{{ t('checkout.choose_order_time') }}</option>
                       <option :for="slot in orderSlots()" :key="slot.value" x-cloak :value="slot.value" :selected="checkout().scheduledFor === slot.value">{{ slot.label }}</option>
                     </select>
@@ -348,6 +348,19 @@ function menuAnchor(name: string): string {
                     @input="menuFilter.set($event.target.value)"
                   >
                 </label>
+                <div class="flex flex-wrap gap-1.5 mt-2 w-full" role="group" aria-label="{{ t('tipami_features.menu_filter_label') }}">
+                  <button type="button" class="discover-mood-chip" :aria-pressed="menuDietFilter() === '' ? 'true' : 'false'" @click="menuDietFilter.set('')">{{ t('search.all_types') }}</button>
+                  <button :if="hasViewerDietary()" x-cloak type="button" class="discover-mood-chip" :aria-pressed="menuDietFilter() === 'my_diet' ? 'true' : 'false'" @click="menuDietFilter.set(menuDietFilter() === 'my_diet' ? '' : 'my_diet')">
+                    <i class="h-3.5 w-3.5 i-hugeicons-sparkles" aria-hidden="true"></i>{{ t('tipami_features.menu_matches_diet') }}
+                  </button>
+                  <button :if="hasViewerAllergens()" x-cloak type="button" class="discover-mood-chip" :aria-pressed="menuDietFilter() === 'hide_allergens' ? 'true' : 'false'" @click="menuDietFilter.set(menuDietFilter() === 'hide_allergens' ? '' : 'hide_allergens')">
+                    <i class="h-3.5 w-3.5 i-hugeicons-shield-01" aria-hidden="true"></i>{{ t('tipami_features.menu_hide_allergens') }}
+                  </button>
+                  <button type="button" class="discover-mood-chip" :aria-pressed="menuDietFilter() === 'vegan' ? 'true' : 'false'" @click="menuDietFilter.set(menuDietFilter() === 'vegan' ? '' : 'vegan')">{{ t('storefront_refresh.vegan') }}</button>
+                  <button type="button" class="discover-mood-chip" :aria-pressed="menuDietFilter() === 'vegetarian' ? 'true' : 'false'" @click="menuDietFilter.set(menuDietFilter() === 'vegetarian' ? '' : 'vegetarian')">{{ t('tipami_features.diet_vegetarian') }}</button>
+                  <button type="button" class="discover-mood-chip" :aria-pressed="menuDietFilter() === 'gluten_free' ? 'true' : 'false'" @click="menuDietFilter.set(menuDietFilter() === 'gluten_free' ? '' : 'gluten_free')">{{ t('tipami_features.diet_gluten_free') }}</button>
+                  <button type="button" class="discover-mood-chip" :aria-pressed="menuDietFilter() === 'halal' ? 'true' : 'false'" @click="menuDietFilter.set(menuDietFilter() === 'halal' ? '' : 'halal')">{{ t('tipami_features.diet_halal') }}</button>
+                </div>
               </div>
 
               @foreach (vm.menu as section)
@@ -663,6 +676,7 @@ function menuAnchor(name: string): string {
                   <option value="lowest">{{ t('reviews_tools.sort_lowest') }}</option>
                   <option value="helpful">{{ t('reviews_tools.sort_helpful') }}</option>
                 </select>
+                <i class="h-3.5 w-3.5 select-caret i-hugeicons-arrow-down-01" aria-hidden="true"></i>
               </label>
             </div>
             <p :if="reviews().length > 0 && shownReviews().length === 0" x-cloak class="mt-5 text-[14px]" style="color: var(--ink-soft)">{{ t('reviews_tools.no_match') }}</p>
@@ -910,10 +924,10 @@ function menuAnchor(name: string): string {
           <div class="flex flex-wrap gap-2 mt-3">
             <button
               :for="option in group.options" x-cloak
+              type="button"
               @click="toggleChoice(group, option.id)"
-              :aria-pressed="chosenIn(group.id, option.id)"
-              class="px-3.5 py-2 text-[13px] rounded-full duration-500 transition-all"
-              :style="chosenIn(group.id, option.id) ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+              :aria-pressed="chosenIn(group.id, option.id) ? 'true' : 'false'"
+              class="!min-h-10 !rounded-full pill"
             >{{ option.name }}{{ optionPrice(option) }}</button>
           </div>
         </div>
@@ -1361,6 +1375,8 @@ function menuAnchor(name: string): string {
 
           <p :if="unavailableItemInCart() && !cartError()" role="status" class="mt-4 text-sm" style="color: var(--accent)">{{ t('menu_availability.review_basket') }}</p>
           <p :if="cartError()" role="alert" class="mt-5 px-4 py-3 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ cartError() }}</p>
+
+          <CheckoutLoyaltyBanner slug="{{ vm.slug }}" :subtotalCents="quote()?.subtotalCents || 0" />
 
           <div :if="quote() && quote().walletCreditAvailableCents > 0" class="flex flex-wrap gap-x-4 gap-y-2 items-center justify-between mt-5">
             <div class="min-w-0">

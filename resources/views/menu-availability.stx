@@ -43,7 +43,7 @@ defineClientPayload({ menuHoursLocale, menuHoursCopy })
       <div :if="active()" class="mt-6 console-section-card">
         <div class="grid gap-2 max-w-sm text-sm">
           <label for="menu-availability-target">{{ t('menu_availability.choose') }}</label>
-          <select id="menu-availability-target" :value="selected()" @change="selected.set($event.target.value)" class="px-3 min-h-11 w-full rounded-xl" style="background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink)">
+          <select id="menu-availability-target" :value="selected()" @change="selected.set($event.target.value)" class="min-h-11 w-full rounded-xl storefront-select">
             <optgroup :if="sections().length" label="{{ t('menu_availability.section_group') }}">
               <option :for="section in sections()" :key="section.id" :value="targetKey(section)" :selected="selected() === targetKey(section)">{{ section.name }}</option>
             </optgroup>
@@ -62,7 +62,7 @@ defineClientPayload({ menuHoursLocale, menuHoursCopy })
               <div class="grid gap-1 max-w-56 text-sm">
                 <label :for="'menu-window-day-' + period.key">{{ t('menu_availability.day') }}</label>
                 <select :id="'menu-window-day-' + period.key" :value="period.dayOfWeek" @change="editWindow(period.key, 'dayOfWeek', Number($event.target.value))"
-                  class="px-3 min-h-11 rounded-xl" style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)">
+                  class="min-h-11 rounded-xl storefront-select">
                   <option :for="day in weekdays" :key="day" :value="day" :selected="day === period.dayOfWeek">{{ dayName(day) }}</option>
                 </select>
               </div>

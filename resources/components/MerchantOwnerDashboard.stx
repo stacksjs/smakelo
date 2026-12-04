@@ -285,11 +285,23 @@ async function createBag() {
       bags.set([body.data, ...bags()])
     bagTitle.set('')
     bagDesc.set('')
-    showToast('Rescue bag published!', 'success')
+    showToast('Rescue bag published', 'success')
   }
   finally {
     bagSaving.set(false)
   }
+}
+
+function duplicateBag(bag: SurplusBagView) {
+  bagTitle.set(bag.title)
+  bagDesc.set(bag.description || '')
+  bagOrigPrice.set((bag.originalPriceCents / 100).toFixed(2))
+  bagRescuePrice.set((bag.rescuePriceCents / 100).toFixed(2))
+  bagQty.set(String(bag.quantityTotal || 3))
+  bagPickupStart.set(bag.pickupStart || '19:30')
+  bagPickupEnd.set(bag.pickupEnd || '21:00')
+  bagRecurring.set(Boolean(bag.isRecurring))
+  showToast('Loaded bag details into form', 'success')
 }
 
 async function redeemPickupCode(codeOverride?: string) {
@@ -309,7 +321,7 @@ async function redeemPickupCode(codeOverride?: string) {
       reservations.set(reservations().map(r => r.pickupCode === code ? body.data : r))
     }
     redeemCodeInput.set('')
-    showToast(`Marked ${code} as picked up!`, 'success')
+    showToast(`Marked ${code} as picked up`, 'success')
   }
   finally {
     redeemingCode.set(false)
@@ -409,7 +421,7 @@ async function sendReferralInvite() {
 </script>
 
 <template>
-  <section id="owner-dashboard" class="mt-8 console-section-card scroll-mt-24" aria-labelledby="owner-dash-heading">
+  <section id="owner-dashboard" class="mt-8 scroll-mt-24 console-section-card" aria-labelledby="owner-dash-heading">
     <div class="flex flex-wrap gap-3 items-center justify-between">
       <h2 id="owner-dash-heading" class="font-medium text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">
         {{ ui.title }}
@@ -449,7 +461,7 @@ async function sendReferralInvite() {
           <span class="owner-kpi-label">{{ ui.repeat }}</span>
           <strong class="owner-kpi-val">{{ analytics()?.repeatBuyerRatePercent || 0 }}%</strong>
         </div>
-        <div class="owner-kpi-card owner-kpi-accent">
+        <div class="owner-kpi-accent owner-kpi-card">
           <span class="owner-kpi-label">{{ ui.savedComm }}</span>
           <strong class="owner-kpi-val">{{ money(analytics()?.estimatedCommissionSavedCents || 0, activeCurrency()) }}</strong>
         </div>
@@ -476,7 +488,7 @@ async function sendReferralInvite() {
         <div class="owner-panel">
           <h3 class="font-semibold text-[15px]">{{ ui.peakHours }}</h3>
           <p :if="!analytics()?.peakHours?.length" class="mt-3 text-[13.5px]" style="color: var(--ink-soft)">{{ ui.peakEmpty }}</p>
-          <div :if="analytics()?.peakHours?.length" class="peak-hours-chart mt-4" role="img" aria-label="{{ ui.peakHours }}">
+          <div :if="analytics()?.peakHours?.length" class="mt-4 peak-hours-chart" role="img" aria-label="{{ ui.peakHours }}">
             <div :for="slot in analytics()?.peakHours || []" :key="slot.hour" class="peak-bar-col">
               <span class="peak-bar-count">{{ slot.orders }}</span>
               <div class="peak-bar-track">
@@ -490,7 +502,7 @@ async function sendReferralInvite() {
     </div>
 
     {{-- Tab 2: Restaurant Story & Team (with direct photo upload) --}}
-    <form :if="tab() === 'story'" @submit.prevent="saveStory()" class="mt-6 grid gap-4 sm:grid-cols-2">
+    <form :if="tab() === 'story'" @submit.prevent="saveStory()" class="grid gap-4 sm:grid-cols-2 mt-6">
       <div class="sm:col-span-2">
         <h3 class="font-semibold text-[16px]">{{ ui.storyTitle }}</h3>
       </div>
@@ -513,12 +525,12 @@ async function sendReferralInvite() {
       <div class="sm:col-span-2 space-y-2">
         <span class="block font-medium text-[13px]">Team photo</span>
         <div class="flex flex-wrap gap-3 items-center">
-          <label class="pill cursor-pointer">
+          <label class="cursor-pointer pill">
             <i class="h-4 w-4 i-hugeicons-image-upload" aria-hidden="true"></i>
             <span>{{ photoUploading() ? 'Uploading...' : 'Upload team photo' }}</span>
             <input type="file" accept="image/*" class="sr-only" :disabled="photoUploading()" @change="handleTeamPhotoUpload($event)">
           </label>
-          <input type="url" maxlength="500" :value="teamPhotoUrl()" @input="teamPhotoUrl.set($event.target.value)" class="account-input flex-1 min-w-[200px]" placeholder="Or paste photo URL...">
+          <input type="url" maxlength="500" :value="teamPhotoUrl()" @input="teamPhotoUrl.set($event.target.value)" class="flex-1 min-w-[200px] account-input" placeholder="Or paste photo URL...">
         </div>
       </div>
       <div class="sm:col-span-2">
@@ -531,7 +543,7 @@ async function sendReferralInvite() {
       <form @submit.prevent="redeemPickupCode()" class="flex flex-wrap gap-3 items-end p-4 rounded-2xl" style="background: var(--mint-soft)">
         <label class="flex-1 min-w-[200px]">
           <span class="block mb-1 font-semibold text-[13px]" style="color: var(--mint-ink)">{{ t('tipami_features.rescue_history_code') }}</span>
-          <input type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" :value="redeemCodeInput()" @input="redeemCodeInput.set($event.target.value)" class="account-input font-mono" placeholder="{{ ui.redeemCodePlaceholder }}">
+          <input type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" :value="redeemCodeInput()" @input="redeemCodeInput.set($event.target.value)" class="font-mono account-input" placeholder="{{ ui.redeemCodePlaceholder }}">
         </label>
         <button type="submit" :disabled="redeemingCode() || !redeemCodeInput().trim()" class="storefront-cta-small">{{ ui.redeemCodeBtn }}</button>
       </form>
@@ -580,7 +592,7 @@ async function sendReferralInvite() {
       </form>
 
       <div :if="reservations().length > 0" class="space-y-2">
-        <p class="font-semibold text-[13px] uppercase tracking-[0.1em]" style="color: var(--ink-soft)">{{ t('tipami_features.rescue_history_title') }}</p>
+        <p class="font-semibold text-[13px] tracking-[0.1em] uppercase" style="color: var(--ink-soft)">{{ t('tipami_features.rescue_history_title') }}</p>
         <div :for="resv in reservations()" :key="resv.id" class="flex flex-wrap gap-3 items-center justify-between p-3.5 rounded-xl" style="background: var(--paper)">
           <div>
             <strong class="font-mono">{{ resv.pickupCode }}</strong>
@@ -609,6 +621,10 @@ async function sendReferralInvite() {
           <div class="flex gap-2 items-center">
             <span class="rescue-price-old">{{ money(bag.originalPriceCents, bag.currency) }}</span>
             <strong class="rescue-price-now">{{ money(bag.rescuePriceCents, bag.currency) }}</strong>
+            <button type="button" class="!px-2.5 !py-1 !min-h-8 text-[12px] pill" @click="duplicateBag(bag)">
+              <i class="h-3.5 w-3.5 i-hugeicons-copy-01" aria-hidden="true"></i>
+              <span>Duplicate</span>
+            </button>
           </div>
         </div>
       </div>
@@ -657,8 +673,8 @@ async function sendReferralInvite() {
     <div :if="tab() === 'referrals'" class="mt-6 space-y-5">
       <div :if="referrals()" class="flex flex-wrap gap-4 items-center justify-between p-5 rounded-2xl" style="background: var(--accent-soft)">
         <div>
-          <span class="text-[12px] font-semibold uppercase tracking-[0.12em]" style="color: var(--action)">{{ ui.refCodeLabel }}</span>
-          <p class="mt-1 font-mono font-bold text-[22px]">{{ referrals()?.shareCode || '' }}</p>
+          <span class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--action)">{{ ui.refCodeLabel }}</span>
+          <p class="mt-1 font-bold font-mono text-[22px]">{{ referrals()?.shareCode || '' }}</p>
           <p class="mt-1 text-[13px]" style="color: var(--ink-soft)">
             {{ ui.refEarned }}: <strong>{{ money(referrals()?.totalEarnedCents || 0, referrals()?.currency || activeCurrency()) }}</strong> ({{ referrals()?.qualifiedCount || 0 }} qualified)
           </p>

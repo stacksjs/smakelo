@@ -1529,6 +1529,15 @@ home_kitchen:
   honest_body: Jede Hausküche auf dieser Seite ist erfunden und bleibt es. Die Restaurants, Cafés und Bäckereien stammen aus offenen Daten und sind echt - Geschäftsräume darf jeder kartieren. Eine Hausküche ist jemandes Wohnung und kann hier nur stehen, weil die Person sie selbst eingetragen hat. Also sind sie erfunden, wie die Restaurant-Partner, und die Straßen sind nur deshalb echt, damit Entfernungen und Karte stimmen.
   see_one: Eine Hausküche ansehen
   browse: Hausküchen durchsuchen
+  apply_cook: Auf Tipami kochen
+  stat_kitchens: Aktive Hausküchen in der Nähe
+  stat_payout: Menüpreis bleibt bei der Küche
+  stat_privacy_val: Privat
+  stat_privacy_label: Genaue Adresse erst nach Bestellung
+  live_lede: Kleine Karten mit festen Kochtagen, klaren Allergenhinweisen und Abholung oder Lieferung im Viertel.
+  neighborhood_only: Adresse erst nach Bestellung
+  cooks_lede: Gebaut für echte Menschen am Herd, ohne Restaurant-Overhead und ohne hohe Lieferprovisionen.
+  safety_detail: Jede Küche nennt lokale Genehmigungen (z. B. MEHKO in Kalifornien oder gemeldete Kleinküchen in Europa), Allergene und ehrliche Portionslimits.
 
 checkout:
   fee_from: "ab {amount}"
@@ -1978,6 +1987,9 @@ group_order:
   share: "Link teilen"
   share_sheet_title: "Leute einladen"
   share_body: "Alle mit diesem Link können etwas hinzufügen, bis du bezahlst."
+  qr_alt: "QR-Code zum Beitreten der Gruppenbestellung"
+  qr_title: "Mit einem anderen Handy scannen"
+  qr_hint: "Freunde am Tisch können scannen, Gerichte hinzufügen und getrennt zahlen."
   link_label: "Link zu dieser Gruppenbestellung"
   copy: "Link kopieren"
   copied: "Kopiert"
@@ -2412,6 +2424,8 @@ studio:
   plan_paused: "Anteilspaket pausiert."
   not_found_title: "Diese Seite wurde nicht gefunden"
   not_found_body: "Der Link hat sich geändert oder dieser Ort ist nicht mehr gelistet. Entdecke Küchen, Restaurants und Höfe in deiner Nähe."
+  server_error_title: "Auf unserer Seite ist etwas schiefgelaufen"
+  server_error_body: "Diese Seite konnte gerade nicht geladen werden. Lade sie kurz neu oder kehre zum Entdecken zurück."
   back_home: "Zur Startseite"
   browse_discover: "Orte entdecken"
 
@@ -2649,6 +2663,9 @@ header_tools:
   typeahead_lists: "Listen"
   typeahead_tasters: "Empfehler"
   shortcut_hint: "Drücke / zum Suchen"
+  recent_searches: "Letzte Suchen"
+  clear_recent: "Löschen"
+  quick_shortcuts: "Schnellzugriff"
 
 trending:
   title_lead: "Beliebteste"
@@ -2801,7 +2818,7 @@ tipami_features:
   b2b_ref_invite_placeholder: "Name des empfohlenen Restaurants"
   b2b_ref_invite_btn: "Empfehlung eintragen"
   b2b_ref_status_pending: "Wartet auf erste Bestellung"
-  b2b_ref_status_qualified: "Bonus freigeschaltet"
+  b2b_ref_status_qualified: "Bonus gutgeschrieben"
   b2b_ref_earned: "Bisher verdient"
   partner_ref_input: "Von einem Restaurant empfohlen? Empfehlungscode (optional)"
   dash_title: "Inhaber-Dashboard"
@@ -2832,3 +2849,64 @@ tipami_features:
   a11y_large_text: "Größere Schrift"
   a11y_high_contrast: "Hoher Kontrast"
   a11y_speed: "Vorlesegeschwindigkeit"
+  matches_my_profile: "Passt zu meinem Profil"
+  checkout_loyalty_ready: "Stempelprämie bereit"
+  checkout_loyalty_save: "{amount} bei dieser Bestellung sparen"
+  checkout_loyalty_cta: "Prämie anwenden"
+  checkout_loyalty_applied: "{amount} als Guthaben für diese Bestellung gutgeschrieben"
+  menu_filter_label: "Speisekarte nach Ernährung filtern"
+  menu_matches_diet: "Passt zu meiner Ernährung"
+  menu_hide_allergens: "Meine Allergene ausblenden"
+  diet_vegetarian: "Vegetarisch"
+  diet_gluten_free: "Glutenfrei"
+  diet_halal: "Halal"
+  orders_tab_active: "Aktiv"
+  orders_tab_past: "Vergangen"
+  orders_search_hint: "Bestellungen oder Küchen suchen..."
+  order_again: "Nochmal bestellen"
+  rescue_qr_alt: "Abhol-QR-Code für Retter-Tüte"
+  saved_search_hint: "Gespeicherte Orte filtern..."
+  admin_config_title: "Marktplatz-Konfiguration"
+  admin_config_lede: "Steuere globale Funktionen, Stempelkarten-Standards, Retter-Tüten-Regeln, Vertrauenssiegel und Empfehlungsboni live ohne neues Deployment."
+  admin_config_save: "Konfiguration speichern"
+  admin_config_saved: "Marktplatz-Einstellungen aktualisiert"
+  admin_feat_loyalty: "Kunden-Stempelkarten"
+  admin_feat_rescue: "Retter-Tüten (Überschuss)"
+  admin_feat_locals: "Von Einheimischen empfohlen Siegel"
+  admin_feat_referrals: "Restaurant-Empfehlungsprogramm"
+  admin_feat_group: "Gemeinsames Bestellen und getrennt zahlen"
+  admin_feat_story: "Restaurant-Geschichten und Teamprofile"
+  admin_feat_taste: "Persönliche Ernährungsprofile"
+  admin_loyalty_stamps: "Standard-Stempel"
+  admin_loyalty_pct: "Standard-Rabatt %"
+  admin_loyalty_cap: "Max. Rabatt (Cent)"
+  admin_loyalty_expiry: "Stempel-Ablauf (Tage, 0=nie)"
+  admin_surplus_min: "Retter-Tüte Min.-Rabatt %"
+  admin_surplus_max: "Max. Tüten pro Bestellung"
+  admin_locals_five: "Siegel Min. 5-Sterne"
+  admin_locals_avg: "Siegel Min.-Durchschnitt"
+  admin_ref_usd: "B2B-Bonus USD (Cent)"
+  admin_ref_eur: "B2B-Bonus EUR (Cent)"
+  admin_ref_ledger: "Beidseitigen B2B-Bonus automatisch im Ledger buchen"
+
+farms_page:
+  headline: "Saisonale Erntekisten direkt von Höfen aus der Region."
+  intro: "Abonniere eine wöchentliche, zweiwöchentliche oder monatliche Kiste, die erst nach Bestellung geerntet wird. Pausiere jederzeit per Klick ohne zu kündigen."
+  cta_boxes: "Erntekisten entdecken"
+  cta_grower: "Hof eintragen"
+  stat_farms: "Regionale Höfe gelistet"
+  stat_boxes: "Verfügbare Erntekisten"
+  stat_payout: "Kistenpreis direkt an den Hof"
+  how_title: "So funktionieren Hofläden und Erntekisten"
+  step1_title: "Hof und Rhythmus wählen"
+  step1_body: "Wähle wöchentlich, alle zwei Wochen oder monatlich, passend für einen Haushalt oder die ganze Familie."
+  step2_title: "Erst auf Bestellung geerntet"
+  step2_body: "Höfe packen genau für bestätigte Kisten statt Ware tagelang im Großlager zwischenzulagern."
+  step3_title: "Jederzeit pausieren, Platz behalten"
+  step3_body: "Nächste Woche im Urlaub? Datum zum Fortsetzen wählen und deine Kiste läuft danach automatisch weiter."
+  all_regions: "Alle Städte"
+  directory_title: "Höfe auf Tipami"
+  directory_lede: "Öffne einen Hof, um die aktuelle Saison, Hofladenzeiten oder offene Ernteanteile zu sehen."
+  member_hint: "Du hast schon eine Erntekiste? Melde dich an, um deine nächste Lieferung zu verfolgen, zu pausieren oder deine Adresse anzupassen."
+  grower_head: "Du baust regional an? Verwalte deine Erntekisten direkt über Tipami."
+  grower_body: "Lege Kistengrößen, Erntetage und Abhol- oder Liefergebiete einmal an. Tipami erstellt jede Woche deine Packliste und zahlt den Kistenpreis direkt aus."

@@ -360,8 +360,7 @@ const operatorNothing = t('courier.not_a_courier')
         <div class="flex flex-wrap gap-3 mt-3">
           <select id="courier-vehicle" aria-describedby="courier-vehicle-note" :value="selectedVehicle()"
             @change="chooseVehicle($event.target.value)" :disabled="vehicleSaving()" required
-            class="flex-1 px-3 min-h-11 min-w-[12rem] text-[16px] border rounded-xl"
-            style="background: var(--paper); border-color: var(--line); color: var(--ink)">
+            class="flex-1 min-h-11 min-w-[12rem] text-[16px] rounded-xl storefront-select">
             <option value="" disabled>{{ t('courier.vehicle_placeholder') }}</option>
             <option value="bicycle">{{ t('courier.vehicle_bicycle') }}</option>
             <option value="motor_vehicle">{{ t('courier.vehicle_motor') }}</option>

@@ -177,15 +177,19 @@ defineClientPayload({ galleryPhotos })
       import { placeHandlers, placeMap } from '../../functions/place-page'
       import { bindLightboxKeyboard, matchDishDietary, observeMenuSections } from '../../functions/place-ux'
       import { say } from '../../functions/i18n'
-      import { ACCOUNT_CHANGED, apiGet, authToken, money } from '../../functions/session'
+      import { qrDataUri } from '../../functions/qr'
+      import { ACCOUNT_CHANGED, WALLET_CHANGED, apiGet, authToken, money } from '../../functions/session'
       import { setupPinMap } from '../../lib/pin-map'
       import { scheduledTimeLabel } from '../../lib/order-time'
       const mapElement = useRef('placeMapElement')
       const saved = state(false)
       const menuFilter = state('')
+      const menuDietFilter = state('')
       const activeSection = state('')
       const lightboxIndex = state<number | null>(null)
       const viewerDietary = state<{ dietaryTags: string[], allergenExclusions: string[] }>({ dietaryTags: [], allergenExclusions: [] })
+      const hasViewerDietary = derived(() => viewerDietary().dietaryTags.length > 0)
+      const hasViewerAllergens = derived(() => viewerDietary().allergenExclusions.length > 0)
 
       function openLightbox(index: number) {
         lightboxIndex.set(index)
@@ -269,9 +273,33 @@ defineClientPayload({ galleryPhotos })
 
       function matchesMenuFilter(id: number) {
         const needle = menuFilter().trim().toLowerCase()
-        if (!needle)
+        if (needle && !String(menuSearchIndex[id] || '').includes(needle))
+          return false
+
+        const diet = menuDietFilter()
+        if (!diet)
           return true
-        return String(menuSearchIndex[id] || '').includes(needle)
+
+        const item = itemById(id)
+        if (!item)
+          return true
+        const tags = Array.isArray(item.dietaryTags) ? item.dietaryTags.map((t: unknown) => String(t).toLowerCase()) : []
+        const allergens = Array.isArray(item.allergens) ? item.allergens.map((a: unknown) => String(a).toLowerCase()) : []
+        const hay = String(menuSearchIndex[id] || '')
+
+        if (diet === 'my_diet') {
+          const wanted = viewerDietary().dietaryTags
+          if (wanted.length === 0)
+            return true
+          return wanted.some((w) => tags.includes(w.toLowerCase()) || hay.includes(w.replace(/_/g, ' ').toLowerCase()))
+        }
+        if (diet === 'hide_allergens') {
+          const avoid = viewerDietary().allergenExclusions
+          if (avoid.length === 0)
+            return true
+          return !avoid.some((a) => allergens.includes(a.toLowerCase()))
+        }
+        return tags.includes(diet) || hay.includes(diet.replace(/_/g, ' '))
       }
       const composer = state({ rating: 0, authorName: '', title: '', body: '', dishes: '', error: '' })
       const plans = state([])
@@ -378,6 +406,11 @@ defineClientPayload({ galleryPhotos })
       )
 
       const checkoutLines = derived(() => groupHost() ? groupCheckoutLines() : cartLines())
+
+      useEventListener(WALLET_CHANGED, () => {
+        if (cartOpen())
+          void refreshQuote()
+      })
 
       onDestroy(stopGroup)
 

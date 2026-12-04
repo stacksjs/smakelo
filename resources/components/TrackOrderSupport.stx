@@ -350,8 +350,7 @@ effect(() => {
               :value="issueCategory()"
               @change="issueCategory.set($event.target.value)"
               :disabled="submittingIssue()"
-              class="px-3.5 py-2.5 w-full text-[14px] rounded-xl"
-              style="background: var(--paper); border: 1px solid var(--line)"
+              class="w-full text-[14px] rounded-xl storefront-select"
             >
               <option value="missing_item">{{ t('order_support.missing_item') }}</option>
               <option value="wrong_item">{{ t('order_support.wrong_item') }}</option>
@@ -375,8 +374,7 @@ effect(() => {
             <select
               :value="selectedQuantities()[line.id] ?? 0"
               @change="changeQuantity(line.id, Number($event.target.value))"
-              class="shrink-0 px-2 min-h-11 text-sm rounded-lg"
-              style="background: var(--paper-raised); border: 1px solid var(--line)"
+              class="shrink-0 min-h-11 text-sm rounded-lg storefront-select"
             >
               <option :for="quantity in line.choices" :key="quantity" :value="quantity">{{ quantity }}</option>
             </select>

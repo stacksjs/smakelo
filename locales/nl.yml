@@ -1529,6 +1529,15 @@ home_kitchen:
   honest_body: Elke thuiskeuken op deze site is verzonnen en blijft dat. De restaurants, cafés en bakkers komen uit open data en bestaan echt - een pand mag iedereen in kaart brengen. Een thuiskeuken is iemands woning en kan hier alleen staan omdat de kok hem er zelf op heeft gezet. Dus zijn ze verzonnen, net als de restaurantpartners, en de straten zijn alleen echt zodat afstanden en de kaart kloppen.
   see_one: Bekijk een thuiskeuken
   browse: Thuiskeukens bekijken
+  apply_cook: Koken op Tipami
+  stat_kitchens: Actieve thuiskeukens in de buurt
+  stat_payout: Menuprijs blijft bij de kok
+  stat_privacy_val: Privé
+  stat_privacy_label: Exact adres pas na bestelling
+  live_lede: Kleinschalige menu's met vaste kookdagen, duidelijke allergenen en afhalen of bezorgen in de wijk.
+  neighborhood_only: Adres pas na bestelling
+  cooks_lede: Gebouwd voor één kok aan een echt fornuis, zonder restaurantkosten of hoge commissies.
+  safety_detail: Elke keuken vermeldt lokale vergunningen (zoals MEHKO in Californië of geregistreerde kleinkeukens in Europa), allergenen en eerlijke portielimieten.
 
 checkout:
   fee_from: "vanaf {amount}"
@@ -1978,6 +1987,9 @@ group_order:
   share: "Link delen"
   share_sheet_title: "Mensen uitnodigen"
   share_body: "Iedereen met deze link kan iets toevoegen totdat je afrekent."
+  qr_alt: "QR-code om deel te nemen aan deze groepsbestelling"
+  qr_title: "Scan vanaf een andere telefoon"
+  qr_hint: "Vrienden aan tafel kunnen scannen om gerechten toe te voegen en apart te betalen."
   link_label: "Link naar deze groepsbestelling"
   copy: "Link kopiëren"
   copied: "Gekopieerd"
@@ -2412,6 +2424,8 @@ studio:
   plan_paused: "Aandeel gepauzeerd."
   not_found_title: "We konden deze pagina niet vinden"
   not_found_body: "De link is mogelijk verplaatst of deze plek staat niet meer vermeld. Ga terug om keukens, restaurants en boerderijen in de buurt te ontdekken."
+  server_error_title: "Er ging iets mis aan onze kant"
+  server_error_body: "Deze pagina kon nu niet worden geladen. Vernieuw over een moment of ga terug naar Ontdekken."
   back_home: "Terug naar home"
   browse_discover: "Ontdek plekken"
 
@@ -2649,6 +2663,9 @@ header_tools:
   typeahead_lists: "Lijsten"
   typeahead_tasters: "Fijnproevers"
   shortcut_hint: "Druk op / om te zoeken"
+  recent_searches: "Recente zoekopdrachten"
+  clear_recent: "Wissen"
+  quick_shortcuts: "Snelle filters"
 
 trending:
   title_lead: "Meest geliefde"
@@ -2801,7 +2818,7 @@ tipami_features:
   b2b_ref_invite_placeholder: "Naam van het aanbevolen restaurant"
   b2b_ref_invite_btn: "Aanbeveling opslaan"
   b2b_ref_status_pending: "Wacht op eerste bestelling"
-  b2b_ref_status_qualified: "Bonus vrijgespeeld"
+  b2b_ref_status_qualified: "Bonus bijgeschreven"
   b2b_ref_earned: "Tot nu toe verdiend"
   partner_ref_input: "Aanbevolen door een restaurant? Code (optioneel)"
   dash_title: "Dashboard voor eigenaren"
@@ -2832,3 +2849,64 @@ tipami_features:
   a11y_large_text: "Grotere tekst"
   a11y_high_contrast: "Hoog contrast"
   a11y_speed: "Voorleessnelheid"
+  matches_my_profile: "Past bij mijn profiel"
+  checkout_loyalty_ready: "Stempelbeloning klaar"
+  checkout_loyalty_save: "Bespaar {amount} op deze bestelling"
+  checkout_loyalty_cta: "Beloning toepassen"
+  checkout_loyalty_applied: "{amount} toegevoegd aan je winkeltegoed voor deze bestelling"
+  menu_filter_label: "Filter menu op dieet"
+  menu_matches_diet: "Past bij mijn dieet"
+  menu_hide_allergens: "Verberg mijn allergenen"
+  diet_vegetarian: "Vegetarisch"
+  diet_gluten_free: "Glutenvrij"
+  diet_halal: "Halal"
+  orders_tab_active: "Actief"
+  orders_tab_past: "Eerder"
+  orders_search_hint: "Zoek bestellingen of keukens..."
+  order_again: "Opnieuw bestellen"
+  rescue_qr_alt: "Afhaal-QR-code voor Reddingszak"
+  saved_search_hint: "Filter bewaarde plekken..."
+  admin_config_title: "Marktplaats-configuratie"
+  admin_config_lede: "Stel globale functies, stempelkaart-standaarden, Reddingszak-regels, keurmerken en B2B-verwijzingsbonussen live bij zonder opnieuw uit te rollen."
+  admin_config_save: "Configuratie opslaan"
+  admin_config_saved: "Marktplaats-instellingen bijgewerkt"
+  admin_feat_loyalty: "Klant-stempelkaarten"
+  admin_feat_rescue: "Reddingszakken (overschot)"
+  admin_feat_locals: "Aanbevolen door locals keurmerk"
+  admin_feat_referrals: "Restaurant-verwijzingsbonussen"
+  admin_feat_group: "Groepsbestellingen en apart betalen"
+  admin_feat_story: "Restaurantverhalen en teamprofielen"
+  admin_feat_taste: "Persoonlijke dieet- en smaakprofielen"
+  admin_loyalty_stamps: "Standaard stempels"
+  admin_loyalty_pct: "Standaard korting %"
+  admin_loyalty_cap: "Max. korting (cent)"
+  admin_loyalty_expiry: "Vervaltermijn (dagen, 0=nooit)"
+  admin_surplus_min: "Reddingszak min. korting %"
+  admin_surplus_max: "Max. zakken per bestelling"
+  admin_locals_five: "Keurmerk min. 5 sterren"
+  admin_locals_avg: "Keurmerk min. gemiddelde"
+  admin_ref_usd: "B2B-bonus USD (cent)"
+  admin_ref_eur: "B2B-bonus EUR (cent)"
+  admin_ref_ledger: "Tweezijdige B2B-bonus automatisch in grootboek boeken"
+
+farms_page:
+  headline: "Seizoenskisten rechtstreeks van boerderijen uit de regio."
+  intro: "Abonneer je op een wekelijkse, tweewekelijkse of maandelijkse oogstkist die vers op bestelling wordt geplukt. Pauzeer elke week met één klik zonder op te zeggen."
+  cta_boxes: "Ontdek oogstkisten"
+  cta_grower: "Meld je boerderij aan"
+  stat_farms: "Regionale boerderijen"
+  stat_boxes: "Beschikbare oogstkisten"
+  stat_payout: "Kistprijs direct naar de boer"
+  how_title: "Zo werkt een boerderijkist op Tipami"
+  step1_title: "Kies een boerderij en ritme"
+  step1_body: "Kies wekelijks, tweewekelijks of maandelijks, afgestemd op één persoon, een stel of een gezin."
+  step2_title: "Geoogst na je bestelling"
+  step2_body: "Boeren plukken precies voor bevestigde kisten in plaats van dagenlang koelopslag in een magazijn."
+  step3_title: "Altijd pauzeren, plek behouden"
+  step3_body: "Volgende week op reis? Kies een terugkeerdatum en je kist start daarna vanzelf weer op."
+  all_regions: "Alle steden"
+  directory_title: "Boerderijen op Tipami"
+  directory_lede: "Open een boerderij om het seizoen, de openingstijden van de boerderijwinkel of open oogstaandeel-plannen te bekijken."
+  member_hint: "Heb je al een boerderijkist? Log in om je volgende levering te volgen, een week te pauzeren of je bezorgadres te wijzigen."
+  grower_head: "Teel je lokaal voedsel? Beheer je oogstkisten direct op Tipami."
+  grower_body: "Stel kistformaten, oogstdagen en afhaal- of bezorgzones één keer in. Tipami maakt elke week je paklijst en betaalt de kistprijs direct uit."

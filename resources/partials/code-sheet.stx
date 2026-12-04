@@ -34,7 +34,7 @@ const operatorNothing = t('operator.nothing_to_manage')
               {{ t('table.codes_lede') }}
             </p>
           </div>
-          <button onclick="window.print()" class="storefront-cta storefront-cta-small">
+          <button type="button" @click="printCurrentPage()" class="storefront-cta storefront-cta-small">
             <i class="h-4 w-4 i-hugeicons-printer" aria-hidden="true"></i>
             <span>{{ t('table.print') }}</span>
           </button>

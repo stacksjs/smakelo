@@ -20,6 +20,13 @@ declare global {
   const basemapStyle: typeof autoImports.basemapStyle
   const DARK: typeof autoImports.DARK
   const LIGHT: typeof autoImports.LIGHT
+  const printCurrentPage: typeof autoImports.printCurrentPage
+  const isPageVisible: typeof autoImports.isPageVisible
+  const toggleFullscreenById: typeof autoImports.toggleFullscreenById
+  const readRecentSearches: typeof autoImports.readRecentSearches
+  const saveRecentSearch: typeof autoImports.saveRecentSearch
+  const clearRecentSearches: typeof autoImports.clearRecentSearches
+  const navigateClient: typeof autoImports.navigateClient
   const readActiveCartBadge: typeof autoImports.readActiveCartBadge
   const bindSearchShortcut: typeof autoImports.bindSearchShortcut
   const focusHeaderSearch: typeof autoImports.focusHeaderSearch
@@ -122,6 +129,7 @@ declare global {
   const matchDishDietary: typeof autoImports.matchDishDietary
   const observeMenuSections: typeof autoImports.observeMenuSections
   const bindLightboxKeyboard: typeof autoImports.bindLightboxKeyboard
+  const qrDataUri: typeof autoImports.qrDataUri
   const newRatingForm: typeof autoImports.newRatingForm
   const rateHandlers: typeof autoImports.rateHandlers
   const MAX_DISH_PHOTOS: typeof autoImports.MAX_DISH_PHOTOS

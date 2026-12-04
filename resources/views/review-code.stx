@@ -49,7 +49,7 @@ const canonicalPath = '/review-code'
               <i class="h-4 w-4 i-hugeicons-download-01" aria-hidden="true"></i>
               <span>{{ t('review_code.download') }}</span>
             </a>
-            <button type="button" onclick="window.print()" class="storefront-cta-small storefront-secondary">
+            <button type="button" @click="printCurrentPage()" class="storefront-cta-small storefront-secondary">
               <i class="h-4 w-4 i-hugeicons-printer" aria-hidden="true"></i>
               <span>{{ t('table.print') }}</span>
             </button>
@@ -71,6 +71,7 @@ const canonicalPath = '/review-code'
 </html>
 
 <script client>
+import { printCurrentPage } from '../functions/browser-actions'
 import { apiGet } from '../functions/session'
 
 const business = new URLSearchParams(location.search).get('business') ?? ''

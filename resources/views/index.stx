@@ -868,13 +868,14 @@ function typeIcon(type: string) {
     <script client>
       import type { ordersForBuyer, trackOrder } from '../../app/Actions/Order/api'
       import type { OrderProgress } from '../lib/order-progress'
+      import { isPageVisible } from '../functions/browser-actions'
       import { apiGet, me, send } from '../functions/session'
       import { say } from '../functions/i18n'
       import { finishOrderActivity, orderActivity, orderActivityEnd, settleOrderActivities, syncOrderActivity } from '../lib/order-activity'
       import { LIVE_STATUSES, orderProgress } from '../lib/order-progress'
 
       const signedInUser = state(false)
-      const tonightTab = state<'orders' | 'trending' | 'open' | 'kitchens'>('orders')
+      const tonightTab = state<'orders' | 'trending' | 'rescue' | 'open' | 'kitchens'>('orders')
       void me().then(account => signedInUser.set(Boolean(account?.user)))
 
       /*
@@ -937,7 +938,7 @@ function typeIcon(type: string) {
 
       onDestroy(() => clearTimeout(orderTimer))
       useEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible')
+        if (isPageVisible())
           loadActiveOrder()
       })
       loadActiveOrder()

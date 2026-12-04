@@ -3,11 +3,11 @@ import { t } from '../../app/Actions/Locale/translate'
 </script>
 
 <details class="mt-1" data-review-report>
-  <summary class="flex items-center w-fit min-h-11 cursor-pointer text-sm underline underline-offset-4" style="color: var(--ink-soft)">{{ t('review_flag.report') }}</summary>
-  <form :if="result() !== 'sent' && result() !== 'duplicate'" class="pt-2 max-w-sm space-y-3" @submit.prevent="report()">
+  <summary class="flex items-center min-h-11 w-fit text-sm underline underline-offset-4 cursor-pointer" style="color: var(--ink-soft)">{{ t('review_flag.report') }}</summary>
+  <form :if="result() !== 'sent' && result() !== 'duplicate'" class="pt-2 space-y-3 max-w-sm" @submit.prevent="report()">
     <label class="grid gap-1 text-sm">
       {{ t('review_flag.reason') }}
-      <select required x-model="reason" :disabled="working()" class="px-3 py-2 w-full min-h-11 rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+      <select required x-model="reason" :disabled="working()" class="min-h-11 w-full rounded-xl storefront-select">
         <option value=""></option>
         <option value="spam">{{ t('review_flag.spam') }}</option>
         <option value="off_topic">{{ t('review_flag.off_topic') }}</option>

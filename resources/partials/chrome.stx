@@ -1,22 +1,14 @@
 <script server>
-import { regionHasFarms } from '../../app/Actions/Business/farm-regions'
 import { REGIONS, resolveRegion } from '../../app/Actions/Business/regions'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
 import { requestQuery } from '../../app/Actions/Request/context'
 
-/*
- * "Farms" is offered where the region being served has one, and goes straight
- * to them. Read from memory, never the database: see farm-regions.ts.
- */
 const navRegion = resolveRegion(requestQuery().region, currentLocale())
 const navRegions = REGIONS
-const navFarms = regionHasFarms(navRegion.slug)
 const navLocale = currentLocale()
 const navPrefix = navLocale === 'en' ? '' : '/' + navLocale
 const navDiscoverAction = navPrefix + '/discover'
-const navFarmsHref = navDiscoverAction + '?region=' + navRegion.slug + '&type=farm'
 const showHeaderSearch = typeof canonicalPath !== 'undefined' && canonicalPath !== '/discover'
-const chromeMarket = navRegion.market
 const chromeStrings = JSON.stringify({
   'header_tools.typeahead_places': t('header_tools.typeahead_places'),
   'header_tools.typeahead_dishes': t('header_tools.typeahead_dishes'),
@@ -47,9 +39,9 @@ const chromeStrings = JSON.stringify({
     </div>
 
     @if (showHeaderSearch)
-      <div class="hidden lg:block relative flex-1 max-w-[27rem]">
-        <form action="{{ navDiscoverAction }}" method="get" role="search" class="flex items-center w-full storefront-header-search">
-          <label class="flex flex-1 gap-2 items-center pl-3.5 pr-2 min-w-0">
+      <div class="hidden lg:block relative flex-1 max-w-[28rem]">
+        <form action="{{ navDiscoverAction }}" method="get" role="search" class="flex items-center w-full storefront-header-search" @submit="rememberSearch()">
+          <label class="flex flex-1 gap-2 items-center pl-4 pr-2 min-w-0 storefront-header-query">
             <i class="flex-none h-4 w-4 i-hugeicons-search-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
             <span class="sr-only">{{ t('search.label') }}</span>
             <input
@@ -60,17 +52,17 @@ const chromeStrings = JSON.stringify({
               placeholder="{{ t('home.search_hint') }}"
               :value="searchQuery()"
               @input="onSearchInput($event.target.value)"
-              @focus="searchOpen.set(true)"
-              @keydown.escape="searchOpen.set(false)"
-              class="min-w-0 w-full text-[13.5px] bg-transparent outline-none"
+              @focus="openSearchPopover()"
+              @keydown="onSearchKeydown($event)"
+              class="min-w-0 w-full text-[13.5px] bg-transparent storefront-header-input"
             >
             <kbd class="header-kbd" aria-hidden="true">/</kbd>
           </label>
           <span class="h-5 w-px" style="background: var(--line)" aria-hidden="true"></span>
-          <label class="flex gap-1.5 items-center px-2.5">
+          <label class="storefront-header-region">
             <i class="flex-none h-3.5 w-3.5 i-hugeicons-location-01" style="color: var(--action)" aria-hidden="true"></i>
             <span class="sr-only">{{ t('region.label') }}</span>
-            <select name="region" class="font-medium text-[13px] bg-transparent outline-none cursor-pointer" style="color: var(--ink)">
+            <select name="region" class="storefront-header-select">
               @foreach (navRegions as market)
                 @if (market.slug === navRegion.slug)
                   <option value="{{ market.slug }}" selected>{{ market.name }}</option>
@@ -79,6 +71,7 @@ const chromeStrings = JSON.stringify({
                 @endif
               @endforeach
             </select>
+            <i class="h-3.5 w-3.5 header-select-caret i-hugeicons-arrow-down-01" aria-hidden="true"></i>
           </label>
           <button type="submit" aria-label="{{ t('search.submit') }}" class="inline-flex flex-none items-center justify-center mr-1 h-8 w-8 rounded-full storefront-header-search-btn">
             <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
@@ -86,15 +79,75 @@ const chromeStrings = JSON.stringify({
         </form>
 
         <div
-          :if="searchOpen() && hasTypeahead()"
+          :if="searchOpen() && (hasTypeahead() || searchQuery().trim().length < 2)"
           x-cloak
           class="header-typeahead"
           role="region"
           aria-label="{{ t('search.label') }}"
         >
+          <div :if="searchQuery().trim().length < 2">
+            <div :if="recentSearches().length > 0" class="header-typeahead-group">
+              <div class="flex gap-2 items-center justify-between px-2.5 py-1">
+                <p class="!p-0 header-typeahead-label">{{ t('header_tools.recent_searches') }}</p>
+                <button type="button" class="font-medium text-[11px] hover:underline" style="color: var(--ink-soft)" @click="clearRecent()">{{ t('header_tools.clear_recent') }}</button>
+              </div>
+              <a
+                :for="term in recentSearches()"
+                :key="term"
+                :href="recentHref(term)"
+                class="header-typeahead-row"
+                :data-active="isRowActive('recent:' + term) ? 'true' : 'false'"
+                @click="searchOpen.set(false)"
+              >
+                <i class="flex-none h-4 w-4 i-hugeicons-clock-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+                <span class="flex-1 font-medium truncate">{{ term }}</span>
+              </a>
+            </div>
+
+            <div class="header-typeahead-group">
+              <p class="header-typeahead-label">{{ t('header_tools.quick_shortcuts') }}</p>
+              <a
+                href="{{ navDiscoverAction }}?region={{ navRegion.slug }}&amp;when=open"
+                class="header-typeahead-row"
+                :data-active="isRowActive('shortcut:open') ? 'true' : 'false'"
+                @click="searchOpen.set(false)"
+              >
+                <i class="flex-none h-4 w-4 i-hugeicons-clock-01" style="color: var(--info)" aria-hidden="true"></i>
+                <span class="flex-1 font-medium truncate">{{ t('search.open_now') }}</span>
+              </a>
+              <a
+                href="{{ navDiscoverAction }}?region={{ navRegion.slug }}&amp;rescue=1"
+                class="header-typeahead-row"
+                :data-active="isRowActive('shortcut:rescue') ? 'true' : 'false'"
+                @click="searchOpen.set(false)"
+              >
+                <i class="flex-none h-4 w-4 i-hugeicons-shopping-bag-02" style="color: var(--action)" aria-hidden="true"></i>
+                <span class="flex-1 font-medium truncate">{{ t('tipami_features.rescue_tab') }}</span>
+              </a>
+              <a
+                href="{{ navDiscoverAction }}?region={{ navRegion.slug }}&amp;locals=1"
+                class="header-typeahead-row"
+                :data-active="isRowActive('shortcut:locals') ? 'true' : 'false'"
+                @click="searchOpen.set(false)"
+              >
+                <i class="flex-none h-4 w-4 i-hugeicons-award-01" style="color: var(--mint-ink)" aria-hidden="true"></i>
+                <span class="flex-1 font-medium truncate">{{ t('tipami_features.discover_mood_locals') }}</span>
+              </a>
+              <a
+                href="{{ navDiscoverAction }}?region={{ navRegion.slug }}&amp;fulfilment=delivery"
+                class="header-typeahead-row"
+                :data-active="isRowActive('shortcut:delivery') ? 'true' : 'false'"
+                @click="searchOpen.set(false)"
+              >
+                <i class="flex-none h-4 w-4 i-hugeicons-bicycle-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+                <span class="flex-1 font-medium truncate">{{ t('order.delivery') }}</span>
+              </a>
+            </div>
+          </div>
+
           <div :if="typeahead().places.length > 0" class="header-typeahead-group">
             <p class="header-typeahead-label">{{ t('header_tools.typeahead_places') }}</p>
-            <a :for="place in typeahead().places" :key="place.slug" :href="placePath(place.slug)" class="header-typeahead-row" @click="searchOpen.set(false)">
+            <a :for="place in typeahead().places" :key="place.slug" :href="placePath(place.slug)" class="header-typeahead-row" :data-active="isRowActive('place:' + place.slug) ? 'true' : 'false'" @click="searchOpen.set(false)">
               <i class="flex-none h-4 w-4" :class="'i-hugeicons-' + place.icon" aria-hidden="true"></i>
               <span class="flex-1 font-medium truncate">{{ place.name }}</span>
               <span class="text-[12px]" style="color: var(--ink-soft)">{{ place.cuisine || place.city }}</span>
@@ -102,7 +155,7 @@ const chromeStrings = JSON.stringify({
           </div>
           <div :if="typeahead().dishes.length > 0" class="header-typeahead-group">
             <p class="header-typeahead-label">{{ t('header_tools.typeahead_dishes') }}</p>
-            <a :for="dish in typeahead().dishes" :key="dish.businessSlug + dish.name" :href="placePath(dish.businessSlug) + '#menu'" class="header-typeahead-row" @click="searchOpen.set(false)">
+            <a :for="dish in typeahead().dishes" :key="dish.businessSlug + dish.name" :href="placePath(dish.businessSlug) + '#menu'" class="header-typeahead-row" :data-active="isRowActive('dish:' + dish.businessSlug + ':' + dish.name) ? 'true' : 'false'" @click="searchOpen.set(false)">
               <i class="flex-none h-4 w-4 i-hugeicons-restaurant-01" aria-hidden="true"></i>
               <span class="flex-1 font-medium truncate">{{ dish.name }}</span>
               <span class="text-[12px]" style="color: var(--ink-soft)">{{ dish.businessName }}</span>
@@ -110,7 +163,7 @@ const chromeStrings = JSON.stringify({
           </div>
           <div :if="typeahead().lists.length > 0" class="header-typeahead-group">
             <p class="header-typeahead-label">{{ t('header_tools.typeahead_lists') }}</p>
-            <a :for="item in typeahead().lists" :key="item.slug" :href="listPath(item.slug)" class="header-typeahead-row" @click="searchOpen.set(false)">
+            <a :for="item in typeahead().lists" :key="item.slug" :href="listPath(item.slug)" class="header-typeahead-row" :data-active="isRowActive('list:' + item.slug) ? 'true' : 'false'" @click="searchOpen.set(false)">
               <i class="flex-none h-4 w-4 i-hugeicons-bookmark-02" aria-hidden="true"></i>
               <span class="flex-1 font-medium truncate">{{ item.title }}</span>
               <span class="text-[12px]" style="color: var(--ink-soft)">{{ item.city }}</span>
@@ -118,7 +171,7 @@ const chromeStrings = JSON.stringify({
           </div>
           <div :if="typeahead().tasters.length > 0" class="header-typeahead-group">
             <p class="header-typeahead-label">{{ t('header_tools.typeahead_tasters') }}</p>
-            <a :for="person in typeahead().tasters" :key="person.handle" :href="personPath(person.handle)" class="header-typeahead-row" @click="searchOpen.set(false)">
+            <a :for="person in typeahead().tasters" :key="person.handle" :href="personPath(person.handle)" class="header-typeahead-row" :data-active="isRowActive('taster:' + person.handle) ? 'true' : 'false'" @click="searchOpen.set(false)">
               <span class="person-mark person-mark-small" :style="'--h: ' + person.hue" aria-hidden="true">{{ person.initials }}</span>
               <span class="flex-1 font-medium truncate">{{ person.name }}</span>
               <span class="text-[12px]" style="color: var(--ink-soft)">{{ person.city }}</span>
@@ -137,12 +190,6 @@ const chromeStrings = JSON.stringify({
         <i class="h-4 w-4 i-hugeicons-user-group" aria-hidden="true"></i>
         {{ t('nav.community') }}
       </a>
-      @if (navFarms)
-        <a href="{{ navFarmsHref }}" class="storefront-nav-farm">
-          <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
-          {{ t('nav.farms') }}
-        </a>
-      @endif
       <a :if="accountName()" x-cloak href="{{ navPrefix }}/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
         <i class="h-4 w-4 i-hugeicons-favourite" aria-hidden="true"></i>
         {{ t('nav.favorites') }}
@@ -150,10 +197,6 @@ const chromeStrings = JSON.stringify({
       <a :if="accountName()" x-cloak href="{{ navPrefix }}/orders" aria-current="{{ canonicalPath === '/orders' ? 'page' : 'false' }}" :aria-current="currentPage('/orders')">
         <i class="h-4 w-4 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
         {{ t('nav.orders') }}
-      </a>
-      <a href="{{ navPrefix }}/partner" class="hidden xl:inline-flex" aria-current="{{ canonicalPath === '/partner' ? 'page' : 'false' }}" :aria-current="currentPage('/partner')">
-        <i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>
-        {{ t('footer.for_business') }}
       </a>
     </div>
 
@@ -180,8 +223,6 @@ const chromeStrings = JSON.stringify({
         <i class="h-4 w-4 i-hugeicons-shopping-basket-01" aria-hidden="true"></i>
         <span class="font-semibold tabular-nums text-[12px]">{{ cartBadge().count }}</span>
       </a>
-
-      <ReadAloudButton compact="true" locale="{{ navLocale }}" />
 
       <div :if="accountName()" x-cloak class="relative">
         <button
@@ -296,13 +337,9 @@ const chromeStrings = JSON.stringify({
     <i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i>
     <span>{{ t('nav.discover') }}</span>
   </a>
-  <a :if="!accountName()" href="{{ navPrefix }}/community?region={{ navRegion.slug }}" :href="communityPath(navQuery.get('region'))" aria-current="{{ canonicalPath === '/community' ? 'page' : 'false' }}" :aria-current="currentPage('/community')">
+  <a href="{{ navPrefix }}/community?region={{ navRegion.slug }}" :href="communityPath(navQuery.get('region'))" aria-current="{{ canonicalPath === '/community' ? 'page' : 'false' }}" :aria-current="currentPage('/community')">
     <i class="h-5 w-5 i-hugeicons-user-group" aria-hidden="true"></i>
     <span>{{ t('nav.community') }}</span>
-  </a>
-  <a :if="!accountName()" href="{{ navPrefix }}/partner" aria-current="{{ canonicalPath === '/partner' ? 'page' : 'false' }}" :aria-current="currentPage('/partner')">
-    <i class="h-5 w-5 i-hugeicons-store-01" aria-hidden="true"></i>
-    <span>{{ t('footer.for_business') }}</span>
   </a>
   <a :if="accountName()" x-cloak href="{{ navPrefix }}/saved" aria-current="{{ canonicalPath === '/saved' ? 'page' : 'false' }}" :aria-current="currentPage('/saved')">
     <i class="h-5 w-5 i-hugeicons-favourite" aria-hidden="true"></i>
@@ -321,13 +358,17 @@ const chromeStrings = JSON.stringify({
 
 <script client>
 import { deepLinks, followDeepLinks, hasNativeMobileHost } from '@stacksjs/mobile'
-import { agoLabel, communityPath, listPath, personPath, placePath } from '../functions/activity'
+import { agoLabel, communityPath, listPath, localePrefix, personPath, placePath } from '../functions/activity'
 import {
   bindEscapeOrOutsideClose,
   bindSearchShortcut,
   CART_CHANGED,
+  clearRecentSearches,
   focusHeaderSearch,
+  navigateClient,
   readActiveCartBadge,
+  readRecentSearches,
+  saveRecentSearch,
 } from '../functions/cart-badge'
 import { say } from '../functions/i18n'
 import { ACCOUNT_CHANGED, apiGet, me, send } from '../functions/session'
@@ -342,6 +383,100 @@ const searchQuery = state('')
 const searchOpen = state(false)
 const mobileSearchOpen = state(false)
 const typeahead = state({ places: [], dishes: [], lists: [], tasters: [] })
+const recentSearches = state(readRecentSearches())
+const activeResultIndex = state(-1)
+
+function activeRegionSlug() {
+  return navQuery.get('region') || ''
+}
+
+function recentHref(term) {
+  const params = new URLSearchParams({ q: term })
+  const region = activeRegionSlug()
+  if (region)
+    params.set('region', region)
+  return `${localePrefix()}/discover?${params.toString()}`
+}
+
+function flatSearchItems() {
+  const trimmed = searchQuery().trim()
+  if (trimmed.length < 2) {
+    const items = recentSearches().map(term => ({ key: `recent:${term}`, href: recentHref(term) }))
+    const base = `${localePrefix()}/discover`
+    const region = activeRegionSlug()
+    const prefix = region ? `${base}?region=${encodeURIComponent(region)}&` : `${base}?`
+    items.push(
+      { key: 'shortcut:open', href: `${prefix}when=open` },
+      { key: 'shortcut:rescue', href: `${prefix}rescue=1` },
+      { key: 'shortcut:locals', href: `${prefix}locals=1` },
+      { key: 'shortcut:delivery', href: `${prefix}fulfilment=delivery` },
+    )
+    return items
+  }
+  const data = typeahead()
+  return [
+    ...data.places.map(place => ({ key: `place:${place.slug}`, href: placePath(place.slug) })),
+    ...data.dishes.map(dish => ({ key: `dish:${dish.businessSlug}:${dish.name}`, href: `${placePath(dish.businessSlug)}#menu` })),
+    ...data.lists.map(item => ({ key: `list:${item.slug}`, href: listPath(item.slug) })),
+    ...data.tasters.map(person => ({ key: `taster:${person.handle}`, href: personPath(person.handle) })),
+  ]
+}
+
+function isRowActive(key) {
+  const index = activeResultIndex()
+  if (index < 0)
+    return false
+  const items = flatSearchItems()
+  return items[index]?.key === key
+}
+
+function openSearchPopover() {
+  recentSearches.set(readRecentSearches())
+  activeResultIndex.set(-1)
+  searchOpen.set(true)
+}
+
+function rememberSearch() {
+  const trimmed = searchQuery().trim()
+  if (trimmed)
+    recentSearches.set(saveRecentSearch(trimmed))
+  searchOpen.set(false)
+}
+
+function clearRecent() {
+  recentSearches.set(clearRecentSearches())
+  activeResultIndex.set(-1)
+}
+
+function onSearchKeydown(event) {
+  const key = event.key
+  if (key === 'Escape') {
+    searchOpen.set(false)
+    activeResultIndex.set(-1)
+    return
+  }
+  const items = flatSearchItems()
+  if (items.length === 0)
+    return
+  if (key === 'ArrowDown') {
+    event.preventDefault()
+    searchOpen.set(true)
+    activeResultIndex.set((activeResultIndex() + 1) % items.length)
+  }
+  else if (key === 'ArrowUp') {
+    event.preventDefault()
+    searchOpen.set(true)
+    activeResultIndex.set(activeResultIndex() <= 0 ? items.length - 1 : activeResultIndex() - 1)
+  }
+  else if (key === 'Enter' && searchOpen() && activeResultIndex() >= 0) {
+    const selected = items[activeResultIndex()]
+    if (selected?.href) {
+      event.preventDefault()
+      rememberSearch()
+      navigateClient(selected.href)
+    }
+  }
+}
 
 function toggleMobileSearch() {
   mobileSearchOpen.set(!mobileSearchOpen())
@@ -366,6 +501,7 @@ function hasTypeahead() {
 function onSearchInput(value) {
   const query = String(value || '')
   searchQuery.set(query)
+  activeResultIndex.set(-1)
   clearTimeout(typeaheadTimer)
   const trimmed = query.trim()
   if (trimmed.length < 2) {

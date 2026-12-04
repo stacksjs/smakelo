@@ -26,6 +26,7 @@ const api = createNativeApi(craft)
 const { copy } = useNativeCopy(craft, 'shares.title')
 
 const shares = state<NativeShare[]>([])
+const regionalFarms = state<Array<{ slug: string, name: string, city: string, cuisine: string }>>([])
 const loading = state(true)
 const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const working = state<number | null>(null)
@@ -61,9 +62,14 @@ async function load() {
   loading.set(true)
   error.set('')
   try {
-    const buyer = await api.bindSession()
+    const [buyer, farmsRes] = await Promise.all([
+      api.bindSession(),
+      api.browseBusinesses('type=farm&limit=8').catch(() => null),
+    ])
     if (!active || version !== loadVersion)
       return
+    if (farmsRes?.ok && Array.isArray(farmsRes.body?.data))
+      regionalFarms.set(farmsRes.body.data)
     const res = await buyer.send('/api/csa/mine')
     const current = await buyer.current()
     if (!active || version !== loadVersion)
@@ -148,11 +154,29 @@ onMount(() => {
         symbol="leaf.fill"
         icon="i-hugeicons-leaf-01"
         testID="native-shares-empty"
-        :title="copy.t('shares.none')"
-        :description="copy.t('shares.lede')"
+        :title="copy.t('farms_page.headline')"
+        :description="copy.t('farms_page.intro')"
         :actionLabel="copy.t('shares.see_farms')"
         @action="craft.navigation.open('/discover?type=farm')"
       />
+    </View>
+
+    <View :show="regionalFarms().length > 0" class="gap-2.5 mt-4">
+      <Text :class="ui.sectionHeader" :text="copy.t('farms_page.directory_title')" />
+      <View :class="ui.group">
+        <Pressable
+          :for="farm in regionalFarms()"
+          :key="farm.slug"
+          class="flex-row gap-3 items-center px-4 py-3.5 border-b border-line"
+          @click="craft.navigation.open('/places/' + encodeURIComponent(farm.slug))"
+        >
+          <View class="flex-1 gap-0.5">
+            <Text :text="farm.name" :class="ui.titleStrong" />
+            <Text :text="[farm.cuisine || copy.t('types.farm'), farm.city].filter(Boolean).join(' · ')" :class="ui.caption" />
+          </View>
+          <Icon symbol="chevron.right" :class="ui.chevron" />
+        </Pressable>
+      </View>
     </View>
 
     <View class="gap-3 mt-4">

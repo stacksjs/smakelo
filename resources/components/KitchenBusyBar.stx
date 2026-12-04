@@ -80,22 +80,22 @@ effect(() => {
           type="button"
           :disabled="saving()"
           @click="applyBusy({ busyPrepBumpMinutes: 0 })"
-          class="px-3 py-1.5 font-medium text-[12px] rounded-full transition-all"
-          :style="status()?.busyPrepBumpMinutes === 0 ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+          class="!px-3 !py-1 !min-h-8 text-[12px] !rounded-full pill"
+          :aria-pressed="status()?.busyPrepBumpMinutes === 0 ? 'true' : 'false'"
         >Normal</button>
         <button
           type="button"
           :disabled="saving()"
           @click="applyBusy({ busyPrepBumpMinutes: 10 })"
-          class="px-3 py-1.5 font-medium text-[12px] rounded-full transition-all"
-          :style="status()?.busyPrepBumpMinutes === 10 ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+          class="!px-3 !py-1 !min-h-8 text-[12px] !rounded-full pill"
+          :aria-pressed="status()?.busyPrepBumpMinutes === 10 ? 'true' : 'false'"
         >+10m rush</button>
         <button
           type="button"
           :disabled="saving()"
           @click="applyBusy({ busyPrepBumpMinutes: 20 })"
-          class="px-3 py-1.5 font-medium text-[12px] rounded-full transition-all"
-          :style="status()?.busyPrepBumpMinutes === 20 ? 'background: var(--sel); color: var(--sel-ink); border: 1px solid var(--sel)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+          class="!px-3 !py-1 !min-h-8 text-[12px] !rounded-full pill"
+          :aria-pressed="status()?.busyPrepBumpMinutes === 20 ? 'true' : 'false'"
         >+20m rush</button>
 
         <button
@@ -103,16 +103,14 @@ effect(() => {
           type="button"
           :disabled="saving()"
           @click="applyBusy({ pauseMinutes: 30 })"
-          class="px-3.5 py-1.5 font-medium text-[12px] rounded-full"
-          style="border: 1px solid var(--line); color: var(--ink)"
+          class="!px-3 !py-1 !min-h-8 text-[12px] !rounded-full pill"
         >Pause 30m</button>
         <button
           :if="!status()?.ordersPaused"
           type="button"
           :disabled="saving()"
           @click="applyBusy({ pauseRestOfDay: true })"
-          class="px-3.5 py-1.5 font-medium text-[12px] rounded-full"
-          style="border: 1px solid var(--line); color: var(--ink-soft)"
+          class="!px-3 !py-1 !min-h-8 text-[12px] !rounded-full pill"
         >Pause today</button>
         <button
           :if="status()?.ordersPaused"

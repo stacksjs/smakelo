@@ -10,6 +10,7 @@ import {
   nativeDistance,
   nativeEta,
   nativeImageUrl,
+  nativeMoney,
   nativeOpenLabel,
   nativePriceTier,
   nativeRating,
@@ -37,6 +38,7 @@ const activeOrder = state<any>(null)
 const feed = state<ActivityItem[]>([])
 const tasters = state<FeaturedTaster[]>([])
 const featuredLists = state<FeaturedCuratedList[]>([])
+const rescueBags = state<Array<{ id: number, businessSlug: string, businessName: string, title: string, rescuePriceCents: number, savingsPercent: number, currency: string, pickupStart: string, pickupEnd: string, quantityRemaining: number }>>([])
 let orderBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 let active = true
 let loadVersion = 0
@@ -176,9 +178,10 @@ async function load() {
   const current = region()
   void loadFeed(version)
   try {
-    const [listRes, buyerOrders] = await Promise.all([
+    const [listRes, buyerOrders, surplusRes] = await Promise.all([
       api.browseBusinesses(`lat=${current.latitude}&lng=${current.longitude}&radius=${current.radiusMeters}&sort=distance&limit=80`),
       loadBuyerOrders().catch(() => null),
+      api.send(`/api/surplus?region=${encodeURIComponent(current.slug)}&limit=8`).catch(() => null),
     ])
     const buyer = buyerOrders?.buyer ?? null
     const ordersRes = buyerOrders?.response
@@ -188,6 +191,10 @@ async function load() {
     const orders = ownsOrder && ordersRes?.ok && Array.isArray(ordersRes.body?.data) ? ordersRes.body.data : []
     const live = orders.find((o: any) => NATIVE_ACTIVE_ORDER_STATES.has(String(o.status || '')) && o.trackingToken)
     showOrder(live ?? null, live ? buyer : null)
+    if (surplusRes?.ok && Array.isArray(surplusRes.body?.data))
+      rescueBags.set(surplusRes.body.data.filter((b: any) => Number(b.quantityRemaining || 0) > 0))
+    else
+      rescueBags.set([])
     if (!listRes.ok)
       throw new Error('Nearby places are unavailable')
     places.set(Array.isArray(listRes.body?.data) ? listRes.body.data : [])
@@ -334,6 +341,25 @@ onMount(() => {
         </View>
       </Pressable>
     </View>
+
+    <Text :show="rescueBags().length" :class="ui.sectionHeader" :text="copy.t('tipami_features.rescue_tab')" />
+    <ScrollView :show="rescueBags().length" horizontal class="px-4" showsHorizontalScrollIndicator="false" testID="native-home-rescue">
+      <View class="flex-row gap-3">
+        <Pressable
+          :for="bag in rescueBags()"
+          :key="bag.id"
+          class="gap-1.5 p-4 w-[236px] bg-panel border border-line rounded-[1.35rem]"
+          @click="craft.navigation.open('/places/' + encodeURIComponent(bag.businessSlug))"
+        >
+          <View class="flex-row gap-2 items-center justify-between">
+            <Text :text="bag.businessName" class="flex-1 font-semibold text-[13px] text-accent" />
+            <Text :text="'-' + bag.savingsPercent + '%'" :class="ui.ratingBadge" />
+          </View>
+          <Text :text="bag.title" class="font-semibold text-[15px] text-fg" />
+          <Text :text="nativeMoney(bag.rescuePriceCents, nativeCurrencySymbol(bag.currency), copy.locale) + ' · ' + bag.pickupStart + '-' + bag.pickupEnd" :class="ui.caption" />
+        </Pressable>
+      </View>
+    </ScrollView>
 
     <Text :show="openNow().length" :class="ui.sectionHeader" :text="copy.t('search.open_now')" />
     <View :show="openNow().length" :class="ui.group">

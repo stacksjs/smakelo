@@ -62,6 +62,7 @@ defineClientPayload({ codePageSlug, hasCodeSheet: Boolean(pageBusiness), tableMe
     @endif
 
     <script client>
+      import { printCurrentPage } from '../../functions/browser-actions'
       import { codeSheet } from '../../functions/code-sheet'
       import { createTableManager } from '../../functions/table-manager'
 

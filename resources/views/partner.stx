@@ -13,6 +13,13 @@ const pageDescription = t('meta.partner_description')
 const canonicalPath = '/partner'
 const ogImage = '/social/partner.jpg'
 const ogImageAlt = pageTitle
+const structuredDataJson = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'WebPage',
+  name: pageTitle,
+  description: pageDescription,
+  url: `https://tipami.org${partnerPrefix}/partner`,
+})
 
 const acts = [
   {

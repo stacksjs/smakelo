@@ -85,8 +85,7 @@ const canonicalPath = '/admin'
         <div class="console-hero">
           <div class="flex flex-wrap gap-4 items-start justify-between">
             <div>
-              <p class="font-semibold text-[12px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">Tipami</p>
-              <h1 class="mt-1 font-semibold text-[clamp(2rem,4vw,2.75rem)] tracking-[-0.035em]">{{ t('admin.title') }}</h1>
+              <h1 class="font-semibold text-[clamp(2rem,4vw,2.75rem)] tracking-[-0.035em]">{{ t('admin.title') }}</h1>
               <p :if="allowed()" class="mt-2 max-w-xl leading-relaxed text-[14px]" style="color: var(--ink-soft)">
                 {{ t('admin.guards_lede') }}
               </p>
@@ -169,17 +168,23 @@ const canonicalPath = '/admin'
               <span :if="row.hidden" class="px-2.5 py-1 text-[11px] rounded-full" style="border: 1px solid var(--line); color: var(--ink-soft)">{{ t('admin.hidden') }}</span>
 
               <button
+                type="button"
                 @click="setHidden(row.slug, !row.hidden)"
-                class="px-4 py-2 text-[13px] rounded-full duration-500 transition-all"
-                :style="row.hidden ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+                class="pill"
+                :aria-pressed="row.hidden ? 'true' : 'false'"
               >{{ row.hidden ? say('admin.put_back', 'Put it back') : say('admin.take_down', 'Take it down') }}</button>
             </div>
           </div>
         </section>
+
+        <div :if="allowed()" x-cloak>
+          <AdminMarketplaceConfig />
+        </div>
       </div>
     </main>
 
     <script client>
+      import { say } from '../functions/i18n'
       import { apiGet, may, me, send } from '../functions/session'
 
       /*
@@ -208,18 +213,6 @@ const canonicalPath = '/admin'
         return parts.filter(Boolean).join(' · ')
       }
 
-      function say(key, english) {
-        return window.Tipami && window.Tipami.t ? window.Tipami.t(key, english) : english
-      }
-
-      /*
-       * What a guard is called, what it found, and why it matters.
-       *
-       * The API answers with facts - which check, whether it holds, which of
-       * its messages applies and the numbers that message needs - and the
-       * words live here, because this screen may be rendering in any of three
-       * languages and a process serving JSON has no way to know which.
-       */
       function guardName(guard) {
         return say(`guard.${guard.key}_name`, String(guard.key ?? ''))
       }

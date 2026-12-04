@@ -5,6 +5,54 @@
 
 export const CART_CHANGED = 'tipami:cart-changed'
 
+const RECENT_SEARCHES_KEY = 'tipami.recent-searches'
+const MAX_RECENT_SEARCHES = 5
+
+export function readRecentSearches(): string[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(RECENT_SEARCHES_KEY)
+    if (!raw)
+      return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed))
+      return []
+    return parsed
+      .map(item => String(item ?? '').trim())
+      .filter(Boolean)
+      .slice(0, MAX_RECENT_SEARCHES)
+  }
+  catch {
+    return []
+  }
+}
+
+export function saveRecentSearch(query: string): string[] {
+  const clean = String(query ?? '').trim().slice(0, 80)
+  const existing = readRecentSearches()
+  if (!clean)
+    return existing
+  const next = [clean, ...existing.filter(item => item.toLowerCase() !== clean.toLowerCase())].slice(0, MAX_RECENT_SEARCHES)
+  try {
+    globalThis.localStorage?.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next))
+  }
+  catch {}
+  return next
+}
+
+export function clearRecentSearches(): string[] {
+  try {
+    globalThis.localStorage?.removeItem(RECENT_SEARCHES_KEY)
+  }
+  catch {}
+  return []
+}
+
+export function navigateClient(href: string): void {
+  if (!href)
+    return
+  globalThis.location?.assign?.(href)
+}
+
 export interface ActiveCartBadge {
   slug: string
   count: number

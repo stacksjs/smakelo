@@ -213,13 +213,13 @@ defineClientPayload({ operationLabels, showListingConnect })
     <div class="mt-5 pt-5 border-gray-100 border-t dark:border-gray-800">
       <div class="sm:hidden">
         <label for="marketplace-work-queue" class="block mb-1.5 font-medium text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.work_queue') }}</label>
-        <select id="marketplace-work-queue" :value="active()" @change="select($event.target.value)" class="marketplace-field">
+        <select id="marketplace-work-queue" :value="active()" @change="select($event.target.value)" class="marketplace-field storefront-select">
           @foreach (queues as queue)
             <option value="{{ queue.section }}">{{ queue.label }}</option>
           @endforeach
         </select>
       </div>
-      <div class="hidden flex-wrap gap-2 sm:flex" role="group" aria-label="{{ t('marketplace.operations') }}">
+      <div class="hidden sm:flex flex-wrap gap-2" role="group" aria-label="{{ t('marketplace.operations') }}">
         @foreach (queues as queue)
           <button type="button" :aria-pressed="queueIsActive('{{ queue.section }}')" @click="select('{{ queue.section }}')" class="{{ queueButton }}"><i class="h-4 w-4 {{ queue.icon }}" aria-hidden="true"></i>{{ queue.label }}</button>
         @endforeach
@@ -344,7 +344,7 @@ defineClientPayload({ operationLabels, showListingConnect })
       <div class="flex flex-wrap gap-x-8 gap-y-4 items-end">
         <div class="flex flex-col gap-1.5">
           <label for="coverage-market" class="font-medium text-gray-700 text-sm dark:text-gray-200">{{ t('marketplace.coverage_market') }}</label>
-          <select id="coverage-market" x-model.number="marketId" class="px-3 py-2 text-gray-900 text-sm dark:text-white bg-white dark:bg-gray-900 border border-gray-300 rounded-lg dark:border-gray-700">
+          <select id="coverage-market" x-model.number="marketId" class="text-sm rounded-lg storefront-select">
             <option :for="entry in coverage()?.markets ?? []" x-cloak :value="entry.id">{{ entry.name }}</option>
           </select>
         </div>
@@ -475,7 +475,7 @@ defineClientPayload({ operationLabels, showListingConnect })
       <p :if="cancellationLookup()?.state === 'unavailable'">{{ t('marketplace.cancellation_lookup_failed') }}</p>
       <p :if="foundCancellation()" class="sr-only">{{ labels.orderReference.replace('{id}', String(foundCancellation()?.orderId)) }}</p>
     </div>
-    <article :if="foundCancellation()" class="flex flex-wrap gap-3 items-start justify-between mt-3 p-4 text-gray-700 text-sm dark:text-gray-300 border border-gray-200 dark:border-gray-800 rounded-xl" aria-labelledby="marketplace-cancellation-order-title">
+    <article :if="foundCancellation()" class="flex flex-wrap gap-3 items-start justify-between mt-3 p-4 text-gray-700 text-sm dark:text-gray-300 border border-gray-200 rounded-xl dark:border-gray-800" aria-labelledby="marketplace-cancellation-order-title">
       <div class="space-y-1">
         <h3 id="marketplace-cancellation-order-title" class="font-medium text-gray-900 dark:text-white">{{ labels.orderReference.replace('{id}', String(foundCancellation()?.orderId)) }}<span :if="foundCancellation()?.businessName"> · {{ foundCancellation()?.businessName }}</span></h3>
         <p :if="foundCancellation()?.paymentState === 'pending'">{{ t('marketplace.payment_check_pending') }}</p>
@@ -1018,7 +1018,7 @@ defineClientPayload({ operationLabels, showListingConnect })
         </label>
         <div class="grid gap-1 text-sm">
           <label for="courier-invitation-market">{{ t('courier_invitation.market') }}</label>
-          <select id="courier-invitation-market" x-model.number="inviteMarket" :disabled="working()" required class="marketplace-field">
+          <select id="courier-invitation-market" x-model.number="inviteMarket" :disabled="working()" required class="marketplace-field storefront-select">
             <option :for="entry in inviteMarkets()" x-cloak :value="entry.id">{{ entry.name }}</option>
           </select>
         </div>

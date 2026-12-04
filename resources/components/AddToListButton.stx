@@ -178,8 +178,7 @@ useEventListener(ACCOUNT_CHANGED, () => {
           <label class="block font-medium text-[12px]" style="color: var(--ink-soft)">
             <span>{{ strChooseList }}</span>
             <select
-              class="mt-1 px-3 py-2 w-full text-[14px] rounded-[0.85rem]"
-              style="background: var(--paper); border: 1px solid var(--line); color: var(--ink)"
+              class="mt-1 w-full text-[14px] rounded-[0.85rem] storefront-select"
               :value="selectedSlug()"
               @change="selectedSlug.set($event.target.value)"
             >

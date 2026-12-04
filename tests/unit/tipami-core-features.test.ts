@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { db } from '@stacksjs/database/runtime'
 import { describe, expect, test } from 'bun:test'
+import { clearRecentSearches, readRecentSearches, saveRecentSearch } from '../../resources/functions/cart-badge'
+import { qrDataUri } from '../../resources/functions/qr'
 import { placeViewModel } from '../../app/Actions/Business/place-view'
 import { businessBySlug, isLocalsRecommended, searchBusinesses } from '../../app/Actions/Business/search'
 import { activeSurplusBags, businessSurplusReservations, createSurplusBag, redeemSurplusReservation, reserveSurplusBag } from '../../app/Actions/Business/surplus'
@@ -367,5 +370,134 @@ describe('Tipami 10 core product features', () => {
     ).execute() as unknown as Array<{ party_id: number, amount_cents: number, kind: string }>
     expect(ledgerRows).toHaveLength(2)
     expect(ledgerRows.every(r => r.kind === 'adjustment' && r.amount_cents === 5000)).toBe(true)
+  })
+
+  test('top nav omits speaker button, Farms, and For Businesses while footer exposes them with polished focus and chevron styling', () => {
+    const chrome = readFileSync('resources/partials/chrome.stx', 'utf8')
+    const footer = readFileSync('resources/partials/footer.stx', 'utf8')
+    const css = readFileSync('public/assets/styles/storefront.css', 'utf8')
+    const shares = readFileSync('resources/views/shares.stx', 'utf8')
+    const homeKitchens = readFileSync('resources/views/home-kitchens.stx', 'utf8')
+    const discover = readFileSync('resources/views/discover.stx', 'utf8')
+
+    // Top nav stays focused: no ReadAloud speaker icon, no Farms, no For Businesses
+    expect(chrome).not.toContain('ReadAloudButton')
+    expect(chrome).not.toContain('storefront-nav-farm')
+    expect(chrome).not.toContain('/partner')
+    expect(chrome).toContain('storefront-header-region')
+    expect(chrome).toContain('header-select-caret')
+    expect(chrome).toContain('onSearchKeydown')
+
+    // Footer houses Farms (/shares), Home kitchens (/home-kitchens), Rescue Bags, and For Businesses (/partner)
+    expect(footer).toContain('/shares')
+    expect(footer).toContain('/home-kitchens')
+    expect(footer).toContain('/partner')
+    expect(footer).toContain('/discover?rescue=1')
+
+    // Composite search inputs suppress inner focus outline and custom select carets have spacing
+    expect(css).toContain('.storefront-header-search')
+    expect(css).toContain('.header-select-caret')
+    expect(css).toContain('.select-caret')
+    expect(css).toContain('.story-hero-farm')
+    expect(css).toContain('.story-hero-kitchen')
+
+    // Farms and Home Kitchens pages have full storytelling, city filtering, and zero bare window.* calls
+    expect(shares).toContain('farms_page.how_title')
+    expect(shares).toContain('cityFilter')
+    expect(shares).not.toContain('window.')
+    expect(homeKitchens).toContain('home_kitchen.safety_detail')
+    expect(homeKitchens).toContain('cityFilter')
+    expect(homeKitchens).not.toContain('window.')
+
+    // Discover supports Rescue Bags, Taste Profile filtering, and spaced select carets
+    expect(discover).toContain('rescueOnly')
+    expect(discover).toContain('myTasteOnly')
+    expect(discover).toContain('select-caret')
+  })
+
+  test('recent search history deduplicates case-insensitively, caps at 5, and clears cleanly', () => {
+    const store = new Map<string, string>()
+    const original = globalThis.localStorage
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, value) },
+        removeItem: (key: string) => { store.delete(key) },
+      },
+    })
+    try {
+      clearRecentSearches()
+      expect(readRecentSearches()).toEqual([])
+      saveRecentSearch('Ramen')
+      saveRecentSearch('Tacos')
+      saveRecentSearch('Pizza')
+      saveRecentSearch('Coffee')
+      saveRecentSearch('Bakery')
+      saveRecentSearch('ramen')
+      saveRecentSearch('Sushi')
+      expect(readRecentSearches()).toEqual(['Sushi', 'ramen', 'Bakery', 'Coffee', 'Pizza'])
+      expect(clearRecentSearches()).toEqual([])
+      expect(readRecentSearches()).toEqual([])
+    }
+    finally {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: original })
+    }
+  })
+
+  test('searchBusinesses batches activeSurplusCount and filters by rescueOnly', async () => {
+    const world = await seedKitchens()
+    const created = await createSurplusBag('baeckerei-morgenrot', {
+      title: 'Evening Bread Bag',
+      originalPriceCents: 1600,
+      rescuePriceCents: 500,
+      quantityTotal: 3,
+      pickupStart: '18:00',
+      pickupEnd: '20:00',
+    })
+    expect(created.ok).toBe(true)
+
+    const all = await searchBusinesses({ limit: 20 })
+    const bakery = all.find(b => b.slug === 'baeckerei-morgenrot')
+    const osteria = all.find(b => b.slug === 'osteria-wupper')
+    expect(bakery?.activeSurplusCount).toBeGreaterThanOrEqual(1)
+    expect(osteria?.activeSurplusCount).toBe(0)
+
+    const rescueOnly = await searchBusinesses({ rescueOnly: true, limit: 20 })
+    expect(rescueOnly.map(b => b.slug)).toContain('baeckerei-morgenrot')
+    expect(rescueOnly.map(b => b.slug)).not.toContain('osteria-wupper')
+  })
+
+  test('qrDataUri generates scannable SVG data URIs and new UI surfaces are wired end-to-end', () => {
+    expect(qrDataUri('')).toBe('')
+    const uri = qrDataUri('R-4F2A')
+    expect(uri.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true)
+    expect(decodeURIComponent(uri)).toContain('<svg')
+
+    const placeBody = readFileSync('resources/partials/place-body.stx', 'utf8')
+    const groupSheets = readFileSync('resources/partials/place-group-sheets.stx', 'utf8')
+    const adminView = readFileSync('resources/views/admin.stx', 'utf8')
+    const ordersView = readFileSync('resources/views/orders.stx', 'utf8')
+    const savedView = readFileSync('resources/views/saved.stx', 'utf8')
+    const err404 = readFileSync('resources/views/errors/404.stx', 'utf8')
+    const err500 = readFileSync('resources/views/errors/500.stx', 'utf8')
+    const nativeHome = readFileSync('resources/native/Home.stx', 'utf8')
+    const nativeDiscover = readFileSync('resources/native/Discover.stx', 'utf8')
+    const nativeShares = readFileSync('resources/native/Shares.stx', 'utf8')
+
+    expect(placeBody).toContain('CheckoutLoyaltyBanner')
+    expect(placeBody).toContain('menuDietFilter')
+    expect(placeBody).toContain('storefront-select')
+    expect(groupSheets).toContain('qrDataUri(groupShareLink())')
+    expect(adminView).toContain('AdminMarketplaceConfig')
+    expect(adminView).not.toContain('window.Tipami')
+    expect(ordersView).toContain('qrDataUri(reservation.pickupCode)')
+    expect(ordersView).toContain('orderTab')
+    expect(savedView).toContain('filteredPlaces')
+    expect(err404).toContain('errPrefix')
+    expect(err500).toContain('server_error_title')
+    expect(nativeHome).toContain('native-home-rescue')
+    expect(nativeDiscover).toContain('native-discover-rescue')
+    expect(nativeShares).toContain('regionalFarms')
   })
 })

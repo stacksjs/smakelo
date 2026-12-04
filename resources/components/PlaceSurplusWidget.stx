@@ -18,6 +18,7 @@ defineClientPayload({ slug, reserveLabel, soldOutLabel, reservationSaved, reserv
 <script client lang="ts">
 import type { SurplusBagView } from '../../app/Actions/Business/surplus'
 import type { RescueConfirmation } from '../lib/rescue-reservation'
+import { qrDataUri } from '../functions/qr'
 import { ACCOUNT_CHANGED, apiGet, money } from '../functions/session'
 import { showToast } from '../functions/toast'
 import { pickupDayLabel } from '../lib/order-time'
@@ -122,6 +123,7 @@ void loadBags()
           </div>
           <p class="text-sm">{{ t('tipami_features.rescue_pay_short') }}</p>
           <div :if="reservations()[bag.id]" class="pickup-pass-card">
+            <img :src="qrDataUri(reservations()[bag.id]?.pickupCode || '')" alt="{{ t('tipami_features.rescue_qr_alt') }}" width="80" height="80" class="mb-1 p-1 h-20 w-20 bg-white rounded-lg">
             <span class="pickup-pass-label">{{ t('tipami_features.rescue_history_code') }}</span>
             <strong class="pickup-pass-code">{{ reservations()[bag.id]?.pickupCode }}</strong>
             <span :if="reservations()[bag.id]?.pickupDate" class="pickup-pass-window">{{ pickupDayLabel(reservations()[bag.id]?.pickupDate) }}</span>
