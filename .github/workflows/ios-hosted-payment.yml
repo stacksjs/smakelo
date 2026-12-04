@@ -39,6 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           runtime=$(xcrun simctl list --json runtimes | jq -er '[.runtimes[] | select(.isAvailable and (.identifier | contains(".iOS-")))] | max_by(.version | split(".") | map(tonumber)) | .identifier')
+          printf 'Using simulator runtime %s\n' "$runtime"
           simulator=$(xcrun simctl create 'Tipami Hosted Payment QA' com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
           trap 'xcrun simctl delete "$simulator"' EXIT
           TIPAMI_IOS_TEST_DEVICE="$simulator" bun tests/acceptance/ios-hosted-payment.ts \
@@ -49,5 +50,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: tipami-hosted-ios-payment
-          path: ${{ runner.temp }}/tipami-hosted-ios-payment/payment-evidence.json
+          path: |
+            ${{ runner.temp }}/tipami-hosted-ios-payment/payment-evidence.json
+            ${{ runner.temp }}/tipami-hosted-ios-payment/failed-payment.png
           retention-days: 7
