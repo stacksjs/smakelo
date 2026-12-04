@@ -981,10 +981,6 @@ onMount(() => {
                 <Icon :symbol="slot === draftSlot() ? 'largecircle.fill.circle' : 'circle'" :class="slot === draftSlot() ? 'text-[22px] text-fg' : 'text-[22px] text-fg-muted'" />
               </Pressable>
             </ScrollView>
-            <Button :class="ui.action" :disabled="!canSaveSchedule()" :title="copy.t('checkout.schedule')" testID="native-schedule-save" @click="saveSchedule()" />
-            <Pressable :class="ui.secondary" testID="native-schedule-cancel" @click="scheduling.set(false)">
-              <Text :class="ui.secondaryText" :text="copy.t('checkout.cancel')" />
-            </Pressable>
           </View>
         </View>
 
@@ -1153,4 +1149,10 @@ onMount(() => {
       </View>
     </View>
   </ScrollView>
+  <View :show="scheduling()" class="flex-row gap-2 shrink-0 px-4 py-3 bg-panel border-line border-t" testID="native-schedule-actions">
+    <Pressable :class="ui.secondary" class="flex-1" testID="native-schedule-cancel" @click="scheduling.set(false)">
+      <Text :class="ui.secondaryText" :text="copy.t('checkout.cancel')" />
+    </Pressable>
+    <Button :class="ui.action" class="flex-1" :disabled="!canSaveSchedule()" :title="copy.t('checkout.schedule')" testID="native-schedule-save" @click="saveSchedule()" />
+  </View>
 </View>

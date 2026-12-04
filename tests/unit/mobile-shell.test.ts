@@ -1562,6 +1562,13 @@ describe('native buyer changes', () => {
       screen.press(screen.byTestID('native-checkout-time-schedule')!)
       await screen.waitFor(() => shown('native-schedule-sheet'), 'the schedule sheet opens')
       expect(screen.texts()).toContain('Schedule pickup')
+      const scroller = screen.byTestID('native-checkout-scroll')!
+      const footer = screen.byTestID('native-schedule-actions')!
+      const layout = screen.all().find(node => node.children.includes(scroller))
+      expect(layout?.children).toContain(footer)
+      const containsSave = (node: NativeNode): boolean => node.props.testID === 'native-schedule-save'
+        || node.children.some(child => typeof child !== 'string' && containsSave(child))
+      expect(containsSave(footer)).toBe(true)
       expect(screen.byTestID('native-schedule-save')?.props.disabled).toBe(true)
       expect(screen.byTestID('native-quote-order')?.props.disabled).toBe(true)
       screen.press(visibleButton(screen, screen.texts().find(text => text.startsWith('10:30 AM'))!)!)
