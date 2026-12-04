@@ -6,7 +6,7 @@ import { nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
 import { openNativePayment } from '../lib/native-checkout'
 import { orderHistorySchedule } from '../lib/order-progress'
-import { placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
+import { pickupDayLabel, placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
 
 interface BuyerOrder {
   id: number
@@ -188,6 +188,7 @@ onMount(() => {
           <Text :text="nativeMoney(reservation.totalCents, reservation.currency === 'eur' ? '€' : '$', copy.locale)" :class="ui.body" />
         </View>
         <Text :text="reservation.businessName" :class="ui.body" />
+        <Text :show="reservation.pickupDate" :text="pickupDayLabel(reservation.pickupDate, copy.locale)" :class="ui.caption" />
         <Text :text="copy.t('tipami_features.rescue_pickup', { start: reservation.pickupStart, end: reservation.pickupEnd })" :class="ui.caption" />
         <Text :show="!reservation.collectedAt" :text="copy.t('tipami_features.rescue_history_code') + ' ' + reservation.pickupCode" class="font-semibold text-[15px] text-fg" />
         <Text :text="copy.t(reservation.collectedAt ? 'tipami_features.rescue_collected' : 'tipami_features.rescue_pay_at_pickup')" :class="ui.caption" />

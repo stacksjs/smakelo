@@ -16,6 +16,7 @@ defineClientPayload({ invalidCode, pickupNotFound, codeConflict, requestFailed }
 <script client lang="ts">
 import type { SurplusPickup } from '../../app/Actions/Business/surplus'
 import { ACCOUNT_CHANGED, authToken, money, send } from '../functions/session'
+import { pickupDayLabel } from '../lib/order-time'
 
 const slug = useReactiveProp<string>('slug', '')
 const code = state('')
@@ -104,6 +105,7 @@ async function submitPickup(operation: 'verify' | 'collect') {
       <div class="flex flex-wrap gap-2 items-center">
         <strong>{{ pickup()?.quantity }} × {{ pickup()?.title }}</strong>
         <span class="tabular-nums">{{ money(pickup()?.totalCents ?? 0, pickup()?.currency) }}</span>
+        <span :if="pickup()?.pickupDate">{{ pickupDayLabel(pickup()?.pickupDate) }}</span>
         <span>{{ pickup()?.pickupStart }} - {{ pickup()?.pickupEnd }}</span>
       </div>
       <p :if="pickup()?.collectedAt" role="status" class="font-semibold">{{ collectedLabel }}</p>

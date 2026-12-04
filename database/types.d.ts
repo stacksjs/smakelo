@@ -2668,6 +2668,7 @@ declare module '@stacksjs/database' {
       is_recurring: number
       recurring_days: string
       photo_url: string
+      published_on: string | null
     }
     surplus_reservation_details: {
       // columns
@@ -2678,6 +2679,7 @@ declare module '@stacksjs/database' {
       currency: string
       pickup_start: string
       pickup_end: string
+      pickup_date: string | null
       collected_at: string | null
       collected_by_user_id: number | null
     }

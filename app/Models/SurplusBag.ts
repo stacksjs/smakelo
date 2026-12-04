@@ -103,5 +103,10 @@ export default defineModel({
       default: '',
       validation: { rule: schema.string().max(500) },
     },
+    publishedOn: {
+      order: 14,
+      nullable: true,
+      validation: { rule: schema.string().max(10) },
+    },
   },
 } as const)

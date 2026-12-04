@@ -26,6 +26,10 @@ export default defineModel({
       required: true,
       validation: { rule: schema.string().required().max(20) },
     },
+    pickupDate: {
+      nullable: true,
+      validation: { rule: schema.string().max(10) },
+    },
     collectedAt: {
       nullable: true,
       validation: { rule: schema.string().max(30) },

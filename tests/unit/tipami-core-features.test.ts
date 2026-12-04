@@ -38,6 +38,58 @@ async function seedKitchens() {
 }
 
 describe('Tipami 10 core product features', () => {
+  test('recurring rescue bags publish stock once per merchant-local pickup date', async () => {
+    const world = await seedKitchens()
+    database.connection().query('UPDATE markets SET timezone = ? WHERE slug = ?').run('America/Los_Angeles', world.marketSlug)
+    const [bagId] = database.seed('surplus_bags', [{
+      uuid: crypto.randomUUID(), business_id: world.bakeryId, title: 'Daily Bread Bag',
+      original_price_cents: 1200, rescue_price_cents: 450, quantity_total: 2, quantity_remaining: 0,
+      pickup_start: '17:00', pickup_end: '21:00', is_active: 1, is_recurring: 1,
+      recurring_days: '[4,5]', created_at: '2026-12-03 20:00:00', updated_at: '2026-12-03 23:55:00',
+    }])
+    const stock = () => database.connection().query('SELECT quantity_remaining, is_active FROM surplus_bags WHERE id = ?').get(bagId)
+
+    // Midnight UTC still falls on Thursday at this kitchen.
+    expect(await syncRecurringSurplusBags(new Date('2026-12-04T01:00:00Z'))).toEqual({ republished: 0, expired: 0 })
+    expect(stock()).toEqual({ quantity_remaining: 0, is_active: 1 })
+
+    const buyer = { visitorToken: null, userId: world.userId }
+    const friday = new Date('2026-12-04T17:00:00Z')
+    expect(await activeSurplusBags({ market: world.marketSlug, includeSoldOut: true }, friday)).toEqual([])
+    expect(await reserveSurplusBag(bagId, buyer, 1, undefined, friday)).toMatchObject({ ok: false, status: 409 })
+
+    // The previous evening's expiry job was missed. Friday still gets fresh stock.
+    const results = await Promise.all([syncRecurringSurplusBags(friday), syncRecurringSurplusBags(friday)])
+    expect(results.reduce((total, result) => total + result.republished, 0)).toBe(1)
+    expect(stock()).toEqual({ quantity_remaining: 2, is_active: 1 })
+    const attempt = crypto.randomUUID()
+    const reservation = await reserveSurplusBag(bagId, buyer, 1, attempt, friday)
+    expect(reservation).toMatchObject({ ok: true, quantityRemaining: 1, reservation: { pickupDate: '2026-12-04' } })
+
+    // The exact pickup deadline also closes ordering before the next scheduler run.
+    const fridayClose = new Date('2026-12-05T05:00:00Z')
+    expect(await activeSurplusBags({ market: world.marketSlug }, fridayClose)).toEqual([])
+    expect(await reserveSurplusBag(bagId, buyer, 1, undefined, fridayClose)).toMatchObject({ ok: false, status: 409 })
+
+    // Saturday is excluded even when Friday's stock was still active.
+    const saturday = new Date('2026-12-05T17:00:00Z')
+    expect(await syncRecurringSurplusBags(saturday)).toEqual({ republished: 0, expired: 1 })
+    expect(stock()).toEqual({ quantity_remaining: 1, is_active: 0 })
+    expect(await reserveSurplusBag(bagId, buyer, 1, attempt, saturday))
+      .toMatchObject({ ok: true, replayed: true, reservation: { pickupDate: '2026-12-04' } })
+
+    const mondayBag = await createSurplusBag('baeckerei-morgenrot', {
+      title: 'Monday Bakery Bag', originalPriceCents: 1200, rescuePriceCents: 450, quantityTotal: 2,
+      pickupStart: '17:00', pickupEnd: '21:00', isRecurring: true, recurringDays: [1],
+    }, saturday)
+    expect(mondayBag).toMatchObject({ ok: true, bag: { quantityTotal: 2, quantityRemaining: 0 } })
+    expect(await activeSurplusBags({ market: world.marketSlug }, saturday)).toEqual([])
+    const monday = new Date('2026-12-07T17:00:00Z')
+    expect(await syncRecurringSurplusBags(monday)).toEqual({ republished: 1, expired: 0 })
+    expect(await activeSurplusBags({ market: world.marketSlug }, monday))
+      .toMatchObject([{ title: 'Monday Bakery Bag', quantityRemaining: 2 }])
+  })
+
   test('surplus rescue bags support creation, atomic reservation, decrement, and sold-out rejection', async () => {
     const world = await seedKitchens()
     const created = await createSurplusBag('baeckerei-morgenrot', {
@@ -231,6 +283,7 @@ describe('Tipami 10 core product features', () => {
     expect(tooSmallDiscount.ok).toBe(false)
 
     // 2. Recurring rescue bag + reservation + merchant QR/code pickup redemption + scheduler republish
+    const pickupDay = new Date('2026-12-03T16:00:00Z')
     const recurring = await createSurplusBag('baeckerei-morgenrot', {
       title: 'Daily Sourdough Rescue Bag',
       originalPriceCents: 1600,
@@ -240,12 +293,12 @@ describe('Tipami 10 core product features', () => {
       pickupEnd: '23:55',
       isRecurring: true,
       recurringDays: [0, 1, 2, 3, 4, 5, 6],
-    })
+    }, pickupDay)
     expect(recurring.ok).toBe(true)
     if (!recurring.ok)
       return
 
-    const reserved = await reserveSurplusBag(recurring.bag.id, { visitorToken: 'v-qr', userId: world.userId }, 1)
+    const reserved = await reserveSurplusBag(recurring.bag.id, { visitorToken: 'v-qr', userId: world.userId }, 1, undefined, pickupDay)
     expect(reserved.ok).toBe(true)
     if (!reserved.ok)
       return
@@ -263,7 +316,7 @@ describe('Tipami 10 core product features', () => {
 
     // Simulate next morning for scheduler republish
     await db.unsafe('UPDATE surplus_bags SET is_active = 0, updated_at = ? WHERE id = ?', ['2026-01-01T00:00:00Z', recurring.bag.id]).execute()
-    const synced = await syncRecurringSurplusBags(new Date('2026-12-03T10:00:00Z'))
+    const synced = await syncRecurringSurplusBags(new Date('2026-12-04T16:00:00Z'))
     expect(synced.republished).toBeGreaterThanOrEqual(1)
 
     // 3. Direct 50%-off checkout stamp card preview & application

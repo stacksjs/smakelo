@@ -51,13 +51,13 @@ test('a lost rescue response reuses the saved attempt after reopening the native
       return {
         status: 200,
         ok: true,
-        body: { data: { reservation: { pickupCode: 'RES-012ABC' }, quantityRemaining: 0 } },
+        body: { data: { reservation: { pickupCode: 'RES-012ABC', pickupDate: '2026-12-04', pickupStart: '17:30', pickupEnd: '19:00' }, quantityRemaining: 0 } },
       }
     }),
   }
   await expect(nativeCheckout(api, host, 'a-shop').reserveRescueBag(10)).rejects.toThrow('Lost response')
   expect(await nativeCheckout(api, host, 'a-shop').reserveRescueBag(10))
-    .toMatchObject({ confirmation: { pickupCode: 'RES-012ABC', quantityRemaining: 0 } })
+    .toMatchObject({ confirmation: { pickupCode: 'RES-012ABC', pickupDate: '2026-12-04', pickupStart: '17:30', pickupEnd: '19:00', quantityRemaining: 0 } })
   expect(keys).toEqual([keys[0], keys[0]])
   expect(randomCalls).toBe(1)
   await nativeCheckout(api, host, 'a-shop').reserveRescueBag(10)

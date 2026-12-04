@@ -1,9 +1,10 @@
-import { db } from '@stacksjs/database/runtime'
-import { getMarketplaceConfig } from '../Config/marketplace'
-import { marketTimezone } from '../Business/business-hours'
-import { localTime } from '../Business/hours'
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { getMarketplaceConfig, parseBusinessFeatures } from '../Config/marketplace'
+import { orderInstant } from '../Order/arrival-window'
+import { marketTimezone } from './business-hours'
+import { localTime } from './hours'
 
-function parsePickupMinutes(hhmm: string): number | null {
+export function parsePickupMinutes(hhmm: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm ?? '').trim())
   if (!match)
     return null
@@ -14,76 +15,83 @@ function parsePickupMinutes(hhmm: string): number | null {
   return h * 60 + m
 }
 
-function parseRecurringDays(raw: unknown): number[] {
+export function parseRecurringDays(raw: unknown): number[] {
   if (Array.isArray(raw))
-    return raw.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6)
+    return [...new Set(raw.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
   if (typeof raw === 'string' && raw.trim().startsWith('[')) {
     try {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed))
-        return parsed.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6)
+        return parseRecurringDays(parsed)
     }
     catch {}
   }
   return []
 }
 
-/**
- * Refresh daily recurring Rescue Bags for today's weekday and expire any
- * non-recurring bags whose pickup window has closed.
- */
+export function surplusScheduleFor(row: Record<string, unknown>, now: Date) {
+  const timezone = marketTimezone(row.timezone)
+  const local = localTime(now, timezone)
+  const days = parseRecurringDays(row.recurring_days)
+  const endMinute = parsePickupMinutes(String(row.pickup_end ?? ''))
+  const latestLegacyChange = orderInstant(row.updated_at ?? row.created_at)
+  const publishedOn = typeof row.published_on === 'string' ? row.published_on
+    : latestLegacyChange === null ? null : localTime(new Date(latestLegacyChange), timezone).date
+
+  return {
+    date: local.date,
+    publishedOn,
+    runsToday: days.length === 0 || days.includes(local.dayOfWeek),
+    beforeClose: endMinute !== null && local.minuteOfDay < endMinute,
+    passedClose: endMinute !== null && local.minuteOfDay >= endMinute,
+  }
+}
+
+/** Publish each recurring bag once per scheduled market day and close expired stock. */
 export async function syncRecurringSurplusBags(now = new Date()): Promise<{ republished: number, expired: number }> {
   const config = await getMarketplaceConfig()
   if (!config.features.rescueBags)
     return { republished: 0, expired: 0 }
 
-  const rows = await db.unsafe(`
-    SELECT
-      sb.id, sb.quantity_total, sb.quantity_remaining, sb.pickup_start, sb.pickup_end,
-      sb.is_active, sb.is_recurring, sb.recurring_days, sb.updated_at,
-      m.timezone
-    FROM surplus_bags sb
-    JOIN businesses b ON b.id = sb.business_id
-    LEFT JOIN markets m ON m.id = b.market_id
-    WHERE b.deleted_at IS NULL
-  `).execute() as unknown as Array<Record<string, unknown>>
+  return await db.transaction(async () => {
+    const rows = await db.unsafe(`
+      SELECT sb.id, sb.pickup_end, sb.is_active, sb.is_recurring, sb.recurring_days,
+        sb.published_on, sb.created_at, sb.updated_at, b.features_json, m.timezone
+      FROM surplus_bags sb
+      JOIN businesses b ON b.id = sb.business_id
+      LEFT JOIN markets m ON m.id = b.market_id
+      WHERE b.deleted_at IS NULL AND (sb.is_active = 1 OR sb.is_recurring = 1)
+    `).execute() as unknown as Array<Record<string, unknown>>
 
-  let republished = 0
-  let expired = 0
-
-  for (const row of rows) {
-    const tz = marketTimezone(row.timezone ? String(row.timezone) : null)
-    const local = localTime(now, tz)
-    const endMin = parsePickupMinutes(String(row.pickup_end ?? '21:00'))
-    const isRecurring = Number(row.is_recurring ?? 0) === 1
-    const isActive = Number(row.is_active ?? 1) === 1
-
-    if (isRecurring) {
-      const days = parseRecurringDays(row.recurring_days)
-      const runsToday = days.length === 0 || days.includes(local.dayOfWeek)
-      const beforeWindowEnd = endMin === null || local.minuteOfDay <= endMin
-      const updatedToday = String(row.updated_at ?? '').slice(0, 10) === now.toISOString().slice(0, 10)
-
-      if (runsToday && beforeWindowEnd && (!isActive || (!updatedToday && Number(row.quantity_remaining ?? 0) === 0))) {
+    let republished = 0
+    let expired = 0
+    const updatedAt = now.toISOString()
+    for (const row of rows) {
+      const { date, publishedOn, runsToday, beforeClose, passedClose } = surplusScheduleFor(row, now)
+      const recurring = Number(row.is_recurring) === 1
+      const active = Number(row.is_active) === 1
+      const canPublish = runsToday && beforeClose && parseBusinessFeatures(row.features_json).rescueBagsEnabled
+      if (recurring && canPublish && (!publishedOn || publishedOn < date)) {
         await db.unsafe(
-          'UPDATE surplus_bags SET is_active = 1, quantity_remaining = quantity_total, updated_at = ? WHERE id = ?',
-          [now.toISOString(), Number(row.id)],
+          'UPDATE surplus_bags SET is_active = 1, quantity_remaining = quantity_total, published_on = ?, updated_at = ? WHERE id = ?',
+          [date, updatedAt, Number(row.id)],
         ).execute()
         republished += 1
-        continue
+      }
+      else if (active && (recurring ? !canPublish || publishedOn !== date : config.surplus.autoExpirePastWindow && passedClose)) {
+        await db.unsafe(
+          'UPDATE surplus_bags SET is_active = 0, published_on = ?, updated_at = ? WHERE id = ?',
+          [recurring ? publishedOn : null, updatedAt, Number(row.id)],
+        ).execute()
+        expired += 1
+      }
+      else if (recurring && !row.published_on && publishedOn) {
+        await db.unsafe('UPDATE surplus_bags SET published_on = ? WHERE id = ?', [publishedOn, Number(row.id)]).execute()
       }
     }
 
-    if (config.surplus.autoExpirePastWindow && isActive && endMin !== null && local.minuteOfDay > endMin) {
-      await db.unsafe(
-        'UPDATE surplus_bags SET is_active = 0, updated_at = ? WHERE id = ?',
-        [now.toISOString(), Number(row.id)],
-      ).execute()
-      expired += 1
-    }
-  }
-
-  return { republished, expired }
+    return { republished, expired }
+  }, sqliteWriteOptions())
 }
 
 /**

@@ -17,8 +17,10 @@ defineClientPayload({ slug, reserveLabel, soldOutLabel, reservationSaved, reserv
 
 <script client lang="ts">
 import type { SurplusBagView } from '../../app/Actions/Business/surplus'
+import type { RescueConfirmation } from '../lib/rescue-reservation'
 import { ACCOUNT_CHANGED, apiGet, money } from '../functions/session'
 import { showToast } from '../functions/toast'
+import { pickupDayLabel } from '../lib/order-time'
 import { reserveRescueBag } from '../lib/web-rescue-reservation'
 
 const placeSlug = {{ slug }}
@@ -29,12 +31,12 @@ const errorLabel = {{ reservationError }}
 
 const bags = state<SurplusBagView[]>([])
 const busyId = state<number | null>(null)
-const codes = state<Record<number, string>>({})
+const reservations = state<Record<number, RescueConfirmation>>({})
 const unconfirmedId = state<number | null>(null)
 let buyerVersion = 0
 useEventListener(ACCOUNT_CHANGED, () => {
   buyerVersion++
-  codes.set({})
+  reservations.set({})
   busyId.set(null)
   unconfirmedId.set(null)
 })
@@ -67,7 +69,7 @@ async function reserveBag(bag: SurplusBagView) {
       return
     }
     bags.set(bags().map(item => item.id === bag.id ? { ...item, quantityRemaining: confirmation.quantityRemaining } : item))
-    codes.set({ ...codes(), [bag.id]: confirmation.pickupCode })
+    reservations.set({ ...reservations(), [bag.id]: confirmation })
     showToast(savedLabel, 'success')
   }
   catch {
@@ -119,13 +121,14 @@ void loadBags()
             <strong class="rescue-price-now">{{ money(bag.rescuePriceCents, bag.currency) }}</strong>
           </div>
           <p class="text-sm">{{ t('tipami_features.rescue_pay_short') }}</p>
-          <div :if="codes()[bag.id]" class="pickup-pass-card">
+          <div :if="reservations()[bag.id]" class="pickup-pass-card">
             <span class="pickup-pass-label">{{ t('tipami_features.rescue_history_code') }}</span>
-            <strong class="pickup-pass-code">{{ codes()[bag.id] }}</strong>
-            <span class="pickup-pass-window">{{ bag.pickupStart }} - {{ bag.pickupEnd }}</span>
+            <strong class="pickup-pass-code">{{ reservations()[bag.id]?.pickupCode }}</strong>
+            <span :if="reservations()[bag.id]?.pickupDate" class="pickup-pass-window">{{ pickupDayLabel(reservations()[bag.id]?.pickupDate) }}</span>
+            <span class="pickup-pass-window">{{ reservations()[bag.id]?.pickupStart }} - {{ reservations()[bag.id]?.pickupEnd }}</span>
           </div>
           <p :if="unconfirmedId() === bag.id" role="status" class="text-sm">{{ reservationUnconfirmed }}</p>
-          <a :if="codes()[bag.id] || unconfirmedId() === bag.id" href="{{ ordersPath }}" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('tipami_features.rescue_history_link') }}</a>
+          <a :if="reservations()[bag.id] || unconfirmedId() === bag.id" href="{{ ordersPath }}" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ t('tipami_features.rescue_history_link') }}</a>
           <button
             type="button"
             class="storefront-cta-small"

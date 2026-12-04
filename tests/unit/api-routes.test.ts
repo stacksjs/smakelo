@@ -3578,7 +3578,7 @@ describe('what a signed-in stranger still may not do', () => {
 
     const buyer = { authorization: `Bearer ${await signIn()}` }
     expect((await post('/account/link', {}, { ...guest, ...buyer })).body.data.linked).toBe(true)
-    expect((await get('/orders/mine', buyer)).body.surplusReservations).toEqual([receipt])
+    expect((await get('/orders/mine', buyer)).body.surplusReservations).toEqual([{ ...receipt, pickupDate: null }])
     expect((await get('/orders/mine', guest)).body.surplusReservations).toEqual([])
   })
 
@@ -3667,7 +3667,7 @@ describe('what a signed-in stranger still may not do', () => {
     const verified = await post(verify, code, auth(staff))
     expect(verified).toEqual({ status: 200, body: { data: {
       id: reservation.id, title: 'Rescue Box', quantity: 1, totalCents: 400, currency: 'usd',
-      pickupStart: '17:30', pickupEnd: '19:00', collectedAt: null,
+      pickupStart: '17:30', pickupEnd: '19:00', pickupDate: reservation.pickupDate, collectedAt: null,
     } } })
     expect((await post(collect, { ...code, reservationId: reservation.id + 1 }, auth(staff))).status).toBe(404)
     expect((await get('/orders/mine', guest)).body.surplusReservations[0].collectedAt).toBeNull()

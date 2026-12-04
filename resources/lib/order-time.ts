@@ -36,6 +36,11 @@ export function orderDayLabel(instant: string, timeZone: string, locale = orderT
   }).format(new Date(instant))
 }
 
+/** A pickup date is already in the merchant's calendar. Format it without shifting the day. */
+export function pickupDayLabel(date: string | null | undefined, locale = orderTimeLocale()): string {
+  return date ? orderDayLabel(`${date}T12:00:00Z`, 'UTC', locale) : ''
+}
+
 export function orderSlotLabel(instant: string, timeZone: string, locale = orderTimeLocale()): string {
   return new Intl.DateTimeFormat(locale, {
     timeZone,

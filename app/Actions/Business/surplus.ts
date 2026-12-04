@@ -2,7 +2,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { evaluateConfigurableSurplusBag, getMarketplaceConfig, parseBusinessFeatures } from '../Config/marketplace'
 import { normalizePlacementKey } from '../Order/placement-attempt'
 import { visualFor } from './identity'
-import { notifySaversOfSurplusDrop } from './surplus-schedule'
+import { notifySaversOfSurplusDrop, parsePickupMinutes, parseRecurringDays, surplusScheduleFor } from './surplus-schedule'
 import { customerForBuyer, customerIdsForBuyer } from '../Visitor/identity'
 
 /**
@@ -66,6 +66,7 @@ export interface SurplusReservationView {
   pickupCode: string
   pickupStart: string
   pickupEnd: string
+  pickupDate: string | null
   status: string
   collectedAt: string | null
   redeemedAt: string | null
@@ -86,6 +87,7 @@ function toReservationView(row: Record<string, unknown>): SurplusReservationView
     pickupCode: String(row.pickup_code),
     pickupStart: String(row.pickup_start ?? '19:30'),
     pickupEnd: String(row.pickup_end ?? '21:00'),
+    pickupDate: row.pickup_date == null ? null : String(row.pickup_date),
     status: String(row.status ?? 'reserved'),
     collectedAt: collected,
     redeemedAt: collected,
@@ -94,7 +96,7 @@ function toReservationView(row: Record<string, unknown>): SurplusReservationView
 
 const reservationSelect = `
   SELECT sr.id, sr.uuid, sr.surplus_bag_id, sr.customer_id, sr.quantity, sr.total_cents, sr.pickup_code, sr.status, sr.redeemed_at,
-    sb.title, sb.quantity_remaining, b.slug AS business_slug, b.name AS business_name, details.collected_at,
+    sb.title, sb.quantity_remaining, b.slug AS business_slug, b.name AS business_name, details.collected_at, details.pickup_date,
     COALESCE(details.pickup_start, sb.pickup_start) AS pickup_start,
     COALESCE(details.pickup_end, sb.pickup_end) AS pickup_end,
     COALESCE(details.currency, m.currency, 'usd') AS currency
@@ -123,7 +125,7 @@ export async function surplusReservationsForBuyer(visitorToken: unknown, userId:
 }
 
 export type SurplusPickup = Pick<SurplusReservationView,
-  'id' | 'title' | 'quantity' | 'totalCents' | 'currency' | 'pickupStart' | 'pickupEnd' | 'collectedAt'>
+  'id' | 'title' | 'quantity' | 'totalCents' | 'currency' | 'pickupStart' | 'pickupEnd' | 'pickupDate' | 'collectedAt'>
 
 type PickupFailure = { ok: false, status: 404 | 409 | 422, code: 'pickup_not_found' | 'pickup_code_conflict' | 'invalid_pickup_code' }
 type PickupResult = { ok: true, pickup: SurplusPickup } | PickupFailure
@@ -131,8 +133,8 @@ type FoundPickup = { ok: true, reservation: SurplusReservationView } | PickupFai
 type RecordedPickup = { ok: true, reservation: SurplusReservationView, replayed: boolean } | PickupFailure
 
 function pickupSummary(reservation: SurplusReservationView): SurplusPickup {
-  const { id, title, quantity, totalCents, currency, pickupStart, pickupEnd, collectedAt } = reservation
-  return { id, title, quantity, totalCents, currency, pickupStart, pickupEnd, collectedAt }
+  const { id, title, quantity, totalCents, currency, pickupStart, pickupEnd, pickupDate, collectedAt } = reservation
+  return { id, title, quantity, totalCents, currency, pickupStart, pickupEnd, pickupDate, collectedAt }
 }
 
 async function findSurplusPickup(businessSlug: string, input: unknown, reservationId?: number): Promise<FoundPickup> {
@@ -178,12 +180,12 @@ async function recordSurplusPickup(
     const collectedAt = new Date().toISOString()
     await db.unsafe(`
       INSERT INTO surplus_reservation_details
-        (reservation_id, currency, pickup_start, pickup_end, collected_at, collected_by_user_id)
-      VALUES (?, ?, ?, ?, ?, ?)
+        (reservation_id, currency, pickup_start, pickup_end, pickup_date, collected_at, collected_by_user_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (reservation_id) DO UPDATE SET
         collected_at = excluded.collected_at,
         collected_by_user_id = excluded.collected_by_user_id
-    `, [reservation.id, reservation.currency, reservation.pickupStart, reservation.pickupEnd, collectedAt, staffId]).execute()
+    `, [reservation.id, reservation.currency, reservation.pickupStart, reservation.pickupEnd, reservation.pickupDate, collectedAt, staffId]).execute()
     await db.unsafe("UPDATE surplus_reservations SET status = 'picked_up', redeemed_at = ? WHERE id = ?", [collectedAt, reservation.id]).execute()
     return { ok: true, replayed: false, reservation: { ...reservation, status: 'picked_up', collectedAt, redeemedAt: collectedAt } }
   }, sqliteWriteOptions())
@@ -210,20 +212,6 @@ function parseTags(raw: unknown): string[] {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed))
         return parsed.map(v => String(v).trim().toLowerCase()).filter(Boolean).slice(0, 8)
-    }
-    catch {}
-  }
-  return []
-}
-
-function parseDays(raw: unknown): number[] {
-  if (Array.isArray(raw))
-    return [...new Set(raw.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
-  if (typeof raw === 'string' && raw.trim().startsWith('[')) {
-    try {
-      const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed))
-        return [...new Set(parsed.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
     }
     catch {}
   }
@@ -272,7 +260,7 @@ function toBagView(row: Record<string, unknown>): SurplusBagView {
     pickupEnd: String(row.pickup_end ?? '21:00'),
     dietaryTags: parseTags(row.dietary_tags),
     isRecurring: Number(row.is_recurring ?? 0) === 1,
-    recurringDays: parseDays(row.recurring_days),
+    recurringDays: parseRecurringDays(row.recurring_days),
     photo: customPhoto || visual.photo,
     hue: visual.hue,
     hueEnd: visual.hueEnd,
@@ -284,7 +272,7 @@ export async function activeSurplusBags(options: {
   businessSlug?: string
   limit?: number
   includeSoldOut?: boolean
-} = {}): Promise<SurplusBagView[]> {
+} = {}, now = new Date()): Promise<SurplusBagView[]> {
   const config = await getMarketplaceConfig()
   if (!config.features.rescueBags)
     return []
@@ -306,34 +294,42 @@ export async function activeSurplusBags(options: {
     params.push(options.market)
   }
 
-  params.push(limit)
+  const bags: SurplusBagView[] = []
+  const pageSize = 48
+  for (let offset = 0; bags.length < limit; offset += pageSize) {
+    const rows = await db.unsafe(`
+      SELECT sb.*, b.slug AS business_slug, b.name AS business_name, b.city, b.cuisine,
+        b.type AS business_type, b.features_json, m.timezone, COALESCE(m.currency, 'usd') AS currency
+      FROM surplus_bags sb
+      JOIN businesses b ON b.id = sb.business_id
+      LEFT JOIN markets m ON m.id = b.market_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY sb.quantity_remaining DESC, sb.id DESC
+      LIMIT ? OFFSET ?
+    `, [...params, pageSize, offset]).execute() as unknown as Array<Record<string, unknown>>
 
-  const rows = await db.unsafe(`
-    SELECT
-      sb.*,
-      b.slug AS business_slug,
-      b.name AS business_name,
-      b.city,
-      b.cuisine,
-      b.type AS business_type,
-      b.features_json,
-      COALESCE(m.currency, 'usd') AS currency
-    FROM surplus_bags sb
-    JOIN businesses b ON b.id = sb.business_id
-    LEFT JOIN markets m ON m.id = b.market_id
-    WHERE ${where.join(' AND ')}
-    ORDER BY sb.quantity_remaining DESC, sb.id DESC
-    LIMIT ?
-  `, params).execute() as unknown as Array<Record<string, unknown>>
-
-  return rows
-    .filter(row => parseBusinessFeatures(row.features_json).rescueBagsEnabled)
-    .map(toBagView)
+    for (const row of rows) {
+      if (!parseBusinessFeatures(row.features_json).rescueBagsEnabled)
+        continue
+      if (Number(row.is_recurring) === 1) {
+        const { date, publishedOn, runsToday, beforeClose } = surplusScheduleFor(row, now)
+        if (!runsToday || !beforeClose || publishedOn !== date)
+          continue
+      }
+      bags.push(toBagView(row))
+      if (bags.length === limit)
+        return bags
+    }
+    if (rows.length < pageSize)
+      break
+  }
+  return bags
 }
 
 export async function createSurplusBag(
   businessSlug: string,
   input: CreateSurplusBagInput,
+  now = new Date(),
 ): Promise<{ ok: true, bag: SurplusBagView } | { ok: false, status: 403 | 404 | 422, reason: string }> {
   const config = await getMarketplaceConfig()
   if (!config.features.rescueBags)
@@ -345,11 +341,16 @@ export async function createSurplusBag(
   const pickupEnd = String(input.pickupEnd ?? config.surplus.defaultPickupEnd).trim().slice(0, 20) || config.surplus.defaultPickupEnd
   const dietaryTags = parseTags(input.dietaryTags)
   const isRecurring = Boolean(input.isRecurring)
-  const recurringDays = parseDays(input.recurringDays)
+  const recurringDays = parseRecurringDays(input.recurringDays)
   const photoUrl = safePhotoUrl(input.photoUrl)
 
   if (title.length < 3)
     return { ok: false, status: 422, reason: 'Give the rescue bag a short title (at least 3 characters).' }
+
+  const startMinute = parsePickupMinutes(pickupStart)
+  const endMinute = parsePickupMinutes(pickupEnd)
+  if (startMinute === null || endMinute === null || startMinute >= endMinute)
+    return { ok: false, status: 422, reason: 'Enter a pickup window that ends after it starts on the same day.' }
 
   const validated = evaluateConfigurableSurplusBag({
     originalPriceCents: Number(input.originalPriceCents ?? 0),
@@ -361,7 +362,7 @@ export async function createSurplusBag(
     return { ok: false, status: 422, reason: validated.reason }
 
   const biz = await db.unsafe(`
-    SELECT b.id, b.slug, b.name, b.city, b.cuisine, b.type, b.features_json, COALESCE(m.currency, 'usd') AS currency
+    SELECT b.id, b.slug, b.name, b.city, b.cuisine, b.type, b.features_json, m.timezone, COALESCE(m.currency, 'usd') AS currency
     FROM businesses b
     LEFT JOIN markets m ON m.id = b.market_id
     WHERE b.slug = ? AND b.deleted_at IS NULL
@@ -375,11 +376,15 @@ export async function createSurplusBag(
   if (!parseBusinessFeatures(business.features_json).rescueBagsEnabled)
     return { ok: false, status: 403, reason: 'Enable Rescue Bags in your kitchen feature settings first.' }
 
+  const { date, runsToday, beforeClose } = surplusScheduleFor({
+    timezone: business.timezone, pickup_end: pickupEnd, recurring_days: recurringDays,
+  }, now)
+  const active = !isRecurring || (runsToday && beforeClose)
   const uuid = crypto.randomUUID()
   await db.unsafe(`
     INSERT INTO surplus_bags
-      (uuid, business_id, title, description, original_price_cents, rescue_price_cents, quantity_total, quantity_remaining, pickup_start, pickup_end, dietary_tags, is_active, is_recurring, recurring_days, photo_url)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+      (uuid, business_id, title, description, original_price_cents, rescue_price_cents, quantity_total, quantity_remaining, pickup_start, pickup_end, dietary_tags, is_active, is_recurring, recurring_days, photo_url, published_on)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `, [
     uuid,
     Number(business.id),
@@ -388,13 +393,15 @@ export async function createSurplusBag(
     validated.originalPriceCents,
     validated.rescuePriceCents,
     validated.quantityTotal,
-    validated.quantityTotal,
+    active ? validated.quantityTotal : 0,
     pickupStart,
     pickupEnd,
     JSON.stringify(dietaryTags),
+    active ? 1 : 0,
     isRecurring ? 1 : 0,
     JSON.stringify(recurringDays),
     photoUrl,
+    active ? date : null,
   ]).execute()
 
   const inserted = await db.unsafe(`
@@ -414,7 +421,8 @@ export async function createSurplusBag(
   `, [uuid]).execute() as unknown as Array<Record<string, unknown>>
 
   const bag = toBagView(inserted[0]!)
-  void notifySaversOfSurplusDrop(Number(business.id), bag.id).catch(() => {})
+  if (active)
+    void notifySaversOfSurplusDrop(Number(business.id), bag.id).catch(() => {})
   return { ok: true, bag }
 }
 
@@ -438,6 +446,7 @@ export async function reserveSurplusBag(
   buyer: { visitorToken: unknown, userId: number | null },
   quantityInput = 1,
   idempotencyKey?: unknown,
+  now = new Date(),
 ): Promise<{ ok: true, replayed: boolean, reservation: SurplusReservationView, quantityRemaining: number } | { ok: false, status: 403 | 404 | 409 | 422, reason: string }> {
   const config = await getMarketplaceConfig()
   if (!Number.isSafeInteger(bagId) || bagId < 1)
@@ -482,6 +491,7 @@ export async function reserveSurplusBag(
         b.slug AS business_slug,
         b.name AS business_name,
         b.features_json,
+        m.timezone,
         COALESCE(m.currency, 'usd') AS currency
       FROM surplus_bags sb
       JOIN businesses b ON b.id = sb.business_id
@@ -495,6 +505,10 @@ export async function reserveSurplusBag(
       return { ok: false as const, status: 404 as const, reason: 'Rescue bag not found.' }
     if (!parseBusinessFeatures(bag.features_json).rescueBagsEnabled)
       return { ok: false as const, status: 403 as const, reason: 'This kitchen has paused rescue bags.' }
+
+    const pickup = surplusScheduleFor(bag, now)
+    if (Number(bag.is_recurring) === 1 && (!pickup.runsToday || !pickup.beforeClose || pickup.publishedOn !== pickup.date))
+      return { ok: false as const, status: 409 as const, reason: 'This rescue bag is not available for pickup today.' }
 
     const remaining = Number(bag.quantity_remaining ?? 0)
     if (remaining < quantity)
@@ -520,11 +534,11 @@ export async function reserveSurplusBag(
     if (!inserted)
       throw new Error('Rescue bag reservation could not be saved.')
 
-    const reservation = toReservationView({ ...bag, ...inserted })
+    const reservation = toReservationView({ ...bag, ...inserted, pickup_date: pickup.date })
     await db.unsafe(`
-      INSERT INTO surplus_reservation_details (reservation_id, currency, pickup_start, pickup_end)
-      VALUES (?, ?, ?, ?)
-    `, [reservation.id, reservation.currency, reservation.pickupStart, reservation.pickupEnd]).execute()
+      INSERT INTO surplus_reservation_details (reservation_id, currency, pickup_start, pickup_end, pickup_date)
+      VALUES (?, ?, ?, ?, ?)
+    `, [reservation.id, reservation.currency, reservation.pickupStart, reservation.pickupEnd, reservation.pickupDate]).execute()
 
     return {
       ok: true as const,

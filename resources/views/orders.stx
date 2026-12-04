@@ -77,6 +77,7 @@ defineClientPayload({ historyLabels, historyLocale })
                 <span class="tabular-nums text-[15px]">{{ money(reservation.totalCents, reservation.currency) }}</span>
               </div>
               <a :href="placePath(reservation.businessSlug)" class="inline-flex items-center min-h-11 text-sm underline underline-offset-4">{{ reservation.businessName }}</a>
+              <p :if="reservation.pickupDate" class="text-sm">{{ pickupDayLabel(reservation.pickupDate) }}</p>
               <p class="text-sm" style="color: var(--ink-soft)">{{ t('order.pickup') }} {{ reservation.pickupStart }} - {{ reservation.pickupEnd }}</p>
               <p :if="reservation.collectedAt" class="mt-3 font-semibold text-sm">{{ t('tipami_features.rescue_collected') }}</p>
               <div :if="!reservation.collectedAt" class="grid gap-1 mt-3 text-sm">
@@ -152,7 +153,7 @@ defineClientPayload({ historyLabels, historyLocale })
       import { placePath } from '../functions/activity'
       import { takePaymentReturn } from '../lib/order-payment'
       import { LIVE_STATUSES, orderHistorySchedule, orderHistoryStatus } from '../lib/order-progress'
-      import { placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
+      import { pickupDayLabel, placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
       import { ACCOUNT_CHANGED, apiGet, authToken, money } from '../functions/session'
 
       const signedIn = state(Boolean(authToken()))
