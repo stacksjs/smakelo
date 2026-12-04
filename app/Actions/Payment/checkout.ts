@@ -71,6 +71,7 @@ export interface CheckoutProvider {
   publishableKey: string
   create: (order: CheckoutOrder, plan?: OrderConnectPayment) => Promise<CheckoutIntent>
   retrieve: (id: string) => Promise<CheckoutIntent>
+  excludeMethods?: (id: string, methods: string[]) => Promise<CheckoutIntent>
   destinationReady?: typeof destinationIsReady
   connectFunds?: ReadConnectFunds
 }
@@ -83,6 +84,13 @@ export function connectCheckoutMethods(currency: string, destinationCharge: bool
     return { payment_method_configuration: euroConfiguration }
 
   return { allowed_payment_method_types: ['card'] }
+}
+
+function unsupportedCheckoutMethods(intent: CheckoutIntent): string[] {
+  if (intent.status !== 'requires_payment_method' && intent.status !== 'requires_confirmation')
+    return []
+  const supported = intent.currency === 'eur' ? ['card', 'link', 'ideal'] : ['card', 'link']
+  return intent.payment_method_types?.filter(method => !supported.includes(method)) ?? []
 }
 
 async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
@@ -112,6 +120,9 @@ async function stripeSandbox(): Promise<CheckoutProvider | { reason: string }> {
       // order an earlier key was used for, and must not be handed its intent.
     }, { idempotencyKey: stacksIdempotencyKey('tipami.order.intent', order.uuid, ...(order.revision ? [`r${order.revision}`] : [])) }),
     retrieve: id => stripe.paymentIntents.retrieve(id),
+    excludeMethods: (id, methods) => stripe.paymentIntents.update(id, {
+      excluded_payment_method_types: methods as Stripe.PaymentIntentUpdateParams.ExcludedPaymentMethodType[],
+    }),
     destinationReady: destinationIsReady,
     connectFunds: readStripeConnectFunds,
   }
@@ -345,6 +356,18 @@ export async function preparePayment(
     || payment.currency.toLowerCase() !== order.currency.toLowerCase())) || !intentMatches(intent, order, plan))
     return unavailable('The payment does not match this order.', order)
 
+  // Stripe can advertise additional methods through its dashboard settings.
+  // Narrow the same unstarted intent before handing its secret to the buyer.
+  // Keep creation parameters stable so Stripe can replay older requests.
+  if (provider.excludeMethods) {
+    const unsupported = unsupportedCheckoutMethods(intent)
+    if (unsupported.length) {
+      const revised = await provider.excludeMethods(intent.id, unsupported).catch(() => null)
+      if (revised?.id === intent.id && intentMatches(revised, order, plan))
+        intent = revised
+    }
+  }
+
   const funds = await checkedFunds(plan, intent, provider)
   const { current, paymentStatus, changed } = await db.transaction(async () => {
     const current = await buyerOrder(order.id, buyer)
@@ -377,6 +400,9 @@ export async function preparePayment(
 
   if (!intent.client_secret || !['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(intent.status))
     return unavailable(intent.status === 'processing' ? 'The payment is still processing.' : 'This payment is closed.', order)
+
+  if (unsupportedCheckoutMethods(intent).length)
+    return unavailable('The payment provider could not prepare checkout. Please try again.', current)
 
   const bankDeclined = intent.status === 'requires_payment_method'
     && intent.last_payment_error?.code === 'payment_method_customer_decline'

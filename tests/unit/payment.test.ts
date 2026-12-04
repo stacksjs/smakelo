@@ -178,6 +178,40 @@ describe('recording the buyer’s sandbox payment', () => {
     expect(create).toHaveBeenCalledTimes(1)
   })
 
+  test('narrows checkout to supported methods on the same Stripe intent before exposing the form', async () => {
+    const { orderId, buyer, intent } = checkout()
+    intent.id = 'pi_checkout_method_policy'
+    intent.payment_method_types = ['card', 'link', 'sepa_debit', 'eps']
+    const create = spyOn({ create: async () => intent }, 'create')
+    let updatesWork = false
+    const excludeMethods = spyOn({
+      async excludeMethods(id: string, methods: string[]) {
+        expect(id).toBe(intent.id)
+        expect(methods).toEqual(['sepa_debit', 'eps'])
+        if (!updatesWork)
+          throw new Error('Stripe update temporarily unavailable')
+        intent.payment_method_types = ['card', 'link']
+        return intent
+      },
+    }, 'excludeMethods')
+    const load = async (): Promise<CheckoutProvider> => ({ publishableKey: 'pk_test_checkout', create, retrieve: async () => intent, excludeMethods })
+
+    const unavailable = await preparePayment(orderId, buyer, load)
+    expect(unavailable).toMatchObject({ configured: false })
+    expect(unavailable).not.toHaveProperty('clientSecret')
+    assertDatabaseHas('payments', { order_id: orderId, status: 'pending', transaction_id: intent.id })
+
+    updatesWork = true
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true, clientSecret: intent.client_secret })
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true, clientSecret: intent.client_secret })
+
+    intent.status = 'requires_action'
+    intent.payment_method_types = ['card', 'link', 'sepa_debit', 'eps']
+    expect(await preparePayment(orderId, buyer, load)).toMatchObject({ configured: true, clientSecret: intent.client_secret })
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(excludeMethods).toHaveBeenCalledTimes(2)
+  })
+
   test('captures the reserved wallet only with verified cash and refunds only that cash after cancellation', async () => {
     const { orderId, buyer, intent } = checkout(500)
     intent.id = 'pi_checkoutwallet'
@@ -338,7 +372,7 @@ describe('recording the buyer’s sandbox payment', () => {
     intent.amount_received = intent.amount
     const settled = { ...intent, metadata: { ...intent.metadata } }
     for (const changes of [
-      { metadata: { orderId: '9', orderUuid: settled.metadata.orderUuid! } },
+      { metadata: { orderId: String(orderId + 1), orderUuid: settled.metadata.orderUuid! } },
       { metadata: { orderId: settled.metadata.orderId!, orderUuid: 'other-order' } },
       { currency: 'usd' },
       { amount_received: settled.amount - 1 },
