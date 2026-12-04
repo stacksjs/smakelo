@@ -754,16 +754,21 @@ async function payChange(view: TrackingView, buyer: TrackingBuyer, id: string): 
     throw new Error(link.body?.message || copy.t('order_changes.unavailable'))
   if (data.state === 'complete')
     return copy.t('order_changes.updated')
+  let paymentOpenFailed = false
   if (data.state === 'payment') {
     if (!craft.browser || !/^\/payment\/native#[\w-]+\.[\w-]{43}$/.test(String(data.path)))
       throw new Error(copy.t('order_changes.provider_unavailable'))
-    await craft.browser.open(api.origin + nativeLocalizedPath(data.path, copy.locale), { mode: 'auth', callbackScheme: 'tipami' }).catch(() => null)
+    const result = await craft.browser.open(api.origin + nativeLocalizedPath(data.path, copy.locale), { mode: 'auth', callbackScheme: 'tipami' })
+      .catch(() => ({ error: true }))
+    paymentOpenFailed = Boolean(result.error)
     if (!await currentBuyer(view, buyer))
       return ''
   }
   // The page saying so is not evidence: the server reads the charge back first.
   const confirmed = await buyer.send(path + '/confirm', 'POST')
-  return copy.t(confirmed.ok ? 'order_changes.updated' : 'order_changes.payment_unconfirmed')
+  if (confirmed.ok)
+    return copy.t('order_changes.updated')
+  return copy.t(paymentOpenFailed ? 'order_changes.payment_open_failed' : 'order_changes.payment_unconfirmed')
 }
 
 async function finishChangePayment(view: TrackingView, buyer: TrackingBuyer, id: string) {

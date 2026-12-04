@@ -2295,7 +2295,10 @@ describe('live native order tracking', () => {
     }
   }, 30_000)
 
-  test('resumes the saved adjustment from native tracking without creating a second change', async () => {
+  test.each([
+    ['closing the browser', false],
+    ['a browser error', true],
+  ] as const)('resumes the same saved adjustment after %s', async (_reason, browserError) => {
     const requests: string[] = []
     let paid = false
     let browserOpens = 0
@@ -2315,7 +2318,7 @@ describe('live native order tracking', () => {
         if (module === 'Browser' && method === 'open') {
           browserOpens += 1
           paid = browserOpens === 2
-          return { cancelled: !paid }
+          return { cancelled: !paid, ...(browserError ? { error: 'Native browser failed' } : {}) }
         }
       },
       api(path, request) {
@@ -2339,7 +2342,9 @@ describe('live native order tracking', () => {
       expect(first.texts()).toContain('Resume payment')
       await first.settle()
       first.press(first.byTestID(testID)!)
-      await first.waitFor(() => first.texts().some(text => text.startsWith('That payment is not confirmed yet.')), 'a closed browser leaves the charge unconfirmed')
+      const notice = browserError ? 'Payment could not open. Select Resume payment to try again.' : 'That payment is not confirmed yet.'
+      await first.waitFor(() => first.texts().some(text => text.startsWith(notice)), 'the saved payment reports why it needs attention')
+      expect(first.byTestID(testID)).toBeTruthy()
     }
     finally {
       first.unmount()
