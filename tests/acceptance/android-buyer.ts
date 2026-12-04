@@ -5,6 +5,7 @@ import { Buffer } from 'node:buffer'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import process from 'node:process'
+import { waitFor } from '@stacksjs/testing/browser'
 import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, city, confirmation, dish, restaurant, reviewBuyerCheckout, slug, street } from './android-checkout'
@@ -56,11 +57,12 @@ const recoveries: Array<{ key: string, orderId: number }> = []
 const historyReads: HistoryRead[] = []
 const trackingReads: string[] = []
 const traffic: Array<{ action: string, status: number }> = []
+const browseReads: Array<{ partnersOnly: boolean, status: number | null }> = []
 let dropDeliveryReply = false
 let interrupted: Placement | undefined
 let proxyError: string | undefined
 let confirmedDeliveryAddress = false
-let partnerBrowseCount = 0
+let checkingOrdersDiscover = false
 
 // Route calls go to the real isolated storefront. Interrupt the armed delivery
 // after the server commits and headers reach the device, leaving the body incomplete.
@@ -70,6 +72,11 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
   target.pathname = incoming.pathname
   target.search = incoming.search
   const method = request.method ?? 'GET'
+  const browse = checkingOrdersDiscover && method === 'GET' && incoming.pathname === '/api/businesses'
+    ? { partnersOnly: incoming.searchParams.get('partners_only') === '1', status: null as number | null }
+    : null
+  if (browse)
+    browseReads.push(browse)
   const headers = new Headers()
   for (const [index, name] of request.rawHeaders.entries()) {
     if (index % 2 === 0)
@@ -98,6 +105,8 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
 
   const response = await fetch(target, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(25_000) })
   const result = Buffer.from(await response.arrayBuffer())
+  if (browse)
+    browse.status = response.status
   const action = placing ? 'place' : quoting ? 'quote' : recovering ? 'recover' : tracking ? 'track' : readingHistory ? 'history' : verifyingAddress ? 'confirm address' : readingRestaurant ? 'restaurant' : ''
   if (action)
     traffic.push({ action, status: response.status })
@@ -136,9 +145,6 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
     trackingReads.push(incoming.pathname.split('/').at(-1)!)
   if (readingHistory && response.ok)
     historyReads.push({ visitor, signedIn: headers.has('authorization'), orders: JSON.parse(result.toString('utf8')).data })
-  if (method === 'GET' && incoming.pathname === '/api/businesses' && incoming.searchParams.get('partners_only') === '1' && response.ok)
-    partnerBrowseCount++
-
   reply.writeHead(response.status)
   reply.end(result)
 }
@@ -146,7 +152,10 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
 const device = await startAndroidDevice(sdk, artifactsDirectory)
 const transport = createServer((request, reply) => {
   void forward(request, reply).catch((error) => {
-    proxyError ??= error instanceof Error && error.name === 'TimeoutError' ? 'request timed out' : 'could not forward request'
+    const path = new URL(request.url ?? '/', origin).pathname
+    const operation = path === '/api/businesses' ? 'Discover catalog' : path === '/api/orders/tracking/events' ? 'tracking stream' : 'another API request'
+    const failure = error instanceof Error && error.name === 'TimeoutError' ? 'timed out' : 'could not be forwarded'
+    proxyError ??= `${operation} ${failure}`
     reply.destroy()
   })
 })
@@ -297,11 +306,13 @@ try {
   assert.equal(newGuest.orders.length, 0, 'The new guest cannot read the previous buyer’s receipts')
   console.log('Android verified guest order history after relaunch, account linking across tabs, and buyer isolation after sign-out.')
 
-  const previousPartnerBrowseCount = partnerBrowseCount
+  checkingOrdersDiscover = true
   await device.press('Find somewhere to order from')
   await device.visible('native-discover-scroll')
   await device.visible('native-discover-card', 'down')
-  assert(partnerBrowseCount > previousPartnerBrowseCount, 'The empty Orders action opened Discover filtered to orderable places')
+  await waitFor(() => browseReads.some(read => read.partnersOnly && read.status === 200), 15_000, {
+    label: 'The empty Orders action opened Discover filtered to orderable places',
+  })
   console.log('Android verified the shared Home tracking action and the empty Orders action.')
 }
 catch (error) {
@@ -324,5 +335,6 @@ finally {
   }
   finally {
     await Bun.write(resolve(artifactsDirectory, 'buyer-traffic.json'), JSON.stringify(traffic, null, 2))
+    await Bun.write(resolve(artifactsDirectory, 'buyer-discover.json'), JSON.stringify(browseReads, null, 2))
   }
 }
