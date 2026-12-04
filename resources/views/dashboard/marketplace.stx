@@ -53,6 +53,8 @@ export const operationLabels = {
     rejected: t('order_support.rejected'),
     destinationReview: t('support_queue.destination_review'),
     settlementReview: t('support_queue.settlement_review'),
+    attentionHeading: t('support_queue.attention_heading'),
+    processingHeading: t('support_queue.processing_heading'),
     settlementState: {
       awaiting_return: t('support_queue.settlement_awaiting'),
       available: t('support_queue.settlement_available'),
@@ -733,66 +735,71 @@ defineClientPayload({ operationLabels, showListingConnect })
     <p :if="loading()" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('common.loading') }}</p>
     <p :if="!loading() && !failure() && supportOrderFilter() !== null && !supportIssues().length" role="status" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.order_empty') }}</p>
     <p :if="!loading() && !failure() && supportOrderParam() === undefined && !openSupportIssues().length" class="mt-3 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.empty') }}</p>
-    <ul :if="!loading() && !failure() && openSupportIssues().length" class="mt-3 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
-      <li :for="issue in openSupportIssues()" x-cloak :id="'support-report-' + issue.id" tabindex="-1" class="py-4 scroll-mt-20">
-        <div class="flex flex-wrap gap-3 items-start justify-between">
-          <div class="min-w-0">
-            <h3 class="font-semibold text-gray-900 dark:text-white">{{ supportCategory(issue.category) }}</h3>
-            <p class="mt-1 break-words text-gray-600 text-sm dark:text-gray-400">
-              {{ supportOrder(issue) }}<time :if="issue.createdAt" :datetime="issue.createdAt"> · {{ issueTime(issue.createdAt) }}</time>
+    <template :if="!loading() && !failure()">
+      <section :for="group in supportWorkGroups()" :key="group.id" :aria-labelledby="'support-group-' + group.id" class="mt-6">
+        <h3 :id="'support-group-' + group.id" class="font-semibold text-gray-900 dark:text-white">{{ group.label }}</h3>
+        <ul class="mt-2 border-gray-200 border-y divide-gray-200 divide-y dark:border-gray-700 dark:divide-gray-700">
+          <li :for="issue in group.issues" :key="issue.id" x-cloak :id="'support-report-' + issue.id" tabindex="-1" class="py-4 scroll-mt-20">
+            <div class="flex flex-wrap gap-3 items-start justify-between">
+              <div class="min-w-0">
+                <h4 class="font-semibold text-gray-900 dark:text-white">{{ supportCategory(issue.category) }}</h4>
+                <p class="mt-1 break-words text-gray-600 text-sm dark:text-gray-400">
+                  {{ supportOrder(issue) }}<time :if="issue.createdAt" :datetime="issue.createdAt"> · {{ issueTime(issue.createdAt) }}</time>
+                </p>
+                <p class="mt-1 font-medium text-gray-700 text-sm dark:text-gray-200">{{ supportStatus(issue) }}</p>
+                <p :if="issue.settlementReviewRefundId" class="mt-1 break-all text-gray-600 text-sm dark:text-gray-400"><span>{{ t('support_queue.refund_reference') }}</span> <code>{{ issue.settlementReviewRefundId }}</code></p>
+                <p :if="issue.settlementReviewRefundId && issue.walletRestoredCents > 0" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.wallet_restored') }} <span class="tabular-nums">{{ amount(issue.walletRestoredCents, issue.currency) }}</span></p>
+              </div>
+              <div class="text-gray-900 dark:text-white">
+                <p :if="issue.failedCardRefundCents != null" class="text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.card_portion') }}</p>
+                <p class="font-semibold tabular-nums">{{ amount(issue.failedCardRefundCents ?? issue.requestedCents, issue.currency) }}</p>
+              </div>
+            </div>
+            <ul :if="issue.affectedItems.length" class="mt-3 space-y-1 text-gray-700 text-sm dark:text-gray-300" aria-label="{{ t('order_support.affected_items') }}">
+              <li :for="item in issue.affectedItems" :key="item.orderItemId" class="break-words">
+                {{ item.quantity }} × <span :if="item.name">{{ item.name }}</span><span :if="!item.name">{{ t('support_queue.unknown_item') }}</span>
+              </li>
+            </ul>
+            <p :if="issue.description" class="mt-2 break-words text-gray-700 text-sm dark:text-gray-300">{{ issue.description }}</p>
+            <div :if="issue.status === 'needs_review'" class="flex flex-wrap gap-2 mt-3">
+              <Button :if="!issue.orderClosed && !issue.refundSettlementReviewId" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_refund')">{{ t('support_queue.approve_refund') }}</Button>
+              <Button :if="!issue.orderClosed" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_credit')">{{ t('support_queue.approve_credit') }}</Button>
+              <Button type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'reject')">{{ t('support_queue.reject') }}</Button>
+            </div>
+            <div :if="!issue.refundSettlementReviewId && (issue.status === 'refund_review' || issue.status === 'refund_uncertain')" class="mt-3">
+              <Button type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'recheck')">{{ t('support_queue.recheck') }}</Button>
+            </div>
+            <p :if="issue.refundSettlementReviewId && ((issue.status === 'needs_review' && !issue.orderClosed) || issue.status === 'refund_review' || issue.status === 'refund_uncertain')" class="mt-3 text-gray-700 text-sm dark:text-gray-200">
+              {{ t('support_queue.refund_on_hold') }}
+              <a :href="'#support-report-' + issue.refundSettlementReviewId" class="inline-block py-2 font-medium underline underline-offset-2">{{ t('support_queue.open_settlement_review') }}</a>
             </p>
-            <p class="mt-1 font-medium text-gray-700 text-sm dark:text-gray-200">{{ supportStatus(issue) }}</p>
-            <p :if="issue.settlementReviewRefundId" class="mt-1 break-all text-gray-600 text-sm dark:text-gray-400"><span>{{ t('support_queue.refund_reference') }}</span> <code>{{ issue.settlementReviewRefundId }}</code></p>
-            <p :if="issue.settlementReviewRefundId && issue.walletRestoredCents > 0" class="mt-1 text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.wallet_restored') }} <span class="tabular-nums">{{ amount(issue.walletRestoredCents, issue.currency) }}</span></p>
-          </div>
-          <div class="text-gray-900 dark:text-white">
-            <p :if="issue.failedCardRefundCents != null" class="text-gray-600 text-sm dark:text-gray-400">{{ t('support_queue.card_portion') }}</p>
-            <p class="font-semibold tabular-nums">{{ amount(issue.failedCardRefundCents ?? issue.requestedCents, issue.currency) }}</p>
-          </div>
-        </div>
-        <ul :if="issue.affectedItems.length" class="mt-3 space-y-1 text-gray-700 text-sm dark:text-gray-300" aria-label="{{ t('order_support.affected_items') }}">
-          <li :for="item in issue.affectedItems" :key="item.orderItemId" class="break-words">
-            {{ item.quantity }} × <span :if="item.name">{{ item.name }}</span><span :if="!item.name">{{ t('support_queue.unknown_item') }}</span>
+            <div :if="issue.settlementReviewRefundId" class="flex flex-col gap-2 items-start mt-3">
+              <Button type="button" variant="secondary" :disabled="settlementChecks()[issue.id]?.checking" @click="checkSettlement(issue.id)">{{ t('support_queue.check_balance') }}</Button>
+              <div :if="settlementChecks()[issue.id]" role="status" class="space-y-2 text-gray-700 text-sm dark:text-gray-200">
+                <p :if="settlementChecks()[issue.id]?.checking">{{ t('support_queue.checking_balance') }}</p>
+                <p :if="!settlementChecks()[issue.id]?.checking && !settlementChecks()[issue.id]?.data">{{ t('support_queue.settlement_unavailable') }}</p>
+                <p :if="settlementChecks()[issue.id]?.data" class="font-medium">{{ labels.orderSupport.settlementState[settlementChecks()[issue.id]?.data?.state ?? 'unavailable'] }}</p>
+                <dl :if="settlementChecks()[issue.id]?.data?.balance" class="grid gap-x-3 gap-y-1 grid-cols-2 max-w-sm tabular-nums">
+                  <dt>{{ t('support_queue.returned_balance') }}</dt>
+                  <dd>{{ amount(settlementChecks()[issue.id]?.data?.balance?.netCents, settlementChecks()[issue.id]?.data?.balance?.currency) }}</dd>
+                  <dt :if="settlementChecks()[issue.id]?.data?.balance?.feeCents">{{ t('support_queue.balance_fee') }}</dt>
+                  <dd :if="settlementChecks()[issue.id]?.data?.balance?.feeCents">{{ amount(settlementChecks()[issue.id]?.data?.balance?.feeCents, settlementChecks()[issue.id]?.data?.balance?.currency) }}</dd>
+                </dl>
+                <p :if="settlementChecks()[issue.id]?.data?.connect">{{ labels.orderSupport.connectSettlementState[settlementChecks()[issue.id]?.data?.connect?.state ?? 'unavailable'] }}</p>
+                <dl :if="settlementChecks()[issue.id]?.data?.connect?.state === 'verified'" class="grid gap-x-3 gap-y-1 grid-cols-2 max-w-sm tabular-nums">
+                  <dt>{{ t('support_queue.transfer_reversal') }}</dt>
+                  <dd>{{ amount(settlementChecks()[issue.id]?.data?.connect?.transferReversal?.cents, settlementChecks()[issue.id]?.data?.connect?.transferReversal?.currency) }}</dd>
+                  <dt :if="settlementChecks()[issue.id]?.data?.connect?.merchantDebit && settlementChecks()[issue.id]?.data?.connect?.merchantDebit?.currency !== settlementChecks()[issue.id]?.data?.connect?.transferReversal?.currency">{{ t('support_queue.merchant_balance_debit') }}</dt>
+                  <dd :if="settlementChecks()[issue.id]?.data?.connect?.merchantDebit && settlementChecks()[issue.id]?.data?.connect?.merchantDebit?.currency !== settlementChecks()[issue.id]?.data?.connect?.transferReversal?.currency">{{ amount(settlementChecks()[issue.id]?.data?.connect?.merchantDebit?.cents, settlementChecks()[issue.id]?.data?.connect?.merchantDebit?.currency) }}</dd>
+                  <dt :if="settlementChecks()[issue.id]?.data?.connect?.chargeFeeRefunded">{{ t('support_queue.charge_fee_refunded') }}</dt>
+                  <dd :if="settlementChecks()[issue.id]?.data?.connect?.chargeFeeRefunded">{{ amount(settlementChecks()[issue.id]?.data?.connect?.chargeFeeRefunded?.cents, settlementChecks()[issue.id]?.data?.connect?.chargeFeeRefunded?.currency) }}</dd>
+                </dl>
+              </div>
+            </div>
           </li>
         </ul>
-        <p :if="issue.description" class="mt-2 break-words text-gray-700 text-sm dark:text-gray-300">{{ issue.description }}</p>
-        <div :if="issue.status === 'needs_review'" class="flex flex-wrap gap-2 mt-3">
-          <Button :if="!issue.orderClosed && !issue.refundSettlementReviewId" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_refund')">{{ t('support_queue.approve_refund') }}</Button>
-          <Button :if="!issue.orderClosed" type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'approve_credit')">{{ t('support_queue.approve_credit') }}</Button>
-          <Button type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'reject')">{{ t('support_queue.reject') }}</Button>
-        </div>
-        <div :if="!issue.refundSettlementReviewId && (issue.status === 'refund_review' || issue.status === 'refund_uncertain')" class="mt-3">
-          <Button type="button" variant="secondary" :disabled="working()" @click="askSupport(issue, 'recheck')">{{ t('support_queue.recheck') }}</Button>
-        </div>
-        <p :if="issue.refundSettlementReviewId && ((issue.status === 'needs_review' && !issue.orderClosed) || issue.status === 'refund_review' || issue.status === 'refund_uncertain')" class="mt-3 text-gray-700 text-sm dark:text-gray-200">
-          {{ t('support_queue.refund_on_hold') }}
-          <a :href="'#support-report-' + issue.refundSettlementReviewId" class="inline-block py-2 font-medium underline underline-offset-2">{{ t('support_queue.open_settlement_review') }}</a>
-        </p>
-        <div :if="issue.settlementReviewRefundId" class="flex flex-col gap-2 items-start mt-3">
-          <Button type="button" variant="secondary" :disabled="checkingSettlement()" @click="checkSettlement(issue.id)">{{ t('support_queue.check_balance') }}</Button>
-          <div :if="settlementCheck()?.issueId === issue.id" role="status" class="space-y-2 text-gray-700 text-sm dark:text-gray-200">
-            <p :if="checkingSettlement()">{{ t('support_queue.checking_balance') }}</p>
-            <p :if="!checkingSettlement() && !settlementCheck()?.data">{{ t('support_queue.settlement_unavailable') }}</p>
-            <p :if="settlementCheck()?.data" class="font-medium">{{ labels.orderSupport.settlementState[settlementCheck()?.data?.state ?? 'unavailable'] }}</p>
-            <dl :if="settlementCheck()?.data?.balance" class="grid gap-x-3 gap-y-1 grid-cols-2 max-w-sm tabular-nums">
-              <dt>{{ t('support_queue.returned_balance') }}</dt>
-              <dd>{{ amount(settlementCheck()?.data?.balance?.netCents, settlementCheck()?.data?.balance?.currency) }}</dd>
-              <dt :if="settlementCheck()?.data?.balance?.feeCents">{{ t('support_queue.balance_fee') }}</dt>
-              <dd :if="settlementCheck()?.data?.balance?.feeCents">{{ amount(settlementCheck()?.data?.balance?.feeCents, settlementCheck()?.data?.balance?.currency) }}</dd>
-            </dl>
-            <p :if="settlementCheck()?.data?.connect">{{ labels.orderSupport.connectSettlementState[settlementCheck()?.data?.connect?.state ?? 'unavailable'] }}</p>
-            <dl :if="settlementCheck()?.data?.connect?.state === 'verified'" class="grid gap-x-3 gap-y-1 grid-cols-2 max-w-sm tabular-nums">
-              <dt>{{ t('support_queue.transfer_reversal') }}</dt>
-              <dd>{{ amount(settlementCheck()?.data?.connect?.transferReversal?.cents, settlementCheck()?.data?.connect?.transferReversal?.currency) }}</dd>
-              <dt :if="settlementCheck()?.data?.connect?.merchantDebit && settlementCheck()?.data?.connect?.merchantDebit?.currency !== settlementCheck()?.data?.connect?.transferReversal?.currency">{{ t('support_queue.merchant_balance_debit') }}</dt>
-              <dd :if="settlementCheck()?.data?.connect?.merchantDebit && settlementCheck()?.data?.connect?.merchantDebit?.currency !== settlementCheck()?.data?.connect?.transferReversal?.currency">{{ amount(settlementCheck()?.data?.connect?.merchantDebit?.cents, settlementCheck()?.data?.connect?.merchantDebit?.currency) }}</dd>
-              <dt :if="settlementCheck()?.data?.connect?.chargeFeeRefunded">{{ t('support_queue.charge_fee_refunded') }}</dt>
-              <dd :if="settlementCheck()?.data?.connect?.chargeFeeRefunded">{{ amount(settlementCheck()?.data?.connect?.chargeFeeRefunded?.cents, settlementCheck()?.data?.connect?.chargeFeeRefunded?.currency) }}</dd>
-            </dl>
-          </div>
-        </div>
-      </li>
-    </ul>
+      </section>
+    </template>
     <div :if="!loading() && !failure() && recentSupportResolutions().length" class="mt-7">
       <h3 class="font-semibold text-gray-900 dark:text-white">
         <span :if="supportOrderFilter() === null">{{ t('support_queue.recent_resolutions') }}</span>
@@ -1147,9 +1154,13 @@ const supportOrderFilter = derived(() => supportOrderNumber(supportOrderParam())
 const supportOrderEdit = state<string | null>(null)
 const supportOrderDraft = derived(() => supportOrderEdit() ?? supportOrderFilter()?.toString() ?? supportOrderParam() ?? '')
 const supportOrderError = state('')
-const settlementCheck = state<{ issueId: number, data: SupportRefundSettlement | null } | null>(null)
-const checkingSettlement = state(false)
+const settlementChecks = state<Partial<Record<number, { checking: boolean, data: SupportRefundSettlement | null }>>>({})
 const openSupportIssues = derived(() => supportIssues().filter(issue => !issue.historicalRefund && !issue.recentResolution))
+const processingSupport = (issue: SupportIssue) => issue.status === 'refund_pending' || issue.status === 'refund_processing'
+const supportWorkGroups = derived(() => [
+  { id: 'attention', label: labels.orderSupport.attentionHeading, issues: openSupportIssues().filter(issue => !processingSupport(issue)) },
+  { id: 'processing', label: labels.orderSupport.processingHeading, issues: openSupportIssues().filter(processingSupport) },
+].filter(group => group.issues.length))
 const recentSupportResolutions = derived(() => supportIssues().filter(issue => issue.recentResolution))
 const historicalSupportIssues = derived(() => supportIssues().filter(issue => issue.historicalRefund))
 const report = state<GuardReport | null>(null)
@@ -1291,6 +1302,7 @@ function marketplaceLanguageUrl(locale: string) {
 async function load() {
   const section = active()
   const request = ++requestNumber
+  settlementChecks.set({})
   loading.set(true)
   loadingOlder.set(false)
   olderFailed.set(false)
@@ -1443,7 +1455,6 @@ function findSupportOrder() {
   supportOrderEdit.set(null)
   if (supportOrderParam() === value) {
     notice.set(false)
-    settlementCheck.set(null)
     void load()
   }
   else {
@@ -1541,13 +1552,13 @@ function supportCategory(category: SupportIssue['category']): string {
 }
 
 async function checkSettlement(issueId: number) {
-  if (checkingSettlement())
+  if (settlementChecks()[issueId]?.checking)
     return
-  settlementCheck.set({ issueId, data: null })
-  checkingSettlement.set(true)
+  const request = requestNumber
+  settlementChecks.update(checks => ({ ...checks, [issueId]: { checking: true, data: null } }))
   const result = await dashboardApi<Data<SupportRefundSettlement>>(`/api/admin/issues/${issueId}/settlement`).catch(() => null)
-  settlementCheck.set({ issueId, data: result?.data ?? null })
-  checkingSettlement.set(false)
+  if (request === requestNumber)
+    settlementChecks.update(checks => ({ ...checks, [issueId]: { checking: false, data: result?.data ?? null } }))
 }
 
 function supportStatus(issue: SupportIssue): string {
@@ -2108,7 +2119,6 @@ watch([active, supportOrderParam, listingSearchParam, listingKitchenMissing], ()
   listingSearchEdit.set(null)
   listingKitchenEdit.set(null)
   supportOrderError.set(param !== undefined && order === null ? labels.orderSupport.invalidOrder : '')
-  settlementCheck.set(null)
   cancellationRefundCheck.set(null)
   task.set(null)
   editingListing.set(null)
