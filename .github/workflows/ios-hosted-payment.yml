@@ -1,0 +1,53 @@
+name: Hosted iOS payment acceptance
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: tipami-hosted-ios-payment
+
+permissions:
+  contents: read
+
+jobs:
+  ios-hosted-payment:
+    if: github.ref == 'refs/heads/main'
+    name: Verify checkout and tip resume in the installed iOS app
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      APP_URL: https://tipami.org
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+      - run: bun install --frozen-lockfile
+      - run: ./buddy setup:ios
+      - run: ./buddy build:ios
+      - name: Compile the hosted iOS simulator app
+        run: >-
+          xcodebuild build -project storage/framework/mobile/ios/Tipami.xcodeproj
+          -scheme Tipami -destination 'generic/platform=iOS Simulator'
+          -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-hosted-ios"
+          CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+      - name: Verify Stripe sandbox payment and tip resume
+        run: |
+          set -euo pipefail
+          runtime=$(xcrun simctl list --json runtimes | jq -er '[.runtimes[] | select(.isAvailable and (.identifier | contains(".iOS-")))] | max_by(.version | split(".") | map(tonumber)) | .identifier')
+          simulator=$(xcrun simctl create 'Tipami Hosted Payment QA' com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
+          trap 'xcrun simctl delete "$simulator"' EXIT
+          TIPAMI_IOS_TEST_DEVICE="$simulator" bun tests/acceptance/ios-hosted-payment.ts \
+            "$RUNNER_TEMP/tipami-hosted-ios/Build/Products/Debug-iphonesimulator/Tipami.app" \
+            "$RUNNER_TEMP/tipami-hosted-ios-payment"
+      - name: Upload sandbox verification result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tipami-hosted-ios-payment
+          path: ${{ runner.temp }}/tipami-hosted-ios-payment/payment-evidence.json
+          retention-days: 7
