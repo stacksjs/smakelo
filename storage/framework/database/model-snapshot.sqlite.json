@@ -21579,6 +21579,26 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "dietary_tags",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "[]",
+            "maxLength": 400
+          },
+          {
+            "name": "allergen_exclusions",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "[]",
+            "maxLength": 400
           }
         ],
         "indexes": [
@@ -21998,7 +22018,7 @@
       }
     ]
   },
-  "hash": "a9db026c93af7a73b6e4ee028d9947122a301e65529e660e3389352e17f12a39",
+  "hash": "123ac62671efb943621df1a62743b316ce43de0b90586752c992560707e87625",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-03T08:10:05.555Z"
+  "updatedAt": "2026-12-04T01:11:47.920Z"
 }

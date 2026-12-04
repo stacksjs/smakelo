@@ -22,6 +22,9 @@ export interface PersonMark {
   hue: number
 }
 
+export const ALLOWED_DIETARY_TAGS = ['vegetarian', 'vegan', 'gluten_free', 'halal', 'kosher', 'dairy_free', 'nut_free', 'spicy'] as const
+export const ALLOWED_ALLERGENS = ['nuts', 'dairy', 'gluten', 'shellfish', 'soy', 'eggs', 'sesame'] as const
+
 export interface ProfileRow {
   userId: number
   handle: string
@@ -29,6 +32,8 @@ export interface ProfileRow {
   city: string
   isPublic: boolean
   showsSaved: boolean
+  dietaryTags: string[]
+  allergenExclusions: string[]
   createdAt: string | null
 }
 
@@ -56,6 +61,8 @@ export interface PublicProfile extends PersonMark {
   joinedAt: string | null
   isPublic: boolean
   showsSaved: boolean
+  dietaryTags: string[]
+  allergenExclusions: string[]
   /** The viewer is looking at their own page. */
   isMe: boolean
   isFollowing: boolean
@@ -105,6 +112,23 @@ function handleBase(name: string): string {
     .slice(0, 32) || 'guest'
 }
 
+function parseTagList(raw: unknown, allowlist: readonly string[]): string[] {
+  const allowed = new Set(allowlist)
+  let list: unknown[] = []
+  if (Array.isArray(raw)) {
+    list = raw
+  }
+  else if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed))
+        list = parsed
+    }
+    catch {}
+  }
+  return [...new Set(list.map(v => String(v).trim().toLowerCase()).filter(v => allowed.has(v)))]
+}
+
 function toProfile(row: Record<string, unknown>): ProfileRow {
   return {
     userId: Number(row.user_id),
@@ -113,6 +137,8 @@ function toProfile(row: Record<string, unknown>): ProfileRow {
     city: String(row.city ?? ''),
     isPublic: Number(row.is_public) === 1,
     showsSaved: Number(row.shows_saved) === 1,
+    dietaryTags: parseTagList(row.dietary_tags, ALLOWED_DIETARY_TAGS),
+    allergenExclusions: parseTagList(row.allergen_exclusions, ALLOWED_ALLERGENS),
     createdAt: row.created_at ? String(row.created_at) : null,
   }
 }
@@ -170,7 +196,7 @@ export async function publicHandles(userIds: number[]): Promise<Map<number, stri
 
 export async function updateProfile(
   userId: number,
-  input: { bio?: unknown, city?: unknown, isPublic?: unknown, showsSaved?: unknown },
+  input: { bio?: unknown, city?: unknown, isPublic?: unknown, showsSaved?: unknown, dietaryTags?: unknown, allergenExclusions?: unknown },
 ): Promise<{ ok: true, profile: ProfileRow } | { ok: false, reason: string }> {
   const profile = await ensureProfile(userId)
   if (!profile)
@@ -186,13 +212,15 @@ export async function updateProfile(
 
   const isPublic = input.isPublic === undefined ? profile.isPublic : Boolean(input.isPublic)
   const showsSaved = input.showsSaved === undefined ? profile.showsSaved : Boolean(input.showsSaved)
+  const dietaryTags = input.dietaryTags === undefined ? profile.dietaryTags : parseTagList(input.dietaryTags, ALLOWED_DIETARY_TAGS)
+  const allergenExclusions = input.allergenExclusions === undefined ? profile.allergenExclusions : parseTagList(input.allergenExclusions, ALLOWED_ALLERGENS)
 
   await db.unsafe(
-    'UPDATE profiles SET bio = ?, city = ?, is_public = ?, shows_saved = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?',
-    [bio, city, isPublic ? 1 : 0, showsSaved ? 1 : 0, userId],
+    'UPDATE profiles SET bio = ?, city = ?, is_public = ?, shows_saved = ?, dietary_tags = ?, allergen_exclusions = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?',
+    [bio, city, isPublic ? 1 : 0, showsSaved ? 1 : 0, JSON.stringify(dietaryTags), JSON.stringify(allergenExclusions), userId],
   ).execute()
 
-  return { ok: true, profile: { ...profile, bio, city, isPublic, showsSaved } }
+  return { ok: true, profile: { ...profile, bio, city, isPublic, showsSaved, dietaryTags, allergenExclusions } }
 }
 
 /** The account behind a handle, whatever its visibility. For the follow routes, which check that themselves. */
@@ -295,6 +323,8 @@ export async function publicProfile(handle: string, viewerUserId: number | null)
     joinedAt: user.created_at ? String(user.created_at) : profile.createdAt,
     isPublic: profile.isPublic,
     showsSaved: profile.showsSaved,
+    dietaryTags: isMe ? profile.dietaryTags : [],
+    allergenExclusions: isMe ? profile.allergenExclusions : [],
     isMe,
     isFollowing: followingThem > 0,
     counts: { reviews, photos, followers, following, lists: listRows.length },

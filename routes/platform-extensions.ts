@@ -7,6 +7,7 @@ import { courierStripeTransferTotals } from '../app/Actions/Courier/transfer'
 import { isOfferDeviceId, registerCourierOfferDevice, revokeCourierOfferDevice } from '../app/Actions/Courier/offer-notifications'
 import { advanceWaitlistEntry, businessWaitlist, joinWaitlist, publicWaitlistStatus, setWaitlistEnabled } from '../app/Actions/Dine/waitlist'
 import { activateMembershipPass, buyerLoyaltyOverview, cancelMembershipPass, configureLoyaltyProgram, getOrCreateReferralCode, linkBundleAddOnOrder, redeemLoyaltyCard, redeemReferralCode, referralOverview } from '../app/Actions/Loyalty/rewards'
+import { renderListOgCard, renderPersonOgCard, renderPlaceOgCard } from '../app/Actions/Media/og-card'
 import { readMediaPhoto, uploadBusinessPhoto, uploadReviewPhoto } from '../app/Actions/Media/photos'
 import { kitchenStatusFor, kitchenTicketForOrder, merchantAnalytics, saveKitchenPrinter, setKitchenBusyMode } from '../app/Actions/Merchant/kitchen-ops'
 import { applyMenuImport, previewMenuImport } from '../app/Actions/Merchant/menu-import'
@@ -20,11 +21,14 @@ import { proposeSubstitution, respondToSubstitution } from '../app/Actions/Order
 import { readSupportRefundSettlement } from '../app/Actions/Order/support-refund-settlement'
 import { prepareNativePaymentSheet } from '../app/Actions/Payment/native-wallet'
 import { decideReviewFlag, flagReview, pendingReviewFlags } from '../app/Actions/Review/moderation'
-import { addBusinessToList, createCuratedList, followedTasterRecommendations, followTaster, publicCuratedList, removeBusinessFromList, unfollowTaster, userCuratedLists } from '../app/Actions/Social/lists'
+import { addBusinessToList, cloneCuratedList, createCuratedList, deleteCuratedList, followedTasterRecommendations, followTaster, publicCuratedList, removeBusinessFromList, unfollowTaster, updateCuratedList, userCuratedLists } from '../app/Actions/Social/lists'
 import { recentActivity } from '../app/Actions/Social/activity'
+import { createPlaceCheckin, placeCheckinsFor } from '../app/Actions/Social/checkins'
 import { answerQuestion, answersFor, askQuestion, placeIdBySlug, questionsFor, withdraw } from '../app/Actions/Social/community'
-import { featuredCuratedLists, featuredTasters } from '../app/Actions/Social/discovery'
+import { featuredCuratedLists, featuredTasters, followedProofForBusinesses, trendingDishes } from '../app/Actions/Social/discovery'
+import { markSocialNotificationsRead, socialNotificationsFor } from '../app/Actions/Social/notifications'
 import { ensureProfile, profileByHandle, publicProfile, updateProfile } from '../app/Actions/Social/profile'
+import { globalTypeahead } from '../app/Actions/Social/typeahead'
 import { customerForBuyer } from '../app/Actions/Visitor/identity'
 
 export interface RouteHelpers {
@@ -590,7 +594,135 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     return response.json({ data: res.list })
   })
 
-  // ── Activity, social discovery, and public profiles ──
+  route.patch('/lists/{slug}', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const body = await readJsonBody(request)
+    const res = await updateCuratedList(userId, slug, {
+      title: body.title === undefined ? undefined : String(body.title),
+      description: body.description === undefined ? undefined : String(body.description),
+      city: body.city === undefined ? undefined : String(body.city),
+      isPublic: body.isPublic === undefined ? undefined : Boolean(body.isPublic),
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.list })
+  })
+
+  route.delete('/lists/{slug}', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const res = await deleteCuratedList(userId, slug)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: { deleted: true } })
+  })
+
+  route.post('/lists/{slug}/clone', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const res = await cloneCuratedList(userId, slug)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.list }, 201)
+  })
+
+  // ── Activity, social discovery, notifications, check-ins, typeahead, and dynamic OG cards ──
+
+  /** `GET /api/og/place/{slug}.jpg`, `/api/og/list/{slug}.jpg`, `/api/og/person/{handle}.jpg` */
+  const ogHeaders = { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=600, stale-while-revalidate=3600' }
+
+  route.get('/og/place/{slug}', async (request: any) => {
+    const raw = String(request?.getParam?.('slug') ?? '').replace(/\.jpg$/i, '')
+    const bytes = raw ? await renderPlaceOgCard(raw) : null
+    if (!bytes)
+      return response.json({ message: 'Not found.' }, 404)
+    return new Response(Buffer.from(bytes), { status: 200, headers: ogHeaders })
+  })
+
+  route.get('/og/list/{slug}', async (request: any) => {
+    const raw = String(request?.getParam?.('slug') ?? '').replace(/\.jpg$/i, '')
+    const bytes = raw ? await renderListOgCard(raw) : null
+    if (!bytes)
+      return response.json({ message: 'Not found.' }, 404)
+    return new Response(Buffer.from(bytes), { status: 200, headers: ogHeaders })
+  })
+
+  route.get('/og/person/{handle}', async (request: any) => {
+    const raw = String(request?.getParam?.('handle') ?? '').replace(/\.jpg$/i, '')
+    const bytes = raw ? await renderPersonOgCard(raw) : null
+    if (!bytes)
+      return response.json({ message: 'Not found.' }, 404)
+    return new Response(Buffer.from(bytes), { status: 200, headers: ogHeaders })
+  })
+
+  /** `GET /api/search/typeahead?q=&market=`: instant header search across places, dishes, lists, and tasters. */
+  route.get('/search/typeahead', async (request: any) => {
+    const q = request?.query?.q ? String(request.query.q) : ''
+    const market = request?.query?.market ? String(request.query.market) : undefined
+    return response.json({ data: await globalTypeahead(q, { market }) })
+  })
+
+  /** `GET /api/social/proof?slugs=a,b,c`: followed tasters who loved each place. */
+  route.get('/social/proof', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ data: {} })
+    const rawSlugs = request?.query?.slugs ? String(request.query.slugs).split(',').map((s: string) => s.trim()).filter(Boolean) : undefined
+    return response.json({ data: await followedProofForBusinesses(userId, rawSlugs) })
+  })
+
+  /** `GET /api/social/trending-dishes?market=&limit=`: top trending dishes across local partner menus. */
+  route.get('/social/trending-dishes', async (request: any) => {
+    return response.json({
+      data: await trendingDishes({
+        market: request?.query?.market ? String(request.query.market) : undefined,
+        limit: Number(request?.query?.limit ?? 6),
+      }),
+    })
+  })
+
+  /** `GET /api/social/notifications` & `POST /api/social/notifications/read`: derived social inbox. */
+  route.get('/social/notifications', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ data: { items: [], unreadCount: 0, lastReadAt: null } })
+    return response.json({ data: await socialNotificationsFor(userId, Number(request?.query?.limit ?? 20)) })
+  })
+
+  route.post('/social/notifications/read', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    return response.json({ data: await markSocialNotificationsRead(userId) })
+  })
+
+  /** `GET` / `POST /api/businesses/{slug}/checkins`: lightweight 1-tap "Ate here" check-ins. */
+  route.get('/businesses/{slug}/checkins', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    return response.json({ data: await placeCheckinsFor(slug, Number(request?.query?.limit ?? 10)) })
+  })
+
+  route.post('/businesses/{slug}/checkins', async (request: any) => {
+    const userId = await signedInUserId(request)
+    if (!userId)
+      return response.json({ message: 'Sign in first.' }, 401)
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const body = await readJsonBody(request)
+    const res = await createPlaceCheckin(userId, slug, {
+      dishName: body.dishName ? String(body.dishName) : undefined,
+      note: body.note ? String(body.note) : undefined,
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return response.json({ data: res.checkin }, 201)
+  })
 
   /** `GET /api/activity?region=&market=&type=&scope=&offset=&limit=`: what people have been doing, newest first. */
   route.get('/activity', async (request: any) => {
@@ -618,7 +750,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     })
   })
 
-  /** `GET /api/social/people?region=&market=&limit=`: active public local tasters to discover and follow. */
+  /** `GET /api/social/people?region=&market=&q=&limit=`: active public local tasters to discover and follow. */
   route.get('/social/people', async (request: any) => {
     const region = regionBySlug(request?.query?.region)
     if (request?.query?.region && !region)
@@ -628,6 +760,7 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
       data: await featuredTasters({
         region,
         market: request?.query?.market ? String(request.query.market) : undefined,
+        query: request?.query?.q ? String(request.query.q) : undefined,
         viewerUserId,
         limit: Number(request?.query?.limit ?? 8),
       }),
@@ -670,6 +803,8 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
       city: body.city,
       isPublic: body.isPublic,
       showsSaved: body.showsSaved,
+      dietaryTags: body.dietaryTags,
+      allergenExclusions: body.allergenExclusions,
     })
     if (!saved.ok)
       return response.json({ message: saved.reason }, 422)

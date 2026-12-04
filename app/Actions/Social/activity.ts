@@ -42,11 +42,13 @@ export interface ActivityPlace {
 }
 
 export interface ActivityItem {
-  /** Stable across pages: `review-12`, `list-4`. */
+  /** Stable across pages: `review-12`, `list-4`, `checkin-7`. */
   id: string
-  kind: 'review' | 'list'
+  kind: 'review' | 'list' | 'checkin'
   /** Numeric id of the review when `kind === 'review'`, for helpful voting. */
   reviewId: number | null
+  /** Recommended dish on a lightweight check-in, when provided. */
+  dishName?: string
   /** When it happened, as the database wrote it. */
   at: string
   person: ActivityPerson
@@ -185,9 +187,43 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
       ORDER BY cl.created_at DESC, cl.id DESC
       LIMIT ?`, [...listParams, reach])
 
+  const checkinWhere: string[] = ['b.deleted_at IS NULL']
+  const checkinParams: unknown[] = []
+  if (regionPlaces) {
+    checkinWhere.push(regionalBusinessCondition)
+    checkinParams.push(regionPlaces)
+  }
+  else if (query.market) {
+    checkinWhere.push('b.market_id IN (SELECT id FROM markets WHERE slug = ?)')
+    checkinParams.push(query.market)
+  }
+  if (query.type) {
+    checkinWhere.push('b.type = ?')
+    checkinParams.push(query.type)
+  }
+  if (query.authorUserId) {
+    checkinWhere.push('pc.user_id = ?')
+    checkinParams.push(query.authorUserId)
+  }
+  if (followedIds) {
+    checkinWhere.push(`pc.user_id IN (${followedIds.map(() => '?').join(',')})`)
+    checkinParams.push(...followedIds)
+  }
+
+  const checkinRows = await rows(`
+    SELECT pc.id, pc.user_id, pc.dish_name, pc.note, pc.created_at, u.name AS author_name,
+      b.slug, b.name AS business_name, b.type, b.cuisine, b.city
+    FROM place_checkins pc
+    JOIN businesses b ON b.id = pc.business_id
+    JOIN users u ON u.id = pc.user_id
+    WHERE ${checkinWhere.join(' AND ')}
+    ORDER BY pc.created_at DESC, pc.id DESC
+    LIMIT ?`, [...checkinParams, reach]).catch(() => [])
+
   const merged = [
     ...reviewRows.map(row => ({ kind: 'review' as const, at: String(row.created_at ?? ''), id: Number(row.id), row })),
     ...listRows.map(row => ({ kind: 'list' as const, at: String(row.created_at ?? ''), id: Number(row.id), row })),
+    ...checkinRows.map(row => ({ kind: 'checkin' as const, at: String(row.created_at ?? ''), id: Number(row.id), row })),
   ].sort((a, b) => b.at.localeCompare(a.at) || a.kind.localeCompare(b.kind) || b.id - a.id)
 
   const page = merged.slice(offset, offset + limit)
@@ -246,6 +282,39 @@ export async function recentActivity(query: ActivityQuery = {}): Promise<{ items
         helpfulCount: 0,
         voted: false,
         list: { slug: String(row.slug), title: String(row.title), city: String(row.city ?? ''), itemCount: Number(row.item_count ?? 0) },
+      }
+    }
+
+    if (kind === 'checkin') {
+      const visual = visualFor({ name: row.business_name, slug: row.slug, type: row.type, cuisine: row.cuisine })
+      return {
+        id: `checkin-${id}`,
+        kind,
+        reviewId: null,
+        dishName: String(row.dish_name ?? ''),
+        at,
+        person,
+        place: {
+          slug: String(row.slug),
+          name: String(row.business_name),
+          type: String(row.type ?? ''),
+          cuisine: String(row.cuisine ?? ''),
+          city: String(row.city ?? ''),
+          hue: visual.hue,
+          hueEnd: visual.hueEnd,
+          icon: visual.icon,
+          photo: visual.photo,
+          photoSrcset: visual.photoSrcset,
+          photoBlur: visual.photoBlur,
+        },
+        rating: null,
+        excerpt: String(row.note ?? ''),
+        truncated: false,
+        verified: false,
+        photos: [],
+        helpfulCount: 0,
+        voted: false,
+        list: null,
       }
     }
 

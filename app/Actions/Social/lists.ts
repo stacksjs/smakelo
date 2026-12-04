@@ -1,4 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { visualFor } from '../Business/identity'
+import { personMark, publicHandles } from './profile'
 
 /**
  * Local Taster social graph and shareable curated neighborhood food lists.
@@ -13,13 +15,22 @@ export interface CuratedListItemView {
   businessId: number
   slug: string
   name: string
+  type: string
   cuisine: string
   city: string
+  latitude: number | null
+  longitude: number | null
   ratingAverage: number
   priceTier: number
   note: string
   recommendedDish: string
   position: number
+  hue: number
+  hueEnd: number
+  icon: string
+  photo: string
+  photoSrcset: string
+  photoBlur: string
 }
 
 export interface CuratedListView {
@@ -32,6 +43,10 @@ export interface CuratedListView {
   isPublic: boolean
   authorUserId: number
   authorName: string
+  authorHandle: string | null
+  authorInitials: string
+  authorHue: number
+  isMine: boolean
   items: CuratedListItemView[]
 }
 
@@ -102,6 +117,8 @@ export async function createCuratedList(
   } as never).returning(['id']).executeTakeFirst() as { id: number }
 
   const author = await db.selectFrom('users').where('id', '=', userId).select(['name']).executeTakeFirst() as { name?: string } | undefined
+  const authorName = String(author?.name ?? 'Local Taster')
+  const handles = await publicHandles([userId])
 
   return {
     ok: true,
@@ -114,7 +131,13 @@ export async function createCuratedList(
       city,
       isPublic,
       authorUserId: userId,
-      authorName: String(author?.name ?? 'Local Taster'),
+      authorName,
+      authorHandle: handles.get(userId) ?? null,
+      ...(() => {
+        const mark = personMark(authorName)
+        return { authorInitials: mark.initials, authorHue: mark.hue }
+      })(),
+      isMine: true,
       items: [],
     },
   }
@@ -209,6 +232,86 @@ export async function removeBusinessFromList(
   return { ok: true, list: full! }
 }
 
+export async function updateCuratedList(
+  userId: number,
+  listSlug: string,
+  input: { title?: string, description?: string, city?: string, isPublic?: boolean },
+): Promise<{ ok: true, list: CuratedListView } | { ok: false, status: 403 | 404 | 422, reason: string }> {
+  const list = await db.selectFrom('curated_lists')
+    .where('slug', '=', listSlug)
+    .selectAll()
+    .executeTakeFirst() as Record<string, unknown> | undefined
+  if (!list)
+    return { ok: false, status: 404, reason: 'List not found.' }
+  if (Number(list.user_id) !== userId)
+    return { ok: false, status: 403, reason: 'Only the list creator can edit this list.' }
+
+  const title = input.title === undefined ? String(list.title ?? '') : String(input.title).trim().slice(0, 100)
+  if (title.length < 3)
+    return { ok: false, status: 422, reason: 'Give your list a title of at least 3 characters.' }
+
+  const description = input.description === undefined ? String(list.description ?? '') : String(input.description).trim().slice(0, 500)
+  const city = input.city === undefined ? String(list.city ?? '') : String(input.city).trim().slice(0, 80)
+  const isPublic = input.isPublic === undefined ? Number(list.is_public) === 1 : Boolean(input.isPublic)
+
+  await db.unsafe(
+    'UPDATE curated_lists SET title = ?, description = ?, city = ?, is_public = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+    [title, description, city, isPublic ? 1 : 0, Number(list.id)],
+  ).execute()
+
+  const full = await loadListView(listSlug, userId)
+  return { ok: true, list: full! }
+}
+
+export async function deleteCuratedList(
+  userId: number,
+  listSlug: string,
+): Promise<{ ok: true } | { ok: false, status: 403 | 404, reason: string }> {
+  const list = await db.selectFrom('curated_lists')
+    .where('slug', '=', listSlug)
+    .select(['id', 'user_id'])
+    .executeTakeFirst() as { id: number, user_id: number } | undefined
+  if (!list)
+    return { ok: false, status: 404, reason: 'List not found.' }
+  if (Number(list.user_id) !== userId)
+    return { ok: false, status: 403, reason: 'Only the list creator can delete this list.' }
+
+  await db.transaction(async () => {
+    await db.deleteFrom('curated_list_items').where('curated_list_id', '=', Number(list.id)).execute()
+    await db.deleteFrom('curated_lists').where('id', '=', Number(list.id)).execute()
+  }, sqliteWriteOptions())
+
+  return { ok: true }
+}
+
+export async function cloneCuratedList(
+  userId: number,
+  sourceSlug: string,
+): Promise<{ ok: true, list: CuratedListView } | { ok: false, status: 404 | 422, reason: string }> {
+  const source = await loadListView(sourceSlug, userId)
+  if (!source)
+    return { ok: false, status: 404, reason: 'List not found.' }
+
+  const created = await createCuratedList(userId, {
+    title: source.title,
+    description: source.description,
+    city: source.city,
+    isPublic: true,
+  })
+  if (!created.ok)
+    return created
+
+  for (const item of source.items) {
+    await addBusinessToList(userId, created.list.slug, item.slug, {
+      note: item.note,
+      recommendedDish: item.recommendedDish,
+    })
+  }
+
+  const full = await loadListView(created.list.slug, userId)
+  return { ok: true, list: full! }
+}
+
 async function loadListView(listSlug: string, viewerUserId: number | null): Promise<CuratedListView | null> {
   const list = await db.selectFrom('curated_lists')
     .where('slug', '=', listSlug)
@@ -219,18 +322,24 @@ async function loadListView(listSlug: string, viewerUserId: number | null): Prom
   if (Number(list.is_public) !== 1 && Number(list.user_id) !== viewerUserId)
     return null
 
-  const author = await db.selectFrom('users').where('id', '=', Number(list.user_id)).select(['name']).executeTakeFirst() as { name?: string } | undefined
+  const authorUserId = Number(list.user_id)
+  const [author, handles, items] = await Promise.all([
+    Promise.resolve(db.selectFrom('users').where('id', '=', authorUserId).select(['name']).executeTakeFirst()) as unknown as Promise<{ name?: string } | undefined>,
+    publicHandles([authorUserId]),
+    Promise.resolve(db.unsafe(`
+      SELECT
+        cli.business_id, cli.note, cli.recommended_dish, cli.position,
+        b.slug, b.name, b.type, b.cuisine, b.city, b.latitude, b.longitude, b.rating_average, b.price_tier
+      FROM curated_list_items cli
+      JOIN businesses b ON b.id = cli.business_id
+      WHERE cli.curated_list_id = ?
+        AND b.deleted_at IS NULL
+      ORDER BY cli.position ASC, cli.id ASC
+    `, [Number(list.id)]).execute()) as unknown as Promise<Array<Record<string, unknown>>>,
+  ])
 
-  const items = await db.unsafe(`
-    SELECT
-      cli.business_id, cli.note, cli.recommended_dish, cli.position,
-      b.slug, b.name, b.cuisine, b.city, b.rating_average, b.price_tier
-    FROM curated_list_items cli
-    JOIN businesses b ON b.id = cli.business_id
-    WHERE cli.curated_list_id = ?
-      AND b.deleted_at IS NULL
-    ORDER BY cli.position ASC, cli.id ASC
-  `, [Number(list.id)]).execute() as Array<Record<string, unknown>>
+  const authorName = String(author?.name ?? 'Local Taster')
+  const mark = personMark(authorName)
 
   return {
     id: Number(list.id),
@@ -240,20 +349,36 @@ async function loadListView(listSlug: string, viewerUserId: number | null): Prom
     description: String(list.description ?? ''),
     city: String(list.city ?? ''),
     isPublic: Number(list.is_public) === 1,
-    authorUserId: Number(list.user_id),
-    authorName: String(author?.name ?? 'Local Taster'),
-    items: items.map(i => ({
-      businessId: Number(i.business_id),
-      slug: String(i.slug),
-      name: String(i.name),
-      cuisine: String(i.cuisine ?? ''),
-      city: String(i.city ?? ''),
-      ratingAverage: Number(i.rating_average ?? 0),
-      priceTier: Number(i.price_tier ?? 2),
-      note: String(i.note ?? ''),
-      recommendedDish: String(i.recommended_dish ?? ''),
-      position: Number(i.position ?? 0),
-    })),
+    authorUserId,
+    authorName,
+    authorHandle: handles.get(authorUserId) ?? null,
+    authorInitials: mark.initials,
+    authorHue: mark.hue,
+    isMine: viewerUserId != null && Number(viewerUserId) === authorUserId,
+    items: items.map((i) => {
+      const visual = visualFor({ name: i.name, slug: i.slug, type: i.type, cuisine: i.cuisine })
+      return {
+        businessId: Number(i.business_id),
+        slug: String(i.slug),
+        name: String(i.name),
+        type: String(i.type ?? ''),
+        cuisine: String(i.cuisine ?? ''),
+        city: String(i.city ?? ''),
+        latitude: i.latitude == null ? null : Number(i.latitude),
+        longitude: i.longitude == null ? null : Number(i.longitude),
+        ratingAverage: Number(i.rating_average ?? 0),
+        priceTier: Number(i.price_tier ?? 2),
+        note: String(i.note ?? ''),
+        recommendedDish: String(i.recommended_dish ?? ''),
+        position: Number(i.position ?? 0),
+        hue: visual.hue,
+        hueEnd: visual.hueEnd,
+        icon: visual.icon,
+        photo: visual.photo,
+        photoSrcset: visual.photoSrcset,
+        photoBlur: visual.photoBlur,
+      }
+    }),
   }
 }
 

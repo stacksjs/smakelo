@@ -13,12 +13,18 @@ declare global {
   const localePrefix: typeof autoImports.localePrefix
   const personPath: typeof autoImports.personPath
   const listPath: typeof autoImports.listPath
+  const communityPath: typeof autoImports.communityPath
   const placePath: typeof autoImports.placePath
   const agoLabel: typeof autoImports.agoLabel
   const monthLabel: typeof autoImports.monthLabel
   const basemapStyle: typeof autoImports.basemapStyle
   const DARK: typeof autoImports.DARK
   const LIGHT: typeof autoImports.LIGHT
+  const readActiveCartBadge: typeof autoImports.readActiveCartBadge
+  const bindSearchShortcut: typeof autoImports.bindSearchShortcut
+  const focusHeaderSearch: typeof autoImports.focusHeaderSearch
+  const bindEscapeOrOutsideClose: typeof autoImports.bindEscapeOrOutsideClose
+  const CART_CHANGED: typeof autoImports.CART_CHANGED
   const newFlow: typeof autoImports.newFlow
   const unansweredGroup: typeof autoImports.unansweredGroup
   const requestLines: typeof autoImports.requestLines
@@ -106,8 +112,11 @@ declare global {
   const orderChangeHandlers: typeof autoImports.orderChangeHandlers
   const placeFacts: typeof autoImports.placeFacts
   const popularDishIds: typeof autoImports.popularDishIds
+  const ratingBars: typeof autoImports.ratingBars
+  const reviewComposerState: typeof autoImports.reviewComposerState
   const shownReviews: typeof autoImports.shownReviews
   const REVIEW_SORTS: typeof autoImports.REVIEW_SORTS
+  const REVIEW_FLAG_REASONS: typeof autoImports.REVIEW_FLAG_REASONS
   const placeMap: typeof autoImports.placeMap
   const placeHandlers: typeof autoImports.placeHandlers
   const newRatingForm: typeof autoImports.newRatingForm
@@ -118,6 +127,7 @@ declare global {
   const clearAuthToken: typeof autoImports.clearAuthToken
   const send: typeof autoImports.send
   const upload: typeof autoImports.upload
+  const patch: typeof autoImports.patch
   const discard: typeof autoImports.discard
   const apiGet: typeof autoImports.apiGet
   const csrfToken: typeof autoImports.csrfToken
@@ -138,6 +148,9 @@ declare global {
   const TABLE_ZONE_SUGGESTIONS: typeof autoImports.TABLE_ZONE_SUGGESTIONS
   const TABLE_SEAT_PRESETS: typeof autoImports.TABLE_SEAT_PRESETS
   const tableSessionHandlers: typeof autoImports.tableSessionHandlers
+  const readThemePreference: typeof autoImports.readThemePreference
+  const applyThemePreference: typeof autoImports.applyThemePreference
+  const cycleThemePreference: typeof autoImports.cycleThemePreference
 }
 
 export {}

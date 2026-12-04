@@ -67,5 +67,21 @@ export default defineModel({
       default: false,
       validation: { rule: schema.boolean() },
     },
+    /** JSON-encoded array of preferred dietary tags (e.g. vegan, gluten_free). */
+    dietaryTags: {
+      order: 6,
+      required: true,
+      fillable: true,
+      default: '[]',
+      validation: { rule: schema.string().max(400) },
+    },
+    /** JSON-encoded array of allergen exclusions (e.g. nuts, dairy, gluten). */
+    allergenExclusions: {
+      order: 7,
+      required: true,
+      fillable: true,
+      default: '[]',
+      validation: { rule: schema.string().max(400) },
+    },
   },
 } as const)

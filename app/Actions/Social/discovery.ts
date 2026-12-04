@@ -20,8 +20,40 @@ export interface FeaturedTaster {
   city: string
   bio: string
   counts: { reviews: number, photos: number, lists: number, followers: number }
+  /** How many saved or reviewed places the current viewer has in common with this taster. */
+  overlapCount: number
   isFollowing: boolean
   isMe: boolean
+}
+
+export interface FollowedPlaceProof {
+  count: number
+  tasters: Array<{
+    name: string
+    handle: string | null
+    initials: string
+    hue: number
+    rating: number | null
+    listTitle: string | null
+  }>
+}
+
+export interface TrendingDish {
+  dishName: string
+  businessSlug: string
+  businessName: string
+  city: string
+  cuisine: string
+  priceCents: number
+  currency: string
+  mentions: number
+  ratingAverage: number
+  hue: number
+  hueEnd: number
+  icon: string
+  photo: string
+  photoSrcset: string
+  photoBlur: string
 }
 
 export interface FeaturedListPlace {
@@ -65,11 +97,13 @@ async function rows(sql: string, params: unknown[] = []): Promise<Array<Record<s
 export async function featuredTasters(options: {
   region?: Region
   market?: string
+  query?: string
   viewerUserId?: number | null
   limit?: number
 } = {}): Promise<FeaturedTaster[]> {
   const limit = Math.min(Math.max(Math.trunc(Number(options.limit) || 8), 1), 24)
   const market = options.region ? '' : options.market?.trim() || ''
+  const search = options.query?.trim() || ''
   const regionPlaces = options.region && await regionalBusinessIds(options.region)
 
   const marketScoreSql = market
@@ -85,6 +119,13 @@ export async function featuredTasters(options: {
   const queryParams: unknown[] = []
   if (market)
     queryParams.push(market)
+  const searchWhere = search
+    ? 'AND (u.name LIKE ? OR p.city LIKE ? OR p.bio LIKE ? OR p.handle LIKE ?)'
+    : ''
+  if (search) {
+    const like = `%${search.replace(/[%_]/g, '')}%`
+    queryParams.push(like, like, like, like)
+  }
   if (regionPlaces)
     queryParams.push(regionPlaces, regionPlaces)
   queryParams.push(limit)
@@ -121,6 +162,7 @@ export async function featuredTasters(options: {
     FROM profiles p
     JOIN users u ON u.id = p.user_id
     WHERE p.is_public = 1
+      ${searchWhere}
       AND (
         EXISTS (
           SELECT 1 FROM business_reviews br
@@ -144,6 +186,36 @@ export async function featuredTasters(options: {
     ? new Set(await followedTasterIds(options.viewerUserId))
     : new Set<number>()
 
+  const overlapByUser = new Map<number, number>()
+  if (options.viewerUserId && tasterRows.length > 0) {
+    const tasterIds = tasterRows.map(r => Number(r.user_id)).filter(id => id !== options.viewerUserId)
+    if (tasterIds.length > 0) {
+      const ph = tasterIds.map(() => '?').join(',')
+      const overlapRows = await rows(`
+        SELECT other_uid, COUNT(DISTINCT business_id) AS overlap
+        FROM (
+          SELECT c.user_id AS other_uid, br.business_id
+          FROM business_reviews br
+          JOIN customers c ON c.id = br.customer_id
+          WHERE c.user_id IN (${ph}) AND br.is_published = 1 AND br.deleted_at IS NULL
+          UNION
+          SELECT c.user_id AS other_uid, f.business_id
+          FROM favorites f
+          JOIN customers c ON c.id = f.customer_id
+          WHERE c.user_id IN (${ph})
+        ) other_places
+        WHERE other_places.business_id IN (
+          SELECT br.business_id FROM business_reviews br JOIN customers c ON c.id = br.customer_id WHERE c.user_id = ? AND br.deleted_at IS NULL
+          UNION
+          SELECT f.business_id FROM favorites f JOIN customers c ON c.id = f.customer_id WHERE c.user_id = ?
+        )
+        GROUP BY other_uid
+      `, [...tasterIds, ...tasterIds, options.viewerUserId, options.viewerUserId]).catch(() => [])
+      for (const r of overlapRows)
+        overlapByUser.set(Number(r.other_uid), Number(r.overlap ?? 0))
+    }
+  }
+
   return tasterRows.map((row) => {
     const userId = Number(row.user_id)
     const name = String(row.name ?? '')
@@ -159,6 +231,7 @@ export async function featuredTasters(options: {
         lists: Number(row.list_count ?? 0),
         followers: Number(row.follower_count ?? 0),
       },
+      overlapCount: overlapByUser.get(userId) ?? 0,
       isFollowing: followed.has(userId),
       isMe: options.viewerUserId != null && Number(options.viewerUserId) === userId,
     }
@@ -281,4 +354,165 @@ export async function featuredCuratedLists(options: {
       previewPlaces: placesByList.get(id) ?? [],
     }
   })
+}
+
+/**
+ * Social proof from people the signed-in viewer follows, keyed by business slug.
+ * Surfaces on Discover cards and Place headers ("Maya and Daniel rated this 5★").
+ */
+export async function followedProofForBusinesses(
+  viewerUserId: number,
+  businessSlugs?: string[],
+): Promise<Record<string, FollowedPlaceProof>> {
+  const followed = await followedTasterIds(viewerUserId)
+  if (followed.length === 0)
+    return {}
+
+  const followedPh = followed.map(() => '?').join(',')
+  const slugFilter = businessSlugs && businessSlugs.length > 0
+    ? `AND b.slug IN (${businessSlugs.slice(0, 120).map(() => '?').join(',')})`
+    : ''
+  const slugParams = businessSlugs && businessSlugs.length > 0 ? businessSlugs.slice(0, 120) : []
+
+  const [reviewRows, listRows] = await Promise.all([
+    rows(`
+      SELECT b.slug, u.id AS user_id, u.name, MAX(br.rating) AS rating
+      FROM business_reviews br
+      JOIN customers c ON c.id = br.customer_id
+      JOIN users u ON u.id = c.user_id
+      JOIN businesses b ON b.id = br.business_id
+      WHERE c.user_id IN (${followedPh})
+        AND br.is_published = 1
+        AND br.deleted_at IS NULL
+        AND br.rating >= 4
+        AND b.deleted_at IS NULL
+        ${slugFilter}
+      GROUP BY b.slug, u.id
+    `, [...followed, ...slugParams]),
+    rows(`
+      SELECT b.slug, u.id AS user_id, u.name, cl.title AS list_title
+      FROM curated_list_items cli
+      JOIN curated_lists cl ON cl.id = cli.curated_list_id
+      JOIN users u ON u.id = cl.user_id
+      JOIN businesses b ON b.id = cli.business_id
+      WHERE cl.user_id IN (${followedPh})
+        AND cl.is_public = 1
+        AND b.deleted_at IS NULL
+        ${slugFilter}
+    `, [...followed, ...slugParams]),
+  ])
+
+  const allUserIds = [...reviewRows, ...listRows].map(r => Number(r.user_id))
+  const handles = await publicHandles(allUserIds)
+
+  const bySlug = new Map<string, Map<number, FollowedPlaceProof['tasters'][number]>>()
+  const put = (slug: string, userId: number, name: string, rating: number | null, listTitle: string | null) => {
+    let map = bySlug.get(slug)
+    if (!map) {
+      map = new Map()
+      bySlug.set(slug, map)
+    }
+    const existing = map.get(userId)
+    if (existing) {
+      if (rating !== null && (existing.rating === null || rating > existing.rating))
+        existing.rating = rating
+      if (listTitle && !existing.listTitle)
+        existing.listTitle = listTitle
+      return
+    }
+    map.set(userId, {
+      name,
+      handle: handles.get(userId) ?? null,
+      ...personMark(name),
+      rating,
+      listTitle,
+    })
+  }
+
+  for (const r of reviewRows)
+    put(String(r.slug), Number(r.user_id), String(r.name ?? 'Taster'), Number(r.rating ?? 5), null)
+  for (const r of listRows)
+    put(String(r.slug), Number(r.user_id), String(r.name ?? 'Taster'), null, String(r.list_title ?? ''))
+
+  const out: Record<string, FollowedPlaceProof> = {}
+  for (const [slug, map] of bySlug.entries()) {
+    const tasters = [...map.values()]
+    out[slug] = { count: tasters.length, tasters: tasters.slice(0, 4) }
+  }
+  return out
+}
+
+/**
+ * Most loved / ordered dishes in a market for the homepage Trending Dishes rail.
+ */
+export async function trendingDishes(options: {
+  market?: string
+  limit?: number
+} = {}): Promise<TrendingDish[]> {
+  const limit = Math.min(Math.max(Math.trunc(Number(options.limit) || 6), 1), 16)
+  const market = options.market?.trim() || ''
+
+  const items = await rows(`
+    SELECT
+      p.name AS dish_name,
+      p.price AS price_cents,
+      b.slug AS business_slug,
+      b.name AS business_name,
+      b.type AS business_type,
+      b.cuisine,
+      b.city,
+      b.rating_average,
+      COALESCE(m.currency, 'usd') AS currency,
+      (
+        SELECT COUNT(*) FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        WHERE oi.product_id = p.id
+      ) AS order_mentions,
+      (
+        SELECT COUNT(*) FROM curated_list_items cli
+        WHERE cli.business_id = b.id AND LOWER(cli.recommended_dish) LIKE '%' || LOWER(p.name) || '%'
+      ) AS list_mentions
+    FROM products p
+    JOIN businesses b ON b.id = p.business_id
+    LEFT JOIN markets m ON m.id = b.market_id
+    WHERE b.deleted_at IS NULL
+      AND b.is_partner = 1
+      AND (b.orders_paused_until IS NULL OR b.orders_paused_until <= CURRENT_TIMESTAMP)
+      AND COALESCE(p.is_available, 1) = 1
+      ${market ? 'AND m.slug = ?' : ''}
+    ORDER BY (order_mentions + list_mentions * 5) DESC, b.rating_average DESC, p.id ASC
+    LIMIT ?
+  `, market ? [market, limit * 3] : [limit * 3])
+
+  // Diversify so one restaurant does not dominate every card.
+  const seenBiz = new Set<string>()
+  const picked: TrendingDish[] = []
+  for (const row of items) {
+    const slug = String(row.business_slug)
+    if (seenBiz.has(slug) && picked.length < limit)
+      continue
+    seenBiz.add(slug)
+    const visual = visualFor({ name: row.dish_name, slug, type: row.business_type, cuisine: row.cuisine })
+    picked.push({
+      dishName: String(row.dish_name),
+      businessSlug: slug,
+      businessName: String(row.business_name),
+      city: String(row.city ?? ''),
+      cuisine: String(row.cuisine ?? ''),
+      priceCents: Number(row.price_cents ?? 0),
+      currency: String(row.currency ?? 'usd'),
+      mentions: Math.max(1, Number(row.order_mentions ?? 0) + Number(row.list_mentions ?? 0) * 3),
+      ratingAverage: Number(row.rating_average ?? 0),
+      hue: visual.hue,
+      hueEnd: visual.hueEnd,
+      icon: visual.icon,
+      photo: visual.photo,
+      photoSrcset: visual.photoSrcset,
+      photoBlur: visual.photoBlur,
+    })
+    if (picked.length >= limit)
+      break
+  }
+
+  return picked
 }
