@@ -1059,11 +1059,81 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => Boolean(enabled('Remove credit')), 'reapplying the credit refreshes the quote')
 
       screen.press(screen.byTestID('native-place-order')!)
+      await screen.waitFor(() => Boolean(screen.byTestID('native-place-confirm')), 'the order waits for a last look')
+      screen.press(screen.byTestID('native-place-confirm')!)
       await screen.waitFor(() => paymentChecks === 1 && Boolean(enabled('Track order')), 'the wallet-only receipt is ready to track')
       expect(screen.texts()).toContain('Card amount · $0.00')
       expect(visibleButton(screen, 'Pay securely')).toBeUndefined()
       expect(quotes).toEqual([0, 600, 0, 600])
       expect(placed).toMatchObject([{ expectedTotalCents: 600, walletCreditCents: 600 }])
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('a native order waits five seconds for a last look and can be taken back', async () => {
+    const stored: Record<string, string> = { 'tipami.visitor': 'nativecountdownfixture' }
+    const secureStorage = {
+      get: (key: string) => stored[key] ?? null,
+      set: (key: string, value: string) => { stored[key] = value },
+    }
+    const api = createNativeApi({ secureStorage }, origin)
+    await api.saveToken('countdown-fixture-token')
+    await nativeCheckout(api, { secureStorage }, 'a-shop').saveBasket([{
+      productId: 1, quantity: 2, modifierIds: [], notes: '', key: 'dish', name: 'Fixture taco', labels: [], unitCents: 450,
+    }])
+    const placed: Record<string, unknown>[] = []
+    let quotes = 0
+    const screen = mountNativeScreen(await screens(), 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'a-shop' },
+      secureStorage: stored,
+      capabilities: ['crypto'],
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+        if (module === 'Crypto' && method === 'randomUUID')
+          return '11111111-2222-4333-8444-555555555556'
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return { data: { business: { name: 'Fixture Kitchen', currency: 'usd', offersPickup: true } } }
+        if (path === '/api/addresses')
+          return { data: [] }
+        if (path.endsWith('/order-times'))
+          return { data: { state: 'open', days: [] } }
+        if (path.startsWith('/api/payment/'))
+          return { data: { state: 'complete' } }
+        const pricing = { subtotalCents: 900, totalCents: 900 }
+        if (path === '/api/orders/quote') {
+          quotes++
+          return { data: pricing }
+        }
+        placed.push(JSON.parse(String(request.body)))
+        return { data: { orderId: 8, trackingToken: 'countdown-order', fulfilment: 'pickup', currency: 'usd', pricing } }
+      },
+    })
+    const shown = (id: string) => screen.byTestID(id)?.style.display !== 'none'
+    try {
+      await screen.waitFor(() => screen.texts().includes('Fixture Kitchen') && Boolean(visibleButton(screen, 'Review total')), 'native basket loads')
+      await screen.settle()
+      screen.press(screen.byTestID('native-quote-order')!)
+      await screen.waitFor(() => quotes === 1, 'the total is quoted')
+      await screen.settle()
+      screen.press(screen.byTestID('native-place-order')!)
+      await screen.waitFor(() => shown('native-place-review') && screen.texts().includes('Looks good (0:05)'), 'the last look starts at five seconds')
+      expect(screen.texts()).toContain('Placing order…')
+      expect(screen.texts()).toContain('2× Fixture taco')
+      await screen.waitFor(() => screen.texts().includes('Looks good (0:04)'), 'the count goes down', 3_000)
+      screen.press(screen.byTestID('native-place-back')!)
+      await screen.waitFor(() => !shown('native-place-review') && Boolean(visibleButton(screen, 'Place order')), 'going back returns to the review')
+      await Bun.sleep(1_500)
+      expect(placed).toEqual([])
+      await screen.settle()
+      screen.press(screen.byTestID('native-place-order')!)
+      await screen.waitFor(() => placed.length === 1, 'the order places itself when the count ends', 8_000)
     }
     finally {
       screen.unmount()

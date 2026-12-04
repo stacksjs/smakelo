@@ -360,7 +360,43 @@ async function review() {
   }
 }
 
+const REVIEW_SECONDS = 5
+const reviewLeft = state(0)
+let countdownTimer: ReturnType<typeof setInterval> | undefined
+
+function stopCountdown() {
+  if (countdownTimer)
+    clearInterval(countdownTimer)
+  countdownTimer = undefined
+  reviewLeft.set(0)
+}
+
+function startPlace() {
+  if (busy() || reviewLeft() || !reviewing())
+    return
+  reviewLeft.set(REVIEW_SECONDS)
+  countdownTimer = setInterval(() => {
+    const left = reviewLeft() - 1
+    if (left <= 0)
+      confirmPlace()
+    else
+      reviewLeft.set(left)
+  }, 1000)
+}
+
+function confirmPlace() {
+  if (!reviewLeft())
+    return
+  stopCountdown()
+  void place()
+}
+
+function countdownLabel(): string {
+  return copy.t('checkout.looks_good') + ' (0:' + String(Math.max(0, reviewLeft())).padStart(2, '0') + ')'
+}
+
 function edit() {
+  stopCountdown()
   accepted.set(null)
   pricing.set(null)
   error.set('')
@@ -384,7 +420,7 @@ async function place() {
       payment.set(status.state)
   }
   catch (cause) {
-    if (!isCurrent(owner))
+      if (!isCurrent(owner))
       return
     edit()
     const stored = await owner.read().catch(() => null)
@@ -521,6 +557,7 @@ onMount(() => {
   })
   return () => {
     active = false
+    stopCountdown()
     stopSession()
   }
 })
@@ -722,10 +759,24 @@ onMount(() => {
           <Text :text="copy.t('checkout.wallet_credit_label') + ' · ' + format(-(pricing()?.walletCreditAppliedCents ?? 0))" :class="ui.body" />
           <Text :text="copy.t('checkout.wallet_cash_due') + ' · ' + format(pricing()?.cashDueCents ?? 0)" :class="ui.titleStrong" />
         </View>
-        <Button :class="ui.action" :disabled="busy()" :title="copy.t('order.place_order')" @click="place()" testID="native-place-order" />
-        <Pressable :class="ui.secondary" :disabled="busy()" @click="edit()">
-          <Text :class="ui.secondaryText" :text="copy.t('native.checkout.edit')" />
-        </Pressable>
+        <View :show="!reviewLeft()" class="gap-3">
+          <Button :class="ui.action" :disabled="busy()" :title="copy.t('order.place_order')" @click="startPlace()" testID="native-place-order" />
+          <Pressable :class="ui.secondary" :disabled="busy()" @click="edit()">
+            <Text :class="ui.secondaryText" :text="copy.t('native.checkout.edit')" />
+          </Pressable>
+        </View>
+        <View :show="reviewLeft()" :class="ui.card" class="gap-2 border border-line" accessibilityLiveRegion="polite" testID="native-place-review">
+          <Text :text="copy.t('checkout.placing_order')" class="font-semibold text-[22px] text-fg" />
+          <Text :text="accepted()?.handoff || copy.t('order.pickup')" :class="ui.body" />
+          <Text :show="accepted()?.draft.fulfilment !== 'dine_in'" :text="dateLabel()" :class="ui.caption" />
+          <Text :text="shop()?.name ?? ''" :class="ui.titleStrong" />
+          <Text :for="line in basket()" :key="line.key" :text="line.quantity + '× ' + line.name" :class="ui.caption" />
+          <Text :text="copy.t('order.total') + ' · ' + format(pricing()?.totalCents ?? 0)" :class="ui.titleStrong" />
+          <Button :class="ui.action" :title="countdownLabel()" testID="native-place-confirm" @click="confirmPlace()" />
+          <Pressable :class="ui.secondary" testID="native-place-back" @click="stopCountdown()">
+            <Text :class="ui.secondaryText" :text="copy.t('checkout.go_back')" />
+          </Pressable>
+        </View>
       </View>
     </View>
   </ScrollView>

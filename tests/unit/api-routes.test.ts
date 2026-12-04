@@ -1968,6 +1968,8 @@ describe('what a signed-in stranger still may not do', () => {
       await screen.waitFor(() => quotedTotal !== undefined && Boolean(button('Bestellung aufgeben'))
         && screen.texts().includes(`Gesamt · ${nativeMoney(quotedTotal, '$', 'de')}`), 'pickup quote retains the market currency', 4_000)
       screen.press(screen.byTestID('native-place-order')!)
+      await screen.waitFor(() => Boolean(screen.byTestID('native-place-confirm')), 'the order waits for a last look')
+      screen.press(screen.byTestID('native-place-confirm')!)
       await screen.waitFor(() => Boolean(placed && button('Bestellung prüfen')), 'receipt recovery after lost reply', 4_000)
       screen.unmount()
       screen = mount()
