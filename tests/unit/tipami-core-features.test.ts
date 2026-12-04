@@ -411,7 +411,7 @@ describe('Tipami 10 core product features', () => {
     expect(discover).toContain('select-caret')
   })
 
-  test('recent search history deduplicates case-insensitively, caps at 5, and clears cleanly', () => {
+  test('recent search history deduplicates case-insensitively, caps at eight, and clears cleanly', () => {
     const store = new Map<string, string>()
     const original = globalThis.localStorage
     Object.defineProperty(globalThis, 'localStorage', {
@@ -432,7 +432,10 @@ describe('Tipami 10 core product features', () => {
       saveRecentSearch('Bakery')
       saveRecentSearch('ramen')
       saveRecentSearch('Sushi')
-      expect(readRecentSearches()).toEqual(['Sushi', 'ramen', 'Bakery', 'Coffee', 'Pizza'])
+      saveRecentSearch('Curry')
+      saveRecentSearch('Soup')
+      saveRecentSearch('Pasta')
+      expect(readRecentSearches()).toEqual(['Pasta', 'Soup', 'Curry', 'Sushi', 'ramen', 'Bakery', 'Coffee', 'Pizza'])
       expect(clearRecentSearches()).toEqual([])
       expect(readRecentSearches()).toEqual([])
     }
