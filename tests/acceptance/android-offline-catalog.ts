@@ -154,7 +154,11 @@ async function verifyNarrowCards() {
       narrowCase = `${appearance}-${locale}`
       traceNarrowStep('open')
       await selectLanguage(locale)
+      const accountTab = 'craft-tab-/account'
+      const accountBounds = (await device.visible(accountTab)).bounds
       await device.open('discover')
+      await device.visible(copy.t('carts_screen.title'))
+      assert.equal((await device.visible(accountTab)).bounds, accountBounds, 'The Cart accessory keeps the Account tab in place')
       await device.visible(discoverSearch, 'up', false, undefined, undefined, discoverViewport)
       await device.press(wuppertalRegion, 'up', discoverViewport)
       await device.visible(wuppertalRegion, 'up', true, undefined, selected, discoverViewport)

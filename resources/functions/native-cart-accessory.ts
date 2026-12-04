@@ -2,10 +2,8 @@ import type { NativeCraft } from '@stacksjs/stx/native'
 import type { NativeApi } from './native-api'
 
 /**
- * Syncs Craft's native floating trailing tab bar accessory (`layout: 'beside'`)
- * to a round Cart button with a live multi-store count badge, matching the
- * floating bottom dock aesthetic on iOS and Android without stacking a second
- * navigation bar.
+ * Updates the native Cart button with the count across all carts. On Android
+ * it floats above the tabs so showing it never moves the tab touch targets.
  */
 export async function syncNativeCartAccessory(
   craft: NativeCraft,
@@ -32,7 +30,7 @@ export async function syncNativeCartAccessory(
         title,
         symbol: 'cart.fill',
         iconOnly: true,
-        layout: 'beside',
+        layout: craft.platform === 'android' ? 'horizontal' : 'beside',
         accessibilityLabel: totalCount > 0 ? `${title}, ${totalCount}` : title,
         ...(totalCount > 0 ? { badge: String(totalCount) } : {}),
       },

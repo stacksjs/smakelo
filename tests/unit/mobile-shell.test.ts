@@ -87,6 +87,26 @@ test('all Tipami native STX screens compile into valid Craft bundles', async () 
 }, 75_000)
 
 describe('prepared native tabs', () => {
+  test('Android places the cart above the tabs without taking their width', async () => {
+    const compiled = await compileNativeBundle({
+      screens: { Home: join(process.cwd(), 'resources/native/Home.stx') },
+      initialScreen: 'Home',
+      root: process.cwd(),
+    })
+    const screen = mountNativeScreen(compiled.code, 'Home', { platform: 'android', api: () => ({ data: [] }) })
+    try {
+      await screen.waitFor(() => screen.bars.some(options => options.tabAccessory?.path === '/carts'), 'Home shows its cart action')
+      expect(screen.bars.find(options => options.tabAccessory)?.tabAccessory).toMatchObject({
+        path: '/carts',
+        layout: 'horizontal',
+        accessibilityLabel: 'Carts',
+      })
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
   const tabs = [
     ['Home', 'native-home-scroll', '/api/businesses?'],
     ['Discover', 'native-discover-scroll', '/api/businesses?'],
