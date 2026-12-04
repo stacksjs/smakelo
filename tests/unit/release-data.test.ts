@@ -25,6 +25,29 @@ test('Pantry, Docker and GitHub Actions use the same Bun release', async () => {
   expect(dockerfile.match(/^ARG BUN_VERSION=(\S+)$/m)?.[1]).toBe(pin.trim())
 })
 
+test('Android release builds accept a Play version code without changing iOS', () => {
+  function readMobileConfig(versionCode: string | undefined) {
+    return Bun.spawnSync([process.execPath, '-e', `
+      import mobile from './config/mobile'
+      console.log(JSON.stringify({ android: mobile.android.versionCode, ios: mobile.ios }))
+    `], { env: { ...process.env, ANDROID_VERSION_CODE: versionCode }, stdout: 'pipe', stderr: 'pipe' })
+  }
+
+  const baseline = readMobileConfig(undefined)
+  expect(baseline.exitCode).toBe(0)
+  const release = readMobileConfig('2100000000')
+  expect(release.exitCode).toBe(0)
+  expect(JSON.parse(release.stdout.toString())).toEqual({
+    android: 2_100_000_000,
+    ios: JSON.parse(baseline.stdout.toString()).ios,
+  })
+  for (const invalidCode of ['0', '09', '2.1', '2100000001']) {
+    const invalid = readMobileConfig(invalidCode)
+    expect(invalid.exitCode).not.toBe(0)
+    expect(invalid.stderr.toString()).toContain('ANDROID_VERSION_CODE must be a positive integer')
+  }
+})
+
 test('the hosted dashboard keeps framework admin routes on its private API service', () => {
   const { main, api, dashboard, 'dashboard-api': dashboardApi } = tsCloud.sites!
   expect(main?.env?.STACKS_DEFAULT_ROUTES).toBe('auth,social')

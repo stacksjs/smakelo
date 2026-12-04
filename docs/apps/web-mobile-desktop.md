@@ -62,6 +62,14 @@ gh workflow run mobile-build.yml --ref main -f hosted_android_payment=true
 
 The hosted job uses the installed APK and Chrome to exercise a declined Stripe test card, a successful retry, and the return to native delivery tracking. It checks the demo kitchen before and after payment, then cancels and refunds the sandbox order.
 
+## Preparing an Android Play release
+
+Run **Prepare Android release bundle** from `main` with the next version code accepted by Play Console. `ANDROID_VERSION_CODE` applies only to this Android build. The release name comes from the shared native version in `config/mobile.ts`.
+
+Configure the upload key in the repository secrets `ANDROID_RELEASE_KEYSTORE_BASE64`, `ANDROID_RELEASE_KEYSTORE_PASSWORD`, and `ANDROID_RELEASE_KEY_ALIAS`. Set `ANDROID_RELEASE_KEY_PASSWORD` if it differs from the keystore password. Set the repository variable `ANDROID_RELEASE_CERT_SHA256` to the **upload certificate** SHA-256 listed in Play Console. If Firebase is enabled, `ANDROID_GOOGLE_SERVICES_JSON` supplies the existing Tipami Android configuration.
+
+The workflow builds with `./buddy build:android --bundle`, checks the bundle and its signature, and attaches the `.aab` and checksum as a run artifact. Upload the bundle to the intended Play track, install from that track, and verify the storefront’s `ANDROID_DOWNLOAD_URL` once the listing is available.
+
 ## Releasing to TestFlight
 
 One command builds, signs, uploads and hands a build to the testers. There is no Xcode Cloud product behind Tipami and none is needed:

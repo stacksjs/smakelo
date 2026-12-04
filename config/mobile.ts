@@ -4,6 +4,9 @@ import site from './site'
 
 const build = 1
 const applicationId = 'org.tipami.app'
+const androidVersionCode = process.env.ANDROID_VERSION_CODE
+if (androidVersionCode !== undefined && (!/^[1-9][0-9]{0,9}$/.test(androidVersionCode) || Number(androidVersionCode) > 2_100_000_000))
+  throw new Error('ANDROID_VERSION_CODE must be a positive integer no greater than 2100000000.')
 const androidGoogleServices = process.env.ANDROID_GOOGLE_SERVICES_FILE || undefined
 const appUrl = process.env.APP_URL || 'https://tipami.org/'
 const mobileUrl = new URL(appUrl.includes('://') ? appUrl : `https://${appUrl}`).href
@@ -117,7 +120,7 @@ const shells = {
   android: {
     ...tipamiShell,
     packageName: applicationId,
-    versionCode: build,
+    versionCode: androidVersionCode === undefined ? build : Number(androidVersionCode),
     output: process.env.ANDROID_OUTPUT,
     googleServicesFile: androidGoogleServices,
     capabilities: {
