@@ -2,9 +2,7 @@ import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { enterRequestScope, installRequestScope } from '@stacksjs/config'
 import { processDirectives } from '@stacksjs/stx'
-import { refreshDatabase } from '@stacksjs/testing/database'
 
-refreshDatabase()
 installRequestScope()
 
 const root = resolve('resources')
