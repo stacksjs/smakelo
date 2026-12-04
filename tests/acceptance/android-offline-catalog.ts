@@ -20,6 +20,9 @@ assert(process.env.APP_ENV === 'development' && process.env.APP_URL === origin
 const device = await startAndroidDevice(sdk, artifacts)
 const probe = createOfflineCatalogProbe()
 const photoPlace = 'Die Zwei'
+const discoverViewport = 'native-discover-scroll'
+const discoverSearch = 'native-discover-search'
+const wuppertalRegion = 'native-discover-region-wuppertal'
 const noPhotoPlace = { name: 'Cafe Podzelny', slug: 'wuppertal-cafe-podzelny' }
 let checkingCardPhotos = false
 let noPhotoResponses = 0
@@ -119,10 +122,8 @@ async function verifyNarrowCards() {
   await device.adb('shell', 'wm', 'size', '360dpx800dp')
   assert.match(await device.adb('shell', 'am', 'get-config'), /\bw360dp\b/)
 
-  const search = 'native-discover-search'
   const reset = 'native-discover-reset-filters'
   const all = 'native-discover-category-all'
-  const wuppertal = 'native-discover-region-wuppertal'
   const selected = (node: Record<string, string>) => node.selected === 'true'
   for (const appearance of ['light', 'dark'] as const) {
     const nightMode = appearance === 'dark' ? 'yes' : 'no'
@@ -134,13 +135,13 @@ async function verifyNarrowCards() {
       const save = copy.t('business.save')
       await selectLanguage(locale)
       await device.open('discover')
-      await device.visible(search, 'up')
-      await device.press(wuppertal, 'up')
-      await device.visible(wuppertal, 'up', true, undefined, selected)
+      await device.visible(discoverSearch, 'up')
+      await device.press(wuppertalRegion, 'up', discoverViewport)
+      await device.visible(wuppertalRegion, 'up', true, undefined, selected, discoverViewport)
       await device.press(all, 'up')
       await device.visible(all, 'up', true, undefined, selected)
 
-      await device.enterText(search, photoPlace)
+      await device.enterText(discoverSearch, photoPlace)
       await device.visible(photoPlace, 'down', false, 0.5, node => node.class !== 'android.widget.EditText')
       await device.visible(save, 'down', true)
       await device.screenshot(`discover-360dp-${appearance}-${locale}-photo`)
@@ -154,9 +155,9 @@ async function verifyNarrowCards() {
       }
       await device.press(reset, 'up')
       await device.visible(all, 'up', true, undefined, selected)
-      await device.visible(search, 'up', true, undefined, node => node.text !== photoPlace)
+      await device.visible(discoverSearch, 'up', true, undefined, node => node.text !== photoPlace)
       const previousNoPhotoResponses = noPhotoResponses
-      await device.enterText(search, noPhotoPlace.name)
+      await device.enterText(discoverSearch, noPhotoPlace.name)
       await device.visible(noPhotoPlace.name, 'down', false, 0.5, node => node.class !== 'android.widget.EditText' && noPhotoResponses > previousNoPhotoResponses)
       await device.visible(save, 'down', true)
       await device.screenshot(`discover-360dp-${appearance}-${locale}-no-photo`)
@@ -189,20 +190,24 @@ try {
     await recover('home', locale)
 
     await device.open('discover')
-    await device.visible('native-discover-scroll')
-    await device.press('Wuppertal')
+    await device.visible(discoverViewport)
+    // Discover keeps its scroll position when the buyer changes language.
+    await device.press(wuppertalRegion, 'up', discoverViewport)
     const filters = 'native-discover-fulfilment-filters'
     await device.pressInHorizontalRow(copy.t('home.demo_kitchens'), filters, 'start')
     probe.begin(locale, 'discover')
     await device.pressInHorizontalRow(copy.t('order.pickup'), filters, 'end')
     await recover('discover', locale)
     if (locale === 'de') {
-      await device.visible('Ayşes Küche', 'down')
+      // The pickup recommendations may put the first list card above the recovered viewport.
+      await device.visible(discoverSearch, 'up', false, undefined, undefined, discoverViewport)
+      await device.visible('Ayşes Küche', 'down', false, undefined, undefined, discoverViewport)
       await device.screenshot('discover-german-pickup-card')
     }
-    await device.press(copy.t('native.browse.reset_filters'), 'up')
+    await device.press('native-discover-reset-filters', 'up', discoverViewport)
     if (locale === 'de') {
-      await device.visible('Die Zwei', 'down')
+      await device.visible(discoverSearch, 'up', false, undefined, undefined, discoverViewport)
+      await device.visible(photoPlace, 'down', false, undefined, undefined, discoverViewport)
       await device.screenshot('discover-german-directory-card')
     }
   }
