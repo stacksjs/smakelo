@@ -1,5 +1,17 @@
 export const chromePackage = 'com.android.chrome'
 
+/** Keep buyer-visible sandbox error copy while removing addresses, IDs, and credentials. */
+export function redactCheckoutAlert(message: string): string {
+  return message.trim()
+    .replace(/Tipami Sandbox Buyer/gi, '[buyer]')
+    .replace(/\S*@\S+/g, '[email]')
+    .replace(/[a-z][a-z\d+.-]*:\/\/\S+/gi, '[url]')
+    .replace(/\b[a-z]+_[a-z\d_]+\b/gi, '[identifier]')
+    .replace(/\S*\d\S*/g, '[value]')
+    .replace(/\s+/g, ' ')
+    .slice(0, 240)
+}
+
 export function chromePageKind(value: string, origin: string) {
   if (!URL.canParse(value))
     return 'unaddressed'

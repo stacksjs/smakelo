@@ -8,7 +8,7 @@ import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { createNativeApi, nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, confirmation, dish, restaurant, reviewBuyerCheckout, slug } from './android-checkout'
 import { packageName, startAndroidDevice } from './android-device'
-import { androidActivityFinishReason, chromeExitReasons, chromePackage, chromePageKind } from './android-payment-diagnostics'
+import { androidActivityFinishReason, chromeExitReasons, chromePackage, chromePageKind, redactCheckoutAlert } from './android-payment-diagnostics'
 
 const [apk, artifactsDirectory, method = 'card'] = Bun.argv.slice(2)
 const sdk = process.env.ANDROID_HOME
@@ -385,6 +385,9 @@ try {
 
     const pay = 'section[data-payment-order] button.storefront-cta:not([disabled])'
     const alert = 'section[data-payment-order] [role="alert"]'
+    const visibleAlerts = `[...document.querySelectorAll(${JSON.stringify(alert)})]
+      .filter(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible')
+      .map(node => node.textContent.trim()).filter(Boolean)`
     const heightBeforeEditing = await viewportHeight(page)
     page.on('Runtime.bindingCalled', ({ name, payload }) => {
       if (name === 'recordTipamiBrowserTransition') {
@@ -462,14 +465,25 @@ try {
       const keyboardDismissed = await device.dismissKeyboard()
       console.log('Android keyboard after iDEAL billing entry', { keyboardDismissed })
       chrome.stage = 'stripe-bank-submission'
+      const previousAlerts = await read<string[]>(page, visibleAlerts)
       await tapPay()
       chrome.stage = 'stripe-test-bank'
       // The click observer can lose its event when Stripe navigates. A real
       // test bank document proves that Pay secured a new authentication.
-      await waitFor(() => read(page, `location.protocol === 'https:' && location.hostname.endsWith('.stripe.com')
-        && /authorize test payment/i.test(document.body?.innerText || '')
-        && /fail test payment/i.test(document.body?.innerText || '')`).catch(() => false),
-      35_000, { label: 'Stripe’s sandbox bank offers authorization and failure' })
+      const result = await waitFor(async () => {
+        const state = await read<{ bank: boolean, alerts: string[] }>(page, `({
+          bank: location.protocol === 'https:' && location.hostname.endsWith('.stripe.com')
+            && /authorize test payment/i.test(document.body?.innerText || '')
+            && /fail test payment/i.test(document.body?.innerText || ''),
+          alerts: location.origin === ${JSON.stringify(origin)} ? ${visibleAlerts} : [],
+        })`).catch(() => null)
+        if (state?.bank)
+          return { bank: true as const }
+        const message = state?.alerts.find(alert => !previousAlerts.includes(alert))
+        if (message)
+          return { bank: false as const, alert: redactCheckoutAlert(message) }
+      }, 35_000, { label: 'Stripe’s sandbox bank offers authorization and failure' })
+      assert(result.bank, `Tipami displayed a sandbox payment alert after Pay: ${result.bank ? '' : result.alert}`)
       console.log(authorize ? 'Stripe reopened its test bank for the retry.' : 'Stripe opened its test bank from Tipami.')
       const action = await device.visible(authorize ? /^Authorize test payment$/i : /^Fail test payment$/i, 'down', true)
       assert.equal(action.package, chromePackage, 'Stripe’s test bank is open in Android Chrome')
@@ -555,7 +569,9 @@ try {
           missingBillingDetails: /name|email|billing|address|required/i.test(message),
         }
       })()`).catch(() => null)
-      console.log('Browser payment state after failure', { paymentState, heightBeforeEditing, payBounds, checkoutInput })
+      const alerts = (await read<string[]>(page, `location.origin === ${JSON.stringify(origin)} ? ${visibleAlerts} : []`)
+        .catch(() => [])).map(redactCheckoutAlert)
+      console.log('Browser payment state after failure', { paymentState, alerts, heightBeforeEditing, payBounds, checkoutInput })
       throw error
     }
     finally {

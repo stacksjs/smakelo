@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test'
-import { androidActivityFinishReason, chromeExitReasons, chromePageKind } from '../acceptance/android-payment-diagnostics'
+import { androidActivityFinishReason, chromeExitReasons, chromePageKind, redactCheckoutAlert } from '../acceptance/android-payment-diagnostics'
+
+test('keeps the sandbox payment alert actionable and redacts fixture and provider values', () => {
+  expect(redactCheckoutAlert('  Your bank did not approve the payment.\n Try again. ')).toBe('Your bank did not approve the payment. Try again.')
+  expect(redactCheckoutAlert('Could not verify Tipami Sandbox Buyer, buyer@example.com, pi_Abc_secret_Def, https://example.com/private and 123456.'))
+    .toBe('Could not verify [buyer], [email] [identifier], [url] and [value]')
+})
 
 test('classifies browser targets without exporting URLs, payment grants, or redirect data', () => {
   const origin = 'https://tipami.org'
