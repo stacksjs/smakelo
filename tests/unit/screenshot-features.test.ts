@@ -190,9 +190,6 @@ describe('All 11 screenshot features across commerce primitives, web UI, and nat
     expect(nativePlace).toContain('keepDishOpen = false')
     expect(nativePlace).toContain('quickRemoveNativeCrossSell')
 
-    const nativeCartAccessory = readFileSync(join(ROOT, 'resources/functions/native-cart-accessory.ts'), 'utf8')
-    expect(nativeCartAccessory).toContain("layout: 'beside'")
-
     for (const lang of ['en', 'de', 'nl']) {
       const yml = readFileSync(join(ROOT, 'locales', `${lang}.yml`), 'utf8')
       const addedSlice = yml.slice(yml.indexOf('carts_screen:'))

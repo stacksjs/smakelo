@@ -87,23 +87,25 @@ test('all Tipami native STX screens compile into valid Craft bundles', async () 
 }, 75_000)
 
 describe('prepared native tabs', () => {
-  test('Android places the cart above the tabs without taking their width', async () => {
+  test('Home puts the cart above Android tabs and beside iOS tabs', async () => {
     const compiled = await compileNativeBundle({
       screens: { Home: join(process.cwd(), 'resources/native/Home.stx') },
       initialScreen: 'Home',
       root: process.cwd(),
     })
-    const screen = mountNativeScreen(compiled.code, 'Home', { platform: 'android', api: () => ({ data: [] }) })
-    try {
-      await screen.waitFor(() => screen.bars.some(options => options.tabAccessory?.path === '/carts'), 'Home shows its cart action')
-      expect(screen.bars.find(options => options.tabAccessory)?.tabAccessory).toMatchObject({
-        path: '/carts',
-        layout: 'horizontal',
-        accessibilityLabel: 'Carts',
-      })
-    }
-    finally {
-      screen.unmount()
+    for (const [platform, layout] of [['android', 'horizontal'], ['ios', 'beside']] as const) {
+      const screen = mountNativeScreen(compiled.code, 'Home', { platform, api: () => ({ data: [] }) })
+      try {
+        await screen.waitFor(() => screen.bars.some(options => options.tabAccessory?.path === '/carts'), 'Home shows its cart action')
+        expect(screen.bars.find(options => options.tabAccessory)?.tabAccessory).toMatchObject({
+          path: '/carts',
+          layout,
+          accessibilityLabel: 'Carts',
+        })
+      }
+      finally {
+        screen.unmount()
+      }
     }
   }, 30_000)
 
