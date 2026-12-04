@@ -50,7 +50,7 @@ export async function reviewBuyerCheckout(
     await device.enterText('native-menu-search', dish)
   await device.visible(dish, 'down')
   await device.press(copy.t('cart.add'), 'down')
-  await device.press(copy.t('native.basket.add'), 'down')
+  await device.press('native-dish-add-cta')
   await device.press('native-review-checkout')
   // The demo kitchen sells more than one dish, so the basket offers add-ons first.
   await device.press('native-addons-continue')

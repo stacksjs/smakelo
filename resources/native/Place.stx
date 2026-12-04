@@ -211,11 +211,11 @@ const addonItems = derived(() => {
   return addonIds().map(id => byId.get(id)).filter((item): item is MenuItem => Boolean(item))
 })
 const addonsTaken = derived(() => addonIds().some(id => qtyOf(id) > 0))
-// The basket's own bar replaces the floating tab bar, which would cover it.
+// These action bars replace the floating tabs so their controls stay reachable.
 const orderCount = derived(() => cartCount() + groupOthersCount())
 const basketBarShown = derived(() => orderCount() > 0 || pendingOrder() || addonsOpen())
 effect(() => {
-  craft.navigation.setOptions({ tabBarHidden: basketBarShown() })
+  craft.navigation.setOptions({ tabBarHidden: Boolean(dish()) || basketBarShown() })
 })
 const basketAction = derived(() => pendingOrder()
   ? copy.t('native.basket.continue_order')
@@ -2513,24 +2513,23 @@ onMount(() => {
         </ScrollView>
       </View>
 
-      <View class="flex-row items-center justify-between pt-2 border-line border-t">
-        <Text :text="copy.t('dish_drawer.add_qty_prefix') + ' ' + dishQty() + ' ' + copy.t('dish_drawer.to_cart_suffix')" :class="ui.titleStrong" />
-        <Text :text="nativeMoney(dishLiveCents(), currency(), copy.locale)" class="font-semibold text-[16px] text-fg" />
-      </View>
-
-      <Button
-        :class="ui.action"
-        :disabled="savingBasket() || Boolean(dish() && unansweredGroup(dish(), choices()))"
-        :title="copy.t('native.basket.add')"
-        testID="native-dish-add-cta"
-        @click="addDish()"
-      />
-      <Pressable :class="ui.secondary" @click="dish.set(null)">
-        <Text :class="ui.secondaryText" :text="copy.t('common.cancel')" />
-      </Pressable>
     </View>
-    <Text :show="orderError" :text="orderError() && copy.t(orderError())" :class="ui.danger" class="mx-4" />
   </ScrollView>
+
+  <View :show="dish()" class="gap-2 px-4 py-3 bg-panel border-line border-t" testID="native-dish-actions">
+    <Text :show="orderError()" :text="orderError() && copy.t(orderError())" :class="ui.danger" accessibilityLiveRegion="polite" />
+    <View class="flex-row gap-2 items-center justify-between">
+      <Text :text="copy.t('dish_drawer.add_qty_prefix') + ' ' + dishQty() + ' ' + copy.t('dish_drawer.to_cart_suffix')" :class="ui.titleStrong" class="flex-1" />
+      <Text :text="nativeMoney(dishLiveCents(), currency(), copy.locale)" class="font-semibold text-[16px] text-fg" testID="native-dish-total" />
+    </View>
+    <Button
+      :class="ui.action"
+      :disabled="savingBasket() || Boolean(dish() && unansweredGroup(dish(), choices()))"
+      :title="copy.t('native.basket.add')"
+      testID="native-dish-add-cta"
+      @click="addDish()"
+    />
+  </View>
 
   <ScrollView :show="joiningPlan()" class="flex-1 pb-8" testID="native-share-join-sheet">
     <View :class="ui.card" class="gap-3 mt-5 border border-line">

@@ -681,7 +681,13 @@ describe('native buyer changes', () => {
       expect(addDish.props).toMatchObject({ accessibilityRole: 'button', accessibilityLabel: 'Hinzufügen' })
       screen.press(addDish)
       await screen.waitFor(() => Boolean(visibleButton(screen, 'In den Warenkorb')), 'the dish confirmation is visible')
-      screen.press(visibleButton(screen, 'In den Warenkorb')!)
+      const confirmDish = screen.byTestID('native-dish-add-cta')!
+      const containsConfirmation = (node: NativeNode): boolean => node.id === confirmDish.id
+        || node.children.some(child => typeof child !== 'string' && containsConfirmation(child))
+      expect(containsConfirmation(screen.byTestID('native-dish-actions')!)).toBe(true)
+      expect(screen.bars.findLast(options => 'tabBarHidden' in options)).toEqual({ tabBarHidden: true })
+      await screen.waitFor(() => screen.byTestID('native-dish-total')?.children.join('').includes('8,50') === true, 'the fixed footer shows the configured price')
+      screen.press(confirmDish)
       const basket = () => screen.byTestID('native-review-checkout')
       await screen.waitFor(() => basket()?.props.accessibilityLabel === 'Warenkorb ansehen · 1', 'the basket action announces its localized count')
       const qty = () => screen.byTestID('native-basket-qty-1')?.children.join('')
