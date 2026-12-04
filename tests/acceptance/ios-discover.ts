@@ -12,7 +12,7 @@ import { prepareBuyerSessionJourney } from './ios-buyer-session'
 import { prepareIosCommunity } from './ios-community'
 import { prepareCourierJourney } from './ios-courier'
 import { prepareIosLocalization } from './ios-localization'
-import { prepareTrackingJourney } from './ios-tracking'
+import { prepareTrackingJourney } from './native-tracking'
 
 const [appPath, databasePath, artifactPath] = Bun.argv.slice(2)
 assert(appPath && databasePath && artifactPath, 'Supply the simulator app, seeded database, and artifact directory')
@@ -21,6 +21,8 @@ await mkdir(artifacts, { recursive: true })
 const testResult = join(artifacts, 'discover.xcresult')
 
 const origin = new URL(Bun.env.APP_URL || 'http://127.0.0.1:47227').origin
+const requestedJourney = Bun.env.TIPAMI_IOS_TEST_JOURNEY ?? 'all'
+assert(['all', 'community', 'localization'].includes(requestedJourney), 'Choose all, community, or localization for iOS acceptance')
 const region = NATIVE_REGIONS.find(region => region.slug === 'los-angeles')!
 const query = new URLSearchParams({
   lat: String(region.latitude),
@@ -65,7 +67,7 @@ const fromOrders: SimulatorStep[] = [
 const tracking = await prepareTrackingJourney(database, origin)
 const buyer = await prepareBuyerSessionJourney(database, origin)
 const localization = await prepareIosLocalization(database, origin)
-const community = Bun.env.TIPAMI_IOS_TEST_JOURNEY === 'community' ? await prepareIosCommunity(origin) : null
+const community = requestedJourney === 'community' ? await prepareIosCommunity(origin) : null
 let device: string | undefined
 const courier = prepareCourierJourney(database, () => device, mobile.ios.bundleId)
 const traffic: { filtered: boolean, total: number, orderable: boolean }[] = []
@@ -85,9 +87,10 @@ const communityTraffic: {
   returnedMs?: number
 }[] = []
 const verified = new Set<string>()
+const localizationJourney = { name: 'verify-localization', steps: localization.steps, verify: localization.verify, file: 'localized-orders.json' }
 const journeys = community ? [
   { name: 'verify-community', steps: community.steps, verify: community.verify, file: 'community.json' },
-] : [
+] : requestedJourney === 'localization' ? [localizationJourney] : [
   {
     name: 'verify-discover',
     steps: [
@@ -108,7 +111,7 @@ const journeys = community ? [
   },
   { name: 'verify-tracking', steps: tracking.steps, verify: tracking.verify, file: 'tracking-stream.json' },
   { name: 'verify-buyer', steps: buyer.steps, verify: buyer.verify, file: 'buyer-session.json' },
-  { name: 'verify-localization', steps: localization.steps, verify: localization.verify, file: 'localized-orders.json' },
+  localizationJourney,
   { name: 'verify-courier', steps: courier.steps, verify: courier.verify, file: 'courier-journey.json' },
 ]
 const script = serializeSimulatorSteps([

@@ -49,6 +49,7 @@ on:
       - routes/platform-extensions.ts
       - tests/acceptance/android-*.ts
       - tests/acceptance/ios-*.ts
+      - tests/acceptance/native-tracking.ts
   pull_request:
     branches: [main]
     paths:
@@ -97,6 +98,7 @@ on:
       - routes/platform-extensions.ts
       - tests/acceptance/android-*.ts
       - tests/acceptance/ios-*.ts
+      - tests/acceptance/native-tracking.ts
   workflow_dispatch:
     inputs:
       hosted_android_payment:
@@ -276,6 +278,10 @@ jobs:
           - journey: buyer
             artifacts: tipami-android-buyer-acceptance
             readiness_path: /api/businesses/zur-schwebenden-laterne/menu
+            readiness_status: '200'
+          - journey: tracking
+            artifacts: tipami-android-tracking-acceptance
+            readiness_path: /api/businesses/marisol-cocina
             readiness_status: '200'
           - journey: wallet
             artifacts: tipami-android-wallet-acceptance

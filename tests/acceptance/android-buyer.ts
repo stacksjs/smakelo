@@ -10,6 +10,8 @@ import { DEMO_PASSWORD } from '../../app/Actions/Account/surfaces'
 import { nativeMoney } from '../../resources/functions/native-api'
 import { buyerSchedule, city, confirmation, dish, restaurant, reviewBuyerCheckout, slug, street } from './android-checkout'
 import { packageName, startAndroidDevice } from './android-device'
+import { forwardTrackingStream } from './android-tracking-stream'
+import { prepareTrackingJourney } from './native-tracking'
 
 const [apk, databasePath, artifactsDirectory] = Bun.argv.slice(2)
 const sdk = process.env.ANDROID_HOME
@@ -21,6 +23,9 @@ assert.equal(environment.status, 200)
 assert.equal((await environment.json()).data?.sandbox, false, 'Use the isolated demo storefront for this acceptance run')
 
 using database = new Database(databasePath, { readonly: true })
+const liveTracking = process.env.TIPAMI_ANDROID_TEST_JOURNEY === 'tracking'
+  ? await prepareTrackingJourney(database, origin)
+  : null
 const business = database.query<{ id: number }, [string]>('SELECT id FROM businesses WHERE slug = ? AND is_partner = 1').get(slug)
 assert(business, 'The demo restaurant must exist before checkout')
 const demoBuyerEmail = 'customer@tipami.test'
@@ -86,6 +91,14 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
   for (const name of ['connection', 'content-length', 'transfer-encoding'])
     headers.delete(name)
 
+  const startedAt = performance.now()
+  if (method === 'GET' && incoming.pathname === '/api/orders/tracking/events') {
+    await forwardTrackingStream(target, headers, reply, liveTracking
+      ? response => liveTracking.observe(incoming.pathname, headers, startedAt, response)
+      : undefined)
+    return
+  }
+
   const chunks: Buffer[] = []
   for await (const chunk of request)
     chunks.push(Buffer.from(chunk))
@@ -104,6 +117,7 @@ async function forward(request: IncomingMessage, reply: ServerResponse) {
     submissions.push(placement)
 
   const response = await fetch(target, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(25_000) })
+  await liveTracking?.observe(incoming.pathname, headers, startedAt, response)
   const result = Buffer.from(await response.arrayBuffer())
   if (browse)
     browse.status = response.status
@@ -183,13 +197,7 @@ async function track(order: Order) {
   assert(trackingReads.includes(order.tracking_token), 'Tracking opened the same order that checkout placed')
 }
 
-try {
-  await new Promise<void>((resolve, reject) => transport.once('error', reject).listen(0, '127.0.0.1', resolve))
-  const proxy = transport.address()
-  assert(proxy && typeof proxy !== 'string')
-  await device.adb('reverse', 'tcp:47227', `tcp:${proxy.port}`)
-  await device.adb('install', apk)
-
+async function verifyBuyerJourney() {
   for (const launch of ['cold', 'warm']) {
     await device.open(`places/${slug}`)
     await device.visible('native-place-scroll')
@@ -314,6 +322,26 @@ try {
     label: 'The empty Orders action opened Discover filtered to orderable places',
   })
   console.log('Android verified the shared Home tracking action and the empty Orders action.')
+}
+
+try {
+  await new Promise<void>((resolve, reject) => transport.once('error', reject).listen(0, '127.0.0.1', resolve))
+  const proxy = transport.address()
+  assert(proxy && typeof proxy !== 'string')
+  await device.adb('reverse', 'tcp:47227', `tcp:${proxy.port}`)
+  await device.adb('install', apk)
+
+  if (liveTracking) {
+    await device.open(`track?code=${liveTracking.code}`)
+    await device.visible('native-track-scroll')
+    await device.visible('Ready for pickup')
+    liveTracking.note('PASS expectexact Ready for pickup')
+    await device.visible('Picked up')
+    await Bun.write(resolve(artifactsDirectory, 'tracking-stream.json'), JSON.stringify(await liveTracking.verify(), null, 2))
+  }
+  else {
+    await verifyBuyerJourney()
+  }
 }
 catch (error) {
   const nodes = await device.uiNodes()
