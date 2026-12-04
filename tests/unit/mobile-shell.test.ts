@@ -1237,7 +1237,7 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => screen.texts().includes('Fixture Kitchen') && Boolean(visibleButton(screen, 'Review total')), 'native basket loads')
       screen.press(visibleButton(screen, 'Home · 1 Fixture St')!)
       screen.press(screen.byTestID('native-checkout-dropoff-hand')!)
-      screen.press(screen.byTestID('native-checkout-speed-priority')!)
+      screen.press(screen.byTestID('native-checkout-time-priority')!)
       screen.type(screen.byTestID('native-checkout-instructions')!, 'Gate 4')
       screen.type(screen.byTestID('native-checkout-promo')!, 'save10')
       await screen.settle()
@@ -1256,6 +1256,81 @@ describe('native buyer changes', () => {
       screen.press(screen.byTestID('native-checkout-store-tip')!)
       await screen.waitFor(() => screen.texts().includes('Kitchen tip · $2.00'), 'the kitchen tip is quoted')
       expect(quotes.at(-1)).toMatchObject({ tipCents: 300, storeTipCents: 200, promoCode: 'SAVE10' })
+
+      // A tip in money rather than a share: a bad amount says so, a good one is quoted.
+      screen.press(screen.byTestID('native-checkout-tip-other')!)
+      await screen.settle()
+      screen.type(screen.byTestID('native-checkout-tip-amount')!, 'lots')
+      await screen.settle()
+      screen.press(screen.byTestID('native-checkout-tip-save')!)
+      await screen.waitFor(() => screen.texts().includes('Enter an amount, like 5 or 4.50.'), 'an unreadable tip is refused')
+      screen.type(screen.byTestID('native-checkout-tip-amount')!, '4.50')
+      await screen.settle()
+      screen.press(screen.byTestID('native-checkout-tip-save')!)
+      await screen.waitFor(() => screen.texts().includes('Tip · $4.50'), 'the custom tip is quoted')
+      expect(quotes.at(-1)).toMatchObject({ tipCents: 450 })
+      expect(screen.texts()).toContain('$4.50 · Edit')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('native checkout offers time cards and books a slot from the schedule sheet', async () => {
+    const stored: Record<string, string> = { 'tipami.visitor': 'nativetimesfixture' }
+    const secureStorage = {
+      get: (key: string) => stored[key] ?? null,
+      set: (key: string, value: string) => { stored[key] = value },
+    }
+    const api = createNativeApi({ secureStorage }, origin)
+    await api.saveToken('times-fixture-token')
+    await nativeCheckout(api, { secureStorage }, 'a-shop').saveBasket([{
+      productId: 1, quantity: 1, modifierIds: [], notes: '', key: 'dish', name: 'Fixture dish', labels: [], unitCents: 1000,
+    }])
+    const quotes: any[] = []
+    const slots = ['2026-12-05T18:00:00Z', '2026-12-05T18:30:00Z']
+    const screen = mountNativeScreen(await screens(), 'Checkout', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'a-shop' },
+      secureStorage: stored,
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path, request) {
+        if (path.endsWith('/menu'))
+          return { data: { business: { name: 'Fixture Kitchen', currency: 'usd', market: 'los-angeles', offersPickup: true, prepTimeMinutes: 15 } } }
+        if (path === '/api/addresses')
+          return { data: [] }
+        if (path.endsWith('/order-times'))
+          return { data: { state: 'open', timeZone: 'America/Los_Angeles', days: [{ date: '2026-12-05', slots }] } }
+        quotes.push(JSON.parse(String(request.body)))
+        return { data: { subtotalCents: 1000, totalCents: 1100 } }
+      },
+    })
+    const shown = (id: string) => screen.byTestID(id)?.style.display !== 'none'
+    try {
+      await screen.waitFor(() => Boolean(screen.byTestID('native-checkout-time-schedule')), 'the time cards load')
+      expect(screen.byTestID('native-checkout-time-priority')).toBeFalsy()
+      expect(screen.byTestID('native-checkout-time-standard')?.props.accessibilityState).toEqual({ selected: true })
+      expect(screen.texts()).toContain('Earliest: 10:00 AM')
+      expect(shown('native-schedule-sheet')).toBe(false)
+
+      await screen.settle()
+      screen.press(screen.byTestID('native-checkout-time-schedule')!)
+      await screen.waitFor(() => shown('native-schedule-sheet'), 'the schedule sheet opens')
+      expect(screen.texts()).toContain('Schedule pickup')
+      expect(screen.byTestID('native-schedule-save')?.props.disabled).toBe(true)
+      screen.press(visibleButton(screen, screen.texts().find(text => text.startsWith('10:30 AM'))!)!)
+      await screen.settle()
+      screen.press(screen.byTestID('native-schedule-save')!)
+      await screen.waitFor(() => !shown('native-schedule-sheet'), 'saving closes the sheet')
+      expect(screen.byTestID('native-checkout-time-schedule')?.props.accessibilityState).toEqual({ selected: true })
+
+      screen.press(screen.byTestID('native-quote-order')!)
+      await screen.waitFor(() => quotes.length === 1, 'the scheduled order is quoted')
+      expect(quotes[0]).toMatchObject({ fulfilment: 'pickup', scheduledFor: slots[1] })
     }
     finally {
       screen.unmount()

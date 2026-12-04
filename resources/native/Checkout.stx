@@ -6,14 +6,16 @@ import type { Menu } from '../../app/Actions/Order/menu'
 import type { OrderTimes } from '../../app/Actions/Order/order-times'
 import type { CheckoutQuotePricing } from '../../app/Actions/Order/place'
 import type { NativeBasketLine, NativeCheckoutExtras, NativeOrderDraft, NativeReceipt } from '../lib/native-checkout'
+import { arrivalWindow, firstEstimateMinutes } from '@stacksjs/commerce/arrival'
 import { DEFAULT_PRIORITY_FEE_CENTS } from '@stacksjs/commerce/marketplace-pricing'
+import { parseMoneyTextToCents } from '@stacksjs/commerce/modifiers'
 import { STORE_TIP_CENTS, TIP_PERCENTS } from '../functions/cart'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { useNativeCopy } from '../functions/native-copy'
 import { nativeLocalizedPath } from '../functions/native-language'
 import { nativeUi as ui } from '../functions/native-ui'
 import { checkoutExtraFields, nativeCheckout, nativePaymentFor, nativeTableCode, NO_CHECKOUT_EXTRAS, openNativePayment, tipForPercent } from '../lib/native-checkout'
-import { orderDayLabel, orderSlotLabel, scheduledTimeLabel } from '../lib/order-time'
+import { clockLabel, orderDayLabel, orderSlotLabel, scheduledTimeLabel, timeWindowLabel } from '../lib/order-time'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const api = createNativeApi(craft)
@@ -29,6 +31,7 @@ const times = state<OrderTimes | null>(null)
 const scheduleDay = state<string | null>(null)
 const scheduledFor = state('')
 const scheduling = state(false)
+const draftSlot = state('')
 const addresses = state<AddressRow[]>([])
 const savedAddress = state<AddressRow | null>(null)
 const confirmingAddress = state(false)
@@ -49,6 +52,9 @@ const reviewLeft = state(0)
 const error = state('')
 const extras = state<NativeCheckoutExtras>({ ...NO_CHECKOUT_EXTRAS })
 const tipPercent = state(0)
+const tipEditing = state(false)
+const tipDraft = state('')
+const tipError = state('')
 const giftOpen = state(false)
 const promoError = state('')
 const instructions = state('')
@@ -70,6 +76,29 @@ const confirmedAddress = derived(() => {
 })
 const days = derived(() => times()?.days ?? [])
 const slots = derived(() => days().find(day => day.date === scheduleDay())?.slots ?? [])
+const customTip = derived(() => tipPercent() < 0)
+/** Priority, standard and a scheduled time, as cards to pick from, the way the site offers them. */
+const timeCards = derived(() => {
+  const open = times()?.state !== 'closed'
+  const scheduled = Boolean(scheduledFor())
+  const cards: Array<{ kind: 'priority' | 'standard' | 'schedule', title: string, detail: string, fee: string, selected: boolean }> = []
+  if (open && fulfilment() === 'delivery') {
+    cards.push({ kind: 'priority', title: soonLabel('priority') || copy.t('checkout.priority'), detail: copy.t('checkout.priority') + ' · ' + copy.t('checkout.priority_detail'), fee: '+' + format(priorityFeeCents), selected: !scheduled && extras().priority })
+  }
+  if (open)
+    cards.push({ kind: 'standard', title: soonLabel('standard') || copy.t('checkout.as_soon_as_possible'), detail: copy.t('checkout.standard'), fee: '', selected: !scheduled && !extras().priority })
+  const first = days()[0]?.slots[0]
+  if (first) {
+    cards.push({
+      kind: 'schedule',
+      title: copy.t('checkout.schedule'),
+      detail: scheduled ? dateLabel() : copy.t('checkout.earliest', { time: scheduleLabel(first, clockLabel) }),
+      fee: '',
+      selected: scheduled,
+    })
+  }
+  return cards
+})
 const dateLabel = derived(() => scheduleLabel(scheduledFor(), scheduledTimeLabel) || copy.t('checkout.as_soon_as_possible'))
 const reviewing = derived(() => Boolean(pricing() && accepted()))
 const reviewLocked = derived(() => busy() || reviewLeft() > 0)
@@ -149,8 +178,40 @@ function chooseFulfilment(value: NativeOrderDraft['fulfilment']) {
   scheduling.set(false)
 }
 
-function chooseTime(value = '') {
-  scheduledFor.set(value)
+/** When the food could be ready, or at the door, if it were ordered now. */
+function soonLabel(speed: 'standard' | 'priority'): string {
+  const business = shop()
+  const timeZone = times()?.timeZone
+  if (!business || !timeZone)
+    return ''
+  const window = arrivalWindow({
+    orderType: fulfilment() === 'delivery' ? 'DELIVERY' : 'PICKUP',
+    placedAt: new Date().toISOString(),
+    estimatedMinutes: firstEstimateMinutes(Number(business.prepTimeMinutes ?? 0) || 20, fulfilment(), speed),
+    scheduledFor: null,
+    etaAt: null,
+  })
+  return window ? timeWindowLabel(window.earliest, window.latest, timeZone, copy.locale) : ''
+}
+
+function pickTime(kind: 'priority' | 'standard' | 'schedule') {
+  if (kind === 'schedule') {
+    const day = days().find(entry => entry.slots.includes(scheduledFor())) ?? days()[0]
+    scheduleDay.set(day?.date ?? null)
+    draftSlot.set(scheduledFor())
+    scheduling.set(true)
+    return
+  }
+  scheduledFor.set('')
+  setExtra('priority', kind === 'priority')
+  scheduling.set(false)
+}
+
+function saveSchedule() {
+  if (!draftSlot())
+    return
+  scheduledFor.set(draftSlot())
+  setExtra('priority', false)
   scheduling.set(false)
 }
 
@@ -260,7 +321,32 @@ function chooseTip(percent: number) {
   // Pressing the chosen one again takes the tip off, as on the site.
   const next = tipPercent() === percent ? 0 : percent
   tipPercent.set(next)
+  tipEditing.set(false)
   setExtra('tipCents', next ? tipForPercent(pricing()?.subtotalCents ?? 0, next) : 0)
+  void requote()
+}
+
+function editTip() {
+  if (reviewLocked())
+    return
+  tipDraft.set(customTip() ? String((extras().tipCents / 100).toFixed(2)) : '')
+  tipError.set('')
+  tipEditing.set(!tipEditing())
+}
+
+/** A tip in money rather than a share, checked the way the site checks it. */
+function saveTip() {
+  if (reviewLocked())
+    return
+  const cents = parseMoneyTextToCents(tipDraft())
+  if (cents === null || cents > 50_000) {
+    tipError.set(copy.t('checkout.tip_invalid'))
+    return
+  }
+  tipError.set('')
+  tipEditing.set(false)
+  tipPercent.set(cents ? -1 : 0)
+  setExtra('tipCents', cents)
   void requote()
 }
 
@@ -341,7 +427,7 @@ async function review() {
       handoff = session.table.label
     }
     // A tip is a share of the food, so it is worked out again for this basket.
-    if (tipPercent() && draft.fulfilment === 'delivery')
+    if (tipPercent() > 0 && draft.fulfilment === 'delivery')
       setExtra('tipCents', tipForPercent(basket().reduce((sum, line) => sum + line.unitCents * line.quantity, 0), tipPercent()))
     promoError.set('')
     await quoteDraft(owner, { ...draft, ...extraFields(draft) }, handoff)
@@ -562,6 +648,10 @@ onMount(() => {
     notes.set('')
     extras.set({ ...NO_CHECKOUT_EXTRAS })
     tipPercent.set(0)
+    tipEditing.set(false)
+    tipDraft.set('')
+    tipError.set('')
+    draftSlot.set('')
     giftOpen.set(false)
     promoError.set('')
     instructions.set('')
@@ -657,25 +747,48 @@ onMount(() => {
           <Text :class="ui.caption" :text="copy.t('native.checkout.table_bill_help')" />
         </View>
 
-        <View :show="fulfilment() !== 'dine_in' && times()" class="gap-2">
+        <View :show="fulfilment() !== 'dine_in' && times()" class="gap-2" testID="native-checkout-times">
           <Text :class="ui.titleStrong" :text="copy.t('discover.when_label')" />
-          <Text :show="times()?.state !== 'closed' || scheduledFor()" :text="dateLabel()" :class="ui.body" />
-          <Pressable :show="!scheduling() && days().length" :class="ui.secondary" @click="scheduling.set(true)">
-            <Text :class="ui.secondaryText" :text="copy.t('checkout.schedule')" />
-          </Pressable>
-          <View :show="scheduling()" class="gap-2">
-            <Pressable :show="times()?.state !== 'closed'" :class="ui.chip" @click="chooseTime()">
-              <Text :class="ui.chipText" :text="copy.t('checkout.as_soon_as_possible')" />
-            </Pressable>
-            <Pressable :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
-              @click="scheduleDay.set(day.date)"
+          <Text :show="times()?.state === 'closed' && !scheduledFor()" :class="ui.caption" :text="copy.t(days().length ? 'checkout.order_closed' : 'checkout.no_order_times')" />
+          <View :show="!scheduling()" class="flex-row gap-2">
+            <Pressable
+              :for="card in timeCards()"
+              :key="card.kind"
+              class="flex-1 gap-1 p-3 border rounded-panel"
+              :class="card.selected ? 'border-fg bg-panel' : 'border-line bg-panel'"
+              :accessibilityState="{ selected: card.selected }"
+              :testID="'native-checkout-time-' + card.kind"
+              @click="pickTime(card.kind)"
             >
-              <Text :class="day.date === scheduleDay() ? ui.chipActiveText : ui.chipText" :text="scheduleLabel(day.slots[0], orderDayLabel)" />
+              <Text :text="card.title" class="font-semibold text-[15px] text-fg" />
+              <Text :text="card.detail" :class="ui.caption" />
+              <Text :show="card.fee" :text="card.fee" :class="ui.caption" />
             </Pressable>
-            <Pressable :for="slot in slots()" :key="slot" :class="ui.chip"
-              @click="chooseTime(slot)"
-            >
-              <Text :class="ui.chipText" :text="scheduleLabel(slot, orderSlotLabel)" />
+          </View>
+          <View :show="scheduling()" class="gap-3 p-3 bg-panel border border-line rounded-panel" testID="native-schedule-sheet">
+            <Text :text="copy.t(fulfilment() === 'delivery' ? 'checkout.schedule_delivery' : 'checkout.schedule_pickup')" class="font-semibold text-[20px] text-fg" />
+            <ScrollView horizontal showsHorizontalScrollIndicator="false">
+              <View class="flex-row gap-2">
+                <Pressable :for="day in days()" :key="day.date" :class="day.date === scheduleDay() ? ui.chipActive : ui.chip"
+                  :accessibilityState="{ selected: day.date === scheduleDay() }"
+                  @click="scheduleDay.set(day.date)"
+                >
+                  <Text :class="day.date === scheduleDay() ? ui.chipActiveText : ui.chipText" :text="scheduleLabel(day.slots[0], orderDayLabel)" />
+                </Pressable>
+              </View>
+            </ScrollView>
+            <ScrollView class="h-[300px]" testID="native-schedule-slots">
+              <Pressable :for="slot in slots()" :key="slot" :class="ui.row" class="border-b border-line"
+                :accessibilityState="{ selected: slot === draftSlot() }"
+                @click="draftSlot.set(slot)"
+              >
+                <Text class="flex-1" :class="ui.body" :text="scheduleLabel(slot, orderSlotLabel)" />
+                <Icon :symbol="slot === draftSlot() ? 'largecircle.fill.circle' : 'circle'" :class="slot === draftSlot() ? 'text-[22px] text-fg' : 'text-[22px] text-fg-muted'" />
+              </Pressable>
+            </ScrollView>
+            <Button :class="ui.action" :disabled="!draftSlot()" :title="copy.t('checkout.schedule')" testID="native-schedule-save" @click="saveSchedule()" />
+            <Pressable :class="ui.secondary" testID="native-schedule-cancel" @click="scheduling.set(false)">
+              <Text :class="ui.secondaryText" :text="copy.t('checkout.cancel')" />
             </Pressable>
           </View>
         </View>
@@ -693,14 +806,6 @@ onMount(() => {
           <TextInput :class="ui.textarea" multiline="true" maxLength="500" :accessibilityLabel="copy.t('checkout.instructions_label')" :placeholder="copy.t('checkout.instructions_placeholder')" x-model="instructions" testID="native-checkout-instructions" />
           <TextInput :class="ui.input" keyboardType="phone-pad" maxLength="32" :accessibilityLabel="copy.t('checkout.phone_label')" :placeholder="copy.t('checkout.phone_add')" x-model="contactPhone" testID="native-checkout-phone" />
           <Text :class="ui.caption" :text="copy.t('checkout.phone_hint')" />
-          <View :show="!scheduledFor() && times()?.state !== 'closed'" class="flex-row gap-2">
-            <Pressable :class="!extras().priority ? ui.chipActive : ui.chip" :accessibilityState="{ selected: !extras().priority }" testID="native-checkout-speed-standard" @click="setExtra('priority', false)">
-              <Text :class="!extras().priority ? ui.chipActiveText : ui.chipText" :text="copy.t('checkout.standard')" />
-            </Pressable>
-            <Pressable :class="extras().priority ? ui.chipActive : ui.chip" :accessibilityState="{ selected: extras().priority }" testID="native-checkout-speed-priority" @click="setExtra('priority', true)">
-              <Text :class="extras().priority ? ui.chipActiveText : ui.chipText" :text="copy.t('checkout.priority') + ' · +' + format(priorityFeeCents)" />
-            </Pressable>
-          </View>
         </View>
 
         <TextInput :class="ui.input" :placeholder="copy.t('cart.order_note')" :accessibilityLabel="copy.t('cart.order_note')" x-model="notes" testID="native-order-note" />
@@ -743,6 +848,15 @@ onMount(() => {
             >
               <Text :class="tipPercent() === percent ? ui.chipActiveText : ui.chipText" :text="percent + '% · ' + format(tipForPercent(pricing()?.subtotalCents ?? 0, percent))" />
             </Pressable>
+            <Pressable :class="customTip() ? ui.chipActive : ui.chip" :disabled="reviewLocked()" :accessibilityState="{ selected: customTip() }" testID="native-checkout-tip-other" @click="editTip()">
+              <Text :class="customTip() ? ui.chipActiveText : ui.chipText" :text="customTip() ? format(extras().tipCents) + ' · ' + copy.t('checkout.tip_edit') : copy.t('checkout.tip_other')" />
+            </Pressable>
+          </View>
+          <View :show="tipEditing()" class="gap-2">
+            <Text :class="ui.caption" :text="copy.t('checkout.tip_sheet_title')" />
+            <TextInput :class="ui.input" keyboardType="decimal-pad" maxLength="8" :placeholder="currency() + '0.00'" :accessibilityLabel="copy.t('checkout.tip_sheet_title')" x-model="tipDraft" testID="native-checkout-tip-amount" />
+            <Text :show="tipError()" :text="tipError()" :class="ui.danger" />
+            <Button :class="ui.action" :disabled="reviewLocked()" :title="copy.t('checkout.done')" testID="native-checkout-tip-save" @click="saveTip()" />
           </View>
         </View>
         <Pressable :show="accepted()?.draft.fulfilment !== 'dine_in'" :class="ui.row" class="bg-panel border border-line rounded-panel" :disabled="reviewLocked()" :accessibilityState="{ checked: extras().storeTip }" testID="native-checkout-store-tip" @click="toggleStoreTip()">

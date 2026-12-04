@@ -57,6 +57,7 @@ export async function prepareIosLocalization(database: Database, origin: string)
       { command: 'tapexact', text: orderDayLabel(schedule.slot, schedule.timeZone, language) },
       { command: 'scrollto', text: orderSlotLabel(schedule.slot, schedule.timeZone, language) },
       { command: 'tapexact', text: orderSlotLabel(schedule.slot, schedule.timeZone, language) },
+      { command: 'tapid', text: 'native-schedule-save' },
       { command: 'scrollto', text: copy.t('native.checkout.review_total') },
       { command: 'tapexact', text: copy.t('native.checkout.review_total') },
       { command: 'expectexact', text: copy.t('native.checkout.review_title'), seconds: 35 },

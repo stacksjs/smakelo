@@ -65,6 +65,7 @@ export async function reviewBuyerCheckout(
   await device.press(copy.t('checkout.schedule'), 'down')
   await device.press(orderDayLabel(slot, timeZone, locale), 'down')
   await device.press(orderSlotLabel(slot, timeZone, locale), 'down')
+  await device.press('native-schedule-save', 'down')
   if (note) {
     await device.visible('native-order-note', 'down')
     await device.enterText('native-order-note', note)
