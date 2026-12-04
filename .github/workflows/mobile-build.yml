@@ -124,9 +124,19 @@ env:
 jobs:
   ios:
     if: github.event_name != 'workflow_dispatch' || !inputs.hosted_android_payment
-    name: Build the iOS simulator app
+    name: Verify the iOS ${{ matrix.suite }} journeys
     runs-on: macos-15
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: buyer and courier
+            journey: all
+            artifacts: tipami-ios-discover-acceptance
+          - suite: Community
+            journey: community
+            artifacts: tipami-ios-community-acceptance
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -145,7 +155,7 @@ jobs:
           -scheme Tipami -destination 'generic/platform=iOS Simulator'
           -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-ios"
           CODE_SIGNING_ALLOWED=NO
-      - name: Verify the installed iOS buyer and courier journeys
+      - name: Run the installed iOS journeys
         env:
           APP_URL: http://127.0.0.1:47227
           APP_ENV: development
@@ -153,6 +163,7 @@ jobs:
           PORT_API: '47228'
           DB_CONNECTION: sqlite
           DB_DATABASE_PATH: ${{ runner.temp }}/tipami-ios-test.sqlite
+          TIPAMI_IOS_TEST_JOURNEY: ${{ matrix.journey }}
         run: |
           set -euo pipefail
           logs="$RUNNER_TEMP/tipami-ios-acceptance"
@@ -181,9 +192,6 @@ jobs:
             -scheme Tipami -destination 'generic/platform=iOS Simulator' \
             -configuration Debug -derivedDataPath "$RUNNER_TEMP/tipami-ios" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$logs/xcode-build.log" 2>&1
-          TIPAMI_IOS_TEST_JOURNEY=community bun tests/acceptance/ios-discover.ts \
-            "$RUNNER_TEMP/tipami-ios/Build/Products/Debug-iphonesimulator/Tipami.app" \
-            "$DB_DATABASE_PATH" "$logs/community"
           bun tests/acceptance/ios-discover.ts \
             "$RUNNER_TEMP/tipami-ios/Build/Products/Debug-iphonesimulator/Tipami.app" \
             "$DB_DATABASE_PATH" "$logs"
@@ -191,7 +199,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: tipami-ios-discover-acceptance
+          name: ${{ matrix.artifacts }}
           path: |
             ${{ runner.temp }}/tipami-ios-acceptance/*.log
             ${{ runner.temp }}/tipami-ios-acceptance/*.png
@@ -203,9 +211,7 @@ jobs:
             ${{ runner.temp }}/tipami-ios-acceptance/localized-orders.json
             ${{ runner.temp }}/tipami-ios-acceptance/courier-journey.json
             ${{ runner.temp }}/tipami-ios-acceptance/courier-console-requests.json
-            ${{ runner.temp }}/tipami-ios-acceptance/community/*.png
-            ${{ runner.temp }}/tipami-ios-acceptance/community/*.json
-            ${{ runner.temp }}/tipami-ios-acceptance/community/failed-assertion-tree.txt
+            ${{ runner.temp }}/tipami-ios-acceptance/community.json
           retention-days: 7
 
   android:
