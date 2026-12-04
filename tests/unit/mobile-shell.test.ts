@@ -2170,6 +2170,84 @@ describe('the native community and own profile', () => {
     }
   }, 75_000)
 
+  test('a place\'s reviews can be voted helpful, reported, and added to', async () => {
+    const review = (id: number, extra: Record<string, unknown> = {}) => ({ id, rating: 4, title: `Review ${id}`, body: '', authorName: 'Guest', authorHandle: null, helpfulCount: 0, photos: [], tagLabels: [], dishes: '', ownerResponse: '', votedByMe: false, mine: false, ...extra })
+    let list = [
+      review(21, { helpfulCount: 2, tagLabels: ['Hot food'], dishes: 'Ragu', ownerResponse: 'Thank you for coming.' }),
+      review(22),
+    ]
+    const posted: any[] = []
+    const flagged: any[] = []
+    const parse = (body: unknown) => typeof body === 'string' ? JSON.parse(body) : body
+    const sessionKey = `tipami.session:${origin}`
+    const screen = mountNativeScreen(await placeBundle(), 'Place', {
+      appURL: origin,
+      apiBase: origin,
+      params: { slug: 'nonna-pia' },
+      secureStorage: { 'tipami.visitor': 'placereviewsfixture', [sessionKey]: 'reviewer-token' },
+      native(module, method, args) {
+        if (module === 'SecureStorage' && method === 'get')
+          return screen.secureStorage[String(args[0])] ?? null
+      },
+      api(path: string, init) {
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (path.includes('/questions'))
+          return { data: { questions: [], total: 0, nextOffset: null } }
+        if (path === '/api/saved')
+          return { data: [] }
+        if (path === '/api/reviews/22/helpful' && method === 'POST')
+          return { data: { voted: true, helpfulCount: 1 } }
+        if (path === '/api/reviews/21/flag' && method === 'POST') {
+          flagged.push(parse(init.body))
+          return { data: { ok: true } }
+        }
+        if (path.endsWith('/reviews') && method === 'POST') {
+          posted.push(parse(init.body))
+          list = [review(23, { title: 'Mine now', mine: true }), ...list]
+          return { data: { reviewId: 23, verified: false } }
+        }
+        if (path.endsWith('/reviews'))
+          return { data: { reviews: list, stats: { average: 4, count: list.length, distribution: [0, 0, 0, list.length, 0] }, canReview: true, ratePath: null } }
+        if (path.endsWith('/menu'))
+          return { data: { business: { currency: 'usd', offersPickup: true }, sections: [] } }
+        if (path.endsWith('/plans'))
+          return { data: [] }
+        return { data: { business: { name: 'Nonna Pia', slug: 'nonna-pia', is_partner: 1 } } }
+      },
+    })
+    try {
+      await screen.waitFor(() => screen.texts().includes('Review 21'), 'the reviews are shown')
+      expect(screen.byTestID('native-place-rating-chart')).toBeTruthy()
+      expect(screen.texts()).toEqual(expect.arrayContaining(['4 average from 2', 'Hot food', 'Ordered: Ragu', 'Response from the owner', 'Thank you for coming.', '2 found this helpful']))
+
+      screen.press(screen.byTestID('native-place-review-helpful-22')!)
+      await screen.waitFor(() => screen.texts().includes('You found this helpful'), 'the vote is shown')
+      expect(screen.texts()).toContain('1 found this helpful')
+
+      screen.press(screen.byTestID('native-place-review-report-21')!)
+      await screen.settle()
+      screen.press(screen.byTestID('native-place-review-report-reason-fake')!)
+      await screen.settle()
+      screen.press(screen.byTestID('native-place-review-report-submit-21')!)
+      await screen.waitFor(() => flagged.length === 1, 'the report is sent')
+      expect(flagged[0]).toEqual({ reason: 'fake', details: '' })
+      await screen.waitFor(() => screen.texts().includes('Report sent to Marketplace operations.'), 'the report is confirmed')
+
+      expect(screen.byTestID('native-place-review-composer')).toBeTruthy()
+      screen.press(screen.byTestID('native-place-review-star-5')!)
+      screen.type(screen.byTestID('native-place-review-title')!, 'Mine now')
+      await screen.settle()
+      screen.press(screen.byTestID('native-place-review-post')!)
+      await screen.waitFor(() => posted.length === 1, 'the review is posted')
+      expect(posted[0]).toMatchObject({ rating: 5, title: 'Mine now' })
+      await screen.waitFor(() => screen.texts().includes('You have reviewed this place. One each.'), 'one review each')
+      expect(screen.texts()).toContain('Your review')
+    }
+    finally {
+      screen.unmount()
+    }
+  }, 75_000)
+
   test('a profile lists who they follow and who follows them, each a way to that person', async () => {
     const someone = {
       handle: 'priya-natarajan-abc123', name: 'Priya Natarajan', initials: 'PN', hue: 40, bio: '', city: 'Los Angeles',

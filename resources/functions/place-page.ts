@@ -1,5 +1,6 @@
 import { basemap } from './map'
 import { confirmShareAddress } from './csa-address'
+import { ratingBars } from './place-details'
 import { apiGet, money, send } from './session'
 
 /**
@@ -267,16 +268,7 @@ export function placeHandlers(page: PlaceSignals) {
 
   /** The five-bar rating chart, which one average cannot replace. */
   function barsFrom(stats: any): Array<{ star: number, count: number, percent: number }> {
-    if (!stats)
-      return []
-
-    const most = Math.max(...stats.distribution, 1)
-
-    return [5, 4, 3, 2, 1].map((star) => {
-      const count = stats.distribution[star - 1]
-
-      return { star, count, percent: Math.round((count / most) * 100) }
-    })
+    return ratingBars(stats)
   }
 
   function load(): void {

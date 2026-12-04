@@ -3,9 +3,9 @@ import type { CommunityAnswer, CommunityQuestion } from '../../app/Actions/Socia
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { Menu, MenuGroup, MenuItem } from '../../app/Actions/Order/menu'
 import type { NativeBasketLine } from '../lib/native-checkout'
-import type { ReviewSort } from '../functions/place-details'
+import type { ReviewSort, ReviewStats } from '../functions/place-details'
 import { agoLabel } from '../functions/activity'
-import { placeFacts, popularDishIds, REVIEW_SORTS, shownReviews } from '../functions/place-details'
+import { placeFacts, popularDishIds, ratingBars, REVIEW_FLAG_REASONS, REVIEW_SORTS, reviewComposerState, shownReviews } from '../functions/place-details'
 import { nativeCheckout } from '../lib/native-checkout'
 import { basketLine, basketLineCents, defaultChoices, toggledChoices, unansweredGroup } from '../functions/cart'
 import {
@@ -43,6 +43,22 @@ const joinedShare = state<{ planName: string, nextBoxAt?: string | null } | null
 const reviews = state<any[]>([])
 const reviewSort = state<ReviewSort>('newest')
 const reviewQuery = state('')
+const reviewStats = state<ReviewStats | null>(null)
+const canReview = state(false)
+const ratePath = state<string | null>(null)
+const votingReview = state<number | null>(null)
+const reportingReview = state<number | null>(null)
+const reportReason = state('')
+const reportDetails = state('')
+const reportBusy = state(false)
+const reportResults = state<Record<number, 'sent' | 'duplicate' | 'failed'>>({})
+const draftRating = state(0)
+const draftName = state('')
+const draftTitle = state('')
+const draftBody = state('')
+const draftDishes = state('')
+const postingReview = state(false)
+const reviewError = state('')
 // What the place detail says beyond the menu: the side panels on the web page.
 const extras = state<{ acceptsWaitlist: boolean, hasLoyalty: boolean, topDishIds: number[], dietaryTags: string[] }>({
   acceptsWaitlist: false,
@@ -64,6 +80,16 @@ const replyPageSize = 20
 let communityVersion = 0
 let communityRequest = 0
 const saved = state(false)
+const proofLabel = state('')
+const checkedIn = state(false)
+const checkinBusy = state(false)
+const listPickerOpen = state(false)
+const myLists = state<Array<{ slug: string, title: string }>>([])
+const listBusy = state(false)
+const listNotice = state('')
+const waitlistStatus = state<{ enabled?: boolean, waitingCount?: number, estimatedWaitMinutes?: number } | null>(null)
+const waitlistJoined = state(false)
+const waitlistBusy = state(false)
 const menuQuery = state('')
 const cart = state<NativeBasketLine[]>([])
 const pendingOrder = state(false)
@@ -111,6 +137,9 @@ const popularItems = derived(() => {
 })
 const reviewSorts = derived(() => REVIEW_SORTS.filter(sort => sort !== 'helpful' || reviews().some(review => Number(review.helpfulCount) > 0)))
 const visibleReviews = derived(() => shownReviews(reviews(), reviewSort(), reviewQuery()))
+const ratingChart = derived(() => ratingBars(reviewStats()))
+const composerState = derived(() => reviewComposerState({ canReview: canReview(), ratePath: ratePath(), reviews: reviews() }))
+const flagReasons = [...REVIEW_FLAG_REASONS]
 const menuSections = derived(() => {
   const raw = menu()?.sections ?? []
   const needle = menuQuery().trim().toLowerCase()
@@ -241,6 +270,104 @@ async function sharePlace() {
     title: current.name,
     url: api.origin + nativeLocalizedPath(`/places/${encodeURIComponent(slug)}`, copy.locale),
   })
+}
+
+async function checkInHere() {
+  if (!slug || !checkoutReady() || checkinBusy() || checkedIn())
+    return
+  const buyer = checkout
+  checkinBusy.set(true)
+  try {
+    const res = await buyer.send(`/api/businesses/${encodeURIComponent(slug)}/checkins`, 'POST', {})
+    if (active && buyer === checkout && res?.ok) {
+      checkedIn.set(true)
+      void craft.haptics?.notification?.('success')
+    }
+  }
+  catch {}
+  finally {
+    if (active && buyer === checkout)
+      checkinBusy.set(false)
+  }
+}
+
+async function toggleListPicker() {
+  if (!checkoutReady())
+    return
+  const next = !listPickerOpen()
+  listPickerOpen.set(next)
+  listNotice.set('')
+  if (!next)
+    return
+  const buyer = checkout
+  listBusy.set(true)
+  try {
+    const res = await buyer.send('/api/lists/mine')
+    if (active && buyer === checkout && res?.ok) {
+      const items = Array.isArray(res.body?.data) ? res.body.data : []
+      myLists.set(items.map((entry: any) => ({ slug: String(entry.slug), title: String(entry.title) })))
+    }
+  }
+  catch {}
+  finally {
+    if (active && buyer === checkout)
+      listBusy.set(false)
+  }
+}
+
+async function addPlaceToList(listSlug: string) {
+  if (!slug || !listSlug || listBusy() || !checkoutReady())
+    return
+  const buyer = checkout
+  listBusy.set(true)
+  listNotice.set('')
+  try {
+    const res = await buyer.send(`/api/lists/${encodeURIComponent(listSlug)}/items`, 'POST', { businessSlug: slug })
+    if (active && buyer === checkout && res?.ok) {
+      listNotice.set(copy.t('social.added_to_list'))
+      listPickerOpen.set(false)
+      void craft.haptics?.notification?.('success')
+    }
+  }
+  catch {}
+  finally {
+    if (active && buyer === checkout)
+      listBusy.set(false)
+  }
+}
+
+async function joinNativeWaitlist() {
+  if (!slug || !checkoutReady() || waitlistBusy() || waitlistJoined())
+    return
+  const buyer = checkout
+  waitlistBusy.set(true)
+  try {
+    const res = await buyer.send(`/api/businesses/${encodeURIComponent(slug)}/waitlist`, 'POST', {
+      guestName: draftName().trim() || 'Guest',
+      partySize: 2,
+    })
+    if (active && buyer === checkout && res?.ok) {
+      waitlistJoined.set(true)
+      void craft.haptics?.notification?.('success')
+    }
+  }
+  catch {}
+  finally {
+    if (active && buyer === checkout)
+      waitlistBusy.set(false)
+  }
+}
+
+function formatNativeProof(entry: { people?: Array<{ name: string }>, total?: number } | undefined): string {
+  const people = Array.isArray(entry?.people) ? entry!.people : []
+  if (!people.length)
+    return ''
+  const total = Number(entry?.total || people.length)
+  if (total === 1)
+    return copy.t('social.loved_by_one', { first: people[0].name })
+  if (total === 2 && people[1])
+    return copy.t('social.loved_by_two', { first: people[0].name, second: people[1].name })
+  return copy.t('social.loved_by_many', { first: people[0].name, count: Math.max(1, total - 1) })
 }
 
 function openSharePlan(plan: any) {
@@ -505,6 +632,118 @@ function communityMeta(name: string, at: string): string {
   return [name, agoLabel(at, copy.t('activity.just_now'), copy.locale)].filter(Boolean).join(' · ')
 }
 
+const reviewsPath = `/api/businesses/${encodeURIComponent(slug)}/reviews`
+
+/** Take in what the reviews endpoint said: the list, the chart, and what this reader may do. */
+function applyReviews(response: { ok: boolean, body: any } | null) {
+  const data = response?.ok ? response.body?.data : null
+  reviews.set(Array.isArray(data?.reviews) ? data.reviews : [])
+  reviewStats.set(data?.stats && Number(data.stats.count) > 0 ? data.stats : null)
+  canReview.set(data?.canReview === true)
+  ratePath.set(typeof data?.ratePath === 'string' && data.ratePath ? data.ratePath : null)
+}
+
+async function loadReviews() {
+  const response = await api.send(reviewsPath).catch(() => null)
+  if (active && response?.ok)
+    applyReviews(response)
+}
+
+function ratingLine(stats: ReviewStats | null): string {
+  return stats
+    ? copy.t('place.rating_summary', { average: new Intl.NumberFormat(copy.locale, { maximumFractionDigits: 1 }).format(Number(stats.average)), count: stats.count })
+    : ''
+}
+
+async function voteReview(review: { id: number }) {
+  if (votingReview() !== null)
+    return
+  votingReview.set(review.id)
+  try {
+    const response = await api.send(`/api/reviews/${review.id}/helpful`, 'POST', { helpful: true })
+    if (!active || !response.ok)
+      return
+    void craft.haptics?.selection?.()
+    const voted = response.body?.data?.voted === true
+    const helpfulCount = Number(response.body?.data?.helpfulCount ?? 0)
+    reviews.set(reviews().map(entry => entry.id === review.id ? { ...entry, votedByMe: voted, helpfulCount } : entry))
+  }
+  catch {}
+  finally {
+    if (active)
+      votingReview.set(null)
+  }
+}
+
+function toggleReport(id: number) {
+  reportReason.set('')
+  reportDetails.set('')
+  reportingReview.set(reportingReview() === id ? null : id)
+}
+
+async function sendReport(id: number) {
+  if (reportBusy() || !reportReason())
+    return
+  reportBusy.set(true)
+  let outcome: 'sent' | 'duplicate' | 'failed' = 'failed'
+  try {
+    const response = await api.send(`/api/reviews/${id}/flag`, 'POST', { reason: reportReason(), details: reportDetails().trim() })
+    outcome = response.ok ? 'sent' : response.status === 409 ? 'duplicate' : 'failed'
+  }
+  catch {}
+  finally {
+    if (active) {
+      reportBusy.set(false)
+      reportResults.set({ ...reportResults(), [id]: outcome })
+      if (outcome !== 'failed')
+        reportingReview.set(null)
+    }
+  }
+}
+
+async function postReview() {
+  if (postingReview() || draftRating() < 1)
+    return
+  postingReview.set(true)
+  reviewError.set('')
+  try {
+    const response = await api.send(reviewsPath, 'POST', {
+      rating: draftRating(),
+      authorName: draftName().trim() || 'Guest',
+      title: draftTitle().trim(),
+      body: draftBody().trim(),
+      dishes: draftDishes().trim(),
+    })
+    if (!active)
+      return
+    if (!response.ok) {
+      reviewError.set(String(response.body?.message || copy.t('common.error')))
+      return
+    }
+    void craft.haptics?.notification?.('success')
+    draftRating.set(0)
+    draftTitle.set('')
+    draftBody.set('')
+    draftDishes.set('')
+    await loadReviews()
+  }
+  catch {
+    if (active)
+      reviewError.set(copy.t('common.error'))
+  }
+  finally {
+    if (active)
+      postingReview.set(false)
+  }
+}
+
+/** Rating an order is a page of its own on the site, reached by the order's own link. */
+async function openRateOrder() {
+  const path = ratePath()
+  if (path)
+    await craft.linking?.openURL(new URL(path, api.origin).toString())
+}
+
 async function load() {
   const version = ++loadVersion
   const buyer = checkout
@@ -526,7 +765,7 @@ async function load() {
       }),
       api.send(`/api/businesses/${encodeURIComponent(slug)}/menu`).catch(() => ({ ok: false, status: 0, body: null })),
       api.send(`/api/csa/${encodeURIComponent(slug)}/plans`).catch(() => ({ ok: false, status: 0, body: null })),
-      api.send(`/api/businesses/${encodeURIComponent(slug)}/reviews`).catch(() => ({ ok: false, status: 0, body: null })),
+      api.send(reviewsPath).catch(() => ({ ok: false, status: 0, body: null })),
       buyer.send('/api/saved').catch(() => null),
       buyer.read().catch(() => {
         throw new Error('native.account.secure_session_unavailable')
@@ -569,7 +808,7 @@ async function load() {
     craft.navigation.setOptions({ title: p.name, largeTitle: false })
     menu.set(catalogue)
     sharePlans.set(plansRes?.ok && Array.isArray(plansRes.body?.data) ? plansRes.body.data : [])
-    reviews.set(Array.isArray(reviewsRes.body?.data?.reviews) ? reviewsRes.body.data.reviews : [])
+    applyReviews(reviewsRes)
     // Questions are an extra: read beside the rest and never allowed to hold the page up.
     if (p.isPartner && !communityBusy())
       void loadQuestions()
@@ -585,6 +824,19 @@ async function load() {
     if (favorite === favoriteVersion) {
       const savedList = Array.isArray(savedRes?.body?.data) ? savedRes.body.data : []
       saved.set(savedList.some((entry: { slug: string }) => entry.slug === slug))
+    }
+    void buyer.send(`/api/social/proof?slugs=${encodeURIComponent(slug)}`).then((res) => {
+      if (active && buyer === checkout && res?.ok)
+        proofLabel.set(formatNativeProof(res.body?.data?.[slug]))
+    }).catch(() => {})
+    if (detail.acceptsWaitlist === true) {
+      void api.send(`/api/businesses/${encodeURIComponent(slug)}/waitlist`).then((res) => {
+        if (active && buyer === checkout && res?.ok && res.body?.data)
+          waitlistStatus.set(res.body.data)
+      }).catch(() => {})
+    }
+    else {
+      waitlistStatus.set(null)
     }
   }
   catch (cause) {
@@ -675,12 +927,50 @@ onMount(() => {
         <Text :show="place()?.address || place()?.city" :text="place()?.address && place()?.city && String(place()?.address).trim().toLowerCase() !== String(place()?.city).trim().toLowerCase() ? place()?.address + ', ' + place()?.city : (place()?.address || place()?.city || '')" :class="ui.caption" />
         <Text :show="place()?.description" :text="place()?.description" :class="ui.body" class="mt-1" />
 
-        <View class="flex-row gap-2 mt-2">
+        <View :show="proofLabel()" class="mt-1">
+          <SocialProofPill :label="proofLabel()" testID="native-place-proof" />
+        </View>
+
+        <View class="flex-row flex-wrap gap-2 mt-2">
           <Pressable :class="saved() ? ui.chipActive : ui.chip" :disabled="!checkoutReady()" @click="toggleSave()">
             <Text :class="saved() ? ui.chipActiveText : ui.chipText" :text="copy.t(saved() ? 'business.saved' : 'business.save')" />
           </Pressable>
+          <Pressable :class="checkedIn() ? ui.chipActive : ui.chip" :disabled="!checkoutReady() || checkinBusy()" testID="native-place-checkin" @click="checkInHere()">
+            <Text :class="checkedIn() ? ui.chipActiveText : ui.chipText" :text="copy.t(checkedIn() ? 'social.checkin_done' : 'social.checkin_button')" />
+          </Pressable>
+          <Pressable :class="ui.chip" :disabled="!checkoutReady()" testID="native-place-add-list" @click="toggleListPicker()">
+            <Text :class="ui.chipText" :text="copy.t('social.add_to_list')" />
+          </Pressable>
           <Pressable :class="ui.chip" @click="sharePlace()">
             <Text :class="ui.chipText" :text="copy.t('native.basket.share')" />
+          </Pressable>
+        </View>
+
+        <Text :show="listNotice()" :text="listNotice()" class="mt-1 font-semibold text-[13px] text-accent" />
+
+        <View :show="listPickerOpen()" :class="ui.card" class="gap-2 mt-2 mx-0 border border-line" testID="native-list-picker">
+          <Text :text="copy.t('social.choose_list')" :class="ui.titleStrong" />
+          <Text :show="!listBusy() && myLists().length === 0" :text="copy.t('social.no_lists_yet')" :class="ui.caption" />
+          <Pressable
+            :for="entry in myLists()"
+            :key="entry.slug"
+            :class="ui.row"
+            class="border-t border-line px-0"
+            :disabled="listBusy()"
+            @click="addPlaceToList(entry.slug)"
+          >
+            <Text :text="entry.title" :class="ui.title" class="flex-1" />
+            <Icon symbol="plus.circle" :class="ui.chevron" />
+          </Pressable>
+        </View>
+
+        <View :show="extras().acceptsWaitlist && waitlistStatus()?.enabled" :class="ui.card" class="gap-2 mt-2 mx-0 border border-line" testID="native-place-waitlist">
+          <View class="flex-row items-center justify-between">
+            <Text :text="copy.t('waitlist.title')" :class="ui.titleStrong" />
+            <Text :text="(waitlistStatus()?.estimatedWaitMinutes || 10) + ' min'" :class="ui.caption" />
+          </View>
+          <Pressable :class="waitlistJoined() ? ui.secondary : ui.chipActive" :disabled="!checkoutReady() || waitlistBusy() || waitlistJoined()" @click="joinNativeWaitlist()">
+            <Text :class="waitlistJoined() ? ui.secondaryText : ui.chipActiveText" :text="copy.t(waitlistJoined() ? 'waitlist.joined' : 'waitlist.join')" />
           </Pressable>
         </View>
       </View>
@@ -859,6 +1149,16 @@ onMount(() => {
 
       <Text :class="ui.sectionHeader" :text="copy.t('business.reviews')" />
       <Text :show="!reviews().length" :class="ui.subtitle" class="mx-4" :text="copy.t('business.no_reviews')" />
+      <View :show="reviewStats()" class="gap-1.5 mb-4 px-4" testID="native-place-rating-chart">
+        <Text :text="ratingLine(reviewStats())" :class="ui.subtitle" class="mb-1" />
+        <View :for="bar in ratingChart()" :key="bar.star" class="flex-row gap-3 items-center" :accessibilityLabel="copy.t('review.stars_of_five', { count: bar.star }) + ', ' + bar.count">
+          <Text :text="String(bar.star)" :class="ui.caption" class="w-3 text-right" />
+          <View class="overflow-hidden flex-1 h-1.5 bg-line rounded-full">
+            <View class="h-full bg-accent rounded-full" :style="{ width: bar.percent + '%' }" />
+          </View>
+          <Text :text="String(bar.count)" :class="ui.caption" class="w-6 text-right" />
+        </View>
+      </View>
       <View :show="reviews().length > 3" class="gap-2.5 mb-3 px-4" testID="native-place-review-tools">
         <TextInput
           :class="ui.input"
@@ -902,7 +1202,89 @@ onMount(() => {
               <Image :for="shot in review.photos || []" :key="shot.url" :source="{ uri: nativeImageUrl(craft, shot.url) }" class="h-[88px] w-[88px] rounded-[14px]" resizeMode="cover" :accessibilityLabel="shot.alt" />
             </View>
           </ScrollView>
+          <View :show="review.tagLabels && review.tagLabels.length" class="flex-row flex-wrap gap-1.5 mt-1.5">
+            <Text :for="tag in review.tagLabels || []" :key="tag" :text="tag" :class="ui.badge" />
+          </View>
+          <Text :show="review.dishes" :text="copy.t('review.dishes_label', { dishes: review.dishes || '' })" :class="ui.caption" class="mt-1" />
+          <View :show="review.ownerResponse" class="gap-1 mt-2 pl-3 border-l border-line" :testID="'native-place-review-response-' + review.id">
+            <Text :text="copy.t('review.owner_response')" :class="ui.caption" class="font-semibold" />
+            <Text :text="review.ownerResponse || ''" :class="ui.body" />
+          </View>
+          <View class="flex-row flex-wrap gap-x-4 gap-y-1 items-center mt-1">
+            <Text :show="review.mine" :text="copy.t('place.your_review')" :class="ui.caption" />
+            <Pressable
+              :show="!review.mine"
+              :disabled="votingReview() !== null"
+              :accessibilityState="{ selected: Boolean(review.votedByMe) }"
+              class="justify-center min-h-[44px]"
+              :testID="'native-place-review-helpful-' + review.id"
+              @click="voteReview(review)"
+            >
+              <Text :text="copy.t(review.votedByMe ? 'review.helpful_yours' : 'review.helpful')" :class="review.votedByMe ? 'font-semibold text-[13px] text-accent' : 'font-semibold text-[13px] text-link'" />
+            </Pressable>
+            <Text :show="Number(review.helpfulCount) > 0" :text="copy.t('review.helpful_count', { count: Number(review.helpfulCount) })" :class="ui.caption" />
+            <Pressable
+              :show="!review.mine && !reportResults()[review.id]"
+              class="justify-center min-h-[44px]"
+              :accessibilityState="{ expanded: reportingReview() === review.id }"
+              :testID="'native-place-review-report-' + review.id"
+              @click="toggleReport(review.id)"
+            >
+              <Text :text="copy.t('review_flag.report')" :class="ui.caption" />
+            </Pressable>
+          </View>
+          <Text :show="reportResults()[review.id] === 'sent'" :text="copy.t('review_flag.sent')" :class="ui.caption" />
+          <Text :show="reportResults()[review.id] === 'duplicate'" :text="copy.t('review_flag.already_reported')" :class="ui.caption" />
+          <View :show="reportingReview() === review.id" class="gap-2 mt-1" :testID="'native-place-review-report-form-' + review.id">
+            <Text :text="copy.t('review_flag.reason')" :class="ui.caption" class="font-semibold" />
+            <View class="flex-row flex-wrap gap-2">
+              <Pressable
+                :for="reason in flagReasons"
+                :key="reason"
+                :class="reportReason() === reason ? ui.chipActive : ui.chip"
+                :accessibilityState="{ selected: reportReason() === reason }"
+                :testID="'native-place-review-report-reason-' + reason"
+                @click="reportReason.set(reason)"
+              >
+                <Text :class="reportReason() === reason ? ui.chipActiveText : ui.chipText" :text="copy.t('review_flag.' + reason)" />
+              </Pressable>
+            </View>
+            <TextInput :class="ui.textarea" multiline="true" maxLength="600" :placeholder="copy.t('review_flag.details')" x-model="reportDetails" />
+            <Text :show="reportResults()[review.id] === 'failed'" :text="copy.t('common.error')" :class="ui.danger" />
+            <Button :class="ui.action" :disabled="reportBusy() || !reportReason()" :title="copy.t('review_flag.submit')" :testID="'native-place-review-report-submit-' + review.id" @click="sendReport(review.id)" />
+          </View>
         </View>
+      </View>
+
+      <Text :show="composerState() === 'reviewed'" :text="copy.t('place.reviewed_once')" :class="ui.caption" class="mt-4 mx-4" />
+      <View :show="composerState() === 'rate_order'" :class="ui.card" class="gap-2 mt-4 border border-line" testID="native-place-rate-order">
+        <Text :text="copy.t('rating.rate_order')" :class="ui.titleStrong" />
+        <Text :text="copy.t('rating.place_prompt')" :class="ui.caption" />
+        <Button :class="ui.action" :title="copy.t('rating.rate_order')" @click="openRateOrder()" />
+      </View>
+      <View :show="composerState() === 'compose'" :class="ui.card" class="gap-2.5 mt-4 border border-line" testID="native-place-review-composer">
+        <Text :text="copy.t('review.write')" class="font-semibold text-[18px] text-fg" />
+        <Text :text="copy.t('place.review_prompt')" :class="ui.caption" />
+        <Text :text="copy.t('review.rating')" :class="ui.caption" class="mt-1 font-semibold" />
+        <View class="flex-row gap-1" :accessibilityLabel="copy.t('review.rating')">
+          <Pressable
+            :for="star in [1, 2, 3, 4, 5]"
+            :key="star"
+            class="items-center justify-center h-11 w-11"
+            :accessibilityLabel="copy.t('review.stars_of_five', { count: star })"
+            :accessibilityState="{ selected: star <= draftRating() }"
+            :testID="'native-place-review-star-' + star"
+            @click="draftRating.set(star)"
+          >
+            <Text text="★" :class="star <= draftRating() ? 'text-[26px] text-accent' : 'text-[26px] text-line'" />
+          </Pressable>
+        </View>
+        <TextInput :show="!signedIn()" :class="ui.input" maxLength="60" :placeholder="copy.t('place.form_name')" x-model="draftName" testID="native-place-review-name" />
+        <TextInput :class="ui.input" maxLength="120" :placeholder="copy.t('review.title_placeholder')" x-model="draftTitle" testID="native-place-review-title" />
+        <TextInput :class="ui.textarea" multiline="true" maxLength="4000" :placeholder="copy.t('review.body_placeholder')" x-model="draftBody" testID="native-place-review-body" />
+        <TextInput :class="ui.input" maxLength="200" :placeholder="copy.t('review.dishes_placeholder')" x-model="draftDishes" testID="native-place-review-dishes" />
+        <Text :show="reviewError" :text="reviewError()" :class="ui.danger" />
+        <Button :class="ui.action" :disabled="postingReview() || draftRating() < 1" :title="copy.t('place.review_post')" testID="native-place-review-post" @click="postReview()" />
       </View>
     </View>
   </ScrollView>

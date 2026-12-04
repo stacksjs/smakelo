@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { placeFacts, popularDishIds, shownReviews } from '../../resources/functions/place-details'
+import { placeFacts, popularDishIds, ratingBars, reviewComposerState, shownReviews } from '../../resources/functions/place-details'
 
 const plain = { offersDelivery: true, offersPickup: false, offersDineIn: true, ordersOnline: true, acceptsWaitlist: false, hasLoyalty: true, dietaryTags: [] as string[] }
 
@@ -35,6 +35,28 @@ describe('popular dishes', () => {
   test('fills from the menu only when asked, and stops at the limit', () => {
     expect(popularDishIds([], items)).toEqual([2])
     expect(popularDishIds([], items, { fill: true, limit: 3 })).toEqual([2, 1, 3])
+  })
+})
+
+describe('rating chart', () => {
+  test('five stars first, each bar against the fullest, nothing without stats', () => {
+    expect(ratingBars({ average: 4, count: 6, distribution: [1, 0, 0, 1, 4] })).toEqual([
+      { star: 5, count: 4, percent: 100 },
+      { star: 4, count: 1, percent: 25 },
+      { star: 3, count: 0, percent: 0 },
+      { star: 2, count: 0, percent: 0 },
+      { star: 1, count: 1, percent: 25 },
+    ])
+    expect(ratingBars(null)).toEqual([])
+  })
+})
+
+describe('review composer', () => {
+  test('closed where reviews are not taken, one each, and a delivered order is rated instead', () => {
+    expect(reviewComposerState({ canReview: false, reviews: [] })).toBe('closed')
+    expect(reviewComposerState({ canReview: true, ratePath: '/rate/x', reviews: [{ mine: true }] })).toBe('reviewed')
+    expect(reviewComposerState({ canReview: true, ratePath: '/rate/x', reviews: [{ mine: false }] })).toBe('rate_order')
+    expect(reviewComposerState({ canReview: true, ratePath: null, reviews: [] })).toBe('compose')
   })
 })
 

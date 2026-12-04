@@ -92,6 +92,47 @@ interface SortableReview {
   helpfulCount?: number
 }
 
+export interface ReviewStats {
+  average: number
+  count: number
+  /** How many reviews gave one star, two stars, and so on up to five. */
+  distribution: number[]
+}
+
+/** The five-bar rating chart, five stars first, each bar sized against the fullest. */
+export function ratingBars(stats: ReviewStats | null | undefined): Array<{ star: number, count: number, percent: number }> {
+  if (!stats || !Array.isArray(stats.distribution))
+    return []
+
+  const most = Math.max(...stats.distribution.map(Number), 1)
+
+  return [5, 4, 3, 2, 1].map((star) => {
+    const count = Number(stats.distribution[star - 1] ?? 0)
+    return { star, count, percent: Math.round((count / most) * 100) }
+  })
+}
+
+/** Why somebody may report a review, as the flag endpoint accepts them. */
+export const REVIEW_FLAG_REASONS = ['spam', 'off_topic', 'harassment', 'fake', 'conflict_of_interest'] as const
+
+export type ReviewComposerState = 'closed' | 'reviewed' | 'rate_order' | 'compose'
+
+/**
+ * What the bottom of the reviews offers this reader. A place that takes no
+ * reviews offers nothing; somebody who wrote one is told it is one each; an
+ * order from here waiting to be rated is rated instead, since that is the same
+ * review with the proof attached; anyone else gets the composer.
+ */
+export function reviewComposerState(input: { canReview: boolean, ratePath?: string | null, reviews: Array<{ mine?: boolean }> }): ReviewComposerState {
+  if (!input.canReview)
+    return 'closed'
+  if (input.reviews.some(review => review.mine))
+    return 'reviewed'
+  if (input.ratePath)
+    return 'rate_order'
+  return 'compose'
+}
+
 /** The reviews that mention `query`, in the chosen order. Newest is the order they came in. */
 export function shownReviews<T extends SortableReview>(reviews: T[], sort: ReviewSort, query: string): T[] {
   const needle = query.trim().toLowerCase()
