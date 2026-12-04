@@ -111,6 +111,10 @@ const canonicalPath = '/account'
           <h1 class="font-semibold text-[clamp(1.9rem,4vw,2.5rem)] tracking-[-0.03em]">{{ user().name || say('account.title', 'Your account') }}</h1>
           <p class="mt-2 text-[15px]" style="color: var(--ink-soft)">{{ user().email }}</p>
 
+          <div :if="showOnboarding()" x-cloak>
+            <NewUserOnboarding @done="showOnboarding.set(false)" />
+          </div>
+
           <section :if="invitationChallenge" aria-labelledby="courier-invitation" class="mt-7 p-5 rounded-[1.25rem]" style="background: var(--paper-raised)">
             <h2 id="courier-invitation" class="font-semibold text-[18px]">{{ t('courier_invitation.title') }}</h2>
             <p :if="invitation()" class="mt-2 text-[15px]" style="color: var(--ink-soft)">{{ invitation()?.market }}</p>
@@ -477,6 +481,7 @@ const canonicalPath = '/account'
       })
 
       const user = state<AccountState['user']>(null)
+      const showOnboarding = state(false)
       const accountLoading = state(true)
       const showPassword = state(false)
       const invitation = state<InvitationPreview | null>(null)
@@ -900,8 +905,11 @@ const canonicalPath = '/account'
             return
           }
 
+          const registeredNow = mode() === 'register'
           await establishAccount(payload.access_token)
-          if (nextPath) {
+          if (registeredNow)
+            showOnboarding.set(true)
+          if (nextPath && !registeredNow) {
             globalThis.location.assign(nextPath)
             return
           }

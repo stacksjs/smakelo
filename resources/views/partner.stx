@@ -1,11 +1,12 @@
 <script server>
 /*
- * The merchant side.
- *
- * Public previews use the demo listings. Staff tools still require the
- * appropriate access, and owners can request corrections from their listing.
+ * The merchant side: organized into a clear 3-act story with interactive
+ * savings math and a real partner onboarding inquiry form.
  */
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const locale = currentLocale()
+const partnerPrefix = locale === 'en' ? '' : `/${locale}`
 
 const pageTitle = t('meta.partner_title')
 const pageDescription = t('meta.partner_description')
@@ -13,80 +14,103 @@ const canonicalPath = '/partner'
 const ogImage = '/social/partner.jpg'
 const ogImageAlt = pageTitle
 
-const surfaces = [
+const acts = [
   {
-    name: t('home_kitchen.nav'),
-    icon: 'i-hugeicons-pot-01',
-    detail: t('home_kitchen.cooks_address_body'),
-    href: '/home-kitchens',
+    kicker: t('story.partner_act1_kicker'),
+    title: t('story.partner_act1_title'),
+    surfaces: [
+      {
+        name: t('partner.menu_title'),
+        icon: 'i-hugeicons-menu-restaurant',
+        detail: t('partner.menu_body'),
+        href: `${partnerPrefix}/places/marisol-cocina`,
+      },
+      {
+        name: t('partner.hours_title'),
+        icon: 'i-hugeicons-clock-01',
+        detail: t('partner.hours_body'),
+        href: `${partnerPrefix}/manage?business=nonna-pia`,
+        action: t('partner.staff_access'),
+      },
+      {
+        name: t('home_kitchen.nav'),
+        icon: 'i-hugeicons-pot-01',
+        detail: t('home_kitchen.cooks_address_body'),
+        href: `${partnerPrefix}/home-kitchens`,
+      },
+      {
+        name: t('season.title'),
+        icon: 'i-hugeicons-leaf-01',
+        detail: t('shares.lede'),
+        href: `${partnerPrefix}/shares`,
+      },
+    ],
   },
   {
-    name: t('season.title'),
-    icon: 'i-hugeicons-leaf-01',
-    detail: t('shares.lede'),
-    href: '/places/cardoon-farm',
+    kicker: t('story.partner_act2_kicker'),
+    title: t('story.partner_act2_title'),
+    surfaces: [
+      {
+        name: t('partner.board_title'),
+        icon: 'i-hugeicons-chef-hat',
+        detail: t('partner.board_body'),
+        href: `${partnerPrefix}/kitchen?business=marisol-cocina`,
+        action: t('partner.staff_access'),
+      },
+      {
+        name: t('partner.tables_title'),
+        icon: 'i-hugeicons-bar-code-01',
+        detail: t('partner.tables_body'),
+        href: `${partnerPrefix}/codes/marisol-cocina`,
+      },
+      {
+        name: t('partner.couriers_title'),
+        icon: 'i-hugeicons-delivery-truck-01',
+        detail: t('partner.couriers_body'),
+        href: `${partnerPrefix}/places/marisol-cocina`,
+        action: t('partner.try_order'),
+      },
+      {
+        name: t('partner.reviews_title'),
+        icon: 'i-hugeicons-star',
+        detail: t('partner.reviews_body'),
+        href: `${partnerPrefix}/places/nonna-pia`,
+      },
+    ],
   },
   {
-    name: t('partner.menu_title'),
-    icon: 'i-hugeicons-menu-restaurant',
-    detail: t('partner.menu_body'),
-    href: '/places/marisol-cocina',
-  },
-  {
-    name: t('partner.hours_title'),
-    icon: 'i-hugeicons-clock-01',
-    detail: t('partner.hours_body'),
-    href: '/manage?business=nonna-pia',
-    action: t('partner.staff_access'),
-  },
-  {
-    name: t('partner.board_title'),
-    icon: 'i-hugeicons-chef-hat',
-    detail: t('partner.board_body'),
-    href: '/kitchen?business=marisol-cocina',
-    action: t('partner.staff_access'),
-  },
-  {
-    name: t('partner.tables_title'),
-    icon: 'i-hugeicons-bar-code-01',
-    detail: t('partner.tables_body'),
-    href: '/codes/marisol-cocina',
-  },
-  {
-    name: t('partner.couriers_title'),
-    icon: 'i-hugeicons-delivery-truck-01',
-    detail: t('partner.couriers_body'),
-    href: '/places/marisol-cocina',
-    action: t('partner.try_order'),
-  },
-  {
-    name: t('partner.reviews_title'),
-    icon: 'i-hugeicons-star',
-    detail: t('partner.reviews_body'),
-    href: '/places/nonna-pia',
-  },
-  {
-    name: t('partner.ops_title'),
-    icon: 'i-hugeicons-checkmark-circle-02',
-    detail: t('partner.ops_body'),
-    href: '/admin',
-    action: t('partner.staff_access'),
-  },
-  {
-    name: t('partner.claims_title'),
-    icon: 'i-hugeicons-mail-01',
-    detail: t('partner.claims_body'),
-    href: '/claims',
-    action: t('partner.staff_access'),
-  },
-  {
-    name: t('partner.payouts'),
-    icon: 'i-hugeicons-money-bag-02',
-    detail: t('partner.payouts_body'),
-    href: '/earnings',
-    action: t('partner.staff_access'),
+    kicker: t('story.partner_act3_kicker'),
+    title: t('story.partner_act3_title'),
+    surfaces: [
+      {
+        name: t('partner.payouts'),
+        icon: 'i-hugeicons-money-bag-02',
+        detail: t('partner.payouts_body'),
+        href: `${partnerPrefix}/earnings`,
+        action: t('partner.staff_access'),
+      },
+      {
+        name: t('partner.claims_title'),
+        icon: 'i-hugeicons-mail-01',
+        detail: t('partner.claims_body'),
+        href: `${partnerPrefix}/claims`,
+        action: t('partner.staff_access'),
+      },
+      {
+        name: t('partner.ops_title'),
+        icon: 'i-hugeicons-checkmark-circle-02',
+        detail: t('partner.ops_body'),
+        href: `${partnerPrefix}/admin`,
+        action: t('partner.staff_access'),
+      },
+    ],
   },
 ]
+
+const clientStrings = JSON.stringify({
+  'story.partner_inquiry_sent': t('story.partner_inquiry_sent'),
+  'common.error': t('common.error'),
+})
 </script>
 
 <!DOCTYPE html>
@@ -99,6 +123,8 @@ const surfaces = [
     @include('chrome')
 
     <main class="mx-auto px-4 sm:px-8 max-w-5xl" data-stx-content>
+      <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
       <section class="mt-8 p-6 sm:p-10 rounded-[1.75rem] partner-intro" style="background: var(--market-surface); border: 1px solid var(--line)">
         <div class="flex flex-wrap gap-6 items-end justify-between">
           <div class="max-w-2xl">
@@ -110,11 +136,11 @@ const surfaces = [
             <p class="mt-3 leading-relaxed text-[15px]" style="color: var(--ink-soft)">{{ t('partner.intro') }}</p>
           </div>
           <div class="flex flex-wrap gap-2.5">
-            <a href="/account" class="storefront-cta">
-              <i class="h-4 w-4 i-hugeicons-user-circle" aria-hidden="true"></i>
-              {{ t('nav.sign_in') }}
+            <a href="#partner-apply" class="storefront-cta">
+              <span>{{ t('story.partner_inquiry_submit') }}</span>
+              <span class="cta-arrow"><i class="h-4 w-4 i-hugeicons-arrow-down-01" aria-hidden="true"></i></span>
             </a>
-            <a href="/manage" class="storefront-secondary">
+            <a href="{{ partnerPrefix }}/manage" class="storefront-secondary">
               <i class="h-4 w-4 i-hugeicons-menu-restaurant" aria-hidden="true"></i>
               {{ t('account.surface_manage') }}
             </a>
@@ -124,27 +150,138 @@ const surfaces = [
 
       <PartnerSavingsCalculator />
 
-      <section class="mt-8 pb-20">
-        <ul class="partner-tools">
-          @foreach (surfaces as surface)
-            <li>
-              <a href="{{ surface.href }}" class="partner-tool">
-                <span class="home-category-icon"><i class="w-5 h-5 {{ surface.icon }}" aria-hidden="true"></i></span>
-                <div class="min-w-0">
-                  <h2>{{ surface.name }}</h2>
-                  <p>{{ surface.detail }}</p>
-                  <span class="partner-preview">{{ surface.action || t('partner.see_it') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
-                </div>
-              </a>
-            </li>
-          @endforeach
-        </ul>
+      <div class="mt-12 space-y-12">
+        @foreach (acts as act)
+          <section>
+            <p class="font-semibold text-[11.5px] tracking-[0.16em] uppercase" style="color: var(--action)">{{ act.kicker }}</p>
+            <h2 class="mt-1.5 font-semibold text-[clamp(1.35rem,2.5vw,1.85rem)] tracking-[-0.025em]">{{ act.title }}</h2>
+            <ul class="mt-5 partner-tools">
+              @foreach (act.surfaces as surface)
+                <li>
+                  <a href="{{ surface.href }}" class="partner-tool">
+                    <span class="home-category-icon"><i class="w-5 h-5 {{ surface.icon }}" aria-hidden="true"></i></span>
+                    <div class="min-w-0">
+                      <h3>{{ surface.name }}</h3>
+                      <p>{{ surface.detail }}</p>
+                      <span class="partner-preview">{{ surface.action || t('partner.see_it') }} <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
+                    </div>
+                  </a>
+                </li>
+              @endforeach
+            </ul>
+          </section>
+        @endforeach
+      </div>
 
-        <p class="mt-10 leading-relaxed text-[14px]" style="color: var(--ink-soft)">
+      <section id="partner-apply" class="mb-24 mt-14 p-6 sm:p-10 rounded-[1.75rem] scroll-mt-24" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)" aria-labelledby="partner-apply-heading">
+        <div class="max-w-2xl">
+          <h2 id="partner-apply-heading" class="storefront-heading">{{ t('story.partner_inquiry_title') }}</h2>
+          <p class="mt-2.5 leading-relaxed text-[15px]" style="color: var(--ink-soft)">{{ t('story.partner_inquiry_body') }}</p>
+        </div>
+
+        <div :if="inquirySent()" x-cloak role="status" class="flex gap-3 items-center mt-6 p-4 rounded-2xl" style="background: var(--mint-soft); color: var(--mint-ink)">
+          <i class="flex-none h-5 w-5 i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+          <p class="font-medium text-[14.5px]">{{ t('story.partner_inquiry_sent') }}</p>
+        </div>
+
+        <form :if="!inquirySent()" @submit.prevent="submitInquiry()" class="grid gap-4 sm:grid-cols-2 mt-6">
+          <label class="block">
+            <span class="block mb-1.5 font-medium text-[13px]">{{ t('story.partner_inquiry_business') }}</span>
+            <input type="text" required minlength="2" maxlength="140" :value="businessName()" @input="businessName.set($event.target.value)" class="account-input">
+          </label>
+          <label class="block">
+            <span class="block mb-1.5 font-medium text-[13px]">{{ t('story.partner_inquiry_type') }}</span>
+            <select :value="businessType()" @change="businessType.set($event.target.value)" class="account-input">
+              <option value="restaurant">{{ t('types.restaurant') }}</option>
+              <option value="cafe">{{ t('types.cafe') }}</option>
+              <option value="bakery">{{ t('types.bakery') }}</option>
+              <option value="bar">{{ t('types.bar') }}</option>
+              <option value="home_kitchen">{{ t('types.home_kitchen') }}</option>
+              <option value="farm">{{ t('types.farm') }}</option>
+              <option value="grocery">{{ t('types.grocery') }}</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="block mb-1.5 font-medium text-[13px]">{{ t('story.partner_inquiry_contact') }}</span>
+            <input type="text" required minlength="2" maxlength="120" :value="contactName()" @input="contactName.set($event.target.value)" class="account-input">
+          </label>
+          <label class="block">
+            <span class="block mb-1.5 font-medium text-[13px]">{{ t('story.partner_inquiry_email') }}</span>
+            <input type="email" required maxlength="200" :value="contactEmail()" @input="contactEmail.set($event.target.value)" class="account-input">
+          </label>
+          <label class="block">
+            <span class="block mb-1.5 font-medium text-[13px]">{{ t('story.partner_inquiry_city') }}</span>
+            <input type="text" maxlength="100" :value="city()" @input="city.set($event.target.value)" class="account-input">
+          </label>
+          <label class="block">
+            <span class="block mb-1.5 font-medium text-[13px]">{{ t('story.partner_inquiry_orders') }}</span>
+            <input type="number" min="0" max="100000" :value="monthlyOrders()" @input="monthlyOrders.set($event.target.value)" class="account-input">
+          </label>
+          <label class="block sm:col-span-2">
+            <span class="block mb-1.5 font-medium text-[13px]">{{ t('story.partner_inquiry_notes') }}</span>
+            <textarea rows="3" maxlength="1200" :value="notes()" @input="notes.set($event.target.value)" class="account-input"></textarea>
+          </label>
+          <div class="flex flex-wrap gap-3 items-center sm:col-span-2 pt-1">
+            <button type="submit" :disabled="inquiryBusy()" class="storefront-cta">
+              {{ t('story.partner_inquiry_submit') }}
+            </button>
+            <p :if="inquiryError()" role="alert" class="font-medium text-[13.5px]" style="color: var(--accent)">{{ inquiryError() }}</p>
+          </div>
+        </form>
+
+        <p class="mt-8 leading-relaxed text-[13.5px]" style="color: var(--ink-soft)">
           {{ t('partner.claim_note') }}
         </p>
       </section>
     </main>
+
+    <script client lang="ts">
+      import { say } from '../functions/i18n'
+      import { send } from '../functions/session'
+      import { showToast } from '../functions/toast'
+
+      const businessName = state('')
+      const businessType = state('restaurant')
+      const city = state('')
+      const contactName = state('')
+      const contactEmail = state('')
+      const monthlyOrders = state('')
+      const notes = state('')
+      const inquiryBusy = state(false)
+      const inquirySent = state(false)
+      const inquiryError = state('')
+
+      async function submitInquiry() {
+        if (inquiryBusy())
+          return
+        inquiryBusy.set(true)
+        inquiryError.set('')
+        try {
+          const res = await send('/api/partner/inquiries', {
+            businessName: businessName().trim(),
+            businessType: businessType(),
+            city: city().trim(),
+            contactName: contactName().trim(),
+            contactEmail: contactEmail().trim(),
+            monthlyOrders: Number(monthlyOrders() || 0),
+            notes: notes().trim(),
+          })
+          const body = await res.json().catch(() => ({}))
+          if (!res.ok) {
+            inquiryError.set(String(body?.message || say('common.error', 'Something went wrong.')))
+            return
+          }
+          inquirySent.set(true)
+          showToast(say('story.partner_inquiry_sent', 'Received. Our local team will follow up by email.'), 'success')
+        }
+        catch {
+          inquiryError.set(say('common.error', 'Something went wrong.'))
+        }
+        finally {
+          inquiryBusy.set(false)
+        }
+      }
+    </script>
 
     @include('footer')
   </body>

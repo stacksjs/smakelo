@@ -38,6 +38,7 @@ const ogImage = profileHandle ? `/api/og/person/${encodeURIComponent(profileHand
 const ogImageAlt = `${t('profile.account_title')} - Tipami`
 const accountPath = `${currentLocale() === 'en' ? '' : `/${currentLocale()}`}/account`
 const discoverPath = `${currentLocale() === 'en' ? '' : `/${currentLocale()}`}/discover`
+const communityHref = `${currentLocale() === 'en' ? '' : `/${currentLocale()}`}/community`
 
 defineClientPayload({ profileHandle })
 </script>
@@ -72,6 +73,15 @@ defineClientPayload({ profileHandle })
         </div>
 
         <div :if="person()" x-cloak>
+          <nav class="flex flex-wrap gap-1.5 items-center pt-5 text-[13px]" style="color: var(--ink-soft)" aria-label="Breadcrumb">
+            <a href="{{ communityHref }}" class="inline-flex gap-1 items-center underline-offset-4 hover:underline">
+              <i class="h-3.5 w-3.5 i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+              <span>{{ t('nav.community') }}</span>
+            </a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page" class="font-medium truncate" style="color: var(--ink)">{{ person().name }}</span>
+          </nav>
+
           <header class="profile-head">
             <span class="person-mark person-mark-large" :style="'--h: ' + person().hue" aria-hidden="true">{{ person().initials }}</span>
 
@@ -117,10 +127,25 @@ defineClientPayload({ profileHandle })
             <aside aria-labelledby="profile-ratings">
               <dl class="profile-stats">
                 <div class="profile-stat"><dd>{{ person().counts.reviews }}</dd><dt>{{ t('profile.stat_reviews') }}</dt></div>
-                <div class="profile-stat"><dd>{{ person().counts.photos }}</dd><dt>{{ t('profile.stat_photos') }}</dt></div>
+                <div class="profile-stat"><dd>{{ person().counts.checkins || 0 }}</dd><dt>{{ t('story.profile_stat_checkins') }}</dt></div>
                 <div class="profile-stat"><dd>{{ person().counts.followers }}</dd><dt>{{ t('profile.stat_followers') }}</dt></div>
                 <div class="profile-stat"><dd>{{ person().counts.following }}</dd><dt>{{ t('profile.stat_following') }}</dt></div>
               </dl>
+
+              <div :if="person().topCuisines && person().topCuisines.length > 0" class="mt-6 p-4 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
+                <h2 class="font-semibold text-[11.5px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">{{ t('story.profile_taste_dna') }}</h2>
+                <div class="flex flex-wrap gap-1.5 mt-3">
+                  <span
+                    :for="item in person().topCuisines"
+                    :key="item.name"
+                    class="inline-flex gap-1.5 items-center px-2.5 py-1 font-medium text-[12px] rounded-full"
+                    style="background: var(--paper); border: 1px solid var(--line)"
+                  >
+                    <span>{{ item.name }}</span>
+                    <span class="tabular-nums text-[11px]" style="color: var(--ink-soft)">{{ item.count }}</span>
+                  </span>
+                </div>
+              </div>
 
               <h2 id="profile-ratings" class="mt-8 rail-head">{{ t('profile.ratings_lead') }} <span>{{ t('profile.ratings_rest') }}</span></h2>
               <ol class="profile-ratings">
@@ -197,12 +222,17 @@ defineClientPayload({ profileHandle })
 
               <div :if="person().lists.length > 0" class="mb-10">
                 <h2 class="profile-aside-title">{{ t('profile.lists_title') }}</h2>
-                <ul class="mt-3">
-                  <li :for="list in person().lists" :key="list.slug" class="profile-list">
-                    <a :href="listPath(list.slug)" class="font-semibold truncate hover:underline underline-offset-4">{{ list.title }}</a>
-                    <span>{{ listSize(list.itemCount) }}</span>
-                  </li>
-                </ul>
+                <div class="mt-3 profile-places">
+                  <a :for="list in person().lists" :key="list.slug" :href="listPath(list.slug)" class="profile-place">
+                    <div class="cover" :style="'--h: ' + (list.coverHue || 24) + '; --h2: ' + (list.coverHueEnd || 52)">
+                      <img :if="list.coverPhoto" class="cover-photo" :src="list.coverPhoto" sizes="56px" alt="" loading="lazy" decoding="async" width="112" height="112">
+                    </div>
+                    <div class="min-w-0">
+                      <h3 class="truncate">{{ list.title }}</h3>
+                      <p class="truncate">{{ [list.city, listSize(list.itemCount)].filter(Boolean).join(' · ') }}</p>
+                    </div>
+                  </a>
+                </div>
               </div>
 
               <div :if="person().saved.length > 0">

@@ -56,6 +56,30 @@ const mapStops = items
 const mapStopsJson = JSON.stringify(mapStops)
 const hasMapStops = mapStops.length > 0
 
+function haversineKm(a: { latitude: number, longitude: number }, b: { latitude: number, longitude: number }): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  const dLat = toRad(b.latitude - a.latitude)
+  const dLng = toRad(b.longitude - a.longitude)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * Math.sin(dLng / 2) ** 2
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))
+}
+
+let totalCrawlKm = 0
+for (let i = 1; i < mapStops.length; i++)
+  totalCrawlKm += haversineKm(mapStops[i - 1]!, mapStops[i]!)
+const routeDistanceLabel = currentLocale() === 'en'
+  ? `${Math.max(0.2, Math.round(totalCrawlKm * 0.621371 * 10) / 10)} mi`
+  : `${Math.max(0.3, Math.round(totalCrawlKm * 10) / 10)} km`
+const routeSummaryLabel = mapStops.length >= 2
+  ? t('story.list_route_summary', { stops: mapStops.length, distance: routeDistanceLabel })
+  : ''
+const mapsDirectionsUrl = mapStops.length >= 2
+  ? `https://www.google.com/maps/dir/${mapStops.map(s => `${s.latitude},${s.longitude}`).join('/')}`
+  : mapStops.length === 1
+    ? `https://www.google.com/maps/search/?api=1&query=${mapStops[0]!.latitude},${mapStops[0]!.longitude}`
+    : ''
+const communityHref = `${prefix}/community`
+
 const clientStrings = JSON.stringify({
   'social.list_link_copied': t('social.list_link_copied'),
   'social.list_cloned': t('social.list_cloned'),
@@ -73,15 +97,26 @@ const ogImageAlt = list ? `${list.title} by ${list.authorName}` : t('meta.social
 const structuredDataJson = list
   ? JSON.stringify({
       '@context': 'https://schema.org',
-      '@type': 'ItemList',
-      name: list.title,
-      description: pageDescription,
-      numberOfItems: items.length,
-      itemListElement: items.map(item => ({
-        '@type': 'ListItem',
-        position: item.number,
-        name: item.name,
-      })),
+      '@graph': [
+        {
+          '@type': 'ItemList',
+          name: list.title,
+          description: pageDescription,
+          numberOfItems: items.length,
+          itemListElement: items.map(item => ({
+            '@type': 'ListItem',
+            position: item.number,
+            name: item.name,
+          })),
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: t('nav.community'), item: `https://tipami.org${communityHref}` },
+            { '@type': 'ListItem', position: 2, name: list.title, item: `https://tipami.org${prefix}/lists/${encodeURIComponent(listSlug)}` },
+          ],
+        },
+      ],
     })
   : ''
 const discoverPath = `${prefix}/discover`
@@ -111,6 +146,19 @@ const initialPayload = JSON.stringify({
 
       <div class="pb-24 pt-12 sm:pb-40">
         @if (list)
+          <nav class="flex flex-wrap gap-1.5 items-center mb-4 text-[13px]" style="color: var(--ink-soft)" aria-label="Breadcrumb">
+            <a href="{{ communityHref }}" class="inline-flex gap-1 items-center underline-offset-4 hover:underline">
+              <i class="h-3.5 w-3.5 i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+              <span>{{ t('nav.community') }}</span>
+            </a>
+            @if (list.city)
+              <span aria-hidden="true">/</span>
+              <span>{{ list.city }}</span>
+            @endif
+            <span aria-hidden="true">/</span>
+            <span aria-current="page" class="font-medium truncate" style="color: var(--ink)">{{ listTitle }}</span>
+          </nav>
+
           <p class="storefront-eyebrow">
             <i class="h-3.5 w-3.5 i-hugeicons-bookmark-02" aria-hidden="true"></i>
             {{ listMeta }}
@@ -238,8 +286,19 @@ const initialPayload = JSON.stringify({
 
           @if (hasMapStops)
             <section class="mt-8" aria-label="{{ t('social.list_map_title') }}">
-              <div class="flex items-center justify-between mb-2.5">
-                <h2 class="font-semibold text-[13px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">{{ t('social.list_map_title') }}</h2>
+              <div class="flex flex-wrap gap-3 items-center justify-between mb-2.5">
+                <div class="flex flex-wrap gap-2 items-center">
+                  <h2 class="font-semibold text-[13px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">{{ t('social.list_map_title') }}</h2>
+                  @if (routeSummaryLabel)
+                    <span class="px-2.5 py-0.5 font-medium text-[12px] rounded-full" style="background: var(--paper-sunken); color: var(--ink-soft)">{{ routeSummaryLabel }}</span>
+                  @endif
+                </div>
+                @if (mapsDirectionsUrl)
+                  <a href="{{ mapsDirectionsUrl }}" target="_blank" rel="noopener noreferrer" class="text-[13px] storefront-link">
+                    <i class="h-3.5 w-3.5 i-hugeicons-navigation-03" aria-hidden="true"></i>
+                    <span>{{ t('story.list_open_maps') }}</span>
+                  </a>
+                @endif
               </div>
               <div id="list-crawl-map" class="list-crawl-map" data-stops="{{ mapStopsJson }}"></div>
             </section>
@@ -295,6 +354,7 @@ const initialPayload = JSON.stringify({
       import { listPath } from '../../functions/activity'
       import { say } from '../../functions/i18n'
       import { ACCOUNT_CHANGED, apiGet, authToken, discard, patch, send } from '../../functions/session'
+      import { showToast } from '../../functions/toast'
       import { copyCurrentPageUrl, mountListCrawlMapById, readDomJsonPayload } from '../../lib/list-crawl-map'
 
       const initial = readDomJsonPayload<Record<string, unknown>>('list-page-meta', {})
@@ -348,6 +408,7 @@ const initialPayload = JSON.stringify({
       async function copyLink() {
         if (await copyCurrentPageUrl()) {
           copied.set(true)
+          showToast(say('story.toast_link_copied', 'Link copied to clipboard'), 'success')
           setTimeout(() => copied.set(false), 2000)
         }
       }

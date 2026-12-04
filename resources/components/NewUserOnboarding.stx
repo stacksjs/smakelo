@@ -1,0 +1,161 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+const strTitle = t('story.onboarding_title')
+const strBody = t('story.onboarding_body')
+const strStepTastes = t('story.onboarding_step_tastes')
+const strStepFollow = t('story.onboarding_step_follow')
+const strDone = t('story.onboarding_done')
+const strSkip = t('story.onboarding_skip')
+const clientStrings = JSON.stringify({
+  'profile.follow': t('profile.follow'),
+  'profile.following': t('profile.following'),
+})
+</script>
+
+<script client lang="ts">
+import type { FeaturedTaster } from '../../app/Actions/Social/discovery'
+import { localePrefix } from '../functions/activity'
+import { say } from '../functions/i18n'
+import { apiGet, authToken, discard, send } from '../functions/session'
+
+const emit = defineEmits(['done'])
+
+const DIETARY_QUICK = [
+  { value: 'vegetarian', label: 'Vegetarian' },
+  { value: 'vegan', label: 'Vegan' },
+  { value: 'gluten_free', label: 'Gluten-free' },
+  { value: 'halal', label: 'Halal' },
+  { value: 'dairy_free', label: 'Dairy-free' },
+  { value: 'spicy', label: 'Loves spice' },
+]
+
+const selectedTags = state<string[]>([])
+const tasters = state<FeaturedTaster[]>([])
+const busy = state(false)
+const busyHandle = state('')
+
+function discoverHref(): string {
+  return `${localePrefix()}/discover`
+}
+
+async function loadSuggestions() {
+  if (!authToken())
+    return
+  try {
+    const res = await apiGet('/api/social/people?limit=4', 'no-store')
+    if (res.ok) {
+      const body = await res.json()
+      const items = Array.isArray(body?.data) ? body.data : []
+      tasters.set(items.filter((person: FeaturedTaster) => !person.isMe).slice(0, 3))
+    }
+  }
+  catch {}
+}
+
+async function toggleTag(value: string) {
+  if (busy())
+    return
+  const current = selectedTags()
+  const next = current.includes(value) ? current.filter(v => v !== value) : [...current, value]
+  selectedTags.set(next)
+  busy.set(true)
+  try {
+    await send('/api/profile', { dietaryTags: next })
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function toggleFollow(taster: FeaturedTaster) {
+  if (busyHandle() === taster.handle)
+    return
+  busyHandle.set(taster.handle)
+  const url = `/api/people/${encodeURIComponent(taster.handle)}/follow`
+  try {
+    const res = await (taster.isFollowing ? discard(url) : send(url, {}))
+    if (res.ok) {
+      tasters.update(list => list.map(item => item.handle === taster.handle ? { ...item, isFollowing: !item.isFollowing } : item))
+    }
+  }
+  finally {
+    busyHandle.set('')
+  }
+}
+
+function finish() {
+  emit('done')
+}
+
+void loadSuggestions()
+</script>
+
+<template>
+  <section class="mt-8 p-6 rounded-[1.5rem]" style="background: var(--market-surface); border: 1px solid var(--line)" aria-labelledby="onboarding-heading">
+    <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+    <div class="flex flex-wrap gap-3 items-start justify-between">
+      <div class="max-w-xl">
+        <h2 id="onboarding-heading" class="font-semibold text-[19px] tracking-[-0.025em]">{{ strTitle }}</h2>
+        <p class="mt-1.5 leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ strBody }}</p>
+      </div>
+      <button type="button" class="text-[13px] underline underline-offset-4" style="color: var(--ink-soft)" @click="finish()">
+        {{ strSkip }}
+      </button>
+    </div>
+
+    <div class="mt-5">
+      <p class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">{{ strStepTastes }}</p>
+      <div class="flex flex-wrap gap-2 mt-2.5">
+        <button
+          :for="tag in DIETARY_QUICK"
+          :key="tag.value"
+          type="button"
+          class="dietary-chip"
+          :aria-pressed="selectedTags().includes(tag.value) ? 'true' : 'false'"
+          :disabled="busy()"
+          @click="toggleTag(tag.value)"
+        >
+          <span>{{ tag.label }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div :if="tasters().length > 0" class="mt-6">
+      <p class="font-semibold text-[12px] tracking-[0.12em] uppercase" style="color: var(--ink-soft)">{{ strStepFollow }}</p>
+      <div class="mt-2.5 space-y-2">
+        <div
+          :for="taster in tasters()"
+          :key="taster.handle"
+          class="flex gap-3 items-center justify-between p-3 rounded-xl"
+          style="background: var(--paper-raised); border: 1px solid var(--line)"
+        >
+          <div class="flex gap-3 items-center min-w-0">
+            <span class="flex-none person-mark person-mark-small" :style="'--h: ' + taster.hue" aria-hidden="true">{{ taster.initials }}</span>
+            <div class="min-w-0">
+              <p class="font-semibold text-[14px] truncate">{{ taster.name }}</p>
+              <p :if="taster.city" class="text-[12px] truncate" style="color: var(--ink-soft)">{{ taster.city }}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="taster-follow-btn"
+            :data-following="taster.isFollowing ? 'true' : 'false'"
+            :aria-pressed="taster.isFollowing ? 'true' : 'false'"
+            :disabled="busyHandle() === taster.handle"
+            @click="toggleFollow(taster)"
+          >
+            <span>{{ taster.isFollowing ? say('profile.following', 'Following') : say('profile.follow', 'Follow') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-3 items-center mt-6">
+      <a :href="discoverHref()" class="storefront-cta storefront-cta-small" @click="finish()">
+        {{ strDone }}
+      </a>
+    </div>
+  </section>
+</template>

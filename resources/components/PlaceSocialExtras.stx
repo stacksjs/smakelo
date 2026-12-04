@@ -1,0 +1,129 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+export const slug = String($props.slug || '')
+
+const strFeaturedLists = t('story.place_featured_lists')
+const strRecentCheckins = t('story.place_recent_checkins')
+const clientStrings = JSON.stringify({
+  'activity.just_now': t('activity.just_now'),
+  'activity.list_places': t('activity.list_places', { count: '{count}' }),
+  'list.by': t('list.by', { name: '{name}' }),
+  'list.order': t('list.order', { dish: '{dish}' }),
+})
+
+defineClientPayload({ slug })
+</script>
+
+<script client lang="ts">
+import type { PlaceCheckinView } from '../../app/Actions/Social/checkins'
+import type { PlaceCuratedListSummary } from '../../app/Actions/Social/lists'
+import { agoLabel, listPath, personPath } from '../functions/activity'
+import { say } from '../functions/i18n'
+import { apiGet } from '../functions/session'
+
+const placeSlug = useReactiveProp('slug', {{ slug }})
+const checkins = state<PlaceCheckinView[]>([])
+const featuredLists = state<PlaceCuratedListSummary[]>([])
+
+function whenLabel(at: string): string {
+  return agoLabel(at, say('activity.just_now', 'just now'))
+}
+
+function listCountLabel(count: number): string {
+  return say('activity.list_places', '{count} places').replace('{count}', String(count))
+}
+
+function byline(name: string): string {
+  return say('list.by', 'A list by {name}').replace('{name}', name)
+}
+
+function dishHint(dish: string): string {
+  return say('list.order', 'Order: {dish}').replace('{dish}', dish)
+}
+
+async function load() {
+  const s = placeSlug()
+  if (!s)
+    return
+  try {
+    const [checkinsRes, listsRes] = await Promise.all([
+      apiGet(`/api/businesses/${encodeURIComponent(s)}/checkins?limit=5`, 'no-store'),
+      apiGet(`/api/businesses/${encodeURIComponent(s)}/lists?limit=6`, 'no-store'),
+    ])
+    if (checkinsRes.ok) {
+      const body = await checkinsRes.json()
+      checkins.set(Array.isArray(body?.data) ? body.data : [])
+    }
+    if (listsRes.ok) {
+      const body = await listsRes.json()
+      featuredLists.set(Array.isArray(body?.data) ? body.data : [])
+    }
+  }
+  catch {}
+}
+
+void load()
+</script>
+
+<template>
+  <div :if="checkins().length > 0 || featuredLists().length > 0" x-cloak class="mt-10 space-y-8">
+    <div hidden data-i18n-strings="{{ clientStrings }}"></div>
+
+    <section :if="checkins().length > 0" aria-labelledby="place-checkins-heading">
+      <h2 id="place-checkins-heading" class="font-semibold text-[13px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">
+        {{ strRecentCheckins }}
+      </h2>
+      <ul class="grid gap-3 sm:grid-cols-2 mt-3">
+        <li
+          :for="entry in checkins()"
+          :key="entry.id"
+          class="flex gap-3 items-start p-4 rounded-2xl"
+          style="background: var(--paper-raised); border: 1px solid var(--line)"
+        >
+          <a :if="entry.person.handle" :href="personPath(entry.person.handle)" class="flex-none person-mark person-mark-small" :style="'--h: ' + entry.person.hue">{{ entry.person.initials }}</a>
+          <span :if="!entry.person.handle" class="flex-none person-mark person-mark-small" :style="'--h: ' + entry.person.hue" aria-hidden="true">{{ entry.person.initials }}</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex gap-2 items-baseline justify-between">
+              <a :if="entry.person.handle" :href="personPath(entry.person.handle)" class="font-semibold text-[14px] truncate hover:underline">{{ entry.person.name }}</a>
+              <strong :if="!entry.person.handle" class="font-semibold text-[14px] truncate">{{ entry.person.name }}</strong>
+              <span class="flex-none text-[11.5px]" style="color: var(--ink-soft)">{{ whenLabel(entry.createdAt) }}</span>
+            </div>
+            <p :if="entry.dishName" class="inline-flex gap-1 items-center mt-1.5 px-2.5 py-0.5 font-semibold text-[11.5px] rounded-full" style="background: var(--accent-soft); color: var(--action)">
+              <i class="h-3 w-3 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+              <span>{{ entry.dishName }}</span>
+            </p>
+            <p :if="entry.note" class="mt-1.5 leading-snug text-[13px]" style="color: var(--ink-soft)">{{ entry.note }}</p>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section :if="featuredLists().length > 0" aria-labelledby="place-lists-heading">
+      <h2 id="place-lists-heading" class="font-semibold text-[13px] tracking-[0.14em] uppercase" style="color: var(--ink-soft)">
+        {{ strFeaturedLists }}
+      </h2>
+      <div class="grid gap-3 sm:grid-cols-2 mt-3">
+        <a
+          :for="list in featuredLists()"
+          :key="list.slug"
+          :href="listPath(list.slug)"
+          class="flex flex-col gap-2 p-4 rounded-2xl duration-300 transition-transform hover:-translate-y-0.5"
+          style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)"
+        >
+          <div class="flex gap-2 items-center justify-between text-[12px]" style="color: var(--ink-soft)">
+            <span>{{ list.city || listCountLabel(list.itemCount) }}</span>
+            <span>{{ listCountLabel(list.itemCount) }}</span>
+          </div>
+          <h3 class="font-semibold leading-snug text-[15px]">{{ list.title }}</h3>
+          <p :if="list.recommendedDish" class="font-semibold text-[12.5px]" style="color: var(--action)">{{ dishHint(list.recommendedDish) }}</p>
+          <p :if="list.note" class="line-clamp-2 text-[13px]" style="color: var(--ink-soft)">{{ list.note }}</p>
+          <div class="flex gap-2 items-center mt-auto pt-1 text-[12.5px]" style="color: var(--ink-soft)">
+            <span class="person-mark person-mark-small" :style="'--h: ' + list.authorHue" aria-hidden="true">{{ list.authorInitials }}</span>
+            <span class="truncate">{{ byline(list.authorName) }}</span>
+          </div>
+        </a>
+      </div>
+    </section>
+  </div>
+</template>

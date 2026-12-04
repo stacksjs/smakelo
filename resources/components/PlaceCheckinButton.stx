@@ -28,6 +28,7 @@ defineClientPayload({ slug })
 import { localePrefix } from '../functions/activity'
 import { say } from '../functions/i18n'
 import { ACCOUNT_CHANGED, apiGet, authToken, send } from '../functions/session'
+import { showToast } from '../functions/toast'
 
 interface ProofPerson {
   name: string
@@ -82,8 +83,9 @@ async function loadMeta() {
     if (proofRes?.ok) {
       const body = await proofRes.json()
       const entry = body?.data?.[slugVal]
-      if (entry && Array.isArray(entry.people) && entry.people.length > 0)
-        proofLabel.set(formatProof(entry.people, Number(entry.total || entry.people.length)))
+      const list = Array.isArray(entry?.tasters) ? entry.tasters : Array.isArray(entry?.people) ? entry.people : []
+      if (list.length > 0)
+        proofLabel.set(formatProof(list, Number(entry.count || entry.total || list.length)))
       else
         proofLabel.set('')
     }
@@ -119,6 +121,7 @@ async function submitCheckin(event: Event) {
     dishName.set('')
     note.set('')
     open.set(false)
+    showToast(say('story.toast_checked_in', 'Checked in! Shared with your followers.'), 'success')
   }
   catch {
     problem.set(say('common.error', 'Something went wrong.'))

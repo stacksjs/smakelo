@@ -16,8 +16,13 @@ const mapMaxZoom = 19
 export function setupDiscoveryMap<Listing extends MapListing>(
   element: HTMLElement,
   centre: { latitude: number, longitude: number },
-  options: { locale: string, placeBase: string, popupFor: (listing: Listing) => HTMLElement },
-): { map: TsMap, setListings: (listings: Listing[]) => void } {
+  options: {
+    locale: string
+    placeBase: string
+    popupFor: (listing: Listing) => HTMLElement
+    onSelectListing?: (slug: string) => void
+  },
+): { map: TsMap, setListings: (listings: Listing[]) => void, setHighlightedSlug: (slug: string | null) => void } {
   const map = new TsMap(element, {
     center: [centre.latitude, centre.longitude],
     zoom: 12,
@@ -103,7 +108,7 @@ export function setupDiscoveryMap<Listing extends MapListing>(
 
   function placeMarker(point: ClusterPoint, listing: Listing): Marker {
     const [lng, lat] = point.geometry.coordinates
-    return new Marker([lat, lng], {
+    const marker = new Marker([lat, lng], {
       title: listing.name,
       icon: divIcon({
         className: 'pin-wrap discover-place-marker',
@@ -112,6 +117,9 @@ export function setupDiscoveryMap<Listing extends MapListing>(
         iconAnchor: [16, 16],
       }),
     }).bindPopup(options.popupFor(listing), { minWidth: 208, maxWidth: 208, offset: [0, -6] })
+    if (options.onSelectListing)
+      marker.on('click', () => options.onSelectListing?.(listing.slug))
+    return marker
   }
 
   function renderMarkers(): void {
@@ -165,6 +173,28 @@ export function setupDiscoveryMap<Listing extends MapListing>(
     renderMarkers()
   }
 
+  let highlightedSlug: string | null = null
+
+  function setHighlightedSlug(slug: string | null): void {
+    if (highlightedSlug) {
+      const prev = markers.get(`place:${highlightedSlug}`)?.getElement()
+      prev?.classList.remove('is-highlighted')
+    }
+    highlightedSlug = slug
+    if (slug) {
+      const next = markers.get(`place:${slug}`)?.getElement()
+      next?.classList.add('is-highlighted')
+    }
+  }
+
   map.on('moveend', renderMarkers)
-  return { map, setListings }
+  return { map, setListings, setHighlightedSlug }
+}
+
+export function scrollCardIntoView(slug: string): void {
+  const doc = globalThis.document
+  if (!doc || !slug)
+    return
+  const card = doc.querySelector(`[data-discover-slug="${CSS.escape(slug)}"]`) as HTMLElement | null
+  card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
 }

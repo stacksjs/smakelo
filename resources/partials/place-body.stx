@@ -24,10 +24,18 @@ function menuAnchor(name: string): string {
       {{-- Localized copy for the place and cart interactions. --}}
       <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
-      <a href="{{ placeDiscoverHref }}" class="mt-3 storefront-link">
-        <i class="h-3.5 w-3.5 i-hugeicons-arrow-left-01"></i>
-        {{ t('place.back_to_discover') }}
-      </a>
+      <nav class="flex flex-wrap gap-1.5 items-center mt-3 text-[13px]" style="color: var(--ink-soft)" aria-label="Breadcrumb">
+        <a href="{{ placeDiscoverHref }}" class="inline-flex gap-1 items-center underline-offset-4 hover:underline">
+          <i class="h-3.5 w-3.5 i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+          <span>{{ t('nav.discover') }}</span>
+        </a>
+        @if (vm.city)
+          <span aria-hidden="true">/</span>
+          <a href="{{ placeDiscoverHref }}?q={{ encodeURIComponent(vm.city) }}" class="underline-offset-4 hover:underline">{{ vm.city }}</a>
+        @endif
+        <span aria-hidden="true">/</span>
+        <span aria-current="page" class="font-medium truncate" style="color: var(--ink)">{{ vm.name }}</span>
+      </nav>
 
       <section class="place-intro">
         <div>
@@ -127,10 +135,16 @@ function menuAnchor(name: string): string {
 
           @if (vm.photos.length > 1)
             <div class="flex overflow-x-auto gap-3 pb-1">
-              @foreach (vm.photos as galleryPhoto)
-                <figure class="overflow-hidden flex-none w-52 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
-                  <img src="{{ galleryPhoto.url }}" alt="{{ galleryPhoto.alt }}" width="320" height="210" loading="lazy" decoding="async" class="object-cover h-32 w-full">
-                </figure>
+              @foreach (vm.photos as galleryPhoto, photoIdx)
+                <button
+                  type="button"
+                  class="overflow-hidden flex-none w-52 text-left rounded-2xl cursor-pointer group"
+                  style="background: var(--paper-raised); border: 1px solid var(--line)"
+                  aria-label="{{ t('story.place_gallery_open') }}: {{ galleryPhoto.alt || vm.name }}"
+                  @click="openLightbox({{ photoIdx }})"
+                >
+                  <img src="{{ galleryPhoto.url }}" alt="{{ galleryPhoto.alt }}" width="320" height="210" loading="lazy" decoding="async" class="object-cover h-32 w-full duration-500 transition-transform group-hover:scale-105">
+                </button>
               @endforeach
             </div>
           @endif
@@ -242,10 +256,14 @@ function menuAnchor(name: string): string {
                   class="mt-2 storefront-cta-small storefront-secondary">{{ t('common.retry') }}</button>
               </section>
 
-              <div class="place-menu-controls">
+              <div class="place-menu-controls place-menu-controls-sticky">
                 <nav class="place-section-nav" aria-label="{{ t('place.menu_sections') }}">
                   @foreach (vm.menu as section)
-                    <a href="#{{ menuAnchor(section.section) }}" class="place-section-pill">{{ section.section }}</a>
+                    <a
+                      href="#{{ menuAnchor(section.section) }}"
+                      class="place-section-pill"
+                      :aria-current="activeSection() === '{{ menuAnchor(section.section) }}' ? 'true' : 'false'"
+                    >{{ section.section }}</a>
                   @endforeach
                   <a href="#reviews" class="place-section-pill">{{ t('business.reviews') }}</a>
                 </nav>
@@ -290,6 +308,28 @@ function menuAnchor(name: string): string {
                               <span id="dish-details-{{ item.id }}" class="block">
                                 <span class="mt-1.5 leading-relaxed line-clamp-2 text-[14px]" style="color: var(--ink-soft)">{{ item.description }}</span>
                                 <span class="block mt-2 font-medium tabular-nums text-[15px]">{{ item.price }}</span>
+                                <span
+                                  :if="dishBadgesFor({{ item.id }}).matches.length > 0 || dishBadgesFor({{ item.id }}).warnings.length > 0"
+                                  x-cloak
+                                  class="flex flex-wrap gap-1.5 mt-2"
+                                >
+                                  <span
+                                    :for="tag in dishBadgesFor({{ item.id }}).matches"
+                                    :key="tag"
+                                    class="dish-diet-match"
+                                  >
+                                    <i class="h-3 w-3 i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+                                    <span>{{ dietMatchLabel(tag) }}</span>
+                                  </span>
+                                  <span
+                                    :for="allergen in dishBadgesFor({{ item.id }}).warnings"
+                                    :key="allergen"
+                                    class="dish-allergen-warn"
+                                  >
+                                    <i class="h-3 w-3 i-hugeicons-alert-circle" aria-hidden="true"></i>
+                                    <span>{{ allergenWarnLabel(allergen) }}</span>
+                                  </span>
+                                </span>
                                 <span :if="menuReady() && itemById({{ item.id }})?.timed && itemById({{ item.id }})?.availableAtMenuTime === false && !checkout().menuTimingLoading"
                                   class="block mt-1 text-xs" style="color: var(--ink-soft)">{{ t('menu_availability.unavailable') }}</span>
                               </span>
@@ -508,6 +548,8 @@ function menuAnchor(name: string): string {
           @if (vm.isPartner)
             <PlaceCommunity slug="{{ vm.slug }}" name="{{ vm.name }}" />
           @endif
+
+          <PlaceSocialExtras slug="{{ vm.slug }}" />
 
           <section id="reviews" class="mt-16 scroll-mt-6" aria-labelledby="reviews-heading">
             <div class="flex flex-wrap gap-4 items-baseline justify-between">
@@ -1065,6 +1107,19 @@ function menuAnchor(name: string): string {
             >{{ mode.label }}</button>
           </div>
 
+          {{-- For pickup, where to go: the address on the listing and a way
+            there. Not shown for a home kitchen that keeps its street back. --}}
+          @if (!vm.addressWithheld && vm.location)
+            <div :if="checkout().fulfilment === 'pickup'" x-cloak class="flex gap-3 items-start mt-5" data-checkout-pickup>
+              <i class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-store-01" aria-hidden="true"></i>
+              <div class="min-w-0">
+                <p class="checkout-heading">{{ t('tracking.pickup_address') }}</p>
+                <p class="mt-0.5 font-semibold text-[15px]">{{ vm.location }}</p>
+                <a :if="menu() && menu().business.latitude" :href="'https://maps.apple.com/?daddr=' + menu().business.latitude + ',' + menu().business.longitude" target="_blank" rel="noopener" class="inline-block mt-1 text-[14px] underline">{{ t('native.courier.directions') }}</a>
+              </div>
+            </div>
+          @endif
+
           {{-- Only for delivery. An address field on a pickup order is a
             question with no reason behind it. --}}
           <fieldset :if="checkout().fulfilment === 'delivery'" class="mt-5" aria-labelledby="delivery-address-heading">
@@ -1596,6 +1651,32 @@ function menuAnchor(name: string): string {
       <span :if="!checkout().attemptPending && cartSubtotal() > 0" class="tabular-nums opacity-95">{{ price(cartSubtotal()) }}</span>
       <span :if="!checkout().attemptPending" class="flex items-center justify-center place-cart-count px-2 h-6 min-w-6 font-semibold tabular-nums text-[12px] rounded-full" :text="cartCount()"></span>
     </button>
+
+    <div
+      :if="activeLightboxPhoto()"
+      x-cloak
+      class="place-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="{{ t('story.place_gallery_open') }}"
+      @click="closeLightbox()"
+    >
+      <div class="place-lightbox-inner" @click.stop>
+        <button type="button" class="place-lightbox-close" aria-label="{{ t('story.place_gallery_close') }}" @click="closeLightbox()">
+          <i class="h-5 w-5 i-hugeicons-cancel-01" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="place-lightbox-nav place-lightbox-prev" aria-label="{{ t('story.place_gallery_prev') }}" @click="stepLightbox(-1)">
+          <i class="h-5 w-5 i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+        </button>
+        <figure class="flex flex-col items-center">
+          <img :src="activeLightboxPhoto()?.url" :alt="activeLightboxPhoto()?.alt || '{{ vm.name }}'" class="place-lightbox-img">
+          <figcaption :if="activeLightboxPhoto()?.alt" class="mt-3 text-[14px] text-center text-white/85">{{ activeLightboxPhoto()?.alt }}</figcaption>
+        </figure>
+        <button type="button" class="place-lightbox-nav place-lightbox-next" aria-label="{{ t('story.place_gallery_next') }}" @click="stepLightbox(1)">
+          <i class="h-5 w-5 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
 
     </main>
 

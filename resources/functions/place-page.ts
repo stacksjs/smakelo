@@ -1,7 +1,9 @@
 import { basemap } from './map'
 import { confirmShareAddress } from './csa-address'
+import { say } from './i18n'
 import { ratingBars } from './place-details'
 import { apiGet, money, send } from './session'
+import { showToast } from './toast'
 
 /**
  * What a place page does once it is on screen.
@@ -64,8 +66,16 @@ export function placeHandlers(page: PlaceSignals) {
   async function toggleSave(): Promise<void> {
     const response = await send(`/api/businesses/${slug}/save`, { saved: !page.saved() }).catch(() => null)
 
-    if (response?.ok)
-      page.saved.set((await response.json()).data.saved)
+    if (response?.ok) {
+      const nextSaved = Boolean((await response.json()).data.saved)
+      page.saved.set(nextSaved)
+      showToast(
+        nextSaved
+          ? say('story.toast_saved', 'Saved to your places')
+          : say('story.toast_removed', 'Removed from saved places'),
+        nextSaved ? 'success' : 'default',
+      )
+    }
   }
 
   async function loadReviews(): Promise<void> {

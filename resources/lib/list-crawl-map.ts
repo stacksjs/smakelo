@@ -1,4 +1,4 @@
-import { divIcon, Marker, TsMap, vectorTileLayer } from 'ts-maps'
+import { divIcon, Marker, Polyline, TsMap, vectorTileLayer } from 'ts-maps'
 import { basemap } from '../functions/map'
 
 export interface CrawlStop {
@@ -77,6 +77,12 @@ export function mountListCrawlMap(element: HTMLElement, stops: CrawlStop[]): TsM
   }
 
   if (points.length > 1) {
+    new Polyline(points, {
+      color: '#fa5f2c',
+      weight: 3,
+      opacity: 0.82,
+      dashArray: '6 8',
+    }).addTo(map)
     const lats = points.map(p => p[0])
     const lngs = points.map(p => p[1])
     map.fitBounds(
@@ -86,6 +92,25 @@ export function mountListCrawlMap(element: HTMLElement, stops: CrawlStop[]): TsM
   }
 
   return map
+}
+
+export function crawlRouteDistanceKm(stops: Array<{ latitude: number, longitude: number }>): number {
+  const valid = stops.filter(s => Number.isFinite(s.latitude) && Number.isFinite(s.longitude))
+  if (valid.length < 2)
+    return 0
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  let total = 0
+  for (let i = 1; i < valid.length; i++) {
+    const a = valid[i - 1]!
+    const b = valid[i]!
+    const dLat = toRad(b.latitude - a.latitude)
+    const dLng = toRad(b.longitude - a.longitude)
+    const sinLat = Math.sin(dLat / 2)
+    const sinLng = Math.sin(dLng / 2)
+    const h = sinLat * sinLat + Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * sinLng * sinLng
+    total += 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))
+  }
+  return Math.round(total * 10) / 10
 }
 
 export function mountListCrawlMapById(containerId: string): () => void {

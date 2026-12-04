@@ -7,7 +7,17 @@
  * pause for a holiday cancels instead, and a cancelled member is one the farm
  * has to replace.
  */
+import { publicFarmPlans } from '../../app/Actions/Csa/membership'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const sharesLocale = currentLocale()
+const sharesPrefix = sharesLocale === 'en' ? '' : `/${sharesLocale}`
+const availablePlans = (await publicFarmPlans({ limit: 12 })).map(plan => ({
+  ...plan,
+  href: `${sharesPrefix}/places/${encodeURIComponent(plan.farmSlug)}`,
+  priceLabel: `${plan.currency === 'eur' ? '€' : '$'}${(plan.priceCents / 100).toFixed(2)}`,
+  cadenceLabel: t(`shares.cadence_${plan.cadence}`) || plan.cadence,
+}))
 
 /*
  * The strings this page's own script writes, already translated.
@@ -78,9 +88,51 @@ const ogImageAlt = pageTitle
             symbol="leaf.fill"
             title="{{ t('shares.none') }}"
             actionLabel="{{ t('shares.see_farms') }}"
-            actionHref="/discover?type=farm"
+            actionHref="{{ sharesPrefix }}/discover?type=farm"
           />
         </div>
+
+        @if (availablePlans.length > 0)
+          <section class="mt-14 pt-12 border-t" style="border-color: var(--line)" aria-labelledby="shares-catalog-heading">
+            <h2 id="shares-catalog-heading" class="storefront-heading">{{ t('story.shares_catalog_title') }}</h2>
+            <p class="mt-2 max-w-xl leading-relaxed text-[14.5px]" style="color: var(--ink-soft)">{{ t('story.shares_catalog_lede') }}</p>
+            <div class="grid gap-5 sm:grid-cols-2 mt-6">
+              @foreach (availablePlans as plan)
+                <a href="{{ plan.href }}" class="group storefront-listing">
+                  <div class="flex aspect-[16/10] items-center justify-center cover" data-blur="{{ plan.photoBlur }}" style="--h: {{ plan.hue }}; --h2: {{ plan.hueEnd }}">
+                    <i class="h-8 w-8 cover-mark i-hugeicons-leaf-01" aria-hidden="true"></i>
+                    <img class="cover-photo" src="{{ plan.photo }}" srcset="{{ plan.photoSrcset }}" sizes="(min-width: 640px) 360px, 92vw" alt="" loading="lazy" decoding="async" width="600" height="380">
+                    <span class="cover-scrim"></span>
+                    <span class="tabular-nums trending-dish-price">{{ plan.priceLabel }}</span>
+                  </div>
+                  <div class="storefront-listing-copy">
+                    <p class="font-semibold text-[11.5px] tracking-[0.1em] uppercase" style="color: var(--field)">{{ plan.farmName }} · {{ plan.city }}</p>
+                    <h3 class="mt-1">{{ plan.planName }}</h3>
+                    @if (plan.description)
+                      <p class="line-clamp-2">{{ plan.description }}</p>
+                    @endif
+                    <div class="listing-meta meta-row">
+                      <span>{{ plan.cadenceLabel }}</span>
+                      @if (plan.feeds)
+                        <span>{{ plan.feeds }}</span>
+                      @endif
+                      @if (plan.offersDelivery)
+                        <span>{{ t('order.delivery') }}</span>
+                      @endif
+                      @if (plan.offersPickup)
+                        <span>{{ t('order.pickup') }}</span>
+                      @endif
+                    </div>
+                    <p class="inline-flex gap-1 items-center mt-2 font-semibold text-[13px]" style="color: var(--action)">
+                      <span>{{ t('story.shares_view_farm') }}</span>
+                      <i class="h-3.5 w-3.5 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+                    </p>
+                  </div>
+                </a>
+              @endforeach
+            </div>
+          </section>
+        @endif
 
         <div class="mt-10 space-y-3">
           <div :for="share in live()" x-cloak class="p-1.5 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(18,18,23,0.03), 0 14px 28px -20px rgba(18,18,23,0.12)">

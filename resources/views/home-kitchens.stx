@@ -1,18 +1,16 @@
 <script server>
 /*
- * Home kitchens, explained.
- *
- * The one business type on this site that could not be imported from open
- * data, and the one that needed the product to bend rather than the listing to
- * be squeezed into a restaurant's shape. This page is where that is written
- * down: what a cook gets, what somebody ordering gets, and - because it is the
- * question a page like this usually dodges - which of it is invented.
- *
- * Two columns of claims, each linking into the screen that actually does the
- * thing, in the same spirit as /partner. A feature page that describes
- * behaviour nobody can go and look at is a brochure.
+ * Home kitchens, explained, alongside live featured home kitchens visitors can
+ * open and browse directly.
  */
+import { REGIONS, resolveRegion } from '../../app/Actions/Business/regions'
+import { searchBusinesses } from '../../app/Actions/Business/search'
 import { currentLocale, t } from '../../app/Actions/Locale/translate'
+import { requestQuery } from '../../app/Actions/Request/context'
+
+const locale = currentLocale()
+const hkPrefix = locale === 'en' ? '' : `/${locale}`
+const region = resolveRegion(requestQuery().region, locale)
 
 const pageTitle = t('meta.home_kitchens_title')
 const pageDescription = t('meta.home_kitchens_description')
@@ -20,35 +18,47 @@ const canonicalPath = '/home-kitchens'
 const ogImage = '/social/home-kitchens.jpg'
 const ogImageAlt = pageTitle
 
-/* What the cook is spared, and where to go and see it. */
+const featuredKitchens = (await Promise.all(
+  REGIONS.map(entry => searchBusinesses({
+    latitude: entry.latitude,
+    longitude: entry.longitude,
+    radiusMeters: entry.radiusMeters,
+    type: 'home_kitchen',
+    limit: 6,
+  })),
+))
+  .flat()
+  .filter((item, idx, all) => all.findIndex(other => other.slug === item.slug) === idx)
+  .sort((a, b) => Number(b.city.toLowerCase() === region.name.toLowerCase()) - Number(a.city.toLowerCase() === region.name.toLowerCase()))
+  .slice(0, 6)
+
 const forCooks = [
   {
     title: t('home_kitchen.cooks_address_title'),
     body: t('home_kitchen.cooks_address_body'),
     icon: 'i-hugeicons-location-01',
-    href: '/places/ammas-table',
+    href: `${hkPrefix}/places/ammas-table`,
   },
   {
     title: t('home_kitchen.cooks_days_title'),
     body: t('home_kitchen.cooks_days_body'),
     icon: 'i-hugeicons-calendar-03',
-    href: '/places/dona-elvia-tamales',
+    href: `${hkPrefix}/places/dona-elvia-tamales`,
   },
   {
     title: t('home_kitchen.cooks_menu_title'),
     body: t('home_kitchen.cooks_menu_body'),
     icon: 'i-hugeicons-menu-restaurant',
-    href: '/places/kusina-ni-baby',
+    href: `${hkPrefix}/places/kusina-ni-baby`,
   },
   {
     title: t('home_kitchen.cooks_money_title'),
     body: t('home_kitchen.cooks_money_body'),
     icon: 'i-hugeicons-delivery-truck-01',
-    href: '/places/ayses-kueche',
+    href: `${hkPrefix}/places/ayses-kueche`,
   },
 ]
 
-/* And what it looks like from the other side of the door. */
 const forEaters = [
   {
     title: t('home_kitchen.eaters_when_title'),
@@ -77,7 +87,7 @@ const forEaters = [
   <body>
     @include('chrome')
 
-    <main class="mx-auto px-4 sm:px-8 max-w-5xl">
+    <main class="mx-auto px-4 sm:px-8 max-w-5xl" data-stx-content>
       <section class="mt-8 p-6 sm:p-10 rounded-[1.75rem]" style="background: var(--market-surface); border: 1px solid var(--line)">
         <span class="inline-flex gap-2 items-center px-3 py-1 font-semibold text-[11px] tracking-[0.14em] uppercase rounded-full" style="background: var(--paper-raised); color: var(--action); border: 1px solid var(--line)">
           <i class="h-3.5 w-3.5 i-hugeicons-pot-01" aria-hidden="true"></i>
@@ -93,23 +103,49 @@ const forEaters = [
         </p>
 
         <div class="flex flex-wrap gap-3 mt-7">
-          <a href="/discover?type=home_kitchen" class="group storefront-cta">
+          <a href="{{ hkPrefix }}/discover?type=home_kitchen" class="group storefront-cta">
             <span>{{ t('home_kitchen.browse') }}</span>
             <span class="flex items-center justify-center h-7 w-7 rounded-full duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] transition-transform group-hover:translate-x-0.5" style="background: rgba(255,255,255,0.2)">
               <i class="h-3.5 w-3.5 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
             </span>
           </a>
 
-          <a href="/places/ammas-table" class="storefront-secondary">
+          <a href="{{ hkPrefix }}/places/ammas-table" class="storefront-secondary">
             {{ t('home_kitchen.see_one') }}
           </a>
 
-          <a href="/account" class="storefront-secondary">
-            <i class="h-4 w-4 i-hugeicons-user-circle" aria-hidden="true"></i>
-            {{ t('nav.sign_in') }}
+          <a href="{{ hkPrefix }}/partner#partner-apply" class="storefront-secondary">
+            <i class="h-4 w-4 i-hugeicons-store-01" aria-hidden="true"></i>
+            {{ t('footer.for_business') }}
           </a>
         </div>
       </section>
+
+      @if (featuredKitchens.length > 0)
+        <section class="mt-12" aria-labelledby="live-home-kitchens-heading">
+          <h2 id="live-home-kitchens-heading" class="font-semibold text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('story.home_kitchens_live_title') }}</h2>
+          <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 mt-5">
+            @foreach (featuredKitchens as place)
+              <a href="{{ hkPrefix }}/places/{{ place.slug }}" class="group storefront-listing">
+                <div class="flex aspect-[16/10] items-center justify-center cover" data-blur="{{ place.photoBlur }}" style="--h: {{ place.hue }}; --h2: {{ place.hueEnd }}">
+                  <i class="cover-mark w-8 h-8 i-hugeicons-{{ place.icon }}" aria-hidden="true"></i>
+                  <img class="cover-photo" src="{{ place.photo }}" srcset="{{ place.photoSrcset }}" sizes="(min-width: 1024px) 310px, 92vw" alt="" loading="lazy" decoding="async" width="800" height="560">
+                  <span class="cover-scrim"></span>
+                </div>
+                <div class="storefront-listing-copy">
+                  <div class="flex gap-2 items-start justify-between">
+                    <h3>{{ place.name }}</h3>
+                    @if (place.ratingCount > 0)
+                      <span class="flex-none rating-chip"><i class="h-3 w-3 i-hugeicons-star" aria-hidden="true"></i>{{ place.ratingAverage }}</span>
+                    @endif
+                  </div>
+                  <p>{{ place.cuisine || t('types.home_kitchen') }} · {{ place.city }}</p>
+                </div>
+              </a>
+            @endforeach
+          </div>
+        </section>
+      @endif
 
       <section class="mt-12 pb-12">
         <h2 class="font-semibold text-[12px] tracking-[0.18em] uppercase" style="color: var(--ink-soft)">{{ t('home_kitchen.cooks_head') }}</h2>
@@ -129,8 +165,6 @@ const forEaters = [
                   </div>
                 </div>
 
-                {{-- Each claim links to the listing that demonstrates it, so
-                  none of this has to be taken on trust. --}}
                 <a href="{{ claim.href }}" class="shrink-0 px-3 py-1.5 font-semibold text-[12px] rounded-full hover:opacity-70 duration-500 transition-opacity" style="background: var(--accent-soft); color: var(--action)">
                   {{ t('partner.see_it') }}
                 </a>
@@ -158,11 +192,6 @@ const forEaters = [
         </div>
       </section>
 
-      {{-- The part a feature page usually leaves out.
-
-        Every home kitchen here is fictional and has to be, which is worth
-        stating on the page that sells the feature rather than in a footnote
-        somebody finds later. --}}
       <section class="pb-24 sm:pb-32">
         <div class="p-1.5 rounded-[2rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(18,18,23,0.04), 0 18px 36px -22px rgba(18,18,23,0.14)">
           <div class="p-8 rounded-[calc(2rem-0.375rem)]">

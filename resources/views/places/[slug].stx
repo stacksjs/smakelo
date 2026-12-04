@@ -107,6 +107,8 @@ const clientStrings = JSON.stringify({
   'allergen.soy': t('allergen.soy'),
   'allergen.sesame': t('allergen.sesame'),
   'allergen.celery': t('allergen.celery'),
+  'story.place_matches_diet': t('story.place_matches_diet', { tag: '{tag}' }),
+  'story.place_allergen_warn': t('story.place_allergen_warn', { allergen: '{allergen}' }),
 })
 
 // Read by the head partial.
@@ -115,22 +117,37 @@ const pageDescription = vm.pageDescription
 const canonicalPath = vm.canonicalPath
 const ogImage = found ? `/api/og/place/${encodeURIComponent(placeSlug)}.jpg` : '/social/og.jpg'
 const ogImageAlt = found ? `${vm.name} on Tipami` : t('meta.social_alt')
+const placeUrlPrefix = currentLocale() === 'en' ? '' : `/${currentLocale()}`
 const structuredDataJson = found
   ? JSON.stringify({
       '@context': 'https://schema.org',
-      '@type': vm.type === 'cafe' ? 'CafeOrCoffeeShop' : vm.type === 'bakery' ? 'Bakery' : vm.type === 'bar' ? 'BarOrPub' : 'Restaurant',
-      name: vm.name,
-      description: pageDescription,
-      servesCuisine: vm.cuisine || undefined,
-      address: vm.city ? { '@type': 'PostalAddress', streetAddress: vm.address || undefined, addressLocality: vm.city } : undefined,
-      geo: placePoint && typeof placePoint.lat === 'number' && typeof placePoint.lng === 'number'
-        ? { '@type': 'GeoCoordinates', latitude: placePoint.lat, longitude: placePoint.lng }
-        : undefined,
-      aggregateRating: vm.hasRating
-        ? { '@type': 'AggregateRating', ratingValue: vm.ratingAverage, reviewCount: vm.ratingCount }
-        : undefined,
+      '@graph': [
+        {
+          '@type': vm.type === 'cafe' ? 'CafeOrCoffeeShop' : vm.type === 'bakery' ? 'Bakery' : vm.type === 'bar' ? 'BarOrPub' : 'Restaurant',
+          name: vm.name,
+          description: pageDescription,
+          servesCuisine: vm.cuisine || undefined,
+          address: vm.city ? { '@type': 'PostalAddress', streetAddress: vm.address || undefined, addressLocality: vm.city } : undefined,
+          geo: placePoint && typeof placePoint.lat === 'number' && typeof placePoint.lng === 'number'
+            ? { '@type': 'GeoCoordinates', latitude: placePoint.lat, longitude: placePoint.lng }
+            : undefined,
+          aggregateRating: vm.hasRating
+            ? { '@type': 'AggregateRating', ratingValue: vm.ratingAverage, reviewCount: vm.ratingCount }
+            : undefined,
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: t('nav.discover'), item: `https://tipami.org${placeUrlPrefix}/discover` },
+            ...(vm.city ? [{ '@type': 'ListItem', position: 2, name: vm.city, item: `https://tipami.org${placeUrlPrefix}/discover?q=${encodeURIComponent(vm.city)}` }] : []),
+            { '@type': 'ListItem', position: vm.city ? 3 : 2, name: vm.name, item: `https://tipami.org${placeUrlPrefix}/places/${encodeURIComponent(placeSlug)}` },
+          ],
+        },
+      ],
     })
   : ''
+const galleryPhotos = vm.photos.map(photo => ({ url: photo.url, alt: photo.alt }))
+defineClientPayload({ galleryPhotos })
 </script>
 
 <!DOCTYPE html>
@@ -152,15 +169,78 @@ const structuredDataJson = found
       import { cartHandlers, newFlow } from '../../functions/cart'
       import { groupHandlers, newGroupFlow, othersInGroup } from '../../functions/group-order'
       import { placeHandlers, placeMap } from '../../functions/place-page'
+      import { bindLightboxKeyboard, matchDishDietary, observeMenuSections } from '../../functions/place-ux'
+      import { say } from '../../functions/i18n'
+      import { ACCOUNT_CHANGED, apiGet, authToken, money } from '../../functions/session'
       import { setupPinMap } from '../../lib/pin-map'
       import { scheduledTimeLabel } from '../../lib/order-time'
-      // `money` is used by the markup rather than by this script, which the
-      // linter cannot see from here.
-      // eslint-disable-next-line unused-imports/no-unused-imports
-      import { money } from '../../functions/session'
       const mapElement = useRef('placeMapElement')
       const saved = state(false)
       const menuFilter = state('')
+      const activeSection = state('')
+      const lightboxIndex = state<number | null>(null)
+      const viewerDietary = state<{ dietaryTags: string[], allergenExclusions: string[] }>({ dietaryTags: [], allergenExclusions: [] })
+
+      function openLightbox(index: number) {
+        lightboxIndex.set(index)
+      }
+
+      function closeLightbox() {
+        lightboxIndex.set(null)
+      }
+
+      function stepLightbox(delta: number) {
+        const current = lightboxIndex()
+        if (current === null || !galleryPhotos.length)
+          return
+        lightboxIndex.set((current + delta + galleryPhotos.length) % galleryPhotos.length)
+      }
+
+      const activeLightboxPhoto = derived(() => {
+        const idx = lightboxIndex()
+        return idx !== null && galleryPhotos[idx] ? galleryPhotos[idx] : null
+      })
+
+      async function loadViewerDietary() {
+        if (!authToken()) {
+          viewerDietary.set({ dietaryTags: [], allergenExclusions: [] })
+          return
+        }
+        try {
+          const res = await apiGet('/api/profile', 'no-store')
+          if (!res.ok)
+            return
+          const body = await res.json()
+          viewerDietary.set({
+            dietaryTags: Array.isArray(body?.data?.dietaryTags) ? body.data.dietaryTags : [],
+            allergenExclusions: Array.isArray(body?.data?.allergenExclusions) ? body.data.allergenExclusions : [],
+          })
+        }
+        catch {}
+      }
+
+      function dishBadgesFor(id: number) {
+        if (!menuReady())
+          return { matches: [] as string[], warnings: [] as string[] }
+        return matchDishDietary(itemById(id), viewerDietary())
+      }
+
+      function dietMatchLabel(tag: string) {
+        return say('story.place_matches_diet', 'Matches {tag}').replace('{tag}', tag)
+      }
+
+      function allergenWarnLabel(allergen: string) {
+        return say('story.place_allergen_warn', 'Contains {allergen} (avoid list)').replace('{allergen}', allergen)
+      }
+
+      useEventListener(ACCOUNT_CHANGED, () => { void loadViewerDietary() })
+      onDestroy(bindLightboxKeyboard({
+        isOpen: () => lightboxIndex() !== null,
+        close: closeLightbox,
+        prev: () => stepLightbox(-1),
+        next: () => stepLightbox(1),
+      }))
+      void loadViewerDietary()
       const reviews = state<Awaited<ReturnType<typeof reviewsFor>>>([])
       // How the reviews are ordered and what they are filtered to, on the page only.
       const reviewSort = state('newest')
@@ -355,13 +435,17 @@ const structuredDataJson = found
         savePins(editorMap?.center())
       }
 
+      let stopSectionObserver: (() => void) | null = null
+
       onDestroy(() => {
         previewMap?.dispose()
         editorMap?.dispose()
+        stopSectionObserver?.()
       })
 
       onMount(() => {
         void placeMap(mapElement.current ?? null, placePoint)
+        stopSectionObserver = observeMenuSections(id => activeSection.set(id))
       })
 
       if (placePoint.slug) {

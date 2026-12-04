@@ -229,6 +229,29 @@ const searchRemotely = everything.length >= listingLimit
           </div>
         </div>
 
+        <div class="discover-moods" role="group" aria-label="Quick presets">
+          <button type="button" class="discover-mood-chip" :aria-pressed="maxPrice() <= 2 ? 'true' : 'false'" @click="maxPrice.set(maxPrice() <= 2 ? 4 : 2)">
+            <i class="h-3.5 w-3.5 i-hugeicons-coins-01" aria-hidden="true"></i>
+            <span>{{ t('story.discover_mood_budget') }}</span>
+          </button>
+          <button type="button" class="discover-mood-chip" :aria-pressed="minRating() >= 4.5 ? 'true' : 'false'" @click="minRating.set(minRating() >= 4.5 ? 0 : 4.5)">
+            <i class="h-3.5 w-3.5 i-hugeicons-star" aria-hidden="true"></i>
+            <span>{{ t('story.discover_mood_top') }}</span>
+          </button>
+          <button type="button" class="discover-mood-chip" :aria-pressed="fulfilment() === 'delivery' ? 'true' : 'false'" @click="fulfilment.set(fulfilment() === 'delivery' ? '' : 'delivery')">
+            <i class="h-3.5 w-3.5 i-hugeicons-bicycle-01" aria-hidden="true"></i>
+            <span>{{ t('story.discover_mood_delivery') }}</span>
+          </button>
+          <button type="button" class="discover-mood-chip" :aria-pressed="type() === 'home_kitchen' ? 'true' : 'false'" @click="type.set(type() === 'home_kitchen' ? '' : 'home_kitchen')">
+            <i class="h-3.5 w-3.5 i-hugeicons-pot-01" aria-hidden="true"></i>
+            <span>{{ t('story.discover_mood_kitchens') }}</span>
+          </button>
+          <button type="button" class="discover-mood-chip" :aria-pressed="type() === 'farm' ? 'true' : 'false'" @click="type.set(type() === 'farm' ? '' : 'farm')">
+            <i class="h-3.5 w-3.5 i-hugeicons-leaf-01" aria-hidden="true"></i>
+            <span>{{ t('story.discover_mood_farms') }}</span>
+          </button>
+        </div>
+
         <div class="discover" :data-map="mapView() ? 'on' : 'off'">
           <aside id="discover-filters" class="discover-rail" hidden :hidden="!moreFilters()">
             <div class="filter-panel">
@@ -406,7 +429,15 @@ const searchRemotely = everything.length >= listingLimit
               <div :if="false" x-no-cloak class="discover-skeleton skeleton" aria-hidden="true"></div>
               <div :if="false" x-no-cloak class="discover-skeleton skeleton" aria-hidden="true"></div>
               <div :if="false" x-no-cloak class="discover-skeleton skeleton" aria-hidden="true"></div>
-              <article :for="card in visibleCards()" x-cloak class="discover-card group storefront-listing">
+              <article
+                :for="card in visibleCards()"
+                x-cloak
+                class="discover-card group storefront-listing"
+                :data-discover-slug="card.slug"
+                :data-highlighted="selectedPinSlug() === card.slug ? 'true' : 'false'"
+                @mouseenter="hoveredSlug.set(card.slug)"
+                @mouseleave="hoveredSlug.set('')"
+              >
                 <a :href="placeBase + card.slug" class="listing-link">
                   <div class="flex aspect-[16/10] items-center justify-center cover" :data-blur="card.photoBlur" :style="'--h: ' + card.hue + '; --h2: ' + card.hueEnd">
                     <i class="h-9 w-9 cover-mark" :class="'i-hugeicons-' + card.icon" aria-hidden="true"></i>
@@ -463,8 +494,9 @@ const searchRemotely = everything.length >= listingLimit
     <script client>
       import { ACCOUNT_CHANGED, apiGet, authToken, send } from '../functions/session'
       import { say } from '../functions/i18n'
+      import { showToast } from '../functions/toast'
       import { discoveryListing } from '../lib/discovery-listing'
-      import { setupDiscoveryMap } from '../lib/discovery-map'
+      import { scrollCardIntoView, setupDiscoveryMap } from '../lib/discovery-map'
 
       const source = document.getElementById('page-data')
       const placeBase = source?.dataset.placeBase || '/places/'
@@ -506,8 +538,10 @@ const searchRemotely = everything.length >= listingLimit
       const followedOnly = state(entry.get('followed') === '1')
       const followedProof = state({})
       const cuisines = state([])
-      const maxPrice = state(4)
-      const minRating = state(0)
+      const maxPrice = state(Number(entry.get('maxPrice')) >= 1 && Number(entry.get('maxPrice')) <= 4 ? Number(entry.get('maxPrice')) : 4)
+      const minRating = state(Number(entry.get('minRating')) > 0 ? Number(entry.get('minRating')) : 0)
+      const hoveredSlug = state('')
+      const selectedPinSlug = state('')
       const followMap = state(false)
       const bounds = state(null)
       const pageSize = 18
@@ -517,17 +551,18 @@ const searchRemotely = everything.length >= listingLimit
 
       function proofFor(slug) {
         const entry = followedProof()[slug]
-        if (!entry || !Array.isArray(entry.people) || !entry.people.length)
+        const list = Array.isArray(entry?.tasters) ? entry.tasters : Array.isArray(entry?.people) ? entry.people : []
+        if (!list.length)
           return ''
-        const total = Number(entry.total || entry.people.length)
+        const total = Number(entry.count || entry.total || list.length)
         if (total === 1)
-          return say('social.loved_by_one', 'Loved by {first}').replace('{first}', entry.people[0].name)
-        if (total === 2 && entry.people[1])
+          return say('social.loved_by_one', 'Loved by {first}').replace('{first}', list[0].name)
+        if (total === 2 && list[1])
           return say('social.loved_by_two', 'Loved by {first} and {second}')
-            .replace('{first}', entry.people[0].name)
-            .replace('{second}', entry.people[1].name)
+            .replace('{first}', list[0].name)
+            .replace('{second}', list[1].name)
         return say('social.loved_by_many', 'Loved by {first} and {count} others you follow')
-          .replace('{first}', entry.people[0].name)
+          .replace('{first}', list[0].name)
           .replace('{count}', String(Math.max(1, total - 1)))
       }
 
@@ -549,6 +584,30 @@ const searchRemotely = everything.length >= listingLimit
 
       useEventListener(ACCOUNT_CHANGED, () => { void loadFollowedProof() })
       void loadFollowedProof()
+
+      // Keep active filters reflected in the URL so Back navigation and shared links restore state cleanly.
+      effect(() => {
+        const params = new URLSearchParams(location.search)
+        const setOrDelete = (key, val) => {
+          if (val)
+            params.set(key, String(val))
+          else
+            params.delete(key)
+        }
+        setOrDelete('q', query().trim())
+        setOrDelete('type', type())
+        setOrDelete('fulfilment', fulfilment())
+        setOrDelete('when', when() === 'open' ? 'open' : '')
+        setOrDelete('partners', partnersOnly() ? '1' : '')
+        setOrDelete('followed', followedOnly() ? '1' : '')
+        setOrDelete('sort', sort() !== 'distance' ? sort() : '')
+        setOrDelete('maxPrice', maxPrice() < 4 ? maxPrice() : '')
+        setOrDelete('minRating', minRating() > 0 ? minRating() : '')
+        const qs = params.toString()
+        const target = `${location.pathname}${qs ? `?${qs}` : ''}`
+        if (target !== `${location.pathname}${location.search}`)
+          history.replaceState(history.state, '', target)
+      })
 
       if (entry.get('q'))
         query.set(entry.get('q'))
@@ -695,6 +754,12 @@ const searchRemotely = everything.length >= listingLimit
 
           const { data } = await response.json()
           setSaved(slug, data.saved)
+          showToast(
+            data.saved
+              ? say('story.toast_saved', 'Saved to your places')
+              : say('story.toast_removed', 'Removed from saved places'),
+            data.saved ? 'success' : 'default',
+          )
         }
         catch {
           setSaved(slug, wasSaved)
@@ -1107,7 +1172,15 @@ const searchRemotely = everything.length >= listingLimit
         if (!mapEl || !mapView() || map)
           return
 
-        const discoveryMap = setupDiscoveryMap(mapEl, centre, { locale: pageLocale, placeBase, popupFor })
+        const discoveryMap = setupDiscoveryMap(mapEl, centre, {
+          locale: pageLocale,
+          placeBase,
+          popupFor,
+          onSelectListing(slug) {
+            selectedPinSlug.set(slug)
+            scrollCardIntoView(slug)
+          },
+        })
         map = discoveryMap.map
 
         /* Only published while the switch is on. The read is cheap; the
@@ -1135,10 +1208,12 @@ const searchRemotely = everything.length >= listingLimit
         // than waiting for the next pan to notice.
         const stopFollowing = effect(() => followMap() ? publishBounds() : bounds.set(null))
         const stopListings = effect(() => discoveryMap.setListings(shown()))
+        const stopHover = effect(() => discoveryMap.setHighlightedSlug(hoveredSlug() || selectedPinSlug() || null))
 
         disposeMap = () => {
           stopFollowing()
           stopListings()
+          stopHover()
           discoveryMap.map.remove()
           map = null
         }
