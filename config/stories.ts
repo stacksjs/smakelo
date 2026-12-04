@@ -148,6 +148,11 @@ const guest = story(
       await until(view, `document.querySelector('#discover-map-panel canvas')`, 'the map to draw')
       await arrived(view)
     }),
+    scene('pickup-map', 'Pickup near you', 'Pickup shows the places in the market that offer collection and locates them on the map.', async (view) => {
+      await open(view, '/discover?region=los-angeles&fulfilment=pickup&map=1')
+      await view.expectText('[data-testid="pickup-spots-sheet"] h2', 'Pickup spots near you')
+      await until(view, `document.querySelector('[data-testid="pickup-spots-sheet"] a[href^="/places/"]') && document.querySelector('#discover-map-panel:not([hidden]) canvas')`, 'the pickup places and map to load')
+    }),
     scene('place', 'A place that takes orders', 'The menu, hours, how to get it, and what people said.', view => open(view, '/places/nonna-pia')),
     scene('dish', 'Choosing a dish', 'A dish with choices opens them first: the portion, what to add, a note for the kitchen.', async (view) => {
       await view.click('#menu button[aria-label$="Cacio e Pepe"]')

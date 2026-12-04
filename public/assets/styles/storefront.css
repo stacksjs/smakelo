@@ -6455,19 +6455,7 @@ select.checkout-input,
 }
 .top-category-row:hover { opacity: .8; }
 
-/* Pickup Map Markers & Green Promo Sheet (Screenshot 5) */
-.pickup-promo-banner {
-  display: flex;
-  gap: .65rem;
-  align-items: center;
-  justify-content: space-between;
-  padding: .65rem 1rem;
-  border-radius: 1rem 1rem 0 0;
-  background: linear-gradient(90deg, #d9f99d 0%, #bef264 100%);
-  color: #1a2e05;
-  font-size: .875rem;
-  font-weight: 600;
-}
+/* Pickup map markers */
 .pin-rating-pill {
   display: inline-flex;
   align-items: center;
@@ -6483,21 +6471,6 @@ select.checkout-input,
   border: 1.5px solid rgba(0, 0, 0, 0.08);
   white-space: nowrap;
 }
-.pin-promo-callout {
-  position: absolute;
-  bottom: calc(100% + 4px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: .18rem .5rem;
-  border-radius: 999px;
-  background: #dc2626;
-  color: #fff;
-  font-size: .68rem;
-  font-weight: 700;
-  white-space: nowrap;
-  box-shadow: 0 3px 8px rgba(220, 38, 38, 0.32);
-}
-
 /* Multi-Store Carts Page (Screenshot 6) */
 .multi-cart-card {
   border-radius: 1.35rem;
