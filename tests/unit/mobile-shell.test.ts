@@ -1205,15 +1205,19 @@ describe('native buyer changes', () => {
     }])
     const address = { id: 4, label: 'Home', line: '1 Fixture St', city: 'Los Angeles', postalCode: '90012', verifiedMarket: 'los-angeles' }
     const quotes: any[] = []
+    const placed: Record<string, unknown>[] = []
     let refusePromo = true
     const screen = mountNativeScreen(await screens(), 'Checkout', {
       appURL: origin,
       apiBase: origin,
       params: { slug: 'a-shop' },
       secureStorage: stored,
+      capabilities: ['crypto'],
       native(module, method, args) {
         if (module === 'SecureStorage' && method === 'get')
           return screen.secureStorage[String(args[0])] ?? null
+        if (module === 'Crypto' && method === 'randomUUID')
+          return '11111111-2222-4333-8444-555555555557'
       },
       api(path, request) {
         if (path.endsWith('/menu'))
@@ -1222,14 +1226,21 @@ describe('native buyer changes', () => {
           return { data: [address] }
         if (path.endsWith('/order-times'))
           return { data: { state: 'open', days: [] } }
+        if (path === '/api/payment/8/native')
+          return { data: { state: 'complete' } }
         const body = JSON.parse(String(request.body))
+        if (path === '/api/orders') {
+          placed.push(body)
+          return { data: { orderId: 8, trackingToken: 'tip-fixture-order', fulfilment: 'delivery', currency: 'usd', pricing: { totalCents: 3049 } } }
+        }
         expect(path).toBe('/api/orders/quote')
         quotes.push(body)
         if (body.promoCode && refusePromo)
           return status(422, { message: 'That code has been used up.', code: 'promo_invalid' })
         return { data: {
           subtotalCents: 2000, discountCents: body.promoCode ? 200 : 0, undiscountedTotalCents: 2500, deliveryFeeCents: 300,
-          priorityFeeCents: body.deliverySpeed === 'priority' ? 299 : 0, tipCents: body.tipCents ?? 0, storeTipCents: body.storeTipCents ?? 0, totalCents: 2300,
+          priorityFeeCents: body.deliverySpeed === 'priority' ? 299 : 0, tipCents: body.tipCents ?? 0, storeTipCents: body.storeTipCents ?? 0,
+          totalCents: 2399 + (body.tipCents ?? 0) + (body.storeTipCents ?? 0),
         } }
       },
     })
@@ -1260,6 +1271,10 @@ describe('native buyer changes', () => {
       // A tip in money rather than a share: a bad amount says so, a good one is quoted.
       screen.press(screen.byTestID('native-checkout-tip-other')!)
       await screen.settle()
+      expect(screen.byTestID('native-place-order')?.props.disabled).toBe(true)
+      screen.press(screen.byTestID('native-place-order')!)
+      await screen.settle()
+      expect(screen.byTestID('native-place-review')?.style.display).toBe('none')
       screen.type(screen.byTestID('native-checkout-tip-amount')!, 'lots')
       await screen.settle()
       screen.press(screen.byTestID('native-checkout-tip-save')!)
@@ -1270,6 +1285,19 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => screen.texts().includes('Tip · $4.50'), 'the custom tip is quoted')
       expect(quotes.at(-1)).toMatchObject({ tipCents: 450 })
       expect(screen.texts()).toContain('$4.50 · Edit')
+      expect(screen.byTestID('native-place-order')?.props.disabled).toBe(false)
+      const quoteCount = quotes.length
+      screen.press(screen.byTestID('native-checkout-tip-other')!)
+      await screen.waitFor(() => screen.byTestID('native-place-order')?.props.disabled === true, 'editing a saved tip locks placement')
+      screen.type(screen.byTestID('native-checkout-tip-amount')!, '9.00')
+      screen.press(screen.byTestID('native-checkout-tip-cancel')!)
+      await screen.waitFor(() => screen.byTestID('native-place-order')?.props.disabled === false, 'cancelling restores placement')
+      expect(quotes).toHaveLength(quoteCount)
+      screen.press(screen.byTestID('native-place-order')!)
+      await screen.waitFor(() => screen.byTestID('native-place-review')?.style.display !== 'none', 'the confirmed tip can enter the last look')
+      screen.press(screen.byTestID('native-place-confirm')!)
+      await screen.waitFor(() => placed.length === 1, 'placing sends one request')
+      expect(placed[0]).toMatchObject({ tipCents: 450, expectedTotalCents: 3049 })
     }
     finally {
       screen.unmount()
@@ -1289,6 +1317,7 @@ describe('native buyer changes', () => {
     }])
     const quotes: any[] = []
     const slots = ['2026-12-05T18:00:00Z', '2026-12-05T18:30:00Z']
+    const nextDaySlot = '2026-12-06T19:00:00Z'
     const screen = mountNativeScreen(await screens(), 'Checkout', {
       appURL: origin,
       apiBase: origin,
@@ -1304,7 +1333,10 @@ describe('native buyer changes', () => {
         if (path === '/api/addresses')
           return { data: [] }
         if (path.endsWith('/order-times'))
-          return { data: { state: 'open', timeZone: 'America/Los_Angeles', days: [{ date: '2026-12-05', slots }] } }
+          return { data: { state: 'open', timeZone: 'America/Los_Angeles', days: [
+            { date: '2026-12-05', slots },
+            { date: '2026-12-06', slots: [nextDaySlot] },
+          ] } }
         quotes.push(JSON.parse(String(request.body)))
         return { data: { subtotalCents: 1000, totalCents: 1100 } }
       },
@@ -1322,15 +1354,30 @@ describe('native buyer changes', () => {
       await screen.waitFor(() => shown('native-schedule-sheet'), 'the schedule sheet opens')
       expect(screen.texts()).toContain('Schedule pickup')
       expect(screen.byTestID('native-schedule-save')?.props.disabled).toBe(true)
+      expect(screen.byTestID('native-quote-order')?.props.disabled).toBe(true)
       screen.press(visibleButton(screen, screen.texts().find(text => text.startsWith('10:30 AM'))!)!)
+      await screen.waitFor(() => screen.byTestID('native-schedule-save')?.props.disabled === false, 'a slot can be confirmed')
+      screen.press(visibleButton(screen, screen.texts().find(text => text.includes('Dec 6'))!)!)
+      await screen.waitFor(() => screen.texts().some(text => text.startsWith('11:00 AM')), 'the next day shows its own slot')
+      expect(screen.byTestID('native-schedule-save')?.props.disabled).toBe(true)
+      screen.press(screen.byTestID('native-quote-order')!)
+      expect(quotes).toEqual([])
+      screen.press(visibleButton(screen, screen.texts().find(text => text.startsWith('11:00 AM'))!)!)
       await screen.settle()
       screen.press(screen.byTestID('native-schedule-save')!)
       await screen.waitFor(() => !shown('native-schedule-sheet'), 'saving closes the sheet')
       expect(screen.byTestID('native-checkout-time-schedule')?.props.accessibilityState).toEqual({ selected: true })
+      screen.press(screen.byTestID('native-checkout-time-schedule')!)
+      await screen.waitFor(() => shown('native-schedule-sheet'), 'the saved slot can be edited')
+      screen.press(visibleButton(screen, screen.texts().find(text => text.includes('Dec 5'))!)!)
+      await screen.waitFor(() => screen.texts().some(text => text.startsWith('10:30 AM')), 'the original day’s slots return')
+      screen.press(visibleButton(screen, screen.texts().find(text => text.startsWith('10:30 AM'))!)!)
+      screen.press(screen.byTestID('native-schedule-cancel')!)
+      await screen.waitFor(() => !shown('native-schedule-sheet'), 'cancelling leaves the saved time in place')
 
       screen.press(screen.byTestID('native-quote-order')!)
       await screen.waitFor(() => quotes.length === 1, 'the scheduled order is quoted')
-      expect(quotes[0]).toMatchObject({ fulfilment: 'pickup', scheduledFor: slots[1] })
+      expect(quotes[0]).toMatchObject({ fulfilment: 'pickup', scheduledFor: nextDaySlot })
     }
     finally {
       screen.unmount()
