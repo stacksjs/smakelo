@@ -1171,6 +1171,7 @@ describe('native buyer changes', () => {
     try {
       const check = () => visibleButton(screen, 'Check payment')
       await screen.waitFor(() => Boolean(check()) && check()!.props.disabled === false, 'a pending receipt offers a status check')
+      expect(visibleButton(screen, 'Track order')).toBeUndefined()
       screen.press(check()!)
       await screen.waitFor(() => checks === 2 && check()?.props.disabled === false, 'the manual check reads the original receipt')
       expect(browserOpens).toBe(0)
@@ -1191,6 +1192,7 @@ describe('native buyer changes', () => {
       expect(browserOpens).toBe(1)
       expect(timers.size).toBe(0)
       expect(screen.texts()).not.toContain('Payment due')
+      expect(screen.byTestID('native-pay-order')).toBeUndefined()
       screen.press(visibleButton(screen, 'Track order')!)
       await screen.waitFor(() => screen.opened.includes('/track?code=same-paid-order'), 'Track order opens the original receipt')
     }

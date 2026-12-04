@@ -831,7 +831,7 @@ async function openTableBill() {
 
 async function track() {
   const order = receipt()
-  if (!order)
+  if (!order || (payment() !== 'complete' && payment() !== 'closed'))
     return
   const owner = checkout
   try {
@@ -928,13 +928,17 @@ onMount(() => {
         <Text :text="copy.t('checkout.wallet_card_amount') + ' · ' + format(receipt()?.pricing.cashDueCents ?? 0)" :class="ui.body" />
       </View>
       <Text :show="payment() === 'payment'" :class="ui.caption" :text="copy.t('native.checkout.kitchen_waits')" />
-      <Button :show="payment() === 'payment'" :class="ui.action" :disabled="busy()" :title="copy.t('native.checkout.pay')" @click="pay()" testID="native-pay-order" />
+      <View :if="payment() === 'payment'">
+        <Button :class="ui.action" :disabled="busy()" :title="copy.t('native.checkout.pay')" @click="pay()" testID="native-pay-order" />
+      </View>
       <Pressable :show="payment() === 'payment' || !payment()" :class="payment() ? ui.secondary : ui.action" :disabled="busy()"
         accessibilityRole="button" :accessibilityLabel="copy.t('native.checkout.check_payment')" @click="recheckPayment()" testID="native-check-payment"
       >
         <Text :text="copy.t('native.checkout.check_payment')" :class="payment() ? ui.secondaryText : ui.actionText" />
       </Pressable>
-      <Button :show="payment() === 'complete' || payment() === 'closed'" :class="ui.action" :title="copy.t('tracking.track_order')" @click="track()" />
+      <View :if="payment() === 'complete' || payment() === 'closed'">
+        <Button :class="ui.action" :title="copy.t('tracking.track_order')" @click="track()" />
+      </View>
       <Pressable :show="receipt()?.fulfilment === 'dine_in' && (table() || tableCode())" :class="ui.secondary" @click="openTableBill()">
         <Text :class="ui.secondaryText" :text="copy.t('native.table.bill')" />
       </Pressable>
