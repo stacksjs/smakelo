@@ -855,6 +855,7 @@ defineClientPayload({ operationLabels, showListingConnect })
             <p class="font-medium text-gray-900 dark:text-white">{{ supportStatus(issue) }}<span :if="issue.status !== 'refund_superseded' && issue.approvedCents > 0" class="tabular-nums"> · {{ amount(issue.approvedCents, issue.currency) }}</span></p>
             <p :if="issue.status === 'refund_superseded' && issue.requestedCents > 0" class="text-gray-600 dark:text-gray-300">{{ t('support_queue.requested_refund') }} <span class="tabular-nums">{{ amount(issue.requestedCents, issue.currency) }}</span></p>
             <p :if="issue.walletRestoredCents > 0" class="text-gray-600 dark:text-gray-300">{{ t('support_queue.wallet_restored') }} <span class="tabular-nums">{{ amount(issue.walletRestoredCents, issue.currency) }}</span></p>
+            <a :if="issue.orderClosed" :href="orderQueueUrl('paymentReview', issue.orderId)" data-stx-no-router class="{{ orderQueueLink }}">{{ t('marketplace.view_order_payment') }}</a>
           </div>
         </li>
       </ul>
