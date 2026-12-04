@@ -189,6 +189,9 @@ async function clearDemoRows(): Promise<void> {
     'products',
     'categories',
     'business_connect_accounts',
+    'surplus_reservation_details',
+    'surplus_reservations',
+    'surplus_bags',
     'businesses',
     'markets',
     // The people. A customer row is created for every visitor who orders, so

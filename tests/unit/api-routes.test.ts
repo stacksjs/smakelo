@@ -8,6 +8,7 @@ import { compileNativeBundle } from '@stacksjs/stx/native'
 import type { NativeCraft } from '@stacksjs/stx/native'
 import { mountNativeScreen, status as nativeStatus, type NativeNode, waitFor as waitForNative } from '@stacksjs/stx/native/testing'
 import { localTime } from '../../app/Actions/Business/hours'
+import { invalidateMarketplaceConfigCache } from '../../app/Actions/Config/marketplace'
 import { placeViewModel } from '../../app/Actions/Business/place-view'
 import { translateFor } from '../../app/Actions/Locale/translate'
 import { demoKitchenRoster, seedDemoKitchenAccess } from '../../app/Actions/Merchant/demo-kitchen-access'
@@ -3616,6 +3617,17 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await get('/orders/mine', buyer)).body.surplusReservations).toEqual([receipt])
     expect(database.connection().query('SELECT quantity_remaining FROM surplus_bags WHERE id = ?').get(bagId))
       .toEqual({ quantity_remaining: 0 })
+
+    const admin = { authorization: `Bearer ${await signIn(['admin'])}` }
+    try {
+      expect((await post('/admin/marketplace-config', { features: { rescueBags: false } }, admin)).status).toBe(200)
+      expect(await post(path, attempt, buyer)).toEqual({ status: 200, body: first.body })
+      expect((await post(path, { ...attempt, attemptKey: crypto.randomUUID() }, buyer)).status).toBe(403)
+    }
+    finally {
+      database.connection().query("DELETE FROM marketplace_settings WHERE key = 'marketplace_config'").run()
+      invalidateMarketplaceConfigCache()
+    }
   })
 
   test('only the assigned kitchen can verify and collect a rescue bag once', async () => {
@@ -3670,6 +3682,17 @@ describe('what a signed-in stranger still may not do', () => {
     expect((await post(verify, code, auth(staff))).body).toEqual(collected[0].body)
     expect((await get('/orders/mine', guest)).body.surplusReservations[0])
       .toMatchObject({ pickupCode: reservation.pickupCode, collectedAt: collected[0].body.data.collectedAt })
+
+    database.connection().query('UPDATE surplus_bags SET quantity_remaining = 1 WHERE id = ?').run(bagId)
+    const next = (await post(`/surplus/${bagId}/reserve`, { quantity: 1 }, guest)).body.data.reservation
+    const scanner = '/merchant/a-shop/surplus/reservations/redeem'
+    const scanned = await post(scanner, { pickupCode: next.pickupCode }, auth(staff))
+    expect(scanned.status).toBe(200)
+    expect(database.connection().query('SELECT collected_at, collected_by_user_id FROM surplus_reservation_details WHERE reservation_id = ?').get(next.id))
+      .toEqual({ collected_at: scanned.body.data.collectedAt, collected_by_user_id: member.get('rescue-kitchen@example.invalid')!.id })
+    const afterScan = await post(collect, { pickupCode: next.pickupCode, reservationId: next.id }, auth(staff))
+    expect(afterScan.body.data.collectedAt).toBe(scanned.body.data.collectedAt)
+    expect((await post(scanner, { pickupCode: next.pickupCode }, auth(staff))).status).toBe(409)
   })
 
   test('history offers independent payments only on the buyer’s eligible orders', async () => {

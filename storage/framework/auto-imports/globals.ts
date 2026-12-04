@@ -125,6 +125,8 @@ declare global {
   const newRatingForm: typeof autoImports.newRatingForm
   const rateHandlers: typeof autoImports.rateHandlers
   const MAX_DISH_PHOTOS: typeof autoImports.MAX_DISH_PHOTOS
+  const loadA11yPreferences: typeof autoImports.loadA11yPreferences
+  const applyA11yPreferences: typeof autoImports.applyA11yPreferences
   const isSpeechSupported: typeof autoImports.isSpeechSupported
   const isReadingAloud: typeof autoImports.isReadingAloud
   const stopReadAloud: typeof autoImports.stopReadAloud

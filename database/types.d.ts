@@ -295,6 +295,7 @@ declare module '@stacksjs/database' {
       source: "fsq" | "osm" | "curated" | "partner"
       source_id: string
       source_name: string
+      features_json: string
       market_id: number
       team_id: number
       orders_paused_until: string | null
@@ -1469,6 +1470,14 @@ declare module '@stacksjs/database' {
       country: string
       featured: number
     }
+    marketplace_settings: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      key: string
+      value_json: string
+    }
     markets: {
       // columns
       id: number
@@ -1543,16 +1552,18 @@ declare module '@stacksjs/database' {
       // columns
       id: number
       uuid: string
+      created_at: string
+      updated_at: string | null
       referrer_business_id: number
       code: string
       referred_business_name: string
-      referred_business_id: number | null
+      referred_business_id: number
       bonus_cents: number
       currency: string
-      status: string
-      qualified_order_id: number | null
-      created_at: string
-      qualified_at: string | null
+      status: "open" | "pending" | "qualified" | "paid"
+      qualified_order_id: number
+      qualified_at: string
+      ledger_credited_at: string
     }
     modifier_groups: {
       // columns
@@ -1957,16 +1968,17 @@ declare module '@stacksjs/database' {
     partner_inquiries: {
       // columns
       id: number
+      created_at: string
+      updated_at: string | null
       business_name: string
       business_type: string
       city: string
       contact_name: string
       contact_email: string
       monthly_orders: number
-      notes: string
-      status: string
-      created_at: string | null
       referral_code: string
+      notes: string
+      status: "new" | "contacted" | "approved" | "declined"
     }
     payment_methods: {
       // columns
@@ -2640,6 +2652,8 @@ declare module '@stacksjs/database' {
       // columns
       id: number
       uuid: string
+      created_at: string
+      updated_at: string | null
       business_id: number
       title: string
       description: string
@@ -2651,8 +2665,9 @@ declare module '@stacksjs/database' {
       pickup_end: string
       dietary_tags: string
       is_active: number
-      created_at: string
-      updated_at: string
+      is_recurring: number
+      recurring_days: string
+      photo_url: string
     }
     surplus_reservation_details: {
       // columns
@@ -2677,6 +2692,7 @@ declare module '@stacksjs/database' {
       pickup_code: string
       status: string
       created_at: string
+      redeemed_at: string | null
     }
     tables: {
       // columns

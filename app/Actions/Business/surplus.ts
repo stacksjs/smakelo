@@ -105,23 +105,8 @@ const reservationSelect = `
   LEFT JOIN surplus_reservation_details details ON details.reservation_id = sr.id
 `
 
-const reservationSelectFallback = `
-  SELECT sr.id, sr.uuid, sr.surplus_bag_id, sr.customer_id, sr.quantity, sr.total_cents, sr.pickup_code, sr.status, sr.redeemed_at,
-    sb.title, sb.quantity_remaining, b.slug AS business_slug, b.name AS business_name,
-    sb.pickup_start, sb.pickup_end, COALESCE(m.currency, 'usd') AS currency
-  FROM surplus_reservations sr
-  JOIN surplus_bags sb ON sb.id = sr.surplus_bag_id
-  JOIN businesses b ON b.id = sb.business_id
-  LEFT JOIN markets m ON m.id = b.market_id
-`
-
 async function queryReservations(whereClause: string, params: unknown[]): Promise<Array<Record<string, unknown>>> {
-  try {
-    return await db.unsafe(`${reservationSelect} ${whereClause}`, params).execute() as unknown as Array<Record<string, unknown>>
-  }
-  catch {
-    return await db.unsafe(`${reservationSelectFallback} ${whereClause}`, params).execute() as unknown as Array<Record<string, unknown>>
-  }
+  return await db.unsafe(`${reservationSelect} ${whereClause}`, params).execute() as unknown as Array<Record<string, unknown>>
 }
 
 export async function surplusReservationsForBuyer(visitorToken: unknown, userId: number | null): Promise<SurplusReservationView[]> {
@@ -140,11 +125,17 @@ export async function surplusReservationsForBuyer(visitorToken: unknown, userId:
 export type SurplusPickup = Pick<SurplusReservationView,
   'id' | 'title' | 'quantity' | 'totalCents' | 'currency' | 'pickupStart' | 'pickupEnd' | 'collectedAt'>
 
-type PickupResult =
-  | { ok: true, pickup: SurplusPickup }
-  | { ok: false, status: 404 | 409 | 422, code: 'pickup_not_found' | 'pickup_code_conflict' | 'invalid_pickup_code' }
+type PickupFailure = { ok: false, status: 404 | 409 | 422, code: 'pickup_not_found' | 'pickup_code_conflict' | 'invalid_pickup_code' }
+type PickupResult = { ok: true, pickup: SurplusPickup } | PickupFailure
+type FoundPickup = { ok: true, reservation: SurplusReservationView } | PickupFailure
+type RecordedPickup = { ok: true, reservation: SurplusReservationView, replayed: boolean } | PickupFailure
 
-export async function verifySurplusPickup(businessSlug: string, input: unknown, reservationId?: number): Promise<PickupResult> {
+function pickupSummary(reservation: SurplusReservationView): SurplusPickup {
+  const { id, title, quantity, totalCents, currency, pickupStart, pickupEnd, collectedAt } = reservation
+  return { id, title, quantity, totalCents, currency, pickupStart, pickupEnd, collectedAt }
+}
+
+async function findSurplusPickup(businessSlug: string, input: unknown, reservationId?: number): Promise<FoundPickup> {
   const code = typeof input === 'string' ? input.trim().toUpperCase() : ''
   if (!/^RES-[A-F0-9]{6}$/.test(code))
     return { ok: false, status: 422, code: 'invalid_pickup_code' }
@@ -161,8 +152,41 @@ export async function verifySurplusPickup(businessSlug: string, input: unknown, 
   if (rows.length > 1)
     return { ok: false, status: 409, code: 'pickup_code_conflict' }
 
-  const { id, title, quantity, totalCents, currency, pickupStart, pickupEnd, collectedAt } = toReservationView(rows[0]!)
-  return { ok: true, pickup: { id, title, quantity, totalCents, currency, pickupStart, pickupEnd, collectedAt } }
+  return { ok: true, reservation: toReservationView(rows[0]!) }
+}
+
+export async function verifySurplusPickup(businessSlug: string, pickupCode: unknown): Promise<PickupResult> {
+  const result = await findSurplusPickup(businessSlug, pickupCode)
+  return result.ok ? { ok: true, pickup: pickupSummary(result.reservation) } : result
+}
+
+async function recordSurplusPickup(
+  businessSlug: string,
+  pickupCode: unknown,
+  staffId: number,
+  reservationId?: number,
+): Promise<RecordedPickup> {
+  return await db.transaction(async () => {
+    const result = await findSurplusPickup(businessSlug, pickupCode, reservationId)
+    if (!result.ok)
+      return result
+
+    const { reservation } = result
+    if (reservation.collectedAt)
+      return { ok: true, replayed: true, reservation }
+
+    const collectedAt = new Date().toISOString()
+    await db.unsafe(`
+      INSERT INTO surplus_reservation_details
+        (reservation_id, currency, pickup_start, pickup_end, collected_at, collected_by_user_id)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (reservation_id) DO UPDATE SET
+        collected_at = excluded.collected_at,
+        collected_by_user_id = excluded.collected_by_user_id
+    `, [reservation.id, reservation.currency, reservation.pickupStart, reservation.pickupEnd, collectedAt, staffId]).execute()
+    await db.unsafe("UPDATE surplus_reservations SET status = 'picked_up', redeemed_at = ? WHERE id = ?", [collectedAt, reservation.id]).execute()
+    return { ok: true, replayed: false, reservation: { ...reservation, status: 'picked_up', collectedAt, redeemedAt: collectedAt } }
+  }, sqliteWriteOptions())
 }
 
 export async function collectSurplusPickup(
@@ -174,27 +198,8 @@ export async function collectSurplusPickup(
   if (!Number.isSafeInteger(reservationId) || reservationId < 1)
     return { ok: false, status: 404, code: 'pickup_not_found' }
 
-  return await db.transaction(async () => {
-    const result = await verifySurplusPickup(businessSlug, pickupCode, reservationId)
-    if (!result.ok || result.pickup.collectedAt)
-      return result
-
-    const { pickup } = result
-    const collectedAt = new Date().toISOString()
-    try {
-      await db.unsafe(`
-        INSERT INTO surplus_reservation_details
-          (reservation_id, currency, pickup_start, pickup_end, collected_at, collected_by_user_id)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT (reservation_id) DO UPDATE SET
-          collected_at = excluded.collected_at,
-          collected_by_user_id = excluded.collected_by_user_id
-      `, [pickup.id, pickup.currency, pickup.pickupStart, pickup.pickupEnd, collectedAt, staffId]).execute()
-    }
-    catch {}
-    await db.unsafe("UPDATE surplus_reservations SET status = 'collected', redeemed_at = ? WHERE id = ?", [collectedAt, pickup.id]).execute()
-    return { ok: true, pickup: { ...pickup, collectedAt } }
-  }, sqliteWriteOptions())
+  const result = await recordSurplusPickup(businessSlug, pickupCode, staffId, reservationId)
+  return result.ok ? { ok: true, pickup: pickupSummary(result.reservation) } : result
 }
 
 function parseTags(raw: unknown): string[] {
@@ -435,9 +440,6 @@ export async function reserveSurplusBag(
   idempotencyKey?: unknown,
 ): Promise<{ ok: true, replayed: boolean, reservation: SurplusReservationView, quantityRemaining: number } | { ok: false, status: 403 | 404 | 409 | 422, reason: string }> {
   const config = await getMarketplaceConfig()
-  if (!config.features.rescueBags)
-    return { ok: false, status: 403, reason: 'Rescue bags are currently disabled.' }
-
   if (!Number.isSafeInteger(bagId) || bagId < 1)
     return { ok: false, status: 422, reason: 'Invalid rescue bag ID.' }
 
@@ -470,6 +472,9 @@ export async function reserveSurplusBag(
         }
       }
     }
+
+    if (!config.features.rescueBags)
+      return { ok: false as const, status: 403 as const, reason: 'Rescue bags are currently disabled.' }
 
     const rows = await db.unsafe(`
       SELECT
@@ -516,13 +521,10 @@ export async function reserveSurplusBag(
       throw new Error('Rescue bag reservation could not be saved.')
 
     const reservation = toReservationView({ ...bag, ...inserted })
-    try {
-      await db.unsafe(`
-        INSERT INTO surplus_reservation_details (reservation_id, currency, pickup_start, pickup_end)
-        VALUES (?, ?, ?, ?)
-      `, [reservation.id, reservation.currency, reservation.pickupStart, reservation.pickupEnd]).execute()
-    }
-    catch {}
+    await db.unsafe(`
+      INSERT INTO surplus_reservation_details (reservation_id, currency, pickup_start, pickup_end)
+      VALUES (?, ?, ?, ?)
+    `, [reservation.id, reservation.currency, reservation.pickupStart, reservation.pickupEnd]).execute()
 
     return {
       ok: true as const,
@@ -546,32 +548,19 @@ export async function businessSurplusReservations(businessSlug: string, limit = 
  */
 export async function redeemSurplusReservation(
   businessSlug: string,
-  pickupCode: string,
+  pickupCode: unknown,
+  staffId: number,
 ): Promise<{ ok: true, reservation: SurplusReservationView } | { ok: false, status: 404 | 409 | 422, reason: string }> {
-  const cleanCode = String(pickupCode ?? '').trim().toUpperCase()
-  if (!cleanCode)
-    return { ok: false, status: 422, reason: 'Enter or scan a pickup code.' }
-
-  return await db.transaction(async () => {
-    const rows = await queryReservations(
-      'WHERE b.slug = ? AND UPPER(sr.pickup_code) = ? LIMIT 1',
-      [businessSlug, cleanCode],
-    )
-    const row = rows[0]
-    if (!row)
-      return { ok: false as const, status: 404 as const, reason: 'Pickup code not found for this kitchen.' }
-    if (String(row.status) === 'picked_up' || String(row.status) === 'collected' || row.redeemed_at || row.collected_at)
-      return { ok: false as const, status: 409 as const, reason: 'This rescue bag has already been picked up.' }
-
-    const now = new Date().toISOString()
-    await db.unsafe(
-      'UPDATE surplus_reservations SET status = ?, redeemed_at = ? WHERE id = ?',
-      ['picked_up', now, Number(row.id)],
-    ).execute()
-
-    return {
-      ok: true as const,
-      reservation: toReservationView({ ...row, status: 'picked_up', redeemed_at: now, collected_at: now }),
+  const result = await recordSurplusPickup(businessSlug, pickupCode, staffId)
+  if (!result.ok) {
+    const messages = {
+      invalid_pickup_code: 'Enter or scan a valid pickup code.',
+      pickup_not_found: 'Pickup code not found for this kitchen.',
+      pickup_code_conflict: 'This code matches more than one reservation.',
     }
-  }, sqliteWriteOptions())
+    return { ok: false, status: result.status, reason: messages[result.code] }
+  }
+  if (result.replayed)
+    return { ok: false, status: 409, reason: 'This rescue bag has already been picked up.' }
+  return { ok: true, reservation: result.reservation }
 }

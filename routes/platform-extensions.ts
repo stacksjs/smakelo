@@ -1243,19 +1243,19 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     const viewer = await viewerOf(request)
     if (!await canActOnBusiness(viewer, slug, 'business.board'))
       return refuse(viewer)
-    return response.json({ data: await businessSurplusReservations(slug) })
+    return Response.json({ data: await businessSurplusReservations(slug) }, { headers: { 'Cache-Control': 'private, no-store' } })
   })
 
   route.post('/merchant/{slug}/surplus/reservations/redeem', async (request: any) => {
     const slug = String(request?.getParam?.('slug') ?? '')
     const viewer = await viewerOf(request)
-    if (!await canActOnBusiness(viewer, slug, 'business.board'))
+    if (!viewer || !await canActOnBusiness(viewer, slug, 'business.board'))
       return refuse(viewer)
     const body = await readJsonBody(request)
-    const res = await redeemSurplusReservation(slug, String(body.pickupCode ?? ''))
+    const res = await redeemSurplusReservation(slug, body.pickupCode, viewer.id)
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
-    return response.json({ data: res.reservation })
+    return Response.json({ data: res.reservation }, { headers: { 'Cache-Control': 'private, no-store' } })
   })
 
   // ── Marketplace Configuration & Per-Business Feature Toggles ──

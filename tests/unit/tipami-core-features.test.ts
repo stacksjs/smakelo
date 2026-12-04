@@ -253,12 +253,12 @@ describe('Tipami 10 core product features', () => {
     const listResv = await businessSurplusReservations('baeckerei-morgenrot')
     expect(listResv.some(r => r.pickupCode === reserved.reservation.pickupCode)).toBe(true)
 
-    const pickedUp = await redeemSurplusReservation('baeckerei-morgenrot', reserved.reservation.pickupCode)
+    const pickedUp = await redeemSurplusReservation('baeckerei-morgenrot', reserved.reservation.pickupCode, world.userId)
     expect(pickedUp.ok).toBe(true)
     if (pickedUp.ok)
       expect(pickedUp.reservation.status).toBe('picked_up')
 
-    const dupPickup = await redeemSurplusReservation('baeckerei-morgenrot', reserved.reservation.pickupCode)
+    const dupPickup = await redeemSurplusReservation('baeckerei-morgenrot', reserved.reservation.pickupCode, world.userId)
     expect(dupPickup.ok).toBe(false)
 
     // Simulate next morning for scheduler republish
