@@ -141,11 +141,6 @@ export async function menuFor(slug: string, at = new Date()): Promise<Menu | nul
   if (!business)
     return null
 
-  const market = await db.selectFrom('markets')
-    .where('id', '=', Number(business.market_id))
-    .select(['currency', 'slug', 'orders_paused', 'timezone'])
-    .executeTakeFirst()
-
   const businessId = Number(business.id)
 
   /*
@@ -166,20 +161,36 @@ export async function menuFor(slug: string, at = new Date()): Promise<Menu | nul
   // library recognises - "Margherita" is a pizza only if you already know.
   const businessCuisine = String(business.cuisine ?? '')
 
-  const rows = await menuProducts(businessId)
-  const availability = await menuAvailability(businessId, localTime(at, marketTimezone(market?.timezone)))
+  const [market, rows, rawCategories, popular] = await Promise.all([
+    db.selectFrom('markets')
+      .where('id', '=', Number(business.market_id))
+      .select(['currency', 'slug', 'orders_paused', 'timezone'])
+      .executeTakeFirst(),
+    menuProducts(businessId),
+    db.selectFrom('categories')
+      .select(['id', 'name', 'display_order'])
+      .execute(),
+    popularProducts(businessId),
+  ])
 
-  const categories = await db.selectFrom('categories').selectAll().execute() as Array<Record<string, unknown>>
+  const categories = rawCategories as Array<Record<string, unknown>>
   const categoryById = new Map(categories.map(category => [Number(category.id), category]))
+  const productIds = rows.map(row => Number(row.id))
 
-  // One query for every group and option on this menu, rather than two per
-  // item. A menu is a page; it should not be a hundred round trips.
-  const groups = await db.selectFrom('modifier_groups')
-    .where('product_id', 'in', rows.map(row => Number(row.id)))
-    .where('deleted_at', 'is', null)
-    .orderBy('position').orderBy('id')
-    .selectAll()
-    .execute() as Array<Record<string, unknown>>
+  // Fetch timed availability and all modifier groups concurrently; skip the
+  // modifier queries altogether when a business has no active menu items.
+  const [availability, rawGroups] = await Promise.all([
+    menuAvailability(businessId, localTime(at, marketTimezone(market?.timezone))),
+    productIds.length > 0
+      ? db.selectFrom('modifier_groups')
+          .where('product_id', 'in', productIds)
+          .where('deleted_at', 'is', null)
+          .orderBy('position').orderBy('id')
+          .selectAll()
+          .execute()
+      : Promise.resolve([]),
+  ])
+  const groups = rawGroups as Array<Record<string, unknown>>
 
   const options = groups.length > 0
     ? await db.selectFrom('modifiers')
@@ -219,7 +230,6 @@ export async function menuFor(slug: string, at = new Date()): Promise<Menu | nul
     groupsByProduct.set(productId, list)
   }
 
-  const popular = await popularProducts(businessId)
   const sections = new Map<string, { order: number, items: MenuItem[] }>()
 
   for (const row of rows) {
