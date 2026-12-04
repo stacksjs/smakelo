@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { courierCoverage, setCourierMarket } from '../../app/Actions/Admin/courier-coverage'
 import { consoleFor, setShift } from '../../app/Actions/Courier/console'
 import { dispatchReadyDeliveries, dispatchOrder, expireDeliveryOffer, respondToDeliveryOffer } from '../../app/Actions/Delivery/dispatch'
+import { offerPredictiveDelivery } from '../../app/Actions/Delivery/predictive-dispatch'
 import { advanceOrder, boardFor } from '../../app/Actions/Merchant/board'
 import { assertDatabaseCount, assertDatabaseHas, factory, refreshDatabase } from '../support/database'
 
@@ -129,6 +130,39 @@ function linkedCourier(overrides: Record<string, unknown> = {}, marketId = defau
 }
 
 describe('ready delivery offers', () => {
+  test.each(['unchanged', 'priority', 'other market', 'drop-off pin', 'closed route'] as const)('rechecks a busy courier route before acceptance (%s)', async (change) => {
+    const marketId = defaultMarket()
+    const courierId = linkedCourier({}, marketId)
+    const active = seedDelivery({ status: 'SHIPPED' }, marketId)
+    const assignment = await dispatchOrder(active.orderId, courierId)
+    expect(assignment.ok).toBe(true)
+    const candidate = seedDelivery({ status: 'PROCESSING' }, marketId)
+    const offer = await offerPredictiveDelivery(candidate.orderId)
+    expect(offer).toMatchObject({ offered: true, courierId, isBatched: true })
+
+    if (change === 'priority')
+      database.connection().query("UPDATE orders SET delivery_speed = 'priority' WHERE id = ?").run(active.orderId)
+    if (change === 'other market') {
+      const [otherMarket] = database.seed('markets', [factory.market({ slug: 'other-route-market' })])
+      database.connection().query('UPDATE orders SET market_id = ? WHERE id = ?').run(otherMarket!, active.orderId)
+    }
+    if (change === 'drop-off pin')
+      database.connection().query('UPDATE orders SET dropoff_pin_latitude = ?, dropoff_pin_longitude = ? WHERE id = ?').run(34.1, -118.5, candidate.orderId)
+    if (change === 'closed route')
+      database.connection().query("UPDATE delivery_routes SET status = 'completed' WHERE id = ?").run(assignment.routeId!)
+
+    const accepted = change === 'unchanged'
+    const result = await respondToDeliveryOffer(offer.offerId!, courierId, true)
+    expect(result?.ok).toBe(accepted)
+    if (accepted) {
+      expect(result?.routeId).toBe(assignment.routeId!)
+      assertDatabaseHas('delivery_stops', { delivery_route_id: assignment.routeId, order_id: candidate.orderId, type: 'dropoff' })
+    }
+    assertDatabaseHas('delivery_offers', { id: offer.offerId, status: accepted ? 'accepted' : 'withdrawn' })
+    assertDatabaseCount('delivery_routes', 1)
+    assertDatabaseCount('delivery_stops', accepted ? 4 : 2)
+  })
+
   test('offers the oldest ready platform delivery and creates both stops only on acceptance', async () => {
     seedDelivery({ status: 'PENDING' })
     const selfDelivery = seedDelivery({ status: 'SHIPPED' })

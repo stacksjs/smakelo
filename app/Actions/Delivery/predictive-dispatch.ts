@@ -158,20 +158,16 @@ export async function schedulePredictiveDispatch(orderId: number): Promise<{ sch
   return { scheduled: true, delaySeconds }
 }
 
-/**
- * Evaluate whether an on-delivery courier can take a stacked batch order or a
- * pre-completion chained order without breaking priority exclusivity.
- */
-async function findBatchOrChainCourier(order: {
-  orderId: number
-  marketId: number
-  priority: boolean
-  pickupLat: number | null
-  pickupLng: number | null
-  dropoffLat: number | null
-  dropoffLng: number | null
-}): Promise<{ courierId: number, isBatched: boolean } | null> {
-  if (order.pickupLat == null || order.pickupLng == null || order.dropoffLat == null || order.dropoffLng == null)
+/** Find a route that can still take a batch or a pre-completion chain. */
+async function findBatchOrChainCourier(
+  order: Record<string, unknown>,
+  business: Record<string, unknown>,
+  accepting?: { courierId: number, offerId: number },
+): Promise<{ courierId: number, isBatched: boolean, routeId: number, stops: number } | null> {
+  const marketId = Number(order.market_id ?? business.market_id)
+  const dropoffLat = order.dropoff_pin_latitude ?? order.delivery_latitude
+  const dropoffLng = order.dropoff_pin_longitude ?? order.delivery_longitude
+  if (business.latitude == null || business.longitude == null || dropoffLat == null || dropoffLng == null)
     return null
 
   const busyCouriers = await db.unsafe(`
@@ -179,39 +175,52 @@ async function findBatchOrChainCourier(order: {
     FROM couriers
     JOIN courier_markets ON courier_markets.courier_id = couriers.id
     WHERE courier_markets.market_id = ?
+      AND (? IS NULL OR couriers.id = ?)
       AND couriers.status = 'on_delivery'
       AND couriers.user_id IS NOT NULL
       AND NOT EXISTS (
         SELECT 1 FROM delivery_offers
         WHERE delivery_offers.courier_id = couriers.id
+          AND delivery_offers.id IS NOT ?
           AND (delivery_offers.status = 'pending' OR delivery_offers.order_id = ?)
       )
     ORDER BY couriers.id
-  `, [order.marketId, order.orderId]).execute() as Array<{ id: number, latitude: number | null, longitude: number | null }>
+  `, [marketId, accepting?.courierId ?? null, accepting?.courierId ?? null, accepting?.offerId ?? null, Number(order.id)]).execute() as Array<{ id: number, latitude: number | null, longitude: number | null }>
 
-  const candidatePickup = { latitude: order.pickupLat, longitude: order.pickupLng }
-  const candidateDropoff = { latitude: order.dropoffLat, longitude: order.dropoffLng }
+  const candidatePickup = { latitude: Number(business.latitude), longitude: Number(business.longitude) }
+  const candidateDropoff = { latitude: Number(dropoffLat), longitude: Number(dropoffLng) }
 
   for (const courier of busyCouriers) {
+    const routes = await db.selectFrom('delivery_routes')
+      .where('courier_id', '=', courier.id)
+      .where('status', 'in', ['planned', 'active'])
+      .select(['id', 'stops']).limit(2).execute()
+    const [route] = routes
+    if (!route || routes.length > 1)
+      continue
+
     const activeStops = await db.unsafe(`
-      SELECT stop.order_id, stop.type, stop.status, stop.latitude, stop.longitude, orders.delivery_speed
+      SELECT stop.order_id, stop.type, stop.latitude, stop.longitude, orders.delivery_speed,
+        COALESCE(orders.market_id, businesses.market_id) AS market_id
       FROM delivery_stops AS stop
-      JOIN delivery_routes AS route ON route.id = stop.delivery_route_id
       JOIN orders ON orders.id = stop.order_id
-      WHERE route.courier_id = ? AND route.status IN ('planned', 'active')
+      LEFT JOIN businesses ON businesses.id = orders.business_id
+      WHERE stop.delivery_route_id = ?
         AND stop.status IN ('pending', 'en_route', 'arrived')
       ORDER BY stop.sequence ASC
-    `, [courier.id]).execute() as Array<{
+    `, [route.id]).execute() as Array<{
       order_id: number
       type: string
-      status: string
       latitude: number | null
       longitude: number | null
       delivery_speed: string | null
+      market_id: number | null
     }>
 
-    if (activeStops.length === 0)
+    if (activeStops.length === 0 || activeStops.some(stop => stop.market_id !== marketId))
       continue
+
+    const match = { courierId: courier.id, routeId: Number(route.id), stops: Number(route.stops ?? 0) }
 
     // Pre-completion chaining: only one dropoff left and courier is within 650m of finishing it.
     if (activeStops.length === 1 && activeStops[0]!.type === 'dropoff'
@@ -222,11 +231,11 @@ async function findBatchOrChainCourier(order: {
         { latitude: activeStops[0]!.latitude, longitude: activeStops[0]!.longitude },
       )
       if (remaining <= CHAIN_DISTANCE_METERS)
-        return { courierId: courier.id, isBatched: false }
+        return { ...match, isBatched: false }
     }
 
     // Route-aware stacking: never stack priority orders or exceed MAX_BATCH_ORDERS.
-    if (order.priority || activeStops.some(s => s.delivery_speed === 'priority'))
+    if (order.delivery_speed === 'priority' || activeStops.some(s => s.delivery_speed === 'priority'))
       continue
     const uniqueOrderIds = new Set(activeStops.map(s => s.order_id))
     if (uniqueOrderIds.size >= MAX_BATCH_ORDERS)
@@ -248,7 +257,7 @@ async function findBatchOrChainCourier(order: {
         continue
     }
 
-    return { courierId: courier.id, isBatched: true }
+    return { ...match, isBatched: true }
   }
 
   return null
@@ -264,6 +273,7 @@ export async function offerPredictiveDelivery(orderId: number): Promise<{ offere
       SELECT orders.id, orders.status, orders.order_type, orders.delivery_speed,
         orders.delivery_fee, orders.tip_amount, orders.currency, orders.delivery_address,
         orders.delivery_latitude, orders.delivery_longitude,
+        orders.dropoff_pin_latitude, orders.dropoff_pin_longitude,
         COALESCE(orders.merchant_delivery, businesses.self_delivery) AS merchant_delivery,
         markets.id AS market_id, businesses.name AS business_name, businesses.address AS pickup_address,
         businesses.latitude AS pickup_lat, businesses.longitude AS pickup_lng
@@ -314,14 +324,9 @@ export async function offerPredictiveDelivery(orderId: number): Promise<{ offere
       }
     }
     else {
-      const batchMatch = await findBatchOrChainCourier({
-        orderId,
-        marketId,
-        priority: order.delivery_speed === 'priority',
-        pickupLat: order.pickup_lat == null ? null : Number(order.pickup_lat),
-        pickupLng: order.pickup_lng == null ? null : Number(order.pickup_lng),
-        dropoffLat: order.delivery_latitude == null ? null : Number(order.delivery_latitude),
-        dropoffLng: order.delivery_longitude == null ? null : Number(order.delivery_longitude),
+      const batchMatch = await findBatchOrChainCourier(order, {
+        latitude: order.pickup_lat,
+        longitude: order.pickup_lng,
       })
       if (batchMatch) {
         selectedCourierId = batchMatch.courierId
@@ -449,20 +454,17 @@ export async function appendStopsToActiveRoute(
   courierId: number,
   order: Record<string, unknown>,
   business: Record<string, unknown>,
+  offer: { id: number, is_batched?: number | null },
 ): Promise<{ routeId: number } | null> {
-  const activeRoute = await db.selectFrom('delivery_routes')
-    .where('courier_id', '=', courierId)
-    .where('status', 'in', ['planned', 'active'])
-    .orderBy('id', 'desc')
-    .select(['id', 'stops'])
-    .executeTakeFirst() as { id: number, stops: number } | undefined
-
-  if (!activeRoute)
+  const match = await findBatchOrChainCourier(order, business, { courierId, offerId: offer.id })
+  if (!match || match.isBatched !== (Number(offer.is_batched) === 1))
     return null
+
+  const { routeId, stops } = match
 
   const [seqRow] = await db.unsafe(
     'SELECT COALESCE(MAX(sequence), 0) AS max_seq FROM delivery_stops WHERE delivery_route_id = ?',
-    [activeRoute.id],
+    [routeId],
   ).execute() as Array<{ max_seq: number }>
 
   const nextSeq = Number(seqRow?.max_seq ?? 0) + 1
@@ -470,7 +472,7 @@ export async function appendStopsToActiveRoute(
 
   await db.insertInto('delivery_stops').values({
     uuid: crypto.randomUUID(),
-    delivery_route_id: activeRoute.id,
+    delivery_route_id: routeId,
     order_id: orderId,
     sequence: nextSeq,
     status: 'pending',
@@ -485,7 +487,7 @@ export async function appendStopsToActiveRoute(
 
   await db.insertInto('delivery_stops').values({
     uuid: crypto.randomUUID(),
-    delivery_route_id: activeRoute.id,
+    delivery_route_id: routeId,
     order_id: orderId,
     sequence: nextSeq + 1,
     status: 'pending',
@@ -499,8 +501,8 @@ export async function appendStopsToActiveRoute(
   } as never).executeTakeFirst()
 
   await db.updateTable('delivery_routes')
-    .set({ stops: Number(activeRoute.stops ?? 0) + 2 } as never)
-    .where('id', '=', activeRoute.id)
+    .set({ stops: stops + 2 } as never)
+    .where('id', '=', routeId)
     .execute()
 
   await db.updateTable('ledger_entries')
@@ -510,5 +512,5 @@ export async function appendStopsToActiveRoute(
     .where('kind', 'in', ['delivery_fee', 'tip'])
     .execute()
 
-  return { routeId: Number(activeRoute.id) }
+  return { routeId }
 }

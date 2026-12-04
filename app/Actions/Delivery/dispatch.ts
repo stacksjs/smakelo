@@ -255,7 +255,10 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
     `, [courierId, order?.market_id ?? business.market_id]).execute() as Array<Record<string, unknown>> | undefined
     const courier = couriers?.[0]
     const [available] = order?.status === 'PROCESSING'
-      ? [{ order_id: offer.order_id }]
+      ? await db.unsafe(`
+          SELECT id FROM orders WHERE id = ? AND ? IS NULL
+            AND NOT EXISTS (SELECT 1 FROM delivery_stops WHERE order_id = orders.id)
+        `, [offer.order_id, offer.delivery_retry_id]).execute()
       : await db.unsafe(`
           WITH dispatchable AS (${dispatchableOrders})
           SELECT order_id FROM dispatchable WHERE order_id = ? AND retry_id IS ?
@@ -267,11 +270,16 @@ export async function respondToDeliveryOffer(offerId: number, courierId: number,
       return unavailable
     }
 
-    const batched = courier.status === 'on_delivery'
-      ? await appendStopsToActiveRoute(courierId, order as Record<string, unknown>, business as Record<string, unknown>)
+    const route = courier.status === 'on_delivery' && offer.delivery_retry_id === null
+      ? await appendStopsToActiveRoute(courierId, order, business, offer)
       : null
-    const result = batched
-      ? { ok: true, routeId: batched.routeId, courierId, courierName: String(courier.name) }
+    if (courier.status === 'on_delivery' && !route) {
+      await closeOffer(offer, 'withdrawn')
+      await offerReadyDeliveries(offer.order_id)
+      return unavailable
+    }
+    const result = route
+      ? { ok: true, routeId: route.routeId, courierId, courierName: String(courier.name) }
       : await createRoute(order, business, courier)
     if (offer.delivery_retry_id !== null) {
       await db.updateTable('delivery_retries')
