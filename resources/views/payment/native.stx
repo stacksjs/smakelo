@@ -13,15 +13,15 @@ const canonicalPath = '/payment/native'
     @include('head')
   </head>
   <body>
-    <main class="mx-auto max-w-lg px-4 pt-10 pb-16 sm:px-8" data-stx-content>
+    <main class="mx-auto pb-16 pt-10 px-4 sm:px-8 max-w-lg" data-stx-content>
       <img src="/images/logos/tipami.svg" alt="Tipami" width="36" height="36">
-      <h1 class="storefront-heading mt-5">{{ t('checkout.native_payment_title') }}</h1>
+      <h1 class="mt-5 storefront-heading">{{ t('checkout.native_payment_title') }}</h1>
       <p class="mt-3 text-[15px]" style="color: var(--ink-soft)">{{ t('checkout.native_payment_body') }}</p>
       <p :if="!loading() && !token()" class="mt-5 text-[15px]" role="status">{{ t('checkout.native_payment_reopen') }}</p>
       <div :if="token()">
         <BuyerOrderPayment :nativeToken="token()" :nativeAttempt="attempt()" />
       </div>
-      <a href="tipami://payment-return" class="storefront-secondary mt-5">{{ t('checkout.native_payment_return') }}</a>
+      <a href="tipami://payment-return" class="mt-5 storefront-secondary">{{ t('checkout.native_payment_return') }}</a>
     </main>
   </body>
 </html>

@@ -9,6 +9,10 @@ interface MapListing {
   lat: number
   lng: number
   acceptsOrders: boolean
+  rating?: number
+  ratingCount?: number
+  hasPromo?: boolean
+  offersPickup?: boolean
 }
 
 const mapMaxZoom = 19
@@ -108,13 +112,19 @@ export function setupDiscoveryMap<Listing extends MapListing>(
 
   function placeMarker(point: ClusterPoint, listing: Listing): Marker {
     const [lng, lat] = point.geometry.coordinates
+    const hasRating = typeof listing.rating === 'number' && listing.rating > 0 && Number(listing.ratingCount ?? 0) > 0
+    const promoText = listing.hasPromo ? '$5 off' : (listing.acceptsOrders && listing.offersPickup && Number(listing.rating ?? 0) >= 4.7 ? '5% pickup' : '')
+    const useRatingPill = listing.acceptsOrders && hasRating
+    const html = useRatingPill
+      ? `<span class="inline-flex relative">${promoText ? `<span class="pin-promo-callout">${promoText}</span>` : ''}<span class="pin-rating-pill">${Number(listing.rating).toFixed(1)}</span></span>`
+      : `<span class="pin${listing.acceptsOrders ? ' pin-partner' : ''}"></span>`
     const marker = new Marker([lat, lng], {
       title: listing.name,
       icon: divIcon({
         className: 'pin-wrap discover-place-marker',
-        html: `<span class="pin${listing.acceptsOrders ? ' pin-partner' : ''}"></span>`,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
+        html,
+        iconSize: useRatingPill ? [44, 28] : [32, 32],
+        iconAnchor: useRatingPill ? [22, 14] : [16, 16],
       }),
     }).bindPopup(options.popupFor(listing), { minWidth: 208, maxWidth: 208, offset: [0, -6] })
     if (options.onSelectListing)

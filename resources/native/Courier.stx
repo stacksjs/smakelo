@@ -403,7 +403,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="account" :showBack="true" @refresh="pullRefresh()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-courier-scroll">
+    <View :class="ui.desktopNarrow">
     <View :show="error" :class="ui.card" class="gap-2 mt-4">
       <Text :text="error() && copy.t(error())" :class="ui.danger" />
       <Pressable :disabled="loading || working" @click="refresh()" :class="ui.secondary">
@@ -519,6 +521,7 @@ onMount(() => {
           <Text :class="ui.secondaryText" :text="copy.t('merchant_connect.check_again')" />
         </Pressable>
       </View>
+    </View>
     </View>
   </ScrollView>
 </View>

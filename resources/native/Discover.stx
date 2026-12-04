@@ -33,6 +33,7 @@ const partnersOnly = state(false)
 const followedOnly = state(false)
 const localsOnly = state(false)
 const rescueOnly = state(false)
+const pickupPromoDismissed = state(false)
 const followedProof = state<Record<string, { count?: number, tasters?: Array<{ name: string }> }>>({})
 const sortBy = state<'distance' | 'rating' | 'name'>('distance')
 const places = state<BusinessResult[]>([])
@@ -309,7 +310,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="discover" @refresh="search()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-discover-scroll">
+    <View :class="ui.desktopWrap">
     <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
         <Pressable
@@ -405,6 +408,38 @@ onMount(() => {
       </View>
     </ScrollView>
 
+    {{-- Screenshot 5: Pickup promo banner + "Pickup spots near you" quick rail --}}
+    <View :if="fulfilment() === 'pickup' && shownPlaces().length > 0" class="gap-3 mt-4" testID="native-pickup-spots-sheet">
+      <View :show="!pickupPromoDismissed()" class="flex-row items-center justify-between mx-4 px-4 py-2.5 bg-success-soft rounded-control">
+        <Text :text="copy.t('pickup_map.promo_banner')" class="flex-1 font-semibold text-[13.5px] text-success" />
+        <Pressable class="items-center justify-center h-7 w-7 rounded-full" @click="pickupPromoDismissed.set(true)">
+          <Icon symbol="xmark" class="h-3.5 w-3.5 text-success" />
+        </Pressable>
+      </View>
+      <Text :text="copy.t('pickup_map.spots_near_you')" class="mx-5 font-semibold text-[20px] text-fg tracking-[-0.02em]" />
+      <ScrollView horizontal class="px-4" showsHorizontalScrollIndicator="false">
+        <View class="flex-row gap-3">
+          <Pressable
+            :for="spot in shownPlaces().slice(0, 6)"
+            :key="'pickup-spot-' + spot.slug"
+            class="overflow-hidden w-[200px] bg-panel border border-line rounded-[1.25rem]"
+            @click="craft.navigation.open('/places/' + encodeURIComponent(spot.slug))"
+          >
+            <View class="relative">
+              <Image :show="photo(spot)" :source="{ uri: photo(spot) }" class="h-[108px] w-[200px]" resizeMode="cover" />
+              <View class="absolute left-2 top-2 px-2 py-0.5 bg-accent-solid rounded-[6px]">
+                <Text text="$5 off $25+" class="font-semibold text-[11px] text-inverse-ink" />
+              </View>
+            </View>
+            <View class="gap-0.5 p-2.5">
+              <Text :text="spot.name" :class="ui.titleStrong" numberOfLines="1" />
+              <Text :text="(spot.ratingCount ? nativeRating(spot.ratingAverage) + ' ★ · ' : '') + nativeDistance(spot.distanceMeters, copy.locale)" :class="ui.caption" />
+            </View>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </View>
+
     <View :show="total() !== null" class="flex-row items-center justify-between mb-2 mt-4 mx-4">
       <Text :text="copy.tc('native.browse.results', total() ?? 0)" class="font-semibold text-[18px] text-fg tracking-[-0.02em]" />
       <Button
@@ -439,11 +474,11 @@ onMount(() => {
       />
     </View>
 
-    <View class="gap-4">
+    <View :class="ui.desktopGrid2">
       <View
         :for="place in shownPlaces()"
         :key="place.slug"
-        :class="ui.listingCard"
+        :class="ui.desktopListingCard"
         testID="native-discover-card"
       >
         <Pressable @click="craft.navigation.open('/places/' + encodeURIComponent(place.slug))">
@@ -490,6 +525,7 @@ onMount(() => {
       >
         <Text :class="ui.secondaryText" :text="loadingMore() ? copy.t('common.loading') : copy.t(moreFailed() ? 'common.retry' : 'discover.load_more')" />
       </Pressable>
+    </View>
     </View>
   </ScrollView>
 </View>

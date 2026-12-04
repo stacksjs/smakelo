@@ -362,11 +362,13 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="account" @refresh="load()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-account-scroll">
+    <View :class="ui.desktopNarrow">
     <View :class="ui.card" class="gap-2 mt-4">
-      <View class="flex-row flex-wrap items-center justify-between gap-x-2">
+      <View class="flex-row flex-wrap gap-x-2 items-center justify-between">
         <Text :class="ui.title" :text="copy.t('footer.language')" />
-        <Pressable class="justify-center min-h-[44px] px-1" :disabled="savingLanguage" @click="changeLanguage(null)">
+        <Pressable class="justify-center px-1 min-h-[44px]" :disabled="savingLanguage" @click="changeLanguage(null)">
           <Text :class="ui.secondaryText" :text="copy.t('native.account.device_language')" />
         </Pressable>
       </View>
@@ -374,7 +376,7 @@ onMount(() => {
         <Pressable
           :for="language in nativeLanguageOptions"
           :key="language.code"
-          class="items-center justify-center min-h-[44px] px-2.5 rounded-control border"
+          class="items-center justify-center px-2.5 min-h-[44px] border rounded-control"
           :class="copy.locale === language.code ? 'bg-inverse border-inverse' : 'bg-panel border-line'"
           :disabled="savingLanguage"
           :accessibilityLabel="copy.locale === language.code ? copy.t('native.account.language_selected', { language: language.label }) : language.label"
@@ -515,11 +517,25 @@ onMount(() => {
         <Text class="flex-1" :class="ui.title" :text="copy.t('shares.title')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
-      <Pressable :show="surfaces()?.courier" :class="ui.row" @click="craft.navigation.open('/courier')">
+      <Pressable :class="ui.row" class="border-b border-line" testID="native-account-home-kitchens" @click="craft.navigation.open('/home-kitchens')">
+        <View :class="ui.iconTileAccent">
+          <Icon symbol="flame.fill" :class="ui.iconGlyphAccent" />
+        </View>
+        <Text class="flex-1" :class="ui.title" :text="copy.t('types.home_kitchen')" />
+        <Icon symbol="chevron.right" :class="ui.chevron" />
+      </Pressable>
+      <Pressable :show="surfaces()?.courier" :class="ui.row" class="border-b border-line" @click="craft.navigation.open('/courier')">
         <View :class="ui.iconTileAccent">
           <Icon symbol="bicycle" :class="ui.iconGlyphAccent" />
         </View>
         <Text class="flex-1" :class="ui.title" :text="copy.t('account.surface_courier')" />
+        <Icon symbol="chevron.right" :class="ui.chevron" />
+      </Pressable>
+      <Pressable :show="surfaces()?.admin || (Array.isArray(surfaces()?.permissions) && surfaces().permissions.includes('payments.review'))" :class="ui.row" testID="native-account-admin" @click="craft.navigation.open('/admin')">
+        <View :class="ui.iconTileInfo">
+          <Icon symbol="slider.horizontal.3" :class="ui.iconGlyphInfo" />
+        </View>
+        <Text class="flex-1" :class="ui.title" :text="copy.t('desktop_app.ops_title')" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
     </View>
@@ -611,6 +627,7 @@ onMount(() => {
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
       <Text :show="policyError" :text="copy.t('native.account.policy_failed')" :class="ui.danger" class="pb-3 px-4" />
+    </View>
     </View>
   </ScrollView>
 </View>

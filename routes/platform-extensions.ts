@@ -1,7 +1,10 @@
 import { response, route } from '@stacksjs/router'
 import type { Viewer } from '../app/Actions/Account/access'
 import { businessesFor, can, canActOnBusiness } from '../app/Actions/Account/access'
-import { regionBySlug } from '../app/Actions/Business/regions'
+import { regionBySlug, resolveRegion } from '../app/Actions/Business/regions'
+import { buyerReservations, cancelTableReservation, createTableReservation, hydrateCartStores, mostBookedDineOut, reservationSlotsFor } from '../app/Actions/Dine/reservations'
+import { submitMenuPhotoReward } from '../app/Actions/Media/dish-photo-rewards'
+import { quickRateOrder } from '../app/Actions/Review/order-rating'
 import { courierConnectStatus, startCourierConnectOnboarding } from '../app/Actions/Courier/connect'
 import { courierStripeTransferTotals } from '../app/Actions/Courier/transfer'
 import { isOfferDeviceId, registerCourierOfferDevice, revokeCourierOfferDevice } from '../app/Actions/Courier/offer-notifications'
@@ -31,7 +34,7 @@ import { addBusinessToList, cloneCuratedList, createCuratedList, deleteCuratedLi
 import { recentActivity } from '../app/Actions/Social/activity'
 import { createPlaceCheckin, placeCheckinsFor } from '../app/Actions/Social/checkins'
 import { answerQuestion, answersFor, askQuestion, placeIdBySlug, questionsFor, withdraw } from '../app/Actions/Social/community'
-import { featuredCuratedLists, featuredTasters, followedProofForBusinesses, trendingDishes } from '../app/Actions/Social/discovery'
+import { featuredCuratedLists, featuredTasters, followedProofForBusinesses, searchHubData, trendingDishes } from '../app/Actions/Social/discovery'
 import { markSocialNotificationsRead, socialNotificationsFor } from '../app/Actions/Social/notifications'
 import { ensureProfile, profileByHandle, publicProfile, updateProfile } from '../app/Actions/Social/profile'
 import { globalTypeahead } from '../app/Actions/Social/typeahead'
@@ -1278,5 +1281,107 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
     return response.json({ data: res.features })
+  })
+
+  // ── Dine-out Table Reservations & Dining Metadata ──
+  route.get('/businesses/{slug}/reservations', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const query = new URL(request.url).searchParams
+    const date = query.get('date') ?? undefined
+    const partySize = query.get('partySize') ? Number(query.get('partySize')) : undefined
+    const data = await reservationSlotsFor(slug, { date, partySize })
+    if (!data)
+      return response.json({ message: 'Business not found.' }, 404)
+    return Response.json({ data }, { headers: { 'Cache-Control': 'no-store' } })
+  })
+
+  route.post('/businesses/{slug}/reservations', async (request: any) => {
+    const slug = String(request?.getParam?.('slug') ?? '')
+    const body = await readJsonBody(request)
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await createTableReservation(slug, buyer, {
+      guestName: String(body.guestName ?? ''),
+      partySize: Number(body.partySize ?? 2),
+      date: String(body.date ?? ''),
+      time: String(body.time ?? ''),
+      guestPhone: body.guestPhone ? String(body.guestPhone) : undefined,
+      notes: body.notes ? String(body.notes) : undefined,
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return Response.json({ data: res.reservation }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
+  })
+
+  route.get('/reservations/mine', async (request: any) => {
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    return Response.json({ data: await buyerReservations(buyer) }, { headers: { 'Cache-Control': 'private, no-store' } })
+  })
+
+  route.delete('/reservations/{id}', async (request: any) => {
+    const id = Number(request?.getParam?.('id') ?? 0)
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await cancelTableReservation(id, buyer)
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return Response.json({ data: { ok: true, id: res.id } }, { headers: { 'Cache-Control': 'private, no-store' } })
+  })
+
+  // ── Dine-out Most Booked Discovery ──
+  route.get('/discover/dine-out', async (request: any) => {
+    const query = new URL(request.url).searchParams
+    const region = resolveRegion(query.get('region') ?? undefined, 'en')
+    const cuisine = query.get('cuisine') ?? undefined
+    const sortParam = query.get('sort')
+    const sort = sortParam === 'rating' || sortParam === 'distance' ? sortParam : 'booked'
+    const limit = query.get('limit') ? Number(query.get('limit')) : 12
+    const places = await mostBookedDineOut({ region, cuisine, sort, limit })
+    return Response.json({ data: places, region: region.slug }, { headers: { 'Cache-Control': 'public, max-age=30' } })
+  })
+
+  // ── Rich Search Hub (Order Again, Dishes You'll Love, Top Categories) ──
+  route.get('/discover/search-hub', async (request: any) => {
+    const query = new URL(request.url).searchParams
+    const region = resolveRegion(query.get('region') ?? undefined, 'en')
+    const data = await searchHubData({
+      region,
+      visitorToken: visitorOf(request),
+      userId: await signedInUserId(request),
+    })
+    return Response.json({ data }, { headers: { 'Cache-Control': 'private, no-store' } })
+  })
+
+  // ── Multi-Store Cart Store Hydration ──
+  route.get('/carts/hydrate', async (request: any) => {
+    const query = new URL(request.url).searchParams
+    const raw = String(query.get('slugs') ?? '')
+    const slugs = raw.split(',').map(s => s.trim()).filter(Boolean)
+    return Response.json({ data: await hydrateCartStores(slugs) }, { headers: { 'Cache-Control': 'no-store' } })
+  })
+
+  // ── Inline Quick 5-Star Order Rating ──
+  route.post('/orders/{id}/quick-rate', async (request: any) => {
+    const orderId = Number(request?.getParam?.('id') ?? 0)
+    const body = await readJsonBody(request)
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await quickRateOrder(orderId, buyer, Number(body.stars))
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return Response.json({ data: res }, { headers: { 'Cache-Control': 'private, no-store' } })
+  })
+
+  // ── Menu Dish Photo Cashback Reward Submission ──
+  route.post('/menu-photos/submit', async (request: any) => {
+    const body = await readJsonBody(request)
+    const buyer = { visitorToken: visitorOf(request), userId: await signedInUserId(request) }
+    const res = await submitMenuPhotoReward(buyer, {
+      businessSlug: String(body.businessSlug ?? ''),
+      productId: Number(body.productId ?? 0),
+      orderId: body.orderId ? Number(body.orderId) : null,
+      photoUrl: body.photoUrl ? String(body.photoUrl) : '',
+      caption: body.caption ? String(body.caption) : '',
+    })
+    if (!res.ok)
+      return response.json({ message: res.reason }, res.status)
+    return Response.json({ data: res.submission }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
   })
 }

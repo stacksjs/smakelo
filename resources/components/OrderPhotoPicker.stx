@@ -20,14 +20,14 @@ import { t } from '../../app/Actions/Locale/translate'
         <img :src="photo.src" alt="" width="96" height="96" decoding="async">
       </a>
       <button :if="canEdit()" type="button" @click="drop(photo)" :disabled="busy()" class="order-photos-remove" aria-label="{{ t('order_photos.remove') }}">
-        <i class="w-3.5 h-3.5 i-hugeicons-cancel-01" aria-hidden="true"></i>
+        <i class="h-3.5 w-3.5 i-hugeicons-cancel-01" aria-hidden="true"></i>
       </button>
     </li>
   </ul>
 
-  <label :if="canEdit() && shown().length < 4" class="pill order-photos-add" :aria-disabled="busy()">
+  <label :if="canEdit() && shown().length < 4" class="order-photos-add pill" :aria-disabled="busy()">
     <input type="file" accept="image/*" multiple class="sr-only" :disabled="busy()" @change="add($event)">
-    <i class="w-4 h-4 i-hugeicons-camera-01" aria-hidden="true"></i>
+    <i class="h-4 w-4 i-hugeicons-camera-01" aria-hidden="true"></i>
     <span :if="!busy()">{{ t('order_photos.add') }}</span>
     <span :if="busy()">{{ t('order_photos.sending') }}</span>
   </label>

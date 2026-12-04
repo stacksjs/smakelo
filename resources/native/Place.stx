@@ -9,7 +9,10 @@ import { agoLabel } from '../functions/activity'
 import { placeFacts, popularDishIds, ratingBars, REVIEW_FLAG_REASONS, REVIEW_SORTS, reviewComposerState, shownReviews } from '../functions/place-details'
 import { matchDishDietary } from '../functions/place-ux'
 import { nativeCheckout } from '../lib/native-checkout'
-import { basketLine, basketLineCents, defaultChoices, toggledChoices, unansweredGroup } from '../functions/cart'
+import { basketLine, basketLineCents, configuredCents, defaultChoices, toggledChoices, unansweredGroup } from '../functions/cart'
+import { applyModifierPreset, selectCrossSellGroups } from '../lib/commerce-extensions'
+import type { BusinessDiningProfile } from '../../app/Actions/Dine/reservations'
+import type { ReservationSlot } from '../lib/commerce-extensions'
 import {
   createNativeApi,
   nativeCurrencySymbol,
@@ -111,11 +114,38 @@ const surplusCodes = state<Record<number, string>>({})
 const surplusBusyId = state<number | null>(null)
 const surplusNotice = state<{ bagId: number, uncertain: boolean, message: string } | null>(null)
 const menuQuery = state('')
+const menuDietFilter = state<'all' | 'safe' | 'vegan' | 'vegetarian' | 'gluten_free' | 'halal'>('all')
+const groupQrUri = state('')
 const cart = state<NativeBasketLine[]>([])
 const pendingOrder = state(false)
 const dish = state<MenuItem | null>(null)
 const choices = state<Record<number, number[]>>({})
+const dishQty = state(1)
 const dishNote = state('')
+const diningProfile = state<BusinessDiningProfile | null>(null)
+const placeTab = state<'menu' | 'about' | 'support' | 'more'>('menu')
+const resPartySize = state(2)
+const resDayOffset = state(0)
+const resSlots = state<ReservationSlot[]>([])
+const resBookingOpen = state(false)
+const resSelectedSlot = state('')
+const resGuestName = state('')
+const resBusy = state(false)
+const resError = state('')
+const resConfirmed = state<{ confirmationCode: string, reservedDate: string, timeLabel: string, partySize: number } | null>(null)
+const dishCrossSell = derived(() => {
+  const item = dish()
+  const currentMenu = menu()
+  if (!item || !currentMenu?.sections)
+    return { sides: [] as MenuItem[], desserts: [] as MenuItem[], moreToExplore: [] as MenuItem[] }
+  return selectCrossSellGroups(currentMenu.sections, item.id, { sides: 4, desserts: 4, explore: 6 })
+})
+const dishLiveCents = derived(() => {
+  const item = dish()
+  if (!item)
+    return 0
+  return configuredCents({ item, quantity: dishQty(), choices: choices() })
+})
 const savingBasket = state(false)
 const orderError = state('')
 const loading = state(true)
@@ -226,14 +256,40 @@ const flagReasons = [...REVIEW_FLAG_REASONS]
 const menuSections = derived(() => {
   const raw = menu()?.sections ?? []
   const needle = menuQuery().trim().toLowerCase()
-  if (!needle)
+  const diet = menuDietFilter()
+  if (!needle && diet === 'all')
     return raw
   return raw
     .map((sec: any) => ({
       ...sec,
-      items: (sec.items || []).filter((item: any) => `${item.name} ${item.description || ''}`.toLowerCase().includes(needle)),
+      items: (sec.items || []).filter((item: any) => {
+        if (needle && !`${item.name} ${item.description || ''}`.toLowerCase().includes(needle))
+          return false
+        if (diet === 'safe')
+          return !nativeDishHasWarning(item)
+        if (diet !== 'all') {
+          const tags: string[] = Array.isArray(item.dietaryTags) ? item.dietaryTags.map((t: unknown) => String(t).toLowerCase()) : []
+          const text = `${item.name} ${item.description || ''}`.toLowerCase()
+          const target = diet.replace('_', ' ')
+          return tags.includes(diet) || tags.includes(target) || text.includes(target)
+        }
+        return true
+      }),
     }))
     .filter((sec: any) => sec.items.length > 0)
+})
+
+effect(() => {
+  const current = group()
+  if (!current?.code || !craft.desktop?.qrCode) {
+    groupQrUri.set('')
+    return
+  }
+  const shareUrl = `${api.origin}/places/${encodeURIComponent(slug)}?group=${encodeURIComponent(current.code)}`
+  void craft.desktop.qrCode(shareUrl).then((uri) => {
+    if (active && uri)
+      groupQrUri.set(uri)
+  }).catch(() => {})
 })
 
 /*
@@ -256,10 +312,82 @@ function openDish(item: MenuItem) {
   if (!checkoutReady())
     return
   choices.set(defaultChoices(item))
+  dishQty.set(1)
   dishNote.set('')
   orderError.set('')
   dish.set(item)
   void craft.haptics?.selection?.()
+}
+
+function applyNativePreset(preset: { choices: Record<number, number[]> }) {
+  const item = dish()
+  if (!item)
+    return
+  void craft.haptics?.selection?.()
+  choices.set(applyModifierPreset(item, preset))
+}
+
+function quickAddNativeCrossSell(item: MenuItem) {
+  if (!checkoutReady() || savingBasket())
+    return
+  const defaults = defaultChoices(item)
+  if (unansweredGroup(item, defaults)) {
+    openDish(item)
+    return
+  }
+  void craft.haptics?.selection?.()
+  addItem(item, defaults, '', 1)
+}
+
+async function loadReservationSlots() {
+  try {
+    const date = new Date(Date.now() + resDayOffset() * 86400 * 1000).toISOString().slice(0, 10)
+    const res = await api.readPublic(`/api/businesses/${encodeURIComponent(slug)}/reservations?date=${encodeURIComponent(date)}&partySize=${resPartySize()}`)
+    if (active && res.ok && Array.isArray(res.body?.data?.slots)) {
+      resSlots.set(res.body.data.slots)
+      if (!resSelectedSlot() && res.body.data.slots[0])
+        resSelectedSlot.set(res.body.data.slots[0].time)
+    }
+  }
+  catch {}
+}
+
+async function submitNativeReservation() {
+  if (resBusy())
+    return
+  resError.set('')
+  if (resGuestName().trim().length < 2) {
+    resError.set('Enter your name to reserve a table.')
+    return
+  }
+  resBusy.set(true)
+  try {
+    const buyer = await api.bindSession()
+    const date = new Date(Date.now() + resDayOffset() * 86400 * 1000).toISOString().slice(0, 10)
+    const res = await buyer.send(`/api/businesses/${encodeURIComponent(slug)}/reservations`, 'POST', {
+      guestName: resGuestName().trim(),
+      partySize: resPartySize(),
+      date,
+      time: resSelectedSlot() || resSlots()[0]?.time || '18:30',
+    })
+    if (!active)
+      return
+    if (!res.ok || !res.body?.data) {
+      resError.set(String(res.body?.message || 'Could not complete reservation.'))
+      return
+    }
+    resConfirmed.set({
+      confirmationCode: String(res.body.data.confirmationCode),
+      reservedDate: String(res.body.data.reservedDate),
+      timeLabel: String(res.body.data.timeLabel),
+      partySize: Number(res.body.data.partySize),
+    })
+    resBookingOpen.set(false)
+  }
+  finally {
+    if (active)
+      resBusy.set(false)
+  }
 }
 
 function chooseOption(group: MenuGroup, optionId: number) {
@@ -310,20 +438,21 @@ function addDish() {
   const item = dish()
   if (!item || unansweredGroup(item, choices()))
     return
-  addItem(item, choices(), dishNote().trim())
+  addItem(item, choices(), dishNote().trim(), dishQty())
 }
 
-function addItem(item: MenuItem, picked: Record<number, number[]>, notes: string) {
-  const line = basketLine(item, 1, picked, notes)
+function addItem(item: MenuItem, picked: Record<number, number[]>, notes: string, quantity = 1) {
+  const qty = Math.max(1, Math.min(50, quantity))
+  const line = basketLine(item, qty, picked, notes)
   const key = JSON.stringify([line.productId, line.modifierIds, line.notes])
   const existing = cart().find(entry => entry.key === key)
-  if (existing && existing.quantity >= 50) {
+  if (existing && existing.quantity + qty > 50) {
     orderError.set('native.basket.quantity_limit')
     return
   }
   const lines = existing
-    ? cart().map(entry => entry.key === key ? { ...entry, quantity: entry.quantity + 1 } : entry)
-    : [...cart(), { ...line, key, unitCents: basketLineCents(item, line) }]
+    ? cart().map(entry => entry.key === key ? { ...entry, quantity: entry.quantity + qty } : entry)
+    : [...cart(), { ...line, key, unitCents: Math.round(basketLineCents(item, { ...line, quantity: 1 })) }]
   void changeBasket(lines)
 }
 
@@ -1365,6 +1494,9 @@ async function load() {
     localsRecommended.set(detail.localsRecommended === true)
     placeStory.set(detail.story ?? null)
     loyaltyProgram.set(detail.loyaltyProgram ?? null)
+    diningProfile.set(detail.diningProfile ?? null)
+    if (detail.diningProfile?.reservationOffer?.enabled)
+      void loadReservationSlots()
     void api.send(`/api/businesses/${encodeURIComponent(slug)}/surplus`).then((res) => {
       if (active && version === loadVersion && res?.ok && Array.isArray(res.body?.data))
         surplusBags.set(res.body.data)
@@ -1512,7 +1644,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="discover" :showBack="true" @refresh="load()" />
   <ScrollView :show="!dish() && !joiningPlan() && !addonsOpen() && !groupSheet()" class="flex-1 pb-10" keyboardDismissMode="on-drag" :refreshing="refreshing" @refresh="pullRefresh()" :scrollTarget="communityScrollTarget()" testID="native-place-scroll">
+    <View :class="ui.desktopWrap">
     <View :if="loading() && !place()">
       <LoadingScreen variant="cards" />
     </View>
@@ -1535,7 +1669,7 @@ onMount(() => {
         <Text :show="place()?.address || place()?.city" :text="place()?.address && place()?.city && String(place()?.address).trim().toLowerCase() !== String(place()?.city).trim().toLowerCase() ? place()?.address + ', ' + place()?.city : (place()?.address || place()?.city || '')" :class="ui.caption" />
         <Text :show="place()?.description" :text="place()?.description" :class="ui.body" class="mt-1" />
 
-        <Pressable :show="place()?.isPartner" :class="ui.chip" class="self-start min-h-[44px] flex-row gap-1.5" accessibilityRole="button" :accessibilityLabel="communityTitle()" testID="native-place-community-link" @click="communityJump.set(communityJump() + 1)">
+        <Pressable :show="place()?.isPartner" :class="ui.chip" class="flex-row gap-1.5 self-start min-h-[44px]" accessibilityRole="button" :accessibilityLabel="communityTitle()" testID="native-place-community-link" @click="communityJump.set(communityJump() + 1)">
           <Icon symbol="questionmark.bubble" :class="ui.iconGlyphInfo" />
           <Text :class="ui.chipText" :text="communityTitle()" />
         </Pressable>
@@ -1549,7 +1683,7 @@ onMount(() => {
           </View>
         </View>
 
-        <View :show="loyaltyProgram()" class="gap-1.5 mt-3 p-3.5 bg-panel rounded-2xl border border-line" testID="native-place-loyalty">
+        <View :show="loyaltyProgram()" class="gap-1.5 mt-3 p-3.5 bg-panel border border-line rounded-2xl" testID="native-place-loyalty">
           <Text :text="copy.t('tipami_features.stamps_title')" class="font-semibold text-[13px] text-accent" />
           <Text
             :text="loyaltyProgram()?.rewardPercent ? copy.t('tipami_features.stamps_reward_pct', { target: loyaltyProgram()?.targetStamps || 5, percent: loyaltyProgram()?.rewardPercent || 0 }) : copy.t('tipami_features.stamps_reward_cents', { target: loyaltyProgram()?.targetStamps || 5, reward: nativeMoney(loyaltyProgram()?.rewardCents || 0, currency()) })"
@@ -1559,7 +1693,7 @@ onMount(() => {
 
         <View :show="surplusBags().length > 0" class="gap-2 mt-3" testID="native-place-surplus">
           <Text :text="copy.t('tipami_features.rescue_title')" class="font-semibold text-[15px] text-fg" />
-          <View :for="bag in surplusBags()" :key="bag.id" class="gap-1.5 p-3.5 bg-panel rounded-2xl border border-line">
+          <View :for="bag in surplusBags()" :key="bag.id" class="gap-1.5 p-3.5 bg-panel border border-line rounded-2xl">
             <View class="flex-row gap-2 items-center justify-between">
               <Text :text="bag.title" class="flex-1 font-semibold text-[14px] text-fg" />
               <Text :text="'-' + bag.savingsPercent + '%'" class="font-semibold text-[12px] text-success" />
@@ -1581,7 +1715,7 @@ onMount(() => {
           </View>
         </View>
 
-        <View :show="placeStory()" class="gap-1.5 mt-3 p-4 bg-panel rounded-2xl border border-line" testID="native-place-story">
+        <View :show="placeStory()" class="gap-1.5 mt-3 p-4 bg-panel border border-line rounded-2xl" testID="native-place-story">
           <Text :text="copy.t('tipami_features.story_kicker')" class="font-semibold text-[12px] text-accent" />
           <Text :show="placeStory()?.headline" :text="placeStory()?.headline || ''" class="font-semibold text-[17px] text-fg" />
           <Text :show="placeStory()?.ownerName" :text="copy.t('tipami_features.story_owner_by', { owner: placeStory()?.ownerName || '' })" :class="ui.caption" />
@@ -1603,6 +1737,86 @@ onMount(() => {
             <Text :class="ui.chipText" :text="copy.t('native.basket.share')" />
           </Pressable>
         </View>
+
+        {{-- Screenshot 1: Quick Cuisine | Price card + Coral Reservation Cashback Ticket --}}
+        <View class="overflow-hidden flex-row mt-3 bg-panel border border-line rounded-panel" testID="native-place-quick-split">
+          <View class="flex-1 items-center px-2 py-3">
+            <Text :text="copy.t('discover.cuisine')" class="font-semibold text-[13px] text-fg" />
+            <Text :text="place()?.cuisine || nativeBusinessType(copy, place()?.type)" :class="ui.caption" numberOfLines="1" />
+          </View>
+          <View class="w-px bg-line" />
+          <View class="flex-1 items-center px-2 py-3">
+            <Text :text="copy.t('dine_out.price')" class="font-semibold text-[13px] text-fg" />
+            <Text :text="nativePriceTier(place()?.price_tier, currency())" :class="ui.caption" />
+          </View>
+        </View>
+
+        <View :show="diningProfile()?.reservationOffer?.enabled" class="gap-3 mt-3 p-4 bg-accent-soft border border-accent-soft rounded-panel" testID="native-place-reservation-ticket">
+          <View class="flex-row gap-3 items-center">
+            <View class="items-center justify-center h-11 w-11 bg-accent-solid rounded-[14px]">
+              <Icon symbol="calendar" class="h-5 w-5 text-inverse-ink" />
+            </View>
+            <View class="flex-1">
+              <Text :text="copy.t('dine_out.reservation_kicker')" :class="ui.caption" />
+              <Text :text="(diningProfile()?.reservationOffer?.cashbackPercent || 20) + '% ' + copy.t('dine_out.back_in_cash')" class="font-semibold text-[18px] text-fg" />
+              <Text :text="copy.t('dine_out.everyday_up_to', { cap: currency() + Math.round((diningProfile()?.reservationOffer?.cashbackCapCents || 2500) / 100) })" :class="ui.caption" />
+            </View>
+          </View>
+          <Button :class="ui.action" :title="copy.t('dine_out.make_reservation')" testID="native-make-reservation" @click="resBookingOpen.set(!resBookingOpen()); if (!resSlots().length) void loadReservationSlots()" />
+          <View :show="resConfirmed()" class="p-3 bg-panel border border-line rounded-control" testID="native-reservation-confirmed">
+            <Text :text="copy.t('dine_out.confirmed_title') + ' · ' + (resConfirmed()?.confirmationCode || '')" :class="ui.titleStrong" />
+            <Text :text="(resConfirmed()?.partySize || 2) + ' ' + copy.t('dine_out.guests') + ' · ' + (resConfirmed()?.reservedDate || '') + ' · ' + (resConfirmed()?.timeLabel || '')" :class="ui.caption" />
+          </View>
+          <View :show="resBookingOpen()" class="gap-2.5 pt-2 border-line border-t" testID="native-reservation-form">
+            <View class="flex-row items-center justify-between">
+              <Text :text="copy.t('dine_out.party_size') + ': ' + resPartySize()" :class="ui.titleStrong" />
+              <View class="flex-row gap-2">
+                <Pressable :class="ui.pill" @click="resPartySize.set(Math.max(1, resPartySize() - 1)); void loadReservationSlots()">
+                  <Text :class="ui.pillText" text="-" />
+                </Pressable>
+                <Pressable :class="ui.pill" @click="resPartySize.set(Math.min(12, resPartySize() + 1)); void loadReservationSlots()">
+                  <Text :class="ui.pillText" text="+" />
+                </Pressable>
+                <Pressable :class="ui.pill" @click="resDayOffset.set(resDayOffset() === 0 ? 1 : 0); void loadReservationSlots()">
+                  <Text :class="ui.pillText" :text="copy.t(resDayOffset() === 0 ? 'checkout.today' : 'checkout.tomorrow')" />
+                </Pressable>
+              </View>
+            </View>
+            <ScrollView :show="resSlots().length > 0" horizontal showsHorizontalScrollIndicator="false">
+              <View class="flex-row gap-2">
+                <Pressable
+                  :for="slot in resSlots().slice(0, 8)"
+                  :key="slot.time"
+                  :class="resSelectedSlot() === slot.time ? ui.chipActive : ui.chip"
+                  @click="resSelectedSlot.set(slot.time)"
+                >
+                  <Text :class="resSelectedSlot() === slot.time ? ui.chipActiveText : ui.chipText" :text="slot.label" />
+                </Pressable>
+              </View>
+            </ScrollView>
+            <TextInput :class="ui.input" :placeholder="copy.t('account.your_name')" x-model="resGuestName" testID="native-res-guest-name" />
+            <Text :show="resError()" :text="resError()" :class="ui.danger" />
+            <Button :class="ui.action" :disabled="resBusy()" :title="copy.t('dine_out.confirm_cta')" testID="native-res-submit" @click="submitNativeReservation()" />
+          </View>
+        </View>
+
+        {{-- Screenshot 2: Section Tabs (Menu | About | Support | More to explore) --}}
+        <ScrollView horizontal class="mt-3" showsHorizontalScrollIndicator="false" testID="native-place-tabs">
+          <View class="flex-row gap-2">
+            <Pressable :class="placeTab() === 'menu' ? ui.chipActive : ui.chip" @click="placeTab.set('menu')">
+              <Text :class="placeTab() === 'menu' ? ui.chipActiveText : ui.chipText" :text="copy.t('business.menu')" />
+            </Pressable>
+            <Pressable :class="placeTab() === 'about' ? ui.chipActive : ui.chip" @click="placeTab.set('about')">
+              <Text :class="placeTab() === 'about' ? ui.chipActiveText : ui.chipText" :text="copy.t('dine_out.tab_about')" />
+            </Pressable>
+            <Pressable :class="placeTab() === 'support' ? ui.chipActive : ui.chip" @click="placeTab.set('support')">
+              <Text :class="placeTab() === 'support' ? ui.chipActiveText : ui.chipText" :text="copy.t('dine_out.tab_support')" />
+            </Pressable>
+            <Pressable :class="placeTab() === 'more' ? ui.chipActive : ui.chip" @click="placeTab.set('more')">
+              <Text :class="placeTab() === 'more' ? ui.chipActiveText : ui.chipText" :text="copy.t('dine_out.tab_more')" />
+            </Pressable>
+          </View>
+        </ScrollView>
 
         <View :show="offersBothHandoffs() || canStartGroup() || groupHost()" class="gap-1 mt-3" testID="native-place-handoff">
           <View class="flex-row gap-2 items-center">
@@ -1643,6 +1857,10 @@ onMount(() => {
             <Pressable :class="ui.chip" :disabled="groupBusy()" testID="native-group-cancel" @click="cancelGroup()">
               <Text :class="ui.chipText" :text="copy.t('group_order.cancel')" />
             </Pressable>
+          </View>
+          <View :show="Boolean(groupQrUri())" class="flex-row gap-3 items-center pt-2 border-line border-t" testID="native-group-qr">
+            <Image :source="{ uri: groupQrUri() }" class="h-24 w-24 bg-panel rounded-control" objectFit="contain" />
+            <Text class="flex-1" :class="ui.caption" :text="copy.t('desktop_app.group_qr_hint')" />
           </View>
           <Text :show="groupError()" :text="groupError()" :class="ui.danger" accessibilityLiveRegion="polite" testID="native-group-error" />
         </View>
@@ -1738,7 +1956,29 @@ onMount(() => {
           x-model="menuQuery"
           testID="native-menu-search"
         />
-        <Text :if="menuQuery().trim() && !menuSections().length" :text="copy.t('native.basket.search_empty')" :class="ui.caption" />
+        <ScrollView horizontal showsHorizontalScrollIndicator="false" testID="native-menu-diet-filters">
+          <View class="flex-row gap-2">
+            <Pressable :class="menuDietFilter() === 'all' ? ui.chipActive : ui.chip" @click="menuDietFilter.set('all')">
+              <Text :class="menuDietFilter() === 'all' ? ui.chipActiveText : ui.chipText" :text="copy.t('studio.all')" />
+            </Pressable>
+            <Pressable :class="menuDietFilter() === 'safe' ? ui.chipActive : ui.chip" @click="menuDietFilter.set(menuDietFilter() === 'safe' ? 'all' : 'safe')">
+              <Text :class="menuDietFilter() === 'safe' ? ui.chipActiveText : ui.chipText" :text="copy.t('desktop_app.hide_my_allergens')" />
+            </Pressable>
+            <Pressable :class="menuDietFilter() === 'vegan' ? ui.chipActive : ui.chip" @click="menuDietFilter.set(menuDietFilter() === 'vegan' ? 'all' : 'vegan')">
+              <Text :class="menuDietFilter() === 'vegan' ? ui.chipActiveText : ui.chipText" :text="copy.t('desktop_app.diet_vegan')" />
+            </Pressable>
+            <Pressable :class="menuDietFilter() === 'vegetarian' ? ui.chipActive : ui.chip" @click="menuDietFilter.set(menuDietFilter() === 'vegetarian' ? 'all' : 'vegetarian')">
+              <Text :class="menuDietFilter() === 'vegetarian' ? ui.chipActiveText : ui.chipText" :text="copy.t('desktop_app.diet_vegetarian')" />
+            </Pressable>
+            <Pressable :class="menuDietFilter() === 'gluten_free' ? ui.chipActive : ui.chip" @click="menuDietFilter.set(menuDietFilter() === 'gluten_free' ? 'all' : 'gluten_free')">
+              <Text :class="menuDietFilter() === 'gluten_free' ? ui.chipActiveText : ui.chipText" :text="copy.t('desktop_app.diet_gluten_free')" />
+            </Pressable>
+            <Pressable :class="menuDietFilter() === 'halal' ? ui.chipActive : ui.chip" @click="menuDietFilter.set(menuDietFilter() === 'halal' ? 'all' : 'halal')">
+              <Text :class="menuDietFilter() === 'halal' ? ui.chipActiveText : ui.chipText" :text="copy.t('desktop_app.diet_halal')" />
+            </Pressable>
+          </View>
+        </ScrollView>
+        <Text :if="(menuQuery().trim() || menuDietFilter() !== 'all') && !menuSections().length" :text="copy.t('native.basket.search_empty')" :class="ui.caption" />
       </View>
 
       <View :for="section in menuSections()" :key="section.name" class="mt-5">
@@ -1821,6 +2061,74 @@ onMount(() => {
 
       </View>
       <Text :show="orderError" :text="orderError() && copy.t(orderError())" :class="ui.danger" class="mx-4" />
+
+      {{-- Screenshot 2: Structured About, Support, and More to Explore sections --}}
+      <View :show="diningProfile()" class="mt-5" testID="native-place-about">
+        <Text :class="ui.sectionHeader" :text="copy.t('dine_out.tab_about')" />
+        <View :class="ui.group">
+          <View :show="place()?.phone" :class="ui.row" class="border-b border-line">
+            <Icon symbol="phone.fill" class="h-4 w-4 text-fg-muted" />
+            <View class="flex-1">
+              <Text :text="copy.t('dine_out.phone')" :class="ui.titleStrong" />
+              <Text :text="place()?.phone || ''" :class="ui.caption" />
+            </View>
+          </View>
+          <View :class="ui.row" class="border-b border-line">
+            <Icon symbol="banknote" class="h-4 w-4 text-fg-muted" />
+            <View class="flex-1">
+              <Text :text="copy.t('dine_out.price_range')" :class="ui.titleStrong" />
+              <Text :text="diningProfile()?.dining?.priceRange || ''" :class="ui.caption" />
+            </View>
+          </View>
+          <View :class="ui.row" class="border-b border-line">
+            <Icon symbol="creditcard" class="h-4 w-4 text-fg-muted" />
+            <View class="flex-1">
+              <Text :text="copy.t('dine_out.payment_options')" :class="ui.titleStrong" />
+              <Text :text="(diningProfile()?.dining?.paymentOptions || []).join(', ')" :class="ui.caption" numberOfLines="1" />
+            </View>
+          </View>
+          <View :class="ui.row" class="border-b border-line">
+            <Icon symbol="fork.knife" class="h-4 w-4 text-fg-muted" />
+            <View class="flex-1">
+              <Text :text="copy.t('discover.cuisine')" :class="ui.titleStrong" />
+              <Text :text="diningProfile()?.dining?.cuisine || ''" :class="ui.caption" />
+            </View>
+          </View>
+          <View :class="ui.row" class="border-b border-line">
+            <Icon symbol="tshirt" class="h-4 w-4 text-fg-muted" />
+            <View class="flex-1">
+              <Text :text="copy.t('dine_out.dress_code')" :class="ui.titleStrong" />
+              <Text :text="diningProfile()?.dining?.dressCode || ''" :class="ui.caption" />
+            </View>
+          </View>
+          <View :class="ui.row" class="border-b border-line">
+            <Icon symbol="bell.fill" class="h-4 w-4 text-fg-muted" />
+            <View class="flex-1">
+              <Text :text="copy.t('dine_out.dining_style')" :class="ui.titleStrong" />
+              <Text :text="diningProfile()?.dining?.diningStyle || ''" :class="ui.caption" />
+            </View>
+          </View>
+          <View :class="ui.row">
+            <Icon symbol="parkingsign.circle" class="h-4 w-4 text-fg-muted" />
+            <View class="flex-1">
+              <Text :text="copy.t('dine_out.parking')" :class="ui.titleStrong" />
+              <Text :text="diningProfile()?.dining?.parking || ''" :class="ui.caption" />
+            </View>
+          </View>
+        </View>
+
+        <Text :class="ui.sectionHeader" :text="copy.t('dine_out.tab_support')" />
+        <Pressable :class="ui.row" class="mx-4 bg-panel border border-line rounded-panel" @click="craft.navigation.open('/orders')">
+          <Icon symbol="lifepreserver" class="h-5 w-5 text-fg-muted" />
+          <Text :text="copy.t('dine_out.help')" :class="ui.titleStrong" class="flex-1" />
+          <Icon symbol="chevron.right" :class="ui.chevron" />
+        </Pressable>
+
+        <Text :class="ui.sectionHeader" :text="copy.t('dine_out.tab_more')" />
+        <Pressable :class="ui.secondary" class="mx-4" @click="craft.navigation.open('/discover?fulfilment=dinein')">
+          <Text :class="ui.secondaryText" :text="copy.t('dine_out.see_all_dine_out')" />
+        </Pressable>
+      </View>
 
       <Text :show="facts().length" :class="ui.sectionHeader" :text="copy.t('place_info.facts_title')" />
       <View :show="facts().length" :class="ui.group" testID="native-place-facts">
@@ -2029,6 +2337,7 @@ onMount(() => {
         <Button :class="ui.action" :disabled="postingReview() || draftRating() < 1" :title="copy.t('place.review_post')" testID="native-place-review-post" @click="postReview()" />
       </View>
     </View>
+    </View>
   </ScrollView>
 
   <ScrollView :show="addonsOpen() && !dish()" class="flex-1 pb-8" testID="native-place-addons">
@@ -2058,23 +2367,164 @@ onMount(() => {
     </View>
   </ScrollView>
 
-  <ScrollView :show="dish()" class="flex-1 pb-8">
-    <View :class="ui.card" class="gap-3 mt-5 border border-line">
-      <Text :text="dish()?.name" :class="ui.titleStrong" />
-      <Text :show="dish()?.allergens.length" :text="copy.t('native.basket.contains', { allergens: (dish()?.allergens ?? []).join(', ') })" :class="ui.caption" />
-      <View :for="modifierGroup in dish()?.groups ?? []" :key="modifierGroup.id" class="gap-2">
-        <Text :text="modifierGroup.name + ' · ' + copy.t(modifierGroup.min ? 'native.basket.required' : 'native.basket.optional')" :class="ui.titleStrong" />
-        <View :for="option in modifierGroup.options" :key="option.id">
+  <ScrollView :show="dish()" class="flex-1 pb-8" testID="native-dish-sheet">
+    <View :class="ui.card" class="gap-3.5 mt-4 border border-line">
+      <View class="flex-row items-center justify-between">
+        <Pressable class="items-center justify-center h-9 w-9 bg-surface-raised rounded-full" :accessibilityLabel="copy.t('common.cancel')" @click="dish.set(null)">
+          <Icon symbol="xmark" class="h-4 w-4 text-fg" />
+        </Pressable>
+        <Text :text="dish()?.name" :class="ui.titleStrong" class="flex-1 mx-2 text-center" numberOfLines="1" />
+        <Pressable class="items-center justify-center h-9 w-9 bg-surface-raised rounded-full" :accessibilityLabel="copy.t('native.basket.share')" @click="sharePlace()">
+          <Icon symbol="square.and.arrow.up" class="h-4 w-4 text-fg" />
+        </Pressable>
+      </View>
+
+      <Image :show="photo(dish()?.photo)" :source="{ uri: photo(dish()?.photo) }" class="h-48 w-full rounded-[16px]" resizeMode="cover" />
+
+      <View class="gap-1">
+        <Text :text="dish()?.name" class="font-semibold text-[22px] text-fg" />
+        <Text :text="dish() ? nativeMoney(dish()?.priceCents || 0, currency(), copy.locale) : ''" class="font-semibold text-[16px] text-fg" />
+        <Text :show="dish()?.description" :text="dish()?.description || ''" :class="ui.body" />
+        <Text :show="dish()?.allergens.length" :text="copy.t('native.basket.contains', { allergens: (dish()?.allergens ?? []).join(', ') })" :class="ui.caption" />
+      </View>
+
+      {{-- Screenshot 8: Menu Photo Cashback Reward Card --}}
+      <View :show="Number(dish()?.photoRewardCents || 0) > 0" class="flex-row gap-3 items-center p-3.5 bg-accent-soft rounded-control" testID="native-dish-photo-reward">
+        <Icon symbol="camera.fill" class="h-5 w-5 text-accent-solid" />
+        <Text :text="copy.t('dish_drawer.photo_reward_prefix') + ' ' + nativeMoney(Number(dish()?.photoRewardCents || 300), currency(), copy.locale) + ' ' + copy.t('dish_drawer.photo_reward_body')" class="flex-1 font-medium text-[13px] text-fg" />
+      </View>
+
+      {{-- Screenshot 8: Most popular presets horizontal carousel --}}
+      <View :show="Boolean(dish()?.popularPresets && dish()?.popularPresets.length > 0)" class="gap-2" testID="native-dish-presets">
+        <Text :text="copy.t('dish_drawer.most_popular')" :class="ui.titleStrong" />
+        <ScrollView horizontal showsHorizontalScrollIndicator="false">
+          <View class="flex-row gap-2.5">
+            <Pressable
+              :for="preset in dish()?.popularPresets ?? []"
+              :key="preset.rank"
+              class="gap-0.5 p-3 w-[220px] bg-page border border-line rounded-control"
+              @click="applyNativePreset(preset)"
+            >
+              <Text :text="'#' + preset.rank + ' ' + copy.t('dish_drawer.ordered_label') + ' (' + preset.countLabel + ')'" :class="ui.titleStrong" />
+              <Text :text="preset.summary" :class="ui.caption" numberOfLines="1" />
+            </Pressable>
+          </View>
+        </ScrollView>
+      </View>
+
+      {{-- Screenshots 8, 9, 10: Modifier Groups --}}
+      <View :for="modifierGroup in dish()?.groups ?? []" :key="modifierGroup.id" class="gap-2 pt-3 border-line border-t">
+        <View class="flex-row items-center justify-between">
+          <View class="flex-1">
+            <Text :text="modifierGroup.name" :class="ui.titleStrong" />
+            <Text :text="modifierGroup.max > 1 ? copy.t('dish_drawer.choose_up_to') + ' ' + modifierGroup.max : copy.t(modifierGroup.min ? 'native.basket.required' : 'native.basket.optional')" :class="ui.caption" />
+          </View>
+          <Text :show="modifierGroup.min > 0" :text="copy.t('checkout.group_required')" :class="ui.badge" />
+        </View>
+
+        <View :show="modifierGroup.layout === 'visual-grid'" class="flex-row flex-wrap gap-2">
           <Pressable
+            :for="option in modifierGroup.options"
+            :key="option.id"
+            class="gap-1 items-center p-2.5 w-[31%] border rounded-control"
+            :class="choices()[modifierGroup.id]?.includes(option.id) ? 'bg-surface-raised border-inverse' : 'bg-panel border-line'"
+            @click="chooseOption(modifierGroup, option.id)"
+          >
+            <Image :show="photo(option.photo)" :source="{ uri: photo(option.photo) }" class="h-12 w-12 rounded-[10px]" resizeMode="cover" />
+            <Text :text="option.name" class="font-medium text-[12px] text-center text-fg" numberOfLines="2" />
+            <Text :show="option.priceDeltaCents" :text="'+' + nativeMoney(option.priceDeltaCents, currency(), copy.locale)" :class="ui.caption" />
+          </Pressable>
+        </View>
+
+        <View :show="modifierGroup.layout !== 'visual-grid'" class="gap-2">
+          <Pressable
+            :for="option in modifierGroup.options"
+            :key="option.id"
             :class="choices()[modifierGroup.id]?.includes(option.id) ? ui.chipActive : ui.chip"
             @click="chooseOption(modifierGroup, option.id)"
           >
-            <Text :class="choices()[modifierGroup.id]?.includes(option.id) ? ui.chipActiveText : ui.chipText" :text="option.name + (option.priceDeltaCents ? ' · ' + nativeMoney(option.priceDeltaCents, currency(), copy.locale) : '') + (choices()[modifierGroup.id]?.includes(option.id) ? ' · ' + copy.t('native.basket.selected') : '')" />
+            <Text :class="choices()[modifierGroup.id]?.includes(option.id) ? ui.chipActiveText : ui.chipText" :text="option.name + (option.priceDeltaCents ? ' · +' + nativeMoney(option.priceDeltaCents, currency(), copy.locale) : '') + (choices()[modifierGroup.id]?.includes(option.id) ? ' · ' + copy.t('native.basket.selected') : '')" />
           </Pressable>
         </View>
       </View>
+
+      {{-- Screenshot 10: Allergy policy + Kitchen note + Quantity stepper --}}
+      <View class="gap-1 pt-3 border-line border-t">
+        <Text :text="copy.t('dish_drawer.allergy_requests')" :class="ui.titleStrong" />
+        <Text :text="dish()?.allergyPolicy?.notice || copy.t('dish_drawer.allergy_default_notice')" :class="ui.caption" />
+      </View>
+
       <TextInput :class="ui.input" :placeholder="copy.t('native.basket.item_note')" x-model="dishNote" />
-      <Button :class="ui.action" :disabled="savingBasket() || Boolean(dish() && unansweredGroup(dish(), choices()))" :title="copy.t('native.basket.add')" @click="addDish()" />
+
+      <View class="flex-row gap-3 items-center self-start px-2 py-1 bg-surface-sunken rounded-full">
+        <Pressable class="items-center justify-center h-9 w-9 rounded-full" @click="dishQty.set(Math.max(1, dishQty() - 1))">
+          <Icon symbol="minus" class="h-4 w-4 text-fg" />
+        </Pressable>
+        <Text :text="String(dishQty())" class="min-w-6 font-semibold text-[16px] text-center text-fg" />
+        <Pressable class="items-center justify-center h-9 w-9 rounded-full" @click="dishQty.set(Math.min(50, dishQty() + 1))">
+          <Icon symbol="plus" class="h-4 w-4 text-fg" />
+        </Pressable>
+      </View>
+
+      {{-- Screenshots 10 & 11: Add sides, Add desserts, More to explore --}}
+      <View :show="dishCrossSell().sides.length > 0" class="gap-2 pt-3 border-line border-t" testID="native-dish-sides">
+        <Text :text="copy.t('dish_drawer.add_sides')" :class="ui.titleStrong" />
+        <View :for="side in dishCrossSell().sides" :key="'nside-' + side.id" class="flex-row gap-3 items-center py-1.5">
+          <Image :show="photo(side.photo)" :source="{ uri: photo(side.photo) }" class="h-12 w-12 rounded-[10px]" resizeMode="cover" />
+          <View class="flex-1">
+            <Text :text="side.name" :class="ui.titleStrong" numberOfLines="1" />
+            <Text :text="nativeMoney(side.priceCents, currency(), copy.locale)" :class="ui.caption" />
+          </View>
+          <Pressable :class="ui.pill" @click="quickAddNativeCrossSell(side)">
+            <Text :class="ui.pillText" :text="qtyOf(side.id) > 0 ? String(qtyOf(side.id)) : '+'" />
+          </Pressable>
+        </View>
+      </View>
+
+      <View :show="dishCrossSell().desserts.length > 0" class="gap-2 pt-3 border-line border-t" testID="native-dish-desserts">
+        <Text :text="copy.t('dish_drawer.add_desserts')" :class="ui.titleStrong" />
+        <View :for="dessert in dishCrossSell().desserts" :key="'ndessert-' + dessert.id" class="flex-row gap-3 items-center py-1.5">
+          <Image :show="photo(dessert.photo)" :source="{ uri: photo(dessert.photo) }" class="h-12 w-12 rounded-[10px]" resizeMode="cover" />
+          <View class="flex-1">
+            <Text :text="dessert.name" :class="ui.titleStrong" numberOfLines="1" />
+            <Text :text="nativeMoney(dessert.priceCents, currency(), copy.locale)" :class="ui.caption" />
+          </View>
+          <Pressable :class="ui.pill" @click="quickAddNativeCrossSell(dessert)">
+            <Text :class="ui.pillText" :text="qtyOf(dessert.id) > 0 ? String(qtyOf(dessert.id)) : '+'" />
+          </Pressable>
+        </View>
+      </View>
+
+      <View :show="dishCrossSell().moreToExplore.length > 0" class="gap-2 pt-3 border-line border-t" testID="native-dish-explore">
+        <Text :text="copy.t('dine_out.tab_more')" :class="ui.titleStrong" />
+        <ScrollView horizontal showsHorizontalScrollIndicator="false">
+          <View class="flex-row gap-2.5">
+            <Pressable
+              :for="extra in dishCrossSell().moreToExplore"
+              :key="'nextra-' + extra.id"
+              class="gap-1 w-[124px]"
+              @click="quickAddNativeCrossSell(extra)"
+            >
+              <Image :show="photo(extra.photo)" :source="{ uri: photo(extra.photo) }" class="h-[96px] w-[124px] rounded-[12px]" resizeMode="cover" />
+              <Text :text="extra.name" class="font-semibold text-[13px] text-fg" numberOfLines="2" />
+              <Text :text="nativeMoney(extra.priceCents, currency(), copy.locale)" :class="ui.caption" />
+            </Pressable>
+          </View>
+        </ScrollView>
+      </View>
+
+      <View class="flex-row items-center justify-between pt-2 border-line border-t">
+        <Text :text="copy.t('dish_drawer.add_qty_prefix') + ' ' + dishQty() + ' ' + copy.t('dish_drawer.to_cart_suffix')" :class="ui.titleStrong" />
+        <Text :text="nativeMoney(dishLiveCents(), currency(), copy.locale)" class="font-semibold text-[16px] text-fg" />
+      </View>
+
+      <Button
+        :class="ui.action"
+        :disabled="savingBasket() || Boolean(dish() && unansweredGroup(dish(), choices()))"
+        :title="copy.t('native.basket.add')"
+        testID="native-dish-add-cta"
+        @click="addDish()"
+      />
       <Pressable :class="ui.secondary" @click="dish.set(null)">
         <Text :class="ui.secondaryText" :text="copy.t('common.cancel')" />
       </Pressable>

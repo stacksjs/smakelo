@@ -250,7 +250,7 @@ onMount(() => {
         <span data-native="Text" :class="ui.sectionHeader" :text="label('invite')"></span>
         <div data-native="View" class="flex-row flex-wrap gap-2">
           <div data-native="Pressable" :for="offer in snapshot()?.offers ?? []" :key="offer.currency"
-            :class="currency() === offer.currency ? ui.chipActive : ui.chip" :accessibilityState="{ selected: currency() === offer.currency }" :disabled="Boolean(activity())" @click="selectCurrency(offer.currency)"><span data-native="Text" :class="currency() === offer.currency ? ui.chipTextActiveText : ui.chipText" :text="offer.currency.toUpperCase()"></span></div>
+            :class="currency() === offer.currency ? ui.chipActive : ui.chip" :accessibilityState="{ selected: currency() === offer.currency }" :disabled="Boolean(activity())" @click="selectCurrency(offer.currency)"><span data-native="Text" :class="currency() === offer.currency ? ui.chipActiveText : ui.chipText" :text="offer.currency.toUpperCase()"></span></div>
         </div>
         <span data-native="Text" :class="ui.caption" :text="inviteDescription()"></span>
         <span data-native="Text" :class="ui.subtitle" :text="displayMoney(selected()?.walletBalanceCents ?? 0, currency()) + ' · ' + label('wallet')"></span>

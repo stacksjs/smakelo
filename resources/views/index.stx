@@ -280,6 +280,34 @@ function typeIcon(type: string) {
         </ActiveOrderBanner>
       </div>
 
+      {{-- Top Mode Tabs matching Screenshot 3 (Delivery | Pickup | Dine out | Farms) --}}
+      <nav class="mt-2 mode-tabs-bar" aria-label="{{ t('discover.fulfilment_label') }}">
+        <a href="{{ discoverHref }}&amp;fulfilment=delivery" class="mode-tab-btn">
+          <i class="h-4 w-4 i-hugeicons-bicycle-01" aria-hidden="true"></i>
+          <span>{{ t('order.delivery') }}</span>
+        </a>
+        <a href="{{ discoverHref }}&amp;fulfilment=pickup&amp;map=1" class="mode-tab-btn">
+          <i class="h-4 w-4 i-hugeicons-shopping-bag-02" aria-hidden="true"></i>
+          <span>{{ t('order.pickup') }}</span>
+        </a>
+        <a href="#dine-out-showcase" class="mode-tab-btn" aria-current="page">
+          <i class="h-4 w-4 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+          <span>{{ t('dine_out.tab_label') }}</span>
+        </a>
+        <a href="{{ homePathPrefix }}/shares" class="mode-tab-btn">
+          <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
+          <span>{{ t('nav.farms') }}</span>
+        </a>
+        <a href="{{ homePathPrefix }}/search?region={{ region.slug }}" class="mode-tab-btn">
+          <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
+          <span>{{ t('search.label') }}</span>
+        </a>
+        <a href="{{ homePathPrefix }}/carts" class="mode-tab-btn">
+          <i class="h-4 w-4 i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
+          <span>{{ t('carts_screen.title') }}</span>
+        </a>
+      </nav>
+
       <section class="home-hero">
         <div class="home-hero-copy">
           <div class="flex flex-wrap gap-2 items-center">
@@ -414,6 +442,10 @@ function typeIcon(type: string) {
           @endif
         </div>
       </section>
+
+      <div id="dine-out-showcase" class="scroll-mt-20">
+        <DineOutDiscovery regionSlug="{{ region.slug }}" />
+      </div>
 
       @if (categories.length > 0)
         <section class="home-section" aria-labelledby="home-categories">

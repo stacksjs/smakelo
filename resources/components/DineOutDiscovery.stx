@@ -1,0 +1,226 @@
+<script server>
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+export const regionSlug = String($props.regionSlug || 'los-angeles')
+const locale = currentLocale()
+const prefix = locale === 'en' ? '' : `/${locale}`
+
+defineClientPayload({ dineOutRegionSlug: regionSlug, dineOutPrefix: prefix })
+</script>
+
+<script client lang="ts">
+import type { MostBookedPlaceView } from '../../app/Actions/Dine/reservations'
+import { apiGet } from '../functions/session'
+
+const activeRegion = useReactiveProp('regionSlug', {{ regionSlug }})
+const partySize = state(2)
+const dayChoice = state('Today')
+const timeChoice = state('Anytime')
+const sortBy = state<'booked' | 'rating' | 'distance'>('booked')
+const cuisineFilter = state('')
+const places = state<MostBookedPlaceView[]>([])
+const loading = state(true)
+const passDismissed = state(false)
+const partyOpen = state(false)
+
+const cuisines = derived(() => {
+  const seen = new Set<string>()
+  for (const p of places()) {
+    const first = String(p.cuisine || '').split(',')[0]?.trim()
+    if (first)
+      seen.add(first)
+  }
+  return [...seen].slice(0, 8)
+})
+
+function priceMarks(tier: number, currency: string): string {
+  const sym = currency === 'eur' ? '€' : '$'
+  return sym.repeat(Math.max(1, Math.min(4, tier || 2)))
+}
+
+function ratingCountShort(count: number): string {
+  if (count >= 1000)
+    return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k+`
+  return `${count}+`
+}
+
+async function load(): Promise<void> {
+  loading.set(true)
+  try {
+    const params = [
+      `region=${encodeURIComponent(activeRegion())}`,
+      `sort=${encodeURIComponent(sortBy())}`,
+      'limit=12',
+    ]
+    if (cuisineFilter())
+      params.push(`cuisine=${encodeURIComponent(cuisineFilter())}`)
+    const res = await apiGet(`/api/discover/dine-out?${params.join('&')}`)
+    if (res.ok) {
+      const body = await res.json()
+      places.set(Array.isArray(body?.data) ? body.data : [])
+    }
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+function setSort(next: 'booked' | 'rating' | 'distance'): void {
+  sortBy.set(next)
+  void load()
+}
+
+function setCuisine(next: string): void {
+  cuisineFilter.set(next)
+  void load()
+}
+
+void load()
+</script>
+
+<template>
+  <section class="mt-6 space-y-5" aria-labelledby="dine-out-most-booked-heading" data-testid="dine-out-discovery">
+    {{-- Filter bar matching Screenshot 3: 2 · Today · Anytime, Sort, Cuisine --}}
+    <div class="flex flex-wrap gap-2 items-center">
+      <div class="relative">
+        <button
+          type="button"
+          class="!px-3.5 !min-h-10 font-semibold text-[13.5px] pill"
+          :aria-expanded="partyOpen() ? 'true' : 'false'"
+          @click="partyOpen.set(!partyOpen())"
+        >
+          <i class="h-4 w-4 i-hugeicons-user-group" aria-hidden="true"></i>
+          <span>{{ partySize() }} · {{ dayChoice() }} · {{ timeChoice() }}</span>
+          <i class="h-3.5 w-3.5 i-hugeicons-arrow-down-01" aria-hidden="true"></i>
+        </button>
+
+        <div
+          :if="partyOpen()"
+          x-cloak
+          class="absolute left-0 z-30 mt-2 p-4 space-y-3 w-72 rounded-2xl shadow-xl"
+          style="background: var(--paper-raised); border: 1px solid var(--line)"
+        >
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[13px]">{{ t('dine_out.party_size') }}</span>
+            <div class="flex gap-2 items-center">
+              <button type="button" class="inline-flex items-center justify-center h-8 w-8 rounded-full" style="border: 1px solid var(--line)" @click="partySize.set(Math.max(1, partySize() - 1))">-</button>
+              <span class="w-5 font-semibold tabular-nums text-center">{{ partySize() }}</span>
+              <button type="button" class="inline-flex items-center justify-center h-8 w-8 rounded-full" style="border: 1px solid var(--line)" @click="partySize.set(Math.min(12, partySize() + 1))">+</button>
+            </div>
+          </div>
+          <div class="flex gap-1.5">
+            <button type="button" class="flex-1 py-1.5 font-semibold text-[12.5px] rounded-full" :style="dayChoice() === 'Today' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="dayChoice.set('Today')">{{ t('checkout.today') }}</button>
+            <button type="button" class="flex-1 py-1.5 font-semibold text-[12.5px] rounded-full" :style="dayChoice() === 'Tomorrow' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="dayChoice.set('Tomorrow')">{{ t('checkout.tomorrow') }}</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'Anytime' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('Anytime')">{{ t('dine_out.anytime') }}</button>
+            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'Lunch' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('Lunch')">{{ t('dine_out.lunch') }}</button>
+            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'Dinner' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('Dinner')">{{ t('dine_out.dinner') }}</button>
+          </div>
+          <button type="button" class="justify-center !min-h-9 w-full !text-[13px] storefront-cta" @click="partyOpen.set(false)">{{ t('common.done') }}</button>
+        </div>
+      </div>
+
+      <label class="!px-3.5 !min-h-10 font-semibold text-[13.5px] pill">
+        <span class="sr-only">{{ t('discover.order_results') }}</span>
+        <select :value="sortBy()" @change="setSort($event.target.value)" class="bg-transparent outline-none cursor-pointer">
+          <option value="booked">{{ t('dine_out.most_booked') }}</option>
+          <option value="rating">{{ t('search.sort_rating') }}</option>
+          <option value="distance">{{ t('search.sort_distance') }}</option>
+        </select>
+      </label>
+
+      <label class="!px-3.5 !min-h-10 font-semibold text-[13.5px] pill">
+        <span class="sr-only">{{ t('discover.cuisine') }}</span>
+        <select :value="cuisineFilter()" @change="setCuisine($event.target.value)" class="bg-transparent outline-none cursor-pointer">
+          <option value="">{{ t('discover.cuisine') }}</option>
+          <option :for="c in cuisines()" :key="c" :value="c">{{ c }}</option>
+        </select>
+      </label>
+    </div>
+
+    {{-- Interactive Map Preview Banner matching Screenshot 3 --}}
+    <div class="map-preview-banner">
+      <span class="map-preview-pin" style="left: 19%; top: 14%;" aria-hidden="true">
+        <i class="h-4 w-4 i-hugeicons-restaurant-01"></i>
+      </span>
+      <span class="map-preview-user-dot" aria-hidden="true"></span>
+      <span class="map-preview-pin" style="right: 14%; top: 18%;" aria-hidden="true">
+        <i class="h-4 w-4 i-hugeicons-restaurant-01"></i>
+      </span>
+      <span class="map-preview-pin" style="right: 22%; bottom: 12%;" aria-hidden="true">
+        <i class="h-4 w-4 i-hugeicons-favourite"></i>
+      </span>
+      <a
+        :href="dineOutPrefix + '/discover?region=' + encodeURIComponent(activeRegion()) + '&fulfilment=dinein&map=1'"
+        class="map-preview-cta"
+      >
+        <i class="h-4 w-4 i-hugeicons-maps-location-01" aria-hidden="true"></i>
+        <span>{{ t('dine_out.view_map') }}</span>
+      </a>
+    </div>
+
+    {{-- Most booked 2-row horizontal card grid --}}
+    <div>
+      <div class="flex items-center justify-between mb-3">
+        <h2 id="dine-out-most-booked-heading" class="font-bold text-[22px] tracking-[-0.02em]">{{ t('dine_out.most_booked') }}</h2>
+        <a
+          :href="dineOutPrefix + '/discover?region=' + encodeURIComponent(activeRegion()) + '&fulfilment=dinein'"
+          class="inline-flex items-center justify-center h-9 w-9 rounded-full"
+          style="background: var(--paper-sunken); color: var(--ink)"
+          aria-label="{{ t('dine_out.see_all') }}"
+        >
+          <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+        </a>
+      </div>
+
+      <div :if="loading()" class="grid gap-3 grid-cols-2 sm:grid-cols-4">
+        <div class="h-44 rounded-2xl skeleton"></div>
+        <div class="h-44 rounded-2xl skeleton"></div>
+        <div class="h-44 rounded-2xl skeleton"></div>
+        <div class="h-44 rounded-2xl skeleton"></div>
+      </div>
+
+      <div :if="!loading() && places().length > 0" x-cloak class="most-booked-grid">
+        <a
+          :for="place in places()"
+          :key="place.slug"
+          :href="dineOutPrefix + '/places/' + encodeURIComponent(place.slug) + '?mode=dineout'"
+          class="most-booked-card"
+        >
+          <div class="cover most-booked-media" :data-blur="place.photoBlur" :style="'--h: ' + place.hue + '; --h2: ' + place.hueEnd">
+            <img class="cover-photo" :src="place.photo" :srcset="place.photoSrcset" sizes="260px" alt="" loading="lazy" decoding="async" width="400" height="260">
+            <span :if="place.cashbackPercent > 0" class="cashback-ribbon">
+              <i class="h-3.5 w-3.5 i-hugeicons-calendar-03" aria-hidden="true"></i>
+              <span>{{ place.cashbackPercent }}% {{ t('dine_out.back_in_cash') }}</span>
+            </span>
+          </div>
+          <div class="p-3">
+            <h3 class="font-semibold text-[15px] truncate">{{ place.name }}</h3>
+            <p class="mt-0.5 tabular-nums text-[12.5px] truncate" style="color: var(--ink-soft)">
+              <strong style="color: var(--ink)">{{ place.ratingAverage }}</strong> ★ ({{ ratingCountShort(place.ratingCount) }}) · {{ priceMarks(place.priceTier, place.currency) }} · {{ place.distanceLabel }}
+            </p>
+          </div>
+        </a>
+      </div>
+    </div>
+
+    {{-- Dismissible Tipami Pass Promo Ticket Banner (Screenshot 3) --}}
+    <div :if="!passDismissed()" x-cloak class="pass-ticket-banner" data-testid="membership-pass-ticket">
+      <span class="inline-flex items-center justify-center shrink-0 h-10 w-10 rounded-xl" style="background: #ffe4e6; color: #e11d48">
+        <i class="h-5 w-5 i-hugeicons-discount-tag-02" aria-hidden="true"></i>
+      </span>
+      <a :href="dineOutPrefix + '/account'" class="flex-1 min-w-0 font-semibold text-[15px] hover:underline">
+        {{ t('dine_out.pass_promo_banner') }}
+      </a>
+      <button
+        type="button"
+        class="inline-flex items-center justify-center shrink-0 h-8 w-8 rounded-full hover:opacity-70"
+        aria-label="{{ t('common.close') }}"
+        @click="passDismissed.set(true)"
+      >
+        <i class="h-4 w-4 i-hugeicons-cancel-01" aria-hidden="true"></i>
+      </button>
+    </div>
+  </section>
+</template>

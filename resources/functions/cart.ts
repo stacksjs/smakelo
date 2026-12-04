@@ -15,6 +15,10 @@ import {
   indexCatalogItems as menuItems,
   toggleModifierChoice as toggledChoices,
 } from '@stacksjs/commerce/modifiers'
+import {
+  applyModifierPreset,
+  selectCrossSellGroups,
+} from '../lib/commerce-extensions'
 import { clockLabel, dayChip, orderDayLabel, orderSlotLabel, timeWindowLabel } from '../lib/order-time'
 import { uploadPhoto } from '../lib/order-photos'
 import { apiGet, money, send } from './session'
@@ -462,8 +466,15 @@ export function cartHandlers(page: CartSignals) {
         return
       }
 
+      const biz = page.menu()?.business
       localStorage.setItem(cartKey(), JSON.stringify({
-        savedAt: Date.now(), lines, placementKey, attemptPending: Boolean(page.checkout().attemptPending),
+        savedAt: Date.now(),
+        businessName: biz?.name || slug,
+        photo: biz?.photo || '',
+        currency: biz?.currency || 'usd',
+        lines,
+        placementKey,
+        attemptPending: Boolean(page.checkout().attemptPending),
         ...(page.checkout().scheduledFor ? { scheduledFor: page.checkout().scheduledFor } : {}),
       }))
       globalThis.dispatchEvent?.(new Event('tipami:cart-changed'))
@@ -593,6 +604,8 @@ export function cartHandlers(page: CartSignals) {
       patch(page.checkout, 'scheduledFor', stored.scheduledFor)
     }
     editCart(lines)
+    if (search.get('openCart') === '1' && lines.length > 0)
+      page.cartOpen.set(true)
   }
 
   /* ---------------------------------------------------------------- rows -- */
@@ -731,6 +744,51 @@ export function cartHandlers(page: CartSignals) {
 
     if (next)
       setConfig('choices', { ...config.choices, [group.id]: next })
+  }
+
+  /** Apply one of the "Most popular" preset combinations to the open dish drawer. */
+  function applyPreset(preset: { choices: Record<number, number[]> }): void {
+    const config = page.config()
+    if (!config)
+      return
+    setConfig('choices', applyModifierPreset(config.item, preset))
+  }
+
+  /** Check whether the current dish drawer selections match a popular preset. */
+  function isPresetActive(preset: { choices: Record<number, number[]> }): boolean {
+    const config = page.config()
+    if (!config)
+      return false
+    const entries = Object.entries(preset.choices)
+    if (entries.length === 0)
+      return false
+    return entries.every(([gid, ids]) => {
+      const current = [...(config.choices[Number(gid)] ?? [])].sort((a, b) => a - b)
+      const target = [...ids].sort((a, b) => a - b)
+      return target.length === 0 || (current.length === target.length && current.every((v, idx) => v === target[idx]))
+    })
+  }
+
+  /** Cross-sell sides, desserts, and more-to-explore items for the open dish drawer. */
+  function configCrossSell(): { sides: any[], desserts: any[], moreToExplore: any[] } {
+    const config = page.config()
+    const currentMenu = page.menu()
+    if (!config || !currentMenu?.sections)
+      return { sides: [], desserts: [], moreToExplore: [] }
+    return selectCrossSellGroups(currentMenu.sections, config.item.id, { sides: 4, desserts: 4, explore: 6 })
+  }
+
+  /** Quick-add a complementary side/dessert/explore dish directly from inside the dish drawer. */
+  function quickAddCrossSell(itemId: number): void {
+    const item = itemById(itemId)
+    if (!item || !itemCanBeAdded(itemId))
+      return
+    const defaults = defaultChoices(item)
+    if (unansweredGroup(item, defaults)) {
+      openItem(itemId)
+      return
+    }
+    addLine(item, 1, defaults, '')
   }
 
   function setConfigQuantity(quantity: number): void {
@@ -2158,5 +2216,9 @@ export function cartHandlers(page: CartSignals) {
     addDoorPhotos,
     removeDoorPhoto,
     doorPhotosLabel,
+    applyPreset,
+    isPresetActive,
+    configCrossSell,
+    quickAddCrossSell,
   }
 }

@@ -173,11 +173,28 @@ export function nativeCheckout(api: Pick<NativeApi, 'origin' | 'bindSession'>, h
     await storage.set(await key(), JSON.stringify(checkout))
   }
 
+  async function syncCartIndex(basket: NativeBasketLine[]): Promise<void> {
+    try {
+      const owner = await buyer()
+      const indexKey = `tipami.carts.index:${api.origin}:${owner.scope}`
+      const raw = await storage?.get?.(indexKey)
+      const list: Array<{ slug: string, savedAt: number, itemCount: number, subtotalCents: number }> = typeof raw === 'string' ? JSON.parse(raw) : []
+      const itemCount = basket.reduce((sum, l) => sum + Math.max(0, Number(l.quantity || 0)), 0)
+      const subtotalCents = basket.reduce((sum, l) => sum + Math.max(0, Number(l.unitCents || 0)) * Math.max(0, Number(l.quantity || 0)), 0)
+      const filtered = Array.isArray(list) ? list.filter(item => item.slug !== slug) : []
+      if (itemCount > 0)
+        filtered.unshift({ slug, savedAt: Date.now(), itemCount, subtotalCents })
+      await storage?.set?.(indexKey, JSON.stringify(filtered.slice(0, 20)))
+    }
+    catch {}
+  }
+
   async function saveBasket(basket: NativeBasketLine[]): Promise<void> {
     const stored = await read()
     if (stored.placement)
       throw new Error('Check your submitted order before changing the basket.')
     await write({ ...stored, basket })
+    await syncCartIndex(basket)
   }
 
   /** Remember the group this buyer joined here, or forget it with null. */

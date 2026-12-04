@@ -54,7 +54,7 @@ export function setupPinMap(element: HTMLElement, point: PinPoint, options: { ed
   if (options.editable) {
     // Drawn over the map, not on it: it marks the middle of the frame.
     fixedPin = document.createElement('span')
-    fixedPin.className = 'pin-wrap pin-fixed'
+    fixedPin.className = 'pin-fixed pin-wrap'
     fixedPin.setAttribute('aria-hidden', 'true')
     fixedPin.innerHTML = PIN
     element.append(fixedPin)

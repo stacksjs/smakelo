@@ -5,6 +5,7 @@ import { scoreDiscoveryCandidate } from '@stacksjs/commerce/ranking'
 import { db } from '@stacksjs/database'
 import type { BusinessFeatureSettings } from '../Config/marketplace'
 import { evaluateConfigurableLocalsSeal, getMarketplaceConfig, parseBusinessFeatures } from '../Config/marketplace'
+import { diningProfileFor } from '../Dine/reservations'
 import { listBusinessPhotos } from '../Media/photos'
 import type { BusinessStory } from '../Merchant/story'
 import { storyFromRow } from '../Merchant/story'
@@ -534,6 +535,7 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
   status: ReturnType<typeof openStatus>
   menu: Array<{ section: string, items: Array<Record<string, unknown>> }>
   reviews: Array<Record<string, unknown>>
+  diningProfile: ReturnType<typeof diningProfileFor>
 } | null> {
   const business = await db.selectFrom('businesses')
     .where('slug', '=', slug)
@@ -715,6 +717,7 @@ export async function businessBySlug(slug: string, now = new Date()): Promise<{
     status,
     menu,
     reviews: enrichedReviews,
+    diningProfile: diningProfileFor(business, market.currency),
   }
 }
 

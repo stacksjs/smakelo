@@ -488,6 +488,19 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
       .execute() as Array<Record<string, unknown>>
 
     const names = items.map(item => `${Number(item.quantity)} × ${String(item.product_name ?? item.catalog_name ?? 'Item')}`)
+    const itemCount = csaBox
+      ? 1
+      : items.reduce((sum, item) => sum + Math.max(1, Number(item.quantity ?? 1)), 0)
+    const canRate = Boolean(row.tracking_token && orderIsRateable(row, business, csaBox) && !row.rated_at)
+    let ratedStars: number | null = null
+    if (row.rated_at) {
+      const reviewRow = await db.selectFrom('business_reviews')
+        .where('order_id', '=', Number(row.id))
+        .select(['rating'])
+        .executeTakeFirst() as { rating?: number } | undefined
+      if (reviewRow && Number.isFinite(Number(reviewRow.rating)))
+        ratedStars = Number(reviewRow.rating)
+    }
 
     out.push({
       id: Number(row.id),
@@ -500,7 +513,11 @@ export async function ordersForBuyer(visitorToken: unknown, userId: number | nul
       canPay: resumablePayments.has(Number(row.id)),
       trackingToken: String(row.tracking_token ?? ''),
       // Where to rate it, while that is still to do. This list is the buyer's own.
-      ratePath: row.tracking_token && orderIsRateable(row, business, csaBox) && !row.rated_at ? ratePathFor(String(row.tracking_token)) : null,
+      ratePath: canRate ? ratePathFor(String(row.tracking_token)) : null,
+      canQuickRate: canRate,
+      ratedStars,
+      itemCount,
+      canReorder: !csaBox && Number(business?.is_partner ?? 0) === 1 && items.length > 0,
       items: csaBox ? [csaBox.plan_name] : names,
       csaBox: csaBox ? { planName: csaBox.plan_name, packingDate: csaBox.packing_date } : null,
       placedAt: row.created_at ?? null,

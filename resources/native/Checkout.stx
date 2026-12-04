@@ -942,7 +942,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="orders" :showBack="true" />
   <ScrollView :show="!scheduling()" class="flex-1 pb-8" testID="native-checkout-scroll">
+    <View :class="ui.desktopNarrow">
     <Text :show="shop()" :text="shop()?.name" :class="ui.sectionHeader" />
     <View :if="busy() && !shop() && !receipt() && !paymentPending()">
       <LoadingScreen variant="cards" />
@@ -1266,6 +1268,7 @@ onMount(() => {
           </Pressable>
         </View>
       </View>
+    </View>
     </View>
   </ScrollView>
   <SafeAreaView :show="scheduling()" :edges="['top']" class="flex-1 gap-3 pt-4 px-4" testID="native-schedule-sheet">

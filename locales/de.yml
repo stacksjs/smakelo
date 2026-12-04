@@ -853,6 +853,10 @@ common:
   retry: Erneut versuchen
   error: Etwas ist schiefgelaufen.
   saved: Gespeichert
+  back: Zurück
+  done: Fertig
+  close: Schließen
+  info: Info
 
 claims:
   title: Ansprüche
@@ -2913,3 +2917,136 @@ farms_page:
   member_hint: "Du hast schon eine Erntekiste? Melde dich an, um deine nächste Lieferung zu verfolgen, zu pausieren oder deine Adresse anzupassen."
   grower_head: "Du baust regional an? Verwalte deine Erntekisten direkt über Tipami."
   grower_body: "Lege Kistengrößen, Erntetage und Abhol- oder Liefergebiete einmal an. Tipami erstellt jede Woche deine Packliste und zahlt den Kistenpreis direkt aus."
+
+desktop_app:
+  back: "Zurück"
+  refresh: "Aktualisieren"
+  search_placeholder: "Restaurants, Gerichte, Höfe suchen..."
+  ops_title: "Betrieb & Marktplatz-Konfiguration"
+  ops_intro: "Steuere Feature-Flags, Stempelkarten-Regeln, Retter-Tüten-Rabatte, Einheimischen-Siegel und offene Restaurant-Anträge für Web, iOS, Android und macOS."
+  ops_denied_title: "Betriebszugang erforderlich"
+  ops_denied_body: "Melde dich mit einem Betriebs-Konto an, um Feature-Flags, Treue-Regeln und Inhaber-Anträge zu verwalten."
+  ops_tab_config: "Marktplatz-Konfig"
+  ops_tab_claims: "Anträge"
+  ops_flags_title: "Feature-Flags"
+  ops_thresholds_title: "Schwellenwerte & Prämien"
+  ops_enabled: "Aktiv"
+  ops_paused: "Pausiert"
+  ops_save: "Einstellungen speichern"
+  ops_saving: "Speichern..."
+  ops_saved: "Marktplatz-Konfiguration gespeichert."
+  ops_no_claims: "Keine offenen Anträge"
+  ops_no_claims_body: "Alle Inhaber-Anfragen für Restaurants, Höfe und Heimküchen wurden geprüft."
+  ops_approve: "Freigeben"
+  ops_reject: "Ablehnen"
+  ops_claim_approved: "Inhaber-Antrag freigegeben."
+  ops_claim_rejected: "Inhaber-Antrag abgelehnt."
+  hide_my_allergens: "Meine Allergene ausblenden"
+  diet_vegan: "Vegan"
+  diet_vegetarian: "Vegetarisch"
+  diet_gluten_free: "Glutenfrei"
+  diet_halal: "Halal"
+  group_qr_hint: "Mit dem Handy scannen, um dieser Gruppenbestellung beizutreten und eigene Gerichte hinzuzufügen."
+  story_owner_placeholder: "Name Inhaber oder Küchenchef"
+  story_headline_placeholder: "Überschrift"
+  story_body_placeholder: "Erzähle Gästen die Geschichte deiner Küche"
+  story_dish_placeholder: "Lieblingsgericht des Inhabers"
+  story_photo_placeholder: "Teamfoto-URL (https://...)"
+  rescue_title_placeholder: "Titel der Retter-Tüte (z. B. Abend-Überraschung)"
+  rescue_orig_price: "Originalpreis"
+  rescue_price: "Retter-Preis"
+  rescue_qty: "Menge"
+  rescue_start: "Abholung ab (19:30)"
+  rescue_end: "Abholung bis (21:00)"
+  rescue_duplicate: "Duplizieren"
+  stamps_required: "Benötigte Stempel"
+  reward_discount: "Prämien-Rabatt (%)"
+  save_stamp_card: "Stempelkarte speichern"
+
+carts_screen:
+  title: Warenkörbe
+  lede: Alle aktiven Warenkörbe an einem Ort ansehen und verwalten.
+  empty_title: Noch keine aktiven Warenkörbe
+  empty_body: Füge Gerichte aus einer lokalen Küche hinzu und sie warten hier auf dich.
+  subtotal_prefix: "Zwischensumme:"
+  deliver_to: Lieferung an
+  view_cart: Warenkorb ansehen
+  view_store: Lokal ansehen
+  remove_cart: Warenkorb entfernen
+  item_one: Artikel
+  item_many: Artikel
+  in_cart: Artikel im Warenkorb
+
+search_hub:
+  title: Suche
+  placeholder: Tipami durchsuchen
+  order_again: Erneut bestellen
+  dishes_youll_love: Gerichte für dich
+  top_categories: Top-Kategorien
+
+dine_out:
+  tab_label: Vor Ort essen
+  ride: Fahrt
+  price: Preis
+  party_size: Personen
+  anytime: Jederzeit
+  lunch: Mittag
+  dinner: Abend
+  view_map: Karte ansehen
+  most_booked: Am meisten gebucht
+  see_all: Alle Lokale vor Ort ansehen
+  back_in_cash: zurück als Tipami Cash
+  pass_promo_banner: 60 % Rabatt auf ein Jahr Tipami Pass
+  reservation_kicker: Reservierung
+  everyday_up_to: "Täglich · Bis zu {cap} Rabatt"
+  cashback_terms: "Erhalte {percent} % zurück als Tipami Cash (bis zu {cap}) bei einer bestätigten Tischreservierung."
+  make_reservation: Tisch reservieren
+  reservations_title: Reservierungen
+  ride_perk: "{percent} % auf deinen Fahrtvorteil (bis zu {cap})"
+  confirmed_title: Reservierung bestätigt
+  guests: Gäste
+  confirm_heading: Tischreservierung bestätigen
+  phone_optional: Telefon (optional)
+  notes_placeholder: Sitzplatz- oder Anlasshinweis (optional)
+  confirm_cta: Reservierung bestätigen
+  see_all_photos: Alle ansehen
+  tab_about: Info
+  tab_support: Hilfe
+  tab_more: Mehr entdecken
+  phone: Telefon
+  price_range: Preisspanne
+  payment_options: Zahlungsarten
+  dress_code: Dresscode
+  dining_style: Stil
+  parking: Parken
+  help: Hilfe
+  see_all_dine_out: Alle Restaurants vor Ort ansehen
+
+pickup_map:
+  promo_banner: 5 % Rabatt auf qualifizierte Abholbestellungen
+  spots_near_you: Abholorte in deiner Nähe
+  hide_map: Karte ausblenden
+
+orders_screen:
+  all_orders: Alle Bestellungen
+  reorder: Erneut bestellen
+  how_was_order: Wie war deine Bestellung?
+  rated_thanks: Danke für deine Bewertung
+
+dish_drawer:
+  photo_reward_prefix: Erhalte
+  photo_reward_body: Tipami Cash, wenn dein Foto für die Speisekarte ausgewählt wird. Foto nach der Lieferung hochladen.
+  photo_reward_help: Lade nach der Lieferung über deinen Bestellbeleg ein Foto des Gerichts hoch. Ausgewählte Fotos erhalten sofort Tipami Cash.
+  most_popular: Am beliebtesten
+  ordered_label: Bestellt
+  choose_up_to: Wähle bis zu
+  allergy_requests: Allergiehinweise
+  allergy_default_notice: Dieses Lokal kann keine Allergiehinweise in der App bearbeiten
+  add_sides: Beilagen hinzufügen
+  add_desserts: Desserts hinzufügen
+  add_qty_prefix: Hinzufügen
+  to_cart_suffix: in den Warenkorb
+
+place_sections:
+  nav: Bereiche
+  quick_facts: Kurzinfos

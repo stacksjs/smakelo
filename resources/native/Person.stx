@@ -224,7 +224,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="community" :showBack="true" @refresh="load()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-person-scroll">
+    <View :class="ui.desktopNarrow">
     <View :if="loading() && !person() && !missing()">
       <LoadingScreen variant="account" testID="native-person-loading" />
     </View>
@@ -419,6 +421,7 @@ onMount(() => {
         <Text class="flex-1" :text="someone.name" :class="ui.titleStrong" />
         <Icon symbol="chevron.right" :class="ui.chevron" />
       </Pressable>
+    </View>
     </View>
   </ScrollView>
 </View>

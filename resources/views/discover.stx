@@ -116,6 +116,26 @@ const searchRemotely = everything.length >= listingLimit
 
     <main class="mx-auto px-4 sm:px-8 max-w-7xl" data-stx-content>
       <section class="discover-intro">
+        {{-- Top Mode Tabs matching Screenshots 3 & 5 (Delivery | Pickup | Dine out) --}}
+        <div class="mb-4 mode-tabs-bar" role="tablist" aria-label="{{ t('discover.fulfilment_label') }}">
+          <button type="button" role="tab" class="mode-tab-btn" :aria-selected="fulfilment() === '' ? 'true' : 'false'" @click="fulfilment.set('')">
+            <i class="h-4 w-4 i-hugeicons-compass-01" aria-hidden="true"></i>
+            <span>{{ t('search.all_types') }}</span>
+          </button>
+          <button type="button" role="tab" class="mode-tab-btn" :aria-selected="fulfilment() === 'delivery' ? 'true' : 'false'" @click="fulfilment.set('delivery')">
+            <i class="h-4 w-4 i-hugeicons-bicycle-01" aria-hidden="true"></i>
+            <span>{{ t('order.delivery') }}</span>
+          </button>
+          <button type="button" role="tab" class="mode-tab-btn" :aria-selected="fulfilment() === 'pickup' ? 'true' : 'false'" @click="fulfilment.set('pickup'); if (!mapView()) toggleMap()">
+            <i class="h-4 w-4 i-hugeicons-shopping-bag-02" aria-hidden="true"></i>
+            <span>{{ t('order.pickup') }}</span>
+          </button>
+          <button type="button" role="tab" class="mode-tab-btn" :aria-selected="fulfilment() === 'dinein' ? 'true' : 'false'" @click="fulfilment.set('dinein')">
+            <i class="h-4 w-4 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+            <span>{{ t('dine_out.tab_label') }}</span>
+          </button>
+        </div>
+
         <div class="discover-heading">
           <h1 class="storefront-heading">{{ regionHeadingLead }}<span>{{ regionHeadingRegion }}</span>{{ regionHeadingTail }}</h1>
           <div class="flex flex-wrap gap-1.5 items-center discover-markets">
@@ -271,6 +291,44 @@ const searchRemotely = everything.length >= listingLimit
             <i class="h-3.5 w-3.5 i-hugeicons-leaf-01" aria-hidden="true"></i>
             <span>{{ t('story.discover_mood_farms') }}</span>
           </button>
+        </div>
+
+        <div :if="fulfilment() === 'dinein' && !mapView()" x-cloak class="mb-8">
+          <DineOutDiscovery regionSlug="{{ region.slug }}" />
+        </div>
+
+        {{-- Screenshot 5 Pickup Map Promo Ribbon + "Pickup spots near you" quick rail --}}
+        <div :if="fulfilment() === 'pickup'" x-cloak class="overflow-hidden mb-6 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)" data-testid="pickup-spots-sheet">
+          <div :if="!pickupPromoDismissed()" class="pickup-promo-banner">
+            <span class="inline-flex gap-2 items-center">
+              <i class="h-4 w-4 i-hugeicons-discount-tag-02" aria-hidden="true"></i>
+              <span>{{ t('pickup_map.promo_banner') }}</span>
+            </span>
+            <button type="button" class="inline-flex items-center justify-center h-7 w-7 rounded-full hover:opacity-70" aria-label="{{ t('common.close') }}" @click="pickupPromoDismissed.set(true)">
+              <i class="h-4 w-4 i-hugeicons-cancel-01" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="p-4">
+            <div class="flex gap-2 items-center justify-between mb-3">
+              <h2 class="font-bold text-[19px] tracking-[-0.02em]">{{ t('pickup_map.spots_near_you') }}</h2>
+              <button type="button" class="!px-3 !min-h-8 text-[12.5px] pill" @click="toggleMap()">
+                <i class="h-3.5 w-3.5 i-hugeicons-maps-location-01" aria-hidden="true"></i>
+                <span>{{ mapView() ? t('pickup_map.hide_map') : t('dine_out.view_map') }}</span>
+              </button>
+            </div>
+            <div class="flex overflow-x-auto gap-3 pb-1">
+              <a :for="spot in visibleCards().slice(0, 6)" :key="'pickup-' + spot.slug" :href="placeBase + spot.slug" class="overflow-hidden flex-none w-56 border rounded-xl" style="background: var(--paper); border-color: var(--line)">
+                <div class="aspect-[16/9] relative cover" :data-blur="spot.photoBlur" :style="'--h: ' + spot.hue + '; --h2: ' + spot.hueEnd">
+                  <img class="cover-photo" :src="spot.photo" :srcset="spot.photoSrcset" sizes="240px" alt="" loading="lazy" decoding="async" width="320" height="180">
+                  <span class="cashback-ribbon">$5 off $25+</span>
+                </div>
+                <div class="p-2.5">
+                  <p class="font-semibold text-[14px] truncate">{{ spot.name }}</p>
+                  <p class="tabular-nums text-[12px] truncate" style="color: var(--ink-soft)">{{ spot.rating > 0 ? spot.rating + ' ★ · ' : '' }}{{ spot.distance || spot.city }}</p>
+                </div>
+              </a>
+            </div>
+          </div>
         </div>
 
         <div class="discover" :data-map="mapView() ? 'on' : 'off'">
@@ -568,7 +626,8 @@ const searchRemotely = everything.length >= listingLimit
       const when = state('any')
 
       const entry = new URLSearchParams(location.search)
-      const mapView = state(false)
+      const mapView = state(entry.get('map') === '1')
+      const pickupPromoDismissed = state(false)
       const moreFilters = state(false)
       const partnersOnly = state(entry.get('partners') === '1')
       const followedOnly = state(entry.get('followed') === '1')

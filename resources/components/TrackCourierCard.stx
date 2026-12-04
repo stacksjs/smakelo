@@ -20,28 +20,28 @@ import { t } from '../../app/Actions/Locale/translate'
     <div class="courier-card">
       <div class="courier-card-face" aria-hidden="true">
         <span class="courier-card-initials">{{ initials() }}</span>
-        <span :if="courier().likedPercent !== null" class="courier-card-liked tabular-nums">{{ courier().likedPercent }}% <i class="w-3.5 h-3.5 i-hugeicons-thumbs-up"></i></span>
+        <span :if="courier().likedPercent !== null" class="tabular-nums courier-card-liked">{{ courier().likedPercent }}% <i class="h-3.5 w-3.5 i-hugeicons-thumbs-up"></i></span>
       </div>
 
       <div class="min-w-0">
-        <p id="courier-card-name" class="text-[17px] font-semibold leading-snug">
+        <p id="courier-card-name" class="font-semibold leading-snug text-[17px]">
           <span style="color: var(--accent)">{{ courier().name }}</span><span :if="courier().plate"> · <span class="tabular-nums">{{ courier().plate }}</span></span>
         </p>
-        <p :if="courier().vehicle" class="text-[16px] leading-snug">{{ courier().vehicle }}</p>
+        <p :if="courier().vehicle" class="leading-snug text-[16px]">{{ courier().vehicle }}</p>
         <p :if="courier().likedPercent !== null" class="sr-only">{{ likedLine() }}</p>
-        <p :if="courier().topRated" class="courier-card-badge"><i class="w-3.5 h-3.5 i-hugeicons-award-01" aria-hidden="true"></i>{{ t('courier_card.top_rated') }}</p>
+        <p :if="courier().topRated" class="courier-card-badge"><i class="h-3.5 w-3.5 i-hugeicons-award-01" aria-hidden="true"></i>{{ t('courier_card.top_rated') }}</p>
       </div>
     </div>
 
     <div :if="mine()" class="courier-card-actions">
       <a :if="courier().phone" :href="telLink()" class="courier-card-call" aria-label="{{ t('courier_card.call') }}">
-        <i class="w-5 h-5 i-hugeicons-call" aria-hidden="true"></i>
+        <i class="h-5 w-5 i-hugeicons-call" aria-hidden="true"></i>
       </a>
       <button :if="canWrite()" type="button" @click="openThread()" class="courier-card-message">
         <span>{{ t('courier_card.send_message') }}</span>
-        <span :if="unread() > 0" class="courier-card-unread tabular-nums" :aria-label="unreadLine()">{{ unread() }}</span>
+        <span :if="unread() > 0" class="tabular-nums courier-card-unread" :aria-label="unreadLine()">{{ unread() }}</span>
       </button>
-      <a :href="tipLink()" class="pill courier-card-tip"><i class="w-4 h-4 i-hugeicons-add-circle" aria-hidden="true"></i>{{ t('courier_card.tip') }}</a>
+      <a :href="tipLink()" class="courier-card-tip pill"><i class="h-4 w-4 i-hugeicons-add-circle" aria-hidden="true"></i>{{ t('courier_card.tip') }}</a>
     </div>
   </section>
 

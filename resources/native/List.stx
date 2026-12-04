@@ -142,7 +142,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="saved" :showBack="true" @refresh="load()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-list-scroll">
+    <View :class="ui.desktopWrap">
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
 
     <View :if="loading() && !list()">
@@ -199,6 +201,7 @@ onMount(() => {
           </Pressable>
         </View>
       </View>
+    </View>
     </View>
   </ScrollView>
 </View>

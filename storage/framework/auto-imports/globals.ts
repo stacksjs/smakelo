@@ -27,6 +27,9 @@ declare global {
   const saveRecentSearch: typeof autoImports.saveRecentSearch
   const clearRecentSearches: typeof autoImports.clearRecentSearches
   const navigateClient: typeof autoImports.navigateClient
+  const readAllActiveCarts: typeof autoImports.readAllActiveCarts
+  const removeStoredCart: typeof autoImports.removeStoredCart
+  const writeReorderCart: typeof autoImports.writeReorderCart
   const readActiveCartBadge: typeof autoImports.readActiveCartBadge
   const bindSearchShortcut: typeof autoImports.bindSearchShortcut
   const focusHeaderSearch: typeof autoImports.focusHeaderSearch
@@ -108,6 +111,14 @@ declare global {
   const runNativeCourierLocation: typeof autoImports.runNativeCourierLocation
   const nativeCourierOffers: typeof autoImports.nativeCourierOffers
   const runNativeCourierOffers: typeof autoImports.runNativeCourierOffers
+  const isMacosDesktop: typeof autoImports.isMacosDesktop
+  const normalizeTipamiPath: typeof autoImports.normalizeTipamiPath
+  const resolveNativeRoute: typeof autoImports.resolveNativeRoute
+  const openDesktopRoute: typeof autoImports.openDesktopRoute
+  const bindMacosDesktopRouter: typeof autoImports.bindMacosDesktopRouter
+  const setupMacosDesktopChrome: typeof autoImports.setupMacosDesktopChrome
+  const updateDesktopDockBadge: typeof autoImports.updateDesktopDockBadge
+  const DESKTOP_ROUTES: typeof autoImports.DESKTOP_ROUTES
   const nativeLanguage: typeof autoImports.nativeLanguage
   const nativeLocalizedPath: typeof autoImports.nativeLocalizedPath
   const onNativeLanguageChange: typeof autoImports.onNativeLanguageChange

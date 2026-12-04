@@ -153,7 +153,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="orders" :showBack="true" />
   <ScrollView class="flex-1 pb-10" keyboardDismissMode="on-drag" testID="native-rate-scroll">
+    <View :class="ui.desktopNarrow">
     <View :if="phase() === 'loading'">
       <LoadingScreen variant="cards" />
     </View>
@@ -254,6 +256,7 @@ onMount(() => {
           <Text :class="ui.secondaryText" :text="copy.t('rating.your_orders')" />
         </Pressable>
       </View>
+    </View>
     </View>
   </ScrollView>
 </View>

@@ -1,0 +1,220 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import type { SearchHubPayload } from '../../app/Actions/Social/discovery'
+import { createNativeApi, nativeImageUrl } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { nativeUi as ui } from '../functions/native-ui'
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'search_hub.title')
+
+const regionSlug = state('los-angeles')
+const query = state('')
+const recent = state<string[]>([])
+const cartSlugs = state<string[]>([])
+const hub = state<SearchHubPayload>({ orderAgain: [], dishesYoullLove: [], topCategories: [] })
+const live = state<{ places: any[], dishes: any[] }>({ places: [], dishes: [] })
+const searching = state(false)
+let active = true
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+function photo(url: string): string {
+  return nativeImageUrl(craft, url)
+}
+
+function hasCart(slug: string): boolean {
+  return cartSlugs().includes(slug)
+}
+
+async function saveRecent(term: string) {
+  const clean = term.trim().slice(0, 60)
+  if (!clean)
+    return
+  const next = [clean, ...recent().filter(t => t.toLowerCase() !== clean.toLowerCase())].slice(0, 8)
+  recent.set(next)
+  await craft.secureStorage?.set('tipami.native.recent_searches', JSON.stringify(next)).catch(() => {})
+}
+
+function openSearchQuery(term: string) {
+  void saveRecent(term)
+  void craft.navigation.open(`/discover?region=${encodeURIComponent(regionSlug())}&q=${encodeURIComponent(term)}`)
+}
+
+function openCategory(cat: { type: string, query: string }) {
+  const parts = [`region=${encodeURIComponent(regionSlug())}`]
+  if (cat.type)
+    parts.push(`type=${encodeURIComponent(cat.type)}`)
+  if (cat.query)
+    parts.push(`q=${encodeURIComponent(cat.query)}`)
+  void craft.navigation.open(`/discover?${parts.join('&')}`)
+}
+
+function onInput(value: string | { text?: string }) {
+  const text = typeof value === 'string' ? value : value.text ?? ''
+  query.set(text)
+  clearTimeout(searchTimer)
+  const trimmed = text.trim()
+  if (trimmed.length < 2) {
+    live.set({ places: [], dishes: [] })
+    searching.set(false)
+    return
+  }
+  searching.set(true)
+  searchTimer = setTimeout(async () => {
+    try {
+      const res = await api.readPublic(`/api/search/typeahead?q=${encodeURIComponent(trimmed)}&region=${encodeURIComponent(regionSlug())}`)
+      if (active && res.ok) {
+        live.set({
+          places: Array.isArray(res.body?.data?.places) ? res.body.data.places : [],
+          dishes: Array.isArray(res.body?.data?.dishes) ? res.body.data.dishes : [],
+        })
+      }
+    }
+    finally {
+      if (active)
+        searching.set(false)
+    }
+  }, 180)
+}
+
+async function load() {
+  try {
+    const rawRecent = await craft.secureStorage?.get('tipami.native.recent_searches')
+    if (rawRecent && active) {
+      const parsed = JSON.parse(rawRecent)
+      if (Array.isArray(parsed))
+        recent.set(parsed.map(String))
+    }
+    const buyer = await api.bindExistingSession().catch(() => null)
+    if (buyer && active) {
+      const rawIdx = await craft.secureStorage?.get(`tipami.carts.index:${api.origin}:${buyer.scope}`)
+      if (rawIdx) {
+        const list = JSON.parse(rawIdx)
+        if (Array.isArray(list))
+          cartSlugs.set(list.filter((c: any) => Number(c.itemCount) > 0).map((c: any) => String(c.slug)))
+      }
+    }
+    const res = buyer
+      ? await buyer.send(`/api/discover/search-hub?region=${encodeURIComponent(regionSlug())}`).catch(() => null)
+      : await api.readPublic(`/api/discover/search-hub?region=${encodeURIComponent(regionSlug())}`).catch(() => null)
+    if (active && res?.ok && res.body?.data)
+      hub.set(res.body.data)
+  }
+  catch {}
+}
+
+onMount(() => {
+  craft.navigation.setOptions({ title: copy.t('search_hub.title') })
+  if (craft.route.params?.region)
+    regionSlug.set(String(craft.route.params.region))
+  void load()
+  return () => {
+    active = false
+    clearTimeout(searchTimer)
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <NativeDesktopChrome active="search" showBack="true" @refresh="load()" />
+  <ScrollView class="flex-1 pb-8" testID="native-search-hub-scroll">
+    <View :class="ui.desktopNarrow">
+      <View class="mt-4 mx-4">
+        <TextInput
+          :class="ui.input"
+          :placeholder="copy.t('search_hub.placeholder')"
+          :value="query"
+          returnKeyType="search"
+          clearButtonMode="always"
+          testID="native-search-hub-input"
+          @input="onInput($event)"
+          @submit="openSearchQuery(query())"
+        />
+      </View>
+
+      {{-- Live results when typing --}}
+      <View :show="query().trim().length >= 2" class="gap-3 mt-4 mx-4" testID="native-search-hub-live">
+        <View :show="live().places.length > 0" :class="ui.group" class="mx-0">
+          <Pressable
+            :for="place in live().places"
+            :key="place.slug"
+            :class="ui.row"
+            class="border-b border-line"
+            @click="craft.navigation.open('/places/' + encodeURIComponent(place.slug))"
+          >
+            <View class="flex-1">
+              <Text :text="place.name" :class="ui.titleStrong" />
+              <Text :text="place.cuisine || place.city" :class="ui.caption" />
+            </View>
+            <Icon symbol="chevron.right" :class="ui.chevron" />
+          </Pressable>
+        </View>
+        <Button :class="ui.action" :title="copy.t('search.submit') + ' ' + query()" @click="openSearchQuery(query())" />
+      </View>
+
+      {{-- Discovery Hub when input is empty (Screenshot 4) --}}
+      <View :show="query().trim().length < 2">
+        <ScrollView :show="recent().length > 0" horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
+          <View class="flex-row gap-2">
+            <Pressable :for="term in recent()" :key="term" :class="ui.chip" class="flex-row gap-1.5 items-center" @click="openSearchQuery(term)">
+              <Icon symbol="clock" class="h-3.5 w-3.5 text-fg-soft" />
+              <Text :class="ui.chipText" :text="term" />
+            </Pressable>
+          </View>
+        </ScrollView>
+
+        <Text :show="hub().orderAgain.length > 0" :class="ui.sectionHeader" :text="copy.t('search_hub.order_again')" />
+        <ScrollView :show="hub().orderAgain.length > 0" horizontal class="px-4" showsHorizontalScrollIndicator="false" testID="native-search-order-again">
+          <View class="flex-row gap-3.5">
+            <Pressable
+              :for="place in hub().orderAgain"
+              :key="place.slug"
+              class="gap-1 items-center w-[82px]"
+              @click="craft.navigation.open('/places/' + encodeURIComponent(place.slug))"
+            >
+              <View class="relative">
+                <Image :show="photo(place.photo)" :source="{ uri: photo(place.photo) }" class="h-[68px] w-[68px] bg-surface-sunken rounded-full" resizeMode="cover" />
+                <View :show="hasCart(place.slug)" class="absolute right-0 top-0 items-center justify-center h-6 w-6 bg-inverse rounded-full">
+                  <Icon symbol="cart.fill" class="h-3.5 w-3.5 text-inverse-ink" />
+                </View>
+              </View>
+              <Text :text="place.name" class="font-semibold text-[12.5px] text-center text-fg" numberOfLines="1" />
+              <Text :text="place.etaMinutes + ' min'" :class="ui.caption" />
+            </Pressable>
+          </View>
+        </ScrollView>
+
+        <Text :show="hub().dishesYoullLove.length > 0" :class="ui.sectionHeader" :text="copy.t('search_hub.dishes_youll_love')" />
+        <View :show="hub().dishesYoullLove.length > 0" class="flex-row flex-wrap gap-3 px-4" testID="native-search-dishes">
+          <Pressable
+            :for="dish in hub().dishesYoullLove"
+            :key="dish.name"
+            class="gap-1.5 items-center w-[74px]"
+            @click="dish.businessSlug ? craft.navigation.open('/places/' + encodeURIComponent(dish.businessSlug)) : openSearchQuery(dish.query)"
+          >
+            <Image :show="photo(dish.photo)" :source="{ uri: photo(dish.photo) }" class="h-[68px] w-[68px] bg-surface-sunken rounded-[16px]" resizeMode="cover" />
+            <Text :text="dish.name" class="font-medium text-[12px] text-center text-fg" numberOfLines="2" />
+          </Pressable>
+        </View>
+
+        <Text :show="hub().topCategories.length > 0" :class="ui.sectionHeader" :text="copy.t('search_hub.top_categories')" />
+        <View :show="hub().topCategories.length > 0" :class="ui.group" testID="native-search-categories">
+          <Pressable
+            :for="cat in hub().topCategories"
+            :key="cat.id"
+            :class="ui.row"
+            class="border-b border-line"
+            @click="openCategory(cat)"
+          >
+            <View :class="ui.iconTileAccent">
+              <Icon symbol="fork.knife" :class="ui.iconGlyphAccent" />
+            </View>
+            <Text :text="cat.label" :class="ui.titleStrong" class="flex-1" />
+            <Icon symbol="chevron.right" :class="ui.chevron" />
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  </ScrollView>
+</View>

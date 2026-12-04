@@ -1,0 +1,264 @@
+<script server>
+import { t } from '../../app/Actions/Locale/translate'
+
+export const slug = String($props.slug || '')
+export const currency = String($props.currency || 'usd')
+export const cashbackPercent = Number($props.cashbackPercent || 20)
+export const cashbackCapCents = Number($props.cashbackCapCents || 2500)
+export const ridePerkPercent = Number($props.ridePerkPercent || 40)
+export const ridePerkCapCents = Number($props.ridePerkCapCents || 1000)
+
+const sym = currency.toLowerCase() === 'eur' ? '€' : '$'
+const capLabel = `${sym}${Math.round(cashbackCapCents / 100)}`
+const rideCapLabel = `${sym}${Math.round(ridePerkCapCents / 100)}`
+
+defineClientPayload({
+  resSlug: slug,
+  resCurrency: currency,
+  resCashbackPercent: cashbackPercent,
+  resCashbackCapCents: cashbackCapCents,
+})
+</script>
+
+<script client lang="ts">
+import type { ReservationSlot } from '../lib/commerce-extensions'
+import { apiGet, send } from '../functions/session'
+import { showToast } from '../functions/toast'
+
+const partySize = state(2)
+const dateOffset = state(0)
+const slots = state<ReservationSlot[]>([])
+const loadingSlots = state(false)
+const bookingOpen = state(false)
+const selectedSlot = state('')
+const guestName = state('')
+const guestPhone = state('')
+const notes = state('')
+const submitting = state(false)
+const bookingError = state('')
+const confirmed = state<{ confirmationCode: string, reservedDate: string, timeLabel: string, partySize: number } | null>(null)
+const infoOpen = state(false)
+
+function isoDateForOffset(offset: number): string {
+  const d = new Date(Date.now() + offset * 86400 * 1000)
+  return d.toISOString().slice(0, 10)
+}
+
+const dateLabel = derived(() => {
+  if (dateOffset() === 0)
+    return 'Today'
+  if (dateOffset() === 1)
+    return 'Tomorrow'
+  return isoDateForOffset(dateOffset())
+})
+
+async function loadSlots(): Promise<void> {
+  if (!resSlug)
+    return
+  loadingSlots.set(true)
+  try {
+    const date = isoDateForOffset(dateOffset())
+    const res = await apiGet(`/api/businesses/${encodeURIComponent(resSlug)}/reservations?date=${encodeURIComponent(date)}&partySize=${partySize()}`, 'no-store')
+    if (res.ok) {
+      const body = await res.json()
+      const list = Array.isArray(body?.data?.slots) ? body.data.slots : []
+      slots.set(list)
+      if (!selectedSlot() && list[0])
+        selectedSlot.set(list[0].time)
+    }
+  }
+  finally {
+    loadingSlots.set(false)
+  }
+}
+
+function openBooking(slotTime?: string): void {
+  if (slotTime)
+    selectedSlot.set(slotTime)
+  bookingOpen.set(true)
+  bookingError.set('')
+  if (slots().length === 0)
+    void loadSlots()
+}
+
+function changeParty(delta: number): void {
+  const next = Math.max(1, Math.min(12, partySize() + delta))
+  partySize.set(next)
+  void loadSlots()
+}
+
+function changeDay(offset: number): void {
+  dateOffset.set(offset)
+  selectedSlot.set('')
+  void loadSlots()
+}
+
+async function confirmReservation(): Promise<void> {
+  if (submitting())
+    return
+  bookingError.set('')
+  const chosenTime = selectedSlot() || slots()[0]?.time || '18:30'
+  if (guestName().trim().length < 2) {
+    bookingError.set('Enter your name to reserve a table.')
+    return
+  }
+  submitting.set(true)
+  try {
+    const res = await send(`/api/businesses/${encodeURIComponent(resSlug)}/reservations`, {
+      guestName: guestName().trim(),
+      guestPhone: guestPhone().trim(),
+      partySize: partySize(),
+      date: isoDateForOffset(dateOffset()),
+      time: chosenTime,
+      notes: notes().trim(),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok || !body?.data) {
+      bookingError.set(String(body?.message || 'Could not complete reservation.'))
+      return
+    }
+    confirmed.set({
+      confirmationCode: String(body.data.confirmationCode),
+      reservedDate: String(body.data.reservedDate),
+      timeLabel: String(body.data.timeLabel),
+      partySize: Number(body.data.partySize),
+    })
+    bookingOpen.set(false)
+    showToast(`Table reserved (${body.data.confirmationCode})`, 'success')
+  }
+  finally {
+    submitting.set(false)
+  }
+}
+
+void loadSlots()
+</script>
+
+<template>
+  <section id="reservations" class="mt-6 space-y-5 scroll-mt-24" aria-labelledby="place-reservations-heading" data-testid="place-reservation-section">
+    {{-- Coral notched reservation cashback ticket card (Screenshot 1) --}}
+    <div class="reservation-ticket-card">
+      <div class="flex gap-3.5 items-center">
+        <span class="reservation-ticket-seal" aria-hidden="true">
+          <i class="h-6 w-6 i-hugeicons-calendar-03"></i>
+        </span>
+        <div class="flex-1 min-w-0">
+          <p class="font-medium text-[12.5px] opacity-75">{{ t('dine_out.reservation_kicker') }}</p>
+          <p class="font-bold leading-tight text-[19px] tracking-[-0.02em]">
+            {{ cashbackPercent }}% {{ t('dine_out.back_in_cash') }}
+          </p>
+          <p class="flex flex-wrap gap-1.5 items-center mt-0.5 text-[13.5px] opacity-80">
+            <span>{{ t('dine_out.everyday_up_to', { cap: capLabel }) }}</span>
+            <button type="button" class="inline-flex items-center opacity-70 hover:opacity-100" aria-label="{{ t('common.info') }}" @click="infoOpen.set(!infoOpen())">
+              <i class="h-4 w-4 i-hugeicons-information-circle"></i>
+            </button>
+          </p>
+        </div>
+      </div>
+
+      <p :if="infoOpen()" x-cloak class="mt-3 leading-relaxed text-[12.5px] opacity-85">
+        {{ t('dine_out.cashback_terms', { percent: cashbackPercent, cap: capLabel }) }}
+      </p>
+
+      <div class="reservation-ticket-divider" aria-hidden="true"></div>
+
+      <button type="button" class="reservation-ticket-cta" data-testid="make-reservation-btn" @click="openBooking()">
+        {{ t('dine_out.make_reservation') }}
+      </button>
+    </div>
+
+    {{-- Reservations header + party/date pill + time slots + perk subtitle (Screenshot 1) --}}
+    <div>
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div>
+          <h2 id="place-reservations-heading" class="font-bold text-[22px] tracking-[-0.02em]">{{ t('dine_out.reservations_title') }}</h2>
+          <p class="flex gap-1.5 items-center mt-0.5 font-medium text-[13.5px]" style="color: #b91c1c">
+            <i class="h-3.5 w-3.5 i-hugeicons-discount-tag-02" aria-hidden="true"></i>
+            <span>{{ t('dine_out.ride_perk', { percent: ridePerkPercent, cap: rideCapLabel }) }}</span>
+          </p>
+        </div>
+
+        <div class="flex gap-1.5 items-center px-3 py-1.5 rounded-full" style="background: var(--paper-sunken); border: 1px solid var(--line)">
+          <i class="h-4 w-4 i-hugeicons-user-group" aria-hidden="true"></i>
+          <button type="button" class="px-1 font-bold" aria-label="Decrease party size" @click="changeParty(-1)">-</button>
+          <span class="font-semibold tabular-nums text-[13.5px]">{{ partySize() }}</span>
+          <button type="button" class="px-1 font-bold" aria-label="Increase party size" @click="changeParty(1)">+</button>
+          <span class="opacity-40">·</span>
+          <button type="button" class="font-semibold text-[13.5px]" @click="changeDay(dateOffset() === 0 ? 1 : 0)">{{ dateLabel() }}</button>
+        </div>
+      </div>
+
+      <div :if="confirmed()" x-cloak class="mt-4 p-4 rounded-2xl" style="background: var(--accent-soft); border: 1px solid var(--line)" data-testid="reservation-confirmed">
+        <p class="font-semibold text-[15px]">{{ t('dine_out.confirmed_title') }} · <span class="font-mono">{{ confirmed().confirmationCode }}</span></p>
+        <p class="mt-1 text-[13.5px]" style="color: var(--ink-soft)">
+          {{ confirmed().partySize }} {{ t('dine_out.guests') }} · {{ confirmed().reservedDate }} · {{ confirmed().timeLabel }}
+        </p>
+      </div>
+
+      <div :if="!loadingSlots() && slots().length > 0" x-cloak class="flex overflow-x-auto gap-2 mt-3.5 pb-1">
+        <button
+          :for="slot in slots().slice(0, 8)"
+          :key="slot.time"
+          type="button"
+          class="flex-none px-4 py-2 font-semibold tabular-nums text-[13.5px] rounded-xl transition-colors"
+          :style="selectedSlot() === slot.time ? 'background: #e11d1d; color: #fff' : 'background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink)'"
+          @click="openBooking(slot.time)"
+        >
+          {{ slot.label }}
+        </button>
+      </div>
+
+      {{-- Interactive booking form panel --}}
+      <div :if="bookingOpen()" x-cloak class="mt-4 p-5 space-y-3 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)" data-testid="reservation-form">
+        <div class="flex items-center justify-between">
+          <h3 class="font-semibold text-[16px]">{{ t('dine_out.confirm_heading') }}</h3>
+          <button type="button" class="font-medium text-[13px]" style="color: var(--ink-soft)" @click="bookingOpen.set(false)">{{ t('common.cancel') }}</button>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          <input
+            type="text"
+            maxlength="80"
+            placeholder="{{ t('account.your_name') }}"
+            :value="guestName()"
+            @input="guestName.set($event.target.value)"
+            class="px-3.5 py-2.5 text-[14px] rounded-xl"
+            style="background: var(--paper); border: 1px solid var(--line)"
+            data-testid="reservation-guest-name"
+          >
+          <input
+            type="tel"
+            maxlength="32"
+            placeholder="{{ t('dine_out.phone_optional') }}"
+            :value="guestPhone()"
+            @input="guestPhone.set($event.target.value)"
+            class="px-3.5 py-2.5 text-[14px] rounded-xl"
+            style="background: var(--paper); border: 1px solid var(--line)"
+          >
+        </div>
+
+        <input
+          type="text"
+          maxlength="200"
+          placeholder="{{ t('dine_out.notes_placeholder') }}"
+          :value="notes()"
+          @input="notes.set($event.target.value)"
+          class="px-3.5 py-2.5 w-full text-[14px] rounded-xl"
+          style="background: var(--paper); border: 1px solid var(--line)"
+        >
+
+        <p :if="bookingError()" class="font-medium text-[13px]" style="color: var(--accent)">{{ bookingError() }}</p>
+
+        <button
+          type="button"
+          class="reservation-ticket-cta"
+          :disabled="submitting()"
+          data-testid="reservation-submit-btn"
+          @click="confirmReservation()"
+        >
+          {{ submitting() ? t('common.loading') : t('dine_out.confirm_cta') }}
+        </button>
+      </div>
+    </div>
+  </section>
+</template>

@@ -21,6 +21,7 @@ import type { ActivityItem } from '../../app/Actions/Social/activity'
 import type { FeaturedCuratedList, FeaturedTaster } from '../../app/Actions/Social/discovery'
 import { nativeActivityItems, nativeActivityLine, nativeListPath, nativePersonPath } from '../functions/native-activity'
 import { nativeBusinessType, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
+import { updateDesktopDockBadge } from '../functions/native-desktop'
 import { nativeUi as ui } from '../functions/native-ui'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
@@ -38,6 +39,8 @@ const activeOrder = state<any>(null)
 const feed = state<ActivityItem[]>([])
 const tasters = state<FeaturedTaster[]>([])
 const featuredLists = state<FeaturedCuratedList[]>([])
+const mostBooked = state<Array<{ slug: string, name: string, ratingAverage: number, ratingCount: number, priceTier: number, distanceLabel: string, photo: string, cashbackPercent: number, currency: string }>>([])
+const passDismissed = state(false)
 const rescueBags = state<Array<{ id: number, businessSlug: string, businessName: string, title: string, rescuePriceCents: number, savingsPercent: number, currency: string, pickupStart: string, pickupEnd: string, quantityRemaining: number }>>([])
 let orderBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 let active = true
@@ -115,6 +118,7 @@ function switchRegion(slug: string) {
 function showOrder(order: any, buyer: typeof orderBuyer = null) {
   orderBuyer = buyer
   activeOrder.set(order)
+  updateDesktopDockBadge(craft, order ? 1 : 0)
 }
 
 async function trackOrder() {
@@ -144,16 +148,18 @@ async function loadBuyerOrders() {
  */
 async function loadFeed(version: number) {
   const selected = encodeURIComponent(region().slug)
-  const [activityRes, peopleRes, listsRes] = await Promise.all([
+  const [activityRes, peopleRes, listsRes, dineOutRes] = await Promise.all([
     api.readPublic(`/api/activity?region=${selected}&limit=4`).catch(() => null),
     api.readPublic(`/api/social/people?region=${selected}&limit=6`).catch(() => null),
     api.readPublic(`/api/social/lists?region=${selected}&limit=4`).catch(() => null),
+    api.readPublic(`/api/discover/dine-out?region=${selected}&limit=8`).catch(() => null),
   ])
   if (!active || version !== loadVersion)
     return
   feed.set(activityRes?.ok ? nativeActivityItems(activityRes.body) : [])
   tasters.set(peopleRes?.ok && Array.isArray(peopleRes.body?.data) ? peopleRes.body.data : [])
   featuredLists.set(listsRes?.ok && Array.isArray(listsRes.body?.data) ? listsRes.body.data : [])
+  mostBooked.set(dineOutRes?.ok && Array.isArray(dineOutRes.body?.data) ? dineOutRes.body.data : [])
 }
 
 function openPersonHandle(handle: string | null) {
@@ -230,7 +236,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="home" @refresh="load()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-home-scroll">
+    <View :class="ui.desktopWrap">
     <View :show="activeOrder">
       <ActiveOrderBanner
         testID="native-home-active-order"
@@ -257,13 +265,13 @@ onMount(() => {
     <Pressable
       testID="native-home-search"
       :class="ui.searchRow"
-      @click="openDiscover()"
+      @click="craft.navigation.open('/search?region=' + encodeURIComponent(regionSlug()))"
     >
       <Icon symbol="magnifyingglass" class="h-5 w-5 text-fg-soft" />
-      <Text class="flex-1 text-[17px] text-fg-soft" :text="copy.t('search.placeholder')" />
-      <View :class="ui.iconTileAccent">
-        <Icon symbol="slider.horizontal.3" :class="ui.iconGlyphAccent" />
-      </View>
+      <Text class="flex-1 text-[17px] text-fg-soft" :text="copy.t('search_hub.placeholder')" />
+      <Pressable class="items-center justify-center h-9 w-9 bg-accent-soft rounded-[11px]" testID="native-home-carts-btn" @click="craft.navigation.open('/carts')">
+        <Icon symbol="cart.fill" :class="ui.iconGlyphAccent" />
+      </Pressable>
     </Pressable>
 
     <ScrollView horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false">
@@ -283,11 +291,87 @@ onMount(() => {
         <Pressable :class="ui.chip" @click="openDiscover('partners=1')">
           <Text :class="ui.chipText" :text="copy.t('home.demo_kitchens')" />
         </Pressable>
+        <Pressable testID="native-home-rescue-chip" :class="ui.chip" @click="openDiscover('rescue=1')">
+          <Text :class="ui.chipText" :text="copy.t('tipami_features.rescue_tab')" />
+        </Pressable>
+        <Pressable testID="native-home-farms-chip" :class="ui.chip" @click="craft.navigation.open('/shares')">
+          <Text :class="ui.chipText" :text="copy.t('nav.farms')" />
+        </Pressable>
+        <Pressable testID="native-home-kitchens-chip" :class="ui.chip" @click="craft.navigation.open('/home-kitchens')">
+          <Text :class="ui.chipText" :text="copy.t('types.home_kitchen')" />
+        </Pressable>
         <Pressable testID="native-home-community-chip" :class="ui.chip" @click="openCommunity()">
           <Text :class="ui.chipText" :text="copy.t('social.community_title')" />
         </Pressable>
+        <Pressable testID="native-home-carts-chip" :class="ui.chip" @click="craft.navigation.open('/carts')">
+          <Text :class="ui.chipText" :text="copy.t('carts_screen.title')" />
+        </Pressable>
       </View>
     </ScrollView>
+
+    {{-- Screenshot 3: Dine-Out Map Preview + Most Booked + Membership Pass Ticket --}}
+    <View :show="mostBooked().length > 0" class="gap-3 mt-5" testID="native-home-dine-out">
+      <Pressable
+        :class="ui.card"
+        class="flex-row items-center justify-between py-4 bg-surface-raised border border-line"
+        testID="native-home-view-map"
+        @click="openDiscover('fulfilment=dinein')"
+      >
+        <View class="flex-row gap-2.5 items-center">
+          <View :class="ui.iconTileInfo">
+            <Icon symbol="map.fill" :class="ui.iconGlyphInfo" />
+          </View>
+          <View>
+            <Text :text="copy.t('dine_out.tab_label')" :class="ui.titleStrong" />
+            <Text :text="'2 · ' + copy.t('checkout.today') + ' · ' + copy.t('dine_out.anytime')" :class="ui.caption" />
+          </View>
+        </View>
+        <View :class="ui.pill">
+          <Text :class="ui.pillText" :text="copy.t('dine_out.view_map')" />
+        </View>
+      </Pressable>
+
+      <View class="flex-row items-center justify-between mt-1 mx-5">
+        <Text :text="copy.t('dine_out.most_booked')" class="font-semibold text-[22px] text-fg tracking-[-0.02em]" />
+        <Pressable :class="ui.pill" @click="openDiscover('fulfilment=dinein')">
+          <Icon symbol="arrow.right" class="h-4 w-4 text-fg" />
+        </Pressable>
+      </View>
+
+      <ScrollView horizontal class="px-4" showsHorizontalScrollIndicator="false">
+        <View class="flex-row gap-3">
+          <Pressable
+            :for="spot in mostBooked()"
+            :key="'booked-' + spot.slug"
+            class="overflow-hidden w-[212px] bg-panel border border-line rounded-[1.25rem]"
+            @click="craft.navigation.open('/places/' + encodeURIComponent(spot.slug))"
+          >
+            <View class="relative">
+              <Image :show="photo(spot.photo)" :source="{ uri: photo(spot.photo) }" class="h-[118px] w-[212px]" resizeMode="cover" />
+              <View :show="spot.cashbackPercent > 0" class="absolute left-2 top-2 px-2 py-1 bg-accent-solid rounded-[8px]">
+                <Text :text="spot.cashbackPercent + '% ' + copy.t('dine_out.back_in_cash')" class="font-semibold text-[11px] text-inverse-ink" />
+              </View>
+            </View>
+            <View class="gap-1 p-3">
+              <Text :text="spot.name" :class="ui.titleStrong" numberOfLines="1" />
+              <Text :text="spot.ratingAverage + ' ★ (' + spot.ratingCount + '+) · ' + nativePriceTier(spot.priceTier, nativeCurrencySymbol(spot.currency)) + ' · ' + spot.distanceLabel" :class="ui.caption" numberOfLines="1" />
+            </View>
+          </Pressable>
+        </View>
+      </ScrollView>
+
+      <View :show="!passDismissed()" :class="ui.card" class="flex-row gap-3 items-center border border-line" testID="native-pass-ticket">
+        <View :class="ui.iconTileAccent">
+          <Icon symbol="tag.fill" :class="ui.iconGlyphAccent" />
+        </View>
+        <Pressable class="flex-1" @click="craft.navigation.open('/account')">
+          <Text :text="copy.t('dine_out.pass_promo_banner')" :class="ui.titleStrong" />
+        </Pressable>
+        <Pressable class="items-center justify-center h-8 w-8 bg-surface-raised rounded-full" @click="passDismissed.set(true)">
+          <Icon symbol="xmark" class="h-3.5 w-3.5 text-fg-muted" />
+        </Pressable>
+      </View>
+    </View>
 
     <Text :class="ui.sectionHeader" :text="copy.t('native.browse.categories')" />
     <ScrollView horizontal class="px-4" showsHorizontalScrollIndicator="false">
@@ -318,12 +402,12 @@ onMount(() => {
     </View>
 
     <Text :show="partners().length" :class="ui.sectionHeader" :text="copy.t('home.orders_heading')" />
-    <View class="gap-4">
+    <View :class="ui.desktopGrid2">
       <Pressable
         :for="place in partners()"
         :key="place.slug"
         testID="native-home-partner-card"
-        :class="ui.listingCard"
+        :class="ui.desktopListingCard"
         @click="openPlace(place)"
       >
         <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-48 w-full" objectFit="cover" />
@@ -476,5 +560,6 @@ onMount(() => {
       :title="copy.t('native.browse.explore')"
       @click="openDiscover()"
     />
+    </View>
   </ScrollView>
 </View>

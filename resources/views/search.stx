@@ -1,0 +1,252 @@
+<script server>
+import { resolveRegion } from '../../app/Actions/Business/regions'
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+import { requestQuery } from '../../app/Actions/Request/context'
+
+const pageLocale = currentLocale()
+const searchRegion = resolveRegion(requestQuery().region, pageLocale)
+const searchPrefix = pageLocale === 'en' ? '' : `/${pageLocale}`
+const pageTitle = `${t('search_hub.title')} - Tipami`
+const pageDescription = t('meta.discover_description').replace('{region}', searchRegion.name)
+const canonicalPath = '/search'
+
+defineClientPayload({
+  searchRegionSlug: searchRegion.slug,
+  searchPrefix,
+})
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+  </head>
+
+  <body>
+    @include('chrome')
+
+    <main id="main-content" class="mx-auto pb-28 pt-5 px-4 sm:px-6 max-w-3xl" data-stx-content>
+      <form
+        action="{{ searchPrefix }}/discover"
+        method="get"
+        role="search"
+        class="flex gap-3 items-center px-4 min-h-[52px] rounded-full"
+        style="background: var(--paper-sunken); border: 1px solid var(--line)"
+        @submit="onSubmit()"
+      >
+        <input type="hidden" name="region" value="{{ searchRegion.slug }}">
+        <a href="{{ searchPrefix }}/" class="inline-flex items-center justify-center h-8 w-8 rounded-full hover:opacity-75" aria-label="{{ t('common.back') }}">
+          <i class="h-5 w-5 i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+        </a>
+        <input
+          type="search"
+          name="q"
+          autocomplete="off"
+          placeholder="{{ t('search_hub.placeholder') }}"
+          :value="query()"
+          @input="onInput($event.target.value)"
+          class="flex-1 min-w-0 text-[16px] bg-transparent outline-none"
+          data-testid="search-hub-input"
+        >
+        <button
+          :if="query()"
+          type="button"
+          class="inline-flex items-center justify-center h-7 w-7 rounded-full"
+          style="background: var(--line); color: var(--ink)"
+          aria-label="{{ t('discover.clear_search') }}"
+          @click="onInput('')"
+        >
+          <i class="h-3.5 w-3.5 i-hugeicons-cancel-01" aria-hidden="true"></i>
+        </button>
+      </form>
+
+      {{-- Instant live search results when typing --}}
+      <section :if="query().trim().length >= 2" x-cloak class="mt-6 space-y-5" data-testid="search-hub-live">
+        <div :if="searching()" class="space-y-3">
+          <div class="h-14 rounded-2xl skeleton"></div>
+          <div class="h-14 rounded-2xl skeleton"></div>
+        </div>
+
+        <div :if="!searching() && live().places.length > 0">
+          <h2 class="mb-2 font-semibold text-[15px]" style="color: var(--ink-soft)">{{ t('header_tools.typeahead_places') }}</h2>
+          <div class="overflow-hidden rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
+            <a :for="p in live().places" :key="p.slug" :href="placeHref(p.slug)" class="flex gap-3 items-center px-4 py-3 border-b last:border-b-0" style="border-color: var(--line)">
+              <i class="flex-none h-5 w-5" :class="'i-hugeicons-' + p.icon" aria-hidden="true"></i>
+              <div class="flex-1 min-w-0">
+                <p class="font-semibold text-[15px] truncate">{{ p.name }}</p>
+                <p class="text-[13px] truncate" style="color: var(--ink-soft)">{{ p.cuisine || p.city }}</p>
+              </div>
+              <i class="h-4 w-4 i-hugeicons-arrow-right-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+            </a>
+          </div>
+        </div>
+
+        <div :if="!searching() && live().dishes.length > 0">
+          <h2 class="mb-2 font-semibold text-[15px]" style="color: var(--ink-soft)">{{ t('header_tools.typeahead_dishes') }}</h2>
+          <div class="overflow-hidden rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
+            <a :for="d in live().dishes" :key="d.businessSlug + d.name" :href="placeHref(d.businessSlug) + '#menu'" class="flex gap-3 items-center px-4 py-3 border-b last:border-b-0" style="border-color: var(--line)">
+              <i class="flex-none h-5 w-5 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+              <div class="flex-1 min-w-0">
+                <p class="font-semibold text-[15px] truncate">{{ d.name }}</p>
+                <p class="text-[13px] truncate" style="color: var(--ink-soft)">{{ d.businessName }}</p>
+              </div>
+              <i class="h-4 w-4 i-hugeicons-arrow-right-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+            </a>
+          </div>
+        </div>
+
+        <a :href="discoverQueryHref(query())" class="justify-center w-full storefront-cta">
+          <i class="h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
+          <span>{{ t('search.submit') }} "{{ query() }}"</span>
+        </a>
+      </section>
+
+      {{-- Empty-query Discovery Hub matching Screenshot 4 --}}
+      <div :if="query().trim().length < 2" class="mt-5 space-y-8">
+        {{-- Recent searches 2-row pill chips --}}
+        <section :if="recent().length > 0" x-cloak aria-label="{{ t('header_tools.recent_searches') }}">
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="font-medium text-[14px]" style="color: var(--ink-soft)">{{ t('header_tools.recent_searches') }}</h2>
+            <button type="button" class="font-medium text-[12.5px] hover:underline" style="color: var(--ink-soft)" @click="clearRecent()">{{ t('header_tools.clear_recent') }}</button>
+          </div>
+          <div class="search-recent-rows">
+            <a :for="term in recent()" :key="term" :href="discoverQueryHref(term)" class="search-recent-pill">
+              <i class="h-4 w-4 i-hugeicons-clock-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+              <span>{{ term }}</span>
+            </a>
+          </div>
+        </section>
+
+        {{-- Order again circular avatar rail with cart indicator badge --}}
+        <section :if="hub().orderAgain.length > 0" x-cloak aria-labelledby="search-order-again-heading">
+          <h2 id="search-order-again-heading" class="mb-3 font-medium text-[15px]" style="color: var(--ink-soft)">{{ t('search_hub.order_again') }}</h2>
+          <div class="order-again-rail" data-testid="search-hub-order-again">
+            <a :for="place in hub().orderAgain" :key="place.slug" :href="placeHref(place.slug)" class="order-again-item">
+              <div class="order-again-avatar-wrap">
+                <img :if="place.photo" :src="place.photo" :alt="place.name" class="order-again-avatar" loading="lazy" decoding="async" width="96" height="96">
+                <span :if="hasCart(place.slug)" class="order-again-cart-badge" title="{{ t('carts_screen.in_cart') }}">
+                  <i class="h-3.5 w-3.5 i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
+                </span>
+              </div>
+              <span class="w-full font-semibold text-[13px] truncate">{{ place.name }}</span>
+              <span class="tabular-nums text-[12px]" style="color: var(--ink-soft)">{{ place.etaMinutes }} min</span>
+            </a>
+          </div>
+        </section>
+
+        {{-- Dishes you'll love 2-row visual grid --}}
+        <section :if="hub().dishesYoullLove.length > 0" x-cloak aria-labelledby="search-dishes-love-heading">
+          <h2 id="search-dishes-love-heading" class="mb-3 font-medium text-[15px]" style="color: var(--ink-soft)">{{ t('search_hub.dishes_youll_love') }}</h2>
+          <div class="dishes-love-grid" data-testid="search-hub-dishes">
+            <a :for="dish in hub().dishesYoullLove" :key="dish.name" :href="dish.businessSlug ? placeHref(dish.businessSlug) + '#menu' : discoverQueryHref(dish.query)" class="dish-love-tile">
+              <div class="dish-love-thumb">
+                <img :src="dish.photo" :alt="dish.name" loading="lazy" decoding="async" width="120" height="120">
+              </div>
+              <span class="font-medium leading-tight line-clamp-2 text-[12.5px]">{{ dish.name }}</span>
+            </a>
+          </div>
+        </section>
+
+        {{-- Top categories list --}}
+        <section :if="hub().topCategories.length > 0" x-cloak aria-labelledby="search-categories-heading">
+          <h2 id="search-categories-heading" class="mb-2 font-medium text-[15px]" style="color: var(--ink-soft)">{{ t('search_hub.top_categories') }}</h2>
+          <div data-testid="search-hub-categories">
+            <a :for="cat in hub().topCategories" :key="cat.id" :href="categoryHref(cat)" class="top-category-row">
+              <span class="inline-flex items-center justify-center h-9 w-9 rounded-xl" style="background: var(--accent-soft); color: var(--action)">
+                <i class="h-5 w-5" :class="'i-hugeicons-' + cat.icon" aria-hidden="true"></i>
+              </span>
+              <span class="flex-1">{{ cat.label }}</span>
+              <span :if="cat.count > 0" class="tabular-nums text-[13px]" style="color: var(--ink-soft)">{{ cat.count }}</span>
+            </a>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script client>
+      import type { SearchHubPayload } from '../../app/Actions/Social/discovery'
+      import { clearRecentSearches, readAllActiveCarts, readRecentSearches, saveRecentSearch } from '../functions/cart-badge'
+      import { apiGet } from '../functions/session'
+
+      const query = state('')
+      const recent = state<string[]>(readRecentSearches())
+      const activeCartSlugs = state<string[]>(readAllActiveCarts().map(c => c.slug))
+      const hub = state<SearchHubPayload>({ orderAgain: [], dishesYoullLove: [], topCategories: [] })
+      const live = state<{ places: any[], dishes: any[] }>({ places: [], dishes: [] })
+      const searching = state(false)
+      let timer: ReturnType<typeof setTimeout> | undefined
+
+      function placeHref(slug: string): string {
+        return `${searchPrefix}/places/${encodeURIComponent(slug)}`
+      }
+
+      function discoverQueryHref(term: string): string {
+        return `${searchPrefix}/discover?region=${encodeURIComponent(searchRegionSlug)}&q=${encodeURIComponent(term)}`
+      }
+
+      function categoryHref(cat: { type: string, query: string }): string {
+        const parts = [`region=${encodeURIComponent(searchRegionSlug)}`]
+        if (cat.type)
+          parts.push(`type=${encodeURIComponent(cat.type)}`)
+        if (cat.query)
+          parts.push(`q=${encodeURIComponent(cat.query)}`)
+        return `${searchPrefix}/discover?${parts.join('&')}`
+      }
+
+      function hasCart(slug: string): boolean {
+        return activeCartSlugs().includes(slug)
+      }
+
+      function clearRecent(): void {
+        recent.set(clearRecentSearches())
+      }
+
+      function onSubmit(): void {
+        if (query().trim())
+          recent.set(saveRecentSearch(query().trim()))
+      }
+
+      function onInput(value: string): void {
+        query.set(value)
+        clearTimeout(timer)
+        const trimmed = value.trim()
+        if (trimmed.length < 2) {
+          live.set({ places: [], dishes: [] })
+          searching.set(false)
+          return
+        }
+        searching.set(true)
+        timer = setTimeout(async () => {
+          try {
+            const res = await apiGet(`/api/search/typeahead?q=${encodeURIComponent(trimmed)}&region=${encodeURIComponent(searchRegionSlug)}`)
+            if (res.ok) {
+              const body = await res.json()
+              live.set({
+                places: Array.isArray(body?.data?.places) ? body.data.places : [],
+                dishes: Array.isArray(body?.data?.dishes) ? body.data.dishes : [],
+              })
+            }
+          }
+          finally {
+            searching.set(false)
+          }
+        }, 180)
+      }
+
+      async function loadHub(): Promise<void> {
+        try {
+          const res = await apiGet(`/api/discover/search-hub?region=${encodeURIComponent(searchRegionSlug)}`, 'no-store')
+          if (res.ok) {
+            const body = await res.json()
+            if (body?.data)
+              hub.set(body.data)
+          }
+        }
+        catch {}
+      }
+
+      void loadHub()
+    </script>
+    @include('footer')
+  </body>
+</html>

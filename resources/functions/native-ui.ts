@@ -106,4 +106,15 @@ export const nativeUi = {
   socialAppleText: 'text-[16px] font-semibold text-inverse-ink',
   socialGoogle: 'flex-row items-center justify-center gap-2.5 min-h-[52px] px-4 rounded-control bg-panel border border-line',
   socialGoogleText: 'text-[16px] font-semibold text-fg',
+
+  // Responsive macOS desktop layout primitives (zero effect on 390px phones;
+  // frames wide 1280px windows into web-matching centered columns and multi-column grids).
+  desktopWrap: 'w-full md:max-w-[1160px] md:self-center md:px-4',
+  desktopNarrow: 'w-full md:max-w-[820px] md:self-center md:px-4',
+  desktopGrid2: 'gap-4 md:flex-row md:flex-wrap md:px-4',
+  desktopListingCard: 'mx-4 md:mx-0 md:w-[48.5%] overflow-hidden rounded-[1.5rem] bg-panel border border-line',
+  desktopCard2: 'mx-4 md:mx-0 md:w-[48.5%] p-4 rounded-panel bg-panel border border-line',
+  desktopSplit: 'gap-4 md:flex-row md:items-start',
+  desktopMain: 'flex-1',
+  desktopAside: 'w-full md:w-[340px]',
 } as const

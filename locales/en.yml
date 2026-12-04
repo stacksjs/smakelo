@@ -854,6 +854,10 @@ common:
   retry: Try again
   error: Something went wrong.
   saved: Saved
+  back: Back
+  done: Done
+  close: Close
+  info: Info
 
 claims:
   title: Claims
@@ -2915,3 +2919,136 @@ farms_page:
   member_hint: "Already subscribed to a harvest box? Sign in to track your next delivery, pause a week, or update your drop-off address."
   grower_head: "Grow food locally? Run your harvest shares on Tipami."
   grower_body: "Set your box sizes, harvest days, and farmstand or delivery zones once. Tipami builds your packing list each week and pays out your box price directly."
+
+desktop_app:
+  back: "Back"
+  refresh: "Refresh"
+  search_placeholder: "Search restaurants, dishes, farms..."
+  ops_title: "Operations & Marketplace Config"
+  ops_intro: "Configure feature flags, loyalty stamp rules, Rescue Bag discounts, Locals' Choice thresholds, and pending restaurant claims across Web, iOS, Android, and macOS."
+  ops_denied_title: "Operations access required"
+  ops_denied_body: "Sign in with an operations account to manage marketplace feature flags, loyalty rules, and ownership claims."
+  ops_tab_config: "Marketplace Config"
+  ops_tab_claims: "Claims"
+  ops_flags_title: "Feature flags"
+  ops_thresholds_title: "Thresholds & rewards"
+  ops_enabled: "Enabled"
+  ops_paused: "Paused"
+  ops_save: "Save marketplace settings"
+  ops_saving: "Saving..."
+  ops_saved: "Marketplace configuration saved."
+  ops_no_claims: "No pending claims"
+  ops_no_claims_body: "All restaurant, farm, and home kitchen ownership requests have been reviewed."
+  ops_approve: "Approve"
+  ops_reject: "Reject"
+  ops_claim_approved: "Ownership claim approved."
+  ops_claim_rejected: "Ownership claim rejected."
+  hide_my_allergens: "Hide my allergens"
+  diet_vegan: "Vegan"
+  diet_vegetarian: "Vegetarian"
+  diet_gluten_free: "Gluten-free"
+  diet_halal: "Halal"
+  group_qr_hint: "Scan with any phone to join this group order and add dishes under your own name."
+  story_owner_placeholder: "Owner or chef name"
+  story_headline_placeholder: "Headline"
+  story_body_placeholder: "Tell diners your kitchen story"
+  story_dish_placeholder: "Owner's favorite dish"
+  story_photo_placeholder: "Team photo URL (https://...)"
+  rescue_title_placeholder: "Rescue Bag title (e.g. Evening Bakery Surprise)"
+  rescue_orig_price: "Original price"
+  rescue_price: "Rescue price"
+  rescue_qty: "Qty"
+  rescue_start: "Pickup start (19:30)"
+  rescue_end: "Pickup end (21:00)"
+  rescue_duplicate: "Duplicate"
+  stamps_required: "Stamps required"
+  reward_discount: "Reward discount (%)"
+  save_stamp_card: "Save stamp card"
+
+carts_screen:
+  title: Carts
+  lede: View and manage all your active store carts in one place.
+  empty_title: No active carts yet
+  empty_body: Add dishes from any local kitchen and your carts will wait right here.
+  subtotal_prefix: "Subtotal:"
+  deliver_to: Deliver to
+  view_cart: View cart
+  view_store: View store
+  remove_cart: Remove cart
+  item_one: item
+  item_many: items
+  in_cart: Items in cart
+
+search_hub:
+  title: Search
+  placeholder: Search Tipami
+  order_again: Order again
+  dishes_youll_love: Dishes you'll love
+  top_categories: Top categories
+
+dine_out:
+  tab_label: Dine out
+  ride: Ride
+  price: Price
+  party_size: Party size
+  anytime: Anytime
+  lunch: Lunch
+  dinner: Dinner
+  view_map: View map
+  most_booked: Most booked
+  see_all: See all dine out places
+  back_in_cash: back in Tipami Cash
+  pass_promo_banner: 60% off of a year of Tipami Pass
+  reservation_kicker: Reservation
+  everyday_up_to: "Everyday · Up to {cap} off"
+  cashback_terms: "Earn {percent}% back in Tipami Cash (up to {cap}) when you dine out on a confirmed reservation."
+  make_reservation: Make reservation
+  reservations_title: Reservations
+  ride_perk: "{percent}% off your ride perk (up to {cap})"
+  confirmed_title: Reservation confirmed
+  guests: guests
+  confirm_heading: Confirm table reservation
+  phone_optional: Phone (optional)
+  notes_placeholder: Seating or occasion note (optional)
+  confirm_cta: Confirm reservation
+  see_all_photos: See all
+  tab_about: About
+  tab_support: Support
+  tab_more: More to explore
+  phone: Phone
+  price_range: Price range
+  payment_options: Payment options
+  dress_code: Dress code
+  dining_style: Dining style
+  parking: Parking
+  help: Help
+  see_all_dine_out: See all dine out restaurants
+
+pickup_map:
+  promo_banner: 5% off eligible pickup orders
+  spots_near_you: Pickup spots near you
+  hide_map: Hide map
+
+orders_screen:
+  all_orders: All orders
+  reorder: Reorder
+  how_was_order: How was your order?
+  rated_thanks: Thanks for rating your order
+
+dish_drawer:
+  photo_reward_prefix: Earn
+  photo_reward_body: Tipami Cash when your photo is selected for the menu. Upload your photo after delivery.
+  photo_reward_help: After your order is delivered, open your order receipt to upload a clear dish photo. Selected photos earn instant Tipami Cash credit.
+  most_popular: Most popular
+  ordered_label: Ordered
+  choose_up_to: Choose up to
+  allergy_requests: Allergy requests
+  allergy_default_notice: Store cannot accommodate in-app food allergy requests
+  add_sides: Add sides
+  add_desserts: Add desserts
+  add_qty_prefix: Add
+  to_cart_suffix: to cart
+
+place_sections:
+  nav: Place sections
+  quick_facts: Quick facts

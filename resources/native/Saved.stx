@@ -19,6 +19,8 @@ const { copy } = useNativeCopy(craft, 'nav.favorites')
 
 const places = state<any[]>([])
 const myLists = state<Array<{ slug: string, title: string, city: string, itemCount: number }>>([])
+const searchQuery = state('')
+const selectedCity = state('')
 const signedIn = state(false)
 const showCreateList = state(false)
 const newListTitle = state('')
@@ -33,6 +35,27 @@ let active = true
 let loadVersion = 0
 let sessionVersion = 0
 let listBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
+
+const savedCities = derived(() => {
+  const seen = new Set<string>()
+  for (const place of places()) {
+    if (place?.city)
+      seen.add(String(place.city))
+  }
+  return [...seen].sort()
+})
+
+const filteredPlaces = derived(() => {
+  const q = searchQuery().trim().toLowerCase()
+  const city = selectedCity()
+  return places().filter((place) => {
+    if (city && place?.city !== city)
+      return false
+    if (!q)
+      return true
+    return `${place?.name || ''} ${place?.cuisine || ''} ${place?.city || ''}`.toLowerCase().includes(q)
+  })
+})
 
 function photo(place: any): string {
   return nativeImageUrl(craft, place?.photo)
@@ -162,7 +185,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="saved" @refresh="load()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-saved-scroll">
+    <View :class="ui.desktopWrap">
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
     <View :if="loading() && !places().length">
       <LoadingScreen variant="cards" />
@@ -179,8 +204,33 @@ onMount(() => {
       />
     </View>
 
-    <View class="gap-4 mt-4">
-      <View :for="place in places()" :key="place.slug" :class="ui.listingCard">
+    <View :show="places().length > 0" class="gap-2.5 mt-4 mx-4" testID="native-saved-filters">
+      <TextInput
+        :class="ui.input"
+        :placeholder="copy.t('search.placeholder')"
+        :value="searchQuery"
+        testID="native-saved-search"
+        @input="searchQuery.set($event)"
+      />
+      <ScrollView :show="savedCities().length > 1" horizontal showsHorizontalScrollIndicator="false">
+        <View class="flex-row gap-2">
+          <Pressable :class="selectedCity() === '' ? ui.chipActive : ui.chip" @click="selectedCity.set('')">
+            <Text :class="selectedCity() === '' ? ui.chipActiveText : ui.chipText" :text="copy.t('studio.all')" />
+          </Pressable>
+          <Pressable
+            :for="city in savedCities()"
+            :key="city"
+            :class="selectedCity() === city ? ui.chipActive : ui.chip"
+            @click="selectedCity.set(city)"
+          >
+            <Text :class="selectedCity() === city ? ui.chipActiveText : ui.chipText" :text="city" />
+          </Pressable>
+        </View>
+      </ScrollView>
+    </View>
+
+    <View :class="ui.desktopGrid2" class="mt-4">
+      <View :for="place in filteredPlaces()" :key="place.slug" :class="ui.desktopListingCard">
         <Pressable @click="craft.navigation.open('/places/' + encodeURIComponent(place.slug))">
           <Image :show="photo(place)" :source="{ uri: photo(place) }" class="h-48 w-full" objectFit="cover" />
           <View class="gap-1 p-4">
@@ -246,6 +296,7 @@ onMount(() => {
           <Icon symbol="chevron.right" :class="ui.chevron" />
         </Pressable>
       </View>
+    </View>
     </View>
   </ScrollView>
 </View>

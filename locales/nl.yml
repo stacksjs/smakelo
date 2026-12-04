@@ -853,6 +853,10 @@ common:
   retry: Opnieuw proberen
   error: Er ging iets mis.
   saved: Opgeslagen
+  back: Terug
+  done: Klaar
+  close: Sluiten
+  info: Info
 
 claims:
   title: Claims
@@ -2913,3 +2917,136 @@ farms_page:
   member_hint: "Heb je al een boerderijkist? Log in om je volgende levering te volgen, een week te pauzeren of je bezorgadres te wijzigen."
   grower_head: "Teel je lokaal voedsel? Beheer je oogstkisten direct op Tipami."
   grower_body: "Stel kistformaten, oogstdagen en afhaal- of bezorgzones één keer in. Tipami maakt elke week je paklijst en betaalt de kistprijs direct uit."
+
+desktop_app:
+  back: "Terug"
+  refresh: "Vernieuwen"
+  search_placeholder: "Zoek restaurants, gerechten, boerderijen..."
+  ops_title: "Beheer & Marktplaatsconfiguratie"
+  ops_intro: "Beheer functievlaggen, stempelkaartregels, Reddingszak-kortingen, keurmerkdrempels en openstaande restaurantclaims voor Web, iOS, Android en macOS."
+  ops_denied_title: "Beheerderstoegang vereist"
+  ops_denied_body: "Log in met een beheerdersaccount om functievlaggen, loyaliteitsregels en eigendomsclaims te beheren."
+  ops_tab_config: "Marktplaats"
+  ops_tab_claims: "Claims"
+  ops_flags_title: "Functievlaggen"
+  ops_thresholds_title: "Drempels & beloningen"
+  ops_enabled: "Ingeschakeld"
+  ops_paused: "Gepauzeerd"
+  ops_save: "Instellingen opslaan"
+  ops_saving: "Opslaan..."
+  ops_saved: "Marktplaatsconfiguratie opgeslagen."
+  ops_no_claims: "Geen openstaande claims"
+  ops_no_claims_body: "Alle eigendomsverzoeken van restaurants, boerderijen en thuiskeukens zijn beoordeeld."
+  ops_approve: "Goedkeuren"
+  ops_reject: "Afwijzen"
+  ops_claim_approved: "Eigendomsclaim goedgekeurd."
+  ops_claim_rejected: "Eigendomsclaim afgewezen."
+  hide_my_allergens: "Verberg mijn allergenen"
+  diet_vegan: "Vegan"
+  diet_vegetarian: "Vegetarisch"
+  diet_gluten_free: "Glutenvrij"
+  diet_halal: "Halal"
+  group_qr_hint: "Scan met een telefoon om deel te nemen aan deze groepsbestelling en onder je eigen naam gerechten toe te voegen."
+  story_owner_placeholder: "Naam eigenaar of chef"
+  story_headline_placeholder: "Koptekst"
+  story_body_placeholder: "Vertel gasten het verhaal van jullie keuken"
+  story_dish_placeholder: "Favoriete gerecht van de eigenaar"
+  story_photo_placeholder: "Teamfoto-URL (https://...)"
+  rescue_title_placeholder: "Titel Reddingszak (bijv. Avond Verrassing)"
+  rescue_orig_price: "Originele prijs"
+  rescue_price: "Reddingsprijs"
+  rescue_qty: "Aantal"
+  rescue_start: "Ophalen vanaf (19:30)"
+  rescue_end: "Ophalen tot (21:00)"
+  rescue_duplicate: "Dupliceren"
+  stamps_required: "Benodigde stempels"
+  reward_discount: "Beloningskorting (%)"
+  save_stamp_card: "Stempelkaart opslaan"
+
+carts_screen:
+  title: Winkelwagens
+  lede: Bekijk en beheer al je actieve winkelwagens op één plek.
+  empty_title: Nog geen actieve winkelwagens
+  empty_body: Voeg gerechten toe bij een lokale keuken en je winkelwagens wachten hier.
+  subtotal_prefix: "Subtotaal:"
+  deliver_to: Bezorgen op
+  view_cart: Winkelwagen bekijken
+  view_store: Zaak bekijken
+  remove_cart: Winkelwagen verwijderen
+  item_one: item
+  item_many: items
+  in_cart: Items in winkelwagen
+
+search_hub:
+  title: Zoeken
+  placeholder: Zoek op Tipami
+  order_again: Opnieuw bestellen
+  dishes_youll_love: Gerechten voor jou
+  top_categories: Topcategorieën
+
+dine_out:
+  tab_label: Uit eten
+  ride: Rit
+  price: Prijs
+  party_size: Personen
+  anytime: Altijd
+  lunch: Lunch
+  dinner: Diner
+  view_map: Bekijk kaart
+  most_booked: Meest geboekt
+  see_all: Alle restaurants bekijken
+  back_in_cash: terug in Tipami Cash
+  pass_promo_banner: 60% korting op een jaar Tipami Pass
+  reservation_kicker: Reservering
+  everyday_up_to: "Elke dag · Tot {cap} korting"
+  cashback_terms: "Ontvang {percent}% terug in Tipami Cash (tot {cap}) bij een bevestigde tafelreservering."
+  make_reservation: Reserveren
+  reservations_title: Reserveringen
+  ride_perk: "{percent}% korting op je ritvoordeel (tot {cap})"
+  confirmed_title: Reservering bevestigd
+  guests: gasten
+  confirm_heading: Tafelreservering bevestigen
+  phone_optional: Telefoon (optioneel)
+  notes_placeholder: Zitplaats- of gelegenheidsnotitie (optioneel)
+  confirm_cta: Reservering bevestigen
+  see_all_photos: Alles bekijken
+  tab_about: Over
+  tab_support: Support
+  tab_more: Meer ontdekken
+  phone: Telefoon
+  price_range: Prijsklasse
+  payment_options: Betaalopties
+  dress_code: Dresscode
+  dining_style: Stijl
+  parking: Parkeren
+  help: Hulp
+  see_all_dine_out: Alle restaurants bekijken
+
+pickup_map:
+  promo_banner: 5% korting op geschikte afhaalbestellingen
+  spots_near_you: Afhaalplekken in de buurt
+  hide_map: Kaart verbergen
+
+orders_screen:
+  all_orders: Alle bestellingen
+  reorder: Opnieuw bestellen
+  how_was_order: Hoe was je bestelling?
+  rated_thanks: Bedankt voor je beoordeling
+
+dish_drawer:
+  photo_reward_prefix: Verdien
+  photo_reward_body: Tipami Cash wanneer je foto wordt gekozen voor het menu. Upload je foto na bezorging.
+  photo_reward_help: Upload na bezorging via je bestelbon een foto van het gerecht. Gekozen foto's ontvangen direct Tipami Cash.
+  most_popular: Meest populair
+  ordered_label: Besteld
+  choose_up_to: Kies maximaal
+  allergy_requests: Allergieverzoeken
+  allergy_default_notice: Deze zaak kan geen in-app allergieverzoeken verwerken
+  add_sides: Bijgerechten toevoegen
+  add_desserts: Desserts toevoegen
+  add_qty_prefix: Voeg
+  to_cart_suffix: toe aan winkelwagen
+
+place_sections:
+  nav: Secties
+  quick_facts: Snelle feiten

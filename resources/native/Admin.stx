@@ -1,0 +1,336 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import { createNativeApi, onNativeSessionChange } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { nativeUi as ui } from '../functions/native-ui'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
+
+type FeatureKey =
+  | 'loyalty'
+  | 'rescueBags'
+  | 'localsSeal'
+  | 'merchantReferrals'
+  | 'groupOrdering'
+  | 'restaurantStory'
+  | 'tastePreferences'
+
+interface ClaimRow {
+  id: number
+  businessName: string
+  businessSlug: string
+  claimantName: string
+  claimantEmail: string
+  role?: string
+  note?: string
+  status: string
+}
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'nav.admin', false)
+
+const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
+const denied = state(false)
+const saving = state(false)
+const error = state('')
+const notice = state('')
+const claimsList = state<ClaimRow[]>([])
+const activeSection = state<'config' | 'claims'>('config')
+
+const features = state<Record<FeatureKey, boolean>>({
+  loyalty: true,
+  rescueBags: true,
+  localsSeal: true,
+  merchantReferrals: true,
+  groupOrdering: true,
+  restaurantStory: true,
+  tastePreferences: true,
+})
+const loyaltyTarget = state('5')
+const loyaltyPercent = state('50')
+const surplusMinDiscount = state('30')
+const localsMinFiveStar = state('3')
+const merchantBonusUsd = state('5000')
+const merchantBonusEur = state('5000')
+
+let active = true
+let loadVersion = 0
+let adminSession: Awaited<ReturnType<typeof api.bindSession>> | null = null
+
+const featureRows: Array<{ key: FeatureKey, labelKey: string }> = [
+  { key: 'loyalty', labelKey: 'tipami_features.admin_feat_loyalty' },
+  { key: 'rescueBags', labelKey: 'tipami_features.admin_feat_rescue' },
+  { key: 'localsSeal', labelKey: 'tipami_features.admin_feat_locals' },
+  { key: 'merchantReferrals', labelKey: 'tipami_features.admin_feat_referrals' },
+  { key: 'groupOrdering', labelKey: 'tipami_features.admin_feat_group' },
+  { key: 'restaurantStory', labelKey: 'tipami_features.admin_feat_story' },
+  { key: 'tastePreferences', labelKey: 'tipami_features.admin_feat_taste' },
+]
+
+const pendingClaims = derived(() => claimsList().filter(item => item.status === 'pending'))
+
+function toggleFeature(key: FeatureKey) {
+  void craft.haptics?.selection?.()
+  const current = features()
+  features.set({ ...current, [key]: !current[key] })
+}
+
+async function load() {
+  const version = ++loadVersion
+  loading.set(true)
+  error.set('')
+  denied.set(false)
+  try {
+    const session = await api.bindSession()
+    const meRes = await session.send('/api/me')
+    if (!active || version !== loadVersion)
+      return
+    const permissions: string[] = Array.isArray(meRes.body?.data?.permissions) ? meRes.body.data.permissions : []
+    const canAdmin = Boolean(meRes.body?.data?.admin) || permissions.includes('payments.review') || permissions.includes('claims.read')
+    if (!meRes.ok || !canAdmin) {
+      adminSession = null
+      denied.set(true)
+      return
+    }
+    adminSession = session
+    const [cfgRes, claimsRes] = await Promise.all([
+      session.send('/api/config/marketplace').catch(() => null),
+      session.send('/api/claims?status=pending').catch(() => null),
+    ])
+    if (!active || version !== loadVersion)
+      return
+    const cfg = cfgRes?.body?.data
+    if (cfg?.features)
+      features.set({ ...features(), ...cfg.features })
+    if (cfg?.loyalty) {
+      loyaltyTarget.set(String(cfg.loyalty.defaultTargetStamps ?? 5))
+      loyaltyPercent.set(String(cfg.loyalty.defaultRewardPercent ?? 50))
+    }
+    if (cfg?.surplus)
+      surplusMinDiscount.set(String(cfg.surplus.minDiscountPercent ?? 30))
+    if (cfg?.localsSeal)
+      localsMinFiveStar.set(String(cfg.localsSeal.minFiveStarReviews ?? 3))
+    if (cfg?.merchantReferrals) {
+      merchantBonusUsd.set(String(cfg.merchantReferrals.bonusCentsUsd ?? 5000))
+      merchantBonusEur.set(String(cfg.merchantReferrals.bonusCentsEur ?? 5000))
+    }
+    claimsList.set(Array.isArray(claimsRes?.body?.data) ? claimsRes.body.data : [])
+  }
+  catch {
+    if (active && version === loadVersion)
+      error.set('Could not load marketplace configuration.')
+  }
+  finally {
+    if (active && version === loadVersion)
+      loading.set(false)
+  }
+}
+
+async function saveConfig() {
+  if (!adminSession || saving())
+    return
+  saving.set(true)
+  error.set('')
+  notice.set('')
+  try {
+    const res = await adminSession.send('/api/admin/marketplace-config', 'POST', {
+      features: features(),
+      loyalty: {
+        defaultTargetStamps: Math.max(1, Number(loyaltyTarget()) || 5),
+        defaultRewardPercent: Math.min(90, Math.max(5, Number(loyaltyPercent()) || 50)),
+      },
+      surplus: {
+        minDiscountPercent: Math.min(90, Math.max(10, Number(surplusMinDiscount()) || 30)),
+      },
+      localsSeal: {
+        minFiveStarReviews: Math.max(1, Number(localsMinFiveStar()) || 3),
+      },
+      merchantReferrals: {
+        bonusCentsUsd: Math.max(0, Number(merchantBonusUsd()) || 5000),
+        bonusCentsEur: Math.max(0, Number(merchantBonusEur()) || 5000),
+      },
+    })
+    if (!active)
+      return
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not save marketplace config.'))
+      return
+    }
+    void craft.haptics?.notification?.('success')
+    notice.set(copy.t('desktop_app.ops_saved'))
+  }
+  finally {
+    if (active)
+      saving.set(false)
+  }
+}
+
+async function decide(claimId: number, decision: 'approve' | 'reject') {
+  if (!adminSession || saving())
+    return
+  saving.set(true)
+  error.set('')
+  notice.set('')
+  try {
+    const res = await adminSession.send(`/api/claims/${claimId}/${decision}`, 'POST', {})
+    if (!active)
+      return
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not update claim.'))
+      return
+    }
+    void craft.haptics?.notification?.('success')
+    notice.set(copy.t(decision === 'approve' ? 'desktop_app.ops_claim_approved' : 'desktop_app.ops_claim_rejected'))
+    claimsList.set(claimsList().filter(c => c.id !== claimId))
+  }
+  finally {
+    if (active)
+      saving.set(false)
+  }
+}
+
+onMount(() => {
+  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  if (craft.navigation.isFocused())
+    void load()
+  return () => {
+    active = false
+    unsubAppear()
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <NativeDesktopChrome active="account" :showBack="true" @refresh="load()" />
+  <ScrollView class="flex-1 pb-10" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-admin-scroll">
+    <View :class="ui.desktopNarrow">
+      <View :if="loading()">
+        <LoadingScreen variant="cards" testID="native-admin-loading" />
+      </View>
+
+      <View :show="!loading() && denied()">
+        <EmptyStateCard
+          symbol="lock.fill"
+          icon="i-hugeicons-lock-key"
+          :title="copy.t('desktop_app.ops_denied_title')"
+          :description="copy.t('desktop_app.ops_denied_body')"
+          :actionLabel="copy.t('nav.account')"
+          testID="native-admin-denied"
+          @action="craft.navigation.open('/account')"
+        />
+      </View>
+
+      <View :show="!loading() && !denied()" class="gap-4 mt-4">
+        <View :class="ui.card" class="gap-1.5 border border-line">
+          <Text :text="copy.t('desktop_app.ops_title')" :class="ui.heading" />
+          <Text :text="copy.t('desktop_app.ops_intro')" :class="ui.subtitle" />
+        </View>
+
+        <View class="flex-row gap-2 mx-4">
+          <Pressable
+            class="flex-1"
+            :class="activeSection() === 'config' ? ui.chipActive : ui.chip"
+            testID="native-admin-tab-config"
+            @click="activeSection.set('config')"
+          >
+            <Text :class="activeSection() === 'config' ? ui.chipActiveText : ui.chipText" :text="copy.t('desktop_app.ops_tab_config')" />
+          </Pressable>
+          <Pressable
+            class="flex-1"
+            :class="activeSection() === 'claims' ? ui.chipActive : ui.chip"
+            testID="native-admin-tab-claims"
+            @click="activeSection.set('claims')"
+          >
+            <Text :class="activeSection() === 'claims' ? ui.chipActiveText : ui.chipText" :text="copy.t('desktop_app.ops_tab_claims') + ' (' + pendingClaims().length + ')'" />
+          </Pressable>
+        </View>
+
+        <Text :show="error()" :text="error()" :class="ui.danger" class="mx-4" />
+        <Text :show="notice()" :text="notice()" class="mx-4 font-semibold text-[14px] text-success" />
+
+        <View :show="activeSection() === 'config'" class="gap-4" testID="native-admin-config">
+          <View :class="ui.card" class="gap-3 border border-line">
+            <Text :text="copy.t('desktop_app.ops_flags_title')" class="font-semibold text-[18px] text-fg" />
+            <Pressable
+              :for="item in featureRows"
+              :key="item.key"
+              class="flex-row gap-3 items-center justify-between py-2 border-b border-line"
+              :testID="'native-admin-flag-' + item.key"
+              @click="toggleFeature(item.key)"
+            >
+              <Text :text="copy.t(item.labelKey)" class="flex-1 text-[15px] text-fg" />
+              <Text :class="features()[item.key] ? ui.ratingBadge : ui.badge" :text="copy.t(features()[item.key] ? 'desktop_app.ops_enabled' : 'desktop_app.ops_paused')" />
+            </Pressable>
+          </View>
+
+          <View :class="ui.card" class="gap-3 border border-line">
+            <Text :text="copy.t('desktop_app.ops_thresholds_title')" class="font-semibold text-[18px] text-fg" />
+            <View class="gap-1.5">
+              <Text :text="copy.t('tipami_features.admin_loyalty_target')" :class="ui.caption" />
+              <TextInput :class="ui.input" keyboardType="number-pad" :value="loyaltyTarget" @input="loyaltyTarget.set($event)" />
+            </View>
+            <View class="gap-1.5">
+              <Text :text="copy.t('tipami_features.admin_loyalty_percent')" :class="ui.caption" />
+              <TextInput :class="ui.input" keyboardType="number-pad" :value="loyaltyPercent" @input="loyaltyPercent.set($event)" />
+            </View>
+            <View class="gap-1.5">
+              <Text :text="copy.t('tipami_features.admin_surplus_min')" :class="ui.caption" />
+              <TextInput :class="ui.input" keyboardType="number-pad" :value="surplusMinDiscount" @input="surplusMinDiscount.set($event)" />
+            </View>
+            <View class="gap-1.5">
+              <Text :text="copy.t('tipami_features.admin_locals_five')" :class="ui.caption" />
+              <TextInput :class="ui.input" keyboardType="number-pad" :value="localsMinFiveStar" @input="localsMinFiveStar.set($event)" />
+            </View>
+            <View class="gap-1.5">
+              <Text :text="copy.t('tipami_features.admin_ref_usd')" :class="ui.caption" />
+              <TextInput :class="ui.input" keyboardType="number-pad" :value="merchantBonusUsd" @input="merchantBonusUsd.set($event)" />
+            </View>
+            <View class="gap-1.5">
+              <Text :text="copy.t('tipami_features.admin_ref_eur')" :class="ui.caption" />
+              <TextInput :class="ui.input" keyboardType="number-pad" :value="merchantBonusEur" @input="merchantBonusEur.set($event)" />
+            </View>
+            <Button
+              :class="ui.action"
+              :disabled="saving()"
+              testID="native-admin-save"
+              :title="copy.t(saving() ? 'desktop_app.ops_saving' : 'desktop_app.ops_save')"
+              @click="saveConfig()"
+            />
+          </View>
+        </View>
+
+        <View :show="activeSection() === 'claims'" class="gap-3" testID="native-admin-claims">
+          <View :show="!pendingClaims().length">
+            <EmptyStateCard
+              symbol="checkmark.seal.fill"
+              icon="i-hugeicons-checkmark-circle-02"
+              :title="copy.t('desktop_app.ops_no_claims')"
+              :description="copy.t('desktop_app.ops_no_claims_body')"
+              :actionShow="false"
+            />
+          </View>
+          <View
+            :for="claim in pendingClaims()"
+            :key="claim.id"
+            :class="ui.card"
+            class="gap-2 border border-line"
+            :testID="'native-admin-claim-' + claim.id"
+          >
+            <Text :text="claim.businessName || claim.businessSlug" class="font-semibold text-[17px] text-fg" />
+            <Text :text="[claim.claimantName, claim.claimantEmail, claim.role].filter(Boolean).join(' · ')" :class="ui.caption" />
+            <Text :show="claim.note" :text="claim.note || ''" :class="ui.subtitle" />
+            <View class="flex-row gap-2 mt-1">
+              <Button class="flex-1" :class="ui.action" :disabled="saving()" :title="copy.t('desktop_app.ops_approve')" @click="decide(claim.id, 'approve')" />
+              <Pressable class="flex-1" :class="ui.secondary" :disabled="saving()" @click="decide(claim.id, 'reject')">
+                <Text :class="ui.secondaryText" :text="copy.t('desktop_app.ops_reject')" />
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </View>
+    </View>
+  </ScrollView>
+</View>

@@ -16,6 +16,8 @@ const mobileUrl = new URL(appUrl.includes('://') ? appUrl : `https://${appUrl}`)
 const nativeScreens = {
   '/': 'Home',
   '/discover': 'Discover',
+  '/search': 'Search',
+  '/carts': 'Carts',
   '/community': 'Community',
   '/places/:slug': 'Place',
   '/people/:handle': 'Person',
@@ -25,11 +27,13 @@ const nativeScreens = {
   '/saved': 'Saved',
   '/orders': 'Orders',
   '/shares': 'Shares',
+  '/home-kitchens': 'HomeKitchens',
   '/track': 'Track',
   '/rate': 'Rate',
   '/account': 'Account',
   '/courier': 'Courier',
   '/operator/:slug': 'Operator',
+  '/admin': 'Admin',
 }
 
 const nativeTabs = [

@@ -342,5 +342,27 @@ export async function rateOrder(token: string, buyer: Buyer, body: any): Promise
   return orderRating(token, buyer)
 }
 
+/** Inline 1-to-5 star quick rating submitted straight from the Orders history screen. */
+export async function quickRateOrder(
+  orderId: number,
+  buyer: Buyer,
+  stars: number,
+): Promise<{ ok: true, orderId: number, stars: number } | Refusal> {
+  if (!Number.isSafeInteger(orderId) || orderId < 1)
+    return { ok: false, status: 422, reason: 'Invalid order.' }
+
+  const row = await db.selectFrom('orders')
+    .where('id', '=', orderId)
+    .select(['tracking_token'])
+    .executeTakeFirst() as { tracking_token?: string | null } | undefined
+  if (!row?.tracking_token)
+    return { ok: false, status: 404, reason: 'Order not found.' }
+
+  const result = await rateOrder(String(row.tracking_token), buyer, { stars })
+  if (!result.ok)
+    return result
+  return { ok: true, orderId, stars: Math.round(Number(stars)) }
+}
+
 /** A refusal raised inside the transaction, so everything written before it is undone. */
 class RatingRefused extends Error {}

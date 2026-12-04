@@ -103,6 +103,40 @@ function menuAnchor(name: string): string {
             <p class="mt-4 font-medium text-[14px]" style="color: var(--ink-soft)">{{ t('checkout.market_orders_paused') }}</p>
           @endif
 
+          <div class="place-service-strip" role="group" aria-label="{{ t('discover.fulfilment_label') }}">
+            <div class="place-service-segmented">
+              <button type="button" class="place-service-seg-btn" :aria-pressed="placeMode() === 'delivery' ? 'true' : 'false'" @click="selectPlaceMode('delivery')">
+                <i class="h-4 w-4 i-hugeicons-bicycle-01" aria-hidden="true"></i>
+                <span>{{ t('order.delivery') }}</span>
+              </button>
+              <button type="button" class="place-service-seg-btn" :aria-pressed="placeMode() === 'pickup' ? 'true' : 'false'" @click="selectPlaceMode('pickup')">
+                <i class="h-4 w-4 i-hugeicons-shopping-bag-02" aria-hidden="true"></i>
+                <span>{{ t('order.pickup') }}</span>
+              </button>
+              <button type="button" class="place-service-seg-btn" :aria-pressed="placeMode() === 'dineout' ? 'true' : 'false'" @click="selectPlaceMode('dineout')">
+                <i class="h-4 w-4 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+                <span>{{ t('dine_out.tab_label') }}</span>
+              </button>
+            </div>
+            <a href="#place-map" class="place-service-ride-btn">
+              <i class="h-4 w-4 i-hugeicons-car-01" aria-hidden="true"></i>
+              <span>{{ t('dine_out.ride') }}</span>
+            </a>
+          </div>
+
+          <div class="place-quick-split" aria-label="{{ t('place_sections.quick_facts') }}">
+            <div class="place-quick-split-cell">
+              <span class="font-semibold text-[13px]">{{ t('discover.cuisine') }}</span>
+              <span class="text-[13.5px]" style="color: var(--ink-soft)">{{ vm.cuisine || vm.typeLabel }}</span>
+            </div>
+            <div class="place-quick-split-cell">
+              <span class="font-semibold text-[13px]">{{ t('dine_out.price') }}</span>
+              <span class="font-semibold text-[13.5px] tracking-wider">
+                <span>{{ vm.priceLabel }}</span><span style="opacity: 0.25">{{ (vm.currency === 'eur' ? '€' : '$').repeat(Math.max(0, 4 - vm.priceTier)) }}</span>
+              </span>
+            </div>
+          </div>
+
           <div class="flex flex-wrap gap-2 items-center mt-5">
             @if (vm.menu.length > 0)
               <a href="#menu" class="storefront-cta">{{ t('business.menu') }} <i class="h-4 w-4 i-hugeicons-arrow-down-01" aria-hidden="true"></i></a>
@@ -120,11 +154,50 @@ function menuAnchor(name: string): string {
             @include('place-share')
           </div>
         </div>
-        <div class="flex items-center justify-center cover" data-blur="{{ vm.photoBlur }}" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
+        <div class="flex relative items-center justify-center cover" data-blur="{{ vm.photoBlur }}" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
           <i class="cover-mark w-14 h-14 {{ vm.iconClass }}" aria-hidden="true"></i>
           <img class="cover-photo" src="{{ vm.photo }}" srcset="{{ vm.photoSrcset }}" sizes="(min-width: 1280px) 550px, (min-width: 640px) 48vw, 92vw" alt="" fetchpriority="high" decoding="async" width="800" height="560">
+          @if (vm.photos.length > 0)
+            <button
+              type="button"
+              @click="openLightbox(0)"
+              class="inline-flex absolute bottom-3 right-3 z-10 gap-1.5 items-center px-3 py-1.5 font-semibold text-[13px] text-white rounded-full backdrop-blur-md"
+              style="background: rgba(0, 0, 0, 0.56)"
+            >
+              <span>{{ t('dine_out.see_all_photos') }}</span>
+              <i class="h-4 w-4 i-hugeicons-image-02" aria-hidden="true"></i>
+            </button>
+          @endif
         </div>
       </section>
+
+      {{-- Sticky section tab bar matching Screenshot 2 (Menu | About | Support | More to explore) --}}
+      <nav class="place-sticky-tabs" aria-label="{{ t('place_sections.nav') }}">
+        <a href="#menu" class="place-sticky-tab" :aria-current="placeTab() === 'menu' ? 'true' : 'false'" @click="placeTab.set('menu')">
+          <i class="h-4 w-4 i-hugeicons-menu-01" aria-hidden="true"></i>
+          <span>{{ t('business.menu') }}</span>
+        </a>
+        <a href="#about" class="place-sticky-tab" :aria-current="placeTab() === 'about' ? 'true' : 'false'" @click="placeTab.set('about')">
+          <span>{{ t('dine_out.tab_about') }}</span>
+        </a>
+        <a href="#support" class="place-sticky-tab" :aria-current="placeTab() === 'support' ? 'true' : 'false'" @click="placeTab.set('support')">
+          <span>{{ t('dine_out.tab_support') }}</span>
+        </a>
+        <a href="#more-to-explore" class="place-sticky-tab" :aria-current="placeTab() === 'more' ? 'true' : 'false'" @click="placeTab.set('more')">
+          <span>{{ t('dine_out.tab_more') }}</span>
+        </a>
+      </nav>
+
+      @if (vm.diningProfile.reservationOffer.enabled)
+        <PlaceReservationCard
+          slug="{{ vm.slug }}"
+          currency="{{ vm.currency }}"
+          cashbackPercent="{{ vm.diningProfile.reservationOffer.cashbackPercent }}"
+          cashbackCapCents="{{ vm.diningProfile.reservationOffer.cashbackCapCents }}"
+          ridePerkPercent="{{ vm.diningProfile.reservationOffer.ridePerkPercent }}"
+          ridePerkCapCents="{{ vm.diningProfile.reservationOffer.ridePerkCapCents }}"
+        />
+      @endif
 
       @include('place-group-banner')
 
@@ -881,6 +954,82 @@ function menuAnchor(name: string): string {
             </dl>
           </section>
 
+          <section id="about" class="mt-5 scroll-mt-24" aria-labelledby="about-heading" data-testid="place-about-section">
+            <h2 id="about-heading" class="mb-3 font-bold text-[20px] tracking-[-0.02em]">{{ t('dine_out.tab_about') }}</h2>
+            <div class="place-about-list">
+              @if (vm.phone)
+                <a href="{{ vm.phoneLink || ('tel:' + vm.phone) }}" class="place-about-row hover:opacity-80">
+                  <span class="place-about-icon"><i class="h-5 w-5 i-hugeicons-call" aria-hidden="true"></i></span>
+                  <div class="flex-1 min-w-0">
+                    <p class="font-semibold text-[14.5px]">{{ t('dine_out.phone') }}</p>
+                    <p class="tabular-nums text-[13.5px]" style="color: var(--ink-soft)">{{ vm.phone }}</p>
+                  </div>
+                  <i class="h-4 w-4 i-hugeicons-arrow-right-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+                </a>
+              @endif
+              <div class="place-about-row">
+                <span class="place-about-icon"><i class="h-5 w-5 i-hugeicons-money-03" aria-hidden="true"></i></span>
+                <div class="flex-1 min-w-0">
+                  <p class="font-semibold text-[14.5px]">{{ t('dine_out.price_range') }}</p>
+                  <p class="text-[13.5px]" style="color: var(--ink-soft)">{{ vm.diningProfile.dining.priceRange }}</p>
+                </div>
+              </div>
+              <div class="place-about-row">
+                <span class="place-about-icon"><i class="h-5 w-5 i-hugeicons-credit-card" aria-hidden="true"></i></span>
+                <div class="flex-1 min-w-0">
+                  <p class="font-semibold text-[14.5px]">{{ t('dine_out.payment_options') }}</p>
+                  <p class="text-[13.5px] truncate" style="color: var(--ink-soft)">{{ vm.diningProfile.dining.paymentOptions.join(', ') }}</p>
+                </div>
+              </div>
+              <div class="place-about-row">
+                <span class="place-about-icon"><i class="h-5 w-5 i-hugeicons-restaurant-01" aria-hidden="true"></i></span>
+                <div class="flex-1 min-w-0">
+                  <p class="font-semibold text-[14.5px]">{{ t('discover.cuisine') }}</p>
+                  <p class="text-[13.5px]" style="color: var(--ink-soft)">{{ vm.diningProfile.dining.cuisine }}</p>
+                </div>
+              </div>
+              <div class="place-about-row">
+                <span class="place-about-icon"><i class="h-5 w-5 i-hugeicons-t-shirt" aria-hidden="true"></i></span>
+                <div class="flex-1 min-w-0">
+                  <p class="font-semibold text-[14.5px]">{{ t('dine_out.dress_code') }}</p>
+                  <p class="text-[13.5px]" style="color: var(--ink-soft)">{{ vm.diningProfile.dining.dressCode }}</p>
+                </div>
+              </div>
+              <div class="place-about-row">
+                <span class="place-about-icon"><i class="h-5 w-5 i-hugeicons-serving-food" aria-hidden="true"></i></span>
+                <div class="flex-1 min-w-0">
+                  <p class="font-semibold text-[14.5px]">{{ t('dine_out.dining_style') }}</p>
+                  <p class="text-[13.5px]" style="color: var(--ink-soft)">{{ vm.diningProfile.dining.diningStyle }}</p>
+                </div>
+              </div>
+              <div class="place-about-row">
+                <span class="place-about-icon"><i class="h-5 w-5 i-hugeicons-parking-area-circle" aria-hidden="true"></i></span>
+                <div class="flex-1 min-w-0">
+                  <p class="font-semibold text-[14.5px]">{{ t('dine_out.parking') }}</p>
+                  <p class="text-[13.5px]" style="color: var(--ink-soft)">{{ vm.diningProfile.dining.parking }}</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="support" class="mt-6 scroll-mt-24" aria-labelledby="support-heading">
+            <h2 id="support-heading" class="mb-3 font-bold text-[20px] tracking-[-0.02em]">{{ t('dine_out.tab_support') }}</h2>
+            <div class="place-about-list">
+              <a href="{{ placeLocale === 'en' ? '' : '/' + placeLocale }}/orders" class="place-about-row hover:opacity-80">
+                <span class="place-about-icon"><i class="h-5 w-5 i-hugeicons-help-circle" aria-hidden="true"></i></span>
+                <span class="flex-1 font-semibold text-[15px]">{{ t('dine_out.help') }}</span>
+                <i class="h-4 w-4 i-hugeicons-arrow-right-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+              </a>
+            </div>
+          </section>
+
+          <section id="more-to-explore" class="mt-6 scroll-mt-24" aria-labelledby="more-explore-heading">
+            <h2 id="more-explore-heading" class="mb-3 font-bold text-[20px] tracking-[-0.02em]">{{ t('dine_out.tab_more') }}</h2>
+            <a href="{{ placeDiscoverHref }}?fulfilment=dinein" class="multi-cart-secondary">
+              {{ t('dine_out.see_all_dine_out') }}
+            </a>
+          </section>
+
           <div class="mt-5">
             <div id="place-map" ref="placeMapElement" class="overflow-hidden h-[240px] w-full rounded-2xl isolate" style="background: var(--market-surface)"></div>
             @include('map-attribution')
@@ -902,28 +1051,120 @@ function menuAnchor(name: string): string {
       panelStyle="background: var(--paper-raised); color: var(--ink)"
       backdropClass="bg-black/40"
     >
-      <div :if="config()" class="place-drawer-content">
-        <div class="flex overflow-hidden relative items-center justify-center h-44 rounded-[1.25rem] cover" :data-blur="config().item.photoBlur" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
+      <div :if="config()" class="place-drawer-content pb-6">
+        <div class="flex overflow-hidden relative items-center justify-center h-52 rounded-[1.25rem] cover" :data-blur="config().item.photoBlur" style="--h: {{ vm.hue }}; --h2: {{ vm.hueEnd }}">
           <i class="h-10 w-10 cover-mark" :class="config().item.iconClass"></i>
-          <img class="cover-photo" :src="config().item.photo" alt="" decoding="async" width="400" height="280">
+          <img class="cover-photo" :src="config().item.photo" alt="" decoding="async" width="600" height="400">
         </div>
 
-        <h2 class="mt-5 font-semibold text-[22px] tracking-[-0.02em]">{{ config().item.name }}</h2>
+        <h2 class="mt-5 font-bold text-[24px] tracking-[-0.025em]">{{ config().item.name }}</h2>
+        <p class="mt-0.5 font-semibold tabular-nums text-[17px]">{{ price(config().item.priceCents) }}</p>
         <p :if="itemById(config().item.id)?.availableAtMenuTime === false" class="mt-2 text-sm" style="color: var(--ink-soft)">{{ t('menu_availability.unavailable') }}</p>
         <p class="mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ config().item.description }}</p>
         <p :if="config().item.allergens.length > 0" class="mt-2 text-[12px]" style="color: var(--ink-soft)">{{ allergenLine(config().item.allergens) }}</p>
 
-        {{-- What has to be chosen, and what may be. --}}
-        <div :for="group in config().item.groups" x-cloak class="mt-5 pt-5 border-t" style="border-color: var(--line)">
-          <p class="font-medium text-[13px]">
-            {{ group.name }}
-            <span class="ml-1 text-[12px]" style="color: var(--ink-soft)">{{ groupRule(group) }}</span>
+        {{-- Screenshot 8: Menu Photo Cashback Reward Card --}}
+        <div :if="config().item.photoRewardCents > 0" class="photo-reward-card" data-testid="dish-photo-reward">
+          <span class="inline-flex items-center justify-center shrink-0 h-11 w-11 rounded-xl" style="background: #fff; color: #e11d1d">
+            <i class="h-6 w-6 i-hugeicons-camera-02" aria-hidden="true"></i>
+          </span>
+          <p class="flex-1 font-medium leading-snug text-[13.5px]">
+            {{ t('dish_drawer.photo_reward_prefix') }} {{ price(config().item.photoRewardCents) }} {{ t('dish_drawer.photo_reward_body') }}
           </p>
+          <button type="button" class="inline-flex items-center justify-center shrink-0 h-8 w-8 rounded-full opacity-75 hover:opacity-100" aria-label="{{ t('common.info') }}" @click="photoRewardInfoOpen.set(!photoRewardInfoOpen())">
+            <i class="h-4 w-4 i-hugeicons-information-circle" aria-hidden="true"></i>
+          </button>
+        </div>
+        <p :if="photoRewardInfoOpen()" x-cloak class="mt-2 px-3 py-2 text-[12.5px] rounded-xl" style="background: var(--paper-sunken); color: var(--ink-soft)">
+          {{ t('dish_drawer.photo_reward_help') }}
+        </p>
+
+        {{-- Screenshot 8: Most popular preset combinations horizontal radio carousel --}}
+        <div :if="config().item.popularPresets && config().item.popularPresets.length > 0" class="mt-5 pt-4 border-t" style="border-color: var(--line)" data-testid="dish-popular-presets">
+          <p class="mb-2.5 font-semibold text-[15px]">{{ t('dish_drawer.most_popular') }}</p>
+          <div class="popular-preset-rail">
+            <button
+              :for="preset in config().item.popularPresets"
+              :key="preset.rank"
+              type="button"
+              class="popular-preset-card"
+              :aria-pressed="isPresetActive(preset) ? 'true' : 'false'"
+              @click="applyPreset(preset)"
+            >
+              <div class="min-w-0">
+                <p class="font-semibold text-[14px]">#{{ preset.rank }} {{ t('dish_drawer.ordered_label') }} ({{ preset.countLabel }})</p>
+                <p class="mt-0.5 text-[13px] truncate" style="color: var(--ink-soft)">{{ preset.summary }}</p>
+              </div>
+              <span class="popular-preset-radio" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+
+        {{-- Screenshots 8, 9, 10: Modifier Groups (radio-list, 3-column visual-grid, checkbox-list) --}}
+        <div :for="group in config().item.groups" x-cloak class="mt-5 pt-5 border-t" style="border-color: var(--line)">
+          <div class="flex gap-2 items-center justify-between">
+            <div>
+              <p class="font-bold text-[17px] tracking-[-0.02em]">{{ group.name }}</p>
+              <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">
+                <span :if="group.max > 1">{{ t('dish_drawer.choose_up_to') }} {{ group.max }}</span>
+                <span :if="group.max <= 1">{{ groupRule(group) }}</span>
+              </p>
+            </div>
+            <span
+              :if="group.min > 0"
+              class="px-2.5 py-1 font-semibold text-[12px] rounded-full"
+              style="background: var(--paper-sunken); color: var(--ink)"
+            >{{ t('checkout.group_required') }}</span>
+          </div>
           <p :if="group.description" class="mt-1 text-[13px]" style="color: var(--ink-soft)">{{ group.description }}</p>
 
-          <div class="flex flex-wrap gap-2 mt-3">
+          {{-- 3-column Visual Add-on Grid (Screenshot 9) --}}
+          <div :if="group.layout === 'visual-grid'" class="modifier-visual-grid">
             <button
-              :for="option in group.options" x-cloak
+              :for="option in group.options"
+              :key="option.id"
+              type="button"
+              class="modifier-visual-card"
+              :aria-pressed="chosenIn(group.id, option.id) ? 'true' : 'false'"
+              @click="toggleChoice(group, option.id)"
+            >
+              <span class="modifier-visual-thumb">
+                <img :if="option.photo" :src="option.photo" alt="" loading="lazy" decoding="async" width="80" height="80">
+                <i :if="!option.photo" class="h-5 w-5 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+              </span>
+              <span class="font-medium leading-tight line-clamp-2 text-[12.5px]">{{ option.name }}</span>
+              <span :if="option.priceDeltaCents !== 0" class="tabular-nums text-[12px]" style="color: var(--ink-soft)">{{ optionPrice(option) }}</span>
+            </button>
+          </div>
+
+          {{-- Checkbox / Removal List (Screenshots 9 & 10) --}}
+          <div :if="group.layout === 'checkbox-list'" class="mt-2">
+            <button
+              :for="option in group.options"
+              :key="option.id"
+              type="button"
+              class="modifier-check-row"
+              :aria-pressed="chosenIn(group.id, option.id) ? 'true' : 'false'"
+              @click="toggleChoice(group, option.id)"
+            >
+              <div class="flex gap-3 items-center min-w-0">
+                <span :if="option.photo && option.priceDeltaCents > 0" class="shrink-0 !h-11 !w-11 modifier-visual-thumb">
+                  <img :src="option.photo" alt="" loading="lazy" decoding="async" width="64" height="64">
+                </span>
+                <div class="min-w-0">
+                  <p class="font-medium text-[15px]">{{ option.name }}</p>
+                  <p :if="option.priceDeltaCents !== 0" class="tabular-nums text-[13px]" style="color: var(--ink-soft)">{{ optionPrice(option) }}</p>
+                </div>
+              </div>
+              <span class="modifier-checkbox-box" aria-hidden="true">✓</span>
+            </button>
+          </div>
+
+          {{-- Required / Single-choice Radio List (Screenshot 8) --}}
+          <div :if="group.layout !== 'visual-grid' && group.layout !== 'checkbox-list'" class="flex flex-wrap gap-2 mt-3">
+            <button
+              :for="option in group.options"
+              :key="option.id"
               type="button"
               @click="toggleChoice(group, option.id)"
               :aria-pressed="chosenIn(group.id, option.id) ? 'true' : 'false'"
@@ -932,11 +1173,16 @@ function menuAnchor(name: string): string {
           </div>
         </div>
 
-        {{-- A note to the kitchen.
-
-          The order API has taken a per-line note all along and nothing ever
-          sent one, so "no onions" had nowhere to go but a review. --}}
+        {{-- Screenshot 10: Allergy requests policy + Kitchen note --}}
         <div class="mt-5 pt-5 border-t" style="border-color: var(--line)">
+          <div class="flex gap-3 items-start mb-4 pb-4 border-b" style="border-color: var(--line)">
+            <i class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-leaf-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+            <div>
+              <p class="font-semibold text-[14.5px]" :style="config().item.allergyPolicy?.acceptsInAppRequests ? '' : 'color: var(--ink-soft)'">{{ t('dish_drawer.allergy_requests') }}</p>
+              <p class="mt-0.5 text-[13px]" style="color: var(--ink-soft)">{{ config().item.allergyPolicy?.notice || t('dish_drawer.allergy_default_notice') }}</p>
+            </div>
+          </div>
+
           <label class="font-medium text-[13px]" for="item-note">{{ t('cart.note_label') }}</label>
           <textarea
             id="item-note"
@@ -950,37 +1196,110 @@ function menuAnchor(name: string): string {
           ></textarea>
         </div>
 
-        <p :if="config().error" class="mt-4 px-4 py-3 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ config().error }}</p>
-
-        <div class="flex gap-3 items-center mt-5 pt-5 border-t" style="border-color: var(--line)">
-          <div class="flex gap-1 items-center shrink-0 p-1 rounded-full" style="border: 1px solid var(--line)">
+        {{-- Quantity Stepper Pill (Screenshot 10) --}}
+        <div class="mt-5">
+          <div class="inline-flex gap-2 items-center px-2 py-1 rounded-full" style="background: var(--paper-sunken); border: 1px solid var(--line)">
             <button
+              type="button"
               @click="setConfigQuantity(config().quantity - 1)"
-              class="flex items-center justify-center h-8 w-8 rounded-full duration-500 transition-all active:scale-90"
-              style="color: var(--ink-soft)"
+              class="flex items-center justify-center h-9 w-9 rounded-full duration-300 transition-all active:scale-90"
+              style="color: var(--ink)"
               aria-label="{{ t('cart.remove_one') }}"
             >
-              <i class="h-3.5 w-3.5 i-hugeicons-minus-sign"></i>
+              <i class="h-4 w-4 i-hugeicons-minus-sign"></i>
             </button>
-            <span class="w-7 font-medium tabular-nums text-[15px] text-center">{{ config().quantity }}</span>
+            <span class="w-8 font-semibold tabular-nums text-[16px] text-center">{{ config().quantity }}</span>
             <button
+              type="button"
               @click="setConfigQuantity(config().quantity + 1)"
-              class="flex items-center justify-center h-8 w-8 rounded-full duration-500 transition-all active:scale-90"
-              style="color: var(--ink-soft)"
+              class="flex items-center justify-center h-9 w-9 rounded-full duration-300 transition-all active:scale-90"
+              style="color: var(--ink)"
               aria-label="{{ t('cart.add_one') }}"
             >
-              <i class="h-3.5 w-3.5 i-hugeicons-plus-sign"></i>
+              <i class="h-4 w-4 i-hugeicons-plus-sign"></i>
             </button>
           </div>
+        </div>
 
+        {{-- Screenshot 10: Add sides cross-sell list --}}
+        <div :if="configCrossSell().sides.length > 0" class="mt-6 pt-5 border-t" style="border-color: var(--line)" data-testid="dish-add-sides">
+          <h3 class="mb-2 font-bold text-[19px] tracking-[-0.02em]">{{ t('dish_drawer.add_sides') }}</h3>
+          <div>
+            <div :for="side in configCrossSell().sides" :key="'side-' + side.id" class="cross-sell-row">
+              <span class="shrink-0 !h-14 !w-14 modifier-visual-thumb">
+                <img :if="side.photo" :src="side.photo" alt="" loading="lazy" decoding="async" width="80" height="80">
+              </span>
+              <div class="flex-1 min-w-0">
+                <p class="font-semibold leading-snug text-[15px]">{{ side.name }}</p>
+                <p class="mt-0.5 tabular-nums text-[14px]" style="color: var(--ink-soft)">{{ price(side.priceCents) }}</p>
+                <span :if="side.popular" class="mt-1 popular-green-badge">{{ t('checkout.popular') }}</span>
+              </div>
+              <button type="button" class="cross-sell-plus-btn" :aria-label="'Add ' + side.name" @click="quickAddCrossSell(side.id)">
+                <span :if="qtyOf(side.id) > 0" class="font-bold text-[13px]">{{ qtyOf(side.id) }}</span>
+                <i :if="qtyOf(side.id) === 0" class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {{-- Screenshot 11: Add desserts cross-sell list --}}
+        <div :if="configCrossSell().desserts.length > 0" class="mt-6 pt-5 border-t" style="border-color: var(--line)" data-testid="dish-add-desserts">
+          <h3 class="mb-2 font-bold text-[19px] tracking-[-0.02em]">{{ t('dish_drawer.add_desserts') }}</h3>
+          <div>
+            <div :for="dessert in configCrossSell().desserts" :key="'dessert-' + dessert.id" class="cross-sell-row">
+              <span class="shrink-0 !h-14 !w-14 modifier-visual-thumb">
+                <img :if="dessert.photo" :src="dessert.photo" alt="" loading="lazy" decoding="async" width="80" height="80">
+              </span>
+              <div class="flex-1 min-w-0">
+                <p class="font-semibold leading-snug text-[15px]">{{ dessert.name }}</p>
+                <p class="mt-0.5 tabular-nums text-[14px]" style="color: var(--ink-soft)">{{ price(dessert.priceCents) }}</p>
+                <span :if="dessert.popular" class="mt-1 popular-green-badge">{{ t('checkout.popular') }}</span>
+              </div>
+              <button type="button" class="cross-sell-plus-btn" :aria-label="'Add ' + dessert.name" @click="quickAddCrossSell(dessert.id)">
+                <span :if="qtyOf(dessert.id) > 0" class="font-bold text-[13px]">{{ qtyOf(dessert.id) }}</span>
+                <i :if="qtyOf(dessert.id) === 0" class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {{-- Screenshot 11: More to explore horizontal carousel --}}
+        <div :if="configCrossSell().moreToExplore.length > 0" class="mt-6 pt-5 border-t" style="border-color: var(--line)" data-testid="dish-more-explore">
+          <h3 class="mb-3 font-bold text-[19px] tracking-[-0.02em]">{{ t('dine_out.tab_more') }}</h3>
+          <div class="explore-more-rail">
+            <div :for="extra in configCrossSell().moreToExplore" :key="'extra-' + extra.id" class="explore-more-card">
+              <div class="explore-more-media">
+                <img :if="extra.photo" :src="extra.photo" alt="" loading="lazy" decoding="async" width="160" height="160">
+                <span :if="extra.popular" class="absolute left-2 top-2 popular-green-badge">{{ t('checkout.popular') }}</span>
+                <button
+                  type="button"
+                  class="absolute bottom-2 right-2 cross-sell-plus-btn"
+                  :aria-label="'Add ' + extra.name"
+                  @click="quickAddCrossSell(extra.id)"
+                >
+                  <span :if="qtyOf(extra.id) > 0" class="font-bold text-[13px]">{{ qtyOf(extra.id) }}</span>
+                  <i :if="qtyOf(extra.id) === 0" class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>
+                </button>
+              </div>
+              <p class="font-semibold leading-snug line-clamp-2 text-[14px]">{{ extra.name }}</p>
+              <p class="tabular-nums text-[13.5px]" style="color: var(--ink-soft)">{{ price(extra.priceCents) }}</p>
+            </div>
+          </div>
+        </div>
+
+        <p :if="config().error" class="mt-4 px-4 py-3 text-[13px] rounded-2xl" style="background: var(--accent-soft); color: var(--accent)">{{ config().error }}</p>
+
+        {{-- Sticky Bottom CTA Button matching Screenshots 8-11: "Add 1 to cart · $25.29" --}}
+        <div class="bottom-0 sticky mt-6 pb-1 pt-4 border-t" style="background: var(--paper-raised); border-color: var(--line)">
           <button
+            type="button"
             @click="addConfigured()"
             :disabled="menu()?.business.ordersPaused || !itemCanBeAdded(config().item.id)"
-            class="flex-1 justify-between storefront-cta"
+            class="gap-2 !min-h-12 multi-cart-primary"
+            data-testid="dish-add-to-cart-cta"
           >
-            <span :if="!groupJoined()">{{ t('cart.add_to_order') }}</span>
-            <span :if="groupJoined()">{{ t('group_order.add_to_group') }}</span>
-            <span class="tabular-nums">{{ configPrice() }}</span>
+            <span :if="!groupJoined()">{{ t('dish_drawer.add_qty_prefix') }} {{ config().quantity }} {{ t('dish_drawer.to_cart_suffix') }} · {{ configPrice() }}</span>
+            <span :if="groupJoined()">{{ t('group_order.add_to_group') }} · {{ configPrice() }}</span>
           </button>
         </div>
       </div>

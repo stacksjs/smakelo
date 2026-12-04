@@ -1,3 +1,5 @@
+import type { BusinessDiningProfile } from '../Dine/reservations'
+import { diningProfileFor } from '../Dine/reservations'
 import { popularDishIds, placeFacts as sharedPlaceFacts } from '../../../resources/functions/place-details'
 import { translateFor } from '../Locale/translate'
 import { businessPhone, businessWebsite } from './contact'
@@ -96,6 +98,11 @@ export interface PlaceViewModel {
    */
   addressWithheld: boolean
   priceLabel: string
+  priceTier: number
+  diningProfile: BusinessDiningProfile
+  offersDelivery: boolean
+  offersPickup: boolean
+  offersDineIn: boolean
   ratingAverage: number
   ratingCount: number
   /** "12 reviews", in the language being served. */
@@ -229,6 +236,11 @@ function baseViewModel(found: any, locale: string): Omit<PlaceViewModel, 'popula
     /* Whether the door number is being withheld, so the page can say why. */
     addressWithheld: hidesAddress(business.type),
     priceLabel: symbolFor(currency).repeat(Math.max(1, Math.min(4, Number(business.price_tier) || 2))),
+    priceTier: Math.max(1, Math.min(4, Number(business.price_tier) || 2)),
+    diningProfile: found?.diningProfile ?? diningProfileFor(business, currency),
+    offersDelivery: Number(business.offers_delivery ?? 0) === 1,
+    offersPickup: Number(business.offers_pickup ?? 0) === 1,
+    offersDineIn: Number(business.offers_dine_in ?? 0) === 1,
     ratingAverage: Number(business.rating_average ?? 0),
     ratingCount: Number(business.rating_count ?? 0),
     ratingLabel: say('business.rating_count', locale, { count: Number(business.rating_count ?? 0) }),

@@ -1,0 +1,159 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import { createNativeApi, nativeCurrencySymbol, nativeImageUrl, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { nativeUi as ui } from '../functions/native-ui'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
+import { nativeCheckout } from '../lib/native-checkout'
+
+interface HydratedNativeCart {
+  slug: string
+  businessName: string
+  photo: string
+  currency: string
+  itemCount: number
+  subtotalCents: number
+  statusNote: string
+}
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'carts_screen.title')
+
+const carts = state<HydratedNativeCart[]>([])
+const deliveryLabel = state('')
+const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
+let active = true
+let loadVersion = 0
+
+function photoUrl(url: string): string {
+  return nativeImageUrl(craft, url)
+}
+
+async function removeCart(slug: string) {
+  void craft.haptics?.selection?.()
+  const checkout = nativeCheckout(api, craft, slug)
+  await checkout.saveBasket([]).catch(() => {})
+  carts.set(carts().filter(c => c.slug !== slug))
+}
+
+async function load() {
+  const version = ++loadVersion
+  loading.set(true)
+  try {
+    const buyer = await api.bindSession()
+    if (!active || version !== loadVersion)
+      return
+
+    const indexKey = `tipami.carts.index:${api.origin}:${buyer.scope}`
+    const raw = await craft.secureStorage?.get(indexKey)
+    const entries: Array<{ slug: string, savedAt: number, itemCount: number, subtotalCents: number }> = raw ? JSON.parse(raw) : []
+    const valid = Array.isArray(entries) ? entries.filter(e => e?.slug && Number(e.itemCount) > 0) : []
+
+    const addrRes = await buyer.send('/api/addresses').catch(() => null)
+    if (active && version === loadVersion && addrRes?.ok && Array.isArray(addrRes.body?.data)) {
+      const list = addrRes.body.data
+      const primary = list.find((a: any) => a.isDefault) ?? list[0]
+      deliveryLabel.set(primary ? String(primary.label || primary.street || primary.city || '') : '')
+    }
+
+    if (valid.length === 0) {
+      if (active && version === loadVersion)
+        carts.set([])
+      return
+    }
+
+    const slugs = valid.map(v => v.slug).join(',')
+    const res = await api.readPublic(`/api/carts/hydrate?slugs=${encodeURIComponent(slugs)}`).catch(() => null)
+    if (!active || version !== loadVersion)
+      return
+    const hydrated = res?.ok && res.body?.data ? res.body.data : {}
+
+    carts.set(valid.map((entry) => {
+      const info = hydrated[entry.slug]
+      return {
+        slug: entry.slug,
+        businessName: info?.name || entry.slug,
+        photo: info?.photo || '',
+        currency: info?.currency || 'usd',
+        itemCount: Number(entry.itemCount || 0),
+        subtotalCents: Number(entry.subtotalCents || 0),
+        statusNote: info?.statusNote || '',
+      }
+    }))
+  }
+  catch {
+    if (active && version === loadVersion)
+      carts.set([])
+  }
+  finally {
+    if (active && version === loadVersion)
+      loading.set(false)
+  }
+}
+
+onMount(() => {
+  craft.navigation.setOptions({ title: copy.t('carts_screen.title'), largeTitle: true })
+  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  const unsubSession = onNativeSessionChange(craft, () => { void load() })
+  if (craft.navigation.isFocused())
+    void load()
+  return () => {
+    active = false
+    unsubAppear()
+    unsubSession()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <NativeDesktopChrome active="carts" @refresh="load()" />
+  <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-carts-scroll">
+    <View :class="ui.desktopNarrow">
+      <View class="flex-row items-center justify-between mt-4 mx-4">
+        <Text :text="copy.t('carts_screen.title')" :class="ui.heading" />
+        <Pressable :class="ui.pill" testID="native-carts-orders-btn" @click="craft.navigation.open('/orders')">
+          <Text :class="ui.pillText" :text="copy.t('nav.orders')" />
+        </Pressable>
+      </View>
+
+      <View :if="loading() && !carts().length" class="mt-4">
+        <LoadingScreen variant="list" />
+      </View>
+
+      <View :show="!loading() && !carts().length" class="mt-4">
+        <EmptyStateCard
+          symbol="cart"
+          icon="i-hugeicons-shopping-basket-01"
+          :title="copy.t('carts_screen.empty_title')"
+          :description="copy.t('carts_screen.empty_body')"
+          :actionLabel="copy.t('orders.empty_cta')"
+          @action="craft.navigation.open('/discover?partners=1')"
+        />
+      </View>
+
+      <View :show="carts().length > 0" class="gap-4 mt-4" testID="native-carts-list">
+        <View :for="cart in carts()" :key="cart.slug" :class="ui.card" class="gap-3 border border-line" :testID="'native-cart-card-' + cart.slug">
+          <View class="flex-row gap-3 items-start">
+            <Image :show="photoUrl(cart.photo)" :source="{ uri: photoUrl(cart.photo) }" class="h-14 w-14 bg-surface-sunken rounded-full" resizeMode="cover" />
+            <View class="flex-1 gap-0.5">
+              <Text :text="cart.businessName" class="font-semibold text-[18px] text-fg" numberOfLines="1" />
+              <Text :text="copy.t('carts_screen.subtotal_prefix') + ' ' + nativeMoney(cart.subtotalCents, nativeCurrencySymbol(cart.currency), copy.locale)" :class="ui.body" />
+              <Text :show="deliveryLabel()" :text="copy.t('carts_screen.deliver_to') + ' ' + deliveryLabel()" :class="ui.caption" />
+              <Text :show="cart.statusNote" :text="cart.statusNote" :class="ui.caption" />
+            </View>
+            <Pressable class="items-center justify-center h-9 w-9 bg-surface-raised rounded-full" :accessibilityLabel="copy.t('carts_screen.remove_cart')" @click="removeCart(cart.slug)">
+              <Icon symbol="trash" class="h-4 w-4 text-fg-muted" />
+            </Pressable>
+          </View>
+
+          <Button :class="ui.action" :title="copy.t('carts_screen.view_cart')" :testID="'native-cart-view-' + cart.slug" @click="craft.navigation.open('/checkout/' + encodeURIComponent(cart.slug))" />
+          <Pressable :class="ui.secondary" :testID="'native-cart-store-' + cart.slug" @click="craft.navigation.open('/places/' + encodeURIComponent(cart.slug))">
+            <Text :class="ui.secondaryText" :text="copy.t('carts_screen.view_store')" />
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  </ScrollView>
+</View>

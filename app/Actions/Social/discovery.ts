@@ -1,6 +1,8 @@
 import type { Region } from '../Business/regions'
 import { db } from '@stacksjs/database/runtime'
 import { visualFor } from '../Business/identity'
+import { dishPhotoFor } from '../Business/imagery'
+import { customerIdsForBuyer } from '../Visitor/identity'
 import { followedTasterIds } from './lists'
 import { personMark, publicHandles } from './profile'
 import { regionalBusinessCondition, regionalBusinessIds } from './region'
@@ -515,4 +517,192 @@ export async function trendingDishes(options: {
   }
 
   return picked
+}
+
+export interface OrderAgainPlace {
+  slug: string
+  name: string
+  etaMinutes: number
+  photo: string
+  photoBlur: string
+  hue: number
+  hueEnd: number
+  icon: string
+}
+
+export interface DishCravingTile {
+  name: string
+  query: string
+  photo: string
+  photoBlur: string
+  businessSlug: string | null
+}
+
+export interface TopCategoryItem {
+  id: string
+  label: string
+  query: string
+  type: string
+  icon: string
+  count: number
+}
+
+export interface SearchHubPayload {
+  orderAgain: OrderAgainPlace[]
+  dishesYoullLove: DishCravingTile[]
+  topCategories: TopCategoryItem[]
+}
+
+const CURATED_CRAVINGS = [
+  { name: 'Acai Bowl', query: 'acai bowl', cuisine: 'cafe' },
+  { name: 'Bagel', query: 'bagel', cuisine: 'bakery' },
+  { name: 'Omelette', query: 'omelette', cuisine: 'breakfast' },
+  { name: 'Matcha Latte', query: 'matcha', cuisine: 'cafe' },
+  { name: 'Avocado Toast', query: 'avocado toast', cuisine: 'brunch' },
+  { name: 'Breakfast Sandwich', query: 'breakfast sandwich', cuisine: 'bakery' },
+  { name: 'Latte', query: 'latte', cuisine: 'coffee' },
+  { name: 'Donut', query: 'donut', cuisine: 'bakery' },
+  { name: 'Breakfast Burrito', query: 'burrito', cuisine: 'mexican' },
+  { name: 'Steak and Eggs', query: 'steak', cuisine: 'american' },
+]
+
+/** Build the rich Search Hub payload (Order again, Dishes you'll love, Top categories). */
+export async function searchHubData(options: {
+  region: Region
+  visitorToken?: unknown
+  userId?: number | null
+}): Promise<SearchHubPayload> {
+  const customerIds = options.visitorToken || options.userId
+    ? await customerIdsForBuyer(options.visitorToken, options.userId ?? null)
+    : []
+
+  const orderAgain: OrderAgainPlace[] = []
+  const seenOrderAgain = new Set<string>()
+
+  if (customerIds.length > 0) {
+    const placeholders = customerIds.map(() => '?').join(', ')
+    const recentOrdered = await rows(`
+      SELECT DISTINCT b.slug, b.name, b.type, b.cuisine, b.prep_time_minutes, MAX(o.id) AS last_order
+      FROM orders o
+      JOIN businesses b ON b.id = o.business_id
+      WHERE o.customer_id IN (${placeholders}) AND b.deleted_at IS NULL AND b.is_partner = 1
+      GROUP BY b.id
+      ORDER BY last_order DESC
+      LIMIT 10
+    `, customerIds)
+
+    for (const r of recentOrdered) {
+      const slug = String(r.slug)
+      seenOrderAgain.add(slug)
+      const vis = visualFor({ name: r.name, slug, type: r.type, cuisine: r.cuisine })
+      orderAgain.push({
+        slug,
+        name: String(r.name),
+        etaMinutes: Math.max(10, Math.min(55, Number(r.prep_time_minutes ?? 20) + 5)),
+        photo: vis.photo,
+        photoBlur: vis.photoBlur,
+        hue: vis.hue,
+        hueEnd: vis.hueEnd,
+        icon: vis.icon,
+      })
+    }
+  }
+
+  // Fill with top nearby partner kitchens so guests also see a rich "Order again" / popular row.
+  if (orderAgain.length < 8) {
+    const nearby = await rows(`
+      SELECT b.slug, b.name, b.type, b.cuisine, b.prep_time_minutes
+      FROM businesses b
+      WHERE b.deleted_at IS NULL AND b.is_partner = 1
+        AND b.latitude BETWEEN ? AND ?
+        AND b.longitude BETWEEN ? AND ?
+      ORDER BY b.rating_average DESC, b.rating_count DESC
+      LIMIT 12
+    `, [
+      options.region.latitude - 0.3,
+      options.region.latitude + 0.3,
+      options.region.longitude - 0.35,
+      options.region.longitude + 0.35,
+    ])
+    for (const r of nearby) {
+      const slug = String(r.slug)
+      if (seenOrderAgain.has(slug))
+        continue
+      seenOrderAgain.add(slug)
+      const vis = visualFor({ name: r.name, slug, type: r.type, cuisine: r.cuisine })
+      orderAgain.push({
+        slug,
+        name: String(r.name),
+        etaMinutes: Math.max(12, Math.min(45, Number(r.prep_time_minutes ?? 20) + 4)),
+        photo: vis.photo,
+        photoBlur: vis.photoBlur,
+        hue: vis.hue,
+        hueEnd: vis.hueEnd,
+        icon: vis.icon,
+      })
+      if (orderAgain.length >= 8)
+        break
+    }
+  }
+
+  const dishesYoullLove: DishCravingTile[] = []
+  const seenDish = new Set<string>()
+  const liveTrending = await trendingDishes({ market: options.region.market, limit: 6 }).catch(() => [])
+  for (const d of liveTrending) {
+    const key = d.dishName.toLowerCase()
+    if (seenDish.has(key))
+      continue
+    seenDish.add(key)
+    const img = dishPhotoFor(d.dishName, d.cuisine)
+    dishesYoullLove.push({
+      name: d.dishName,
+      query: d.dishName,
+      photo: img.photo || d.photo,
+      photoBlur: img.photoBlur || d.photoBlur,
+      businessSlug: d.businessSlug,
+    })
+  }
+  for (const craving of CURATED_CRAVINGS) {
+    if (dishesYoullLove.length >= 10)
+      break
+    const key = craving.name.toLowerCase()
+    if (seenDish.has(key))
+      continue
+    seenDish.add(key)
+    const img = dishPhotoFor(craving.name, craving.cuisine)
+    dishesYoullLove.push({
+      name: craving.name,
+      query: craving.query,
+      photo: img.photo,
+      photoBlur: img.photoBlur,
+      businessSlug: null,
+    })
+  }
+
+  const countRows = await rows(`
+    SELECT b.type, COUNT(*) AS cnt
+    FROM businesses b
+    WHERE b.deleted_at IS NULL
+      AND b.latitude BETWEEN ? AND ?
+      AND b.longitude BETWEEN ? AND ?
+    GROUP BY b.type
+  `, [
+    options.region.latitude - 0.35,
+    options.region.latitude + 0.35,
+    options.region.longitude - 0.45,
+    options.region.longitude + 0.45,
+  ])
+  const countByType = new Map(countRows.map(r => [String(r.type), Number(r.cnt ?? 0)]))
+
+  const topCategories: TopCategoryItem[] = [
+    { id: 'breakfast', label: 'Breakfast and Brunch', query: 'breakfast', type: 'restaurant', icon: 'restaurant-01', count: countByType.get('restaurant') ?? 0 },
+    { id: 'coffee', label: 'Coffee and Tea', query: '', type: 'cafe', icon: 'coffee-01', count: countByType.get('cafe') ?? 0 },
+    { id: 'bakery', label: 'Bakery and Pastries', query: '', type: 'bakery', icon: 'bread-01', count: countByType.get('bakery') ?? 0 },
+    { id: 'grocery', label: 'Grocery and Market', query: '', type: 'grocery', icon: 'shopping-basket-01', count: countByType.get('grocery') ?? 0 },
+    { id: 'farm', label: 'Farms and Produce', query: '', type: 'farm', icon: 'plant-01', count: countByType.get('farm') ?? 0 },
+    { id: 'home_kitchen', label: 'Home Kitchens', query: '', type: 'home_kitchen', icon: 'dish-01', count: countByType.get('home_kitchen') ?? 0 },
+    { id: 'bars', label: 'Wine and Bars', query: '', type: 'bar', icon: 'drink', count: countByType.get('bar') ?? 0 },
+  ]
+
+  return { orderAgain, dishesYoullLove, topCategories }
 }

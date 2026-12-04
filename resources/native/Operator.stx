@@ -1,10 +1,12 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { OperatedBusiness } from '../../app/Actions/Account/access'
+import type { SurplusBagView, SurplusReservationView } from '../../app/Actions/Business/surplus'
 import type { Season } from '../../app/Actions/Csa/membership'
 import type { BoardOrder, MerchantBoard } from '../../app/Actions/Merchant/board'
-import type { KitchenStatusSummary } from '../../app/Actions/Merchant/kitchen-ops'
+import type { KitchenStatusSummary, MerchantAnalyticsReport } from '../../app/Actions/Merchant/kitchen-ops'
 import type { ManageItem, ManageView } from '../../app/Actions/Merchant/manage'
+import type { MerchantReferralSummary } from '../../app/Actions/Merchant/referrals'
 import { createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { useNativeCopy } from '../functions/native-copy'
 import { nativeUi as ui } from '../functions/native-ui'
@@ -20,7 +22,36 @@ const manage = state<ManageView | null>(null)
 const board = state<MerchantBoard | null>(null)
 const kitchenStatus = state<KitchenStatusSummary | null>(null)
 const season = state<Season | null>(null)
-const tab = state<'orders' | 'menu' | 'studio'>('orders')
+const analytics = state<MerchantAnalyticsReport | null>(null)
+const analyticsDays = state<7 | 30 | 90>(30)
+const surplusBags = state<SurplusBagView[]>([])
+const surplusReservations = state<SurplusReservationView[]>([])
+const merchantReferrals = state<MerchantReferralSummary | null>(null)
+
+// Restaurant story editor state
+const storyOwnerName = state('')
+const storyHeadline = state('')
+const storyBody = state('')
+const storyFavoriteDish = state('')
+const storyTeamPhotoUrl = state('')
+
+// Rescue bag publish & pickup verification state
+const bagTitle = state('')
+const bagOrigPrice = state('18.00')
+const bagRescuePrice = state('5.90')
+const bagQty = state('5')
+const bagPickupStart = state('19:30')
+const bagPickupEnd = state('21:00')
+const pickupCodeInput = state('')
+
+// Loyalty stamp card config state
+const targetStamps = state('5')
+const rewardPercent = state('50')
+
+// Restaurant-to-restaurant referral invite state
+const referredRestaurantName = state('')
+
+const tab = state<'orders' | 'menu' | 'insights' | 'growth' | 'studio'>('orders')
 const loading = state(true)
 const { refreshing, pullRefresh } = useNativePullRefresh(() => load(true))
 const working = state(false)
@@ -197,11 +228,17 @@ async function load(refresh = false) {
       activeSlug.set(targetSlug)
 
     const canManageShares = Array.isArray(meData?.permissions) && meData.permissions.includes('shares.manage')
-    const [manageRes, boardRes, statusRes, sharesRes] = await Promise.all([
-      session.send(`/api/manage/${encodeURIComponent(targetSlug)}`),
-      session.send(`/api/merchant/${encodeURIComponent(targetSlug)}/board`).catch(() => null),
-      session.send(`/api/merchant/${encodeURIComponent(targetSlug)}/kitchen-status`).catch(() => null),
-      canManageShares ? session.send(`/api/manage/${encodeURIComponent(targetSlug)}/shares`).catch(() => null) : Promise.resolve(null),
+    const encSlug = encodeURIComponent(targetSlug)
+    const [manageRes, boardRes, statusRes, sharesRes, analyticsRes, bizDetailRes, bagsRes, resvRes, refRes] = await Promise.all([
+      session.send(`/api/manage/${encSlug}`),
+      session.send(`/api/merchant/${encSlug}/board`).catch(() => null),
+      session.send(`/api/merchant/${encSlug}/kitchen-status`).catch(() => null),
+      canManageShares ? session.send(`/api/manage/${encSlug}/shares`).catch(() => null) : Promise.resolve(null),
+      session.send(`/api/merchant/${encSlug}/analytics?days=${analyticsDays()}`).catch(() => null),
+      session.send(`/api/businesses/${encSlug}`).catch(() => null),
+      session.send(`/api/businesses/${encSlug}/surplus?all=1`).catch(() => null),
+      session.send(`/api/merchant/${encSlug}/surplus/reservations`).catch(() => null),
+      session.send(`/api/merchant/${encSlug}/referrals`).catch(() => null),
     ])
 
     if (!active || version !== loadVersion)
@@ -222,6 +259,22 @@ async function load(refresh = false) {
     board.set(boardRes?.ok ? (boardRes.body?.data as MerchantBoard) : null)
     kitchenStatus.set(statusRes?.ok ? (statusRes.body?.data as KitchenStatusSummary) : null)
     season.set(sharesRes?.ok ? (sharesRes.body?.data as Season) : null)
+    analytics.set(analyticsRes?.ok ? (analyticsRes.body?.data as MerchantAnalyticsReport) : null)
+    surplusBags.set(bagsRes?.ok && Array.isArray(bagsRes.body?.data) ? bagsRes.body.data : [])
+    surplusReservations.set(resvRes?.ok && Array.isArray(resvRes.body?.data) ? resvRes.body.data : [])
+    merchantReferrals.set(refRes?.ok ? (refRes.body?.data as MerchantReferralSummary) : null)
+    const bizDetail = bizDetailRes?.ok ? (bizDetailRes.body?.data ?? bizDetailRes.body) : null
+    if (bizDetail?.story) {
+      storyOwnerName.set(String(bizDetail.story.ownerName ?? ''))
+      storyHeadline.set(String(bizDetail.story.headline ?? ''))
+      storyBody.set(String(bizDetail.story.body ?? ''))
+      storyFavoriteDish.set(String(bizDetail.story.favoriteDish ?? ''))
+      storyTeamPhotoUrl.set(String(bizDetail.story.teamPhotoUrl ?? ''))
+    }
+    if (bizDetail?.loyaltyProgram) {
+      targetStamps.set(String(bizDetail.loyaltyProgram.targetStamps ?? 5))
+      rewardPercent.set(String(bizDetail.loyaltyProgram.rewardPercent ?? 50))
+    }
     craft.navigation.setOptions({ title: loadedManage.business.name })
   }
   catch {
@@ -242,11 +295,181 @@ function switchBusiness(slug: string) {
   void load()
 }
 
-function selectTab(next: 'orders' | 'menu' | 'studio') {
+function selectTab(next: 'orders' | 'menu' | 'insights' | 'growth' | 'studio') {
   if (tab() === next)
     return
   void craft.haptics?.selection?.()
   tab.set(next)
+}
+
+async function switchAnalyticsRange(days: 7 | 30 | 90) {
+  const session = operatorSession
+  const slug = activeSlug()
+  analyticsDays.set(days)
+  if (!session || !slug)
+    return
+  const res = await session.send(`/api/merchant/${encodeURIComponent(slug)}/analytics?days=${days}`).catch(() => null)
+  if (active && res?.ok)
+    analytics.set(res.body?.data ?? null)
+}
+
+async function saveStory() {
+  const session = operatorSession
+  const slug = activeSlug()
+  if (!session || !slug || working())
+    return
+  working.set(true)
+  error.set('')
+  notice.set('')
+  try {
+    const res = await session.send(`/api/merchant/${encodeURIComponent(slug)}/story`, 'POST', {
+      ownerName: storyOwnerName().trim(),
+      headline: storyHeadline().trim(),
+      body: storyBody().trim(),
+      favoriteDish: storyFavoriteDish().trim(),
+      teamPhotoUrl: storyTeamPhotoUrl().trim(),
+    })
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not save restaurant story.'))
+      return
+    }
+    void craft.haptics?.notification?.('success')
+    notice.set(copy.t('tipami_features.story_saved'))
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function publishRescueBag() {
+  const session = operatorSession
+  const slug = activeSlug()
+  if (!session || !slug || working() || !bagTitle().trim())
+    return
+  working.set(true)
+  error.set('')
+  notice.set('')
+  try {
+    const res = await session.send(`/api/merchant/${encodeURIComponent(slug)}/surplus`, 'POST', {
+      title: bagTitle().trim(),
+      originalPriceCents: Math.round(Number(bagOrigPrice().replace(',', '.')) * 100),
+      rescuePriceCents: Math.round(Number(bagRescuePrice().replace(',', '.')) * 100),
+      quantityTotal: Math.max(1, Number(bagQty() || 3)),
+      pickupStart: bagPickupStart().trim(),
+      pickupEnd: bagPickupEnd().trim(),
+    })
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not publish rescue bag.'))
+      return
+    }
+    if (res.body?.data)
+      surplusBags.set([res.body.data as SurplusBagView, ...surplusBags()])
+    bagTitle.set('')
+    void craft.haptics?.notification?.('success')
+    notice.set('Rescue bag published.')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+function duplicateRescueBag(bag: SurplusBagView) {
+  bagTitle.set(bag.title)
+  bagOrigPrice.set((bag.originalPriceCents / 100).toFixed(2))
+  bagRescuePrice.set((bag.rescuePriceCents / 100).toFixed(2))
+  bagQty.set(String(bag.quantityTotal || 3))
+  bagPickupStart.set(bag.pickupStart || '19:30')
+  bagPickupEnd.set(bag.pickupEnd || '21:00')
+  notice.set('Loaded bag details into form.')
+}
+
+async function redeemRescuePickup(codeOverride?: string) {
+  const session = operatorSession
+  const slug = activeSlug()
+  const code = String(codeOverride ?? pickupCodeInput()).trim().toUpperCase()
+  if (!session || !slug || !code || working())
+    return
+  working.set(true)
+  error.set('')
+  notice.set('')
+  try {
+    const res = await session.send(`/api/merchant/${encodeURIComponent(slug)}/surplus/reservations/redeem`, 'POST', { pickupCode: code })
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not verify pickup code.'))
+      return
+    }
+    if (res.body?.data)
+      surplusReservations.set(surplusReservations().map(item => item.pickupCode === code ? (res.body.data as SurplusReservationView) : item))
+    pickupCodeInput.set('')
+    void craft.haptics?.notification?.('success')
+    notice.set(`Marked ${code} as picked up.`)
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function saveLoyaltyProgram() {
+  const session = operatorSession
+  const slug = activeSlug()
+  if (!session || !slug || working())
+    return
+  working.set(true)
+  error.set('')
+  notice.set('')
+  try {
+    const res = await session.send(`/api/merchant/${encodeURIComponent(slug)}/loyalty`, 'POST', {
+      targetStamps: Math.max(1, Number(targetStamps() || 5)),
+      rewardPercent: Math.min(90, Math.max(0, Number(rewardPercent() || 50))),
+      rewardCents: 0,
+      minOrderCents: 0,
+    })
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not save stamp card.'))
+      return
+    }
+    void craft.haptics?.notification?.('success')
+    notice.set('Loyalty stamp card updated.')
+  }
+  finally {
+    working.set(false)
+  }
+}
+
+async function copyPartnerReferralCode() {
+  const code = merchantReferrals()?.shareCode
+  if (!code)
+    return
+  await craft.clipboard?.write?.(code).catch(() => {})
+  void craft.haptics?.selection?.()
+  notice.set(`Copied referral code ${code}.`)
+}
+
+async function invitePartnerRestaurant() {
+  const session = operatorSession
+  const slug = activeSlug()
+  const name = referredRestaurantName().trim()
+  if (!session || !slug || !name || working())
+    return
+  working.set(true)
+  error.set('')
+  notice.set('')
+  try {
+    const res = await session.send(`/api/merchant/${encodeURIComponent(slug)}/referrals/invite`, 'POST', {
+      referredName: name,
+    })
+    if (!res.ok) {
+      error.set(String(res.body?.message || 'Could not record referral invite.'))
+      return
+    }
+    referredRestaurantName.set('')
+    void craft.haptics?.notification?.('success')
+    notice.set('Partner referral invite saved.')
+    await load(true)
+  }
+  finally {
+    working.set(false)
+  }
 }
 
 async function advanceBoardOrder(order: BoardOrder) {
@@ -503,7 +726,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="account" :showBack="true" @refresh="load(true)" />
   <ScrollView class="flex-1 pb-10" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-operator-scroll">
+    <View :class="ui.desktopWrap">
     <View :if="loading() && !manage()">
       <LoadingScreen variant="cards" testID="native-operator-loading" />
     </View>
@@ -552,32 +777,45 @@ onMount(() => {
         :stat4Value="stat4Value()"
       />
 
-      <View class="flex-row gap-2 mt-4 mx-4">
-        <Pressable
-          testID="native-operator-tab-orders"
-          class="flex-1"
-          :class="tab() === 'orders' ? ui.chipActive : ui.chip"
-          @click="selectTab('orders')"
-        >
-          <Text :class="tab() === 'orders' ? ui.chipActiveText : ui.chipText" :text="ordersTabLabel()" />
-        </Pressable>
-        <Pressable
-          testID="native-operator-tab-menu"
-          class="flex-1"
-          :class="tab() === 'menu' ? ui.chipActive : ui.chip"
-          @click="selectTab('menu')"
-        >
-          <Text :class="tab() === 'menu' ? ui.chipActiveText : ui.chipText" :text="menuTabLabel()" />
-        </Pressable>
-        <Pressable
-          testID="native-operator-tab-studio"
-          class="flex-1"
-          :class="tab() === 'studio' ? ui.chipActive : ui.chip"
-          @click="selectTab('studio')"
-        >
-          <Text :class="tab() === 'studio' ? ui.chipActiveText : ui.chipText" :text="studioTabLabel()" />
-        </Pressable>
-      </View>
+      <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
+        <View class="flex-row gap-2">
+          <Pressable
+            testID="native-operator-tab-orders"
+            :class="tab() === 'orders' ? ui.chipActive : ui.chip"
+            @click="selectTab('orders')"
+          >
+            <Text :class="tab() === 'orders' ? ui.chipActiveText : ui.chipText" :text="ordersTabLabel()" />
+          </Pressable>
+          <Pressable
+            testID="native-operator-tab-menu"
+            :class="tab() === 'menu' ? ui.chipActive : ui.chip"
+            @click="selectTab('menu')"
+          >
+            <Text :class="tab() === 'menu' ? ui.chipActiveText : ui.chipText" :text="menuTabLabel()" />
+          </Pressable>
+          <Pressable
+            testID="native-operator-tab-insights"
+            :class="tab() === 'insights' ? ui.chipActive : ui.chip"
+            @click="selectTab('insights')"
+          >
+            <Text :class="tab() === 'insights' ? ui.chipActiveText : ui.chipText" :text="copy.t('tipami_features.dash_tab_analytics')" />
+          </Pressable>
+          <Pressable
+            testID="native-operator-tab-growth"
+            :class="tab() === 'growth' ? ui.chipActive : ui.chip"
+            @click="selectTab('growth')"
+          >
+            <Text :class="tab() === 'growth' ? ui.chipActiveText : ui.chipText" :text="copy.t('tipami_features.dash_tab_rescue')" />
+          </Pressable>
+          <Pressable
+            testID="native-operator-tab-studio"
+            :class="tab() === 'studio' ? ui.chipActive : ui.chip"
+            @click="selectTab('studio')"
+          >
+            <Text :class="tab() === 'studio' ? ui.chipActiveText : ui.chipText" :text="studioTabLabel()" />
+          </Pressable>
+        </View>
+      </ScrollView>
 
       <Text :show="error()" :text="error()" :class="ui.danger" class="mt-3 mx-4" />
       <Text :show="notice()" :text="notice()" class="mt-3 mx-4 font-semibold text-[14px] text-success" />
@@ -680,6 +918,152 @@ onMount(() => {
         </View>
       </View>
 
+      <View :show="tab() === 'insights'" class="gap-4 mt-4" testID="native-operator-insights">
+        <View :class="ui.card" class="gap-3 border border-line">
+          <View class="flex-row gap-2 items-center justify-between">
+            <Text :text="copy.t('tipami_features.dash_title')" class="font-semibold text-[18px] text-fg" />
+            <View class="flex-row gap-1.5">
+              <Pressable :class="analyticsDays() === 7 ? ui.chipActive : ui.chip" @click="switchAnalyticsRange(7)">
+                <Text :class="analyticsDays() === 7 ? ui.chipActiveText : ui.chipText" text="7d" />
+              </Pressable>
+              <Pressable :class="analyticsDays() === 30 ? ui.chipActive : ui.chip" @click="switchAnalyticsRange(30)">
+                <Text :class="analyticsDays() === 30 ? ui.chipActiveText : ui.chipText" text="30d" />
+              </Pressable>
+              <Pressable :class="analyticsDays() === 90 ? ui.chipActive : ui.chip" @click="switchAnalyticsRange(90)">
+                <Text :class="analyticsDays() === 90 ? ui.chipActiveText : ui.chipText" text="90d" />
+              </Pressable>
+            </View>
+          </View>
+          <View :show="analytics()" class="flex-row flex-wrap gap-2">
+            <View :class="ui.statTile">
+              <Text :text="nativeMoney(analytics()?.revenueCents ?? 0, biz()?.currency === 'eur' ? '€' : '$', copy.locale)" :class="ui.statFigure" />
+              <Text :text="copy.t('tipami_features.dash_revenue')" :class="ui.caption" />
+            </View>
+            <View :class="ui.statTile">
+              <Text :text="String(analytics()?.orderCount ?? 0)" :class="ui.statFigure" />
+              <Text :text="copy.t('tipami_features.dash_orders')" :class="ui.caption" />
+            </View>
+            <View :class="ui.statTile">
+              <Text :text="nativeMoney(analytics()?.averageOrderCents ?? 0, biz()?.currency === 'eur' ? '€' : '$', copy.locale)" :class="ui.statFigure" />
+              <Text :text="copy.t('tipami_features.dash_avg_order')" :class="ui.caption" />
+            </View>
+            <View :class="ui.statTile">
+              <Text :text="String(analytics()?.repeatCustomerRate ?? 0) + '%'" :class="ui.statFigure" />
+              <Text :text="copy.t('tipami_features.dash_repeat')" :class="ui.caption" />
+            </View>
+          </View>
+          <View :show="analytics()?.topDishes?.length" class="gap-1.5 pt-2 border-line border-t">
+            <Text :text="copy.t('tipami_features.dash_top_dishes')" class="font-semibold text-[15px] text-fg" />
+            <View :for="dish in analytics()?.topDishes ?? []" :key="dish.name" class="flex-row items-center justify-between py-1">
+              <Text :text="dish.name" class="flex-1 text-[14px] text-fg" />
+              <Text :text="String(dish.quantity) + 'x · ' + nativeMoney(dish.revenueCents, biz()?.currency === 'eur' ? '€' : '$', copy.locale)" :class="ui.caption" />
+            </View>
+          </View>
+          <View :show="analytics()?.peakHours?.length" class="gap-1.5 pt-2 border-line border-t">
+            <Text :text="copy.t('tipami_features.dash_peak_hours')" class="font-semibold text-[15px] text-fg" />
+            <View :for="slot in analytics()?.peakHours ?? []" :key="slot.hour" class="flex-row items-center justify-between py-0.5">
+              <Text :text="String(slot.hour).padStart(2, '0') + ':00'" class="text-[13px] text-fg-muted" />
+              <Text :text="String(slot.orders) + ' orders'" :class="ui.badge" />
+            </View>
+          </View>
+        </View>
+
+        <View :class="ui.card" class="gap-3 border border-line" testID="native-operator-story">
+          <Text :text="copy.t('tipami_features.story_editor_title')" class="font-semibold text-[18px] text-fg" />
+          <TextInput :class="ui.input" :placeholder="copy.t('desktop_app.story_owner_placeholder')" :value="storyOwnerName" @input="storyOwnerName.set($event)" />
+          <TextInput :class="ui.input" :placeholder="copy.t('desktop_app.story_headline_placeholder')" :value="storyHeadline" @input="storyHeadline.set($event)" />
+          <TextInput :class="ui.textarea" multiline="true" :placeholder="copy.t('desktop_app.story_body_placeholder')" :value="storyBody" @input="storyBody.set($event)" />
+          <TextInput :class="ui.input" :placeholder="copy.t('desktop_app.story_dish_placeholder')" :value="storyFavoriteDish" @input="storyFavoriteDish.set($event)" />
+          <TextInput :class="ui.input" :placeholder="copy.t('desktop_app.story_photo_placeholder')" :value="storyTeamPhotoUrl" @input="storyTeamPhotoUrl.set($event)" />
+          <Button :class="ui.action" :disabled="working()" :title="copy.t('tipami_features.story_save_btn')" @click="saveStory()" />
+        </View>
+      </View>
+
+      <View :show="tab() === 'growth'" class="gap-4 mt-4" testID="native-operator-growth">
+        <View :class="ui.card" class="gap-3 border border-line" testID="native-operator-rescue">
+          <Text :text="copy.t('tipami_features.rescue_create_title')" class="font-semibold text-[18px] text-fg" />
+          <View class="flex-row gap-2">
+            <TextInput class="flex-1" :class="ui.input" :placeholder="copy.t('tipami_features.rescue_redeem_placeholder')" :value="pickupCodeInput" @input="pickupCodeInput.set($event)" />
+            <Pressable :class="ui.secondary" :disabled="working() || !pickupCodeInput().trim()" @click="redeemRescuePickup()">
+              <Text :class="ui.secondaryText" :text="copy.t('tipami_features.rescue_redeem_btn')" />
+            </Pressable>
+          </View>
+          <View :show="surplusReservations().length" class="gap-2 pt-2 border-line border-t">
+            <View :for="resv in surplusReservations()" :key="resv.id" class="flex-row gap-2 items-center justify-between py-1">
+              <View class="flex-1">
+                <Text :text="resv.pickupCode + ' · ' + resv.title" class="font-semibold text-[14px] text-fg" />
+                <Text :text="resv.pickupStart + '-' + resv.pickupEnd" :class="ui.caption" />
+              </View>
+              <Pressable :show="!resv.collectedAt" :class="ui.pillAccent" :disabled="working()" @click="redeemRescuePickup(resv.pickupCode)">
+                <Text :class="ui.pillAccentText" :text="copy.t('studio.picked_up')" />
+              </Pressable>
+              <Text :show="Boolean(resv.collectedAt)" :class="ui.ratingBadge" :text="copy.t('tipami_features.rescue_collected')" />
+            </View>
+          </View>
+
+          <View class="gap-2 pt-2 border-line border-t">
+            <TextInput :class="ui.input" :placeholder="copy.t('desktop_app.rescue_title_placeholder')" :value="bagTitle" @input="bagTitle.set($event)" />
+            <View class="flex-row gap-2">
+              <TextInput class="flex-1" :class="ui.input" :placeholder="copy.t('desktop_app.rescue_orig_price')" :value="bagOrigPrice" @input="bagOrigPrice.set($event)" />
+              <TextInput class="flex-1" :class="ui.input" :placeholder="copy.t('desktop_app.rescue_price')" :value="bagRescuePrice" @input="bagRescuePrice.set($event)" />
+              <TextInput class="w-[80px]" :class="ui.input" :placeholder="copy.t('desktop_app.rescue_qty')" :value="bagQty" @input="bagQty.set($event)" />
+            </View>
+            <View class="flex-row gap-2">
+              <TextInput class="flex-1" :class="ui.input" :placeholder="copy.t('desktop_app.rescue_start')" :value="bagPickupStart" @input="bagPickupStart.set($event)" />
+              <TextInput class="flex-1" :class="ui.input" :placeholder="copy.t('desktop_app.rescue_end')" :value="bagPickupEnd" @input="bagPickupEnd.set($event)" />
+            </View>
+            <Button :class="ui.action" :disabled="working() || !bagTitle().trim()" :title="copy.t('tipami_features.rescue_create_btn')" @click="publishRescueBag()" />
+          </View>
+
+          <View :show="surplusBags().length" class="gap-2 pt-2 border-line border-t">
+            <View :for="bag in surplusBags()" :key="bag.id" class="flex-row gap-2 items-center justify-between py-1">
+              <View class="flex-1">
+                <Text :text="bag.title" class="font-semibold text-[14px] text-fg" />
+                <Text :text="nativeMoney(bag.rescuePriceCents, biz()?.currency === 'eur' ? '€' : '$', copy.locale) + ' · ' + bag.quantityRemaining + '/' + bag.quantityTotal" :class="ui.caption" />
+              </View>
+              <Pressable :class="ui.pill" @click="duplicateRescueBag(bag)">
+                <Text :class="ui.pillText" :text="copy.t('desktop_app.rescue_duplicate')" />
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <View :class="ui.card" class="gap-3 border border-line" testID="native-operator-loyalty">
+          <Text :text="copy.t('tipami_features.stamps_title')" class="font-semibold text-[18px] text-fg" />
+          <View class="flex-row gap-2">
+            <View class="flex-1 gap-1">
+              <Text :text="copy.t('desktop_app.stamps_required')" :class="ui.caption" />
+              <TextInput :class="ui.input" keyboardType="number-pad" :value="targetStamps" @input="targetStamps.set($event)" />
+            </View>
+            <View class="flex-1 gap-1">
+              <Text :text="copy.t('desktop_app.reward_discount')" :class="ui.caption" />
+              <TextInput :class="ui.input" keyboardType="number-pad" :value="rewardPercent" @input="rewardPercent.set($event)" />
+            </View>
+          </View>
+          <Button :class="ui.action" :disabled="working()" :title="copy.t('desktop_app.save_stamp_card')" @click="saveLoyaltyProgram()" />
+        </View>
+
+        <View :class="ui.card" class="gap-3 border border-line" testID="native-operator-referrals">
+          <Text :text="copy.t('tipami_features.b2b_ref_title')" class="font-semibold text-[18px] text-fg" />
+          <View :show="merchantReferrals()?.shareCode" class="flex-row gap-2 items-center justify-between p-3 bg-surface-sunken rounded-control">
+            <View class="flex-1">
+              <Text :text="copy.t('tipami_features.b2b_ref_code_label')" :class="ui.caption" />
+              <Text :text="merchantReferrals()?.shareCode || ''" class="font-semibold text-[18px] text-fg" />
+            </View>
+            <Pressable :class="ui.secondary" @click="copyPartnerReferralCode()">
+              <Text :class="ui.secondaryText" :text="copy.t('tipami_features.b2b_ref_copy')" />
+            </Pressable>
+          </View>
+          <View class="flex-row gap-2">
+            <TextInput class="flex-1" :class="ui.input" :placeholder="copy.t('tipami_features.b2b_ref_invite_placeholder')" :value="referredRestaurantName" @input="referredRestaurantName.set($event)" />
+            <Pressable :class="ui.secondary" :disabled="working() || !referredRestaurantName().trim()" @click="invitePartnerRestaurant()">
+              <Text :class="ui.secondaryText" :text="copy.t('tipami_features.b2b_ref_invite_btn')" />
+            </Pressable>
+          </View>
+          <Text :show="merchantReferrals()" :text="copy.t('tipami_features.b2b_ref_earned') + ': ' + nativeMoney(merchantReferrals()?.totalEarnedCents ?? 0, biz()?.currency === 'eur' ? '€' : '$', copy.locale)" :class="ui.caption" />
+        </View>
+      </View>
+
       <View :show="tab() === 'studio'" class="gap-4 mt-2" testID="native-operator-studio">
         <View :show="isHomeKitchen()">
           <HomeKitchenControls
@@ -749,6 +1133,7 @@ onMount(() => {
           </View>
         </View>
       </View>
+    </View>
     </View>
   </ScrollView>
 </View>

@@ -1,12 +1,15 @@
 /**
  * Inspects Tipami's local basket storage (`tipami.cart.<slug>`) so the sticky
- * header can show a live persistent cart badge from any page.
+ * header, multi-store Carts page, and Search Hub all see live multi-merchant
+ * cart counts and subtotals from any page.
  */
+import type { MerchantCartSnapshot, MerchantCartSummary } from '../lib/commerce-extensions'
+import { summarizeMerchantCarts, totalCartItemCount } from '../lib/commerce-extensions'
 
 export const CART_CHANGED = 'tipami:cart-changed'
 
 const RECENT_SEARCHES_KEY = 'tipami.recent-searches'
-const MAX_RECENT_SEARCHES = 5
+const MAX_RECENT_SEARCHES = 8
 
 export function readRecentSearches(): string[] {
   try {
@@ -56,15 +59,17 @@ export function navigateClient(href: string): void {
 export interface ActiveCartBadge {
   slug: string
   count: number
+  storeCount: number
 }
 
-export function readActiveCartBadge(): ActiveCartBadge | null {
+/** Read and summarize every non-empty, non-expired merchant cart stored locally. */
+export function readAllActiveCarts(): MerchantCartSummary[] {
   try {
     const storage = globalThis.localStorage
     if (!storage)
-      return null
+      return []
 
-    let best: { slug: string, count: number, savedAt: number } | null = null
+    const snapshots: MerchantCartSnapshot[] = []
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i)
       if (!key || !key.startsWith('tipami.cart.'))
@@ -75,20 +80,80 @@ export function readActiveCartBadge(): ActiveCartBadge | null {
       const raw = storage.getItem(key)
       if (!raw)
         continue
-      const parsed = JSON.parse(raw) as { savedAt?: number, lines?: Array<{ quantity?: number }> } | null
+      const parsed = JSON.parse(raw) as {
+        savedAt?: number
+        businessName?: string
+        photo?: string
+        currency?: string
+        lines?: Array<{ productId?: number, quantity?: number, unitCents?: number }>
+      } | null
       const lines = Array.isArray(parsed?.lines) ? parsed.lines : []
-      const count = lines.reduce<number>((sum, item) => {
-        const qty = Number(item?.quantity ?? 0)
-        return sum + (Number.isFinite(qty) && qty > 0 ? qty : 0)
-      }, 0)
-      const savedAt = Number(parsed?.savedAt ?? 0)
-      if (count > 0 && (!best || savedAt >= best.savedAt))
-        best = { slug, count, savedAt }
+      snapshots.push({
+        slug,
+        businessName: parsed?.businessName,
+        photo: parsed?.photo,
+        currency: parsed?.currency,
+        savedAt: Number(parsed?.savedAt ?? Date.now()),
+        lines: lines.map(item => ({
+          productId: Number(item?.productId ?? 0),
+          quantity: Number(item?.quantity ?? 0),
+          unitCents: Number(item?.unitCents ?? 0),
+        })),
+      })
     }
-    return best ? { slug: best.slug, count: best.count } : null
+
+    return summarizeMerchantCarts(snapshots)
   }
   catch {
+    return []
+  }
+}
+
+/** Remove one merchant's stored cart and notify listeners. */
+export function removeStoredCart(slug: string): void {
+  try {
+    globalThis.localStorage?.removeItem(`tipami.cart.${slug}`)
+    globalThis.dispatchEvent?.(new CustomEvent(CART_CHANGED))
+  }
+  catch {}
+}
+
+/** Write a reconstructed reorder cart directly into `tipami.cart.<slug>`. */
+export function writeReorderCart(
+  slug: string,
+  businessName: string,
+  currency: string,
+  lines: Array<{ productId: number, name: string, quantity: number, unitPriceCents: number, modifierIds: number[], modifierNames: string[], notes: string }>,
+): void {
+  try {
+    const payload = {
+      savedAt: Date.now(),
+      businessName,
+      currency,
+      lines: lines.map(line => ({
+        productId: line.productId,
+        name: line.name,
+        unitCents: line.unitPriceCents,
+        quantity: line.quantity,
+        modifierIds: line.modifierIds,
+        labels: line.modifierNames,
+        notes: line.notes,
+      })),
+    }
+    globalThis.localStorage?.setItem(`tipami.cart.${slug}`, JSON.stringify(payload))
+    globalThis.dispatchEvent?.(new CustomEvent(CART_CHANGED))
+  }
+  catch {}
+}
+
+export function readActiveCartBadge(): ActiveCartBadge | null {
+  const carts = readAllActiveCarts()
+  if (carts.length === 0)
     return null
+  return {
+    slug: carts[0]!.slug,
+    count: totalCartItemCount(carts),
+    storeCount: carts.length,
   }
 }
 

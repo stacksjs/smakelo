@@ -1,0 +1,219 @@
+<script server>
+import { currentLocale, t } from '../../app/Actions/Locale/translate'
+
+const pageTitle = `${t('carts_screen.title')} - Tipami`
+const pageDescription = t('carts_screen.lede')
+const canonicalPath = '/carts'
+const pageLocale = currentLocale()
+const cartsPrefix = pageLocale === 'en' ? '' : `/${pageLocale}`
+defineClientPayload({ pageLocale, cartsPrefix })
+</script>
+
+<!DOCTYPE html>
+<html lang="{{ currentLocale() }}">
+  <head>
+    @include('head')
+  </head>
+
+  <body>
+    @include('chrome')
+
+    <main id="main-content" class="mx-auto pb-28 pt-6 px-4 sm:px-6 max-w-2xl" data-stx-content>
+      <div class="flex gap-3 items-center justify-between">
+        <a href="{{ cartsPrefix }}/discover" class="inline-flex items-center justify-center h-10 w-10 rounded-full hover:opacity-75" style="background: var(--paper-raised); border: 1px solid var(--line)" aria-label="{{ t('common.back') }}">
+          <i class="h-5 w-5 i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+        </a>
+
+        <a href="{{ cartsPrefix }}/orders" class="inline-flex gap-2 items-center px-4 h-10 font-semibold text-[14px] rounded-full" style="background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink)">
+          <i class="h-4 w-4 i-hugeicons-invoice-03" aria-hidden="true"></i>
+          <span>{{ t('nav.orders') }}</span>
+        </a>
+      </div>
+
+      <h1 class="mt-5 font-bold text-[34px] tracking-[-0.03em]">{{ t('carts_screen.title') }}</h1>
+
+      <div :if="loading()" x-no-cloak class="mt-6 space-y-4">
+        <div class="h-48 rounded-[1.35rem] skeleton"></div>
+        <div class="h-48 rounded-[1.35rem] skeleton"></div>
+      </div>
+
+      <div :if="!loading() && carts().length === 0" x-cloak class="mt-8">
+        <EmptyStateCard
+          icon="i-hugeicons-shopping-basket-01"
+          symbol="cart"
+          title="{{ t('carts_screen.empty_title') }}"
+          description="{{ t('carts_screen.empty_body') }}"
+          actionLabel="{{ t('orders.empty_cta') }}"
+          actionHref="{{ cartsPrefix }}/discover?partners=1"
+        />
+      </div>
+
+      <div :if="!loading() && carts().length > 0" x-cloak class="mt-6 space-y-4" data-testid="multi-carts-list">
+        <article :for="cart in carts()" :key="cart.slug" class="multi-cart-card" :data-cart-slug="cart.slug">
+          <div class="flex gap-4 items-start">
+            <div class="cover multi-cart-avatar" :data-blur="cart.photoBlur" :style="'--h: ' + cart.hue + '; --h2: ' + cart.hueEnd">
+              <img :if="cart.photo" class="cover-photo" :src="cart.photo" alt="" loading="lazy" decoding="async" width="128" height="128">
+              <i :if="!cart.photo" class="h-6 w-6 cover-mark" :class="'i-hugeicons-' + cart.icon" aria-hidden="true"></i>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <h2 class="font-semibold text-[18px] tracking-[-0.02em] truncate">{{ cart.businessName }}</h2>
+              <p class="mt-0.5 tabular-nums text-[14.5px]" style="color: var(--ink-soft)">
+                {{ t('carts_screen.subtotal_prefix') }} {{ money(cart.subtotalCents, cart.currency) }} · {{ cart.itemCount }} {{ cart.itemCount === 1 ? t('carts_screen.item_one') : t('carts_screen.item_many') }}
+              </p>
+              <p :if="deliveryLabel()" class="mt-0.5 text-[14px]" style="color: var(--ink-soft)">
+                {{ t('carts_screen.deliver_to') }} {{ deliveryLabel() }}
+              </p>
+              <p :if="cart.statusNote" class="mt-0.5 font-medium text-[13.5px]" style="color: var(--ink-soft)">
+                {{ cart.statusNote }}
+              </p>
+            </div>
+
+            <div class="relative shrink-0">
+              <button
+                type="button"
+                class="inline-flex items-center justify-center h-9 w-9 rounded-full"
+                style="background: var(--paper-sunken); color: var(--ink)"
+                :aria-label="'Options for ' + cart.businessName"
+                @click="toggleMenu(cart.slug)"
+              >
+                <i class="h-4 w-4 i-hugeicons-more-horizontal" aria-hidden="true"></i>
+              </button>
+              <div
+                :if="menuSlug() === cart.slug"
+                class="absolute right-0 z-20 mt-1.5 p-1.5 min-w-[10rem] rounded-2xl shadow-lg"
+                style="background: var(--paper-raised); border: 1px solid var(--line)"
+              >
+                <button
+                  type="button"
+                  class="flex gap-2 items-center px-3 py-2 w-full font-medium text-[13.5px] text-left rounded-xl hover:opacity-80"
+                  style="color: var(--accent)"
+                  @click="clearCart(cart.slug)"
+                >
+                  <i class="h-4 w-4 i-hugeicons-delete-02" aria-hidden="true"></i>
+                  <span>{{ t('carts_screen.remove_cart') }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 space-y-2.5">
+            <a :href="viewCartHref(cart.slug)" class="multi-cart-primary">
+              {{ t('carts_screen.view_cart') }}
+            </a>
+            <a :href="viewStoreHref(cart.slug)" class="multi-cart-secondary">
+              {{ t('carts_screen.view_store') }}
+            </a>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <div class="floating-mobile-dock" role="navigation" aria-label="{{ t('nav.primary') }}">
+      <a href="{{ cartsPrefix }}/" class="floating-dock-circle" aria-label="{{ t('nav.home') }}">
+        <i class="h-5 w-5 i-hugeicons-home-01" aria-hidden="true"></i>
+      </a>
+      <a href="{{ cartsPrefix }}/search" class="floating-dock-search">
+        <i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i>
+        <span>{{ t('search.label') }}</span>
+      </a>
+    </div>
+
+    <script client>
+      import { CART_CHANGED, readAllActiveCarts, removeStoredCart } from '../functions/cart-badge'
+      import { apiGet, authToken, money } from '../functions/session'
+
+      interface HydratedCart {
+        slug: string
+        businessName: string
+        photo: string
+        photoBlur: string
+        hue: number
+        hueEnd: number
+        icon: string
+        currency: string
+        itemCount: number
+        subtotalCents: number
+        statusNote: string
+      }
+
+      const carts = state<HydratedCart[]>([])
+      const loading = state(true)
+      const deliveryLabel = state('')
+      const menuSlug = state('')
+
+      function viewCartHref(slug: string): string {
+        return `${cartsPrefix}/places/${encodeURIComponent(slug)}?openCart=1#menu`
+      }
+
+      function viewStoreHref(slug: string): string {
+        return `${cartsPrefix}/places/${encodeURIComponent(slug)}`
+      }
+
+      function toggleMenu(slug: string): void {
+        menuSlug.set(menuSlug() === slug ? '' : slug)
+      }
+
+      function clearCart(slug: string): void {
+        removeStoredCart(slug)
+        menuSlug.set('')
+        carts.set(carts().filter(c => c.slug !== slug))
+      }
+
+      async function loadDeliveryAddress(): Promise<void> {
+        if (!authToken())
+          return
+        try {
+          const res = await apiGet('/api/addresses', 'no-store')
+          if (!res.ok)
+            return
+          const body = await res.json()
+          const list = Array.isArray(body?.data) ? body.data : []
+          const primary = list.find((a: any) => a.isDefault) ?? list[0]
+          if (primary)
+            deliveryLabel.set(String(primary.label || primary.street || primary.city || ''))
+        }
+        catch {}
+      }
+
+      async function load(): Promise<void> {
+        loading.set(true)
+        try {
+          const raw = readAllActiveCarts()
+          if (raw.length === 0) {
+            carts.set([])
+            return
+          }
+          const slugs = raw.map(c => c.slug).join(',')
+          const res = await apiGet(`/api/carts/hydrate?slugs=${encodeURIComponent(slugs)}`, 'no-store')
+          const hydratedMap = res.ok ? ((await res.json())?.data ?? {}) : {}
+
+          carts.set(raw.map((c) => {
+            const info = hydratedMap[c.slug]
+            return {
+              slug: c.slug,
+              businessName: info?.name || c.businessName || c.slug,
+              photo: info?.photo || c.photo || '',
+              photoBlur: info?.photoBlur || '',
+              hue: Number(info?.hue ?? 18),
+              hueEnd: Number(info?.hueEnd ?? 36),
+              icon: info?.icon || 'restaurant-01',
+              currency: info?.currency || c.currency || 'usd',
+              itemCount: c.itemCount,
+              subtotalCents: c.subtotalCents,
+              statusNote: info?.statusNote || '',
+            }
+          }))
+        }
+        finally {
+          loading.set(false)
+        }
+      }
+
+      useEventListener(CART_CHANGED, () => { void load() })
+      void loadDeliveryAddress()
+      void load()
+    </script>
+    @include('footer')
+  </body>
+</html>

@@ -1,10 +1,11 @@
 <script client lang="ts">
 import type { NativeCraft } from '@stacksjs/stx/native'
 import type { SurplusReservationView } from '../../app/Actions/Business/surplus'
-import { NATIVE_ACTIVE_ORDER_STATES, createNativeApi, nativeMoney, onNativeSessionChange } from '../functions/native-api'
+import { NATIVE_ACTIVE_ORDER_STATES, createNativeApi, nativeImageUrl, nativeMoney, onNativeSessionChange } from '../functions/native-api'
 import { nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
+import { updateDesktopDockBadge } from '../functions/native-desktop'
 import { nativeUi as ui } from '../functions/native-ui'
-import { openNativePayment } from '../lib/native-checkout'
+import { nativeCheckout, openNativePayment } from '../lib/native-checkout'
 import { orderHistorySchedule } from '../lib/order-progress'
 import { pickupDayLabel, placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
 
@@ -19,6 +20,12 @@ interface BuyerOrder {
   canPay: boolean
   trackingToken: string
   ratePath?: string | null
+  canQuickRate?: boolean
+  ratedStars?: number | null
+  itemCount?: number
+  canReorder?: boolean
+  items?: string[]
+  photo?: string
   placedAt?: unknown
   scheduledFor?: string | null
   timeZone?: string
@@ -31,6 +38,12 @@ const { copy } = useNativeCopy(craft, 'nav.orders')
 
 const orders = state<BuyerOrder[]>([])
 const reservations = state<SurplusReservationView[]>([])
+const primaryTab = state<'all' | 'reorder'>('all')
+const filterTab = state<'all' | 'active' | 'past' | 'rescue'>('all')
+const searchQuery = state('')
+const pickupQrMap = state<Record<string, string>>({})
+const reorderingId = state<number | null>(null)
+const ratingId = state<number | null>(null)
 const loading = state(true)
 const { refreshing, pullRefresh } = useNativePullRefresh(load)
 const error = state('')
@@ -41,8 +54,80 @@ let sessionVersion = 0
 let historyBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 
 const history = derived(() => orders().map(order => ({ ...order, context: orderContext(order) })))
-const liveOrders = derived(() => history().filter(order => NATIVE_ACTIVE_ORDER_STATES.has(order.status)))
-const pastOrders = derived(() => history().filter(order => !NATIVE_ACTIVE_ORDER_STATES.has(order.status)))
+const needle = derived(() => searchQuery().trim().toLowerCase())
+const matchesSearch = (name: string) => !needle() || String(name || '').toLowerCase().includes(needle())
+const filteredReservations = derived(() => {
+  if (filterTab() !== 'all' && filterTab() !== 'rescue')
+    return []
+  return reservations().filter(r => matchesSearch(`${r.businessName} ${r.title} ${r.pickupCode}`))
+})
+const liveOrders = derived(() => {
+  if (primaryTab() === 'reorder')
+    return []
+  const activeOnly = history().filter(order => NATIVE_ACTIVE_ORDER_STATES.has(order.status))
+  if (filterTab() === 'past' || filterTab() === 'rescue')
+    return []
+  return activeOnly.filter(order => matchesSearch(`${order.businessName} #${order.id}`))
+})
+const pastOrders = derived(() => {
+  const pastOnly = history().filter(order => !NATIVE_ACTIVE_ORDER_STATES.has(order.status))
+  if (primaryTab() === 'reorder')
+    return pastOnly.filter(order => order.canReorder !== false && matchesSearch(`${order.businessName} #${order.id}`))
+  if (filterTab() === 'active' || filterTab() === 'rescue')
+    return []
+  return pastOnly.filter(order => matchesSearch(`${order.businessName} #${order.id}`))
+})
+
+async function quickReorder(order: BuyerOrder) {
+  const buyer = historyBuyer
+  if (!buyer || reorderingId() !== null)
+    return
+  reorderingId.set(order.id)
+  try {
+    const res = await buyer.send(`/api/orders/${order.id}/reorder`, 'POST', {})
+    if (!res.ok || !res.body?.data?.lines?.length) {
+      await craft.navigation.open('/places/' + encodeURIComponent(order.businessSlug))
+      return
+    }
+    const cart = res.body.data
+    const co = nativeCheckout(api, craft, String(cart.businessSlug))
+    await co.saveBasket(cart.lines.map((line: any) => ({
+      key: JSON.stringify([line.productId, line.modifierIds || [], line.notes || '']),
+      productId: Number(line.productId),
+      name: String(line.name),
+      quantity: Number(line.quantity || 1),
+      unitCents: Number(line.unitPriceCents || 0),
+      modifierIds: Array.isArray(line.modifierIds) ? line.modifierIds : [],
+      labels: Array.isArray(line.modifierNames) ? line.modifierNames : [],
+      notes: String(line.notes || ''),
+    })))
+    await craft.navigation.open('/checkout/' + encodeURIComponent(String(cart.businessSlug)))
+  }
+  catch {
+    await craft.navigation.open('/places/' + encodeURIComponent(order.businessSlug))
+  }
+  finally {
+    if (active)
+      reorderingId.set(null)
+  }
+}
+
+async function submitQuickRating(order: BuyerOrder, stars: number) {
+  const buyer = historyBuyer
+  if (!buyer || ratingId() !== null || order.ratedStars)
+    return
+  ratingId.set(order.id)
+  void craft.haptics?.selection?.()
+  try {
+    const res = await buyer.send(`/api/orders/${order.id}/quick-rate`, 'POST', { stars })
+    if (active && res.ok)
+      orders.set(orders().map(o => o.id === order.id ? { ...o, ratedStars: stars, canQuickRate: false, ratePath: null } : o))
+  }
+  finally {
+    if (active)
+      ratingId.set(null)
+  }
+}
 
 function orderContext(order: BuyerOrder): string {
   const type = order.orderType === 'TAKEOUT' ? 'PICKUP' : order.orderType
@@ -127,8 +212,21 @@ async function load() {
     if (!res.ok)
       throw new Error('Order history is unavailable')
     historyBuyer = buyer
-    orders.set(Array.isArray(res.body?.data) ? res.body.data : [])
-    reservations.set(Array.isArray(res.body?.surplusReservations) ? res.body.surplusReservations : [])
+    const loadedOrders: BuyerOrder[] = Array.isArray(res.body?.data) ? res.body.data : []
+    const loadedReservations: SurplusReservationView[] = Array.isArray(res.body?.surplusReservations) ? res.body.surplusReservations : []
+    orders.set(loadedOrders)
+    reservations.set(loadedReservations)
+    updateDesktopDockBadge(craft, loadedOrders.filter(o => NATIVE_ACTIVE_ORDER_STATES.has(o.status)).length)
+    if (craft.desktop?.qrCode && loadedReservations.length > 0) {
+      for (const item of loadedReservations) {
+        if (!item.collectedAt && item.pickupCode && !pickupQrMap()[item.pickupCode]) {
+          void craft.desktop.qrCode(item.pickupCode).then((uri) => {
+            if (active && uri)
+              pickupQrMap.set({ ...pickupQrMap(), [item.pickupCode]: uri })
+          }).catch(() => {})
+        }
+      }
+    }
   }
   catch {
     if (active && version === loadVersion)
@@ -161,7 +259,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="orders" @refresh="load()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-orders-scroll">
+    <View :class="ui.desktopNarrow">
     <Text :show="error" :text="error() && copy.t(error())" :class="ui.danger" class="m-4" />
     <View :if="loading() && !orders().length && !reservations().length">
       <LoadingScreen variant="list" />
@@ -180,9 +280,43 @@ onMount(() => {
 
     <BuyerReferrals />
 
-    <Text :show="reservations().length" :class="ui.sectionHeader" :text="copy.t('tipami_features.rescue_history_title')" />
-    <View :show="reservations().length" class="gap-3" testID="native-orders-rescue">
-      <View :for="reservation in reservations()" :key="reservation.id" :class="ui.card" class="gap-2 border border-line">
+    <View :show="orders().length || reservations().length" class="gap-2.5 mt-4 mx-4" testID="native-orders-filters">
+      {{-- Screenshot 7: Primary 2-tab bar (All orders | Reorder) --}}
+      <View class="flex-row p-1 bg-panel border border-line rounded-control">
+        <Pressable class="flex-1 items-center py-2 rounded-[10px]" :class="primaryTab() === 'all' ? 'bg-inverse' : ''" testID="native-orders-tab-all" @click="primaryTab.set('all')">
+          <Text :class="primaryTab() === 'all' ? 'font-semibold text-[14px] text-inverse-ink' : 'font-medium text-[14px] text-fg-muted'" :text="copy.t('orders_screen.all_orders')" />
+        </Pressable>
+        <Pressable class="flex-1 items-center py-2 rounded-[10px]" :class="primaryTab() === 'reorder' ? 'bg-inverse' : ''" testID="native-orders-tab-reorder" @click="primaryTab.set('reorder')">
+          <Text :class="primaryTab() === 'reorder' ? 'font-semibold text-[14px] text-inverse-ink' : 'font-medium text-[14px] text-fg-muted'" :text="copy.t('orders_screen.reorder')" />
+        </Pressable>
+      </View>
+
+      <View :show="primaryTab() === 'all'" class="flex-row flex-wrap gap-2">
+        <Pressable :class="filterTab() === 'all' ? ui.chipActive : ui.chip" @click="filterTab.set('all')">
+          <Text :class="filterTab() === 'all' ? ui.chipActiveText : ui.chipText" :text="copy.t('studio.all')" />
+        </Pressable>
+        <Pressable :class="filterTab() === 'active' ? ui.chipActive : ui.chip" @click="filterTab.set('active')">
+          <Text :class="filterTab() === 'active' ? ui.chipActiveText : ui.chipText" :text="copy.t('studio.active')" />
+        </Pressable>
+        <Pressable :class="filterTab() === 'past' ? ui.chipActive : ui.chip" @click="filterTab.set('past')">
+          <Text :class="filterTab() === 'past' ? ui.chipActiveText : ui.chipText" :text="copy.t('native.orders.past')" />
+        </Pressable>
+        <Pressable :show="reservations().length" :class="filterTab() === 'rescue' ? ui.chipActive : ui.chip" @click="filterTab.set('rescue')">
+          <Text :class="filterTab() === 'rescue' ? ui.chipActiveText : ui.chipText" :text="copy.t('tipami_features.rescue_tab')" />
+        </Pressable>
+      </View>
+      <TextInput
+        :class="ui.input"
+        :placeholder="copy.t('search.placeholder')"
+        :value="searchQuery"
+        testID="native-orders-search"
+        @input="searchQuery.set($event)"
+      />
+    </View>
+
+    <Text :show="filteredReservations().length" :class="ui.sectionHeader" :text="copy.t('tipami_features.rescue_history_title')" />
+    <View :show="filteredReservations().length" class="gap-3" testID="native-orders-rescue">
+      <View :for="reservation in filteredReservations()" :key="reservation.id" :class="ui.card" class="gap-2 border border-line">
         <View class="flex-row gap-2 items-start justify-between">
           <Text :text="(reservation.quantity > 1 ? reservation.quantity + ' × ' : '') + reservation.title" class="flex-1 font-semibold text-[17px] text-fg" />
           <Text :text="nativeMoney(reservation.totalCents, reservation.currency === 'eur' ? '€' : '$', copy.locale)" :class="ui.body" />
@@ -191,6 +325,7 @@ onMount(() => {
         <Text :show="reservation.pickupDate" :text="pickupDayLabel(reservation.pickupDate, copy.locale)" :class="ui.caption" />
         <Text :text="copy.t('tipami_features.rescue_pickup', { start: reservation.pickupStart, end: reservation.pickupEnd })" :class="ui.caption" />
         <Text :show="!reservation.collectedAt" :text="copy.t('tipami_features.rescue_history_code') + ' ' + reservation.pickupCode" class="font-semibold text-[15px] text-fg" />
+        <Image :show="!reservation.collectedAt && Boolean(pickupQrMap()[reservation.pickupCode])" :source="{ uri: pickupQrMap()[reservation.pickupCode] || '' }" class="h-32 w-32 bg-panel rounded-control" objectFit="contain" />
         <Text :text="copy.t(reservation.collectedAt ? 'tipami_features.rescue_collected' : 'tipami_features.rescue_pay_at_pickup')" :class="ui.caption" />
       </View>
     </View>
@@ -221,15 +356,47 @@ onMount(() => {
       </View>
     </View>
 
-    <Text :show="pastOrders().length" :class="ui.sectionHeader" :text="copy.t('native.orders.past')" />
+    <Text :show="pastOrders().length" :class="ui.sectionHeader" :text="copy.t(primaryTab() === 'reorder' ? 'orders_screen.reorder' : 'native.orders.past')" />
     <View class="gap-3">
       <View :for="order in pastOrders()" :key="order.id" :class="ui.card" class="gap-2 border border-line">
-        <View class="flex-row gap-2 items-center justify-between">
-          <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-semibold text-[17px] text-fg" />
-          <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
+        <View class="flex-row gap-3 items-start">
+          <Image :show="order.photo" :source="{ uri: nativeImageUrl(craft, order.photo) }" class="h-12 w-12 bg-surface-sunken rounded-full" resizeMode="cover" />
+          <View class="flex-1 gap-0.5">
+            <View class="flex-row gap-2 items-center justify-between">
+              <Text :text="order.businessName || copy.t('earnings.order_ref', { id: order.id })" class="flex-1 font-semibold text-[17px] text-fg" />
+              <Text :text="nativeMoney(order.totalCents, order.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[15px] text-fg" />
+            </View>
+            <Text :if="order.context" :text="order.context" :class="ui.caption" />
+            <Text :show="order.itemCount" :text="(order.itemCount || 0) + ' ' + copy.t(order.itemCount === 1 ? 'carts_screen.item_one' : 'carts_screen.item_many')" :class="ui.caption" />
+            <Text :show="order.items && order.items.length" :text="(order.items || []).join(', ')" :class="ui.caption" numberOfLines="2" />
+          </View>
+          <Pressable
+            :show="order.businessSlug"
+            :disabled="reorderingId() === order.id"
+            :class="ui.pill"
+            :testID="'native-orders-reorder-' + order.id"
+            @click="order.canReorder !== false ? quickReorder(order) : craft.navigation.open('/places/' + encodeURIComponent(order.businessSlug))"
+          >
+            <Text :class="ui.pillText" :text="reorderingId() === order.id ? copy.t('common.loading') : copy.t(order.canReorder !== false ? 'orders_screen.reorder' : 'carts_screen.view_store')" />
+          </Pressable>
         </View>
-        <Text :if="order.context" :text="order.context" :class="ui.caption" />
-        <Text :text="nativeOrderStatus(copy, order.status, order.orderType)" :class="ui.caption" />
+
+        {{-- Screenshot 7: Inline 5-star quick rating ("How was your order?") --}}
+        <View :show="order.canQuickRate || order.ratedStars" class="gap-1.5 pt-2 border-line border-t" :testID="'native-orders-quick-rate-' + order.id">
+          <Text :text="copy.t(order.ratedStars ? 'orders_screen.rated_thanks' : 'orders_screen.how_was_order')" :class="ui.caption" />
+          <View class="flex-row gap-1">
+            <Pressable
+              :for="star in [1, 2, 3, 4, 5]"
+              :key="star"
+              class="items-center justify-center h-9 w-9"
+              :disabled="Boolean(order.ratedStars) || ratingId() === order.id"
+              @click="submitQuickRating(order, star)"
+            >
+              <Text text="★" :class="(order.ratedStars || 0) >= star ? 'text-[22px] text-accent' : 'text-[22px] text-line'" />
+            </Pressable>
+          </View>
+        </View>
+
         <View class="flex-row gap-2 mt-1">
           <Pressable
             :show="order.businessSlug"
@@ -255,6 +422,7 @@ onMount(() => {
           </Pressable>
         </View>
       </View>
+    </View>
     </View>
   </ScrollView>
 </View>

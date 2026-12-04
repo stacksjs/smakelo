@@ -1010,7 +1010,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="orders" :showBack="true" @refresh="refreshTracking()" />
   <ScrollView class="flex-1 pb-8" :refreshing="pullRefreshing" @refresh="refreshTracking()" testID="native-track-scroll">
+    <View :class="ui.desktopNarrow">
     <View :if="loading() && !order()">
       <LoadingScreen variant="table" />
     </View>
@@ -1264,6 +1266,7 @@ onMount(() => {
       >
         <Text :class="ui.secondaryText" :text="copy.t('tracking.order_more')" />
       </Pressable>
+    </View>
     </View>
   </ScrollView>
 </View>

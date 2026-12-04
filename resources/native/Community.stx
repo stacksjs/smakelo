@@ -163,7 +163,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="community" @refresh="load()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-community-scroll">
+    <View :class="ui.desktopWrap">
     <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-2">
         <Pressable
@@ -310,6 +312,7 @@ onMount(() => {
           <Text :text="copy.t('social.open_list')" class="font-semibold text-[14px] text-link" />
         </Pressable>
       </View>
+    </View>
     </View>
   </ScrollView>
 </View>

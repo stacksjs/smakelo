@@ -1,0 +1,214 @@
+<script client lang="ts">
+import type { NativeCraft } from '@stacksjs/stx/native'
+import {
+  createNativeApi,
+  nativeImageUrl,
+  nativeOpenLabel,
+  nativePriceTier,
+  nativeRating,
+} from '../functions/native-api'
+import { useNativeCopy } from '../functions/native-copy'
+import { nativeUi as ui } from '../functions/native-ui'
+import { useNativePullRefresh } from '../functions/native-pull-refresh'
+
+interface HomeKitchenItem {
+  id: number
+  name: string
+  slug: string
+  cuisine?: string
+  description?: string
+  city?: string
+  priceTier?: number
+  currency?: string
+  ratingAverage?: number
+  ratingCount?: number
+  photo?: string
+  openState?: string
+  offersDelivery?: boolean
+  offersPickup?: boolean
+  approximateLocation?: boolean
+}
+
+const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
+const api = createNativeApi(craft)
+const { copy } = useNativeCopy(craft, 'types.home_kitchen')
+
+const kitchens = state<HomeKitchenItem[]>([])
+const selectedCity = state('')
+const loading = state(true)
+const { refreshing, pullRefresh } = useNativePullRefresh(load)
+const error = state('')
+let active = true
+let loadVersion = 0
+
+const cities = derived(() => {
+  const seen = new Set<string>()
+  for (const item of kitchens()) {
+    if (item.city)
+      seen.add(item.city)
+  }
+  return [...seen].sort()
+})
+
+const visibleKitchens = derived(() => {
+  const city = selectedCity()
+  if (!city)
+    return kitchens()
+  return kitchens().filter(item => item.city === city)
+})
+
+function photo(item: HomeKitchenItem): string {
+  return nativeImageUrl(craft, item.photo)
+}
+
+function selectCity(city: string) {
+  void craft.haptics?.selection?.()
+  selectedCity.set(city)
+}
+
+async function load() {
+  const version = ++loadVersion
+  loading.set(true)
+  error.set('')
+  try {
+    const res = await api.send('/api/businesses?type=home_kitchen&limit=40')
+    if (!active || version !== loadVersion)
+      return
+    if (!res.ok)
+      throw new Error('Could not load home kitchens')
+    kitchens.set(Array.isArray(res.body?.data) ? res.body.data : [])
+  }
+  catch {
+    if (active && version === loadVersion)
+      error.set('native.browse.load_failed')
+  }
+  finally {
+    if (active && version === loadVersion)
+      loading.set(false)
+  }
+}
+
+onMount(() => {
+  const unsubAppear = craft.navigation.onAppear(() => { void load() })
+  if (craft.navigation.isFocused())
+    void load()
+  return () => {
+    active = false
+    unsubAppear()
+  }
+})
+</script>
+
+<View :class="ui.screen">
+  <NativeDesktopChrome active="home_kitchens" @refresh="load()" />
+  <ScrollView class="flex-1 pb-10" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-home-kitchens-scroll">
+    <View :class="ui.desktopWrap">
+      <View :class="ui.card" class="gap-3 mt-4 bg-panel border border-line" testID="native-home-kitchens-hero">
+        <View class="flex-row gap-2 items-center">
+          <View :class="ui.iconTileAccent">
+            <Icon symbol="flame.fill" :class="ui.iconGlyphAccent" />
+          </View>
+          <Text :text="copy.t('home_kitchen.nav')" class="font-semibold text-[13px] text-accent" />
+        </View>
+        <Text :text="copy.t('home_kitchen.headline')" :class="ui.heading" />
+        <Text :text="copy.t('home_kitchen.intro')" :class="ui.subtitle" />
+        <View class="flex-row flex-wrap gap-2 mt-1">
+          <View :class="ui.statTile">
+            <Text :text="String(kitchens().length)" :class="ui.statFigure" />
+            <Text :text="copy.t('home_kitchen.stat_kitchens')" :class="ui.caption" />
+          </View>
+          <View :class="ui.statTile">
+            <Text text="100%" :class="ui.statFigure" />
+            <Text :text="copy.t('home_kitchen.stat_payout')" :class="ui.caption" />
+          </View>
+          <View :class="ui.statTile">
+            <Text :text="copy.t('home_kitchen.stat_privacy_val')" :class="ui.statFigure" />
+            <Text :text="copy.t('home_kitchen.stat_privacy_label')" :class="ui.caption" />
+          </View>
+        </View>
+      </View>
+
+      <View :class="ui.card" class="gap-2.5 mt-4 border border-line">
+        <Text :text="copy.t('home_kitchen.eaters_head')" class="font-semibold text-[18px] text-fg" />
+        <View class="gap-2 md:flex-row">
+          <View class="flex-1 gap-1 p-3 bg-surface-sunken rounded-control">
+            <Text :text="'1. ' + copy.t('home_kitchen.eaters_when_title')" class="font-semibold text-[14px] text-fg" />
+            <Text :text="copy.t('home_kitchen.eaters_when_body')" :class="ui.caption" />
+          </View>
+          <View class="flex-1 gap-1 p-3 bg-surface-sunken rounded-control">
+            <Text :text="'2. ' + copy.t('home_kitchen.eaters_what_title')" class="font-semibold text-[14px] text-fg" />
+            <Text :text="copy.t('home_kitchen.eaters_what_body')" :class="ui.caption" />
+          </View>
+          <View class="flex-1 gap-1 p-3 bg-surface-sunken rounded-control">
+            <Text :text="'3. ' + copy.t('home_kitchen.eaters_who_title')" class="font-semibold text-[14px] text-fg" />
+            <Text :text="copy.t('home_kitchen.eaters_who_body')" :class="ui.caption" />
+          </View>
+        </View>
+      </View>
+
+      <ScrollView :show="cities().length > 1" horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
+        <View class="flex-row gap-2">
+          <Pressable :class="selectedCity() === '' ? ui.chipActive : ui.chip" @click="selectCity('')">
+            <Text :class="selectedCity() === '' ? ui.chipActiveText : ui.chipText" :text="copy.t('studio.all')" />
+          </Pressable>
+          <Pressable
+            :for="city in cities()"
+            :key="city"
+            :class="selectedCity() === city ? ui.chipActive : ui.chip"
+            @click="selectCity(city)"
+          >
+            <Text :class="selectedCity() === city ? ui.chipActiveText : ui.chipText" :text="city" />
+          </Pressable>
+        </View>
+      </ScrollView>
+
+      <Text :show="error()" :text="error() && copy.t(error())" :class="ui.danger" class="mt-4 mx-4" />
+      <View :if="loading() && !kitchens().length">
+        <LoadingScreen variant="cards" />
+      </View>
+
+      <View :show="!loading() && !visibleKitchens().length">
+        <EmptyStateCard
+          symbol="flame"
+          icon="i-hugeicons-home-01"
+          :title="copy.t('home_kitchen.nav')"
+          :description="copy.t('home_kitchen.live_lede')"
+          :actionLabel="copy.t('nav.discover')"
+          @action="craft.navigation.open('/discover')"
+        />
+      </View>
+
+      <View :show="visibleKitchens().length" :class="ui.desktopGrid2" class="mt-4" testID="native-home-kitchens-list">
+        <Pressable
+          :for="kitchen in visibleKitchens()"
+          :key="kitchen.slug"
+          :class="ui.desktopListingCard"
+          :testID="'native-home-kitchen-' + kitchen.slug"
+          @click="craft.navigation.open('/places/' + encodeURIComponent(kitchen.slug))"
+        >
+          <Image :show="photo(kitchen)" :source="{ uri: photo(kitchen) }" class="h-48 w-full" objectFit="cover" />
+          <View class="gap-1.5 p-4">
+            <View class="flex-row gap-2 items-center justify-between">
+              <Text :text="kitchen.name" class="flex-1 font-semibold text-[19px] text-fg tracking-[-0.02em]" />
+              <Text :show="Number(kitchen.ratingCount || 0) > 0" :text="nativeRating(kitchen.ratingAverage, copy.locale, kitchen.ratingCount)" :class="ui.ratingBadge" />
+            </View>
+            <Text :text="[kitchen.cuisine || copy.t('types.home_kitchen'), kitchen.priceTier && nativePriceTier(kitchen.priceTier, kitchen.currency === 'eur' ? '€' : '$'), kitchen.city].filter(Boolean).join(' · ')" :class="ui.subtitle" />
+            <Text :show="kitchen.description" :text="kitchen.description || ''" :class="ui.caption" />
+            <View class="flex-row flex-wrap gap-2 items-center mt-1">
+              <Text :text="nativeOpenLabel(kitchen, copy.t)" :class="kitchen.openState === 'open' ? ui.openBadge : ui.closedBadge" />
+              <Text :show="kitchen.approximateLocation !== false" :text="copy.t('home_kitchen.neighborhood_only')" :class="ui.badge" />
+            </View>
+          </View>
+        </Pressable>
+      </View>
+
+      <View :class="ui.card" class="gap-2 mt-6 bg-success-soft border border-line">
+        <View class="flex-row gap-2 items-center">
+          <Icon symbol="lock.shield.fill" class="h-4 w-4 text-success" />
+          <Text :text="copy.t('home_kitchen.cooks_address_title')" class="font-semibold text-[15px] text-fg" />
+        </View>
+        <Text :text="copy.t('home_kitchen.safety_detail')" :class="ui.caption" />
+      </View>
+    </View>
+  </ScrollView>
+</View>

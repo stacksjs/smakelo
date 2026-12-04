@@ -64,7 +64,9 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
+  <NativeDesktopChrome active="orders" :showBack="true" @refresh="pullRefresh()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()">
+    <View :class="ui.desktopNarrow">
     <View :if="loading()">
       <LoadingScreen variant="table" />
     </View>
@@ -90,6 +92,7 @@ onMount(() => {
       <Pressable :class="ui.secondary" @click="openBill()">
         <Text :class="ui.secondaryText" :text="copy.t('native.table.bill')" />
       </Pressable>
+    </View>
     </View>
   </ScrollView>
 </View>

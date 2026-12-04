@@ -20,13 +20,13 @@ import { t } from '../../app/Actions/Locale/translate'
     <div class="delivered-proof-frame">
       <a :href="proof()" target="_blank" rel="noopener" aria-label="{{ t('delivered.open_photo') }}">
         <img :src="proof()" alt="{{ t('delivered.photo_alt') }}" decoding="async">
-        <span class="delivered-proof-expand" aria-hidden="true"><i class="w-4 h-4 i-hugeicons-arrow-expand-01"></i></span>
+        <span class="delivered-proof-expand" aria-hidden="true"><i class="h-4 w-4 i-hugeicons-arrow-expand-01"></i></span>
       </a>
       <div ref="doorMap" class="delivered-proof-map" aria-hidden="true"></div>
     </div>
 
     <label :if="photos().canSaveGuide" class="delivered-guide">
-      <i class="w-5 h-5 i-hugeicons-image-add-02" aria-hidden="true"></i>
+      <i class="h-5 w-5 i-hugeicons-image-add-02" aria-hidden="true"></i>
       <span class="flex-1">{{ t('delivered.save_guide') }}</span>
       <input type="checkbox" :checked="photos().guideSaved" :disabled="savingGuide()" @change="saveGuide($event.target.checked)">
     </label>
@@ -36,9 +36,9 @@ import { t } from '../../app/Actions/Locale/translate'
   </div>
   <p :if="guideError()" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ guideError() }}</p>
 
-  <h2 class="mt-6 text-[26px] font-semibold tracking-[-0.03em] leading-tight">{{ t('delivered.enjoy') }}</h2>
-  <p class="mt-2 text-[15px] leading-relaxed" style="color: var(--ink-soft)">{{ thanksLine() }}</p>
-  <p :if="deliveredAt()" class="mt-1 text-[14px] tabular-nums" style="color: var(--ink-soft)">{{ deliveredLine() }}</p>
+  <h2 class="mt-6 font-semibold leading-tight text-[26px] tracking-[-0.03em]">{{ t('delivered.enjoy') }}</h2>
+  <p class="mt-2 leading-relaxed text-[15px]" style="color: var(--ink-soft)">{{ thanksLine() }}</p>
+  <p :if="deliveredAt()" class="mt-1 tabular-nums text-[14px]" style="color: var(--ink-soft)">{{ deliveredLine() }}</p>
 
   <div :if="mine()" class="mt-4 checkout-rows">
     <div :if="courier()" class="checkout-row" style="cursor: default">
@@ -48,7 +48,7 @@ import { t } from '../../app/Actions/Locale/translate'
         <span :if="courier().phone" class="checkout-row-detail">{{ callLine() }}</span>
       </span>
       <a :if="courier().phone" :href="telLink()" class="courier-card-call" aria-label="{{ t('courier_card.call') }}">
-        <i class="w-5 h-5 i-hugeicons-call" aria-hidden="true"></i>
+        <i class="h-5 w-5 i-hugeicons-call" aria-hidden="true"></i>
       </a>
     </div>
 
@@ -62,9 +62,9 @@ import { t } from '../../app/Actions/Locale/translate'
   </div>
 
   <div :if="mine()" class="mt-5">
-    <a :if="!rated()" :href="rateLink()" class="storefront-cta w-full">{{ t('delivered.rate') }}</a>
-    <p :if="rated()" role="status" class="flex gap-2 justify-center items-center text-[15px] font-medium">
-      <i class="w-5 h-5 i-hugeicons-tick-02" style="color: var(--accent)" aria-hidden="true"></i>{{ t('delivered.thanks_for_rating') }}
+    <a :if="!rated()" :href="rateLink()" class="w-full storefront-cta">{{ t('delivered.rate') }}</a>
+    <p :if="rated()" role="status" class="flex gap-2 items-center justify-center font-medium text-[15px]">
+      <i class="h-5 w-5 i-hugeicons-tick-02" style="color: var(--accent)" aria-hidden="true"></i>{{ t('delivered.thanks_for_rating') }}
     </p>
   </div>
 </div>

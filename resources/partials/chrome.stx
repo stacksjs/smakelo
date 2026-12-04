@@ -216,9 +216,10 @@ const chromeStrings = JSON.stringify({
       <a
         :if="cartBadge()"
         x-cloak
-        :href="placePath(cartBadge().slug) + '#menu'"
+        href="{{ navPrefix }}/carts"
         class="header-icon-pill"
         aria-label="{{ t('header_tools.cart_label') }}"
+        data-testid="header-carts-link"
       >
         <i class="h-4 w-4 i-hugeicons-shopping-basket-01" aria-hidden="true"></i>
         <span class="font-semibold tabular-nums text-[12px]">{{ cartBadge().count }}</span>
@@ -327,6 +328,22 @@ const chromeStrings = JSON.stringify({
 </header>
 
 <ToastStack />
+
+@if (typeof canonicalPath !== 'undefined' && canonicalPath !== '/carts' && canonicalPath !== '/search')
+  <div class="floating-mobile-dock" role="navigation" aria-label="{{ t('nav.primary') }}">
+    <a href="{{ navPrefix }}/account" class="floating-dock-circle" aria-label="{{ t('nav.account') }}">
+      <i class="h-5 w-5 i-hugeicons-user-circle" aria-hidden="true"></i>
+    </a>
+    <a href="{{ navPrefix }}/search?region={{ navRegion.slug }}" class="floating-dock-search">
+      <i class="h-5 w-5 i-hugeicons-search-01" aria-hidden="true"></i>
+      <span>{{ t('search.label') }}</span>
+    </a>
+    <a href="{{ navPrefix }}/carts" class="floating-dock-circle" aria-label="{{ t('carts_screen.title') }}">
+      <i class="h-5 w-5 i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
+      <span :if="cartBadge()" x-cloak class="floating-dock-badge">{{ cartBadge().count }}</span>
+    </a>
+  </div>
+@endif
 
 <nav class="storefront-mobile-tabs" aria-label="{{ t('nav.primary') }}">
   <a href="{{ navPrefix }}/" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}" :aria-current="currentPage('/')">

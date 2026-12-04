@@ -17,7 +17,7 @@ const historyLabels = {
   'order.pickup': t('order.pickup'),
   'order.dine_in': t('order.dine_in'),
 }
-defineClientPayload({ historyLabels, historyLocale })
+defineClientPayload({ historyLabels, historyLocale, ordersPrefix })
 </script>
 
 <!DOCTYPE html>
@@ -29,17 +29,42 @@ defineClientPayload({ historyLabels, historyLocale })
   <body>
     @include('chrome')
 
-    <main class="mx-auto px-4 sm:px-8 max-w-3xl" data-stx-content>
-      <div class="pb-24 pt-12 sm:pb-40">
-        <h1 class="storefront-heading">{{ t('orders.title') }}</h1>
+    <main id="main-content" class="mx-auto px-4 sm:px-8 max-w-3xl" data-stx-content>
+      <div class="pb-28 pt-8 sm:pb-40">
+        <div class="flex gap-3 items-center justify-between">
+          <h1 class="storefront-heading">{{ t('orders.title') }}</h1>
+          <a href="{{ ordersPrefix }}/carts" class="!px-4 !min-h-10 font-semibold text-[13.5px] pill">
+            <i class="h-4 w-4 i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
+            <span>{{ t('carts_screen.title') }}</span>
+          </a>
+        </div>
 
-        {{-- The invitation to sign in is for a guest. Somebody who already
-          has is told what signing in got them instead. --}}
-        <p :if="!signedIn()" class="mt-3 max-w-xl leading-relaxed text-[15px]" style="color: var(--ink-soft)">
+        {{-- Screenshot 7 primary 2-tab underline switcher: All orders | Reorder --}}
+        <div class="orders-underline-tabs mt-5" role="tablist" aria-label="{{ t('orders.title') }}">
+          <button
+            type="button"
+            role="tab"
+            class="orders-underline-tab"
+            :aria-selected="primaryTab() === 'all' ? 'true' : 'false'"
+            @click="primaryTab.set('all')"
+          >
+            <i class="h-4 w-4 i-hugeicons-invoice-03" aria-hidden="true"></i>
+            <span>{{ t('orders_screen.all_orders') }}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="orders-underline-tab"
+            :aria-selected="primaryTab() === 'reorder' ? 'true' : 'false'"
+            @click="primaryTab.set('reorder')"
+          >
+            <i class="h-4 w-4 i-hugeicons-refresh" aria-hidden="true"></i>
+            <span>{{ t('orders_screen.reorder') }}</span>
+          </button>
+        </div>
+
+        <p :if="!signedIn()" class="mt-4 max-w-xl leading-relaxed text-[14.5px]" style="color: var(--ink-soft)">
           {{ t('orders.lede') }}
-        </p>
-        <p :if="signedIn()" x-cloak class="mt-3 max-w-xl leading-relaxed text-[15px]" style="color: var(--ink-soft)">
-          {{ t('orders.lede_signed_in') }}
         </p>
 
         <BuyerLoyaltyStrip />
@@ -68,21 +93,21 @@ defineClientPayload({ historyLabels, historyLocale })
           />
         </div>
 
-        <div :if="!loading() && !failed() && (orders().length > 0 || reservations().length > 0)" x-cloak class="flex flex-wrap gap-3 items-center justify-between mt-10">
-          <div class="tonight-tabs" role="tablist" aria-label="{{ t('orders.title') }}">
-            <button type="button" role="tab" :aria-selected="orderTab() === 'all' ? 'true' : 'false'" @click="orderTab.set('all')">{{ t('search.all_types') }}</button>
-            <button type="button" role="tab" :aria-selected="orderTab() === 'active' ? 'true' : 'false'" @click="orderTab.set('active')">{{ t('tipami_features.orders_tab_active') }}</button>
-            <button type="button" role="tab" :aria-selected="orderTab() === 'past' ? 'true' : 'false'" @click="orderTab.set('past')">{{ t('tipami_features.orders_tab_past') }}</button>
-            <button :if="reservations().length > 0" type="button" role="tab" :aria-selected="orderTab() === 'rescue' ? 'true' : 'false'" @click="orderTab.set('rescue')">{{ t('tipami_features.rescue_tab') }}</button>
+        <div :if="!loading() && !failed() && (orders().length > 0 || reservations().length > 0)" x-cloak class="flex flex-wrap gap-3 items-center justify-between mt-6">
+          <div :if="primaryTab() === 'all'" class="tonight-tabs" role="group" aria-label="{{ t('orders.title') }}">
+            <button type="button" :aria-selected="orderTab() === 'all' ? 'true' : 'false'" @click="orderTab.set('all')">{{ t('search.all_types') }}</button>
+            <button type="button" :aria-selected="orderTab() === 'active' ? 'true' : 'false'" @click="orderTab.set('active')">{{ t('tipami_features.orders_tab_active') }}</button>
+            <button type="button" :aria-selected="orderTab() === 'past' ? 'true' : 'false'" @click="orderTab.set('past')">{{ t('tipami_features.orders_tab_past') }}</button>
+            <button :if="reservations().length > 0" type="button" :aria-selected="orderTab() === 'rescue' ? 'true' : 'false'" @click="orderTab.set('rescue')">{{ t('tipami_features.rescue_tab') }}</button>
           </div>
-          <label class="place-menu-search !max-w-xs">
+          <label class="place-menu-search ml-auto !max-w-xs">
             <i class="flex-none h-4 w-4 i-hugeicons-search-01" aria-hidden="true"></i>
             <span class="sr-only">{{ t('search.label') }}</span>
             <input type="search" placeholder="{{ t('tipami_features.orders_search_hint') }}" :value="orderQuery()" @input="orderQuery.set($event.target.value)">
           </label>
         </div>
 
-        <section :if="filteredReservations().length > 0 && (orderTab() === 'all' || orderTab() === 'rescue')" aria-labelledby="rescue-reservations" class="mt-8">
+        <section :if="primaryTab() === 'all' && filteredReservations().length > 0 && (orderTab() === 'all' || orderTab() === 'rescue')" aria-labelledby="rescue-reservations" class="mt-8">
           <h2 id="rescue-reservations" class="font-semibold text-lg">{{ t('tipami_features.rescue_history_title') }}</h2>
           <div class="mt-3 space-y-3">
             <article :for="reservation in filteredReservations()" :key="reservation.id" x-cloak class="flex flex-wrap gap-5 items-start justify-between p-6 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)">
@@ -107,51 +132,93 @@ defineClientPayload({ historyLabels, historyLocale })
           </div>
         </section>
 
-        <div :if="orderTab() !== 'rescue'" class="mt-8 space-y-3">
-          <article :for="order in filteredOrders()" x-cloak :data-buyer-order="order.id" class="p-6 rounded-[1.5rem]" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)">
-              <div class="flex flex-wrap gap-4 items-center justify-between">
-                <div class="flex gap-4 items-center min-w-0">
-                  <div class="flex items-center justify-center shrink-0 h-12 w-12 rounded-[0.9rem] cover" :data-blur="order.photoBlur" :style="'--h: ' + order.hue + '; --h2: ' + order.hueEnd">
-                    <i class="h-5 w-5 cover-mark" :class="order.iconClass"></i>
-                    <img class="cover-photo" :src="order.photo" :srcset="order.photoSrcset" sizes="64px" alt="" loading="lazy" decoding="async" width="160" height="160">
-                  </div>
+        {{-- Order list rows matching Screenshot 7: circular avatar, meta line, item snippet, Reorder/View store pill, inline 5-star quick rating --}}
+        <div :if="orderTab() !== 'rescue'" class="overflow-hidden mt-6 divide-y rounded-[1.5rem]" :style="filteredOrders().length > 0 ? 'background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)' : ''">
+          <article :for="order in filteredOrders()" :key="order.id" x-cloak :data-buyer-order="order.id" class="p-5 sm:p-6" style="border-color: var(--line)">
+            <div class="flex gap-4 items-start">
+              <a :href="placePath(order.businessSlug)" class="flex overflow-hidden items-center justify-center shrink-0 h-14 w-14 rounded-full cover" :data-blur="order.photoBlur" :style="'--h: ' + order.hue + '; --h2: ' + order.hueEnd">
+                <i class="h-5 w-5 cover-mark" :class="order.iconClass"></i>
+                <img class="cover-photo" :src="order.photo" :srcset="order.photoSrcset" sizes="64px" alt="" loading="lazy" decoding="async" width="160" height="160">
+              </a>
+
+              <div class="flex-1 min-w-0">
+                <div class="flex gap-3 items-start justify-between">
                   <div class="min-w-0">
-                    <a :href="placePath(order.businessSlug)" class="font-semibold text-[16px] hover:opacity-70 duration-300 transition-opacity">{{ order.businessName }}</a>
-                    <p class="flex flex-wrap gap-x-2 mt-1 text-xs" style="color: var(--ink-soft)">
-                      <span>{{ t('checkout.order') }} #{{ order.id }}</span>
-                      <time :if="order.placedDate" :datetime="order.placedDate?.datetime">{{ order.placedDate?.label }}</time>
+                    <a :href="placePath(order.businessSlug)" class="font-semibold leading-snug text-[17px] hover:opacity-70 duration-200 transition-opacity">{{ order.businessName }}</a>
+                    <p class="mt-0.5 tabular-nums text-[13.5px]" style="color: var(--ink-soft)">
+                      <span :if="order.placedDate">{{ order.placedDate?.label }}</span><span :if="order.placedDate && !order.csaBox"> · </span><span :if="!order.csaBox">{{ money(order.totalCents, order.currency) }}</span><span :if="order.itemCount > 0"> · {{ order.itemCount }} {{ order.itemCount === 1 ? t('carts_screen.item_one') : t('carts_screen.item_many') }}</span>
                     </p>
                   </div>
+
+                  <div class="shrink-0">
+                    <button
+                      :if="order.canReorder && !isLive(order)"
+                      type="button"
+                      :disabled="reorderingId() === order.id"
+                      class="px-4 py-2 font-semibold text-[13.5px] rounded-full hover:opacity-80 transition-opacity"
+                      style="background: var(--paper-sunken); color: var(--ink)"
+                      :data-testid="'orders-reorder-' + order.id"
+                      @click="quickReorder(order)"
+                    >
+                      {{ reorderingId() === order.id ? t('common.loading') : t('orders_screen.reorder') }}
+                    </button>
+                    <a
+                      :if="(!order.canReorder || isLive(order)) && order.businessSlug"
+                      :href="placePath(order.businessSlug)"
+                      class="inline-flex items-center px-4 py-2 font-semibold text-[13.5px] rounded-full"
+                      style="background: var(--paper-sunken); color: var(--ink)"
+                    >
+                      {{ t('carts_screen.view_store') }}
+                    </a>
+                  </div>
                 </div>
-                <span :if="!order.csaBox" class="font-semibold tabular-nums text-[15px]">{{ money(order.totalCents, order.currency) }}</span>
-                <span :if="order.csaBox" class="text-[13px]">{{ t('shares.box') }}</span>
-              </div>
 
-              <p class="mt-2.5 text-[14px]" style="color: var(--ink-soft)">{{ order.items.join(', ') }}</p>
-              <p :if="order.scheduledFor" class="mt-2 text-[13px]" style="color: var(--ink-soft)">
-                <span :if="order.orderType === 'PICKUP'">{{ t('checkout.scheduled_for') }}</span>
-                <span :if="order.orderType === 'DELIVERY'">{{ t('checkout.courier_handoff') }}</span>
-                <time :datetime="order.scheduledFor">{{ scheduledTimeLabel(order.scheduledFor, order.timeZone) }}</time>
-              </p>
+                <p class="mt-1.5 leading-relaxed line-clamp-2 text-[14px]" style="color: var(--ink-soft)">{{ order.items.join(', ') }}</p>
 
-              <div class="flex flex-wrap gap-3 items-center mt-5">
-                <span
-                  class="px-2.5 py-1 font-medium text-[11.5px] rounded-full"
-                  :style="isLive(order) ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
-                >{{ order.statusLabel }}</span>
+                <p :if="order.scheduledFor" class="mt-1.5 text-[13px]" style="color: var(--ink-soft)">
+                  <span :if="order.orderType === 'PICKUP'">{{ t('checkout.scheduled_for') }}</span>
+                  <span :if="order.orderType === 'DELIVERY'">{{ t('checkout.courier_handoff') }}</span>
+                  <time :datetime="order.scheduledFor">{{ scheduledTimeLabel(order.scheduledFor, order.timeZone) }}</time>
+                </p>
 
-                <span :if="order.typeLabel" class="text-[12px]" style="color: var(--ink-soft)">{{ order.typeLabel }}</span>
+                {{-- Inline 5-star quick rating prompt matching Screenshot 7 ("How was your order?") --}}
+                <div :if="order.canQuickRate || order.ratedStars" class="mt-4 pt-3 border-t" style="border-color: var(--line)" :data-testid="'orders-quick-rate-' + order.id">
+                  <p class="font-medium text-[13.5px]" style="color: var(--ink-soft)">
+                    {{ order.ratedStars ? t('orders_screen.rated_thanks') : t('orders_screen.how_was_order') }}
+                  </p>
+                  <div class="quick-rate-stars" role="group" aria-label="{{ t('orders_screen.how_was_order') }}">
+                    <button
+                      :for="star in [1, 2, 3, 4, 5]"
+                      :key="star"
+                      type="button"
+                      class="quick-rate-star"
+                      :disabled="Boolean(order.ratedStars) || ratingId() === order.id"
+                      :data-filled="(order.ratedStars || 0) >= star ? 'true' : 'false'"
+                      :aria-label="star + ' stars'"
+                      @click="submitQuickRating(order, star)"
+                    >★</button>
+                  </div>
+                </div>
 
-                <div class="flex flex-wrap gap-x-4 gap-y-1 items-center ml-auto">
-                  <button :if="order.canPay" type="button" @click="openPayment(order)" class="min-h-10 font-medium text-sm underline underline-offset-4">{{ t('orders.resume_payment') }}</button>
-                  <a :if="order.detailsPath" :href="order.detailsPath" class="inline-flex items-center min-h-10 text-[13px] underline underline-offset-4">
-                    <span :if="isLive(order)">{{ t('orders.track') }}</span>
-                    <span :if="!isLive(order)">{{ t('tracking.order_details') }}</span>
-                  </a>
-                  <a :if="order.ratePath" :href="order.ratePath" class="inline-flex items-center min-h-10 text-[13px] underline underline-offset-4">{{ t('rating.rate_order') }}</a>
-                  <a :if="!isLive(order) && order.businessSlug" :href="placePath(order.businessSlug) + '#menu'" class="!px-3 !py-1 !min-h-9 text-[12.5px] pill">{{ t('tipami_features.order_again') }}</a>
+                <div class="flex flex-wrap gap-3 items-center mt-4">
+                  <span
+                    class="px-2.5 py-1 font-medium text-[11.5px] rounded-full"
+                    :style="isLive(order) ? 'background: var(--accent-soft); color: var(--action)' : 'border: 1px solid var(--line); color: var(--ink-soft)'"
+                  >{{ order.statusLabel }}</span>
+
+                  <span :if="order.typeLabel" class="text-[12px]" style="color: var(--ink-soft)">{{ order.typeLabel }}</span>
+
+                  <div class="flex flex-wrap gap-x-4 gap-y-1 items-center ml-auto">
+                    <button :if="order.canPay" type="button" @click="openPayment(order)" class="min-h-9 font-medium text-sm underline underline-offset-4">{{ t('orders.resume_payment') }}</button>
+                    <a :if="order.detailsPath" :href="order.detailsPath" class="inline-flex items-center min-h-9 text-[13px] underline underline-offset-4">
+                      <span :if="isLive(order)">{{ t('orders.track') }}</span>
+                      <span :if="!isLive(order)">{{ t('tracking.order_details') }}</span>
+                    </a>
+                    <a :if="order.ratePath && !order.ratedStars" :href="order.ratePath" class="inline-flex items-center min-h-9 text-[13px] underline underline-offset-4">{{ t('rating.rate_order') }}</a>
+                  </div>
                 </div>
               </div>
+            </div>
           </article>
         </div>
       </div>
@@ -169,11 +236,13 @@ defineClientPayload({ historyLabels, historyLocale })
       import type { ordersForBuyer } from '../../app/Actions/Order/api'
       import type { SurplusReservationView } from '../../app/Actions/Business/surplus'
       import { placePath } from '../functions/activity'
+      import { navigateClient, writeReorderCart } from '../functions/cart-badge'
       import { qrDataUri } from '../functions/qr'
       import { takePaymentReturn } from '../lib/order-payment'
       import { LIVE_STATUSES, orderHistorySchedule, orderHistoryStatus } from '../lib/order-progress'
       import { pickupDayLabel, placedOrderDate, scheduledTimeLabel } from '../lib/order-time'
-      import { ACCOUNT_CHANGED, apiGet, authToken, money } from '../functions/session'
+      import { ACCOUNT_CHANGED, apiGet, authToken, money, send } from '../functions/session'
+      import { showToast } from '../functions/toast'
 
       const signedIn = state(Boolean(authToken()))
       useEventListener(ACCOUNT_CHANGED, () => {
@@ -195,25 +264,35 @@ defineClientPayload({ historyLabels, historyLocale })
 
       const orders = state<HistoryOrder[]>([])
       const reservations = state<SurplusReservationView[]>([])
+      const primaryTab = state<'all' | 'reorder'>('all')
       const orderTab = state<'all' | 'active' | 'past' | 'rescue'>('all')
       const orderQuery = state('')
       const loading = state(true)
       const failed = state(false)
+      const reorderingId = state<number | null>(null)
+      const ratingId = state<number | null>(null)
       const selectedOrder = state<HistoryOrder | null>(null)
       const paymentOpen = derived(() => selectedOrder() !== null)
+
       const filteredOrders = derived(() => {
+        const mode = primaryTab()
         const tab = orderTab()
         const needle = orderQuery().trim().toLowerCase()
         return orders().filter((order) => {
-          if (tab === 'active' && !isLive(order))
+          if (mode === 'reorder' && (!order.canReorder || isLive(order)))
             return false
-          if (tab === 'past' && isLive(order))
-            return false
+          if (mode === 'all') {
+            if (tab === 'active' && !isLive(order))
+              return false
+            if (tab === 'past' && isLive(order))
+              return false
+          }
           if (!needle)
             return true
           return `${order.businessName} ${order.items.join(' ')} #${order.id}`.toLowerCase().includes(needle)
         })
       })
+
       const filteredReservations = derived(() => {
         const needle = orderQuery().trim().toLowerCase()
         if (!needle)
@@ -243,6 +322,47 @@ defineClientPayload({ historyLabels, historyLocale })
       function historyLabel(key: string, fallback: string) {
         const labels: Partial<Record<string, string>> = historyLabels
         return labels[key] ?? fallback
+      }
+
+      async function quickReorder(order: HistoryOrder) {
+        if (reorderingId() !== null)
+          return
+        reorderingId.set(order.id)
+        try {
+          const res = await send(`/api/orders/${order.id}/reorder`, {})
+          const body = await res.json().catch(() => ({}))
+          if (!res.ok || !body?.data) {
+            showToast(String(body?.message || 'Opening store menu instead.'), 'warning')
+            navigateClient(`${placePath(order.businessSlug)}#menu`)
+            return
+          }
+          const cart = body.data
+          writeReorderCart(cart.businessSlug, cart.businessName, cart.currency, cart.lines)
+          showToast(`Added ${cart.lines.length} items to your cart`, 'success')
+          navigateClient(`${placePath(cart.businessSlug)}?openCart=1#menu`)
+        }
+        finally {
+          reorderingId.set(null)
+        }
+      }
+
+      async function submitQuickRating(order: HistoryOrder, stars: number) {
+        if (ratingId() !== null || order.ratedStars)
+          return
+        ratingId.set(order.id)
+        try {
+          const res = await send(`/api/orders/${order.id}/quick-rate`, { stars })
+          const body = await res.json().catch(() => ({}))
+          if (!res.ok) {
+            showToast(String(body?.message || 'Could not save rating.'), 'warning')
+            return
+          }
+          orders.set(orders().map(entry => entry.id === order.id ? { ...entry, ratedStars: stars, canQuickRate: false, ratePath: null } : entry))
+          showToast(`Rated ${order.businessName} ${stars} stars`, 'success')
+        }
+        finally {
+          ratingId.set(null)
+        }
       }
 
       async function load() {

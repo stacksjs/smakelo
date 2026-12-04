@@ -57,7 +57,7 @@ const canonicalPath = '/rate'
     @include('chrome')
 
     <main class="mx-auto px-4 sm:px-8 max-w-2xl" data-stx-content>
-      <div class="pt-10 pb-10 sm:pb-24">
+      <div class="pb-10 pt-10 sm:pb-24">
         {{-- What this page's own script writes, already translated. --}}
         <div hidden data-i18n-strings="{{ clientStrings }}"></div>
 
@@ -67,13 +67,13 @@ const canonicalPath = '/rate'
 
         {{-- The questions. --}}
         <form :if="phase() === 'ready' && rating()" @submit.prevent="submit()" novalidate data-rate-form>
-          <header class="flex gap-4 justify-between items-start">
+          <header class="flex gap-4 items-start justify-between">
             <div class="min-w-0">
-              <h1 class="text-[clamp(1.75rem,4.5vw,2.5rem)] font-semibold tracking-[-0.035em] leading-tight">{{ t('rating.title') }}</h1>
+              <h1 class="font-semibold leading-tight text-[clamp(1.75rem,4.5vw,2.5rem)] tracking-[-0.035em]">{{ t('rating.title') }}</h1>
               <p class="mt-1 text-[15px]" style="color: var(--ink-soft)">{{ rating().business.name }} · <time :datetime="rating().deliveredAt">{{ deliveredLabel() }}</time></p>
             </div>
-            <span class="cover flex flex-none justify-center items-center w-14 h-14 rounded-full" :style="'--h: ' + rating().business.hue + '; --h2: ' + rating().business.hueEnd">
-              <i class="cover-mark w-6 h-6" :class="rating().business.iconClass" aria-hidden="true"></i>
+            <span class="flex flex-none items-center justify-center h-14 w-14 rounded-full cover" :style="'--h: ' + rating().business.hue + '; --h2: ' + rating().business.hueEnd">
+              <i class="h-6 w-6 cover-mark" :class="rating().business.iconClass" aria-hidden="true"></i>
             </span>
           </header>
 
@@ -84,10 +84,10 @@ const canonicalPath = '/rate'
 
             <div class="flex gap-4 mt-4">
               <button type="button" @click="setThumbs('down')" :aria-pressed="form().thumbs === 'down'" class="rate-thumb" aria-label="{{ t('rating.thumb_down') }}">
-                <i class="w-7 h-7 i-hugeicons-thumbs-down" aria-hidden="true"></i>
+                <i class="h-7 w-7 i-hugeicons-thumbs-down" aria-hidden="true"></i>
               </button>
               <button type="button" @click="setThumbs('up')" :aria-pressed="form().thumbs === 'up'" class="rate-thumb" aria-label="{{ t('rating.thumb_up') }}">
-                <i class="w-7 h-7 i-hugeicons-thumbs-up" aria-hidden="true"></i>
+                <i class="h-7 w-7 i-hugeicons-thumbs-up" aria-hidden="true"></i>
               </button>
             </div>
 
@@ -102,9 +102,9 @@ const canonicalPath = '/rate'
             <p class="rate-question">{{ beforeDiscountsLine() }}</p>
             <div class="flex flex-wrap gap-x-4 gap-y-2 items-center mt-4">
               <a :href="tipHref()" class="pill">
-                <i class="w-4 h-4 i-hugeicons-coins-01" style="color: var(--accent)" aria-hidden="true"></i>{{ tipButton() }}
+                <i class="h-4 w-4 i-hugeicons-coins-01" style="color: var(--accent)" aria-hidden="true"></i>{{ tipButton() }}
               </a>
-              <p class="text-[14px] tabular-nums" style="color: var(--ink-soft)">{{ tipLine() }}</p>
+              <p class="tabular-nums text-[14px]" style="color: var(--ink-soft)">{{ tipLine() }}</p>
             </div>
           </section>
 
@@ -127,7 +127,7 @@ const canonicalPath = '/rate'
             </div>
 
             <label class="sr-only" for="rate-body">{{ t('rating.review_label') }}</label>
-            <textarea id="rate-body" rows="4" maxlength="4000" placeholder="{{ t('rating.review_placeholder') }}" :value="form().body" @input="setBody($event.target.value)" class="checkout-input mt-5 resize-none"></textarea>
+            <textarea id="rate-body" rows="4" maxlength="4000" placeholder="{{ t('rating.review_placeholder') }}" :value="form().body" @input="setBody($event.target.value)" class="mt-5 resize-none checkout-input"></textarea>
           </section>
 
           {{-- Each dish, with a thumb. --}}
@@ -136,16 +136,16 @@ const canonicalPath = '/rate'
 
             <ul class="mt-2 checkout-lines">
               <li :for="item in rating().items" x-cloak class="flex gap-3 items-center py-3">
-                <div class="cover flex flex-none justify-center items-center w-14 h-14 rounded-[0.85rem]" :data-blur="item.photoBlur" :style="'--h: ' + rating().business.hue + '; --h2: ' + rating().business.hueEnd">
-                  <i class="cover-mark w-5 h-5" :class="item.iconClass" aria-hidden="true"></i>
+                <div class="flex flex-none items-center justify-center h-14 w-14 rounded-[0.85rem] cover" :data-blur="item.photoBlur" :style="'--h: ' + rating().business.hue + '; --h2: ' + rating().business.hueEnd">
+                  <i class="h-5 w-5 cover-mark" :class="item.iconClass" aria-hidden="true"></i>
                   <img :if="item.photo" class="cover-photo" :src="item.photo" alt="" loading="lazy" decoding="async" width="400" height="280">
                 </div>
-                <p class="flex-1 min-w-0 text-[15px] font-medium leading-snug">{{ item.name }}</p>
+                <p class="flex-1 min-w-0 font-medium leading-snug text-[15px]">{{ item.name }}</p>
                 <button type="button" @click="setItem(item.id, -1)" :aria-pressed="itemRating(item.id) === -1" class="rate-thumb rate-thumb-small" :aria-label="itemLabel(item.name, false)">
-                  <i class="w-5 h-5 i-hugeicons-thumbs-down" aria-hidden="true"></i>
+                  <i class="h-5 w-5 i-hugeicons-thumbs-down" aria-hidden="true"></i>
                 </button>
                 <button type="button" @click="setItem(item.id, 1)" :aria-pressed="itemRating(item.id) === 1" class="rate-thumb rate-thumb-small" :aria-label="itemLabel(item.name, true)">
-                  <i class="w-5 h-5 i-hugeicons-thumbs-up" aria-hidden="true"></i>
+                  <i class="h-5 w-5 i-hugeicons-thumbs-up" aria-hidden="true"></i>
                 </button>
               </li>
             </ul>
@@ -160,24 +160,24 @@ const canonicalPath = '/rate'
               <li :for="photo in form().photos" x-cloak>
                 <img :src="photo.url" alt="{{ t('rating.photo_alt') }}" loading="lazy" decoding="async">
                 <button type="button" @click="removePhoto(photo.id)" aria-label="{{ t('rating.photos_remove') }}">
-                  <i class="w-4 h-4 i-hugeicons-cancel-01" aria-hidden="true"></i>
+                  <i class="h-4 w-4 i-hugeicons-cancel-01" aria-hidden="true"></i>
                 </button>
               </li>
             </ul>
 
-            <label :if="photoRoom() > 0 && !form().uploading" class="pill rate-photo-pick mt-4">
+            <label :if="photoRoom() > 0 && !form().uploading" class="mt-4 pill rate-photo-pick">
               <input type="file" accept="image/*" multiple class="sr-only" @change="pickPhotos($event)">
-              <i class="w-4 h-4 i-hugeicons-camera-01" aria-hidden="true"></i>{{ t('rating.photos_add') }}
+              <i class="h-4 w-4 i-hugeicons-camera-01" aria-hidden="true"></i>{{ t('rating.photos_add') }}
             </label>
             <p :if="form().uploading" role="status" class="mt-4 text-[14px]" style="color: var(--ink-soft)">{{ t('rating.uploading') }}</p>
             <p :if="form().photoError" role="alert" class="mt-2 text-[13px]" style="color: var(--accent)">{{ form().photoError }}</p>
           </section>
 
-          <p class="mt-8 text-[13px] leading-relaxed" style="color: var(--ink-soft)">{{ t('rating.terms_prefix') }} <a class="underline underline-offset-4" href="/terms">{{ t('rating.terms_link') }}</a>{{ t('rating.terms_suffix') }}</p>
+          <p class="mt-8 leading-relaxed text-[13px]" style="color: var(--ink-soft)">{{ t('rating.terms_prefix') }} <a class="underline underline-offset-4" href="/terms">{{ t('rating.terms_link') }}</a>{{ t('rating.terms_suffix') }}</p>
 
           <div class="rate-foot">
             <p :if="form().error" role="alert" class="mb-2 text-[13px] text-center" style="color: var(--accent)">{{ form().error }}</p>
-            <button type="submit" :disabled="!canSubmit()" class="storefront-cta w-full">
+            <button type="submit" :disabled="!canSubmit()" class="w-full storefront-cta">
               <span :if="form().saving">{{ t('rating.submitting') }}</span>
               <span :if="!form().saving">{{ t('rating.submit') }}</span>
             </button>
@@ -186,8 +186,8 @@ const canonicalPath = '/rate'
 
         {{-- Said, and saved. The page now shows the answer back. --}}
         <section :if="phase() === 'done' && rating()" aria-labelledby="rate-done-title" data-rate-done>
-          <h1 id="rate-done-title" class="text-[clamp(1.75rem,4.5vw,2.5rem)] font-semibold tracking-[-0.035em] leading-tight">{{ t('rating.thanks_title') }}</h1>
-          <p class="mt-2 text-[15px] leading-relaxed" style="color: var(--ink-soft)">{{ thanksLine() }}</p>
+          <h1 id="rate-done-title" class="font-semibold leading-tight text-[clamp(1.75rem,4.5vw,2.5rem)] tracking-[-0.035em]">{{ t('rating.thanks_title') }}</h1>
+          <p class="mt-2 leading-relaxed text-[15px]" style="color: var(--ink-soft)">{{ thanksLine() }}</p>
 
           <div :if="rating().rated" class="order-card mt-6">
             <p class="text-[13px]" style="color: var(--ink-soft)">{{ t('rating.your_rating') }} · {{ rating().business.name }}</p>
@@ -195,7 +195,7 @@ const canonicalPath = '/rate'
             <ul :if="givenTags().length" class="rate-chips" style="margin-top: .6rem">
               <li :for="tag in givenTags()" x-cloak class="rate-chip-said">{{ tag }}</li>
             </ul>
-            <p :if="rating().rated.body" class="mt-3 text-[15px] leading-relaxed whitespace-pre-line">{{ rating().rated.body }}</p>
+            <p :if="rating().rated.body" class="mt-3 leading-relaxed text-[15px] whitespace-pre-line">{{ rating().rated.body }}</p>
           </div>
 
           <div class="flex flex-wrap gap-3 mt-6">

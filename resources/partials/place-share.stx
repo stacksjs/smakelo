@@ -4,7 +4,7 @@ import { t } from '../../app/Actions/Locale/translate'
 
 <div class="place-share">
   <button type="button" class="pill" @click="copyPlaceLink()">
-    <i class="w-4 h-4 i-hugeicons-link-01" aria-hidden="true"></i>
+    <i class="h-4 w-4 i-hugeicons-link-01" aria-hidden="true"></i>
     {{ t('place.share_link') }}
   </button>
   <p class="place-share-status" role="status" :text="copyStatus()"></p>
