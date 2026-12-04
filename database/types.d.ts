@@ -305,6 +305,12 @@ declare module '@stacksjs/database' {
       loyalty_reward_cents: number
       loyalty_min_order_cents: number
       accepts_waitlist: number
+      loyalty_reward_percent: number
+      story_headline: string
+      story_body: string
+      owner_name: string
+      team_photo_url: string
+      owner_favorite_dish: string
     }
     campaign_sends: {
       // columns
@@ -592,6 +598,7 @@ declare module '@stacksjs/database' {
       usage_count: number
       start_date: string
       end_date: string
+      show_at_checkout: number
       product_id: number
       business_id: number
     }
@@ -1532,6 +1539,21 @@ declare module '@stacksjs/database' {
       name: string
       site_id: number
     }
+    merchant_referrals: {
+      // columns
+      id: number
+      uuid: string
+      referrer_business_id: number
+      code: string
+      referred_business_name: string
+      referred_business_id: number | null
+      bonus_cents: number
+      currency: string
+      status: string
+      qualified_order_id: number | null
+      created_at: string
+      qualified_at: string | null
+    }
     modifier_groups: {
       // columns
       id: number
@@ -1848,6 +1870,7 @@ declare module '@stacksjs/database' {
       payment_preference: "card" | "wallet"
       rated_at: string
       gift_message: string
+      gift_recipient: string
       business_id: number
       customer_id: number
       coupon_id: number
@@ -1930,6 +1953,20 @@ declare module '@stacksjs/database' {
       conversions: number
       author_id: number
       site_id: number
+    }
+    partner_inquiries: {
+      // columns
+      id: number
+      business_name: string
+      business_type: string
+      city: string
+      contact_name: string
+      contact_email: string
+      monthly_orders: number
+      notes: string
+      status: string
+      created_at: string | null
+      referral_code: string
     }
     payment_methods: {
       // columns
@@ -2192,6 +2229,7 @@ declare module '@stacksjs/database' {
       shows_saved: number
       dietary_tags: string
       allergen_exclusions: string
+      favorite_cuisines: string
       user_id: number
     }
     push_devices: {
@@ -2597,6 +2635,48 @@ declare module '@stacksjs/database' {
       owner_type: string
       owner_id: string
       user_id: number
+    }
+    surplus_bags: {
+      // columns
+      id: number
+      uuid: string
+      business_id: number
+      title: string
+      description: string
+      original_price_cents: number
+      rescue_price_cents: number
+      quantity_total: number
+      quantity_remaining: number
+      pickup_start: string
+      pickup_end: string
+      dietary_tags: string
+      is_active: number
+      created_at: string
+      updated_at: string
+    }
+    surplus_reservation_details: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      reservation_id: number
+      currency: string
+      pickup_start: string
+      pickup_end: string
+      collected_at: string | null
+      collected_by_user_id: number | null
+    }
+    surplus_reservations: {
+      // columns
+      id: number
+      uuid: string
+      surplus_bag_id: number
+      customer_id: number
+      quantity: number
+      total_cents: number
+      pickup_code: string
+      status: string
+      created_at: string
     }
     tables: {
       // columns

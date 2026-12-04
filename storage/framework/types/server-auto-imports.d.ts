@@ -116,6 +116,7 @@ declare global {
   const ReviewPhoto: typeof import('../../../app/Models/ReviewPhoto')['default']
   const ReviewVote: typeof import('../../../app/Models/ReviewVote')['default']
   const StoreCredit: typeof import('../../../app/Models/StoreCredit')['default']
+  const SurplusReservationDetails: typeof import('../../../app/Models/SurplusReservationDetails')['default']
   const Tab: typeof import('../../../app/Models/Tab')['default']
   const Table: typeof import('../../../app/Models/Table')['default']
   const Activity: typeof import('@stacksjs/defaults/app/Models/Activity.ts')['default']

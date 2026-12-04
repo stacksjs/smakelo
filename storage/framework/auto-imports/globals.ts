@@ -119,9 +119,17 @@ declare global {
   const REVIEW_FLAG_REASONS: typeof autoImports.REVIEW_FLAG_REASONS
   const placeMap: typeof autoImports.placeMap
   const placeHandlers: typeof autoImports.placeHandlers
+  const matchDishDietary: typeof autoImports.matchDishDietary
+  const observeMenuSections: typeof autoImports.observeMenuSections
+  const bindLightboxKeyboard: typeof autoImports.bindLightboxKeyboard
   const newRatingForm: typeof autoImports.newRatingForm
   const rateHandlers: typeof autoImports.rateHandlers
   const MAX_DISH_PHOTOS: typeof autoImports.MAX_DISH_PHOTOS
+  const isSpeechSupported: typeof autoImports.isSpeechSupported
+  const isReadingAloud: typeof autoImports.isReadingAloud
+  const stopReadAloud: typeof autoImports.stopReadAloud
+  const extractReadableText: typeof autoImports.extractReadableText
+  const startReadAloud: typeof autoImports.startReadAloud
   const loadAuthToken: typeof autoImports.loadAuthToken
   const setAuthToken: typeof autoImports.setAuthToken
   const clearAuthToken: typeof autoImports.clearAuthToken
@@ -152,6 +160,8 @@ declare global {
   const readThemePreference: typeof autoImports.readThemePreference
   const applyThemePreference: typeof autoImports.applyThemePreference
   const cycleThemePreference: typeof autoImports.cycleThemePreference
+  const showToast: typeof autoImports.showToast
+  const TOAST_EVENT: typeof autoImports.TOAST_EVENT
 }
 
 export {}
