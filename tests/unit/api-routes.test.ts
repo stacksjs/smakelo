@@ -697,6 +697,7 @@ describe('what is closed to a stranger', () => {
     ['POST', '/admin/delivery-issues/1/cancel'],
     ['POST', '/admin/delivery-issues/1/retry-refund'],
     ['GET', '/admin/cancellation-payments'],
+    ['GET', '/admin/cancellation-payments/by-order/1'],
     ['GET', '/admin/cancellation-payments/1/refund-evidence'],
     ['GET', '/admin/connect-transfer-balance'],
     ['GET', '/admin/destination-settlements'],
@@ -1573,6 +1574,23 @@ describe('what a signed-in stranger still may not do', () => {
     }
     expect((await get(tracking + 'mixed')).body.data.cancellationRefund).toBeNull()
     expect((await get(tracking + 'mixed', stranger)).body.data.cancellationRefund).toBeNull()
+
+    const operations = { authorization: `Bearer ${await signIn(['admin'])}` }
+    const cancellationQueue = '/admin/cancellation-payments'
+    const lookup = `${cancellationQueue}/by-order`
+    expect((await get(`${lookup}/${orders[1]}`, buyer)).status).toBe(403)
+    expect((await get(`${lookup}/0`, operations)).status).toBe(404)
+    expect((await get(cancellationQueue, operations)).body.data).toEqual([])
+    for (const [index, orderId] of orders.entries()) {
+      const response = await route.handleRequest(new Request(`http://localhost${lookup}/${orderId}`, { headers: operations }))
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect((await response.json()).data).toMatchObject({
+        orderId,
+        paymentState: index === 3 ? 'none' : 'refunded',
+        refund: index === 3 ? null : expected[index],
+      })
+    }
   })
 
   test('kitchen cancellation reverses the order once and operations can recheck the card payment', async () => {

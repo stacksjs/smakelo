@@ -174,19 +174,44 @@ export async function retryCancellationPayment(cancellationId: number): Promise<
   return orderId !== null
 }
 
-export async function cancellationPayments() {
-  return await db.unsafe(`
+type CancellationPaymentRow<State extends CancellationPaymentState> = {
+  id: number
+  orderId: number
+  businessName: string | null
+  source: CancellationSource
+  paymentState: State
+  totalCents: number
+  currency: string
+}
+
+const cancelledOrderPayments = `
     SELECT cancellation.id, orders.id AS orderId, businesses.name AS businessName,
       cancellation.source, cancellation.payment_state AS paymentState,
       orders.total_amount AS totalCents, lower(orders.currency) AS currency
     FROM delivery_cancellations AS cancellation
     JOIN orders ON orders.id = cancellation.order_id
     LEFT JOIN businesses ON businesses.id = orders.business_id
-    WHERE cancellation.payment_state IN ('pending', 'review')
-      AND orders.status IN ('CANCELLED', 'REFUNDED')
+    WHERE orders.status IN ('CANCELLED', 'REFUNDED')
+`
+
+export async function cancellationPayments() {
+  return await db.unsafe(`${cancelledOrderPayments}
+    AND cancellation.payment_state IN ('pending', 'review')
     ORDER BY CASE cancellation.payment_state WHEN 'review' THEN 0 ELSE 1 END, cancellation.id
-  `).execute() as Array<{
-    id: number, orderId: number, businessName: string | null, source: CancellationSource,
-    paymentState: 'pending' | 'review', totalCents: number, currency: string
-  }>
+  `).execute() as CancellationPaymentRow<'pending' | 'review'>[]
+}
+
+export async function cancellationPaymentForOrder(orderId: number) {
+  const [payment] = await db.unsafe(`${cancelledOrderPayments}
+    AND orders.id = ?
+  `, [orderId]).execute() as CancellationPaymentRow<CancellationPaymentState>[]
+  if (!payment)
+    return null
+
+  return {
+    orderId: payment.orderId,
+    businessName: payment.businessName,
+    paymentState: payment.paymentState,
+    refund: payment.paymentState === 'refunded' ? await cancellationRefundTenders(orderId, payment.id) : null,
+  }
 }

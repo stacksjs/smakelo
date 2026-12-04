@@ -455,6 +455,29 @@ defineClientPayload({ operationLabels, showListingConnect })
       <h2 id="marketplace-payment-review" class="font-semibold text-gray-900 text-lg dark:text-white">{{ t('marketplace.payment_review_title') }}</h2>
       <Button variant="secondary" :disabled="working()" @click="load">{{ t('marketplace.payment_review_refresh') }}</Button>
     </div>
+    <form @submit.prevent="findCancellationPayment()" class="flex flex-wrap gap-2 items-end mt-4" role="search" aria-label="{{ t('marketplace.find_cancellation') }}">
+      <div class="w-full sm:w-52">
+        <label for="marketplace-cancellation-order" class="block mb-1.5 font-medium text-gray-600 text-sm dark:text-gray-300">{{ t('support_queue.order_number') }}</label>
+        <input id="marketplace-cancellation-order" type="text" data-dashboard-field inputmode="numeric" autocomplete="off" spellcheck="false"
+          :value="cancellationOrderDraft()" @input="editCancellationOrder($event.target.value)" class="text-sm marketplace-field">
+      </div>
+      <Button type="submit" variant="secondary" class="min-h-11" :disabled="cancellationLookup()?.state === 'loading'">{{ t('marketplace.find_cancellation') }}</Button>
+    </form>
+    <div :if="cancellationLookup()" role="status" aria-live="polite" class="mt-3 text-gray-700 text-sm dark:text-gray-300" id="marketplace-cancellation-result">
+      <p :if="cancellationLookup()?.state === 'loading'">{{ t('common.loading') }}</p>
+      <p :if="cancellationLookup()?.state === 'invalid'">{{ t('support_queue.invalid_order') }}</p>
+      <p :if="cancellationLookup()?.state === 'missing'">{{ t('marketplace.cancellation_not_found') }}</p>
+      <p :if="cancellationLookup()?.state === 'unavailable'">{{ t('marketplace.cancellation_lookup_failed') }}</p>
+      <div :if="foundCancellation()" class="space-y-1">
+        <p class="font-medium text-gray-900 dark:text-white">{{ labels.orderReference.replace('{id}', String(foundCancellation()?.orderId)) }}<span :if="foundCancellation()?.businessName"> · {{ foundCancellation()?.businessName }}</span></p>
+        <p :if="foundCancellation()?.paymentState === 'pending'">{{ t('marketplace.payment_check_pending') }}</p>
+        <p :if="foundCancellation()?.paymentState === 'review'">{{ t('marketplace.payment_check_review') }}</p>
+        <p :if="foundCancellation()?.paymentState === 'none'">{{ t('marketplace.cancellation_no_payment') }}</p>
+        <p :if="foundCancellation()?.paymentState === 'refunded' && !foundCancellation()?.refund?.cardRefunded && !foundCancellation()?.refund?.walletRestored">{{ t('marketplace.cancellation_refund_recorded') }}</p>
+        <p :if="foundCancellation()?.refund?.cardRefunded">{{ t('marketplace.cancellation_card_refunded') }}</p>
+        <p :if="foundCancellation()?.refund?.walletRestored">{{ t('marketplace.cancellation_wallet_restored') }}</p>
+      </div>
+    </div>
     <section :if="transferBalance() && transferBalance()?.state !== 'disabled'" class="mt-5" aria-labelledby="marketplace-transfer-balance">
       <h3 id="marketplace-transfer-balance" class="font-semibold text-gray-900 dark:text-white">{{ t('marketplace.transfer_balance_title') }}</h3>
       <p :if="transferBalance()?.state === 'unconfigured'" role="status" class="mt-2 text-gray-700 text-sm dark:text-gray-300">{{ t('marketplace.transfer_balance_unconfigured') }}</p>
@@ -1111,7 +1134,7 @@ import type { DeliveryIssue } from '../../../app/Actions/Delivery/issues'
 import type { marketplaceDineRefunds } from '../../../app/Actions/Dine/refunds'
 import type { Balance, Statement } from '../../../app/Actions/Money/statements'
 import type { openAdminOrderIssues } from '../../../app/Actions/Order/issues'
-import type { cancellationPayments } from '../../../app/Actions/Order/cancel'
+import type { cancellationPaymentForOrder, cancellationPayments } from '../../../app/Actions/Order/cancel'
 import type { CancellationRefundEvidence } from '../../../app/Actions/Order/refund'
 import type { SupportRefundSettlement } from '../../../app/Actions/Order/support-refund-settlement'
 import type { connectTransferBalance } from '../../../app/Actions/Payment/connect-transfer-balance'
@@ -1133,6 +1156,7 @@ type MergeCard = MergePreview['source']
 type InvitationLink = NonNullable<Awaited<ReturnType<typeof courierInvitationLink>>>
 type SupportIssue = Awaited<ReturnType<typeof openAdminOrderIssues>>[number]
 type PaymentCheck = Awaited<ReturnType<typeof cancellationPayments>>[number]
+type CancellationLookup = NonNullable<Awaited<ReturnType<typeof cancellationPaymentForOrder>>>
 type TransferBalance = Awaited<ReturnType<typeof connectTransferBalance>>
 type DestinationSettlement = Awaited<ReturnType<typeof pendingDestinationSettlements>>[number]
 type WalletTransfer = Awaited<ReturnType<typeof pendingWalletTransfers>>[number]
@@ -1174,6 +1198,10 @@ const markets = state<MarketStatus[]>([])
 const canManageMarket = state(false)
 const deliveryIssues = state<DeliveryIssue[]>([])
 const paymentReview = state<PaymentCheck[]>([])
+const cancellationOrderDraft = state('')
+const cancellationLookup = state<{ state: 'loading' | 'invalid' | 'missing' | 'unavailable' | 'ready', data?: CancellationLookup } | null>(null)
+const foundCancellation = derived(() => cancellationLookup()?.data ?? null)
+let cancellationLookupRequest = 0
 type PaymentPanel = 'cancellations' | 'dineIn' | 'wallet' | 'destination'
 const loadingPaymentPanels = { cancellations: 'loading', dineIn: 'loading', wallet: 'loading', destination: 'loading' } as const
 const paymentPanels = state<Record<PaymentPanel, 'loading' | 'ready' | 'unavailable'>>(loadingPaymentPanels)
@@ -1381,6 +1409,7 @@ async function load() {
         transferBalance.set(null)
         destinationSettlementNotice.set('')
         await Promise.all([
+          cancellationLookup()?.state === 'ready' ? findCancellationPayment() : null,
           receivePaymentPanel('cancellations', dashboardApi<Data<PaymentCheck[]>>('/api/admin/cancellation-payments'), data => paymentReview.set(data)),
           receivePaymentPanel('dineIn', dashboardApi<Data<DineRefund[]>>('/api/admin/dine-refunds'), data => dineRefunds.set(data)),
           receivePaymentPanel('wallet', dashboardApi<Data<WalletTransfer[]>>('/api/admin/wallet-transfers'), data => walletTransfers.set(data)),
@@ -1446,6 +1475,32 @@ function supportOrderNumber(value: string | undefined) {
     return null
   const order = Number(value)
   return Number.isSafeInteger(order) && order > 0 ? order : null
+}
+
+function editCancellationOrder(value: string) {
+  cancellationLookupRequest++
+  cancellationOrderDraft.set(value)
+  cancellationLookup.set(null)
+}
+
+async function findCancellationPayment() {
+  const request = ++cancellationLookupRequest
+  const order = supportOrderNumber(cancellationOrderDraft().trim())
+  if (order === null) {
+    cancellationLookup.set({ state: 'invalid' })
+    return
+  }
+
+  cancellationLookup.set({ state: 'loading' })
+  try {
+    const { data } = await dashboardApi<Data<CancellationLookup>>(`/api/admin/cancellation-payments/by-order/${order}`)
+    if (request === cancellationLookupRequest)
+      cancellationLookup.set({ state: 'ready', data })
+  }
+  catch (error) {
+    if (request === cancellationLookupRequest)
+      cancellationLookup.set({ state: error instanceof DashboardApiError && error.status === 404 ? 'missing' : 'unavailable' })
+  }
 }
 
 function findSupportOrder() {
