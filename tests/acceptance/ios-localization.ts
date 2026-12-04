@@ -8,6 +8,8 @@ import { acceptanceCopy, acceptanceLocales, buyerSchedule, dish, restaurant, slu
 
 export async function prepareIosLocalization(database: Database, origin: string) {
   const schedule = await buyerSchedule(origin)
+  const dayControl = `native-schedule-day-${schedule.date}`
+  const slotControl = `native-schedule-slot-${schedule.slot}`
   const orders: Array<{ locale: string, id: number, code: string, totalCents: number, scheduledFor: string }> = []
   let placementRequests = 0
   const tracked = new Set<number>()
@@ -53,10 +55,13 @@ export async function prepareIosLocalization(database: Database, origin: string)
       { command: 'tapexact', text: copy.t('order.pickup') },
       { command: 'scrollto', text: copy.t('checkout.schedule') },
       { command: 'tapexact', text: copy.t('checkout.schedule') },
-      { command: 'scrollto', text: orderDayLabel(schedule.slot, schedule.timeZone, language) },
-      { command: 'tapexact', text: orderDayLabel(schedule.slot, schedule.timeZone, language) },
-      { command: 'scrollto', text: orderSlotLabel(schedule.slot, schedule.timeZone, language) },
-      { command: 'tapexact', text: orderSlotLabel(schedule.slot, schedule.timeZone, language) },
+      { command: 'expectid', text: dayControl },
+      { command: 'labelid', id: dayControl, text: orderDayLabel(schedule.slot, schedule.timeZone, language) },
+      { command: 'tapid', text: dayControl },
+      { command: 'expectid', text: slotControl, seconds: 10 },
+      { command: 'scrollto', text: slotControl },
+      { command: 'labelid', id: slotControl, text: orderSlotLabel(schedule.slot, schedule.timeZone, language) },
+      { command: 'tapid', text: slotControl },
       { command: 'tapid', text: 'native-schedule-save' },
       { command: 'scrollto', text: copy.t('native.checkout.review_total') },
       { command: 'tapexact', text: copy.t('native.checkout.review_total') },

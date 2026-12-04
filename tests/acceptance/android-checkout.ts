@@ -25,15 +25,19 @@ export async function buyerSchedule(origin: string) {
   const response = await fetch(`${origin}/api/businesses/${slug}/order-times`, { signal: AbortSignal.timeout(20_000) })
   assert.equal(response.status, 200)
   const times: OrderTimes = (await response.json()).data
-  const slot = times.days.flatMap(day => day.slots).find(time => Date.parse(time) > Date.now() + 24 * 60 * 60_000)
-  assert(slot, 'The demo restaurant must have a scheduled slot at least one day away')
-  return { slot, timeZone: times.timeZone }
+  const cutoff = Date.now() + 24 * 60 * 60_000
+  for (const { date, slots } of times.days) {
+    const slot = slots.find(time => Date.parse(time) > cutoff)
+    if (slot)
+      return { date, slot, timeZone: times.timeZone }
+  }
+  assert.fail('The demo restaurant must have a scheduled slot at least one day away')
 }
 
 export async function reviewBuyerCheckout(
   device: Awaited<ReturnType<typeof startAndroidDevice>>,
   fulfilment: 'pickup' | 'delivery',
-  { slot, timeZone }: Awaited<ReturnType<typeof buyerSchedule>>,
+  { date, slot, timeZone }: Awaited<ReturnType<typeof buyerSchedule>>,
   note?: string,
   locale: AcceptanceLocale = 'en',
 ) {
@@ -63,8 +67,10 @@ export async function reviewBuyerCheckout(
   }
 
   await device.press(copy.t('checkout.schedule'), 'down')
-  await device.press(orderDayLabel(slot, timeZone, locale), 'down')
-  await device.press(orderSlotLabel(slot, timeZone, locale), 'down')
+  await device.visible(orderDayLabel(slot, timeZone, locale))
+  await device.press(`native-schedule-day-${date}`)
+  await device.press(`native-schedule-slot-${slot}`, 'down')
+  await device.visible(orderSlotLabel(slot, timeZone, locale))
   await device.press('native-schedule-save', 'down')
   if (note) {
     await device.visible('native-order-note', 'down')
