@@ -447,14 +447,21 @@ defineClientPayload({ galleryPhotos })
         }
       }
 
-      onMount(() => {
-        if (authToken()) {
-          void apiGet('/api/rewards').then((res: any) => {
-            if (res?.data?.membership?.active)
-              coopPassActive.set(true)
-          }).catch(() => {})
+      async function loadCoopPass() {
+        if (!authToken())
+          return
+        try {
+          const res = await apiGet('/api/loyalty', 'no-store')
+          if (!res.ok)
+            return
+          const body = await res.json()
+          if (body?.data?.membership?.active === true)
+            coopPassActive.set(true)
         }
-      })
+        catch {}
+      }
+
+      onMount(() => { void loadCoopPass() })
 
       function selectPlaceMode(mode: 'delivery' | 'pickup' | 'dineout') {
         placeMode.set(mode)
