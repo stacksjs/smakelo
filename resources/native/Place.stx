@@ -1826,7 +1826,7 @@ onMount(() => {
             </View>
             <View class="w-px bg-line" />
             <View class="flex-1 items-center px-2 py-3">
-              <Text :text="coopPassActive() ? copy.t('order_flow.delivery_fee_free') : copy.t('order.delivery')" class="font-semibold text-[13px] text-fg" numberOfLines="1" />
+              <Text :text="copy.t('order_flow.delivery_fee_at_checkout')" class="font-semibold text-[13px] text-fg" numberOfLines="1" />
               <Text :text="copy.t('order_flow.delivery_fee_label')" :class="ui.caption" numberOfLines="1" />
             </View>
             <View class="w-px bg-line" />

@@ -360,8 +360,8 @@ function menuAnchor(name: string): string {
                     <span class="text-[12px]" style="color: var(--ink-soft)">{{ passBenefitsApplyLabel }}</span>
                   </div>
                   <div class="place-metric-cell">
-                    <span :if="coopPassActive()" class="font-semibold tabular-nums text-[13.5px]" style="color: #15803d">{{ t('order_flow.delivery_fee_free') }}</span>
-                    <span :if="!coopPassActive()" class="font-semibold tabular-nums text-[13.5px]">{{ baseDeliveryCents() > 0 ? price(baseDeliveryCents()) : price(0) }}</span>
+                    <span :if="checkout().fulfilment === 'delivery' && quote()" class="font-semibold tabular-nums text-[13.5px]">{{ price(quote().deliveryFeeCents) }}</span>
+                    <span :else class="font-semibold text-[13.5px]">{{ t('order_flow.delivery_fee_at_checkout') }}</span>
                     <span class="text-[12px]" style="color: var(--ink-soft)">{{ t('order_flow.delivery_fee_label') }}</span>
                   </div>
                   <div class="place-metric-cell">
