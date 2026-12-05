@@ -311,29 +311,29 @@ function typeIcon(type: string) {
 
         <div class="flex overflow-x-auto gap-2 pb-1 no-scrollbar" data-testid="home-quick-categories">
           <a href="{{ homePathPrefix }}/shares" class="hover:opacity-80 home-cat-tile">
-            <span class="home-cat-icon" style="background: #dcfce7; color: #15803d"><i class="h-6 w-6 i-hugeicons-leaf-01" aria-hidden="true"></i></span>
+            <span class="home-cat-icon" style="background: color-mix(in srgb, var(--mint) 16%, var(--paper-raised)); color: var(--mint-ink)"><i class="h-6 w-6 i-hugeicons-leaf-01" aria-hidden="true"></i></span>
             <span>{{ t('order_flow.home_cat_grocery') }}</span>
           </a>
           <a href="{{ discoverHref }}&amp;rescue=1" class="hover:opacity-80 home-cat-tile">
-            <span class="home-cat-icon" style="background: #fee2e2; color: #dc2626"><i class="h-6 w-6 i-hugeicons-shopping-bag-01" aria-hidden="true"></i></span>
+            <span class="home-cat-icon" style="background: var(--accent-soft); color: var(--action)"><i class="h-6 w-6 i-hugeicons-shopping-bag-01" aria-hidden="true"></i></span>
             <span>{{ t('order_flow.home_cat_deals') }}</span>
           </a>
           <a href="{{ discoverHref }}&amp;partners=1" class="hover:opacity-80 home-cat-tile">
-            <span class="home-cat-icon" style="background: #ffedd5; color: #c2410c"><i class="h-6 w-6 i-hugeicons-discount-tag-01" aria-hidden="true"></i></span>
+            <span class="home-cat-icon" style="background: var(--paper-sunken); color: var(--ink)"><i class="h-6 w-6 i-hugeicons-discount-tag-01" aria-hidden="true"></i></span>
             <span>{{ t('order_flow.home_cat_offers') }}</span>
           </a>
           <a href="{{ discoverHref }}&amp;locals=1" class="hover:opacity-80 home-cat-tile">
-            <span class="home-cat-icon" style="background: #fef9c3; color: #a16207"><i class="h-6 w-6 i-hugeicons-star" aria-hidden="true"></i></span>
+            <span class="home-cat-icon" style="background: var(--paper-sunken); color: var(--action)"><i class="h-6 w-6 i-hugeicons-star" aria-hidden="true"></i></span>
             <span>{{ t('order_flow.home_cat_favorites') }}</span>
           </a>
           <a href="{{ homePathPrefix }}/community" class="hover:opacity-80 home-cat-tile">
-            <span class="home-cat-icon" style="background: #e0f2fe; color: #0369a1"><i class="h-6 w-6 i-hugeicons-user-group" aria-hidden="true"></i></span>
+            <span class="home-cat-icon" style="background: var(--paper-sunken); color: var(--ink)"><i class="h-6 w-6 i-hugeicons-user-group" aria-hidden="true"></i></span>
             <span>{{ t('order_flow.home_cat_group') }}</span>
           </a>
         </div>
 
         <div class="flex overflow-x-auto gap-2 pb-1 no-scrollbar" data-testid="home-quick-filters">
-          <a href="{{ homePathPrefix }}/account?tab=pass" class="shrink-0 pill"><i class="h-4 w-4 i-hugeicons-award-01" style="color: #15803d" aria-hidden="true"></i>{{ t('order_flow.home_filter_pass') }}</a>
+          <a href="{{ homePathPrefix }}/account?tab=pass" class="shrink-0 pill"><i class="h-4 w-4 i-hugeicons-award-01" style="color: var(--mint-ink)" aria-hidden="true"></i>{{ t('order_flow.home_filter_pass') }}</a>
           <a href="{{ discoverHref }}&amp;rescue=1" class="shrink-0 pill"><i class="h-4 w-4 i-hugeicons-discount-tag-01" aria-hidden="true"></i>{{ t('order_flow.home_filter_offers') }}</a>
           <a href="{{ discoverHref }}&amp;when=open" class="shrink-0 pill"><i class="h-4 w-4 i-hugeicons-clock-01" aria-hidden="true"></i>{{ t('order_flow.home_filter_fast') }}</a>
           <a href="{{ discoverHref }}&amp;locals=1" class="shrink-0 pill"><i class="h-4 w-4 i-hugeicons-medal-01" aria-hidden="true"></i>{{ t('order_flow.home_filter_best') }}</a>

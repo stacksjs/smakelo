@@ -414,8 +414,8 @@ onMount(() => {
           >
             <View class="relative">
               <Image :show="photo(spot.photo)" :source="{ uri: photo(spot.photo) }" class="h-[118px] w-[212px]" resizeMode="cover" />
-              <View :show="spot.cashbackPercent > 0" class="absolute left-2 top-2 px-2 py-1 bg-accent-solid rounded-[8px]">
-                <Text :text="spot.cashbackPercent + '% ' + copy.t('dine_out.back_in_cash')" class="font-semibold text-[11px] text-inverse-ink" />
+              <View :show="spot.cashbackPercent > 0" class="absolute left-2 top-2 px-2.5 py-1 bg-panel border border-line rounded-full">
+                <Text :text="spot.cashbackPercent + '% ' + copy.t('dine_out.back_in_cash')" class="font-semibold text-[11px] text-fg" />
               </View>
             </View>
             <View class="gap-1 p-3">

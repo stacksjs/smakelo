@@ -104,6 +104,28 @@ defineClientPayload({
 
       {{-- Empty-query Discovery Hub matching Screenshot 4 --}}
       <div :if="query().trim().length < 2" class="mt-5 space-y-8">
+        {{-- Quick starter chips when a first-time visitor has no recent searches yet --}}
+        <section :if="recent().length === 0" x-cloak aria-label="{{ t('header_tools.quick_shortcuts') }}">
+          <div class="flex overflow-x-auto flex-nowrap gap-2 pb-1 no-scrollbar">
+            <a href="{{ searchPrefix }}/discover?region={{ searchRegion.slug }}&amp;when=open" class="shrink-0 search-recent-pill">
+              <i class="h-4 w-4 i-hugeicons-clock-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+              <span>{{ t('search.open_now') }}</span>
+            </a>
+            <a href="{{ searchPrefix }}/discover?region={{ searchRegion.slug }}&amp;type=cafe" class="shrink-0 search-recent-pill">
+              <i class="h-4 w-4 i-hugeicons-coffee-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+              <span>{{ t('types.cafe') }}</span>
+            </a>
+            <a href="{{ searchPrefix }}/discover?region={{ searchRegion.slug }}&amp;type=bakery" class="shrink-0 search-recent-pill">
+              <i class="h-4 w-4 i-hugeicons-bread-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+              <span>{{ t('types.bakery') }}</span>
+            </a>
+            <a href="{{ searchPrefix }}/discover?region={{ searchRegion.slug }}&amp;fulfilment=dinein" class="shrink-0 search-recent-pill">
+              <i class="h-4 w-4 i-hugeicons-restaurant-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+              <span>{{ t('dine_out.tab_label') }}</span>
+            </a>
+          </div>
+        </section>
+
         {{-- Recent searches 2-row pill chips --}}
         <section :if="recent().length > 0" x-cloak aria-label="{{ t('header_tools.recent_searches') }}">
           <div class="flex items-center justify-between mb-2.5">

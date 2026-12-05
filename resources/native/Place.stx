@@ -1898,10 +1898,10 @@ onMount(() => {
           </View>
         </View>
 
-        <View :show="diningProfile()?.reservationOffer?.enabled" class="gap-3 mt-3 p-4 bg-accent-soft border border-accent-soft rounded-panel" testID="native-place-reservation-ticket">
+        <View :show="diningProfile()?.reservationOffer?.enabled" class="gap-3 mt-3 p-4 bg-panel border border-line rounded-panel" testID="native-place-reservation-ticket">
           <View class="flex-row gap-3 items-center">
-            <View class="items-center justify-center h-11 w-11 bg-accent-solid rounded-[14px]">
-              <Icon symbol="calendar" class="h-5 w-5 text-inverse-ink" />
+            <View class="items-center justify-center h-10 w-10 bg-accent-soft rounded-[12px]">
+              <Icon symbol="calendar" class="h-5 w-5 text-accent" />
             </View>
             <View class="flex-1">
               <Text :text="copy.t('dine_out.reservation_kicker')" :class="ui.caption" />
@@ -2535,10 +2535,10 @@ onMount(() => {
         <Text :show="dish()?.allergens.length" :text="copy.t('native.basket.contains', { allergens: (dish()?.allergens ?? []).join(', ') })" :class="ui.caption" />
       </View>
 
-      {{-- Screenshot 8: Menu Photo Cashback Reward Card --}}
-      <View :show="Number(dish()?.photoRewardCents || 0) > 0" class="flex-row gap-3 items-center p-3.5 bg-accent-soft rounded-control" testID="native-dish-photo-reward">
-        <Icon symbol="camera.fill" class="h-5 w-5 text-accent-solid" />
-        <Text :text="copy.t('dish_drawer.photo_reward_prefix') + ' ' + nativeMoney(Number(dish()?.photoRewardCents || 300), currency(), copy.locale) + ' ' + copy.t('dish_drawer.photo_reward_body')" class="flex-1 font-medium text-[13px] text-fg" />
+      {{-- Calm Menu Photo Cashback Reward Card --}}
+      <View :show="Number(dish()?.photoRewardCents || 0) > 0" class="flex-row gap-3 items-center p-3 bg-surface-sunken border border-line rounded-control" testID="native-dish-photo-reward">
+        <Icon symbol="camera.fill" class="h-4 w-4 text-accent" />
+        <Text :text="copy.t('dish_drawer.photo_reward_prefix') + ' ' + nativeMoney(Number(dish()?.photoRewardCents || 300), currency(), copy.locale) + ' ' + copy.t('dish_drawer.photo_reward_body')" class="flex-1 text-[13px] text-fg-muted" />
       </View>
 
       {{-- Screenshot 8: Most popular presets horizontal carousel --}}

@@ -96,12 +96,12 @@ void load()
 
 <template>
   <section class="mt-6 space-y-5" aria-labelledby="dine-out-most-booked-heading" data-testid="dine-out-discovery">
-    {{-- Filter bar matching Screenshot 3: 2 · Today · Anytime, Sort, Cuisine --}}
-    <div class="flex flex-wrap gap-2 items-center">
-      <div class="relative">
+    {{-- Filter bar: single clean row (2 · Today · Anytime, Sort, Cuisine) --}}
+    <div class="relative">
+      <div class="flex overflow-x-auto flex-nowrap gap-2 items-center pb-1 no-scrollbar">
         <button
           type="button"
-          class="!px-3.5 !min-h-10 font-semibold text-[13.5px] pill"
+          class="shrink-0 !px-3.5 !min-h-10 font-semibold text-[13px] pill"
           :aria-expanded="partyOpen() ? 'true' : 'false'"
           @click="partyOpen.set(!partyOpen())"
         >
@@ -110,49 +110,49 @@ void load()
           <i class="h-3.5 w-3.5 i-hugeicons-arrow-down-01" aria-hidden="true"></i>
         </button>
 
-        <div
-          :if="partyOpen()"
-          x-cloak
-          class="absolute left-0 z-30 mt-2 p-4 space-y-3 w-72 rounded-2xl shadow-xl"
-          style="background: var(--paper-raised); border: 1px solid var(--line)"
-        >
-          <div class="flex items-center justify-between">
-            <span class="font-semibold text-[13px]">{{ t('dine_out.party_size') }}</span>
-            <div class="flex gap-2 items-center">
-              <button type="button" class="inline-flex items-center justify-center h-8 w-8 rounded-full" style="border: 1px solid var(--line)" @click="partySize.set(Math.max(1, partySize() - 1))">-</button>
-              <span class="w-5 font-semibold tabular-nums text-center">{{ partySize() }}</span>
-              <button type="button" class="inline-flex items-center justify-center h-8 w-8 rounded-full" style="border: 1px solid var(--line)" @click="partySize.set(Math.min(12, partySize() + 1))">+</button>
-            </div>
-          </div>
-          <div class="flex gap-1.5">
-            <button type="button" class="flex-1 py-1.5 font-semibold text-[12.5px] rounded-full" :style="dayChoice() === 'today' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="dayChoice.set('today')">{{ t('checkout.today') }}</button>
-            <button type="button" class="flex-1 py-1.5 font-semibold text-[12.5px] rounded-full" :style="dayChoice() === 'tomorrow' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="dayChoice.set('tomorrow')">{{ t('checkout.tomorrow') }}</button>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'anytime' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('anytime')">{{ t('dine_out.anytime') }}</button>
-            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'lunch' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('lunch')">{{ t('dine_out.lunch') }}</button>
-            <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'dinner' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('dinner')">{{ t('dine_out.dinner') }}</button>
-          </div>
-          <button type="button" class="justify-center !min-h-9 w-full !text-[13px] storefront-cta" @click="partyOpen.set(false)">{{ t('common.done') }}</button>
-        </div>
+        <label class="shrink-0 !px-3.5 !min-h-10 font-semibold text-[13px] pill">
+          <span class="sr-only">{{ t('discover.order_results') }}</span>
+          <select :value="sortBy()" @change="setSort($event.target.value)" class="bg-transparent outline-none cursor-pointer">
+            <option value="booked">{{ t('dine_out.most_booked') }}</option>
+            <option value="rating">{{ t('search.sort_rating') }}</option>
+            <option value="distance">{{ t('search.sort_distance') }}</option>
+          </select>
+        </label>
+
+        <label class="shrink-0 !px-3.5 !min-h-10 font-semibold text-[13px] pill">
+          <span class="sr-only">{{ t('discover.cuisine') }}</span>
+          <select :value="cuisineFilter()" @change="setCuisine($event.target.value)" class="bg-transparent outline-none cursor-pointer">
+            <option value="">{{ t('discover.cuisine') }}</option>
+            <option :for="c in cuisines()" :key="c" :value="c">{{ c }}</option>
+          </select>
+        </label>
       </div>
 
-      <label class="!px-3.5 !min-h-10 font-semibold text-[13.5px] pill">
-        <span class="sr-only">{{ t('discover.order_results') }}</span>
-        <select :value="sortBy()" @change="setSort($event.target.value)" class="bg-transparent outline-none cursor-pointer">
-          <option value="booked">{{ t('dine_out.most_booked') }}</option>
-          <option value="rating">{{ t('search.sort_rating') }}</option>
-          <option value="distance">{{ t('search.sort_distance') }}</option>
-        </select>
-      </label>
-
-      <label class="!px-3.5 !min-h-10 font-semibold text-[13.5px] pill">
-        <span class="sr-only">{{ t('discover.cuisine') }}</span>
-        <select :value="cuisineFilter()" @change="setCuisine($event.target.value)" class="bg-transparent outline-none cursor-pointer">
-          <option value="">{{ t('discover.cuisine') }}</option>
-          <option :for="c in cuisines()" :key="c" :value="c">{{ c }}</option>
-        </select>
-      </label>
+      <div
+        :if="partyOpen()"
+        x-cloak
+        class="absolute left-0 z-30 mt-2 p-4 space-y-3 w-72 rounded-2xl shadow-xl"
+        style="background: var(--paper-raised); border: 1px solid var(--line)"
+      >
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-[13px]">{{ t('dine_out.party_size') }}</span>
+          <div class="flex gap-2 items-center">
+            <button type="button" class="inline-flex items-center justify-center h-8 w-8 rounded-full" style="border: 1px solid var(--line)" @click="partySize.set(Math.max(1, partySize() - 1))">-</button>
+            <span class="w-5 font-semibold tabular-nums text-center">{{ partySize() }}</span>
+            <button type="button" class="inline-flex items-center justify-center h-8 w-8 rounded-full" style="border: 1px solid var(--line)" @click="partySize.set(Math.min(12, partySize() + 1))">+</button>
+          </div>
+        </div>
+        <div class="flex gap-1.5">
+          <button type="button" class="flex-1 py-1.5 font-semibold text-[12.5px] rounded-full" :style="dayChoice() === 'today' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="dayChoice.set('today')">{{ t('checkout.today') }}</button>
+          <button type="button" class="flex-1 py-1.5 font-semibold text-[12.5px] rounded-full" :style="dayChoice() === 'tomorrow' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="dayChoice.set('tomorrow')">{{ t('checkout.tomorrow') }}</button>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'anytime' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('anytime')">{{ t('dine_out.anytime') }}</button>
+          <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'lunch' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('lunch')">{{ t('dine_out.lunch') }}</button>
+          <button type="button" class="px-3 py-1 font-medium text-[12px] rounded-full" :style="timeChoice() === 'dinner' ? 'background: var(--ink); color: var(--paper)' : 'border: 1px solid var(--line)'" @click="timeChoice.set('dinner')">{{ t('dine_out.dinner') }}</button>
+        </div>
+        <button type="button" class="justify-center !min-h-9 w-full !text-[13px] storefront-cta" @click="partyOpen.set(false)">{{ t('common.done') }}</button>
+      </div>
     </div>
 
     {{-- Interactive Map Preview Banner matching Screenshot 3 --}}

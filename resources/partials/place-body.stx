@@ -191,14 +191,35 @@ function menuAnchor(name: string): string {
       </nav>
 
       @if (vm.diningProfile.reservationOffer.enabled)
-        <PlaceReservationCard
-          slug="{{ vm.slug }}"
-          currency="{{ vm.currency }}"
-          cashbackPercent="{{ vm.diningProfile.reservationOffer.cashbackPercent }}"
-          cashbackCapCents="{{ vm.diningProfile.reservationOffer.cashbackCapCents }}"
-          ridePerkPercent="{{ vm.diningProfile.reservationOffer.ridePerkPercent }}"
-          ridePerkCapCents="{{ vm.diningProfile.reservationOffer.ridePerkCapCents }}"
-        />
+        <div :if="placeMode() !== 'dineout'" x-cloak class="mt-5">
+          <button
+            type="button"
+            class="flex gap-3 items-center justify-between px-4 py-3 w-full text-left rounded-2xl transition-colors"
+            style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-rest)"
+            @click="selectPlaceMode('dineout')"
+          >
+            <span class="flex gap-3 items-center min-w-0">
+              <span class="inline-flex items-center justify-center shrink-0 h-9 w-9 rounded-xl" style="background: var(--accent-soft); color: var(--action)">
+                <i class="h-4 w-4 i-hugeicons-calendar-03" aria-hidden="true"></i>
+              </span>
+              <span class="min-w-0">
+                <span class="block font-semibold text-[14px]">{{ t('dine_out.make_reservation') }}</span>
+                <span class="block text-[12.5px] truncate" style="color: var(--ink-soft)">{{ vm.diningProfile.reservationOffer.cashbackPercent }}% {{ t('dine_out.back_in_cash') }}</span>
+              </span>
+            </span>
+            <i class="shrink-0 h-4 w-4 i-hugeicons-arrow-right-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div :if="placeMode() === 'dineout'" x-cloak>
+          <PlaceReservationCard
+            slug="{{ vm.slug }}"
+            currency="{{ vm.currency }}"
+            cashbackPercent="{{ vm.diningProfile.reservationOffer.cashbackPercent }}"
+            cashbackCapCents="{{ vm.diningProfile.reservationOffer.cashbackCapCents }}"
+            ridePerkPercent="{{ vm.diningProfile.reservationOffer.ridePerkPercent }}"
+            ridePerkCapCents="{{ vm.diningProfile.reservationOffer.ridePerkCapCents }}"
+          />
+        </div>
       @endif
 
       @include('place-group-banner')
@@ -284,9 +305,15 @@ function menuAnchor(name: string): string {
                 <i class="h-4 w-4 i-hugeicons-star" style="color: var(--action)" aria-hidden="true"></i>
                 <h2 class="font-semibold text-[14px] tracking-[0.06em] uppercase" style="color: var(--ink-soft)">{{ t('storefront_refresh.top_dishes') }}</h2>
               </div>
-              <div class="flex overflow-x-auto gap-3 pb-1">
+              <div class="flex overflow-x-auto gap-3 pb-1 no-scrollbar">
                 @foreach (vm.topDishes as topDish)
-                  <div class="flex-none p-3.5 min-w-[200px] rounded-xl" style="background: var(--paper); border: 1px solid var(--line)">
+                  <button
+                    type="button"
+                    class="flex-none p-3.5 min-w-[200px] text-left rounded-xl hover:opacity-85 transition-opacity cursor-pointer"
+                    style="background: var(--paper); border: 1px solid var(--line)"
+                    data-top-dish="{{ topDish.name }}"
+                    @click="menuFilter.set($event.currentTarget.dataset.topDish || ''); if (globalThis.location) globalThis.location.hash = 'menu'"
+                  >
                     <p class="font-semibold text-[14px] truncate">{{ topDish.name }}</p>
                     <p class="mt-1 tabular-nums text-[12px]" style="color: var(--ink-soft)">
                       @if (topDish.approvalLabel)
@@ -295,7 +322,7 @@ function menuAnchor(name: string): string {
                       @endif
                       <span>{{ topDish.orderCountLabel }}</span>
                     </p>
-                  </div>
+                  </button>
                 @endforeach
               </div>
             </div>
@@ -356,7 +383,7 @@ function menuAnchor(name: string): string {
               <div :if="menuReady() && !menu().business.ordersPaused" x-cloak class="mt-5 space-y-3.5" data-testid="place-storefront-metrics">
                 <div class="place-metrics-strip">
                   <div class="place-metric-cell">
-                    <span class="font-semibold text-[13.5px]" style="color: #15803d">{{ t('order_flow.pass_benefits_title') }}</span>
+                    <span class="font-semibold text-[13.5px]" style="color: var(--mint-ink)">{{ t('order_flow.pass_benefits_title') }}</span>
                     <span class="text-[12px]" style="color: var(--ink-soft)">{{ passBenefitsApplyLabel }}</span>
                   </div>
                   <div class="place-metric-cell">
@@ -394,16 +421,16 @@ function menuAnchor(name: string): string {
                 </div>
 
                 <div class="coop-pass-banner" data-testid="place-coop-pass-banner">
-                  <span class="flex items-center justify-center shrink-0 h-10 w-10 rounded-xl" style="background: #b45309; color: #fffbeb">
-                    <i class="h-5 w-5 i-hugeicons-gift" aria-hidden="true"></i>
+                  <span class="flex items-center justify-center shrink-0 h-9 w-9 rounded-xl" style="background: var(--accent-soft); color: var(--action)">
+                    <i class="h-4.5 w-4.5 i-hugeicons-gift" aria-hidden="true"></i>
                   </span>
-                  <p class="flex-1 font-semibold leading-snug text-[13.5px]">
+                  <p class="flex-1 font-medium leading-snug text-[13.5px]">
                     {{ passAnnualBannerLabel }}
                   </p>
                   <button
                     type="button"
                     class="shrink-0 px-3.5 py-1.5 font-semibold text-[13px] rounded-full"
-                    style="background: #92400e; color: #fffbeb"
+                    style="background: var(--ink); color: var(--paper)"
                     :disabled="coopPassBusy()"
                     @click="joinCoopPass()"
                     data-testid="place-coop-pass-cta"
@@ -415,7 +442,7 @@ function menuAnchor(name: string): string {
 
                 <div :if="exclusiveDeals().length > 0" class="pt-2" data-testid="place-exclusives-shelf">
                   <h3 class="flex gap-2 items-center mb-3 font-bold text-[19px] tracking-[-0.02em]">
-                    <span class="inline-flex items-center justify-center h-6 w-6 rounded-md" style="background: #15803d; color: #ffffff">
+                    <span class="inline-flex items-center justify-center h-6 w-6 rounded-md" style="background: color-mix(in srgb, var(--mint) 18%, var(--paper-raised)); color: var(--mint-ink)">
                       <i class="h-3.5 w-3.5 i-hugeicons-discount-tag-01" aria-hidden="true"></i>
                     </span>
                     <span>{{ t('order_flow.exclusives_title') }}</span>
@@ -431,9 +458,9 @@ function menuAnchor(name: string): string {
                       <div class="flex-1 min-w-0">
                         <p class="font-semibold text-[15.5px]">{{ deal.name }}</p>
                         <p class="flex flex-wrap gap-1.5 items-baseline mt-1 tabular-nums text-[14px]">
-                          <span :if="deal.offer.kind === 'bogo'" class="font-semibold" style="color: #15803d">2 for {{ price(deal.priceCents) }}</span>
+                          <span :if="deal.offer.kind === 'bogo'" class="font-semibold" style="color: var(--mint-ink)">2 for {{ price(deal.priceCents) }}</span>
                           <s :if="deal.offer.kind === 'bogo'" style="color: var(--ink-soft)">{{ price(deal.priceCents * 2) }}</s>
-                          <span :if="deal.offer.kind === 'percent_off'" class="font-semibold" style="color: #15803d">{{ price(Math.round(deal.priceCents * (100 - (deal.offer.percent || 20)) / 100)) }}</span>
+                          <span :if="deal.offer.kind === 'percent_off'" class="font-semibold" style="color: var(--mint-ink)">{{ price(Math.round(deal.priceCents * (100 - (deal.offer.percent || 20)) / 100)) }}</span>
                           <s :if="deal.offer.kind === 'percent_off'" style="color: var(--ink-soft)">{{ price(deal.priceCents) }}</s>
                           <span :if="deal.approvalPercent" class="text-[12.5px]" style="color: var(--ink-soft)">· 👍 {{ deal.approvalPercent }}% ({{ deal.approvalCount }})</span>
                         </p>
@@ -1151,15 +1178,15 @@ function menuAnchor(name: string): string {
         <p class="mt-2 leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ config().item.description }}</p>
         <p :if="config().item.allergens.length > 0" class="mt-2 text-[12px]" style="color: var(--ink-soft)">{{ allergenLine(config().item.allergens) }}</p>
 
-        {{-- Screenshot 8: Menu Photo Cashback Reward Card --}}
+        {{-- Calm Menu Photo Cashback Reward Card --}}
         <div :if="config().item.photoRewardCents > 0" class="photo-reward-card" data-testid="dish-photo-reward">
-          <span class="inline-flex items-center justify-center shrink-0 h-11 w-11 rounded-xl" style="background: var(--paper-raised); color: var(--accent)">
-            <i class="h-6 w-6 i-hugeicons-camera-02" aria-hidden="true"></i>
+          <span class="inline-flex items-center justify-center shrink-0 h-9 w-9 rounded-xl" style="background: var(--paper-raised); color: var(--action)">
+            <i class="h-5 w-5 i-hugeicons-camera-02" aria-hidden="true"></i>
           </span>
-          <p class="flex-1 font-medium leading-snug text-[13.5px]">
-            {{ t('dish_drawer.photo_reward_prefix') }} {{ price(config().item.photoRewardCents) }} {{ t('dish_drawer.photo_reward_body') }}
+          <p class="flex-1 leading-snug text-[13px]" style="color: var(--ink-soft)">
+            <strong style="color: var(--ink)">{{ t('dish_drawer.photo_reward_prefix') }} {{ price(config().item.photoRewardCents) }}</strong> {{ t('dish_drawer.photo_reward_body') }}
           </p>
-          <button type="button" class="inline-flex items-center justify-center shrink-0 h-8 w-8 rounded-full opacity-75 hover:opacity-100" aria-label="{{ t('common.info') }}" @click="photoRewardInfoOpen.set(!photoRewardInfoOpen())">
+          <button type="button" class="inline-flex items-center justify-center shrink-0 h-8 w-8 rounded-full opacity-70 hover:opacity-100" aria-label="{{ t('common.info') }}" @click="photoRewardInfoOpen.set(!photoRewardInfoOpen())">
             <i class="h-4 w-4 i-hugeicons-information-circle" aria-hidden="true"></i>
           </button>
         </div>
@@ -1886,12 +1913,12 @@ function menuAnchor(name: string): string {
           {{-- Screenshot 5: Promotions summary row with seal badge ("1 promotion applied, 1 available") --}}
           <div class="mt-2 checkout-rows">
             <button type="button" @click="openSheet('promo')" :disabled="checkout().placing" class="checkout-row" data-testid="checkout-promo-row">
-              <span class="flex items-center justify-center shrink-0 h-8 w-8 rounded-full" style="background: #dc2626; color: #ffffff">
+              <span class="flex items-center justify-center shrink-0 h-8 w-8 rounded-full" style="background: var(--accent-soft); color: var(--action)">
                 <i class="h-4 w-4 i-hugeicons-tick-02" aria-hidden="true"></i>
               </span>
               <span class="flex-1 min-w-0">
                 <span class="checkout-row-title">{{ promoSummaryTitle() }}</span>
-                <span :if="checkout().promo && quote() && quote().discountCents" class="font-medium checkout-row-detail" style="color: #15803d">{{ checkout().promo }} · {{ t('checkout.promo_applied') }}</span>
+                <span :if="checkout().promo && quote() && quote().discountCents" class="font-medium checkout-row-detail" style="color: var(--mint-ink)">{{ checkout().promo }} · {{ t('checkout.promo_applied') }}</span>
                 <span :if="checkout().promoError" role="alert" class="checkout-row-detail" style="color: var(--accent)">{{ checkout().promoError }}</span>
               </span>
               <i class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></i>

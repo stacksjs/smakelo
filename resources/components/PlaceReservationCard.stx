@@ -215,8 +215,8 @@ void loadSlots()
       <div class="flex flex-wrap gap-3 items-center justify-between">
         <div>
           <h2 id="place-reservations-heading" class="font-bold text-[22px] tracking-[-0.02em]">{{ t('dine_out.reservations_title') }}</h2>
-          <p class="flex gap-1.5 items-center mt-0.5 font-medium text-[13.5px]" style="color: #b91c1c">
-            <i class="h-3.5 w-3.5 i-hugeicons-discount-tag-02" aria-hidden="true"></i>
+          <p class="flex gap-1.5 items-center mt-0.5 font-medium text-[13.5px]" style="color: var(--ink-soft)">
+            <i class="h-3.5 w-3.5 i-hugeicons-discount-tag-02" style="color: var(--action)" aria-hidden="true"></i>
             <span>{{ ridePerkLabel }}</span>
           </p>
         </div>
@@ -255,7 +255,7 @@ void loadSlots()
           :key="slot.time"
           type="button"
           class="flex-none px-4 py-2 font-semibold tabular-nums text-[13.5px] rounded-xl transition-colors"
-          :style="selectedSlot() === slot.time ? 'background: #e11d1d; color: #fff' : 'background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink)'"
+          :style="selectedSlot() === slot.time ? 'background: var(--ink); color: var(--paper)' : 'background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink)'"
           @click="openBooking(slot.time)"
         >
           {{ slot.label }}

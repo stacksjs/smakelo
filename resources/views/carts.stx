@@ -30,7 +30,12 @@ defineClientPayload({ pageLocale, cartsPrefix })
         </a>
       </div>
 
-      <h1 class="mt-5 font-bold text-[34px] tracking-[-0.03em]">{{ t('carts_screen.title') }}</h1>
+      <div class="mt-5">
+        <h1 class="font-bold text-[34px] tracking-[-0.03em]">{{ t('carts_screen.title') }}</h1>
+        <p :if="!loading() && carts().length > 0" x-cloak class="mt-1 tabular-nums text-[14px]" style="color: var(--ink-soft)">
+          {{ carts().length }} {{ carts().length === 1 ? 'store' : 'stores' }} · {{ totalCartItems() }} {{ totalCartItems() === 1 ? t('carts_screen.item_one') : t('carts_screen.item_many') }}
+        </p>
+      </div>
 
       <div :if="removedCart()" x-cloak class="flex gap-3 items-center justify-between mt-4 px-4 py-3 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)" data-testid="cart-undo-bar">
         <p class="font-medium text-[14px] truncate">{{ t('carts_screen.removed_notice', { name: removedCart().businessName }) }}</p>
@@ -141,6 +146,7 @@ defineClientPayload({ pageLocale, cartsPrefix })
       const deliveryLabel = state('')
       const menuSlug = state('')
       const removedCart = state<{ slug: string, businessName: string, rawJson: string } | null>(null)
+      const totalCartItems = derived(() => carts().reduce((sum, c) => sum + c.itemCount, 0))
 
       function viewCartHref(slug: string): string {
         return `${cartsPrefix}/places/${encodeURIComponent(slug)}?openCart=1#menu`

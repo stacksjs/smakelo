@@ -2011,9 +2011,9 @@ body :where(a, button, select, input, summary, textarea):focus-visible {
   .discover-results,
   .place-intro { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .place-intro .cover { order: -1; min-height: 14.5rem; border-radius: 1.35rem; }
-  .discover-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .discover-query { grid-column: 1 / -1; }
-  .discover-select { min-height: 2.75rem; padding-inline: .6rem; }
+  .discover-search { grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+  .discover-query { grid-column: auto; }
+  .discover-select { min-height: 2.75rem; padding-inline: .65rem; }
   .discover-tools { margin-left: 0; }
   .home-pillar-card { grid-template-columns: minmax(0, 1fr); }
   .home-pillar-card img { min-height: 0; aspect-ratio: 16 / 10; }
@@ -6060,20 +6060,20 @@ select.checkout-input,
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 122px;
+  height: 118px;
   border-radius: 1.25rem;
   border: 1px solid var(--line);
   overflow: hidden;
   background:
-    radial-gradient(circle at 18% 72%, rgba(52, 199, 130, 0.32) 0 38px, transparent 39px),
-    radial-gradient(circle at 74% 16%, rgba(52, 199, 130, 0.24) 0 30px, transparent 31px),
-    linear-gradient(132deg, transparent 42%, rgba(255, 255, 255, 0.85) 42% 46%, transparent 46%),
-    linear-gradient(38deg, transparent 58%, rgba(255, 255, 255, 0.85) 58% 62%, transparent 62%),
-    linear-gradient(155deg, #e7ebf2 0%, #eef2f6 52%, #e2e7ef 100%);
+    radial-gradient(circle at 18% 72%, color-mix(in srgb, var(--mint) 26%, transparent) 0 38px, transparent 39px),
+    radial-gradient(circle at 74% 16%, color-mix(in srgb, var(--mint) 20%, transparent) 0 30px, transparent 31px),
+    linear-gradient(132deg, transparent 42%, color-mix(in srgb, var(--paper-raised) 88%, transparent) 42% 46%, transparent 46%),
+    linear-gradient(38deg, transparent 58%, color-mix(in srgb, var(--paper-raised) 88%, transparent) 58% 62%, transparent 62%),
+    linear-gradient(155deg, var(--paper-sunken) 0%, color-mix(in srgb, var(--paper) 60%, var(--paper-sunken)) 52%, var(--paper-sunken) 100%);
 }
 .dark .map-preview-banner {
   background:
-    radial-gradient(circle at 18% 72%, rgba(52, 199, 130, 0.22) 0 38px, transparent 39px),
+    radial-gradient(circle at 18% 72%, color-mix(in srgb, var(--mint) 20%, transparent) 0 38px, transparent 39px),
     linear-gradient(132deg, transparent 42%, rgba(255, 255, 255, 0.08) 42% 46%, transparent 46%),
     linear-gradient(38deg, transparent 58%, rgba(255, 255, 255, 0.08) 58% 62%, transparent 62%),
     linear-gradient(155deg, #1d2129 0%, #242933 100%);
@@ -6083,23 +6083,24 @@ select.checkout-input,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.15rem;
-  height: 2.15rem;
+  width: 2.1rem;
+  height: 2.1rem;
   border-radius: 999px;
   background: var(--paper-raised);
   color: var(--ink);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-float);
 }
 .map-preview-user-dot {
   position: absolute;
   left: 30%;
   top: 60%;
-  width: 1rem;
-  height: 1rem;
+  width: .95rem;
+  height: .95rem;
   border-radius: 999px;
-  background: #2563eb;
-  border: 3px solid #fff;
-  box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.22);
+  background: var(--action);
+  border: 2.5px solid var(--paper-raised);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--action) 20%, transparent);
 }
 .map-preview-cta {
   position: relative;
@@ -6147,21 +6148,25 @@ select.checkout-input,
 }
 .cashback-ribbon {
   position: absolute;
-  top: .6rem;
-  left: .6rem;
+  top: .55rem;
+  left: .55rem;
   z-index: 2;
   display: inline-flex;
   gap: .35rem;
   align-items: center;
-  padding: .28rem .6rem;
-  border-radius: .5rem;
-  background: #dc2626;
-  color: #fff;
-  font-size: .75rem;
-  font-weight: 700;
+  padding: .26rem .62rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper-raised) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  font-size: .74rem;
+  font-weight: 600;
   letter-spacing: -.01em;
-  box-shadow: 0 4px 10px rgba(220, 38, 38, 0.28);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
+.cashback-ribbon > i { color: var(--action); }
 
 /* Dismissible Membership Pass Ticket Banner (Screenshot 3) */
 .pass-ticket-banner {
@@ -6190,67 +6195,62 @@ select.checkout-input,
 .pass-ticket-banner::before { left: -8px; }
 .pass-ticket-banner::after { right: -8px; }
 
-/* Coral Notched Reservation Cashback Ticket Card (Screenshot 1) */
+/* Refined Notched Reservation Cashback Ticket Card (Tipami Warm Paper + Ink) */
 .reservation-ticket-card {
   position: relative;
   border-radius: 1.25rem;
-  border: 1px solid rgba(220, 38, 38, 0.2);
-  background: linear-gradient(180deg, #ffe4e2 0%, #ffd9d6 100%);
-  color: #1c1917;
-  padding: 1.15rem 1.25rem;
-  overflow: hidden;
-}
-.dark .reservation-ticket-card {
-  background: linear-gradient(180deg, rgba(185, 28, 28, 0.26) 0%, rgba(153, 27, 27, 0.22) 100%);
-  border-color: rgba(248, 113, 113, 0.3);
+  border: 1px solid var(--line);
+  background: var(--paper-raised);
   color: var(--ink);
+  padding: 1.15rem 1.25rem;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 .reservation-ticket-seal {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 3.1rem;
-  height: 3.1rem;
-  border-radius: 1rem;
-  background: #e11d1d;
-  color: #fff;
+  width: 2.85rem;
+  height: 2.85rem;
+  border-radius: .9rem;
+  background: var(--accent-soft);
+  color: var(--action);
   flex-shrink: 0;
-  box-shadow: 0 6px 14px rgba(225, 29, 29, 0.26);
 }
 .reservation-ticket-divider {
   position: relative;
-  margin: 1rem -1.25rem;
-  border-top: 1.5px dashed rgba(220, 38, 38, 0.28);
+  margin: .95rem -1.25rem;
+  border-top: 1px dashed var(--line-strong);
 }
 .reservation-ticket-divider::before,
 .reservation-ticket-divider::after {
   content: '';
   position: absolute;
-  top: -9px;
-  width: 16px;
-  height: 16px;
+  top: -8px;
+  width: 15px;
+  height: 15px;
   border-radius: 999px;
   background: var(--paper);
-  border: 1px solid rgba(220, 38, 38, 0.2);
+  border: 1px solid var(--line);
 }
-.reservation-ticket-divider::before { left: -9px; }
-.reservation-ticket-divider::after { right: -9px; }
+.reservation-ticket-divider::before { left: -8px; }
+.reservation-ticket-divider::after { right: -8px; }
 .reservation-ticket-cta {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: .5rem;
   width: 100%;
-  min-height: 2.85rem;
-  border-radius: .75rem;
-  background: #e11d1d;
-  color: #fff;
+  min-height: 2.8rem;
+  border-radius: .85rem;
+  background: var(--ink);
+  color: var(--paper);
   font-size: .9375rem;
   font-weight: 600;
   cursor: pointer;
   transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
 }
-.reservation-ticket-cta:hover { opacity: .92; }
+.reservation-ticket-cta:hover { opacity: .9; }
 .reservation-ticket-cta:active { transform: scale(0.99); }
 
 /* 3-way service switcher + Ride/Directions button (Screenshot 1) */
@@ -6562,17 +6562,17 @@ select.checkout-input,
   font-weight: 600;
 }
 
-/* Floating Liquid-Glass Bottom Navigation Dock (Screenshots 3, 6, 7) */
+/* Floating Liquid-Glass Bottom Navigation Dock */
 .floating-mobile-dock {
   position: fixed;
   left: 50%;
-  bottom: calc(0.85rem + env(safe-area-inset-bottom));
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 44;
   display: flex;
-  gap: .7rem;
+  gap: .6rem;
   align-items: center;
-  width: min(calc(100% - 1.75rem), 26rem);
+  width: min(calc(100% - 1.75rem), 25rem);
   pointer-events: none;
 }
 .floating-mobile-dock > * { pointer-events: auto; }
@@ -6581,21 +6581,21 @@ select.checkout-input,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 3.35rem;
-  height: 3.35rem;
+  width: 3.1rem;
+  height: 3.1rem;
   flex-shrink: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--paper-raised) 90%, transparent);
-  backdrop-filter: saturate(1.8) blur(22px);
-  -webkit-backdrop-filter: saturate(1.8) blur(22px);
+  background: color-mix(in srgb, var(--paper-raised) 88%, transparent);
+  backdrop-filter: saturate(1.7) blur(20px);
+  -webkit-backdrop-filter: saturate(1.7) blur(20px);
   color: var(--ink);
-  border: 1px solid color-mix(in srgb, var(--line) 85%, rgba(255, 255, 255, 0.7));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.13), 0 2px 6px rgba(0, 0, 0, 0.06);
+  border: 1px solid color-mix(in srgb, var(--line) 85%, rgba(255, 255, 255, 0.65));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 1px 4px rgba(0, 0, 0, 0.05);
   transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
 }
 .floating-dock-circle:active,
 .floating-dock-search:active {
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 .floating-dock-circle[aria-current='page'],
 .floating-dock-search[aria-current='page'] {
@@ -6604,19 +6604,19 @@ select.checkout-input,
 .floating-dock-search {
   display: flex;
   flex: 1;
-  gap: .6rem;
+  gap: .55rem;
   align-items: center;
-  min-height: 3.35rem;
-  padding: 0 1.25rem;
+  min-height: 3.1rem;
+  padding: 0 1.15rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--paper-raised) 90%, transparent);
-  backdrop-filter: saturate(1.8) blur(22px);
-  -webkit-backdrop-filter: saturate(1.8) blur(22px);
+  background: color-mix(in srgb, var(--paper-raised) 88%, transparent);
+  backdrop-filter: saturate(1.7) blur(20px);
+  -webkit-backdrop-filter: saturate(1.7) blur(20px);
   color: var(--ink-soft);
-  border: 1px solid color-mix(in srgb, var(--line) 85%, rgba(255, 255, 255, 0.7));
-  font-size: 1rem;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, rgba(255, 255, 255, 0.65));
+  font-size: .95rem;
   font-weight: 500;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.13), 0 2px 6px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 1px 4px rgba(0, 0, 0, 0.05);
   transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
 }
 .floating-dock-badge {
@@ -6626,16 +6626,16 @@ select.checkout-input,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.4rem;
-  height: 1.4rem;
-  padding: 0 .32rem;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 .3rem;
   border-radius: 999px;
-  background: #111111;
-  color: #ffffff;
-  font-size: .72rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: .7rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 .place-sticky-cart-bar {
   position: fixed;
@@ -6691,23 +6691,19 @@ select.checkout-input,
   cursor: pointer;
   transition: transform 160ms var(--ease-out), color 160ms var(--ease-out);
 }
-.quick-rate-star:hover { transform: scale(1.14); color: #f59e0b; }
-.quick-rate-star[data-filled='true'] { color: #f59e0b; }
+.quick-rate-star:hover { transform: scale(1.12); color: var(--action); }
+.quick-rate-star[data-filled='true'] { color: var(--action); }
 
-/* Dish Detail Drawer Enhancements (Screenshots 8, 9, 10, 11) */
+/* Dish Detail Drawer Enhancements */
 .photo-reward-card {
   display: flex;
-  gap: .85rem;
+  gap: .75rem;
   align-items: center;
-  padding: .9rem 1rem;
-  margin-top: 1rem;
-  border-radius: 1rem;
-  background: #fdeae7;
-  border: 1px solid rgba(225, 29, 29, 0.14);
-  color: #1c1917;
-}
-.dark .photo-reward-card {
-  background: rgba(225, 29, 29, 0.16);
+  padding: .7rem .9rem;
+  margin-top: .85rem;
+  border-radius: .95rem;
+  background: var(--paper-sunken);
+  border: 1px solid var(--line);
   color: var(--ink);
 }
 .popular-preset-rail {
@@ -6781,7 +6777,7 @@ select.checkout-input,
   height: 3.4rem;
   border-radius: .75rem;
   overflow: hidden;
-  background: #f9eff0;
+  background: var(--paper-sunken);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6822,16 +6818,17 @@ select.checkout-input,
   color: var(--paper);
 }
 
-/* Popular green badge & cross-sell rails (Screenshots 10 & 11) */
+/* Popular sage badge & cross-sell rails */
 .popular-green-badge {
   display: inline-flex;
   align-items: center;
   padding: .16rem .5rem;
-  border-radius: .35rem;
-  background: #15803d;
-  color: #fff;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mint) 16%, var(--paper-raised));
+  color: var(--mint-ink);
+  border: 1px solid color-mix(in srgb, var(--mint-ink) 20%, transparent);
   font-size: .72rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -.01em;
 }
 .cross-sell-row {
