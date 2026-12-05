@@ -1,68 +1,85 @@
-import type { Palette } from './basemap-style'
 import type { TsMap, vectorTileLayer } from 'ts-maps'
-import { basemapStyle, DARK, LIGHT } from './basemap-style'
+import { basemapStyle, DARK, deliveryBasemapStyle, LIGHT } from './basemap-style'
 
 /**
- * The basemap.
+ * The basemap, powered by `ts-maps`'s delivery style and Tipami's self-hosted
+ * z0-z14 vector tile server (`/api/tiles/{z}/{x}/{y}.pbf`).
  *
- * Vector tiles drawn in the browser, not a picture of somebody else's map.
- *
- * Every raster basemap this went through failed the same way. OpenStreetMap's
- * own is drawn to be read on its own and fought the photographs beside it;
- * desaturating it in CSS made it quieter without making it better, and could
- * not touch a 256px image on a display with twice the pixels. Wikimedia's is
- * sharp at @2x and still a picture: its colours and its typeface were decided
- * when the tile was drawn, so dark mode could only ever be an inversion.
- *
- * Vector tiles carry the geometry and leave the drawing to us. The palettes
- * are in ./basemap-style, and the labels are set in the page's own typeface,
- * because the glyphs are rasterised from a browser font rather than shipped as
- * pictures of letters.
- *
- * The tiles are ours too. They were fetched once by `buddy build:tiles` and
- * are served from this origin, so no third party sits in the request path of
- * a map - nothing to rate-limit us, change its terms, or go down for data that
- * does not change. The data underneath is OpenStreetMap's, under ODbL, which
- * is what the line beneath every map credits.
- *
- * `MAX_ZOOM` is the deepest zoom stored. Past it the map overzooms, which for
- * vector tiles means drawing the same geometry larger rather than magnifying a
- * bitmap: sharp, with the detail the stored zoom had.
+ * Bundled z0-z13 tiles come straight off disk in `public/tiles/`, while z14
+ * street-level detail tiles (individual building footprints, residential street
+ * names, and neighborhood POIs) are read once from OpenFreeMap's public planet
+ * archive and cached permanently under `storage/tiles/`.
  */
-const TILES = '/tiles/{z}/{x}/{y}.pbf'
-const MAX_ZOOM = 13
+export const TILES = '/api/tiles/{z}/{x}/{y}.pbf'
+export const MAX_ZOOM = 14
+
+function resolveTheme(systemDark: boolean): 'light' | 'dark' {
+  const explicit = typeof document !== 'undefined' ? document.documentElement?.dataset?.theme : undefined
+  if (explicit === 'dark')
+    return 'dark'
+  if (explicit === 'light')
+    return 'light'
+  return systemDark ? 'dark' : 'light'
+}
 
 /**
- * Add the basemap, and keep it on the right side of the theme.
- *
- * The ground colour is the element's own background rather than a layer: the
- * tiles paint what is on the land, and what is under all of it is one flat
- * colour that should be there before a single tile arrives.
+ * Add the delivery basemap and keep it synchronized with both Tipami's manual
+ * theme switcher (`data-theme`) and the OS color scheme (`prefers-color-scheme`).
  */
 export function basemap(vectorTileLayerFactory: typeof vectorTileLayer, map: TsMap, element: HTMLElement): void {
-  const systemTheme = matchMedia('(prefers-color-scheme: dark)')
-  const initialPalette = systemTheme.matches ? DARK : LIGHT
-  const paint = (palette: Palette) => { element.style.background = palette.land }
-  paint(initialPalette)
+  const systemTheme = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
+  let currentTheme = resolveTheme(systemTheme?.matches ?? false)
 
-  const layer = vectorTileLayerFactory({
-    url: TILES,
-    // Past this there are no tiles to fetch; the grid keeps going and draws a
-    // slice of the deepest ancestor, which is what every vector map does.
-    sourceMaxZoom: MAX_ZOOM,
-    maxZoom: 19,
-    renderer: 'canvas2d',
-    layers: basemapStyle(initialPalette),
-  })
-
-  layer.addTo(map)
-
-  function updateTheme(event: MediaQueryListEvent): void {
-    const palette = event.matches ? DARK : LIGHT
-    paint(palette)
-    layer.setStyleLayers(basemapStyle(palette))
+  const syncChrome = (theme: 'light' | 'dark') => {
+    const palette = theme === 'dark' ? DARK : LIGHT
+    element.style.background = palette.background
+    element.classList.toggle('tsmap-dark', theme === 'dark')
   }
 
-  systemTheme.addEventListener('change', updateTheme)
-  map.once('unload', () => systemTheme.removeEventListener('change', updateTheme))
+  const useStyleApi = typeof (map as any).setStyle === 'function'
+  let fallbackLayer: ReturnType<typeof vectorTileLayer> | null = null
+
+  const applyTheme = (theme: 'light' | 'dark') => {
+    syncChrome(theme)
+    if (useStyleApi) {
+      map.setStyle(deliveryBasemapStyle(theme, TILES, MAX_ZOOM))
+    }
+    else if (fallbackLayer) {
+      fallbackLayer.setStyleLayers(basemapStyle(theme === 'dark' ? DARK : LIGHT))
+    }
+  }
+
+  syncChrome(currentTheme)
+  if (useStyleApi) {
+    map.setStyle(deliveryBasemapStyle(currentTheme, TILES, MAX_ZOOM))
+  }
+  else {
+    fallbackLayer = vectorTileLayerFactory({
+      url: TILES,
+      sourceMaxZoom: MAX_ZOOM,
+      maxZoom: 19,
+      renderer: 'canvas2d',
+      layers: basemapStyle(currentTheme === 'dark' ? DARK : LIGHT),
+    })
+    fallbackLayer.addTo(map)
+  }
+
+  function refreshTheme(): void {
+    const next = resolveTheme(systemTheme?.matches ?? false)
+    if (next === currentTheme)
+      return
+    currentTheme = next
+    applyTheme(next)
+  }
+
+  systemTheme?.addEventListener('change', refreshTheme)
+  const observer = typeof MutationObserver === 'function' && typeof document !== 'undefined' && document.documentElement
+    ? new MutationObserver(refreshTheme)
+    : null
+  observer?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+
+  map.once('unload', () => {
+    systemTheme?.removeEventListener('change', refreshTheme)
+    observer?.disconnect()
+  })
 }

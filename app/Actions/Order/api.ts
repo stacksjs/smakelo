@@ -83,6 +83,7 @@ function readInput(body: any): PlaceOrderInput | { reason: string, code?: 'order
     notes: typeof body?.notes === 'string' ? body.notes.slice(0, 500) : '',
     ...readDeliveryDetails(body),
     deliverySpeed: body?.deliverySpeed === 'priority' ? 'priority' : 'standard',
+    autonomousDelivery: body?.autonomousDelivery === true,
     giftMessage: typeof body?.giftMessage === 'string' ? body.giftMessage.trim().slice(0, 300) : '',
     giftRecipient: typeof body?.giftRecipient === 'string' ? body.giftRecipient.trim().slice(0, 80) : '',
     // Clamped like the courier's tip, and far lower: it is a small thank-you

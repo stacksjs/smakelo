@@ -54,8 +54,11 @@ const homePathPrefix = searchLocale === 'en' ? '' : '/' + searchLocale
 const openHref = discoverHref + '&when=open'
 const farmHref = discoverHref + '&type=farm'
 
-// What the order card's script says, already translated.
-const orderStrings = JSON.stringify(orderProgressStrings())
+// What the order card and Co-op Pass toast scripts say, already translated.
+const orderStrings = JSON.stringify({
+  ...orderProgressStrings(),
+  'order_flow.home_pass_toast': t('order_flow.home_pass_toast', { percent: 40 }),
+})
 
 const pageTitle = t('meta.home_title')
 const pageDescription = t('meta.home_description', { region: region.name })
@@ -257,48 +260,85 @@ function typeIcon(type: string) {
         the reason this person opened the app. Nothing is rendered, and no
         space is held, for everybody without one. --}}
       <div hidden data-i18n-strings="{{ orderStrings }}"></div>
-      <div :if="activeOrder()">
+      <div :if="activeOrder()" x-cloak>
         <ActiveOrderBanner
           headingId="home-order-heading"
+          testID="home-live-order-banner"
           :eyebrow="activeOrder().order.business ? activeOrder().order.business.name : ''"
           :title="activeOrder().progress.headline"
           :subtitle="activeOrder().progress.arrival || ''"
           ctaLabel="{{ t('tracking.track_order') }}"
           :href="'/track?code=' + activeOrder().code"
         >
-          <ol class="order-progress" aria-label="{{ t('tracking.active_order') }}">
+          <ol class="order-progress mt-3" aria-label="{{ t('tracking.active_order') }}">
             <li :for="step in activeOrder().progress.stages" x-cloak :aria-current="step.current ? 'step' : undefined" :data-done="step.done" :data-current="step.current">
               <span class="sr-only">{{ step.label }}</span>
             </li>
           </ol>
 
-          <div class="order-actions">
-            <a :if="activeOrder().order.business" :href="'/places/' + activeOrder().order.business.slug" class="pill"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
-            <a :if="activeOrder().order.delivery && activeOrder().order.delivery.editable" :href="'/track?code=' + activeOrder().code + '&edit=delivery'" class="pill"><i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</a>
-            <a href="{{ homePathPrefix }}/orders" class="pill"><i class="h-4 w-4 i-hugeicons-invoice-03" aria-hidden="true"></i>{{ t('orders.title') }}</a>
+          <div class="order-actions mt-3">
+            <a :if="activeOrder().order.business" :href="'/places/' + activeOrder().order.business.slug" class="pill"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('order_flow.tracking_add_items') }}</a>
+            <a :if="activeOrder().order.delivery && activeOrder().order.delivery.editable" :href="'/track?code=' + activeOrder().code" class="pill"><i class="h-4 w-4 i-hugeicons-location-01" aria-hidden="true"></i>{{ t('order_flow.tracking_edit_address') }}</a>
+            <a :if="activeOrder().order.delivery && activeOrder().order.delivery.editable" :href="'/track?code=' + activeOrder().code + '&edit=delivery'" class="pill"><i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('order_flow.tracking_delivery_instructions') }}</a>
           </div>
         </ActiveOrderBanner>
       </div>
 
-      {{-- Top Mode Tabs matching Screenshot 3 (Delivery | Pickup | Dine out | Farms) --}}
-      <nav class="mt-2 mode-tabs-bar" aria-label="{{ t('discover.fulfilment_label') }}">
-        <a href="{{ discoverHref }}&amp;fulfilment=delivery" class="mode-tab-btn">
-          <i class="h-4 w-4 i-hugeicons-bicycle-01" aria-hidden="true"></i>
-          <span>{{ t('order.delivery') }}</span>
-        </a>
-        <a href="{{ discoverHref }}&amp;fulfilment=pickup&amp;map=1" class="mode-tab-btn">
-          <i class="h-4 w-4 i-hugeicons-shopping-bag-02" aria-hidden="true"></i>
-          <span>{{ t('order.pickup') }}</span>
-        </a>
-        <a href="#dine-out-showcase" class="mode-tab-btn" aria-current="page">
-          <i class="h-4 w-4 i-hugeicons-restaurant-01" aria-hidden="true"></i>
-          <span>{{ t('dine_out.tab_label') }}</span>
-        </a>
-        <a href="{{ homePathPrefix }}/shares" class="mode-tab-btn">
-          <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
-          <span>{{ t('nav.farms') }}</span>
-        </a>
-      </nav>
+      {{-- Screenshot 9: Mode Tabs, Colorful Quick Category Tiles, and Horizontal Filter Pills --}}
+      <div class="mt-3 space-y-3" data-testid="home-quick-hub">
+        <nav class="home-mode-tabs no-scrollbar" aria-label="{{ t('discover.fulfilment_label') }}">
+          <a href="{{ discoverHref }}&amp;fulfilment=delivery" class="home-mode-tab" data-active="true">
+            <i class="h-4 w-4 i-hugeicons-bicycle-01" aria-hidden="true"></i>
+            <span>{{ t('order_flow.home_mode_delivery') }}</span>
+          </a>
+          <a href="{{ discoverHref }}&amp;fulfilment=pickup&amp;map=1" class="home-mode-tab">
+            <i class="h-4 w-4 i-hugeicons-shopping-bag-02" aria-hidden="true"></i>
+            <span>{{ t('order_flow.home_mode_pickup') }}</span>
+          </a>
+          <a href="#dine-out-showcase" class="home-mode-tab">
+            <i class="h-4 w-4 i-hugeicons-restaurant-01" aria-hidden="true"></i>
+            <span>{{ t('order_flow.home_mode_dine_out') }}</span>
+          </a>
+          <a href="{{ homePathPrefix }}/shares" class="home-mode-tab">
+            <i class="h-4 w-4 i-hugeicons-leaf-01" aria-hidden="true"></i>
+            <span>{{ t('order_flow.home_mode_farms') }}</span>
+          </a>
+          <a href="{{ homePathPrefix }}/home-kitchens" class="home-mode-tab">
+            <i class="h-4 w-4 i-hugeicons-dish-01" aria-hidden="true"></i>
+            <span>{{ t('order_flow.home_mode_kitchens') }}</span>
+          </a>
+        </nav>
+
+        <div class="flex overflow-x-auto gap-2 pb-1 no-scrollbar" data-testid="home-quick-categories">
+          <a href="{{ homePathPrefix }}/shares" class="hover:opacity-80 home-cat-tile">
+            <span class="home-cat-icon" style="background: #dcfce7; color: #15803d"><i class="h-6 w-6 i-hugeicons-leaf-01" aria-hidden="true"></i></span>
+            <span>{{ t('order_flow.home_cat_grocery') }}</span>
+          </a>
+          <a href="{{ discoverHref }}&amp;rescue=1" class="hover:opacity-80 home-cat-tile">
+            <span class="home-cat-icon" style="background: #fee2e2; color: #dc2626"><i class="h-6 w-6 i-hugeicons-shopping-bag-01" aria-hidden="true"></i></span>
+            <span>{{ t('order_flow.home_cat_deals') }}</span>
+          </a>
+          <a href="{{ discoverHref }}&amp;partners=1" class="hover:opacity-80 home-cat-tile">
+            <span class="home-cat-icon" style="background: #ffedd5; color: #c2410c"><i class="h-6 w-6 i-hugeicons-discount-tag-01" aria-hidden="true"></i></span>
+            <span>{{ t('order_flow.home_cat_offers') }}</span>
+          </a>
+          <a href="{{ discoverHref }}&amp;locals=1" class="hover:opacity-80 home-cat-tile">
+            <span class="home-cat-icon" style="background: #fef9c3; color: #a16207"><i class="h-6 w-6 i-hugeicons-star" aria-hidden="true"></i></span>
+            <span>{{ t('order_flow.home_cat_favorites') }}</span>
+          </a>
+          <a href="{{ homePathPrefix }}/community" class="hover:opacity-80 home-cat-tile">
+            <span class="home-cat-icon" style="background: #e0f2fe; color: #0369a1"><i class="h-6 w-6 i-hugeicons-user-group" aria-hidden="true"></i></span>
+            <span>{{ t('order_flow.home_cat_group') }}</span>
+          </a>
+        </div>
+
+        <div class="flex overflow-x-auto gap-2 pb-1 no-scrollbar" data-testid="home-quick-filters">
+          <a href="{{ homePathPrefix }}/account?tab=pass" class="shrink-0 pill"><i class="h-4 w-4 i-hugeicons-award-01" style="color: #15803d" aria-hidden="true"></i>{{ t('order_flow.home_filter_pass') }}</a>
+          <a href="{{ discoverHref }}&amp;rescue=1" class="shrink-0 pill"><i class="h-4 w-4 i-hugeicons-discount-tag-01" aria-hidden="true"></i>{{ t('order_flow.home_filter_offers') }}</a>
+          <a href="{{ discoverHref }}&amp;when=open" class="shrink-0 pill"><i class="h-4 w-4 i-hugeicons-clock-01" aria-hidden="true"></i>{{ t('order_flow.home_filter_fast') }}</a>
+          <a href="{{ discoverHref }}&amp;locals=1" class="shrink-0 pill"><i class="h-4 w-4 i-hugeicons-medal-01" aria-hidden="true"></i>{{ t('order_flow.home_filter_best') }}</a>
+        </div>
+      </div>
 
       <section class="home-hero">
         <div class="home-hero-copy">
@@ -886,6 +926,27 @@ function typeIcon(type: string) {
           </div>
         </div>
       </section>
+
+      {{-- Dismissible Co-op Pass toast sitting cleanly above the global Liquid Glass FloatingSearchBar --}}
+      <div class="sm:hidden" data-testid="home-mobile-quick-dock">
+        <div
+          :if="!passToastDismissed()"
+          x-cloak
+          class="flex bottom-[5.25rem] fixed left-3 right-3 z-40 gap-3 items-center px-4 py-3 rounded-2xl shadow-lg"
+          style="background: var(--paper-raised); border: 1px solid var(--line)"
+          data-testid="home-pass-toast"
+        >
+          <span class="flex items-center justify-center shrink-0 h-8 w-8 rounded-lg" style="background: var(--accent-soft); color: var(--accent)">
+            <i class="h-4 w-4 i-hugeicons-discount-tag-01" aria-hidden="true"></i>
+          </span>
+          <a href="{{ homePathPrefix }}/account?tab=pass" class="flex-1 font-semibold leading-snug text-[13.5px]" style="color: var(--ink)" :text="passToastLabel()">
+            {{ t('order_flow.home_pass_toast', { percent: 40 }) }}
+          </a>
+          <button type="button" class="flex items-center justify-center shrink-0 h-7 w-7 rounded-full" style="color: var(--ink-soft)" aria-label="Dismiss" @click="passToastDismissed.set(true)">
+            <i class="h-4 w-4 i-hugeicons-cancel-01" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
     </main>
     @include('footer')
 
@@ -900,6 +961,8 @@ function typeIcon(type: string) {
 
       const signedInUser = state(false)
       const tonightTab = state<'orders' | 'trending' | 'rescue' | 'open' | 'kitchens'>('orders')
+      const passToastDismissed = state(false)
+      const passToastLabel = state(say('order_flow.home_pass_toast', 'Save 40% on a year of Co-op Pass'))
       void me().then(account => signedInUser.set(Boolean(account?.user)))
 
       /*

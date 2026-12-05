@@ -124,7 +124,7 @@ onMount(() => {
 </script>
 
 <View :class="ui.screen">
-  <NativeDesktopChrome active="search" showBack="true" @refresh="load()" />
+  <NativeDesktopChrome active="search" :showBack="true" @refresh="load()" />
   <ScrollView class="flex-1 pb-8" testID="native-search-hub-scroll">
     <View :class="ui.desktopNarrow">
       <View class="mt-4 mx-4">

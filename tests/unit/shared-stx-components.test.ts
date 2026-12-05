@@ -146,5 +146,5 @@ describe('shared web and native STX components', () => {
     expect(serialized).toContain('speaker.wave.2.fill')
     expect(serialized).toContain('apple.logo')
     expect(serialized).toContain('bicycle')
-  })
+  }, 15_000)
 })

@@ -22,6 +22,17 @@ const chromeStrings = JSON.stringify({
   'social.notif_helpful': t('social.notif_helpful'),
   'social.notif_owner_reply': t('social.notif_owner_reply'),
   'activity.just_now': t('activity.just_now'),
+  'nav.home': t('nav.home'),
+  'nav.discover': t('nav.discover'),
+  'tipami_features.rescue_tab': t('tipami_features.rescue_tab'),
+  'social.community_title': t('social.community_title'),
+  'nav.farms': t('nav.farms'),
+  'types.home_kitchen': t('types.home_kitchen'),
+  'nav.favorites': t('nav.favorites'),
+  'nav.orders': t('nav.orders'),
+  'nav.account': t('nav.account'),
+  'search.submit': t('search.submit'),
+  'carts_screen.title': t('carts_screen.title'),
 })
 </script>
 
@@ -62,7 +73,7 @@ const chromeStrings = JSON.stringify({
           <label class="storefront-header-region">
             <i class="flex-none h-3.5 w-3.5 i-hugeicons-location-01" style="color: var(--action)" aria-hidden="true"></i>
             <span class="sr-only">{{ t('region.label') }}</span>
-            <select name="region" class="storefront-header-select">
+            <select name="region" class="appearance-none storefront-header-select" style="appearance: none; -webkit-appearance: none; background: transparent; background-image: none">
               @foreach (navRegions as market)
                 @if (market.slug === navRegion.slug)
                   <option value="{{ market.slug }}" selected>{{ market.name }}</option>
@@ -330,34 +341,14 @@ const chromeStrings = JSON.stringify({
 <ToastStack />
 
 @if (typeof canonicalPath !== 'undefined' && canonicalPath !== '/search')
-  <nav class="floating-mobile-dock" aria-label="{{ t('nav.primary') }}" data-testid="floating-mobile-dock">
-    @if (canonicalPath === '/' || canonicalPath === '/discover')
-      <a href="{{ navPrefix }}/account" class="floating-dock-circle" aria-label="{{ t('nav.account') }}" aria-current="{{ canonicalPath === '/account' ? 'page' : 'false' }}">
-        <i class="h-[22px] w-[22px] i-hugeicons-user-circle" aria-hidden="true"></i>
-      </a>
-    @else
-      <a href="{{ navPrefix }}/" class="floating-dock-circle" aria-label="{{ t('nav.home') }}" aria-current="{{ canonicalPath === '/' ? 'page' : 'false' }}">
-        <i class="h-[22px] w-[22px] i-hugeicons-home-01" aria-hidden="true"></i>
-      </a>
-    @endif
-
-    <a href="{{ navPrefix }}/search?region={{ navRegion.slug }}" class="floating-dock-search" aria-current="{{ canonicalPath === '/search' ? 'page' : 'false' }}">
-      <i class="flex-none h-[20px] w-[20px] i-hugeicons-search-01" style="color: var(--ink)" aria-hidden="true"></i>
-      <span class="truncate whitespace-nowrap">{{ t('search_hub.title') }}</span>
-    </a>
-
-    @if (canonicalPath === '/' || canonicalPath === '/discover')
-      <a href="{{ navPrefix }}/carts" class="floating-dock-circle" aria-label="{{ t('carts_screen.title') }}">
-        <i class="h-[22px] w-[22px] i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
-        <span :if="cartBadge()" x-cloak class="floating-dock-badge">{{ cartBadge().count }}</span>
-      </a>
-    @elseif (canonicalPath !== '/carts')
-      <a :if="cartBadge()" x-cloak href="{{ navPrefix }}/carts" class="floating-dock-circle" aria-label="{{ t('carts_screen.title') }}">
-        <i class="h-[22px] w-[22px] i-hugeicons-shopping-cart-01" aria-hidden="true"></i>
-        <span class="floating-dock-badge">{{ cartBadge().count }}</span>
-      </a>
-    @endif
-  </nav>
+  <div class="sm:hidden" data-testid="floating-mobile-dock">
+    <FloatingSearchBar
+      className="sm:hidden"
+      :leading="chromeDockLeading()"
+      :search="chromeDockSearch()"
+      :trailing="chromeDockTrailing()"
+    />
+  </div>
 @endif
 </div>
 
@@ -620,6 +611,53 @@ function currentPage(path) {
   const current = pathname().replace(/^\/(?:en|de|nl)(?=\/|$)/, '').replace(/\/$/, '') || '/'
   return current === path ? 'page' : 'false'
 }
+
+const chromeDockLeading = derived(() => {
+  const prefix = localePrefix()
+  const region = activeRegionSlug()
+  const regionSuffix = region ? `?region=${encodeURIComponent(region)}` : ''
+  const normalized = pathname().replace(/^\/(?:en|de|nl)(?=\/|$)/, '').replace(/\/$/, '') || '/'
+  const items = [
+    ...(normalized !== '/' ? [{ path: `${prefix}/`, title: say('nav.home', 'Home'), symbol: 'house', icon: 'i-hugeicons-home-01' }] : []),
+    { path: `${prefix}/discover${regionSuffix}`, title: say('nav.discover', 'Discover'), symbol: 'magnifyingglass', icon: 'i-hugeicons-compass-01' },
+    { path: `${prefix}/discover${region ? `?region=${encodeURIComponent(region)}&rescue=1` : '?rescue=1'}`, title: say('tipami_features.rescue_tab', 'Rescue bags'), symbol: 'bag.badge.plus', icon: 'i-hugeicons-shopping-bag-02' },
+    { path: `${prefix}/community${regionSuffix}`, title: say('social.community_title', 'Community'), symbol: 'person.2', icon: 'i-hugeicons-user-add-01' },
+    { path: `${prefix}/shares`, title: say('nav.farms', 'Farms'), symbol: 'leaf', icon: 'i-hugeicons-leaf-01' },
+    { path: `${prefix}/home-kitchens`, title: say('types.home_kitchen', 'Home kitchens'), symbol: 'flame', icon: 'i-hugeicons-fire' },
+    { path: `${prefix}/saved`, title: say('nav.favorites', 'Saved'), symbol: 'heart', icon: 'i-hugeicons-favourite' },
+    { path: `${prefix}/orders`, title: say('nav.orders', 'Orders'), symbol: 'bag', icon: 'i-hugeicons-package' },
+    { path: `${prefix}/account`, title: say('nav.account', 'Account'), symbol: 'person.crop.circle', icon: 'i-hugeicons-user-circle' },
+  ]
+  return {
+    path: `${prefix}/discover${regionSuffix}`,
+    label: say('nav.discover', 'Discover'),
+    symbol: 'line.3.horizontal.decrease',
+    icon: 'i-hugeicons-menu-01',
+    menu: items,
+  }
+})
+
+const chromeDockSearch = derived(() => {
+  const prefix = localePrefix()
+  const region = activeRegionSlug()
+  return {
+    path: `${prefix}/search${region ? `?region=${encodeURIComponent(region)}` : ''}`,
+    placeholder: say('search.submit', 'Search'),
+    symbol: 'magnifyingglass',
+    icon: 'i-hugeicons-search-01',
+  }
+})
+
+const chromeDockTrailing = derived(() => {
+  const prefix = localePrefix()
+  return {
+    path: `${prefix}/carts`,
+    label: say('carts_screen.title', 'Carts'),
+    symbol: 'bag',
+    icon: 'i-hugeicons-shopping-bag-02',
+    badge: cartBadge()?.count ?? 0,
+  }
+})
 
 useEventListener('stx:navigate:start', startNavigating)
 useEventListener('stx:navigate', syncPathname)

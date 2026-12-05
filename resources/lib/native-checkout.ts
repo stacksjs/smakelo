@@ -13,7 +13,7 @@ export interface NativeBasketLine extends Required<OrderRequestLine> {
 
 export type NativeOrderDraft = Pick<PlaceOrderInput, 'businessSlug' | 'fulfilment' | 'lines' | 'notes'
   | 'deliveryAddressId' | 'deliveryAddressToken' | 'scheduledFor' | 'tableCode' | 'tabId' | 'walletCreditCents' | 'useLoyaltyReward'
-  | 'tipCents' | 'storeTipCents' | 'promoCode' | 'giftMessage' | 'giftRecipient' | 'dropoffOption' | 'deliveryInstructions' | 'contactPhone' | 'deliverySpeed' | 'pins' | 'groupCode'>
+  | 'tipCents' | 'storeTipCents' | 'promoCode' | 'giftMessage' | 'giftRecipient' | 'dropoffOption' | 'deliveryInstructions' | 'contactPhone' | 'deliverySpeed' | 'autonomousDelivery' | 'pins' | 'groupCode'>
 
 /** The group order this buyer is part of at one place, and the name their lines carry there. */
 export interface NativeGroupMembership {
@@ -32,6 +32,7 @@ export interface NativeCheckoutExtras {
   deliveryInstructions: string
   contactPhone: string
   priority: boolean
+  autonomousDelivery?: boolean
 }
 
 export const NO_CHECKOUT_EXTRAS: NativeCheckoutExtras = {
@@ -44,6 +45,7 @@ export const NO_CHECKOUT_EXTRAS: NativeCheckoutExtras = {
   deliveryInstructions: '',
   contactPhone: '',
   priority: false,
+  autonomousDelivery: false,
 }
 
 /**
@@ -57,11 +59,12 @@ export function checkoutExtraFields(
   extras: NativeCheckoutExtras,
   storeTipCents: number,
 ): Partial<NativeOrderDraft> {
+  const autonomous = fulfilment === 'delivery' && extras.autonomousDelivery === true
   const fields: Partial<NativeOrderDraft> = {
     promoCode: extras.promoCode.trim().toUpperCase(),
     giftMessage: extras.giftMessage.trim(),
     storeTipCents: extras.storeTip && fulfilment !== 'dine_in' ? storeTipCents : 0,
-    tipCents: fulfilment === 'delivery' ? Math.max(0, Math.round(extras.tipCents)) : 0,
+    tipCents: fulfilment === 'delivery' && !autonomous ? Math.max(0, Math.round(extras.tipCents)) : 0,
   }
   if (fulfilment === 'delivery') {
     fields.dropoffOption = extras.dropoffOption === 'hand' ? 'hand' : 'door'
@@ -69,6 +72,8 @@ export function checkoutExtraFields(
     fields.contactPhone = extras.contactPhone.trim()
     fields.giftRecipient = extras.giftRecipient.trim()
     fields.deliverySpeed = extras.priority && !scheduled ? 'priority' : 'standard'
+    if (autonomous)
+      fields.autonomousDelivery = true
   }
   return fields
 }

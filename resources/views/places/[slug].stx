@@ -398,7 +398,10 @@ defineClientPayload({ galleryPhotos })
         startReview, confirmReview, cancelReview, countdownLabel,
         openSheet, closeSheet, setDraft, saveSheet,
         scheduleDays, scheduleWindows, pickScheduleDay, scheduleSummary, timeCards, orderFacts, chooseTime, timeLabel,
-        tipPresets, setTipPercent, customTip, removePromo, applyPromo, promoOffer, savingLabel, toggleStoreTip, storeTipLabel,
+        tipPresets, setTipPercent, customTip, removePromo, applyPromo, promoOffer, savingLabel,
+        savingHeadline, savingSubtext, cartTotalSavingsCents, cartDiscountedSubtotalCents, cartItemDealsSavingsCents,
+        lineOfferEval, offersForYou, exclusiveDeals, toggleAutonomousDelivery, promoSummaryTitle, tipHeadingLabel,
+        toggleStoreTip, storeTipLabel,
         walletCreditBalanceLabel, walletCreditActionLabel, toggleWalletCredit, toggleLoyaltyReward, loyaltyRewardLabel, loyaltyRewardActionLabel, itemsLabel,
         addressPoint, pinPoint, draftPinPoint, openPins, choosePinKind, savePins, pinHelp, paymentChoices, paymentLabel, setPayment, dropoffLabel, baseDeliveryCents,
         useBasketStore, basketFrom, keepBasket, forgetBasket, refreshQuote,
@@ -410,6 +413,47 @@ defineClientPayload({ galleryPhotos })
       effect(() => {
         if (!itemOpen())
           dishNoteOpen.set(false)
+      })
+
+      const coopPassActive = state(false)
+      const coopPassBusy = state(false)
+      const autonomousInfoOpen = state(false)
+
+      async function joinCoopPass() {
+        if (!authToken()) {
+          globalThis.location.assign('/account?tab=pass')
+          return
+        }
+        if (coopPassBusy())
+          return
+        coopPassBusy.set(true)
+        try {
+          const res = await fetch('/api/membership/activate', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${authToken()}`,
+            },
+            body: JSON.stringify({ currency: menu()?.business?.currency || 'usd' }),
+          })
+          if (res.ok) {
+            coopPassActive.set(true)
+            void refreshQuote()
+          }
+        }
+        catch {}
+        finally {
+          coopPassBusy.set(false)
+        }
+      }
+
+      onMount(() => {
+        if (authToken()) {
+          void apiGet('/api/rewards').then((res: any) => {
+            if (res?.data?.membership?.active)
+              coopPassActive.set(true)
+          }).catch(() => {})
+        }
       })
 
       function selectPlaceMode(mode: 'delivery' | 'pickup' | 'dineout') {

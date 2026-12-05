@@ -57,6 +57,10 @@ function deepMergeConfig(base: MarketplaceConfig, patch: Partial<MarketplaceConf
       ...(patch.membershipPass ?? {}),
       monthlyCents: { ...base.membershipPass.monthlyCents, ...(patch.membershipPass?.monthlyCents ?? {}) },
     },
+    autonomousDelivery: {
+      ...base.autonomousDelivery,
+      ...(patch.autonomousDelivery ?? {}),
+    },
     taxonomies: base.taxonomies,
   }
 }
@@ -93,6 +97,7 @@ export async function saveMarketplaceConfigOverride(
     localsSeal: merged.localsSeal,
     referrals: merged.referrals,
     membershipPass: merged.membershipPass,
+    autonomousDelivery: merged.autonomousDelivery,
   })
 
   await db.unsafe(`

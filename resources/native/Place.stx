@@ -11,6 +11,7 @@ import { matchDishDietary } from '../functions/place-ux'
 import { nativeCheckout } from '../lib/native-checkout'
 import { basketLine, basketLineCents, configuredCents, defaultChoices, toggledChoices, unansweredGroup } from '../functions/cart'
 import { applyModifierPreset, modifierGroupProgress, parseReservationQuery, selectCrossSellGroups } from '../lib/commerce-extensions'
+import { evaluateLineOffer, selectOffersForYou } from '../lib/order-offers'
 import type { BusinessDiningProfile } from '../../app/Actions/Dine/reservations'
 import type { ReservationSlot } from '../lib/commerce-extensions'
 import {
@@ -42,6 +43,56 @@ const menu = state<Menu | null>(null)
 const handoffChoice = state<'delivery' | 'pickup' | ''>('')
 const offersBothHandoffs = derived(() => Boolean(menu()?.business.offersDelivery && menu()?.business.offersPickup) && !craft.route.params?.table)
 const handoffMode = derived(() => handoffChoice() || (menu()?.business.offersPickup ? 'pickup' : 'delivery'))
+const coopPassActive = state(false)
+const coopPassBusy = state(false)
+const nativeExclusiveDeals = derived(() => {
+  const m = menu()
+  if (!m || menuQuery().trim())
+    return []
+  return m.sections.flatMap(s => s.items).filter(item => Boolean(item.offer)).slice(0, 6)
+})
+const nativeOffersForYou = derived(() => {
+  const m = menu()
+  if (!m || menuQuery().trim())
+    return []
+  const all = Array.isArray(m.offersForYou) && m.offersForYou.length > 0 ? m.offersForYou : m.sections.flatMap(s => s.items)
+  const inCartIds = new Set(cart().map(line => Number(line.productId)))
+  return selectOffersForYou(all, inCartIds, 6)
+})
+const nativeCartSavingsCents = derived(() => {
+  const m = menu()
+  if (!m)
+    return 0
+  const byId = new Map(m.sections.flatMap(s => s.items).map(item => [item.id, item]))
+  return cart().reduce((sum, line) => {
+    const item = byId.get(line.productId)
+    if (!item?.offer)
+      return sum
+    return sum + evaluateLineOffer(line.unitCents, line.quantity, item.offer).savingsCents
+  }, 0)
+})
+async function activateNativeCoopPass() {
+  if (coopPassBusy())
+    return
+  coopPassBusy.set(true)
+  try {
+    const buyer = await api.bindSession()
+    const res = await buyer.send('/api/membership/activate', {
+      method: 'POST',
+      body: { currency: menu()?.business.currency || 'usd' },
+    })
+    if (res.ok)
+      coopPassActive.set(true)
+    else
+      craft.navigation.open('/account')
+  }
+  catch {
+    craft.navigation.open('/account')
+  }
+  finally {
+    coopPassBusy.set(false)
+  }
+}
 const sharePlans = state<any[]>([])
 const joiningPlan = state<any>(null)
 const shareName = state('')
@@ -1766,6 +1817,74 @@ onMount(() => {
           </Pressable>
         </View>
 
+        {{-- Screenshot 3: 3-column metrics strip, Co-op Pass banner, Exclusives/Deals, and Offers for you --}}
+        <View :show="menu()" class="gap-3 mt-3" testID="native-place-storefront-metrics">
+          <View class="overflow-hidden flex-row bg-panel border border-line rounded-panel">
+            <View class="flex-1 items-center px-2 py-3">
+              <Text :text="copy.t('order_flow.pass_benefits_title')" class="font-semibold text-[12.5px] text-success" numberOfLines="1" />
+              <Text :text="copy.t('order_flow.pass_benefits_apply', { min: nativeMoney(menu()?.passConfig?.minOrderCents ?? 1500, currency(), copy.locale) })" :class="ui.caption" numberOfLines="1" />
+            </View>
+            <View class="w-px bg-line" />
+            <View class="flex-1 items-center px-2 py-3">
+              <Text :text="coopPassActive() ? copy.t('order_flow.delivery_fee_free') : copy.t('order.delivery')" class="font-semibold text-[13px] text-fg" numberOfLines="1" />
+              <Text :text="copy.t('order_flow.delivery_fee_label')" :class="ui.caption" numberOfLines="1" />
+            </View>
+            <View class="w-px bg-line" />
+            <View class="flex-1 items-center px-2 py-3">
+              <Text :text="(menu()?.business.prepTimeMinutes || 25) + ' min'" class="font-semibold text-[13px] text-fg" numberOfLines="1" />
+              <Text :text="copy.t('order_flow.earliest_arrival')" :class="ui.caption" numberOfLines="1" />
+            </View>
+          </View>
+
+          <View class="flex-row gap-3 items-center p-3.5 bg-warning-soft border border-line rounded-panel" testID="native-place-coop-pass">
+            <Icon symbol="gift.fill" class="h-5 w-5 text-warning" />
+            <Text class="flex-1 font-semibold text-[13px] text-fg" :text="copy.t('order_flow.pass_annual_banner', { percent: menu()?.passConfig?.annualDiscountPercent ?? 40 })" />
+            <Pressable :class="ui.chipActive" :disabled="coopPassBusy()" testID="native-place-coop-pass-cta" @click="activateNativeCoopPass()">
+              <Text :class="ui.chipActiveText" :text="coopPassActive() ? copy.t('order_flow.pass_active_badge') : copy.t('order_flow.pass_join_cta')" />
+            </Pressable>
+          </View>
+
+          <View :show="nativeExclusiveDeals().length > 0 && !menuQuery().trim()" class="gap-2" testID="native-place-exclusives">
+            <Text :text="copy.t('order_flow.exclusives_title')" :class="ui.titleStrong" />
+            <Pressable
+              :for="deal in nativeExclusiveDeals()"
+              :key="'ndeal-' + deal.id"
+              class="flex-row gap-3 items-center p-3 bg-panel border border-line rounded-panel"
+              @click="openDish(deal)"
+            >
+              <View class="flex-1 gap-1">
+                <Text :text="deal.name" class="font-semibold text-[15px] text-fg" numberOfLines="1" />
+                <Text :text="nativeMoney(deal.priceCents, currency(), copy.locale) + (deal.approvalPercent ? ' · ' + deal.approvalPercent + '% (' + (deal.approvalCount || 0) + ')' : '')" class="font-semibold text-[13px] text-success" />
+                <View class="self-start px-2 py-0.5 bg-success rounded-[6px]">
+                  <Text :text="deal.offer?.label || copy.t('order_flow.bogo_badge')" class="font-semibold text-[11.5px] text-inverse-ink" />
+                </View>
+              </View>
+              <Image :show="photo(deal.photo)" :source="{ uri: photo(deal.photo) }" class="h-20 w-20 rounded-[12px]" objectFit="cover" />
+            </Pressable>
+          </View>
+
+          <View :show="nativeOffersForYou().length > 0 && !menuQuery().trim()" class="gap-2" testID="native-place-offers-for-you">
+            <Text :text="copy.t('order_flow.offers_for_you')" :class="ui.titleStrong" />
+            <ScrollView horizontal showsHorizontalScrollIndicator="false">
+              <View class="flex-row gap-2.5">
+                <Pressable
+                  :for="offerItem in nativeOffersForYou()"
+                  :key="'nofy-' + offerItem.id"
+                  class="gap-1 p-2 w-[136px] bg-panel border border-line rounded-panel"
+                  @click="quickAddNativeCrossSell(offerItem)"
+                >
+                  <Image :show="photo(offerItem.photo)" :source="{ uri: photo(offerItem.photo) }" class="h-[92px] w-full rounded-[10px]" objectFit="cover" />
+                  <Text :text="offerItem.name" class="font-semibold text-[13px] text-fg" numberOfLines="2" />
+                  <Text :text="nativeMoney(offerItem.priceCents, currency(), copy.locale)" :class="ui.caption" />
+                  <View :show="offerItem.offer" class="self-start px-2 py-0.5 bg-accent-solid rounded-[6px]">
+                    <Text :text="offerItem.offer?.label || ''" class="font-semibold text-[11px] text-inverse-ink" />
+                  </View>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+
         {{-- Screenshot 1: Quick Cuisine | Price card + Coral Reservation Cashback Ticket --}}
         <View class="overflow-hidden flex-row mt-3 bg-panel border border-line rounded-panel" testID="native-place-quick-split">
           <View class="flex-1 items-center px-2 py-3">
@@ -2618,7 +2737,11 @@ onMount(() => {
     </View>
   </ScrollView>
 
-  <View :show="!dish() && !joiningPlan() && !addonsOpen() && !groupSheet() && (orderCount() > 0 || pendingOrder())" class="px-4 py-3 bg-panel border-line border-t">
+  <View :show="!dish() && !joiningPlan() && !addonsOpen() && !groupSheet() && (orderCount() > 0 || pendingOrder())" class="gap-2 px-4 py-3 bg-panel border-line border-t">
+    <View :show="nativeCartSavingsCents() > 0" class="flex-row gap-2 items-center px-3.5 py-2.5 bg-success rounded-control" testID="native-place-savings-bar">
+      <Icon symbol="tag.fill" class="h-4 w-4 text-inverse-ink" />
+      <Text class="flex-1 font-semibold text-[13.5px] text-inverse-ink" :text="copy.t('order_flow.saving_headline', { amount: nativeMoney(nativeCartSavingsCents(), currency(), copy.locale) }) + ' ' + copy.t('order_flow.saving_sub_offers')" />
+    </View>
     <View :show="!groupGuest()">
       <Button :class="ui.action" :disabled="savingBasket()" :title="basketAction()" :ariaLabel="basketAction()" @click="reviewBasket()" testID="native-review-checkout" />
     </View>

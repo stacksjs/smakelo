@@ -68,6 +68,7 @@ const listingLimit = 400
  * down silently.
  */
 const CURRENCY_SYMBOL = currencySymbol(region)
+const pickupPromoBadge = `${CURRENCY_SYMBOL}5 ${t('pickup_map.off_minimum', { min: `${CURRENCY_SYMBOL}25+` })}`
 /*
  * One query, sliced two ways.
  *
@@ -178,8 +179,8 @@ const searchRemotely = everything.length >= listingLimit
             <select
               :value="when()"
               @change="when.set($event.target.value)"
-              class="font-medium text-[14px] outline-none cursor-pointer"
-              style="background: transparent"
+              class="font-medium text-[14px] outline-none appearance-none cursor-pointer"
+              style="appearance: none; -webkit-appearance: none; background: transparent; background-image: none"
             >
               <option value="open">{{ t('search.open_now') }}</option>
               <option value="any">{{ t('discover.when_later') }}</option>
@@ -435,7 +436,7 @@ const searchRemotely = everything.length >= listingLimit
               <label class="discover-sort">
                 <i class="h-4 w-4 i-hugeicons-sort-by-down-01" aria-hidden="true"></i>
                 <span class="sr-only">{{ t('discover.order_results') }}</span>
-                <select :value="sort()" @change="sort.set($event.target.value)">
+                <select :value="sort()" @change="sort.set($event.target.value)" class="appearance-none" style="appearance: none; -webkit-appearance: none; background: transparent; background-image: none">
                   <option value="recommended">{{ t('storefront_refresh.recommended') }}</option>
                   <option value="distance">{{ t('search.sort_distance') }}</option>
                   <option value="rating">{{ t('search.sort_rating') }}</option>

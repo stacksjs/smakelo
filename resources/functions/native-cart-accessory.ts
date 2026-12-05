@@ -2,14 +2,14 @@ import type { NativeCraft } from '@stacksjs/stx/native'
 import type { NativeApi } from './native-api'
 
 /**
- * Updates the native Cart button with the count across all carts. On Android
- * it floats above the tabs so showing it never moves the tab touch targets.
+ * Reads the total item count across every active store cart in native secure
+ * storage so both `syncNativeCartAccessory` and `<FloatingSearchBar>` share
+ * one source of truth for the cart badge.
  */
-export async function syncNativeCartAccessory(
+export async function readNativeCartCount(
   craft: NativeCraft,
   api: NativeApi,
-  title: string,
-): Promise<void> {
+): Promise<number> {
   try {
     let totalCount = 0
     const buyer = await api.bindExistingSession().catch(() => null)
@@ -23,6 +23,25 @@ export async function syncNativeCartAccessory(
         }
       }
     }
+    return totalCount
+  }
+  catch {
+    return 0
+  }
+}
+
+/**
+ * Updates the native Cart button with the count across all carts. On Android
+ * it floats above the tabs (`layout: 'horizontal'`) so showing it never moves
+ * the tab touch targets; on iOS it sits beside the floating bottom bar.
+ */
+export async function syncNativeCartAccessory(
+  craft: NativeCraft,
+  api: NativeApi,
+  title: string,
+): Promise<void> {
+  try {
+    const totalCount = await readNativeCartCount(craft, api)
     const navOptions = craft.navigation?.setOptions as ((_opts: Record<string, unknown>) => void) | undefined
     navOptions?.({
       tabAccessory: {

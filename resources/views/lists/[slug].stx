@@ -81,6 +81,7 @@ const mapsDirectionsUrl = mapStops.length >= 2
 const communityHref = `${prefix}/community`
 
 const clientStrings = JSON.stringify({
+  'social.copy_list_link': t('social.copy_list_link'),
   'social.list_link_copied': t('social.list_link_copied'),
   'social.list_cloned': t('social.list_cloned'),
   'social.list_save': t('social.list_save'),
@@ -179,7 +180,7 @@ const initialPayload = JSON.stringify({
               <ReadAloudButton selector="main" locale="{{ currentLocale() }}" />
               <button type="button" class="pill" @click="copyLink()">
                 <i class="h-4 w-4 i-hugeicons-share-01" aria-hidden="true"></i>
-                <span>{{ copied() ? say('social.list_link_copied', 'List link copied') : '{{ t("social.copy_list_link") }}' }}</span>
+                <span>{{ copied() ? say('social.list_link_copied', 'List link copied') : say('social.copy_list_link', 'Copy list link') }}</span>
               </button>
 
               @if (authorHandle)

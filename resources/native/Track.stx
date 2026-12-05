@@ -48,6 +48,7 @@ const error = state(code ? '' : 'native.tracking.missing_code')
 const editingDelivery = state(false)
 const savingDelivery = state(false)
 const deliveryError = state('')
+const privacyOpen = state(false)
 const dropoff = state<'door' | 'hand'>('door')
 const instructions = state('')
 const phone = state('')
@@ -1047,9 +1048,15 @@ onMount(() => {
         <Text :show="delivery() && !editingDelivery()" :text="copy.t(delivery()?.dropoffOption === 'hand' ? 'checkout.dropoff_hand' : 'checkout.dropoff_door')" :class="ui.body" />
         <Text :show="!editingDelivery() && delivery()?.instructions" :text="delivery()?.instructions ?? ''" :class="ui.subtitle" />
         <Text :show="!editingDelivery() && delivery()?.phone" :text="delivery()?.phone ?? ''" :class="ui.subtitle" />
-        <View :if="!editingDelivery() && delivery()?.editable">
-          <Pressable :class="ui.secondary" @click="openDelivery()" testID="native-track-edit-delivery">
-            <Text :class="ui.secondaryText" :text="copy.t('checkout.instructions_title')" />
+        <View :if="!editingDelivery()" class="flex-row flex-wrap gap-2 mt-1" testID="native-track-quick-actions">
+          <Pressable :show="order()?.business?.slug" :class="ui.pill" testID="native-track-quick-add" @click="openPlace()">
+            <Text :class="ui.pillText" :text="'+ ' + copy.t('order_flow.tracking_add_items')" />
+          </Pressable>
+          <Pressable :show="changeKinds().includes('address')" :class="ui.pill" testID="native-track-quick-address" @click="openChange('address')">
+            <Text :class="ui.pillText" :text="copy.t('order_flow.tracking_edit_address')" />
+          </Pressable>
+          <Pressable :if="delivery()?.editable" :class="ui.pill" @click="openDelivery()" testID="native-track-edit-delivery">
+            <Text :class="ui.pillText" :text="copy.t('order_flow.tracking_delivery_instructions')" />
           </Pressable>
         </View>
 
@@ -1138,6 +1145,37 @@ onMount(() => {
         <View class="flex-row items-center justify-between mt-2 pt-2 border-line border-t">
           <Text class="font-semibold text-[16px] text-fg" :text="copy.t('order.total')" />
           <Text :text="nativeMoney(order()?.totalCents ?? 0, order()?.currency === 'eur' ? '€' : '$', copy.locale)" class="font-semibold text-[17px] text-fg" />
+        </View>
+      </View>
+
+      <View :show="!closed()" :class="ui.card" class="gap-2 border border-line" testID="native-track-while-you-wait">
+        <Text :text="copy.t('order_flow.tracking_while_you_wait_generic')" :class="ui.caption" />
+        <Text :text="copy.t('order_flow.tracking_wait_loyalty_title')" :class="ui.titleStrong" />
+        <Text :text="copy.t('order_flow.tracking_wait_loyalty_body')" :class="ui.body" />
+        <View class="flex-row gap-2 mt-1">
+          <Pressable :class="ui.pill" @click="craft.navigation.open('/account')">
+            <Text :class="ui.pillText" :text="copy.t('order_flow.tracking_wait_loyalty_cta')" />
+          </Pressable>
+          <Pressable :class="ui.pill" @click="craft.navigation.open('/discover?rescue=1')">
+            <Text :class="ui.pillText" :text="copy.t('tipami_features.rescue_tab')" />
+          </Pressable>
+        </View>
+      </View>
+
+      <View :show="delivery()" :class="ui.card" class="gap-2 border border-line" testID="native-track-privacy">
+        <Pressable class="flex-row gap-2.5 items-center" testID="native-track-privacy-toggle" @click="privacyOpen.set(!privacyOpen())">
+          <Icon symbol="lock.fill" class="h-4 w-4 text-fg" />
+          <View class="flex-1 gap-0.5">
+            <Text :text="copy.t('order_flow.tracking_privacy_title')" :class="ui.titleStrong" />
+            <Text :text="copy.t('order_flow.tracking_privacy_sub')" :class="ui.caption" />
+          </View>
+          <Icon :symbol="privacyOpen() ? 'chevron.up' : 'chevron.down'" :class="ui.chevron" />
+        </Pressable>
+        <View :show="privacyOpen()" class="gap-2 pt-2 border-line border-t" testID="native-track-privacy-body">
+          <Text :text="'· ' + copy.t('order_flow.tracking_privacy_point_address')" :class="ui.caption" />
+          <Text :text="'· ' + copy.t('order_flow.tracking_privacy_point_phone')" :class="ui.caption" />
+          <Text :text="'· ' + copy.t('order_flow.tracking_privacy_point_expiry')" :class="ui.caption" />
+          <Text :text="'· ' + copy.t('order_flow.tracking_privacy_point_payment')" :class="ui.caption" />
         </View>
       </View>
 

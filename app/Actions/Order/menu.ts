@@ -1,6 +1,9 @@
 import { db } from '@stacksjs/database'
 import type { CrossSellGroups, ModifierGroupLayout, PopularModifierPreset } from '../../../resources/lib/commerce-extensions'
+import type { ItemOffer } from '../../../resources/lib/order-offers'
 import { classifyModifierGroupLayout, rankPopularModifierPresets, selectCrossSellGroups } from '../../../resources/lib/commerce-extensions'
+import { parseMerchantItemOffers, selectOffersForYou } from '../../../resources/lib/order-offers'
+import { getMarketplaceConfig } from '../Config/marketplace'
 import { marketTimezone } from '../Business/business-hours'
 import { localTime } from '../Business/hours'
 import { dishIcon, visualFor } from '../Business/identity'
@@ -63,6 +66,9 @@ export interface MenuItem {
   popularPresets: PopularModifierPreset[]
   photoRewardCents: number
   allergyPolicy: AllergyPolicyView
+  offer?: ItemOffer | null
+  approvalPercent?: number | null
+  approvalCount?: number
 }
 
 /** Just the parts of a processed image a menu row uses. */
@@ -105,6 +111,13 @@ export interface Menu {
   }
   sections: Array<{ name: string, items: MenuItem[] }>
   crossSell: CrossSellGroups<MenuItem>
+  offersForYou: MenuItem[]
+  passConfig: {
+    minOrderCents: number
+    monthlyCents: number
+    annualDiscountPercent: number
+    autonomousDeliveryEnabled: boolean
+  }
 }
 
 /** The same catalog visibility applies to the place page and the ordering API. */
@@ -275,6 +288,15 @@ export async function menuFor(slug: string, at = new Date()): Promise<Menu | nul
   }
 
   const diningProfile = diningProfileFor(business, String(market?.currency ?? 'usd'))
+  const marketplaceCfg = await getMarketplaceConfig()
+  const currency = String(market?.currency ?? 'usd')
+  const currencySym = currency === 'eur' ? '€' : '$'
+  const merchantOffers = parseMerchantItemOffers(business.features_json, currencySym)
+  const businessRatingAvg = Number(business.rating_average ?? 0)
+  const businessRatingCount = Number(business.rating_count ?? 0)
+  const defaultApproval = businessRatingCount > 0 && businessRatingAvg > 0
+    ? Math.max(60, Math.min(99, Math.round((businessRatingAvg / 5) * 100)))
+    : null
   const sections = new Map<string, { order: number, items: MenuItem[] }>()
 
   for (const row of rows) {
@@ -310,6 +332,9 @@ export async function menuFor(slug: string, at = new Date()): Promise<Menu | nul
       popularPresets: presets,
       photoRewardCents: diningProfile.photoRewardCents,
       allergyPolicy: diningProfile.allergyPolicy,
+      offer: merchantOffers.get(productId) ?? null,
+      approvalPercent: popular.has(productId) ? defaultApproval : null,
+      approvalCount: popular.has(productId) ? businessRatingCount : 0,
     })
 
     sections.set(name, section)
@@ -318,13 +343,15 @@ export async function menuFor(slug: string, at = new Date()): Promise<Menu | nul
   const orderedSections = [...sections.entries()]
     .sort((a, b) => a[1].order - b[1].order)
     .map(([name, section]) => ({ name, items: section.items }))
+  const allItems = orderedSections.flatMap(section => section.items)
+  const monthlyCents = Number(marketplaceCfg.membershipPass.monthlyCents[currency.toLowerCase() === 'eur' ? 'eur' : 'usd'] ?? 799)
 
   return {
     business: {
       id: businessId,
       slug: String(business.slug),
       name: String(business.name),
-      currency: String(market?.currency ?? 'usd'),
+      currency,
       market: String(market?.slug ?? ''),
       ordersPaused: Number(market?.orders_paused) === 1,
       prepTimeMinutes: Number(business.prep_time_minutes ?? 0),
@@ -339,6 +366,13 @@ export async function menuFor(slug: string, at = new Date()): Promise<Menu | nul
     },
     sections: orderedSections,
     crossSell: selectCrossSellGroups(orderedSections, -1),
+    offersForYou: selectOffersForYou(allItems, new Set(), 6),
+    passConfig: {
+      minOrderCents: marketplaceCfg.membershipPass.minOrderCents,
+      monthlyCents,
+      annualDiscountPercent: marketplaceCfg.membershipPass.annualDiscountPercent,
+      autonomousDeliveryEnabled: marketplaceCfg.autonomousDelivery.enabled,
+    },
   }
 }
 

@@ -313,6 +313,7 @@ declare module '@stacksjs/database' {
       owner_name: string
       team_photo_url: string
       owner_favorite_dish: string
+      dining_details_json: string
     }
     campaign_sends: {
       // columns
@@ -1540,6 +1541,21 @@ declare module '@stacksjs/database' {
       menu_id: number
       page_id: number
     }
+    menu_photo_submissions: {
+      // columns
+      id: number
+      uuid: string
+      business_id: number
+      product_id: number
+      order_id: number | null
+      customer_id: number | null
+      photo_url: string
+      caption: string
+      status: string
+      reward_cents: number
+      created_at: string
+      updated_at: string | null
+    }
     menus: {
       // columns
       id: number
@@ -2707,6 +2723,25 @@ declare module '@stacksjs/database' {
       status: string
       created_at: string
       redeemed_at: string | null
+    }
+    table_reservations: {
+      // columns
+      id: number
+      uuid: string
+      business_id: number
+      customer_id: number | null
+      guest_name: string
+      guest_phone: string
+      party_size: number
+      reserved_date: string
+      time_slot: string
+      status: string
+      confirmation_code: string
+      cashback_percent: number
+      cashback_cap_cents: number
+      notes: string
+      created_at: string
+      updated_at: string | null
     }
     tables: {
       // columns

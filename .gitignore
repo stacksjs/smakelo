@@ -58,6 +58,9 @@ dist*
 # Build files
 .cache
 temp
+
+# Cached on-demand z14 vector tiles fetched by app/Actions/Tiles/serve.ts
+storage/tiles/
 .temp
 data.ms
 generated/*

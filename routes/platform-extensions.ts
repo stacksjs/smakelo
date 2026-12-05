@@ -38,6 +38,7 @@ import { featuredCuratedLists, featuredTasters, followedProofForBusinesses, sear
 import { markSocialNotificationsRead, socialNotificationsFor } from '../app/Actions/Social/notifications'
 import { ensureProfile, profileByHandle, publicProfile, updateProfile } from '../app/Actions/Social/profile'
 import { globalTypeahead } from '../app/Actions/Social/typeahead'
+import { parseTileCoords, readVectorTile, tileResponse } from '../app/Actions/Tiles/serve'
 import { customerForBuyer } from '../app/Actions/Visitor/identity'
 
 export interface RouteHelpers {
@@ -1383,5 +1384,14 @@ export function registerPlatformExtensionRoutes(helpers: RouteHelpers): void {
     if (!res.ok)
       return response.json({ message: res.reason }, res.status)
     return Response.json({ data: res.submission }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
+  })
+
+  // ── Self-hosted Vector Tiles (z0-z13 static + cached z14 buildings/POIs) ──
+  route.get('/tiles/{z}/{x}/{y}', async (request: any) => {
+    const coords = parseTileCoords(request?.getParam?.('z'), request?.getParam?.('x'), request?.getParam?.('y'))
+    if (!coords)
+      return new Response(null, { status: 400 })
+    const tile = await readVectorTile(coords)
+    return tileResponse(tile)
   })
 }

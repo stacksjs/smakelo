@@ -189,6 +189,10 @@ export function readActiveCartBadge(): ActiveCartBadge | null {
   }
 }
 
+export function readTotalCartItemCount(): number {
+  return totalCartItemCount(readAllActiveCarts())
+}
+
 export function bindSearchShortcut(onFocus: () => void): () => void {
   const handler = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement | null

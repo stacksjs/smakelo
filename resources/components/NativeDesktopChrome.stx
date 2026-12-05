@@ -67,6 +67,7 @@ onMount(() => {
   <div
     data-native="View"
     :if="isDesktop"
+    material="glass"
     class="gap-2 pl-[84px] pr-5 py-2.5 bg-panel border-b border-line"
     @if(testID)testID="{{ testID }}"@endif
   >

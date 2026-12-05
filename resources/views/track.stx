@@ -31,6 +31,8 @@ const clientStrings = JSON.stringify({
   'checkout.dropoff_hand': t('checkout.dropoff_hand'),
 })
 
+const trackLocale = currentLocale()
+const trackPrefix = trackLocale === 'en' ? '' : `/${trackLocale}`
 const pageTitle = t('meta.track_title')
 const pageDescription = t('meta.track_description')
 const canonicalPath = '/track'
@@ -57,7 +59,7 @@ const canonicalPath = '/track'
         <div :if="!loading() && !code()" class="storefront-empty">
           <i class="h-8 w-8 i-hugeicons-delivery-truck-01" aria-hidden="true"></i>
           <p>
-            {{ t('tracking.no_code_prefix') }} <a href="/discover">{{ t('nav.discover') }}</a> {{ t('tracking.no_code_suffix') }}
+            {{ t('tracking.no_code_prefix') }} <a href="{{ trackPrefix }}/discover">{{ t('nav.discover') }}</a> {{ t('tracking.no_code_suffix') }}
           </p>
         </div>
 
@@ -93,9 +95,26 @@ const canonicalPath = '/track'
             seconds would throw away the tiles it just fetched. `isolate`
             keeps the map's own layers and its button, which stack in the
             hundreds, from painting over a sheet opened on this page. --}}
-          <div :if="!cancelled() && !isDineIn() && !delivered()" class="relative mt-8 p-2 rounded-[2rem] isolate" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)">
-            <div ref="trackingMap" class="overflow-hidden h-[320px] w-full rounded-[calc(2rem-0.5rem)]" style="background: var(--paper)"></div>
-            <button :if="courierVisible()" type="button" class="absolute right-4 top-4 z-[700] tracking-center pill" @click="centerCourier()">{{ t('tracking.center_courier') }}</button>
+          <div :if="!cancelled() && !isDineIn() && !delivered()" class="relative mt-8 p-2 rounded-[2rem] isolate" style="background: var(--paper-raised); border: 1px solid var(--line); box-shadow: var(--shadow-card)" data-testid="tracking-live-map-card">
+            <div ref="trackingMap" class="overflow-hidden h-[360px] w-full rounded-[calc(2rem-0.5rem)]" style="background: var(--paper)"></div>
+            <a
+              href="{{ trackPrefix }}/discover"
+              aria-label="{{ t('nav.discover') }}"
+              class="flex absolute left-4 top-4 z-[700] items-center justify-center h-10 w-10 rounded-full shadow-sm"
+              style="background: var(--paper-raised); color: var(--ink); border: 1px solid var(--line)"
+              data-testid="tracking-map-close"
+            >
+              <i class="h-4 w-4 i-hugeicons-cancel-01" aria-hidden="true"></i>
+            </a>
+            <a
+              :href="order().handoff && order().handoff.mine ? '#order-help' : 'mailto:chris@stacksjs.com?subject=Tipami%20order'"
+              class="absolute right-4 top-4 z-[700] shadow-sm pill"
+              style="background: var(--paper-raised)"
+              data-testid="tracking-map-help"
+            >
+              <i class="h-4 w-4 i-hugeicons-help-circle" aria-hidden="true"></i>
+              <span>{{ t('tracking.help') }}</span>
+            </a>
             @include('map-attribution')
           </div>
 
@@ -129,13 +148,42 @@ const canonicalPath = '/track'
               <li :for="item in order().items" x-cloak class="flex gap-3"><span class="w-7 tabular-nums">{{ item.quantity }}x</span><span>{{ item.name }}</span></li>
             </ul>
 
-            <div class="order-actions">
-              <a :if="order().business" :href="'/places/' + order().business.slug" class="pill"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('tracking.order_more') }}</a>
+            <div class="order-actions" data-testid="tracking-quick-actions">
+              <a :if="order().business" :href="'/places/' + order().business.slug" class="pill"><i class="h-4 w-4 i-hugeicons-plus-sign" aria-hidden="true"></i>{{ t('order_flow.tracking_add_items') }}</a>
               <OrderChanges :code="code()" :order="order()" @changed="refreshTracking()" />
-              <button :if="order().delivery && order().delivery.editable" type="button" @click="openDelivery()" class="pill"><i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('checkout.instructions_title') }}</button>
+              <button :if="order().delivery && order().delivery.editable" type="button" @click="openDelivery()" class="pill"><i class="h-4 w-4 i-hugeicons-pencil-edit-02" aria-hidden="true"></i>{{ t('order_flow.tracking_delivery_instructions') }}</button>
               <a :href="order().handoff && order().handoff.mine ? '#order-help' : 'mailto:chris@stacksjs.com?subject=Tipami%20order'" class="pill"><i class="h-4 w-4 i-hugeicons-help-circle" aria-hidden="true"></i>{{ t('tracking.help') }}</a>
             </div>
           </section>
+
+          {{-- Screenshot 7 (upgraded for Tipami): "While you wait..." local loyalty & referral card (zero third-party ads) --}}
+          <section :if="!cancelled() && !delivered()" class="mt-6" aria-labelledby="while-you-wait-heading" data-testid="tracking-while-you-wait">
+            <h2 id="while-you-wait-heading" class="mb-3 font-bold text-[18px] tracking-[-0.02em]">{{ t('order_flow.tracking_while_you_wait_generic') }}</h2>
+            <div class="p-5 rounded-2xl" style="background: var(--paper-raised); border: 1px solid var(--line)">
+              <p class="font-bold text-[17px] tracking-[-0.02em]">{{ t('order_flow.tracking_wait_loyalty_title') }}</p>
+              <p class="mt-1.5 leading-relaxed text-[14px]" style="color: var(--ink-soft)">{{ t('order_flow.tracking_wait_loyalty_body') }}</p>
+              <div class="flex flex-wrap gap-2 mt-4">
+                <a href="/account" class="font-semibold pill">{{ t('order_flow.tracking_wait_loyalty_cta') }}</a>
+                <a href="/discover?rescue=1" class="pill">{{ t('tipami_features.rescue_tab') }}</a>
+              </div>
+            </div>
+          </section>
+
+          {{-- Screenshot 7: "What delivery people see" trust & privacy row --}}
+          <button
+            :if="order().delivery"
+            type="button"
+            class="tracking-privacy-row hover:opacity-85"
+            @click="privacyOpen.set(true)"
+            data-testid="tracking-privacy-trigger"
+          >
+            <i class="shrink-0 h-5 w-5 i-hugeicons-lock" style="color: var(--ink)" aria-hidden="true"></i>
+            <span class="flex-1 min-w-0">
+              <span class="block font-semibold text-[15px]">{{ t('order_flow.tracking_privacy_title') }}</span>
+              <span class="block text-[13.5px]" style="color: var(--ink-soft)">{{ t('order_flow.tracking_privacy_sub') }}</span>
+            </span>
+            <i class="shrink-0 h-4 w-4 i-hugeicons-arrow-right-01" style="color: var(--ink-soft)" aria-hidden="true"></i>
+          </button>
 
           <dl class="mt-8 pt-6 space-y-2 text-[14px] border-t" style="border-color: var(--line)">
             <div :if="order().scheduledFor" class="flex gap-4 justify-between">
@@ -226,6 +274,29 @@ const canonicalPath = '/track'
         <button type="button" @click="saveDelivery()" :disabled="deliveryDraft().saving" class="mt-4 w-full storefront-cta">{{ t('checkout.done') }}</button>
       </div>
     </Drawer>
+
+    <Drawer
+      :open="privacyOpen()"
+      @close="privacyOpen.set(false)"
+      position="bottom"
+      panelStyle="background: var(--paper-raised); color: var(--ink); border-radius: 1.25rem 1.25rem 0 0"
+      backdropClass="bg-black/40"
+    >
+      <div class="place-drawer-content checkout-sheet" data-testid="tracking-privacy-sheet">
+        <div class="flex gap-2.5 items-center">
+          <i class="h-5 w-5 i-hugeicons-lock" aria-hidden="true"></i>
+          <p class="checkout-sheet-title">{{ t('order_flow.tracking_privacy_title') }}</p>
+        </div>
+        <p class="mt-2 text-[14px]" style="color: var(--ink-soft)">{{ t('order_flow.tracking_privacy_sub') }}</p>
+        <ul class="mt-4 space-y-3 text-[14px]">
+          <li class="flex gap-2.5 items-start"><i class="shrink-0 mt-0.5 h-4 w-4 i-hugeicons-location-01" style="color: var(--accent)" aria-hidden="true"></i><span>{{ t('order_flow.tracking_privacy_point_address') }}</span></li>
+          <li class="flex gap-2.5 items-start"><i class="shrink-0 mt-0.5 h-4 w-4 i-hugeicons-call" style="color: var(--accent)" aria-hidden="true"></i><span>{{ t('order_flow.tracking_privacy_point_phone') }}</span></li>
+          <li class="flex gap-2.5 items-start"><i class="shrink-0 mt-0.5 h-4 w-4 i-hugeicons-clock-01" style="color: var(--accent)" aria-hidden="true"></i><span>{{ t('order_flow.tracking_privacy_point_expiry') }}</span></li>
+          <li class="flex gap-2.5 items-start"><i class="shrink-0 mt-0.5 h-4 w-4 i-hugeicons-shield-01" style="color: var(--accent)" aria-hidden="true"></i><span>{{ t('order_flow.tracking_privacy_point_payment') }}</span></li>
+        </ul>
+        <button type="button" @click="privacyOpen.set(false)" class="mt-5 w-full storefront-cta">{{ t('checkout.done') }}</button>
+      </div>
+    </Drawer>
     </main>
 
 
@@ -258,6 +329,7 @@ const canonicalPath = '/track'
       const order = state<TrackingSnapshot>(null)
       const loading = state(true)
       const code = state('')
+      const privacyOpen = state(false)
       const courierVisible = state(false)
       const visibility = useDocumentVisibility()
 
@@ -504,7 +576,12 @@ const canonicalPath = '/track'
 
         trackingMap ??= setupTrackingMap(element, data.business, data.destination,
           say('tracking.your_address', 'Your address'), `/api/orders/track/${encodeURIComponent(code())}/route`,
-          visible => courierVisible.set(visible))
+          visible => courierVisible.set(visible),
+          {
+            initialStatus: progress().headline,
+            recenterLabel: say('tracking.center_courier', 'Recenter map'),
+          })
+        trackingMap?.setBusinessStatus(progress().headline)
         const courier = data.courier
         trackingMap?.setCourier(courier?.assignment == null ? null : { ...courier, assignment: courier.assignment }, data.roadLeg ?? null)
         trackingMap?.setDestinationNote(progress().arriving ? say('tracking.arriving_now', 'Arriving now') : null)

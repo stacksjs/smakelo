@@ -87,7 +87,7 @@ const headStructuredData = typeof structuredDataJson !== 'undefined' && structur
 
 {{-- Map tiles, likewise. Only the pages with a map pay for the tiles, but the
   handshake is cheap and the map is the slowest thing on the page it is on. --}}
-<link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin>
+{{-- Self-hosted vector tiles load from this origin (/api/tiles/{z}/{x}/{y}.pbf). --}}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap">
 
 {{-- The package stylesheet positions map panes and tiles. `sync:map-css`
@@ -154,6 +154,16 @@ const headStructuredData = typeof structuredDataJson !== 'undefined' && structur
     --wash-teal: #d8f3ef;
     --wash-peach: #ffe3d6;
 
+    /* Apple Mail-style Liquid Glass floating bottom dock tokens (STX FloatingSearchBar). */
+    --stx-search-bar-background: rgba(255, 255, 255, 0.78);
+    --stx-search-bar-color: var(--ink);
+    --stx-search-bar-muted: var(--ink-soft);
+    --stx-search-bar-border: rgba(28, 28, 30, 0.08);
+    --stx-search-bar-specular: rgba(255, 255, 255, 0.92);
+    --stx-search-bar-shadow: 0 12px 32px -12px rgba(18, 18, 23, 0.22), 0 2px 8px rgba(18, 18, 23, 0.07);
+    --stx-search-bar-tint: var(--accent);
+    --stx-search-bar-bottom: 1rem;
+
     --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
@@ -183,6 +193,13 @@ const headStructuredData = typeof structuredDataJson !== 'undefined' && structur
     --shadow-float: 0 2px 6px rgba(0, 0, 0, 0.3), 0 26px 60px -24px rgba(0, 0, 0, 0.7);
     --wash-teal: rgba(46, 196, 182, 0.16);
     --wash-peach: rgba(255, 116, 71, 0.15);
+    --stx-search-bar-background: rgba(34, 34, 37, 0.78);
+    --stx-search-bar-color: var(--ink);
+    --stx-search-bar-muted: var(--ink-soft);
+    --stx-search-bar-border: rgba(255, 255, 255, 0.14);
+    --stx-search-bar-specular: rgba(255, 255, 255, 0.22);
+    --stx-search-bar-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.65), 0 2px 10px rgba(0, 0, 0, 0.35);
+    --stx-search-bar-tint: var(--accent);
   }
 
   @media (prefers-color-scheme: dark) {
@@ -219,6 +236,13 @@ const headStructuredData = typeof structuredDataJson !== 'undefined' && structur
 
       --wash-teal: rgba(46, 196, 182, 0.16);
       --wash-peach: rgba(255, 116, 71, 0.15);
+      --stx-search-bar-background: rgba(34, 34, 37, 0.78);
+      --stx-search-bar-color: var(--ink);
+      --stx-search-bar-muted: var(--ink-soft);
+      --stx-search-bar-border: rgba(255, 255, 255, 0.14);
+      --stx-search-bar-specular: rgba(255, 255, 255, 0.22);
+      --stx-search-bar-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.65), 0 2px 10px rgba(0, 0, 0, 0.35);
+      --stx-search-bar-tint: var(--accent);
     }
   }
 
@@ -255,15 +279,15 @@ const headStructuredData = typeof structuredDataJson !== 'undefined' && structur
       .reveal {
         animation: rise-in linear both;
         animation-timeline: view();
-        animation-range: entry 0% entry 55%;
+        animation-range: entry 0% entry 25%;
       }
     }
   }
 
   @keyframes rise-in {
     from {
-      opacity: 0;
-      transform: translateY(18px);
+      opacity: 0.92;
+      transform: translateY(8px);
     }
     to {
       opacity: 1;
@@ -547,7 +571,38 @@ const headStructuredData = typeof structuredDataJson !== 'undefined' && structur
     background: linear-gradient(to bottom, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0) 34%, rgba(0, 0, 0, 0) 66%, rgba(0, 0, 0, 0.22));
   }
 
-  .cover-mark { color: hsl(var(--h) 46% 26%); }
+  .cover-mark { color: hsl(var(--h) 46% 26%); transition: opacity 200ms var(--ease-out); }
+  .cover[data-blurred]:not(:has(.cover-photo[data-failed])) .cover-mark,
+  .cover:has(.cover-photo[data-loaded]) .cover-mark { opacity: 0; }
+
+  /* Suppress browser-injected native select arrows & search clear glyphs where
+     Tipami draws its own custom chevron / clear button (beats ts-css forms preflight). */
+  .storefront-header-select,
+  .discover-select select,
+  .discover-sort select,
+  .home-market select {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    background-image: none !important;
+    border: 0;
+  }
+
+  .storefront-header-select::picker-icon,
+  .discover-select select::picker-icon,
+  .discover-sort select::picker-icon,
+  .home-market select::picker-icon {
+    display: none;
+  }
+
+  input[type='search']::-webkit-search-decoration,
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-results-button,
+  input[type='search']::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
 
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme='light']) .cover {
@@ -920,6 +975,270 @@ const headStructuredData = typeof structuredDataJson !== 'undefined' && structur
     .reveal { opacity: 1; transform: none; filter: none; transition: none; }
     * { animation-duration: 0.01ms !important; transition-duration: 0s !important; }
   }
+  /* -- Screenshots 1-9: Savings bar, Offers for you, Storefront metrics, Autonomous delivery, Live tracking & Home -- */
+  .savings-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 1rem;
+    border-radius: 1rem;
+    background: linear-gradient(90deg, #dcfce7 0%, #bef264 100%);
+    color: #14532d;
+  }
+  :root[data-theme="dark"] .savings-bar {
+    background: linear-gradient(90deg, rgba(22, 101, 52, 0.42) 0%, rgba(77, 124, 15, 0.36) 100%);
+    color: #dcfce7;
+  }
+  .savings-bar-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 999px;
+    background: rgba(20, 83, 45, 0.14);
+    color: #15803d;
+    flex-shrink: 0;
+  }
+  :root[data-theme="dark"] .savings-bar-badge {
+    background: rgba(190, 242, 100, 0.18);
+    color: #bef264;
+  }
+  .savings-total-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.65rem;
+    border-radius: 0.55rem;
+    background: #bef264;
+    color: #14532d;
+    font-weight: 700;
+  }
+  :root[data-theme="dark"] .savings-total-pill {
+    background: #3f6212;
+    color: #ecfccb;
+  }
+  .offer-pill-green {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.55rem;
+    border-radius: 0.4rem;
+    background: #a3e635;
+    color: #14532d;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .offer-pill-red {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.55rem;
+    border-radius: 0.4rem;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .offers-for-you-rail {
+    display: flex;
+    gap: 0.75rem;
+    overflow-x: auto;
+    padding: 0.25rem 0 0.5rem;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .offers-for-you-rail::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .offer-upsell-card {
+    flex: 0 0 148px;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .offer-upsell-media {
+    position: relative;
+    width: 148px;
+    height: 132px;
+    border-radius: 0.9rem;
+    overflow: hidden;
+    background: var(--paper-sunken);
+    border: 1px solid var(--line);
+  }
+  .offer-upsell-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .place-metrics-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--paper-raised);
+    overflow: hidden;
+  }
+  .place-metric-cell {
+    padding: 0.7rem 0.65rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    justify-content: center;
+  }
+  .place-metric-cell + .place-metric-cell {
+    border-left: 1px solid var(--line);
+  }
+  .coop-pass-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.85rem 1rem;
+    border-radius: 1rem;
+    background: #fef9ec;
+    border: 1px solid #f3dfb0;
+    color: #3f2b07;
+  }
+  :root[data-theme="dark"] .coop-pass-banner {
+    background: rgba(161, 98, 7, 0.16);
+    border-color: rgba(234, 179, 8, 0.28);
+    color: #fef3c7;
+  }
+  .pickup-lower-fees {
+    position: absolute;
+    top: -0.65rem;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.08rem 0.45rem;
+    border-radius: 0.4rem;
+    background: #fee2e2;
+    color: #b91c1c;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  :root[data-theme="dark"] .pickup-lower-fees {
+    background: #7f1d1d;
+    color: #fecaca;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .pickup-lower-fees {
+      background: #7f1d1d;
+      color: #fecaca;
+    }
+    :root:not([data-theme="light"]) .coop-pass-banner {
+      background: rgba(161, 98, 7, 0.16);
+      border-color: rgba(234, 179, 8, 0.28);
+      color: #fef3c7;
+    }
+  }
+  .autonomous-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    padding: 0.85rem 0;
+    border-top: 1px solid var(--line);
+  }
+  .tipami-switch {
+    position: relative;
+    width: 3rem;
+    height: 1.75rem;
+    border-radius: 999px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    transition: background-color 180ms ease;
+    flex-shrink: 0;
+  }
+  .tipami-switch[aria-checked="true"] {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+  .tipami-switch-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 999px;
+    background: var(--paper-raised);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    transition: transform 180ms ease;
+  }
+  .tipami-switch[aria-checked="true"] .tipami-switch-thumb {
+    transform: translateX(1.25rem);
+  }
+  .tracking-privacy-row {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    width: 100%;
+    text-align: left;
+    padding: 0.95rem 1.1rem;
+    border-radius: 1rem;
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    margin-top: 1.25rem;
+  }
+  .home-live-order-shell {
+    background: linear-gradient(135deg, #0b5d2a 0%, #146c36 100%);
+    padding: 0.85rem;
+    border-radius: 1.5rem;
+    box-shadow: var(--shadow-card);
+  }
+  .home-live-order-card {
+    background: var(--paper-raised);
+    color: var(--ink);
+    border-radius: 1.15rem;
+    padding: 1rem 1.1rem;
+  }
+  .home-mode-tabs {
+    display: flex;
+    gap: 0.35rem;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 0;
+  }
+  .home-mode-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.65rem 0.85rem;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    border-bottom: 2.5px solid transparent;
+    white-space: nowrap;
+  }
+  .home-mode-tab[aria-current="page"],
+  .home-mode-tab[data-active="true"] {
+    color: var(--ink);
+    border-bottom-color: var(--ink);
+  }
+  .home-cat-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 76px;
+    padding: 0.5rem 0.35rem;
+    border-radius: 0.95rem;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .home-cat-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 1rem;
+  }
 </style>
 
 {{-- Icon safelist.
@@ -961,7 +1280,11 @@ const headStructuredData = typeof structuredDataJson !== 'undefined' && structur
   <i class="i-hugeicons-help-circle"></i><i class="i-hugeicons-clock-01"></i>
   <i class="i-hugeicons-search-01"></i><i class="i-hugeicons-location-01"></i>
   <i class="i-hugeicons-bicycle-01"></i><i class="i-hugeicons-home-01"></i>
-  <i class="i-hugeicons-dashboard-square-01"></i>
+  <i class="i-hugeicons-dashboard-square-01"></i><i class="i-hugeicons-menu-01"></i>
+  <i class="i-hugeicons-shopping-bag-02"></i><i class="i-hugeicons-shopping-cart-01"></i>
+  <i class="i-hugeicons-user-add-01"></i><i class="i-hugeicons-compass-01"></i>
+  <i class="i-hugeicons-fire"></i><i class="i-hugeicons-package"></i>
+  <i class="i-hugeicons-discount-tag-01"></i>
 </div>
 
 <script>
@@ -1044,6 +1367,7 @@ const headStructuredData = typeof structuredDataJson !== 'undefined' && structur
       frame.style.backgroundImage = `url("${module.splatHashToDataURL(module.splatHashFromBase64(hash))}")`
       frame.style.backgroundSize = 'cover'
       frame.style.backgroundPosition = 'center'
+      frame.dataset.blurred = '1'
     }).catch(function () {
       // A hash that will not decode, or a decoder that will not load, leaves
       // the coloured ground - which is a complete backdrop on its own. The

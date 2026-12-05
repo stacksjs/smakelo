@@ -1,4 +1,4 @@
-import { Marker, TsMap, vectorTileLayer } from 'ts-maps'
+import { Marker, pinIcon, TsMap, vectorTileLayer } from 'ts-maps'
 import { basemap } from '../functions/map'
 
 /**
@@ -21,7 +21,7 @@ export function dropoffMap(element: HTMLElement, point: { latitude: number | nul
     zoomControl: false,
     attributionControl: false,
     dragging: false,
-    touchZoom: false,
+    pinchZoom: false,
     scrollWheelZoom: false,
     doubleClickZoom: false,
     boxZoom: false,
@@ -29,7 +29,7 @@ export function dropoffMap(element: HTMLElement, point: { latitude: number | nul
     zoomAnimation: false,
   })
   basemap(vectorTileLayer, map, element)
-  new Marker([latitude, longitude], { title: label, interactive: false, keyboard: false }).addTo(map)
+  new Marker([latitude, longitude], { title: label, icon: pinIcon({ variant: 'pin' }), interactive: false, keyboard: false }).addTo(map)
 
   return {
     dispose() {

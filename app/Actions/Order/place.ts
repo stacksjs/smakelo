@@ -6,6 +6,8 @@ import { tableTabForCode } from '../Dine/tables'
 import { t } from '../Locale/translate'
 import { marketTimezone } from '../Business/business-hours'
 import { localTime, openStatus } from '../Business/hours'
+import { getMarketplaceConfig } from '../Config/marketplace'
+import { evaluateLineOffer, parseMerchantItemOffers } from '../../../resources/lib/order-offers'
 import type { OrderLoyaltyReward } from '../Loyalty/order-redemptions'
 import { spendOrderLoyaltyReward } from '../Loyalty/order-redemptions'
 import { previewCheckoutLoyaltyDiscount } from '../Loyalty/rewards'
@@ -74,6 +76,7 @@ export interface PlaceOrderInput {
   deliveryInstructions?: string
   contactPhone?: string
   deliverySpeed?: 'standard' | 'priority'
+  autonomousDelivery?: boolean
   giftMessage?: string
   /** Who a delivered gift is for. */
   giftRecipient?: string
@@ -95,7 +98,7 @@ export interface PlaceOrderInput {
   groupCode?: string
 }
 
-type CheckoutPricing = ReturnType<typeof priceOrder> & { walletCreditAppliedCents?: number, cashDueCents?: number, loyaltyRewardAppliedCents?: number }
+type CheckoutPricing = ReturnType<typeof priceOrder> & { walletCreditAppliedCents?: number, cashDueCents?: number, loyaltyRewardAppliedCents?: number, autonomousDelivery?: boolean }
 
 export type CheckoutQuotePricing = CheckoutPricing & { walletCreditAvailableCents?: number, walletCreditUsableCents?: number, loyaltyRewardAvailableCents?: number }
 
@@ -314,7 +317,9 @@ async function writeOrder(input: PlaceOrderInput, cardCheckout: boolean, now?: D
       special_instructions: input.notes ?? '',
       // The courier's half of the order. Blank on anything nobody carries.
       dropoff_option: delivered && input.dropoffOption === 'hand' ? 'hand' : 'door',
-      delivery_instructions: delivered ? input.deliveryInstructions ?? '' : '',
+      delivery_instructions: delivered
+        ? [input.autonomousDelivery ? '[Autonomous delivery]' : '', input.deliveryInstructions ?? ''].filter(Boolean).join(' ').slice(0, 500)
+        : '',
       contact_phone: delivered ? input.contactPhone ?? '' : '',
       delivery_speed: pricing.priorityFeeCents > 0 ? 'priority' : 'standard',
       priority_fee_cents: pricing.priorityFeeCents,
@@ -525,24 +530,72 @@ async function prepareOrder(input: PlaceOrderInput, cardCheckout: boolean, now?:
   if (input.useLoyaltyReward && !loyaltyReward)
     return loyaltyRewardUnavailable()
 
-  const pricing = priceOrder({
-    lines: priced.lines,
-    fulfilment: input.fulfilment,
-    distanceMeters,
-    taxRatePercent: Number(market?.default_tax_rate ?? 0),
-    taxMode: String(market?.tax_mode ?? 'exclusive') as 'inclusive' | 'exclusive',
-    platformFeePercent: platformFeePercent(),
-    tipCents: input.tipCents,
-    merchantDelivery: Number(business.self_delivery) === 1,
-    deliverySpeed: input.deliverySpeed,
-    // A dine-in tab tips its staff when the bill is paid, not per round.
-    storeTipCents: input.fulfilment === 'dine_in' ? 0 : input.storeTipCents,
-    discount: promoAnswer.promo?.discount ?? null,
-    loyaltyDiscountCents: input.useLoyaltyReward ? loyaltyReward?.discountCents : undefined,
-    minimumOrderCents: Number(business.minimum_order_cents ?? 0),
-  })
-
+  const marketplaceConfig = await getMarketplaceConfig()
   const currency = String(market?.currency ?? 'usd')
+  const itemOffers = parseMerchantItemOffers(business.features_json, currency === 'eur' ? '€' : '$')
+  let itemDealsDiscountCents = 0
+  for (let i = 0; i < priced.lines.length; i++) {
+    const line = priced.lines[i]
+    const req = requested[i]
+    if (!line || !req)
+      continue
+    const offer = itemOffers.get(Number(req.productId))
+    if (!offer)
+      continue
+    const unitCents = Math.round(lineTotalCents(line) / Math.max(1, line.quantity))
+    itemDealsDiscountCents += evaluateLineOffer(unitCents, line.quantity, offer).savingsCents
+  }
+
+  let activePass: { waiveServiceFee: boolean, waivePriorityFee: boolean } | null = null
+  if (input.userId) {
+    try {
+      const passRow = await db.selectFrom('membership_passes')
+        .where('user_id', '=', input.userId)
+        .where('status', '=', 'active')
+        .select(['waive_service_fee', 'waive_priority_fee'])
+        .executeTakeFirst() as { waive_service_fee?: number, waive_priority_fee?: number } | undefined
+      if (passRow) {
+        activePass = {
+          waiveServiceFee: Number(passRow.waive_service_fee) === 1,
+          waivePriorityFee: Number(passRow.waive_priority_fee) === 1,
+        }
+      }
+    }
+    catch {}
+  }
+
+  const autonomousRequested = Boolean(input.autonomousDelivery && input.fulfilment === 'delivery' && marketplaceConfig.autonomousDelivery.enabled)
+  const effectiveTipCents = autonomousRequested && marketplaceConfig.autonomousDelivery.zeroTipWhenMatched ? 0 : input.tipCents
+
+  const pricing = {
+    ...priceOrder({
+      lines: priced.lines,
+      fulfilment: input.fulfilment,
+      distanceMeters,
+      taxRatePercent: Number(market?.default_tax_rate ?? 0),
+      taxMode: String(market?.tax_mode ?? 'exclusive') as 'inclusive' | 'exclusive',
+      platformFeePercent: platformFeePercent(),
+      tipCents: effectiveTipCents,
+      merchantDelivery: Number(business.self_delivery) === 1,
+      deliverySpeed: input.deliverySpeed,
+      // A dine-in tab tips its staff when the bill is paid, not per round.
+      storeTipCents: input.fulfilment === 'dine_in' ? 0 : input.storeTipCents,
+      discount: promoAnswer.promo?.discount ?? null,
+      loyaltyDiscountCents: input.useLoyaltyReward ? loyaltyReward?.discountCents : undefined,
+      itemDealsDiscountCents,
+      passWaiver: activePass
+        ? {
+            active: true,
+            minOrderCents: marketplaceConfig.membershipPass.minOrderCents,
+            waiveServiceFee: activePass.waiveServiceFee,
+            serviceFeeDiscountPercent: marketplaceConfig.membershipPass.serviceFeeDiscountPercent,
+            waivePriorityFee: activePass.waivePriorityFee,
+          }
+        : undefined,
+      minimumOrderCents: Number(business.minimum_order_cents ?? 0),
+    }),
+    autonomousDelivery: autonomousRequested,
+  }
 
   if (pricing.belowMinimum) {
     const minimum = new Intl.NumberFormat('en', { style: 'currency', currency })

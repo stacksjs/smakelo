@@ -1254,6 +1254,13 @@ body :where(a, button, select, input, summary, textarea):focus-visible {
 
 .discover-categories::-webkit-scrollbar { display: none; }
 
+@media (min-width: 768px) {
+  .discover-categories {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
+
 .discover-toolbar .pill { min-height: 2.75rem; white-space: nowrap; }
 .discover-tools { margin-left: auto; }
 .discover-tools > button { white-space: normal; }
@@ -1497,12 +1504,14 @@ body :where(a, button, select, input, summary, textarea):focus-visible {
 .checkout-bar {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 600;
   display: flex;
   align-items: center;
-  min-height: 3rem;
-  margin: -.5rem 0 .25rem;
+  min-height: 3.25rem;
+  margin: -.5rem calc(clamp(1rem, 4vw, 1.5rem) * -1) .5rem;
+  padding-inline: clamp(1rem, 4vw, 1.5rem);
   background: var(--paper-raised);
+  border-bottom: 1px solid var(--line);
 }
 
 .checkout-back {
@@ -1532,7 +1541,7 @@ body :where(a, button, select, input, summary, textarea):focus-visible {
 .checkout-foot {
   position: sticky;
   bottom: 0;
-  z-index: 2;
+  z-index: 600;
   margin-top: 1.5rem;
   padding: .75rem 0 max(.5rem, env(safe-area-inset-bottom));
   background: linear-gradient(180deg, transparent, var(--paper-raised) 1rem);
@@ -1782,10 +1791,14 @@ body :where(a, button, select, input, summary, textarea):focus-visible {
 .checkout-map-edit {
   position: absolute;
   left: 50%;
-  bottom: .6rem;
+  bottom: .7rem;
   z-index: 500;
   transform: translateX(-50%);
-  box-shadow: 0 2px 8px rgb(0 0 0 / .16);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-weight: 600;
+  padding: .45rem 1.05rem;
+  box-shadow: 0 4px 14px rgb(0 0 0 / .16);
 }
 
 .pin-editor-canvas {
@@ -1804,9 +1817,9 @@ body :where(a, button, select, input, summary, textarea):focus-visible {
   left: 50%;
   top: 50%;
   z-index: 600;
-  width: 30px;
-  height: 38px;
-  margin: -38px 0 0 -15px;
+  width: 28px;
+  height: 34px;
+  margin: -33px 0 0 -14px;
   pointer-events: none;
 }
 
@@ -3024,8 +3037,9 @@ html::view-transition-group(stx-content) {
   .storefront-header-select {
     appearance: none;
     -webkit-appearance: none;
-    padding: .3rem 1.7rem .3rem .1rem;
+    padding: .3rem 1.45rem .3rem .1rem;
     background: transparent;
+    background-image: none;
     color: var(--ink);
     font-size: .8125rem;
     font-weight: 600;
@@ -3035,7 +3049,7 @@ html::view-transition-group(stx-content) {
 
   .header-select-caret {
     position: absolute;
-    right: .55rem;
+    right: .45rem;
     top: 50%;
     transform: translateY(-50%);
     color: var(--ink-soft);
@@ -4774,6 +4788,24 @@ html::view-transition-group(stx-content) {
   font-weight: 500;
   box-shadow: var(--shadow-card);
   pointer-events: auto;
+}
+
+:root[data-theme='dark'] .tipami-toast {
+  background: rgba(34, 34, 37, 0.94);
+  color: var(--ink);
+  border-color: var(--line-strong);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .tipami-toast {
+    background: rgba(34, 34, 37, 0.94);
+    color: var(--ink);
+    border-color: var(--line-strong);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
 }
 
 .tipami-toast[data-tone='success'] > i {

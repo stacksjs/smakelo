@@ -76,6 +76,13 @@ export interface MarketplaceConfig {
   membershipPass: {
     planCode: string
     monthlyCents: Record<string, number>
+    minOrderCents: number
+    serviceFeeDiscountPercent: number
+    annualDiscountPercent: number
+  }
+  autonomousDelivery: {
+    enabled: boolean
+    zeroTipWhenMatched: boolean
   }
   taxonomies: {
     dietaryTags: TaxonomyOption[]
@@ -166,6 +173,14 @@ export const marketplaceConfigDefaults: MarketplaceConfig = {
       usd: intEnv('TIPAMI_COOP_PASS_USD_CENTS', 799),
       eur: intEnv('TIPAMI_COOP_PASS_EUR_CENTS', 699),
     },
+    minOrderCents: intEnv('TIPAMI_COOP_PASS_MIN_ORDER_CENTS', 1500),
+    serviceFeeDiscountPercent: intEnv('TIPAMI_COOP_PASS_SERVICE_DISCOUNT_PCT', 50),
+    annualDiscountPercent: intEnv('TIPAMI_COOP_PASS_ANNUAL_DISCOUNT_PCT', 40),
+  },
+
+  autonomousDelivery: {
+    enabled: boolEnv('TIPAMI_AUTONOMOUS_DELIVERY_ENABLED', true),
+    zeroTipWhenMatched: boolEnv('TIPAMI_AUTONOMOUS_ZERO_TIP', true),
   },
 
   taxonomies: {

@@ -87,20 +87,45 @@ test('all Tipami native STX screens compile into valid Craft bundles', async () 
 }, 75_000)
 
 describe('prepared native tabs', () => {
-  test('Home puts the cart above Android tabs and beside iOS tabs', async () => {
+  test('Discover puts the cart above Android tabs and beside iOS tabs', async () => {
+    const compiled = await compileNativeBundle({
+      screens: { Discover: join(process.cwd(), 'resources/native/Discover.stx') },
+      initialScreen: 'Discover',
+      root: process.cwd(),
+    })
+    for (const [platform, layout] of [['android', 'horizontal'], ['ios', 'beside']] as const) {
+      const screen = mountNativeScreen(compiled.code, 'Discover', { platform, api: () => ({ data: [] }) })
+      try {
+        await screen.waitFor(() => screen.bars.some(options => options.tabAccessory?.path === '/carts'), 'Discover shows its cart action')
+        expect(screen.bars.find(options => options.tabAccessory)?.tabAccessory).toMatchObject({
+          path: '/carts',
+          layout,
+          accessibilityLabel: 'Carts',
+        })
+      }
+      finally {
+        screen.unmount()
+      }
+    }
+  }, 30_000)
+
+  test('Home mounts the Liquid Glass FloatingSearchBar on iOS and Android', async () => {
     const compiled = await compileNativeBundle({
       screens: { Home: join(process.cwd(), 'resources/native/Home.stx') },
       initialScreen: 'Home',
       root: process.cwd(),
     })
-    for (const [platform, layout] of [['android', 'horizontal'], ['ios', 'beside']] as const) {
+    for (const platform of ['android', 'ios'] as const) {
       const screen = mountNativeScreen(compiled.code, 'Home', { platform, api: () => ({ data: [] }) })
       try {
-        await screen.waitFor(() => screen.bars.some(options => options.tabAccessory?.path === '/carts'), 'Home shows its cart action')
-        expect(screen.bars.find(options => options.tabAccessory)?.tabAccessory).toMatchObject({
+        await screen.waitFor(() => screen.bars.some(options => options.tabAccessory?.layout === 'searchBar'), 'Home mounts FloatingSearchBar')
+        expect(screen.bars.find(options => options.tabAccessory?.layout === 'searchBar')?.tabAccessory).toMatchObject({
+          layout: 'searchBar',
+          replacesTabBar: true,
           path: '/carts',
-          layout,
-          accessibilityLabel: 'Carts',
+          title: 'Carts',
+          leading: { path: '/discover' },
+          search: { placeholder: 'Search' },
         })
       }
       finally {

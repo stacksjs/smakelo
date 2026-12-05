@@ -23,7 +23,7 @@ import { nativeActivityItems, nativeActivityLine, nativeListPath, nativePersonPa
 import { nativeBusinessType, nativeOrderStatus, useNativeCopy } from '../functions/native-copy'
 import { updateDesktopDockBadge } from '../functions/native-desktop'
 import { nativeUi as ui } from '../functions/native-ui'
-import { syncNativeCartAccessory } from '../functions/native-cart-accessory'
+import { readNativeCartCount } from '../functions/native-cart-accessory'
 import { useNativePullRefresh } from '../functions/native-pull-refresh'
 
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
@@ -42,6 +42,7 @@ const tasters = state<FeaturedTaster[]>([])
 const featuredLists = state<FeaturedCuratedList[]>([])
 const mostBooked = state<Array<{ slug: string, name: string, ratingAverage: number, ratingCount: number, priceTier: number, distanceLabel: string, photo: string, cashbackPercent: number, currency: string }>>([])
 const passDismissed = state(false)
+const cartBadgeCount = state(0)
 const rescueBags = state<Array<{ id: number, businessSlug: string, businessName: string, title: string, rescuePriceCents: number, savingsPercent: number, currency: string, pickupStart: string, pickupEnd: string, quantityRemaining: number }>>([])
 let orderBuyer: Awaited<ReturnType<typeof api.bindSession>> | null = null
 let active = true
@@ -216,21 +217,53 @@ async function load() {
   }
 }
 
+const homeDockLeading = derived(() => ({
+  path: '/discover',
+  label: copy.t('nav.discover'),
+  symbol: 'line.3.horizontal.decrease',
+  menu: [
+    { path: '/discover', title: copy.t('nav.discover'), symbol: 'magnifyingglass' },
+    { path: '/discover?rescue=1', title: copy.t('tipami_features.rescue_tab'), symbol: 'bag.badge.plus' },
+    { path: '/community', title: copy.t('social.community_title'), symbol: 'person.2' },
+    { path: '/shares', title: copy.t('nav.farms'), symbol: 'leaf' },
+    { path: '/home-kitchens', title: copy.t('types.home_kitchen'), symbol: 'flame' },
+    { path: '/saved', title: copy.t('nav.favorites'), symbol: 'heart' },
+    { path: '/orders', title: copy.t('nav.orders'), symbol: 'bag' },
+    { path: '/account', title: copy.t('nav.account'), symbol: 'person.crop.circle' },
+  ],
+}))
+const homeDockSearch = derived(() => ({
+  path: `/search?region=${encodeURIComponent(regionSlug())}`,
+  placeholder: copy.t('search.submit'),
+  symbol: 'magnifyingglass',
+}))
+const homeDockTrailing = derived(() => ({
+  path: '/carts',
+  label: copy.t('carts_screen.title'),
+  symbol: 'bag',
+  badge: cartBadgeCount(),
+}))
+
+async function syncCartBadge() {
+  const count = await readNativeCartCount(craft, api)
+  if (active)
+    cartBadgeCount.set(count)
+}
+
 onMount(() => {
   craft.navigation.setOptions({ title: 'Tipami', largeTitle: true })
-  const syncCartTab = () => { void syncNativeCartAccessory(craft, api, copy.t('carts_screen.title')) }
-  const unsubAppear = craft.navigation.onAppear(() => { syncCartTab(); void load() })
+  const unsubAppear = craft.navigation.onAppear(() => { void syncCartBadge(); void load() })
   const unsubSession = onNativeSessionChange(craft, () => {
     loadVersion++
     showOrder(null)
     loading.set(true)
     if (craft.navigation.isFocused()) {
-      syncCartTab()
+      void syncCartBadge()
       void load()
     }
   })
   if (craft.navigation.isFocused()) {
-    syncCartTab()
+    void syncCartBadge()
     void load()
   }
   return () => {
@@ -245,14 +278,35 @@ onMount(() => {
   <NativeDesktopChrome active="home" @refresh="load()" />
   <ScrollView class="flex-1 pb-8" :refreshing="refreshing" @refresh="pullRefresh()" testID="native-home-scroll">
     <View :class="ui.desktopWrap">
-    <View :show="activeOrder">
+    <View :show="activeOrder" testID="native-home-active-order-shell">
       <ActiveOrderBanner
         testID="native-home-active-order"
-        :eyebrow="copy.t('tracking.active_order')"
-        :title="activeOrder()?.businessName || copy.t('cart.your_order')"
-        :subtitle="nativeOrderStatus(copy, activeOrder()?.status, activeOrder()?.orderType) + ' · ' + copy.t('tracking.track_order')"
+        :eyebrow="activeOrder()?.businessName || copy.t('tracking.active_order')"
+        :title="nativeOrderStatus(copy, activeOrder()?.status, activeOrder()?.orderType)"
+        :subtitle="copy.t('tracking.track_order')"
         @open="trackOrder()"
-      />
+      >
+        <View class="flex-row gap-1.5">
+          <View class="flex-1 h-1.5 bg-accent-solid rounded-full" />
+          <View class="flex-1 h-1.5 rounded-full" :class="['PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(String(activeOrder()?.status || '').toUpperCase()) ? 'bg-accent-solid' : 'bg-surface-sunken'" />
+          <View class="flex-1 h-1.5 rounded-full" :class="['READY', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(String(activeOrder()?.status || '').toUpperCase()) ? 'bg-accent-solid' : 'bg-surface-sunken'" />
+          <View class="flex-1 h-1.5 rounded-full" :class="['OUT_FOR_DELIVERY', 'DELIVERED'].includes(String(activeOrder()?.status || '').toUpperCase()) ? 'bg-accent-solid' : 'bg-surface-sunken'" />
+          <View class="flex-1 h-1.5 rounded-full" :class="String(activeOrder()?.status || '').toUpperCase() === 'DELIVERED' ? 'bg-accent-solid' : 'bg-surface-sunken'" />
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator="false">
+          <View class="flex-row gap-2">
+            <Pressable :show="activeOrder()?.businessSlug" :class="ui.pill" testID="native-home-active-add-items" @click="craft.navigation.open('/places/' + encodeURIComponent(activeOrder().businessSlug))">
+              <Text :class="ui.pillText" :text="'+ ' + copy.t('order_flow.tracking_add_items')" />
+            </Pressable>
+            <Pressable :class="ui.pill" testID="native-home-active-edit-address" @click="trackOrder()">
+              <Text :class="ui.pillText" :text="copy.t('order_flow.tracking_edit_address')" />
+            </Pressable>
+            <Pressable :class="ui.pill" testID="native-home-active-instructions" @click="activeOrder()?.trackingToken && craft.navigation.open('/track?code=' + encodeURIComponent(activeOrder().trackingToken) + '&edit=delivery')">
+              <Text :class="ui.pillText" :text="copy.t('order_flow.tracking_delivery_instructions')" />
+            </Pressable>
+          </View>
+        </ScrollView>
+      </ActiveOrderBanner>
     </View>
 
     <ScrollView horizontal class="mt-4 px-4" showsHorizontalScrollIndicator="false">
@@ -280,8 +334,20 @@ onMount(() => {
       </Pressable>
     </Pressable>
 
-    <ScrollView horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false">
+    <ScrollView horizontal class="mt-3 px-4" showsHorizontalScrollIndicator="false" testID="native-home-quick-categories">
       <View class="flex-row gap-2">
+        <Pressable :class="ui.chip" testID="native-home-filter-pass" @click="craft.navigation.open('/account')">
+          <Text :class="ui.chipText" :text="copy.t('order_flow.home_filter_pass')" />
+        </Pressable>
+        <Pressable :class="ui.chip" testID="native-home-filter-offers" @click="openDiscover('rescue=1')">
+          <Text :class="ui.chipText" :text="copy.t('order_flow.home_filter_offers')" />
+        </Pressable>
+        <Pressable :class="ui.chip" testID="native-home-filter-fast" @click="openDiscover('when=open')">
+          <Text :class="ui.chipText" :text="copy.t('order_flow.home_filter_fast')" />
+        </Pressable>
+        <Pressable :class="ui.chip" testID="native-home-filter-best" @click="openDiscover('locals=1')">
+          <Text :class="ui.chipText" :text="copy.t('order_flow.home_filter_best')" />
+        </Pressable>
         <Pressable :class="ui.chip" @click="openDiscover('fulfilment=delivery')">
           <Text :class="ui.chipText" :text="copy.t('order.delivery')" />
         </Pressable>
@@ -290,12 +356,6 @@ onMount(() => {
         </Pressable>
         <Pressable :class="ui.chip" @click="openDiscover('fulfilment=dinein')">
           <Text :class="ui.chipText" :text="copy.t('order.dine_in')" />
-        </Pressable>
-        <Pressable :class="ui.chip" @click="openDiscover('when=open')">
-          <Text :class="ui.chipText" :text="copy.t('search.open_now')" />
-        </Pressable>
-        <Pressable :class="ui.chip" @click="openDiscover('partners=1')">
-          <Text :class="ui.chipText" :text="copy.t('home.demo_kitchens')" />
         </Pressable>
         <Pressable testID="native-home-rescue-chip" :class="ui.chip" @click="openDiscover('rescue=1')">
           <Text :class="ui.chipText" :text="copy.t('tipami_features.rescue_tab')" />
@@ -568,4 +628,10 @@ onMount(() => {
     />
     </View>
   </ScrollView>
+  <FloatingSearchBar
+    :leading="homeDockLeading()"
+    :search="homeDockSearch()"
+    :trailing="homeDockTrailing()"
+    :replacesTabBar="true"
+  />
 </View>

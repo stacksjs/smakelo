@@ -20,6 +20,7 @@ import {
   modifierGroupProgress,
   selectCrossSellGroups,
 } from '../lib/commerce-extensions'
+import { evaluateLineOffer, selectOffersForYou } from '../lib/order-offers'
 import { clockLabel, dayChip, orderDayLabel, orderSlotLabel, timeWindowLabel } from '../lib/order-time'
 import { uploadPhoto } from '../lib/order-photos'
 import { apiGet, money, send } from './session'
@@ -1148,7 +1149,9 @@ export function cartHandlers(page: CartSignals) {
       businessSlug: slug,
       fulfilment: page.checkout().fulfilment,
       scheduledFor: page.checkout().scheduledFor || null,
-      tipCents: page.checkout().fulfilment === 'delivery' ? page.checkout().tipCents : 0,
+      deliverySpeed: page.checkout().deliverySpeed === 'priority' ? 'priority' : 'standard',
+      autonomousDelivery: Boolean(page.checkout().autonomousDelivery && page.checkout().fulfilment === 'delivery'),
+      tipCents: page.checkout().fulfilment === 'delivery' && !page.checkout().autonomousDelivery ? page.checkout().tipCents : 0,
       notes: page.checkout().note,
       giftMessage: page.checkout().gift ?? '',
       giftRecipient: page.checkout().fulfilment === 'delivery' ? page.checkout().giftTo ?? '' : '',
@@ -1659,10 +1662,108 @@ export function cartHandlers(page: CartSignals) {
     ].filter(Boolean).join(' · ')
   }
 
-  /** "You're saving $2.00 on this order", when a code takes something off. */
+  /** "You're saving $2.00 on this order", when a code, deal, loyalty reward, or Co-op Pass takes something off. */
+  function cartTotalSavingsCents(): number {
+    const q = page.quote()
+    if (q) {
+      const serverTotal = Number(q.totalSavingsCents ?? 0)
+      if (serverTotal > 0)
+        return serverTotal
+      return Number(q.discountCents ?? 0) + Number(q.membershipSavingsCents ?? 0)
+    }
+    return page.cart().reduce((sum: number, line: any) => {
+      const item = itemById(line.productId)
+      if (!item?.offer)
+        return sum
+      const unitCents = Math.round(lineCents(line) / Math.max(1, line.quantity))
+      return sum + evaluateLineOffer(unitCents, line.quantity, item.offer).savingsCents
+    }, 0)
+  }
+
   function savingLabel(): string {
-    const cents = page.quote()?.discountCents ?? 0
-    return cents > 0 ? say('checkout.saving', 'You\'re saving {amount} on this order').replace('{amount}', price(cents)) : ''
+    const cents = cartTotalSavingsCents()
+    return cents > 0 ? say('order_flow.saving_inline', 'Saving {amount} with Co-op Pass and promotions').replace('{amount}', price(cents)) : ''
+  }
+
+  function savingHeadline(): string {
+    const cents = cartTotalSavingsCents()
+    return cents > 0 ? say('order_flow.saving_headline', 'Saving {amount}').replace('{amount}', price(cents)) : ''
+  }
+
+  function savingSubtext(): string {
+    return page.quote()?.membershipActive
+      ? say('order_flow.saving_sub_pass_offers', 'with Co-op Pass and offers')
+      : say('order_flow.saving_sub_offers', 'with store offers and loyalty')
+  }
+
+  function lineOfferEval(line: any) {
+    const item = itemById(line.productId)
+    const unitCents = Math.round(lineCents(line) / Math.max(1, line.quantity))
+    return {
+      offer: item?.offer ?? null,
+      eval: evaluateLineOffer(unitCents, line.quantity, item?.offer ?? null),
+    }
+  }
+
+  function cartDiscountedSubtotalCents(): number {
+    const raw = page.cart().reduce((sum: number, line: any) => sum + lineCents(line), 0)
+    const deals = page.cart().reduce((sum: number, line: any) => sum + lineOfferEval(line).eval.savingsCents, 0)
+    return Math.max(0, raw - deals)
+  }
+
+  function cartItemDealsSavingsCents(): number {
+    return page.cart().reduce((sum: number, line: any) => sum + lineOfferEval(line).eval.savingsCents, 0)
+  }
+
+  function offersForYou(): any[] {
+    const currentMenu = page.menu()
+    if (!currentMenu)
+      return []
+    const allItems = Array.isArray(currentMenu.offersForYou) && currentMenu.offersForYou.length > 0
+      ? currentMenu.offersForYou
+      : [...menuItems(currentMenu).values()]
+    const inCartIds = new Set<number>(page.cart().map((line: any) => Number(line.productId)))
+    return selectOffersForYou(allItems, inCartIds, 6)
+  }
+
+  function exclusiveDeals(): any[] {
+    const currentMenu = page.menu()
+    if (!currentMenu)
+      return []
+    return [...menuItems(currentMenu).values()].filter((item: any) => Boolean(item.offer)).slice(0, 6)
+  }
+
+  function toggleAutonomousDelivery(): void {
+    if (page.checkout().placing)
+      return
+    const next = !page.checkout().autonomousDelivery
+    page.checkout.set({
+      ...page.checkout(),
+      autonomousDelivery: next,
+      ...(next ? { tipCents: 0, tipPercent: 0 } : {}),
+    })
+    void refreshQuote()
+  }
+
+  function promoSummaryTitle(): string {
+    const availableCount = page.flow().promos.length
+    const appliedCount = page.checkout().promo && (page.quote()?.discountCents ?? 0) > 0 ? 1 : 0
+    if (appliedCount > 0) {
+      return say('order_flow.promo_applied_available', '{applied} promotion applied, {available} available')
+        .replace('{applied}', String(appliedCount))
+        .replace('{available}', String(Math.max(0, availableCount - appliedCount)))
+    }
+    if (availableCount > 0) {
+      return say('order_flow.promo_available_only', '{available} promotions available')
+        .replace('{available}', String(availableCount))
+    }
+    return say('checkout.promo_add', 'Add promo code')
+  }
+
+  function tipHeadingLabel(): string {
+    if (page.checkout().autonomousDelivery)
+      return say('order_flow.tip_autonomous_zero', 'Autonomous delivery selected, $0 courier tip')
+    return say('order_flow.tip_heading', 'You\'re tipping {amount}').replace('{amount}', price(page.checkout().tipCents ?? 0))
   }
 
   /** Apply a listed code straight from the sheet. */
@@ -2219,6 +2320,17 @@ export function cartHandlers(page: CartSignals) {
     applyPromo,
     promoOffer,
     savingLabel,
+    savingHeadline,
+    savingSubtext,
+    cartTotalSavingsCents,
+    cartDiscountedSubtotalCents,
+    cartItemDealsSavingsCents,
+    lineOfferEval,
+    offersForYou,
+    exclusiveDeals,
+    toggleAutonomousDelivery,
+    promoSummaryTitle,
+    tipHeadingLabel,
     toggleStoreTip,
     walletCreditBalanceLabel,
     walletCreditActionLabel,

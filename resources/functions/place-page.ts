@@ -320,7 +320,7 @@ export async function placeMap(element: HTMLElement | null, point: any): Promise
   if (!element || !Number.isFinite(point?.lat))
     return
 
-  const { divIcon, Marker, TsMap, vectorTileLayer } = await import('ts-maps')
+  const { divIcon, Marker, pinIcon, TsMap, vectorTileLayer } = await import('ts-maps')
 
   /*
    * Set up like the discover map, because it is the same map.
@@ -373,11 +373,6 @@ export async function placeMap(element: HTMLElement | null, point: any): Promise
           iconSize: [96, 96],
           iconAnchor: [48, 48],
         })
-      : divIcon({
-          className: 'pin-wrap',
-          html: '<span class="pin-shadow"></span><span class="pin-marker"></span>',
-          iconSize: [30, 38],
-          iconAnchor: [15, 38],
-        }),
+      : pinIcon({ variant: 'pin' }),
   }).addTo(map)
 }

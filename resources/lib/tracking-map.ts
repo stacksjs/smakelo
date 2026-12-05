@@ -1,4 +1,4 @@
-import { divIcon, Marker, TsMap, vectorTileLayer } from 'ts-maps'
+import { calloutIcon, control, divIcon, Marker, pinIcon, TsMap, vectorTileLayer } from 'ts-maps'
 import { basemap } from '../functions/map'
 import { trackingRoadLine } from './tracking-road-line'
 
@@ -37,6 +37,8 @@ function popup(label: string): HTMLElement {
   return text
 }
 
+const SHOP_GLYPH = '<i class="h-4 w-4 i-hugeicons-restaurant-01" style="color: var(--accent)"></i>'
+
 export function setupTrackingMap(
   element: HTMLElement,
   business: MapPosition & { name: string },
@@ -44,6 +46,10 @@ export function setupTrackingMap(
   destinationLabel: string,
   roadEndpoint: string,
   onCourierVisible: (visible: boolean) => void,
+  options?: {
+    initialStatus?: string | null
+    recenterLabel?: string
+  },
 ) {
   const shop = coordinates(business)
   if (!shop)
@@ -52,19 +58,42 @@ export function setupTrackingMap(
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const map = new TsMap(element, {
     center: shop,
-    zoom: 14,
+    zoom: 16,
+    maxZoom: 19,
+    zoomControl: false,
+    attributionControl: false,
     zoomAnimation: !reducedMotion.matches,
     inertia: !reducedMotion.matches,
   })
   basemap(vectorTileLayer, map, element)
   const road = trackingRoadLine(map, roadEndpoint)
-  new Marker(shop, { title: business.name }).addTo(map).bindPopup(popup(business.name))
+
+  let businessStatus = options?.initialStatus ?? ''
+  const buildShopIcon = (subtitle: string) => calloutIcon({
+    title: business.name,
+    subtitle: subtitle || undefined,
+    iconHtml: subtitle ? SHOP_GLYPH : undefined,
+    placement: subtitle ? 'top-left' : 'top-right',
+    showPin: true,
+    pinVariant: 'dot',
+    className: 'tracking-map-callout',
+  })
+
+  const shopMarker = new Marker(shop, {
+    title: business.name,
+    zIndexOffset: 200,
+    icon: buildShopIcon(businessStatus),
+  }).addTo(map)
+
   const dropoff = coordinates(destination)
   let door: Marker | null = null
   let doorNote = ''
   if (dropoff) {
-    door = new Marker(dropoff, { title: destinationLabel }).addTo(map).bindPopup(popup(destinationLabel))
-    map.fitBounds([shop, dropoff], { padding: [32, 32], maxZoom: 14, animate: false })
+    door = new Marker(dropoff, {
+      title: destinationLabel,
+      icon: pinIcon({ variant: 'dot' }),
+    }).addTo(map).bindPopup(popup(destinationLabel))
+    map.fitBounds([shop, dropoff], { padding: [52, 52], maxZoom: 16, animate: false })
   }
 
   let cameraMoved = false
@@ -73,6 +102,30 @@ export function setupTrackingMap(
   let renderedHeading: number | null = null
   let expiry: ReturnType<typeof setTimeout> | undefined
   let animation = 0
+
+  const shopPoint: Point = shop
+
+  function recenterView(): void {
+    const pts: Point[] = [shopPoint]
+    if (dropoff)
+      pts.push(dropoff)
+    if (marker) {
+      const pos = marker.getLatLng()
+      pts.push([pos.lat, pos.lng])
+    }
+    if (pts.length > 1)
+      map.fitBounds(pts, { padding: [52, 52], maxZoom: 16, animate: !reducedMotion.matches })
+    else
+      map.setView(shopPoint, 16, { animate: !reducedMotion.matches })
+    cameraMoved = false
+  }
+
+  control.recenter({
+    position: 'bottomright',
+    shape: 'circle',
+    title: options?.recenterLabel ?? 'Recenter map',
+    onClick: recenterView,
+  }).addTo(map)
 
   map.on('dragstart zoomstart', () => { cameraMoved = true })
 
@@ -127,7 +180,7 @@ export function setupTrackingMap(
     if (!marker) {
       marker = new Marker(point, {
         title: courier.name,
-        zIndexOffset: 100,
+        zIndexOffset: 150,
         icon: divIcon({
           className: 'tracking-courier-pin',
           html: '<span class="tracking-courier-glyph i-hugeicons-navigation-03" aria-hidden="true"></span>',
@@ -138,7 +191,7 @@ export function setupTrackingMap(
       draw(marker, point, heading)
       onCourierVisible(true)
       if (!previous && !cameraMoved)
-        map.fitBounds(dropoff ? [shop, dropoff, point] : [shop, point], { padding: [32, 32], maxZoom: 14, animate: false })
+        map.fitBounds(dropoff ? [shop, dropoff, point] : [shop, point], { padding: [52, 52], maxZoom: 16, animate: false })
       return
     }
 
@@ -175,25 +228,30 @@ export function setupTrackingMap(
   return {
     setCourier,
     /**
-     * A word that stays over the door: "Arriving now" for the last minute.
-     *
-     * Written on the map because that is where the buyer is looking by then,
-     * and taken off again when it stops being true.
+     * Update the marker-anchored status callout on the restaurant pin
+     * (e.g. "Order received", "Preparing", "On the way").
      */
+    setBusinessStatus(status: string | null): void {
+      const next = (status ?? '').trim()
+      if (next === businessStatus)
+        return
+      businessStatus = next
+      shopMarker.setIcon(buildShopIcon(next))
+    },
     setDestinationNote(note: string | null): void {
       const text = note ?? ''
       if (!door || text === doorNote)
         return
       doorNote = text
       door.unbindTooltip()
-      // The stock pin anchors its tooltip to its right shoulder; the offset
-      // brings it back over the middle and clear of the top.
       if (text)
-        door.bindTooltip(popup(text), { permanent: true, direction: 'top', offset: [-16, -12], className: 'tracking-door-note' })
+        door.bindTooltip(popup(text), { permanent: true, direction: 'top', offset: [0, -14], className: 'tracking-door-note' })
     },
     centerCourier() {
       if (marker)
-        map.panTo(marker.getLatLng(), { animate: false })
+        map.panTo(marker.getLatLng(), { animate: !reducedMotion.matches })
+      else
+        recenterView()
       cameraMoved = true
     },
     dispose() {

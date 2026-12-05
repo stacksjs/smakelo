@@ -1,5 +1,5 @@
-import type { TsMap } from 'ts-maps'
-import { Polyline } from 'ts-maps'
+import type { LiveRouteLayer, LiveRoutePosition, TsMap } from 'ts-maps'
+import { liveRouteLayer } from 'ts-maps'
 import { distanceInMeters } from '../../app/Actions/Business/geo'
 
 type Point = [latitude: number, longitude: number]
@@ -12,7 +12,7 @@ const refreshDistance = 65
 const retryDelay = 6000
 
 export function trackingRoadLine(map: TsMap, endpoint: string) {
-  let line: Polyline | null = null
+  let routeLayer: LiveRouteLayer | null = null
   let activeLeg: number | null = null
   let requestedAt = 0
   let request: AbortController | null = null
@@ -20,8 +20,8 @@ export function trackingRoadLine(map: TsMap, endpoint: string) {
   let latest: Point | null = null
 
   function removeLine() {
-    line?.remove()
-    line = null
+    routeLayer?.remove()
+    routeLayer = null
   }
 
   function clear() {
@@ -56,14 +56,15 @@ export function trackingRoadLine(map: TsMap, endpoint: string) {
       }
 
       origin = from
-      if (line) {
-        line.setLatLngs(data.coordinates)
-      }
-      else {
-        line = new Polyline(data.coordinates, {
-          color: 'var(--action)', weight: 5, opacity: 0.85, interactive: false, className: 'tracking-road-line',
+      const coords = Array.isArray(data.coordinates) ? (data.coordinates as LiveRoutePosition[]) : []
+      if (!routeLayer) {
+        routeLayer = liveRouteLayer({
+          color: '#111215',
+          casingColor: '#ffffff',
+          weight: 4.5,
         }).addTo(map)
       }
+      routeLayer.update([coords], null)
     }
     catch {
       if (request === controller)
@@ -84,7 +85,7 @@ export function trackingRoadLine(map: TsMap, endpoint: string) {
       return
 
     latest = point
-    if (request || Date.now() - requestedAt < retryDelay || (line && origin && distance(origin, point) < refreshDistance))
+    if (request || Date.now() - requestedAt < retryDelay || (routeLayer && origin && distance(origin, point) < refreshDistance))
       return
 
     void draw(leg, point)
